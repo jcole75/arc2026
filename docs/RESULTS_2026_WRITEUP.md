@@ -9678,3 +9678,6725 @@ Fine-tuned to step 3,500 ($B^*=12$) with 100% dynamic online augmentations:
 Artifacts:
 - Width-1280 Step 1.0M Run Dir: `/media/jcole75/8T/arc2026-runs/drm_w1280_step1000k_dynamic_eval_20260807`;
 - Width-2048 Step 1.525M Run Dir: `/media/jcole75/8T/arc2026-runs/drm_w2048_step1525k_dynamic_eval_20260807`.
+
+
+## 36. Width-2048 Conjoint Input/Output Denoising Study (2026-08-09, complete)
+
+The completed treatment continued the optimizer-bearing width-2,048 step-1.6M
+checkpoint for 50,000 pretraining updates with an input-reconstruction module
+alongside the ordinary output-denoising objective. Its endpoint is step
+1,650,000, SHA-256
+`d570137509681c32a8b3a61088903585c47f36cd3cf2745c9d23f25a4e723780`.
+The matched ordinary-output-denoising control completed from the same original
+step-1.6M checkpoint, with the same Adam-atan2 optimizer state, batch 64, data
+offset, and realized 51/10/3-example batch allocation
+(`79.6875/15.625/4.6875%`). Its step-1,650,000 checkpoint is 1,240,701,479
+bytes with SHA-256
+`d58ef9d5dfb246958acb6fc7a43730f94d6e31772b29b015cdbfbfe41c946da9`.
+An independent audit found 29 model tensors, no input-denoiser keys, one
+optimizer, and 27 populated optimizer-state entries. Thus the matched
+pretraining handoff is complete. The causal ARC comparison, every
+prespecified AIRV-32/AIRV-128 cell, and the terminal negative control are also
+complete; detailed results and interpretation appear below.
+
+The full evaluation uses ARC-1.5 hard100 and ARC-AGI-2 full120, dynamic online
+TTT augmentations, 100,000 TTT examples (6,250 steps at batch 16), clean-input
+AIRV-32, and conditional AIRV-128 confirmation. The conjoint TTT arms are:
+
+- clean TTT with the pretrained input-denoising module retained but no input
+  corruption or reconstruction auxiliary;
+- the practical annealed arm, with conjoint corruption/reconstruction fixed
+  through 50% of TTT, linearly reduced to zero by 90%, and a final 10% clean
+  consolidation segment; and
+- fixed conjoint TTT as an explicit train/inference-mismatch control.
+
+The remote suite audit has already passed before checkpoint availability. It
+proves 100 ARC-1.5 tasks with 100 query outputs and all 120 ARC-2 tasks with
+172 query outputs, for 220 task identifiers, 758 official support pairs, and
+272 official query outputs. The AIRV-32 and AIRV-128 manifests are SHA-256
+bound, and the separate adaptation-source audit proves that TTT calls only the
+758-row training split with `test_set_mode=False`; none of the 272 query labels
+is loaded by adaptation. Final summaries additionally reconstruct task-mean
+pass@K independently from candidate diagnostics and fail unless coverage is
+exactly 100/100 and 120/172.
+
+All inference uses clean query inputs and bypasses the input-denoising adapter,
+whose forward path is explicitly training-only. Thus the annealed arm ends by
+consolidating on the same input path deployed by AIRV, rather than merely
+evaluating an active denoiser at zero corruption. The arm fails closed before
+evaluation unless its endpoint reports clean probability `1.0`, masked-input
+fraction `0`, reconstruction weight `0`, and weighted auxiliary loss `0`.
+This is deliberate: input denoising is being tested as a temporary adaptation
+regularizer, not as an inference-time requirement. Annealing it completely away
+before the end of TTT removes the avoidable train/inference mismatch while
+retaining output denoising throughout adaptation and AIRV.
+The following subsections retain this preregistered protocol beside the now
+completed checkpoint-bound metrics, endpoint audits, and coverage checks.
+
+The practical endpoint is intentionally stronger than annealing only the
+auxiliary coefficient. From 50% through 90% of TTT, the realized probability
+of receiving a wholly clean query input rises from `0.50` to `1.00` while the
+input-reconstruction coefficient falls to zero. The final 10% of optimizer
+updates therefore sees no input corruption and no input-side auxiliary at all.
+Inference then uses the original clean input and bypasses the training-only
+input-denoising adapter. This makes the annealed arm a direct test of early
+conjoint denoising followed by clean-regime consolidation, while the fixed arm
+is retained only to measure the train/inference mismatch.
+
+While that full-suite comparison runs, a separate training-free
+Self-Rewarding-SMC gate has been implemented for the canonical 94 ARC-2
+holdout support pairs. It compares four independent monotone tau-`0.9`
+particles against four adaptively resampled particles, with resampling checks
+after denoising actions 4, 8, and 12 and exactly `4 * 16` model-row forward
+calls per prompt in each arm. The executor resamples the complete recurrent
+state and accepted-cell confidence history together; it does not approximate
+particle interaction by generating full paths and replaying extra suffixes.
+ESS is retained at every action, while the headline ESS and resampling-rate
+diagnostics are computed only at the three eligible boundaries; noneligible
+actions therefore cannot dilute the reported resampling frequency.
+The persistent local launcher waits behind the existing serialized diagnostic
+queue. This is a preregistered support-only protocol with zero updates and no
+query labels, not a reported accuracy result.
+
+A separate primary-source audit identified DelTA as a plausible next
+whole-grid credit assignment control. Unlike token-exact GRPO, it does not use
+the target grid to label individual cells. It forms stopped behavior-policy
+gradient proxies `(1 - p(y)) * h`, contrasts positive- and negative-advantage
+centroids, and applies bounded, mean-one token weights to the unchanged scalar
+RL surrogate. This directly targets the possibility that shared background and
+canvas actions dilute the few cell actions that discriminate strong from weak
+ARC rollouts. The paper-matched coefficient estimator is implemented and
+tested, including an exact uniform fallback when a batch lacks either
+advantage side. No DRM training arm has been run or queued from this mechanism;
+it remains behind the matched conjoint-by-RL factorial and must first be wired
+to frozen behavior-boundary hidden states under an equal-call control.
+
+That wiring is now complete for a zero-update support-only feasibility gate.
+The queued diagnostic covers all 94 canonical ARC-2 holdout support pairs with
+four rollouts, 16 denoising actions, and one retained final replay boundary,
+for exactly 6,016 model-row calls. It records frozen behavior hidden states,
+sampled-token probabilities, and token entropy only at selected actions; no
+query arrays are opened. Its preregistered recommendation gate requires at
+least 75% nondegenerate positive/negative batches, coefficient `p90-p10` of at
+least `0.05`, exact mean-one normalization, and nonzero scalar advantages. The
+persistent executor waits behind the Self-Rewarding-SMC diagnostic. This does
+not change the statement above: no DelTA-weighted optimizer update or accuracy
+result exists yet.
+
+An independent local **TTT=0** AIRV-32 pass has now completed for the untouched
+step-1.6M source on the same complete suites. ARC-1.5 hard100 was `0/100` at
+pass@1/2/5/10/32. ARC-AGI-2 full120 was `1/120 = 0.8333%` at every reported
+pass cutoff, so the one solved task was already present in the first-ranked
+candidate. Aggregate valid-cell accuracy was `30.4075%` and shape accuracy was
+`8.7010%`. Coverage was exactly 100 ARC-1.5 tasks/queries and 120 ARC-2 tasks
+with 172 queries. The checkpoint audit passed at SHA-256
+`760518d5b5fd84fa0cade62166f16c87d1f7db8496df4e8ee02b58ccad706d81`.
+This is a source baseline only, not evidence for or against conjoint
+pretraining. It must not be described as held-out zero-shot generalization:
+the NVARC-v2 pretraining pool contains benchmark-derived families. In
+particular, its identifier inventory contains `13,414` families whose names
+include ARC-2 evaluation id `981571dc` (`12,390` `nvarc_full` and `1,024`
+`re_arc_eval`) and `18,060` `nvarc_full` families whose names include ARC-2
+evaluation id `3a25b0d8`. It also contains all `178,442` sampled
+`arc_one_point_five` families. This proves task-family/template exposure, not
+necessarily the exact official query/output pair, but it invalidates a clean
+pretraining-held-out interpretation for the exact solves below. Across the
+full ARC-2 suite, 90 of 120 evaluation ids occur in the NVARC-v2 family
+inventory. Restricting the already generated candidates to the 30 ids absent
+from that inventory gives 30 tasks/50 queries and exactly `0.00%` at every
+pass@1/2/5/10/32 cutoff for both source and treatment. This id-level exclusion
+is stronger than the full-suite table but still not transformation-aware
+deduplication. The reproducible report is
+`pretraining_eval_id_overlap.json` (SHA-256
+`3ba37a0e44876b42ef34f84ce6f116deaffcfeea6b5862b9d7c5a322c3ad62e2`),
+generated by `scripts/analyze_pretraining_eval_overlap.py`; its focused tests
+pass. The matched treatment TTT=0 pass has now completed on the
+same local GPU, suite, seed, batch, random-remasking rule, and AIRV-32 views:
+
+A stronger selected-family pair audit now rules out the simplest retrieval
+explanation for all four covered queries. After removing 30x30
+padding/translation and canonicalizing each input/output pair under a joint D4
+transform plus black-preserving color permutation, none of the official solved
+pairs matched any selected named pretraining example. The audit checked
+`1,159,846` examples from all `178,442` named `arc_one_point_five` families for
+each ARC-1.5 solve, `99,344` examples from `18,060` named `3a25b0d8` families,
+and `74,822` examples from `13,414` named `981571dc` families. Literal match
+counts were also zero. The corresponding name selectors matched no families
+in the ARC-Mega or ARC-Gen-v2 pools. The report is
+`analysis/pair_overlap/pair_overlap.json` (SHA-256
+`10f2dc9c2756056ea846461a200ee6595db98baa7eeaf371b68f48380c444bc4`),
+generated by `scripts/analyze_pretraining_pair_overlap.py`; four direct tests
+cover D4/color invariance, inconsistent-color rejection, transformed-pair
+detection, and missing-selector failure. This is stronger than identifier
+counting but still bounded: unnamed equivalent families and related
+transformation templates elsewhere in the corpus were not exhaustively
+scanned. It therefore rules out direct selected-family pair retrieval, not all
+forms of benchmark-derived pretraining exposure.
+
+| Clean-input TTT=0 AIRV-32 | ARC-1.5 p1 | p2 | p5 | p10/p32 | ARC-2 p1 | p2 | p5 | p10/p32 | Cell acc. | Internal shape acc. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Step-1.6M source | 0.00% | 0.00% | 0.00% | 0.00% | 0.833% | 0.833% | 0.833% | 0.833% | 30.299% | 8.656% |
+| Ordinary 50k matched control | **1.00%** | **2.00%** | **3.00%** | **3.00%** | 0.833% | 0.833% | 0.833% | 0.833% | 60.764% | 8.991% |
+| Conjoint 50k treatment | **1.00%** | **1.00%** | **2.00%** | **2.00%** | 0.833% | 0.833% | 0.833% | 0.833% | **63.586%** | 8.746% |
+
+All rows now come from the same uninterrupted authoritative remote sequence,
+with independently reconstructed task-level pass@K and exact 100/100 ARC-1.5,
+120-task/172-query ARC-2, 220-task, and 272-query coverage. In combined
+task-macro terms, ordinary control versus conjoint is pass@1
+`2/220 -> 2/220`, pass@2 `3/220 -> 2/220`, and pass@5/10/32
+`4/220 -> 3/220`. Conjoint therefore does not improve pre-TTT exact solving
+over the matched ordinary continuation.
+
+The control's four exact candidates are `981571dc` rank 1/31 votes,
+`task_30` rank 1/16, `task_50` rank 2/2, and `task_7` rank 4/3. Conjoint keeps
+`981571dc` rank 1/13 and `task_30` rank 1/21, promotes `task_7` to rank 3/4,
+but loses `task_50` entirely. Its exact set is therefore a strict subset of
+the control set under this seed. Mean unique candidates changes
+`29.276 -> 28.048`.
+
+The objective does have a measurable dense effect. Conjoint raises valid-cell
+accuracy `60.7641% -> 63.5862%` (`+2.8222 pp`) and mean best shape-aligned
+cell accuracy `55.6249% -> 56.7302%` (`+1.1053 pp`). At the same time,
+internal per-view shape accuracy falls `8.9906% -> 8.7455%`, ranked top-two
+shape coverage falls `73.5294% -> 71.6912%`, and top-two exact coverage falls
+from three tasks to two. This is best read as denser content fidelity with a
+small shape/rank tradeoff, not as a zero-shot or pre-TTT exact-solving gain.
+
+Historically, DRM had produced no exact answers at all under ordinary
+single-view decoding without per-task TTT in this project. The AIRV-32 rows do
+not overturn that record: they are the first observed exact DRM candidates
+recovered by a 32-view sampled search before TTT, not ordinary zero-shot
+solves. The queued strict identity-only audit is the first matched test of that
+historical zero-shot claim.
+The defensible claim is narrower: after AIRV sampling, the pretrained model can
+exactly reproduce a small number of benchmark answers from task families that
+were represented or derived in its pretraining corpus. Fifty thousand
+additional ordinary-pretraining updates move coverage from one exact query to
+four; the matched conjoint objective covers only three of those same four.
+Thus the emergence of pre-TTT exact answers is explained by additional
+pretraining, while conjoint denoising contributes a dense-fidelity change that
+must now be judged by the post-TTT adaptation results.
+
+The treatment metrics and candidate diagnostics are SHA-256
+`250544b851265f27dbcf7917164de5905ab8b42fe8c42aea5fa400e3e28e9a4f`
+and `9a8e97bac50ddf729d5b83765ef3ef1eb99a71dd74a6d7094f4f55881e0f8c53`.
+The CPU-only prespecified equal-source self-ensemble over source, control, and
+conjoint reaches combined pass@1/pass@2 `2/220` and pass@5/10/32 `4/220`.
+It matches the control at pass@1 and maximum coverage but reduces the
+control's top-two result from `3/220` to `2/220`; a top-two-only replay gives
+the same result. The oracle retained-candidate union is also only `4/220`
+because conjoint adds no correct candidate outside the control pool. Despite
+low control/conjoint candidate Jaccard (`0.0243`) and same-top-one frequency
+(`0.261`), this self-ensemble provides no deployable top-two gain.
+
+For later RL, checkpoint coverage must now be interpreted at two levels. The
+full-suite pass@max remains useful for controlled rank-promotion experiments,
+but it is not clean generalization evidence when benchmark-derived task
+families occur in pretraining. Any claim about new capability should also show
+the identifier-absent slice, and ultimately a transformation-aware held-out
+suite. If row/transform GRPO raises pass@1 or pass@2 while lowering pass@max,
+the preregistered next diagnostic is frozen-source forward-KL rehearsal rather
+than simply training longer; this follows the mode-covering regularization
+proposal in [Diversity-Preserving Hybrid RL](https://arxiv.org/abs/2509.07430).
+
+That gate has now been evaluated retrospectively on the completed TTT-5k
+AIRV-32 RL arms:
+
+| Fixed-seed holdout-30 comparison | Covered queries | Mean correct rank, covered | Mean unique candidates | Pass@2 delta | Pass@32 delta |
+|---|---:|---:|---:|---:|---:|
+| TTT-5k control | 10 | 1.60 | 25.42 | -- | -- |
+| AdamW RL, step 125 | 10 | **1.20** | 25.40 | **+1.11 pp** | 0.00 pp |
+| Adam-atan2 RL, step 200 | 10 | 1.30 | 25.36 | 0.00 pp | 0.00 pp |
+| Token-exact RL, step 200 | 9 | **1.11** | 24.82 | 0.00 pp | **-1.11 pp** |
+
+The AdamW result is the desired promotion pattern: one existing correct
+candidate enters the top two, mean rank improves, and no correct candidate is
+lost from AIRV-32. The token-exact arm shows why rank alone is insufficient:
+it improves the rank of surviving answers while deleting one source-covered
+query. Consequently frozen-source rehearsal remains a conditional safeguard,
+not an automatic addition to the current AdamW recipe. This comparison uses
+one fixed AIRV seed and cannot estimate sampling variance. The machine-readable
+artifact is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_step1600k_ttt5k_rl_coverage_analysis_20260810/summary.json`
+(SHA-256
+`d06da6893531be96b2ea226395c7d955f9c906731629fb1e9a9566930eb47743`).
+
+For deterministic ARC targets, DPH-style rehearsal of only the final correct
+grid would mostly duplicate the existing support-label SFT term. If the gate
+fires later, the meaningful transfer is source-*trajectory* or
+forward-masked-state rehearsal. The already implemented categorical DTM path
+is the closest control because it samples from a fixed phase teacher and fits
+the student with `KL(teacher || policy)` on forward-masked states. A future
+test should freeze that teacher for the complete bounded run and compare it
+against phase-promoted DTM and no-divergence RL at matched rollout cost.
+[KL-Regularized Reinforcement Learning is Designed to Mode Collapse](https://arxiv.org/abs/2510.20817)
+also cautions that divergence direction alone does not ensure diversity;
+regularization strength and reward/reference probability scales determine the
+target distribution. Its multimodal reward augmentation is lower priority for
+ARC because each official query has one exact target grid rather than several
+equally correct output modes.
+
+A new paired whole-task bootstrap makes the structural comparison explicit.
+Across 272 queries, top-two shape coverage changes from wrong to correct 112
+times and from correct to wrong only seven times. The query-weighted coverage
+delta is `+38.60` points with a 20,000-draw whole-task 95% interval of
+`[+31.80,+45.38]`; the mean best shape-aligned cell delta is `+33.52` points
+with interval `[+27.99,+39.01]`. ARC-1.5 and ARC-2 independently show cell
+deltas of `+32.16` and `+34.31` points. Full-canvas attempt frequency falls
+from `32.17%` to `8.82%`. The artifact
+`source_vs_treatment_shape_paired.json` declares itself label-informed,
+post-hoc analysis and is not used for checkpoint selection.
+
+A label-blind source+treatment pool confirms that the distributions changed
+substantially but does not improve over the treatment alone. The two AIRV-32
+candidate sets share only `0.1875` candidates per query on average
+(`0.00472` Jaccard) and agree on top one for `5.15%` of queries. Nevertheless,
+the source contributes no unique correct answer: equal-source vote merely
+reproduces the treatment's p1/p2/p5/p10/p32, while RRF60 lowers p1 and p5.
+Thus the source should not be ensembled into the treatment on this evidence;
+the preserved diagnostic is `source_treatment_label_blind_ensemble_full.json`.
+
+The treatment checkpoint was independently rehashed at
+`d570137509681c32a8b3a61088903585c47f36cd3cf2745c9d23f25a4e723780`,
+contains all 28 required input-denoiser tensors plus populated optimizer state,
+and the inference provenance explicitly records `input_denoising_at_inference:
+false`. The completion marker, parsed metrics, submission-shape diagnostic, and
+candidate-rank comparison all exist. This is positive evidence that 50k more
+pretraining produced a much better TTT=0 candidate pool, but this is only a
+pre-TTT diagnostic—not a held-out zero-shot result—and it is **not a causal
+conjoint-denoising result** until the matched ordinary 50k continuation is
+evaluated. The practical post-TTT comparison likewise still waits for that
+remote control endpoint.
+
+The initial remote evaluator waiter was found to point at the earlier conjoint
+checkout, before the annealed TTT arm had been added. It had not passed its
+pretraining-completion wait and therefore performed no TTT or evaluation. The
+idle waiter was replaced on 2026-08-09 and its current launcher, endpoint
+audit, and summarizer were validated before relaunch. A second 2026-08-10
+preflight then caught a subtler provenance problem: the live process actually
+resolved to `repo_w2048_conjoint50k_20260808`, where the launcher was current
+but `pretrain.py`, the recurrent model, and loss code still predated the
+stage-local annealing implementation. It had not yet acquired the GPU or run
+TTT, so no result was invalidated.
+
+The exact source used by the already-running matched-control trainer was
+archived before updating the waiting evaluator
+(`training_source_before_ttt_anneal_sync_20260810.tar.gz`, SHA-256
+`2053c386db3ef78bdaa891a8ee6e2580d86fcf0463fdd84a9e27b560308711e6`).
+The trainer was never restarted and continued with its already-loaded modules.
+The evaluator now fails closed on an executable code audit: anneal scales must
+be `1.0`, `0.5`, and `0.0` at the early, midpoint, and clean-tail checks; the
+model must consume the auxiliary scale; the final 10% must be clean; and input
+denoising must be disabled at inference. Twenty-two focused remote tests and the
+live audit passed, the waiter returned to the checkpoint gate, and
+`evaluator_code_audit.json` has SHA-256
+`2ccec97ae02e8a249ffb9954792b86c67e5e84f1a49ebbabd41b0a011d5ddc71`.
+Both provenance artifacts are mirrored at
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_training_comparison_20260809/`.
+
+At the 2026-08-10 04:00 UTC audit, the matched control had durably written
+step `1,635,000` and was processing approximately `1,636,000 / 1,650,000` at
+roughly `1.4--1.7` optimizer steps/s. The GH200 was fully occupied with about
+65.4 GiB allocated. The full evaluator remained alive behind its checkpoint
+and tensor-provenance gates; therefore no control-versus-conjoint downstream
+metric is reported yet. Across the seven matched 5k windows through 1.635M,
+the conjoint treatment's training exact-accuracy deficit narrowed from
+`10.28` to `8.00` percentage points and its LM-loss excess from `0.02136` to
+`0.01369`, but neither closed monotonically. The checksum-verified comparison
+artifact is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_training_comparison_20260809/common_to1635000_comparison.json`
+(SHA-256 `0a36938a9e8577e558a928fd931d4840383690c3ae79167afe84877cb44b55b8`).
+
+The next durable checkpoint at step `1,640,000` also passed deserialization,
+embedded-step, tensor-key, and optimizer-state audits. In its eighth matched
+5,000-update block, conjoint minus ordinary control is `-7.30` percentage
+points in exact accuracy, `-0.39` point in valid-cell accuracy, `+0.01326` LM
+loss, and effectively tied shape accuracy (`-0.016` point). Over the trailing
+1,000 updates the exact gap narrows to `-5.70` points and the halt-accuracy gap
+to `-0.78` point, although LM loss remains `+0.01397` higher. These metrics
+compare different training objectives and are health evidence only; the
+prespecified full-suite clean-input TTT/AIRV comparison remains authoritative.
+The paired artifact is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_training_comparison_20260809/common_to1640000_comparison.json`
+(SHA-256 `6918b075fe0c400f493cb5257990dc502c1fdd964e18ea4fb27cecbfc42ac9bc`).
+The persistent health monitor was then changed from arm-major to
+milestone-major processing: it now writes a paired comparison immediately at
+every common 5,000-step checkpoint and advances a validated latest symlink.
+The 1.645M and final 1.65M comparisons therefore require no manual handoff.
+
+Step `1,645,000` subsequently landed, passed embedded-step, tensor-key, and
+optimizer-state validation, and was paired automatically while training
+continued. Across its ninth 5,000-update block, conjoint minus ordinary
+control is `-6.38` percentage points exact accuracy, `-0.334` point valid-cell
+accuracy, `+0.00890` LM loss, `-2.52` points halt accuracy, and `+0.031` point
+shape accuracy. The treatment's input-reconstruction accuracy reached
+`84.17%` with weighted auxiliary loss `0.00983`. In the trailing 1,000
+updates, the exact deficit is `-6.02` points and LM excess `+0.00901`. This is
+the smallest complete-block main-output exact/loss gap yet, but remains a
+different-objective training-health comparison rather than downstream
+evidence. The checksum-verified mirror is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_training_comparison_20260809/common_to1645000_comparison.json`
+(SHA-256 `f492f5a29176b88ad0ba8d9c6358b75e991b09d49d2b0312c884f0f6e1c8fbe5`).
+
+The matched control then completed at step `1,650,000`, and all ten contiguous
+5,000-update windows passed the final health-summary gate. In the final
+1.645M--1.650M block, conjoint minus ordinary control is `-6.44` percentage
+points exact accuracy, `-0.489` point valid-cell accuracy, `+0.01505` LM loss,
+`-2.00` points halt accuracy, `+0.02955` halt loss, and `-0.031` point shape
+accuracy. Across the late comparison window, the corresponding differences
+are `-6.41` points exact, `-0.312` point valid-cell, and `+0.01293` LM loss.
+The learning rate is identical between arms. These are deliberately recorded
+as training-health diagnostics rather than a downstream verdict: the
+treatment is optimizing an additional masked-input reconstruction objective,
+whereas the control is not. The authoritative artifact is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_step1600k_conjoint_input_output_50k_20260808/analysis/matched_training_health_comparison.json`.
+
+At 2026-08-10 06:34 UTC, the full evaluator passed the final checkpoint,
+configuration, SHA, and tensor-provenance gates and acquired the GH200. Its
+first stage is the step-1.6M source TTT=0 AIRV-32 control over 8,976 views from
+the complete 220-task suite. This is a verified launch, not a completed
+accuracy result. The practical conjoint TTT treatment remains the annealed
+arm: the auxiliary input-reconstruction path is held fixed through 50% of TTT,
+linearly reduced to zero by 90%, followed by a final 10% clean-input
+consolidation segment; AIRV then uses clean inputs with the adapter bypassed.
+
+That first source pass subsequently completed all 47 inference batches but
+failed before writing `metrics.json`: the historical source config omits the
+optional `diffusion_inference_iddm` reporting key, and direct metadata access
+raised `AttributeError`. No partial prediction was promoted to a result. The
+evaluator now applies the recurrent model's exact defaults to omitted IDDM,
+running-confidence, stability-weighted, and TAPS report fields. Its original
+and corrected SHA-256 values are respectively
+`00bcdaa964f5c65bfdedb652d269be6a8dedf7b49ccb171d3ac735f3860cdd41` and
+`e207bcc7e8004e2043d5ec56051853e7f4c121ff594e5717443473c174f3182c`.
+Remote syntax/default audits passed and the full evaluation was relaunched in
+place with append-only logging. This is a clean rerun, not an accuracy row.
+The mandatory launcher preflight now also calls the historical-configuration
+metadata helper with all newer inference switches absent, validates the exact
+default payload, and strictly JSON-serializes it before GPU work. The focused
+local and remote checks each pass (`3 passed`); this converts the observed
+end-of-evaluation failure into a fail-fast compatibility gate for subsequent
+launches without interrupting the healthy corrected rerun.
+
+That rerun has now produced the authoritative remote source row with complete
+100/100 ARC-1.5 and 120-task/172-query ARC-2 coverage. ARC-1.5 is `0.00%` at
+pass@1/2/5/10/32; ARC-2 is `0.8333%` at every cutoff. The only exact output is
+again `981571dc` query zero at rank one with 30 votes. Candidate diagnostics
+exactly reproduce the failed reporting pass at SHA-256
+`c575de98ce82d881c13f209ad4b8a5e9f7473e9754fe40acc9daae2705842207`.
+Valid-cell accuracy is `30.2991%`, internal shape accuracy `8.6564%`, ranked
+top-two shape coverage `34.1912%`, and mean best shape-aligned cell accuracy
+`23.3135%`.
+
+The matched step-1.65M ordinary-continuation pass then completed with the same
+272-query coverage and passed the strict cached-artifact gate. ARC-1.5 is
+`1.00%` at pass@1, `2.00%` at pass@2, and `3.00%` at pass@5/10/32. ARC-2
+remains `0.8333%` at every cutoff. It retains `981571dc` query zero at rank one
+with 31 votes and adds ARC-1.5 `task_30` at rank one with 16 votes, `task_50`
+at rank two with two votes, and `task_7` at rank four with three votes. Valid-
+cell accuracy rises to `60.7641%`; ranked top-two shape coverage rises to
+`73.5294%`; mean best shape-aligned cell accuracy rises to `55.6249%`.
+Internal per-view shape accuracy moves only from `8.6564%` to `8.9906%`, again
+showing that it is not the same measurement as ranked top-two shape coverage.
+Metrics and candidate-diagnostic SHA-256 values are respectively
+`078eb447eef5e89e80cecd227967c4c08fe8ebef126b5850a760c47b77534d45`
+and
+`989688f6491332cce375500ef6f951dabc008551175e9a433868b82253dfb115`.
+This is the decisive matched-baseline correction: the large pre-TTT gain is
+already produced by ordinary extra pretraining and must not be credited to the
+conjoint objective. The subsequent matched conjoint pass confirmed the
+objective-specific residual: valid-cell accuracy improves by `2.8222 pp` and
+best aligned-cell accuracy by `1.1053 pp`, while combined pass@2 falls from
+`3/220` to `2/220`, pass@32 falls from `4/220` to `3/220`, and ranked top-two
+shape coverage falls by `1.8382 pp`. Conjoint retained the two rank-one exact
+modes, promoted `task_7` from rank four to rank three, and lost the control's
+rank-two `task_50`. Its metric and candidate SHA-256 values are
+`250544b851265f27dbcf7917164de5905ab8b42fe8c42aea5fa400e3e28e9a4f`
+and `9a8e97bac50ddf729d5b83765ef3ef1eb99a71dd74a6d7094f4f55881e0f8c53`.
+The full session then completed the matched-control 6,250-update dynamic-online
+TTT arm: batch 16 gives exactly 100,000 support examples, with Adam-atan2 and
+W&B online. Its prespecified full 272-query AIRV-32 evaluation has now
+completed and passed independent coverage reconstruction:
+
+| Post-TTT matched control | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 |
+|---|---:|---:|---:|---:|---:|
+| ARC-1.5 hard100 | 26.00% | 29.00% | 29.00% | 30.00% | 32.00% |
+| ARC-AGI-2 full120 | 3.7500% | 4.0278% | 4.4444% | 4.4444% | 5.6944% |
+
+The ARC-2 values are the evaluator's task-mean query exactness: query accuracy
+is averaged within each task and then across 120 tasks. Under the stricter
+whole-task criterion requiring every query output to be correct, four ARC-2
+tasks are solved through top two and five through top 32. The artifact contains
+all 100 ARC-1.5 queries, all 172 ARC-2 queries, and exactly 220 submission task
+identifiers. Combined valid-cell accuracy is `79.3986%`; combined mean best
+shape-aligned cell accuracy is `73.9581%`. Ranked top-two shape coverage is
+`91.00%` for ARC-1.5 and `81.9767%` for ARC-2. Relative to the matched
+step-1.65M **TTT=0 AIRV-32** control, TTT moves ARC-1.5 pass@2 from `2.00%` to
+`29.00%`, full ARC-2 pass@2 from `0.8333%` to `4.0278%`, and valid-cell
+accuracy from `60.7641%` to `79.3986%`.
+
+The metrics, candidate diagnostics, submission, and shape-report SHA-256
+values are respectively
+`0bf2e1cc41dbffe8d928f6941e8b41fc65e97936916d1d23da005a17adeccbe3`,
+`dbb602f720c8d1305cc12344d09d162f5b228aa58ed51cd02ac17b9b752ab758`,
+`865fdb6d7cdd28b32175b812c251e761e870dd54abb4ff34cb1652ee4ad628a0`,
+and `99adf5dc27a341c3e8fde550d4cdb6ce1b70f86f8ee9bf1fd3d62e8ed98cf3be`.
+The 413,575,954-byte step-6,250 checkpoint has SHA-256
+`5cacc9fc0d16321914c6f6276a6f291e62b87db8bea6c80a616f2054f6fdeea1`.
+This is the ordinary-pretraining causal control, not evidence for conjoint
+denoising. The same session immediately advanced to the clean-TTT conjoint
+arm; the annealed practical treatment and fixed mismatch control follow.
+
+A second stale-checkout failure occurred only in the post-metric shape
+diagnostic: the old analyzer did not extract outputs from namespaced
+`test_puzzles.json` dictionaries. The current implementation and three direct
+tests handle that schema, and the mandatory evaluator preflight now performs a
+namespaced-puzzle shape smoke and hashes the analyzer. The already-valid source
+metric was reused; the relaunched session moved directly to the matched 1.65M
+ordinary-continuation control, restoring GH200 utilization without repeating
+source inference.
+Cached-arm reuse now also fails closed unless candidate diagnostics prove all
+272 queries, the exact `100/100` and `120/172` group coverage, the requested
+AIRV cutoff, and exact equality between the 220 submission task names and the
+diagnostic task set.
+
+## 37. August 10 diffusion-policy source audit and staged follow-ups
+
+Two recent mechanisms were source-audited while the matched conjoint control
+continued. The official AWM objective is already represented by the existing
+GROW/UDM arms: it forward-corrupts rewarded final samples and signs an ordinary
+matching objective by group-relative advantage. A duplicate AWM-labelled run
+was rejected. The distinct late-training component of d-TreeRPO was
+implemented instead: positive-advantage siblings at a shared tree parent form
+a categorical teacher, repeated colors are coalesced, and a late-rising
+reverse-KL term distills that teacher into the parent policy. Its conditional
+100-update launcher waits for the final wd1 endpoint and runs only if the
+original bottom-up tree arm beats terminal credit without falling below the
+untouched source. These are preregistered experiments, not results.
+
+A further primary-source audit separated D2-DPO from the already queued online
+trajectory-DPO experiment. D2-DPO forward-masks preferred and rejected final
+grids and compares their clean-token reconstruction log ratios against a
+frozen reference; the queued arm instead compares executed token-plus-position
+trajectories against their moving behavior policy. The masking-state D2-DPO
+loss is now implemented and covered by eleven focused test cases, including
+the paper's `(1+eta*t)/(1-t)` remasking weight and frozen-reference
+detachment. A follow-up audit of
+[VRPO / LLaDA 1.5](https://arxiv.org/abs/2505.19223) added the correct
+multi-time estimator: per-corruption likelihood-ratio scores are averaged
+before the nonlinear DPO loss, a fixed sample budget is allocated across
+distinct diffusion times with one mask at each time, and current/reference
+scoring shares the identical corruption draw. The primitive accepts uniform
+Monte Carlo or normalized quadrature weights and reports score-sample
+variance. These changes have no accuracy result.
+
+VRPO does not motivate another general trajectory-RL arm. DRM's native
+GRPO/DPO replays exact executed token and position action probabilities, so it
+does not contain the stochastic ELBO likelihood estimator VRPO targets. The
+existing ESPO path already has VRPO's variance controls: distinct
+Gauss--Legendre time nodes, one stochastic mask per node, and common masks for
+current, behavior, and frozen-reference scoring. If the dormant D2-DPO path is
+licensed later, four distinct time samples with shared current/reference
+masks are now the prespecified default and one sample is the ablation.
+It is not wired into training and has no accuracy result. A GPU follow-up is
+evidence-gated on the existing trajectory-DPO outcome so this audit does not
+inflate or reorder the active queue.
+
+The [dUltra](https://arxiv.org/abs/2512.21446) audit identified one genuinely
+missing scheduler action: independent Bernoulli commits make the number of
+newly accepted cells adaptive, whereas DRM's learned Plackett--Luce scheduler
+currently ranks a fixed-size prefix. dUltra initializes its planner by
+imitating confidence decoding and then uses correctness, teacher likelihood,
+and step-count reward; it discards all negative group advantages to prevent
+collapse toward never committing. For an ARC-safe future test, the exact
+product-Bernoulli law is now implemented conditioned on a nonempty subset,
+including the conditioning normalizer in the policy log probability. Its
+direct sampler remains finite even for logits near `-1000`. Five focused test
+cases and a deterministic 200,000-sample audit validate normalization,
+eligibility, gradients, collapsed-logit behavior, and sampled frequencies
+(maximum absolute error below `0.0021`). This is implementation evidence, not
+an accuracy result. Training remains gated on the current tau/BACD/entropy
+screen demonstrating that adaptive cardinality improves accuracy versus NFE;
+no extra GPU arm was added.
+
+The mask-aware-policy source audit also identified an ambiguity in the primary
+paper rather than in the DRM code. Its method and Equation 9 rank positions by
+the log-probability of each sampled token, but its experimental section says
+it uses the maximum model logit. The [official repository](https://github.com/Haran71/mask-aware-policy-gradients/tree/f075d75fe202d35fe615afef2eefebcdb724a45d) at commit
+`f075d75fe202d35fe615afef2eefebcdb724a45d` contains only a future-code-release
+README, so it cannot adjudicate the two descriptions. DRM currently follows
+the executable equation-level interpretation: sampled token
+log-probabilities determine the Plackett--Luce order and the identical action
+is replayed for credit. This is now labeled the equation-matched sampled-token
+variant. A maximum-clean-token-score ablation is evidence-gated on a real
+position-aware gain and is not added to the active GPU queue preemptively.
+
+[RemeDi](https://arxiv.org/abs/2509.23653) largely duplicates the existing
+joint token/Plackett--Luce remasking trajectory policy, but its dense
+confidence SFT is missing from the current scheduler study. A frozen-DRM ARC
+adaptation now masks cells with `rho=t`, replaces remaining visible cells with
+wrong colors at `rho=4*0.1*t*(1-t)`, and trains a scalar head toward `1` for
+clean visible cells, `0` for wrong visible cells, and stopped DRM gold-token
+probability for MASK cells. The 500-update batch-16 run uses complete dynamic
+online augmentations and a whole-task support holdout. It must first beat
+max-probability, margin, and entropy calibration baselines, then beat matched
+ordinary/random/confidence/stochastic-confidence decoding at AIRV-8 and
+AIRV-32. Only that two-gate success would justify joint confidence/token RL.
+The isolated waiter is live behind the d-TreeRPO terminal outcome; no RemeDi
+score is yet available.
+
+A second conditional waiter now makes the licensed RL follow-up causal.  It
+uses the frozen dense-confidence probability as a stopped log-odds prior for
+the existing Plackett--Luce scheduler and trains only a zero-initialized
+residual; the DRM and confidence head receive zero updates.  Its controls are
+random remasking, ordinary confidence, an explicit zero-update RemeDi-prior
+checkpoint, and the prior uniform-initialized scheduler when available.  The
+100/250/500-update milestones use batch four, group eight, AdamW `3e-5`, and
+complete dynamic online augmentations, with AIRV-32/NFE-16 selection and
+conditional AIRV-128 confirmation.  Scheduler checkpoints bind both the DRM
+source SHA-256 and exact quality-head SHA-256.  Seventeen focused tests pass
+in isolated checkout `repo_w2048_remedi_scheduler_rl_20260810`; session
+`drm_w2048_remedi_scheduler_rl_20260810` is waiting on the precursor and has
+not produced a result.
+
+The recent [generation-order controller
+paper](https://arxiv.org/abs/2607.08056) identifies another controlled
+representation ablation: its Plackett--Luce Unmask Policy Module consumes
+final transformer hidden states rather than confidence/margin alone.  A DRM
+`latent_upm` arm is now implemented with the frozen 2,048-dimensional final
+cell state plus mask/time/row/column features.  It retains the exact source,
+revocable transition, reward, group, seed, optimizer, and 100/250/500 update
+milestones of the earlier scheduler, so it tests hidden-state conditioning
+rather than another RL algorithm.  Random, confidence, and the selected
+summary-feature scheduler are matched at AIRV-32/NFE-16, with conditional
+AIRV-128.  The remote isolated checkout passes three direct latent tests and
+21 combined scheduler regressions; its waiter is live behind both scheduler
+predecessors.  This is a preregistered arm, not a result.
+
+[CoDD](https://arxiv.org/abs/2603.00045) is not RL. It combines frozen
+per-position diffusion logits with a tractable probabilistic-circuit prior to
+repair within-step factorization errors. That is relevant to ARC grid
+coherence, but the released one-dimensional domain circuits are not a valid
+drop-in 30-by-30 prior. The documented future test is a separately trained 2-D
+row/column/spatial-tree circuit evaluated at fixed NFE and candidate count;
+no CoDD arm was added to the current GPU queue.
+
+A final preregistered exact-reward arm targets the observed gradient-starvation
+mechanism directly. Ordinary exact-verifier GRPO and the existing Pass@2
+estimator both produce zero exact credit for an all-wrong group. The
+[fixed-baseline binary Sign estimator](https://arxiv.org/abs/2605.07689)
+instead maps wrong/correct exact-grid rewards to `-1/+1`, so every all-fail
+group remains active. The implementation compares matched scalar, 50/50
+shaped-plus-Sign, and pure Sign arms for 200 updates from the same step-1.6M
+plus TTT-5k checkpoint, with checkpoints 100/200, prompt batch eight, group
+four, two complete online augmentation views, Adam-Atan2 `1e-6`, SFT `0.25`,
+and unchanged token plus position likelihood. Random AIRV-32 selects by
+pass@2; AIRV-128 is gated on a non-scalar arm strictly beating the matched
+scalar pass@2. The isolated launcher is serialized behind latent UPM. This is
+queued work, not a result.
+
+A subsequent correctness-head arm adapts the June 2026 [Monte-Carlo Pass@k
+critic](https://arxiv.org/abs/2606.25451). It predicts exact-grid Pass@4 from
+each retained DRM path state, calibrates the inverse-implied Pass@1 probability
+with BCE plus Brier loss, and uses adjacent value changes plus the observed
+terminal exact residual as boundary credit. This differs from the existing
+path critic, which predicts shaped reward through a Polyak target and GAE. The
+Pass@4 head is trained only from support-rollout outcomes and is discarded for
+AIRV. Prior scalar runs supplied roughly 55% positive exact labels, satisfying
+the preregistered label-balance viability check. The 200-update arm is matched
+to the earlier GAE critic at coefficient `0.1`, seed `820081`, prompt batch
+eight, group four, two online views, Adam-Atan2 `1e-6`, and checkpoints
+50/100/150/200. Its isolated remote suite passes 217 tests and its persistent
+waiter is serialized behind fixed-Sign RL. No accuracy result exists yet.
+
+A further two-arm process-credit screen adapts July 2026
+[TP-GRPO](https://arxiv.org/abs/2602.06422). The existing EGSPO-style arm uses
+`terminal + lambda * (terminal - current greedy completion)` independently at
+each retained boundary. The new implementation instead uses adjacent greedy
+completion-reward changes and replaces a local change with
+`terminal - current completion` only where the preceding local trend opposes
+the overall trajectory, the current trend aligns with it, and the current
+trend also aligns with the remaining terminal change. A local-only arm is the
+matched component control for the turning-point arm.
+
+This is a bounded TP-inspired DRM experiment, not an exact reproduction: it
+uses current-policy one-shot greedy fills at four stratified retained
+boundaries rather than full deterministic ODE suffixes at every diffusion
+step. Both arms otherwise hold source, seed, rollout batch, two complete online
+augmentation views, Adam-Atan2 `1e-6`, SFT `0.25`, and 200-update budget fixed.
+Random AIRV-32 selects checkpoints 50/100/150/200; AIRV-128 requires the
+turning-point arm to beat both its adjacent-only control and the scalar control
+on pass@2. The isolated remote checkout passes 222 tests, and session
+`drm_w2048_tp_grpo_inspired_rl_20260810` is alive behind the Pass@4 critic.
+No accuracy result exists yet.
+
+The same screen now records a zero-update
+[OTCA](https://arxiv.org/abs/2604.19234)-inspired diagnostic rather than adding
+another accuracy arm. At each retained boundary it spatially pools the DRM
+decode latent, measures cosine similarity to the final retained latent, and
+correlates the adjacent similarity increase with the adjacent exact-verifier
+completion-reward increase. This tests whether latent progress is a useful
+temporal-credit proxy in this categorical recurrent solver. The diagnostic
+never enters the loss and cannot change an update. An OTCA-like latent-weighted
+objective should be promoted only if the correlation is stable and positive;
+otherwise it would merely inject an unvalidated dense signal. The paper's
+separate multi-objective combination was not queued because ARC exact, shape,
+and cell rewards are nested rather than clearly independent objectives.
+
+[MaskFocus](https://arxiv.org/abs/2512.18766) supplies a precise conditional
+use for that diagnostic. It ranks denoising steps by the absolute adjacent
+change in cosine similarity between intermediate and final generated-image
+embeddings, selects six of 64 steps, shuffles each selected mask, and optimizes
+all remasked final tokens. This is closer to DRM's UDM/GROW final-grid
+reconstruction than to trace-exact policy gradients. If the queued OTCA
+correlation is stably positive, the next isolated ablation is therefore
+UDM-GRPO with the top two of 16 latent-information-gain boundaries versus two
+stratified boundaries at identical rollout, forward-call, update, and AIRV
+budgets. The paper's entropy-based rollout routing remains a separate second
+ablation. No MaskFocus arm is currently queued, and no target grid may enter
+its label-free hindsight selector.
+
+A further source audit covered
+[Centered Reward Distillation](https://arxiv.org/abs/2603.14128). Its relevant
+DRM contribution is not another terminal-credit arm: it centers both verifier
+reward and current/reference implicit likelihood reward within each prompt
+group, eliminating the unknown partition function before squared reward
+matching. This is a direct component ablation of the already queued TraFL
+objective, which instead learns a prompt-conditioned `log Z`. The future
+comparison is therefore preregistered as learned-normalizer TraFL versus a
+centered, no-head CRD residual using the same antithetic completion scores and
+frozen reference. It is not added to the current GPU queue unless TraFL or the
+forward-noising GROW/UDM family first supplies positive matched evidence, or
+score diagnostics identify the normalizer as a conditioning problem. The
+paper's separate sampling and reference EMAs are deferred until that cheaper
+causal test passes.
+
+The [MaskGRPO](https://arxiv.org/abs/2510.02880) source audit identified one
+cheap ARC-specific estimator ablation that is not already in the queue. Its
+visual-token experiments truncate reverse states at mask ratio `gamma=0.8`,
+whereas the current UDM-GRPO high-noise arm covers approximately `0.5..1.0`.
+The trainer now has a scheduler-aware `very_high_noise` mode: it locates the
+first actual cosine-schedule state with mask ratio at least `0.8`, rather than
+mistaking 80% of timestep index for 80% masking. A matched 200-update arm keeps
+the step-1.6M plus TTT-5k source, rollout batch, three corruption samples,
+optimizer, learning rate, SFT anchor, and AIRV protocol fixed against UDM.
+This is labelled MaskGRPO-inspired truncation because the bounded one-epoch
+update does not implement the paper's repeated current/old importance-ratio
+optimization. Three focused behavioral/protocol tests and shell/static checks
+pass locally and remotely. Its worker and watchdog are alive behind the
+signal-rich TTT terminal marker; no accuracy result exists yet.
+
+The scheduler implementation now also supports the conditional
+[UPO confidence-reference](https://arxiv.org/abs/2510.05725) ablation described
+in the future-experiments plan. This leaves the current uniform-reference run
+unchanged. A confidence arm can instead initialize its zero-residual policy
+exactly from `top_token_confidence / 0.05`, then compare `beta=0` with the
+paper's `beta=1e-4` trajectory-level KL-gradient surrogate. The code records
+unnormalized sequential Plackett--Luce trajectory probabilities separately
+from the existing quota-normalized PPO score, applies the stopped
+current/old importance weight, and persists fail-closed reference semantics in
+the scheduler checkpoint. Seventeen focused scheduler/likelihood tests pass.
+This is a ready conditional stabilization test, not a queued accuracy arm and
+not a result. It is now serialized as a self-gating fallback behind the
+uniform, RemeDi-prior, and latent-UPM scheduler families. The launcher skips
+itself if any prior learned scheduler strictly beats deterministic confidence;
+otherwise it verifies identical saved step-zero tensors for `beta=0` and
+`beta=1e-4`, evaluates checkpoints 100/250/500 at AIRV-32/NFE-16, and promotes
+to AIRV-128 only after strictly beating both deterministic confidence and the
+stochastic reference. Two protocol/monitor tests and 28 focused scheduler
+tests pass locally and remotely. Persistent session
+`drm_w2048_confidence_reference_scheduler_rl_20260810` is alive and currently
+waiting for the uniform-reference scheduler; no accuracy result exists yet.
+
+An additional source audit covered
+[SRPO](https://arxiv.org/abs/2605.25507). Its relevant new variable is not
+suffix branching itself—DRM already has fixed-boundary tree rollouts—but
+self-localization of one improvable reset state under a fixed rollout budget.
+A label-free DRM reset scorer is now implemented from boundary entropy,
+top-confidence regression, and eligible-cell revision rate, with deterministic
+endpoint exclusion. The preregistered zero-update `8 full` versus
+`4 base + 4 random-reset suffix` versus `4 base + 4 self-reset suffix` support
+diagnostic is now executable and queued, rather than stopping at the selector.
+It chooses a failed source from the first four candidates when available, uses
+that identical source trajectory for both suffix arms, restores each prompt's
+row-local cached recurrence, and resamples only the divergent suffix. It reports
+equal candidate budgets and actual denoising-action compute separately, along
+with mixed/all-wrong/all-correct frequency, support exact and shaped reward,
+unique candidates, and reset distributions. The launcher is fail-closed on the
+annealed conjoint checkpoint's full-suite provenance and clean TTT endpoint,
+performs zero optimizer updates, and opens only the 758-row support split. Four
+focused tests pass both locally and remotely. Persistent waiter
+`drm_w2048_self_reset_suffix_diag_20260810` is alive behind the current
+MaskGRPO and confidence-reference terminal markers; no diagnostic result exists
+yet. No training arm is authorized by this preparation: self-reset must first
+strictly improve mixed-outcome frequency over both controls without reducing
+mean maximum support reward. Any later policy loss will cover divergent suffix
+actions only, leaving the shared prefix and deployed AIRV sampler unchanged.
+
+The conjoint full-suite handoff now fails closed on the final matched
+training-health comparison without idling the GPU for telemetry. ARC
+evaluation may start immediately after pretraining and tensor checkpoint
+audits finish; only final reporting waits for the complete
+`1.600M -> 1.650M` treatment/control W&B artifact. The final summarizer checks
+its arm lineage, fixed window, finite early/late values, and internally
+consistent deltas, then embeds it under
+`provenance.matched_training_health` in `combined_summary.json`. This prevents
+a downstream accuracy table from silently dropping the pretraining
+optimization tradeoff; the health values remain diagnostics, not ARC
+benchmark results. It also requires all ten exact 5k milestone windows, so a
+final scalar cannot masquerade as a complete 50k comparison. The focused
+summarizer suite passes 14 tests locally and
+on the isolated GH200 checkout.
+
+A pre-handoff audit caught and fixed an evaluator failure before the final
+checkpoint existed: the historical matched-control YAML omits the optional
+`arch.input_denoising` field, so direct indexing would have raised `KeyError`.
+The audit now applies the model's default `false` semantics and validates the
+treatment's exact reconstruction-only contract (`0.03` auxiliary weight, no
+feedback, `0.5` clean probability, mask rates `0.1/0.25`, 64 channels, two
+blocks, and no support-context consistency loss). The assertions pass against
+the live remote YAMLs; no training process was interrupted.
+
+The final checkpoint monitor is also resilient to NFS visibility lag: it
+audits through a temporary artifact, atomically renames only on success, and
+retries up to five times before failing loudly. Its focused handoff test passes
+in the remote environment, and the relaunched monitor reused all existing
+control audits through step 1.635M.
+
+The independently computed parameter-update geometry is now complete. Its
+provenance gate confirms source step 1.600M, matched endpoints at 1.650M, 28
+treatment-only adapter tensors, no control-only or missing source tensors, and
+checkpoint SHA-256 identities. Across the 103,392,099 shared parameters, the
+ordinary-control and conjoint updates have L2 norms `11.7384` and `12.1494`
+respectively (treatment/control norm ratio `1.0350`), but only `0.6853` cosine
+and `67.73%` nonzero-coordinate sign agreement. Their difference has L2 norm
+`9.4826`, or `80.78%` of the entire control-update norm. The shared recurrent
+layers are especially different (cosines `0.4960` and `0.5832`), whereas the
+output head remains nearly aligned (`0.9944`). Thus conjoint pretraining does
+not merely fit its new input adapter: it substantially redirects the shared
+solver update while leaving the direct output projection broadly similar.
+This is descriptive update geometry, not evidence that the redirected update
+generalizes better; that claim remains governed by the ARC evaluation.
+
+The durable artifact is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_conjoint50k_update_geometry_20260809/common_step1650000.json`,
+SHA-256
+`3be8723da2f7e0ca55d31ee654cab1456adf3c1b983c72367b1fd3c84d6c3267`.
+The expanded full-suite summarizer prints the global cosine and norm ratios in
+Markdown, preserves all parameter-group details in JSON, and passes 14 tests
+locally and remotely.
+
+The full causal evaluation will additionally report the candidate-rank context
+requested in earlier RL analysis. Across all 272 official queries it records
+oracle coverage, mean correct rank among covered queries, a max-K-plus-one
+rank that penalizes missing candidates, correct-answer vote count, top-K gains
+and losses, and every changed correct candidate. Six paired reports are
+required at AIRV-32 and three more if AIRV-128 is triggered. They are
+descriptive only and cannot influence the confirmation gate. The combined
+summarizer/rank suite passes 17 tests locally and remotely.
+
+The future direct Pass@2/PKPO launcher was also corrected after the evaluator
+parity audit. Both its smoke and main training calls explicitly request
+evaluator-decoded exactness, the manifest declares the maximum-rectangle rule,
+and checkpoint validation requires the matching decoded metadata. The former
+zero-outside canvas rule was stronger than deployed evaluation and is retained
+only as a diagnostic; historical content-only exactness remains too weak.
+The focused PKPO launcher test and isolated remote test both pass.
+
+The requested color-augmented, horizontal row-group experiment is also now
+persistently queued rather than existing only as code. The four-arm screen
+compares view-local GRPO, TA-GRPO-inspired symmetry-pooled GRPO, center-only
+pooled credit, and center-only pooled credit with an exact-row auxiliary,
+holding 64 rollout rows per update fixed. Its source checkpoint is selected for AIRV-128
+`pass@max` coverage before correct-rank and pass@2 tie-breaks; because that
+selection uses query labels, this is explicitly a diagnostic source-selection
+study rather than a deployable rule. Seven focused tests pass in the isolated
+checkout, and canonical session `drm_w2048_ta_grpo_20260810` is alive
+behind the serialized PKPO predecessor. No TA-GRPO accuracy result exists yet.
+
+A subsequent equation-level audit narrowed the naming claim. Reward pooling
+matches TA-GRPO Equation 3, but current DRM replay does not implement Equation
+4's requirement to score transformed responses under the original prompt. ARC
+symmetries change colors and coordinates, so faithful anchoring requires
+inverting the full action path and rebuilding recurrent states under the
+canonical prompt; directly scoring transformed actions there would be wrong.
+The queued screen therefore tests symmetry-pooled credit, not fully faithful
+TA-GRPO. Its manifest and run metadata explicitly record Equation 3 as present
+and original-prompt ratio anchoring as absent. A canonical-replay arm is gated
+on evidence that the cheaper joint-pooling mechanism helps.
+One duplicate waiter for the same checkout and launcher was detected and
+removed before PKPO completed; a normalized audit found no other identical
+checkout/launcher pairs among the live queue.
+This check is now reproducible through
+`scripts/audit_tmux_duplicate_launchers.py`; its three tests pass. The saved
+post-cleanup remote audit contains 50 parsed launcher sessions, 50 unique
+checkout/launcher pairs, and zero duplicates.
+
+An August 7 primary-paper scan did not add another immediate GPU arm.
+[SGPO](https://arxiv.org/abs/2608.06768) is stage-specific diffusion RL, but
+its early reward is largely constant under DRM's fixed per-boundary commit
+quota; its middle and late mechanisms overlap the queued progress-credit,
+timestep-window, and frozen-reference studies. A later three-stage credit gate
+is justified only if boundary diagnostics show terminal credit is actively
+harmful early or late. [PAST](https://arxiv.org/abs/2608.06794) mostly overlaps
+the existing halt/scheduler work, while [Latent Reward
+Registers](https://arxiv.org/abs/2608.03929) overlaps the path and Pass@4
+critics. These are documented future gates, not results and not added queue
+latency.
+
+The direct conjoint-by-RL interaction was subsequently promoted ahead of the
+unrelated objective queue. A small strict identity-only audit was then inserted
+after the completed conjoint study, so the unique GPU-producing handoff is now
+`conjoint full evaluation -> strict identity-only pre-TTT audit ->
+conjoint-by-RL factorial -> early-step focus -> denoising progress -> entropy
+boundary`; the later chain is otherwise unchanged. The identity audit uses the
+validated `num_aug=0` full suite, exactly one identity sample for each of 272
+queries, and no adaptation. It evaluates source, ordinary 50k control, and
+conjoint 50k checkpoints and saves view provenance; this is the correct test of
+ordinary pre-TTT decoding, unlike the existing TTT=0 AIRV-32 pool. The factorial
+still uses both post-TTT sources, identical AdamW-125 generalized-GRPO updates,
+and a fixed full ARC-1.5/ARC-2 AIRV-32 comparison—only its queue position
+changed. Its analyzer now records all four factorial-cell scores plus
+within-source deltas and the interaction for combined 220-task, ARC-1.5, and
+ARC-2 tables; rank, vote, discovery, and loss diagnostics remain paired by
+query. Following the post-TTT ensemble result, the factorial now additionally
+materializes the matched control+conjoint retained-top-two ensemble both
+before and after identical RL, records equal-source-vote pass@K and retained-
+union oracle coverage, and treats lost ensemble coverage as mode
+concentration. Thirty-seven focused local evaluation/factorial tests pass;
+the updated isolated remote waiter passes its 16-test selection,
+materialization, and interaction suite. Live tmux inspection confirms
+that only the strict audit waits directly on the full-evaluation marker, the
+factorial waits on its terminal marker, and the later arms remain serialized,
+so no second GPU frontier was introduced. This is queued work, not a result.
+
+The clean post-TTT contract was subsequently tightened for the RL handoff.
+Although the conjoint SFT anchor already used a zero corruption mask and zero
+input-reconstruction weight, that zero-valued auxiliary still produced
+explicit zero gradients on the adapter; AdamW could therefore change those
+unused tensors through decoupled weight decay. The trainer now temporarily
+freezes the input-denoising adapter during clean RL SFT. A real optimizer-step
+test requires bitwise-stable adapter tensors while retaining finite nonzero
+shared-solver gradients. Policy rollouts, replay, and AIRV continue to run in
+evaluation mode on clean inputs, so the complete post-TTT/RL/inference path no
+longer reactivates or silently modifies input denoising.
+
+Before the identity handoff, a live provenance audit found that the launcher's
+fallback `DRM_ROOT` still named the earlier annealed-evaluation checkout even
+though the waiting process had been started from the current conjoint
+repository. No identity metrics or GPU work existed yet. The waiter was safely
+restarted with both `DRM_ROOT` and `DRM_RUN_ROOT` explicit, pointing to
+`repo_w2048_conjoint50k_20260808`, and the local launcher default was corrected
+to the same repository. The source and conjoint configuration hashes and
+`evaluators/arc.py` were already identical across the two checkouts, but the
+current evaluator contains later inference/provenance support; pinning it
+removes an unnecessary version ambiguity before the one-view result.
+
+A zero-update [Progress Advantage](https://arxiv.org/abs/2606.26080)
+diagnostic then tested whether the exact action-log-ratio between the known
+AdamW-125 rank-promoting DRM checkpoint and its pre-RL TTT-5k reference could
+select better paths. On 96 held-out support prompts from six ARC-2 tasks, with
+three sampled paths and all 16 boundaries, the preregistered mean-progress
+selector reached `56.25%` exact versus `56.94%` expected from random choice.
+Its AUC was `0.5553`, but its 90% task-cluster bootstrap gain interval was
+`[-8.41, +6.38]` points. Maximum progress was the best ratio summary at
+`60.42%` exact (`+3.47` points), but remained uncertain
+(`[-1.74, +8.60]`); ordinary behavior likelihood was stronger at `63.54%`.
+The three-path oracle was `82.29%`, so candidate headroom is real, but this
+ratio does not identify it robustly. The promotion gate failed and no training
+arm was queued. The durable result is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_progress_advantage_adamw125_20260810/summary.json`
+(SHA-256
+`2b863d9f461cdf9a9b0ea7ff0dd2669d898e65ce7b61b70ba6c7ed23e1c3f580`).
+
+The distinct training-free [SOAR](https://arxiv.org/abs/2602.10953) inference
+gate now has paper-matched decision and beam-pruning primitives. They reveal
+all above-threshold positions in one parallel child or branch over top-K
+singleton positions, accumulate the mean confidence of each reveal action,
+pool candidates across parents, and dynamically collapse to one or restore
+width K according to the winning child's origin. Source review caught and
+prevented an incorrect token-count-weighted score that would have favored
+large parallel reveals. These helpers deliberately do not alter DRM's
+revocable StepMerge; a stateful monotone executor and support-only threshold
+calibration are still required before equal-call evaluation. The complete RL
+utility suite passes 160 tests, but this is implementation progress rather than
+an accuracy result or a new GPU job.
+
+The local tau/entropy-budget decoder predecessor was also recovered after a
+silent queue break. Its first nine-batch control inference had completed, but
+the evaluator crashed while writing metadata because the historical config
+predated optional IDDM/reporting keys. No metrics file or completion marker was
+therefore valid, and seven dependent local experiments remained waiting. The
+report writer now supplies the recurrent model's exact defaults for omitted
+IDDM, running-confidence, stability-weighted, and TAPS fields; two regression
+tests pass. The tau screen was relaunched persistently on the free RTX 3090.
+This records recovery and rerun provenance, not a decoder accuracy result.
+
+That recovery has now produced the two step-1.6M source controls on ARC-2
+holdout30 AIRV-32. Random and historical-confidence decoding are both
+`0.00%` at pass@1/2/5/10/32; confidence has `31.6656%` valid-cell accuracy
+versus random `31.4009%` (`+0.2647` point), while random has slightly higher
+internal shape accuracy (`12.0000%` versus `11.6970%`). The first strict
+`tau=0.7` arm then exposed an integration bug before completing batch one:
+the evaluator carries grid tokens as `int32`, whereas `argmax` returns
+`int64`, and the new tau/BACD/entropy masked assignments had only been tested
+with `int64` grids. The policy boundary now preserves the incoming grid dtype
+for all three decoders. Five focused int32 integration tests pass, the two
+completed controls are retained unchanged, and the persistent screen resumed
+from `tau=0.7`.
+
+The corrected strict `tau=0.7` source arm has now completed the same ARC-2
+holdout30 AIRV-32 protocol. It remains `0.00%` at pass@1/2/5/10/32, so there is
+no exact-solve evidence. It does improve valid-cell accuracy to `32.5234%`,
+which is `+1.1225` points over random and `+0.8578` point over historical
+confidence, while internal shape accuracy is `11.8788%` (between random's
+`12.0000%` and confidence's `11.6970%`). LM loss also falls to `3.41640`,
+versus `3.59134` for random and `3.54103` for confidence. This is a useful
+dense-decoding signal but not yet a reason to adopt strict tau: the threshold
+comparison and the conjoint-checkpoint half of the screen remain necessary.
+The metrics and candidate-diagnostic SHA-256 values are respectively
+`f817a584c421ba39766ae69bceb93b84f707a1a630c0a2abe90a8bd39142e13a` and
+`d9de13f5cdcefb5f0aee6202b316acdba905a4d0932f6a8b724cebaf9b5c4e97`.
+The persistent session advanced directly to strict `tau=0.8` without leaving
+the local GPU idle.
+
+Strict `tau=0.8` has now completed that identical source evaluation. It is
+again `0.00%` at pass@1/2/5/10/32. Valid-cell accuracy is `32.3139%`, which is
+`+0.9130` point over random and `+0.6483` point over historical confidence but
+`-0.2095` point below strict `tau=0.7`. Its internal shape accuracy is
+`11.7576%` and LM loss is `3.42278`; neither reverses the exact-first ordering.
+All 30 tasks and 50 queries are present, with 1,645 unique outputs among 1,650
+samples and 1,599 stored top-32 ranked entries. The metrics and
+candidate-diagnostic SHA-256 values are respectively
+`c1bfeb5c356ee2c5abc836db10a3533f6a1d8ce49aff189e0306adeca0fc7034`
+and `8587f6e4f0ddb3362a3a80ca4cc2072a85c34a9761cc3601bb0478c6a107d0d6`.
+Strict `tau=0.9` subsequently completed with no exact answer at any cutoff.
+Its `32.0562%` valid-cell accuracy is `+0.6553` point over random and `+0.3906`
+point over historical confidence, but `-0.4672` point below strict `tau=0.7`.
+Internal shape accuracy is `11.8788%` and LM loss is `3.42938`. Coverage is all
+30 tasks and 50 queries, with 1,638 unique outputs among 1,650 samples and
+1,593 stored top-32 ranked entries. Metrics and candidate SHA-256 values are
+`ac1c6cb61cd2d1bb00c18d74dc258dc37f25dc50715bedcd43a651be7e976d7c`
+and `8432b49d6a7019ea9457f39649b63a3b3aca01cbc72d3f5d92d89993c5f0fd8b`.
+The released-code `tau=0.9` progress-floor variant has now completed. It also
+has `0.00%` exact accuracy at every cutoff and reaches `32.0566%` valid-cell
+accuracy, only `+0.0004` point over strict `tau=0.9`; shape accuracy remains
+`11.8788%` and LM loss is `3.42937`. It has complete 30-task/50-query coverage,
+1,638 unique outputs among 1,650 samples, and 1,593 stored top-32 ranked
+entries. The
+ranked candidate order is unchanged on 47/50 queries; only three candidate
+sets change and none gains an exact output. Thus the paper's progress floor is
+effectively inert for this fixed 16-boundary DRM evaluation and does not
+displace strict `tau=0.7` as the provisional dense-metric leader. Metrics and
+candidate-diagnostic SHA-256 values are
+`1bc088cd9a46722c9503465c4f0ad70ac1c47a4e990103035eeb7b357482b5d2`
+and `679854c7793a934b89e8d0b6385cd37adadbfeacf0fc97de2bfbcfa466951b7e`.
+The BACD `0.6/0.9` source arm subsequently completed all 30 tasks/50 queries.
+It remains `0.00%` at every exact cutoff and reaches `32.2942%` cell accuracy:
+better than random (`31.4009%`) and confidence (`31.6656%`), but below strict
+`tau=0.7` (`32.5234%`). Shape accuracy is `11.8788%`, LM loss `3.42920`, mean
+unique outputs `32.78/33`, and mean top-vote share `3.64%`. Metrics and
+candidate-diagnostic SHA-256 values are
+`230456c606bec43a15f6e24e223899285ab4e042f10d3c9d40dfefb4dc9ae249`
+and `8424db8de628cb1cabf95ce0e75dd6bb934934917d97377d2836eac52dc23c20`.
+The session advanced directly to entropy-budget decoding; that arm and the
+conjoint-checkpoint half remain pending, so no decoder is promoted yet.
+
+The source `entropy01` arm subsequently completed all 30 tasks and 50 queries.
+It remains `0.00%` at pass@1/2/5/10/32 and reaches `32.1321%` valid-cell
+accuracy: above random (`31.4009%`) and confidence (`31.6656%`), but below
+strict `tau=0.7` (`32.5234%`) and BACD (`32.2942%`). Shape accuracy is
+`11.8788%`, LM loss `3.57703`, mean unique outputs `32.84/33`, and mean top-
+vote share `3.45%`; it provides neither exact-solve evidence nor a diversity
+gain. Metrics and candidate-diagnostic SHA-256 values are
+`6b711d3ffb1fa3eb524d4ca821dc6e377c16b4c7a6b95654b7146eca14c02e84`
+and `7e1be0a1b05b5fe0c86831a590e9f4b9ad035998b7e911d7c1ad8a30577a243d`.
+All eight source arms are now complete. Strict `tau=0.7` is the provisional
+dense-metric leader, but every exact metric ties at zero; the step-1.65M
+conjoint half is running and remains necessary for any decoder decision.
+
+The conjoint checkpoint's random and historical-confidence controls have now
+also completed all 30 tasks and 50 queries. Both remain `0.00%` at every exact
+cutoff. Confidence moves valid-cell accuracy only `73.5187% -> 73.6177%`,
+internal shape accuracy `12.0000% -> 11.9394%`, and LM loss `0.97644 ->
+0.97277`. Mean distinct outputs are `27.54/33` and `27.44/33`, respectively,
+so confidence does not materially change candidate concentration. Metrics and
+candidate-diagnostic SHA-256 values are
+`5018c6b05286d75c9467303c216e8f908cb8f77153c850408cfb2401c0b4501b` /
+`843305052c4572da7214be1e4694b410749b37f9c6a987be1dad4cf4317bfcb2`
+for random and
+`43d8273c248784f84116d049deeec2cc0c28a8ad39645294eb9a2e48df2d709d` /
+`0614a842c3a4ece4739ea29443914655b2d0c4c0fff3ed32017b9701feacdf97`
+for confidence. The screen has advanced to strict `tau=0.7`; no decoder is
+promoted from this exact tie.
+
+The conjoint-checkpoint strict `tau=0.7` arm has now completed. Exact
+pass@1/2/5/10/32 remains zero, so it does not clear the exact-first promotion
+gate, but it is the first treatment decoder with a meaningful dense movement:
+valid-cell accuracy is `74.1354%`, versus `73.5187%` for random and `73.6177%`
+for confidence. LM loss also improves to `0.94987` from `0.97644/0.97277`.
+Internal shape accuracy is tied with confidence at `11.9394%`, and mean
+distinct outputs remains essentially unchanged at `27.40/33`. Thus strict tau
+improves the average grid without collapsing diversity, but still does not
+produce a single exact holdout answer. Metrics and candidate-diagnostic
+SHA-256 values are
+`5f1ef6f7e7cc4bab34837ed84c023c1c71ac8172b5578a64ed4c111b16ffaa13`
+and `fd5a8374b962eead6738dc003d27cb11376f57439a76206add6cd0e4f9d7f233`.
+The local screen advanced directly to `tau=0.8`.
+
+The conjoint-checkpoint strict `tau=0.8` arm has now completed the same
+30-task/50-query AIRV-32 evaluation. It also remains `0.00%` at
+pass@1/2/5/10/32. Its valid-cell accuracy is `74.0464%`: `+0.5277` point over
+random and `+0.4287` point over historical confidence, but `-0.0890` point
+below strict `tau=0.7`. Its LM loss is slightly better than `tau=0.7`
+(`0.94811` versus `0.94987`), while internal shape accuracy is slightly worse
+(`11.8788%` versus `11.9394%`). Mean distinct outputs is unchanged at
+`27.40/33`, with mean winning vote count `5.52/33`, so the dense change is not
+explained by a diversity collapse. Exact accuracy remains the primary gate;
+therefore `tau=0.7`, not `tau=0.8`, remains the provisional dense-metric leader
+while the remaining conjoint decoder arms run. Metrics and
+candidate-diagnostic SHA-256 values are
+`e55533a09cd8cac5b854b3ecd17a1d658ec828e7309862b5ee60f747144414b2`
+and `98d26def025becabc9a90d7d74188f97066396d23bbf7654737a9a597b16937a`.
+The persistent screen advanced directly to strict `tau=0.9`.
+
+The conjoint-checkpoint strict `tau=0.9` arm has now completed. All exact
+cutoffs remain zero. It is the narrow dense leader so far: valid-cell accuracy
+is `74.1616%`, only `+0.0261` point above `tau=0.7`, while LM loss improves
+from `0.94987` to `0.94158`. Internal shape accuracy is `11.8788%`, below
+`tau=0.7` by `0.0606` point. Mean distinct outputs is `27.38/33` and mean
+winning votes is `5.42/33`, so the gain is not attributable to candidate
+collapse. This small no-exact difference does not overturn the promotion
+gate; `tau=0.7--0.9` should be treated as a dense-performance plateau until a
+larger exact-bearing evaluation distinguishes them. Metrics and
+candidate-diagnostic SHA-256 values are
+`66d36792528a9ec904802558157255a07b467312b93a1dc95a9b76fc9d57fb26`
+and `a069ca9c1cfc02f19427377fc3cdee5225ac28ee3a040f6ab0f019c23bf63f8e`.
+The screen advanced to the `tau=0.9` floor ablation.
+
+The conjoint-checkpoint released-code `tau=0.9` progress-floor arm has now
+completed. It remains exactly zero at pass@1/2/5/10/32 and is effectively tied
+with strict `tau=0.9`: valid-cell accuracy changes only
+`74.1616% -> 74.1645%` (`+0.0029` point), LM loss changes
+`0.941584 -> 0.941336`, and internal shape accuracy is identical at
+`11.8788%`. Mean distinct candidates move `27.38 -> 27.40` of 33 and mean
+winning votes `5.42 -> 5.44`; 47/50 top-ranked candidates are unchanged and
+neither arm contains an exact candidate. The scheduled-progress floor is
+therefore neutral on both source and conjoint checkpoints at this 16-step
+horizon and should not be promoted. Metrics, candidate-diagnostic, and paired
+rank-comparison SHA-256 values are
+`f79151e89daf1c66ebd4572e5710efcd6709e844a19cd761fbf13538f221ce94`,
+`651d98df9fcf5a55c246d9a69febc713e175aa6404c93cb37755a833fef97bc3`,
+and `d76ccd06d9f98445ff0d537aefd752a54b96740d0c1c4f6969f75468f5c7655e`.
+The local screen has advanced to the conjoint BACD `0.6/0.9` arm.
+
+A pre-completion audit found that the live launcher's old terminal summarizer
+incorrectly asserted exactly 33 unique candidates per query. The evaluator's
+`candidate_count` is the number of distinct outputs among the fixed 33 sampled
+identity-plus-AIRV views, so duplicate outputs legitimately reduce it to
+28--33; the `ranked_candidates` artifact is separately truncated at pass@32.
+No task/query coverage is lost and inference artifacts are unaffected. Across
+the six completed source arms, mean unique outputs are `32.74--32.90` and mean
+top-vote share is only `3.27--3.76%`, so the provisional dense gain does not
+come from candidate collapse. The replacement validator independently
+reconstructs task-macro pass@1/2/5/10/32 from every candidate rank list,
+validates query identities and rank/hash structure, and records SHA-256 values
+for metrics and diagnostics across all 16 arms. A separate persistent monitor
+will run it after the original session exits and will release the downstream
+queue only if that validation passes; thus the stale terminal assertion cannot
+discard the completed GPU work or certify an incomplete screen.
+
+That terminal validation has now completed. All 16 source/checkpoint-by-decoder
+cells cover exactly 30 ARC-2 holdout tasks, 50 query outputs, and 1,650 sampled
+identity-plus-AIRV views. Every decoder remains `0.00%` at
+pass@1/2/5/10/32, so none is promoted for exact inference. Under the
+prespecified exact-first then dense tie-breaker, strict `tau=0.7` is the source
+checkpoint's dense leader (`32.5234%` cell accuracy versus `31.4009%` random),
+while released-code `tau=0.9` with the progress floor narrowly leads the
+conjoint checkpoint (`74.1645%` versus `73.5187%` random). The latter differs
+from strict `tau=0.9` by only `+0.0029` percentage point and is therefore a
+numerical plateau, not evidence for the floor. BACD reaches `74.0478%` and the
+entropy-budget arm `73.9152%`; neither beats the strict-tau plateau or creates
+an exact candidate. Candidate diversity stays within `27.36--27.54` distinct
+outputs of 33 for all conjoint arms, ruling out broad collapse as the source of
+the dense gain.
+
+The validated summary is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_tau_budget_decoder_screen_20260809/summary.json`
+(SHA-256
+`8eaa5d0cb0a34783fd4d66d430e982d0184912cd1207ff122d034d7bf8366d3d`).
+Both `TAU_BUDGET_SUMMARY_VALIDATED` and `TAU_BUDGET_SCREEN_COMPLETE` exist.
+The released local queue immediately advanced to the support-only CAPO
+sequence-calibration diagnostic. Random remasking therefore remains the
+deployment default; the tau family is retained only as a dense-quality
+training/diagnostic intervention until an exact-bearing matched evaluation
+shows otherwise.
+
+AIRV consensus was also calibrated as a possible future label-free RL signal,
+separately from the earlier candidate-ordering replay. Across eight saved
+post-TTT width-2048 AIRV-32/128 pools, top-one vote-share AUC ranged from
+`0.838` to `0.969`, confirming that consensus is informative for ranking.
+Absolute pseudo labels were not reliable enough, however: a fixed top-one
+vote-share threshold of `0.5` yielded `30/44 = 68.2%` precision when pooling
+the eight arms, and requiring the AIRV-32 and AIRV-128 top answers to agree
+raised this only to `15/21 = 71.4%`. The early full-suite conjoint TTT=0 AIRV-32
+pool was more cautionary: vote-share AUC was `0.931`, but only one of 21
+answers above the same threshold was correct because the positive base rate
+was extremely low. Therefore no consensus-pseudo-reward GPU arm was added.
+The matched full-suite run has a CPU-only post-hoc monitor that will repeat the
+calibration for every control/conjoint TTT arm and cross-budget pair. This
+remains a label-informed diagnostic—query labels are used only to measure
+calibration after ranking—and promotion requires substantially higher
+precision or a support-derived calibration signal. The eight-pool artifact is
+`/media/jcole75/8T/arc2026-runs/label_free_candidate_surrogate_replay_20260809/consensus_calibration.json`
+(SHA-256 `4aa657941be76bd4023e81eedf268df5aff63c890effe686d2a5d79f6f223094`).
+
+A primary-paper cross-check also identified Pixel-wise Policy Optimisation as
+the direct continuous-image analogue of the already completed token-exact
+GRPO arm: it attaches each pixel's feedback to that pixel's transition
+log-probability rather than broadcasting one image reward to every pixel. This
+supports DRM's cell-local credit assignment but does not rescue the negative
+coefficient-`0.5` result, which sharpened known correct modes while deleting a
+marginal one. The trainer now records a zero-extra-pass diagnostic for future
+small-coefficient tests: local/global advantage-vector cosine, sign agreement,
+sign conflict, and active selected-action count. These are credit-vector
+measurements, not gradient-cosine results. A more expensive gradient-surgery
+arm remains gated on observing persistent conflict first.
+
+The corresponding small-credit experiment is implemented but not yet queued.
+It compares the factorial's matched scalar AdamW-125 control with token-local
+coefficients `0.05`, `0.10`, `0.10` gated to candidates at or above
+`98%` valid-cell accuracy, and an annealed `0.10` arm. The annealed arm holds
+local credit through 50% of the 125 updates, linearly removes it by 80%, then
+uses scalar whole-grid credit alone for the final 20%. Fixed `0.10` is retained
+as its matched control. It preserves the same full-suite support data,
+dynamic online augmentation, rollout budget, optimizer, seed, SFT anchor, and
+AIRV-32 evaluation, so the dense-credit setting is the only causal change.
+Default schedule endpoints `1.0/1.0` exactly preserve prior fixed-coefficient
+runs; metadata and W&B record the schedule and effective coefficient.
+The launcher is persistently serialized after the joined self-reset diagnostic,
+which waits for both major post-factorial branches and the full conjoint
+evaluation. This creates one terminal queue position rather than a competing
+GH200 frontier, and the monitor verifies that CUDA is idle before launch. The
+implementation and launcher are covered by 248-test local and isolated remote
+RL suites; no accuracy result exists yet. Persistent session
+`drm_w2048_token_exact_small_conflict_20260810` is alive at its unique terminal
+queue gate.
+
+A follow-up source audit supports keeping that screen simple. Prior
+multi-objective evidence finds carefully tuned scalarization competitive with
+costlier gradient-surgery methods, so actual gradient projection remains
+conditional on measured conflict. A new behavioral-advantage-corrected
+diffusion-policy paper instead targets learned-Q bias in offline environmental
+control; its behavior critic and Bellman correction do not address DRM's
+on-policy exact-verifier setting and were not added to the queue.
+
+The primary-source audit also covered [Re-evaluating Confidence Remasking in
+Masked Diffusion Language Models](https://arxiv.org/abs/2606.12232). It reports
+that post-hoc confidence remasking gives little benefit over a strong
+confidence-unmasking baseline at ordinary decoding granularity and can collapse
+diversity under stochastic decoding. DRM is not the paper's monotone masked
+sampler, so this is supporting caution rather than direct evidence. It matches
+the observed DRM risk that sharpening frequent candidates can remove a rare
+correct mode. Therefore random remasking remains the primary AIRV path,
+confidence remains a matched inference ablation, and every primary comparison
+must retain pass@max, unique candidates, correct-answer ranks, and vote
+concentration. A confidence arm must be compared directly with random whenever
+remasking itself is the variable. No additional confidence-only GPU arm was
+queued.
+
+A second primary-source audit covered
+[BackPlay](https://arxiv.org/abs/2601.06428). It is distinct from the queued
+RemeDi head despite using the same frozen-backbone/head-only deployment
+contract. RemeDi trains on independently inserted wrong colors at one noise
+level; BackPlay transplants a frozen model's predictions from an earlier,
+more-corrupted state into a later state with richer revealed context, then
+trains the head to recognize which earlier commitments remain correct. This is
+particularly relevant to DRM's revocable grid cells and to the earlier question
+of learning whether a proposed answer cell is correct.
+
+The conditional ARC experiment is preregistered, implemented, but not queued
+and not a result. The data path now constructs exactly nested absorbing-mask
+states, samples frozen-model proposals at the more-corrupted state, selects
+up to `ceil(valid_output_cells / 32)` newly revealed cells by proposal
+confidence, transplants those proposals into the richer state, and applies
+visible-cell BCE only. It records transplanted-artifact and ordinary-visible
+calibration separately and leaves the existing synthetic-RemeDi default
+unchanged. A staged, non-queued launcher now waits for the matched RemeDi head,
+trains 500 BackPlay head-only steps with the same checkpoint, split, batch,
+learning rate, seed, augmentation, and calibration budget, and promotes only
+if BackPlay passes every label-free baseline gate while strictly improving
+held-out AUC and Brier over RemeDi without lower one-cell error recall. The
+eventual experiment will compare matched synthetic-RemeDi and look-back
+correctness heads with
+the DRM frozen, support-only labels, whole-task calibration holdout, complete
+dynamic online augmentations, and identical optimization budget. AUC, Brier,
+and one-cell error recall/precision must improve over token-confidence, margin,
+entropy, and synthetic-RemeDi controls before AIRV. Even then, the head remains
+a stopped prior for the existing residual scheduler RL; it does not authorize
+backbone updates or a new query-label reward.
+
+### 37. Signed entropy-capacity token credit is implemented, not yet evaluated
+
+A distinct RLVR transfer was added from [Where Hindsight Credit Can Reside: A
+Signed-Capacity View of Token Updates in
+RLVR](https://arxiv.org/abs/2604.11056). HAPO standardizes current-policy token
+entropy within one rollout group, clips it by the magnitude of that rollout's
+verifier advantage, and uses the reward sign to amplify high-entropy token
+updates while damping low-entropy ones. Unlike the existing DGPO estimator, it
+needs no frozen-reference policy and does not preserve credit through mean-one
+weights; it directly but boundedly shapes the token-level advantage while
+preserving every nonzero advantage sign under the supported controls.
+
+The isolated `hindsight_aware_token_advantages` utility is implemented with
+prompt-group-local statistics, caller-supplied invalid-action exclusion,
+detached rollout credit, an exact constant-entropy fallback, and
+sign/degeneracy telemetry. A primary-source re-audit confirms that the
+implementation follows equations 5--6 and the paper's selected
+`alpha=0.2, phi=2` controls. It also exposed a protocol weakness before
+execution: the staged diagnostic retained only the final denoising boundary,
+whereas the paper normalizes entropy over a rollout group's trajectory-token
+actions. The corrected executor retains four uniformly spaced noninitial
+boundaries and concatenates their actions before group normalization, matching
+the intended four-boundary DRM replay budget without increasing its 6,016
+rollout model-row calls. The complete DRM-RL tensor suite plus the revised
+diagnostic tests pass `211` focused tests. The
+support-only, zero-update executor is queued after the existing local
+diagnostic chain. It will exhaustively cover 94 support pseudo-prompts with
+6,016 model-row calls and test group degeneracy, both reward signs, sign
+safety, credit dispersion, and post-hoc support-error alignment without
+opening query data. No trainer integration, accuracy result, or training-arm
+queue entry is claimed. Only a passing diagnostic can promote one matched
+`alpha=0.2, phi=2` scalar-control ablation after the conjoint-by-RL factorial;
+the staged `alpha=0.5` default was corrected before execution after checking
+the paper's main setting and sensitivity study.
+
+### 38. Future-KL should not be added to the one-update control
+
+[FIPO: Eliciting Deep Reasoning with Future-KL Influenced Policy
+Optimization](https://arxiv.org/abs/2603.19835) was audited as a possible dense
+credit mechanism. Its official code computes a discounted future sum of
+`log pi_current(a) - log pi_behavior(a)`, converts that sum to a detached
+influence weight, and multiplies the ordinary outcome advantage. The released
+32B setting includes the current action, uses a half-life of 32 actions, drops
+extreme ratio-above-10 contributions, and clips the weight to `[1, 1.2]`.
+
+Under the current one-policy-epoch DRM protocol, however, the only loss is
+evaluated before the optimizer step while current and behavior policies are
+identical. Future-KL is consequently zero and its influence weight is one for
+every action, apart from numerical recomputation noise. A nominal FIPO arm
+would therefore be the scalar-control arm under another name, so none was
+implemented or queued.
+
+The method is conditionally relevant to rollout reuse. If the existing GSPO-4
+screen first passes its exact-rank gate, a matched `GSPO-4 + Future-KL`
+ablation is justified because epochs two through four evaluate the cached
+behavior actions after policy updates. For DRM, the future sum must run over
+causal retained denoising boundaries; ordering parallel grid cells within one
+boundary would be invalid. Promotion also requires a fixed-rollout diagnostic
+that proves epoch-one identity and nonzero detached boundary-weight dispersion
+after the first optimizer update. This is a documented conditional direction,
+not an accuracy result.
+
+### 38a. H2SD is cheap in DRM vocabulary space but needs a real privileged hint
+
+[H2SD](https://arxiv.org/abs/2607.18955) routes verified rollouts to
+reward-sign-preserving RLSD magnitude modulation and failed rollouts to
+student-to-teacher reverse KL under privileged context. Its formal equations
+write a stopped teacher from the same current policy, while the reported
+experimental table specifies a teacher initialized from the original policy
+checkpoint and never synchronized. A paper-faithful reproduction should use
+the latter frozen teacher and reserve a refreshed stopped-current teacher for
+a named ablation. The reported H2SD setting uses eight rollouts, learning rate
+`1e-5`, reverse-KL coefficient `1`, RLSD magnitude/clip controls `1.0/0.2`, and
+a top-100-plus-tail approximation for failed trajectories. The offline hints
+contain intermediate deductions and a final verifier-accepted answer, although
+only the final answer is independently verified.
+
+DRM does not need that top-100 memory approximation: the evaluated ARC dataset
+declares vocabulary size 13 including padding and MASK, so exact categorical
+reverse KL over legal colors is cheaper and more faithful. The unresolved
+question is privileged-context quality. Supplying a held-out support output
+can collapse the failed-rollout branch into an expensive SFT anchor, whereas
+the paper uses a process-bearing rationale. The preregistered zero-update gate
+therefore compares real-input/output privilege with no privilege and a
+mismatched-input copy control, and measures reverse-KL versus SFT gradient
+cosine. H2SD will not enter the training queue unless it improves target-token
+probability beyond that shortcut control and has gradient cosine below `0.95`.
+This is a source-audited future experiment, not an accuracy result.
+
+### 39. Full-suite 100k-example TTT control is the first accepted post-TTT row
+
+The matched ordinary-50k control has completed the preregistered full-suite
+TTT and AIRV-32 path. Adaptation was exactly 6,250 Adam-atan2 optimizer updates
+at batch 16, or 100,000 dynamically augmented support examples, with complete
+D4/color/translation augmentation, EMA `0.99`, a 400-update warmup to constant
+`3e-5`, and no evaluation-query labels. The finetune report records 6,250
+dataloader batches and optimizer steps, 55.03 examples/s, 1,817.10 seconds in
+the measured training window, and a 22.85 GiB CUDA allocation peak. The final
+EMA snapshot was evaluated on all 100 ARC-1.5 hard tasks and all 120 ARC-2
+tasks/172 queries, for exactly 220 tasks and 272 query outputs.
+
+| Matched ordinary control, AIRV-32 | Combined p1 | p2 | p5 | p10 | p32 | Cell accuracy | Top-2 shape coverage | Top-2 exact queries |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Before TTT | 0.9091% | 1.3636% | 1.8182% | 1.8182% | 1.8182% | 60.7641% | 73.5294% | 3/272 (1.10%) |
+| After 100k-example TTT | **13.8636%** | **15.3788%** | **15.6061%** | **16.0606%** | **17.6515%** | **79.3986%** | **85.2941%** | **35/272 (12.87%)** |
+
+| Dataset after TTT | p1 | p2 | p5 | p10 | p32 | Raw correct queries at p1/p2/p32 | Fully solved tasks at p1/p2/p32 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ARC-1.5 hard100 | 26.00% | 29.00% | 29.00% | 30.00% | 32.00% | 26 / 29 / 32 of 100 | 26 / 29 / 32 of 100 |
+| ARC-2 full120 | 3.7500% | 4.0278% | 4.4444% | 4.4444% | 5.6944% | 5 / 6 / 9 of 172 | 4 / 4 / 5 of 120 |
+
+ARC-2's reported percentage is the official evaluator's task-macro mean of
+per-query correctness; multi-query tasks can therefore contribute fractional
+task equivalents. The raw counts above make the interpretation explicit.
+At p1 the five correct ARC-2 query outputs span five tasks, four of which have
+every test query correct. At p32 nine query outputs are covered and five tasks
+are completely solved. Across both datasets, the ranked top two contain 35
+exact query outputs and the AIRV-32 pool contains 41 exact query outputs.
+
+For the queued RL interaction, the remaining rank frontier is small and
+specific. Of those 41 exact outputs, only six are below rank two, and each has
+exactly one vote: ARC-1.5 `task_21` rank 21, `task_10` rank 27, and `task_48`
+rank 9; ARC-2 `4c3d4a41` query 1 rank 4, `71e489b6` query 0 rank 11, and
+`58490d8a` query 0 rank 16. Median correct rank is one despite mean rank
+`3.10`. Subsequent RL must therefore report both top-two and pass@32 plus
+candidate transitions: moving these rare modes upward would be useful, but
+sacrificing the 35 established top-two modes would not be an improvement.
+This is predominantly candidate creation rather than reranking of the tiny
+pre-TTT pool: only three of four pre-TTT exact outputs persist, `task_50` is
+lost, and 38 exact query outputs are newly covered. The retained `task_7`
+moves from rank four to rank one; `task_30` and `981571dc` remain rank one.
+
+This is a complete benchmark evaluation, not a clean held-out-generalization
+claim. The audited pretraining corpus contains all named ARC-1.5 families and
+identifier-matched families for 90 of the 120 ARC-2 evaluation tasks. Earlier
+pair-level canonicalization found no direct official pair match inside the
+selected named families, but it did not rule out related or unnamed
+transformation templates. The result is valid for the requested full-suite
+control/treatment comparison; capability claims must also retain the
+identifier-absent ARC-2 slice and a genuinely transformation-held-out suite.
+
+The dense and shape diagnostics agree that TTT is doing real work rather than
+only promoting pre-existing candidates. Valid-cell accuracy rises by 18.63
+points, mean best shape-aligned cell accuracy rises
+`55.6249% -> 73.9581%`, and ranked top-two shape coverage rises by 11.76
+points. The internal per-view shape metric falls `8.9906% -> 8.2331%`; this is
+not the deployed ranked-candidate shape metric and reinforces the need to keep
+both measurements. Halt accuracy also falls and halt loss rises, so this row
+does not by itself establish that every internal auxiliary improved.
+
+The accepted metric, candidate diagnostic, submission, and shape diagnostic
+SHA-256 values are respectively
+`0bf2e1cc41dbffe8d928f6941e8b41fc65e97936916d1d23da005a17adeccbe3`,
+`dbb602f720c8d1305cc12344d09d162f5b228aa58ed51cd02ac17b9b752ab758`,
+`865fdb6d7cdd28b32175b812c251e761e870dd54abb4ff34cb1652ee4ad628a0`,
+and `99adf5dc27a341c3e8fde550d4cdb6ce1b70f86f8ee9bf1fd3d62e8ed98cf3be`.
+This is the matched control, not evidence for conjoint denoising. The same
+continuous sequence has advanced to the causal conjoint-transfer arm: clean
+input/output-denoising TTT from the conjoint-50k checkpoint, again 6,250
+updates and 100,000 support examples, with W&B online. Only its completed
+AIRV metrics can answer whether conjoint pretraining improves adaptability.
+
+The clean-input/no-aux conjoint-transfer adaptation completed and passed its
+contract: 6,250 optimizer/dataloader steps at batch 16, exactly
+100,000 dynamically augmented support examples, Adam-atan2, 400-step warmup
+to constant `3e-5`, EMA `0.99`, and no resume or dataloader skip. All online
+D4/color/translation switches are enabled. Effective input-clean probability
+is `1.0`, masked-input cells per example are zero, and reconstruction
+auxiliary weight/loss are zero, so this is the intended causal test of the
+50k-step conjoint checkpoint under ordinary clean-input TTT. Training took
+1,850.18 measured seconds at 54.05 examples/s and peaked at 23.30 GiB. The
+finetune report/checkpoint SHA-256 values are
+`4fbe5340c592d4344a3ef4abb09d5d5262609522fb3fc25f52355b47a22ca49b`
+and `4f2c5c494828429d8a765afad52aab6716b7afa87ca66d6fc97bceb1739cc68a`.
+Its AIRV-32 evaluation subsequently completed exact coverage of all 220 tasks
+and 272 query outputs.
+
+| 100k-example clean-input TTT source | Combined p1 | p2 | p5 | p10 | p32 | Cell accuracy | Top-2 shape coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Matched ordinary-50k control | 13.8636% | **15.3788%** | 15.6061% | 16.0606% | 17.6515% | **79.3986%** | **85.2941%** |
+| Conjoint-50k, clean TTT | **14.0909%** | 14.6970% | **15.8333%** | **16.7424%** | **18.1061%** | 78.5312% | 83.8235% |
+
+The result is mixed rather than a uniform conjoint win. ARC-1.5 hard100 is
+`26/27/28/30/32%` at pass@`1/2/5/10/32`, versus control
+`26/29/29/30/32%`: identical endpoints but two fewer top-two solves. ARC-2
+full120 improves at every cutoff, from control
+`3.7500/4.0278/4.4444/4.4444/5.6944%` to
+`4.1667/4.4444/5.6944/5.6944/6.5278%`. In raw ARC-2 query outputs that is
+`7/8/10/10/11` correct at the five cutoffs, versus `5/6/7/7/9`; fully solved
+ARC-2 tasks are `4/4/5/5/6`, versus `4/4/4/4/5`. Thus conjoint transfer adds
+ARC-2 breadth but does not improve the combined two-submission objective.
+
+The prespecified identifier-absent slice is directionally better. Among the
+30 ARC-2 task ids/50 queries absent from the NVARC-v2 family-name inventory,
+the ordinary control covers one exact query (`d35bdbdc` query 2 at rank 2),
+while clean conjoint covers that query plus `36a08778` query 0 at rank 1.
+Task-macro pass@1 therefore changes `0.0000% -> 1.6667%` and pass@2/5/10/32
+changes `1.1111% -> 2.7778%`. This is one additional query, not a statistically
+stable held-out result, and identifier absence does not exclude an unnamed
+transformation-equivalent pretraining family. It nevertheless shows that the
+ARC-2 improvement is not entirely confined to identifier-matched tasks. The
+slice report is
+`analysis/control_clean_overlap/pretraining_eval_id_overlap.json` in the
+authoritative full-evaluation run (SHA-256
+`d6c3e944472f23a4968f6a501fd56b01d874bcaeb77ad0005a177199da0b5554`).
+
+Candidate-level comparison confirms redistribution rather than simple
+promotion. Both checkpoints have 35 exact query outputs in their top two, but
+only 26 are shared: the conjoint checkpoint gains nine and loses nine. At
+pass@32 it covers 43 exact outputs versus 41, with ten gains, eight losses,
+and 33 shared. Mean correct rank among covered outputs improves slightly from
+`3.10` to `2.88`, while mean correct votes fall from `14.17` to `12.37` and
+singleton correct candidates rise from six to nine. Mean candidate diversity
+is essentially unchanged (`28.38 -> 28.53`). These high-churn transitions are
+why the annealed arm and the matched RL factorial must retain per-candidate
+gain/loss reporting rather than treating the small pass@32 increase as a
+settled effect.
+
+A post-hoc, label-informed calibration audit strengthens that warning. Using
+only deployable AIRV statistics for the score and labels only afterward for
+measurement, the clean-conjoint row is less well calibrated than the control.
+Top-one vote-share AUC falls `0.9356 -> 0.8774`, vote-margin AUC
+`0.9112 -> 0.8581`, negative vote-entropy AUC `0.9342 -> 0.8679`, and top-one
+halt-score AUC `0.7140 -> 0.6712`. At candidate level, vote-count AUC falls
+`0.9208 -> 0.8884`, vote-share AUC `0.8757 -> 0.8599`, and halt-score AUC
+`0.8452 -> 0.8200`. This is descriptive and label-informed, not a deployable
+selection policy, but it supplies a concrete motivation for the separately
+queued CAPO support gate: conjoint transfer has slightly more deep coverage
+while making confidence less predictive of which candidates are correct. The
+reproducible report is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_control_clean_analysis_20260810/consensus_calibration.json`
+(SHA-256
+`016fa3b34ad90c78ff0b142a7a306eec57b342ffe1d411e2f9ba5f962e7f0f40`).
+
+Dense quality does not support a broad improvement: combined valid-cell
+accuracy falls `79.3986% -> 78.5312%`, mean best aligned cell accuracy falls
+`73.9581% -> 72.3984%`, internal per-view shape accuracy falls
+`8.2331% -> 7.9991%`, and ranked top-two shape coverage falls
+`85.2941% -> 83.8235%`. The accepted metric, candidate diagnostic, submission,
+and shape diagnostic SHA-256 values for the clean-conjoint row are
+`8048d5d1e54af9e1700c873b3cf65501d9293a3f042c3cbffdd07d9b7ea5867d`,
+`81b7852fa440892e4508d7a17e23404fdf8fbc4cefdf7319f1996ff5579c1d5c`,
+`a7abd3a9c44227c478e10d9ad4635760336b6420380f68bd6cce7eee3a8d3605`,
+and `3c6ec94aff798cc5d2516b028631c415ad5df3ecede744d98774f6be4ff9a26e`.
+The practical annealed-conjoint TTT arm has now started on the GH200; it keeps
+input denoising fixed through 50% of adaptation, anneals corruption and
+auxiliary weight to zero by 90%, trains the final 10% on clean inputs, and
+evaluates with the input adapter bypassed.
+
+That annealed adaptation has now completed. It consumed 6,250 optimizer steps
+at batch 16, exactly 100,000 dynamically augmented support examples, using
+Adam-atan2, 400-step warmup to flat `3e-5`, and EMA `0.99`. The final 625
+updates were fully clean-input, zero-input-auxiliary consolidation. The
+measured training window was 1,855.00 seconds at 3.3693 steps/s and 53.9084
+examples/s, with 23.30 GiB peak CUDA allocation.
+
+The endpoint guard stopped before AIRV on a report-key mismatch rather than
+silently weakening its invariant. The report stores the already-weighted
+input auxiliary as `train/input_denoising_aux_loss`; the audit had required a
+W&B-only derived alias named `train/input_denoising_weighted_aux_loss`. The
+corrected audit accepts either spelling, records which key was actually used,
+and still requires a finite exact zero. Sixty-three focused tests pass. The
+recovered artifact proves step `6250`, anneal scale `0`, clean probability
+`1`, masked-cell fraction `0`, reconstruction weight `0`, and weighted
+auxiliary loss `0`. The completed TTT checkpoint was reused rather than
+retrained. Checkpoint/report/audit SHA-256 values are
+`9c871f6d410ec623ffb8d8ffafa573e0d3e82258d40aae2635409b25b00c68d9`,
+`c12aa94db8404c53fe08cb4f6bc10070ec739281556ac1b83a85387524210df8`,
+and `5e33e8070a46f794247d000af631a6531b09064c709c2a7ded429c288480ceb5`.
+The GH200 resumed at full utilization on the 47-batch, 8,976-view AIRV-32
+evaluation over all 100 ARC-1.5 hard and 120 ARC-2 tasks and completed exact
+220-task/272-query coverage.
+
+| Post-TTT AIRV-32 arm | Combined p1 | p2 | p5 | p10 | p32 | ARC-2 p2 | ARC-2 p32 | Cell acc. | Oracle queries |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Step-1.6M source, matched 100k-example TTT | **15.8333%** | 16.2879% | **18.1061%** | **18.7879%** | **20.3788%** | 4.0278% | 6.5278% | 78.3415% | **48/272** |
+| Matched ordinary control | 13.8636% | 15.3788% | 15.6061% | 16.0606% | 17.6515% | 4.0278% | 5.6944% | **79.3986%** | 41/272 |
+| Conjoint 50k, clean/no-aux TTT | 14.0909% | 14.6970% | 15.8333% | 16.7424% | 18.1061% | 4.4444% | 6.5278% | 78.5312% | 43/272 |
+| Conjoint 50k, annealed conjoint TTT | 14.7727% | **16.3636%** | 16.9697% | 17.4242% | 18.5606% | **5.8333%** | **9.0278%** | 76.9734% | 45/272 |
+| Conjoint 50k, continued input-denoising auxiliary | 12.5000% | 15.3788% | 16.7424% | 16.9697% | 17.6515% | 4.0278% | 5.6944% | 78.6515% | 41/272 |
+| Conjoint 50k, fixed denoising throughout TTT, clean inference | 12.5000% | 15.3788% | 16.7424% | 16.9697% | 17.6515% | 4.0278% | 5.6944% | 78.6515% | 41/272 |
+
+The fixed-input-denoising row does not discover additional AIRV-32 solutions.
+A 100,000-sample paired task-cluster analysis finds exactly 41/272
+oracle-covered queries in both it and the ordinary control. Fixed minus
+ordinary changes pass@1/2/5/10/32 by
+`-1.3636/0/+1.1364/+0.9091/0` points, with gain/loss counts
+`4/7`, `6/6`, `8/6`, `9/7`, and `10/10`. All bootstrap intervals include
+zero and all paired sign-flip p-values are at least `0.42`. Mean correct rank
+among covered answers improves `3.10 -> 2.10`, but mean correct votes fall
+`14.17 -> 13.51`. This is unstable candidate reshuffling, not evidence that
+permanent input denoising enlarges the solvable pool.
+
+The matched source TTT row completed after the four continuation arms. It is
+the strongest single arm on combined pass@1, pass@5, pass@10, pass@32, and
+AIRV-32 oracle coverage, and it is strongest on ARC-1.5 hard100
+(`30/31/34/35/37%` at pass@1/2/5/10/32). The annealed-conjoint arm remains
+narrowly strongest on combined pass@2 (`16.3636%` versus `16.2879%`) and is
+clearly strongest on ARC-2 full120: its pass@1/2/5/10/32 curve is
+`4.5833/5.8333/6.1111/6.9444/9.0278%`, versus the source's
+`4.0278/4.0278/4.8611/5.2778/6.5278%`. Raw query-level exact counts for the
+source are `37/38/42/44/48`; it fully solves `34/35/43` of 220 tasks at
+rank 1/2/32. At query-level pass@2, annealed versus source contains six gains
+and six losses. This changes the causal interpretation: 50,000 additional
+ordinary or conjoint pretraining updates do not improve the full-suite
+aggregate over the earlier source after matched TTT, but annealed conjoint
+adaptation shifts capability toward the harder ARC-2 suite and improves its
+top-two ranking. AIRV-128 confirmation subsequently completed and is reported
+in the later confirmation table.
+
+The task-clustered comparisons make the split explicit. Relative to the
+matched ordinary-50k control, source combined pass@2 gains `0.9091` point
+with a 10,000-sample 95% interval `[-1.8182,+3.8636]` and sign-flip
+`p=0.6555`; pass@10/pass@32 gain `2.7273` points, with pass@10 interval
+`[0,+5.6818]` and `p=0.0990`. Annealed minus source is nearly zero at
+combined pass@2 (`+0.0758` point), but ARC-1.5 pass@32 is `-7` points
+(`[-13,-2]`, `p=0.0415`) while ARC-2 pass@32 is `+2.5` points
+(`[-0.8333,+6.25]`, `p=0.2698`). The result supports retaining both policies
+for ensembling; it does not support selecting a universally superior single
+checkpoint.
+
+The annealed treatment is the first conjoint arm to improve combined pass@1,
+pass@2, and pass@max together. Relative to the matched control, combined
+pass@2 gains `0.9848` point, ARC-2 pass@2 gains `1.8056` points, and ARC-2
+pass@32 gains `3.3333` points. ARC-2 pass@1/2/5/10/32 changes from
+`3.7500/4.0278/4.4444/4.4444/5.6944%` to
+`4.5833/5.8333/6.1111/6.9444/9.0278%`. Raw full-suite exact-query counts move
+`31/35/36/37/41 -> 34/38/40/42/45` at the same cutoffs.
+
+The fixed-denoising mismatch control has also completed. It retained active
+input corruption and the reconstruction auxiliary throughout all 6,250 TTT
+updates, then bypassed the input-denoising adapter for clean inference. It
+ties the matched ordinary control exactly at combined pass@2 and pass@32
+(`15.3788%`, `17.6515%`) and at ARC-2 pass@2/pass@32
+(`4.0278%`, `5.6944%`), while lowering combined pass@1 by `1.3636` points and
+cell accuracy by `0.7471` point. It improves only the intermediate combined
+pass@5/pass@10 cutoffs. This isolates the useful ingredient: conjoint
+corruption is not sufficient by itself; ending TTT with a clean-input
+consolidation phase is materially better aligned to clean inference. The
+result covers exactly 220 tasks and 272 queries, with 41 exact queries anywhere
+in AIRV-32. Its raw exact-query curve is `28/35/38/39/41`; the pass@2 tie with
+the ordinary control contains six gains and six losses. The task-clustered
+paired audit gives delta `0`, 95% interval `[-2.9545, +2.9545]` points, and
+sign-flip `p=1`. Pass@32 similarly contains ten gains and ten losses, delta
+`0`, interval `[-3.4091, +3.4091]`, and `p=1`. Top-two shape coverage falls
+`85.2941% -> 84.1912%` (five gains, eight losses), mean best shape-aligned
+cell accuracy falls `73.9581% -> 72.5645%`, and mean candidate
+diversity falls `28.379 -> 27.919`. Relative to annealed TTT it loses
+`6/3/2/3/4` queries at pass@1/2/5/10/32. Metrics/candidate/submission/
+fixed-endpoint-audit SHA-256 values are
+`ef13d22fea4feaa86cbf0e6769a91b05c161c447b505f9afd3d63f99164367d2`,
+`ed4711d8b4121c655715c90f2ff3b147921adcba2794a3e5552e7720b50b714c`,
+`a9ed9bf4b70c5b3c73a7997f95a9ad73462fa44a615cbf20bff9075080cade6e`,
+and `595e3737f14ac4061a3bf8c174993639da05de54632515ed53bbb78f9b23dfa4`.
+
+The result is a real exact-coverage/dense-fidelity tradeoff, not uniform
+dominance. ARC-1.5 pass@32 falls `32% -> 30%`, valid-cell accuracy falls
+`79.3986% -> 76.9734%`, and best shape-aligned cell accuracy falls
+`73.9581% -> 72.3967%`. Ranked shape coverage nevertheless rises
+`85.2941% -> 86.7647%` with seven gains and three losses. Mean unique AIRV
+candidates rises `28.379 -> 29.217`; oracle coverage rises `41 -> 45` queries.
+At pass@2 the paired diagnostic records 11 gains and eight losses, supporting
+a distributed top-two improvement rather than a single-task artifact. The
+arm therefore clears the preregistered AIRV-128 gate on ARC-2 pass@2.
+
+A post-hoc paired uncertainty analysis now treats a complete ARC task—not each
+query output—as the resampling unit. It uses 50,000 task-cluster bootstrap
+replicates stratified by suite and 50,000 paired task-level sign flips. Against
+the matched control, the combined pass@2 delta is `+0.9848` point with a 95%
+bootstrap interval of `[-2.5758, +4.6212]`, bootstrap probability of a positive
+delta `0.7027`, and two-sided sign-flip `p=0.6300`. The strongest directional
+result is ARC-2 pass@32: `+3.3333` points, interval `[0, +7.0833]`, positive
+probability `0.9706`, and sign-flip `p=0.1160`. Against clean/no-aux conjoint
+TTT, combined pass@2 is `+1.6667` points with interval
+`[-1.1364, +4.6212]`, positive probability `0.8725`, and `p=0.2876`.
+Therefore the observed movement is distributed and promising, but no cutoff
+clears a conventional paired significance threshold even before correcting
+for multiple comparisons. Replication and AIRV-128 remain necessary; the
+analysis must not be presented as proof that annealing always wins.
+
+The comparison implementation clusters multi-query tasks, preserves suite
+composition in bootstrap samples, and rejects task-group mismatches. Nineteen
+focused comparison/summarizer tests pass. The external control-versus-annealed
+and clean-versus-annealed artifacts have SHA-256
+`c1dae785be474830fc11173c1942db0e6ba448fd4870ffb0c9f95d6ca09e8c47`
+and `9854a9947509f8e6d180231b8e492e99d2038fdbd0afc150e30bc0c8437a8c1c`
+under
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_paired_inference_20260810/`.
+
+The previously fixed label-blind equal-source-vote rule was then replayed over
+the matched control, clean/no-aux, and annealed AIRV-32 pools. This is not a
+post-hoc reranker selection: equal-source vote was the prespecified primary in
+the earlier pre-TTT ensemble analysis. Using all 32 hash-retained candidates,
+the three-arm pool reaches combined pass@1/2/5/10/32
+`16.8182/19.4697/21.2879/21.2879/21.9697%`. ARC-1.5 reaches
+`29/33/35/35/36%`; ARC-2 reaches
+`6.6667/8.1944/9.8611/9.8611/10.2778%`. This shows substantial complementary
+candidate support, but historical deep diagnostics contain hashes rather than
+grids and therefore cannot materialize that full ranking.
+
+The materialized replay restricts every source to its already saved top two,
+verifies all retained grids against their canonical diagnostic hashes, pools
+them label-blind, and emits a real two-attempt benchmark artifact. Four source
+occurrences were canonical empty `0x0` predictions; the grid-valid variant
+removes them structurally before ranking and contains zero empty selected
+grids. It preserves the benchmark-scoped task identifiers and is not claimed
+to be a directly uploadable Kaggle submission. It covers all 220 tasks and 272
+queries. Its combined
+pass@1/pass@2 is `16.1364/18.8636%`, with ARC-1.5 `27/33%` and ARC-2
+`7.0833/7.0833%`. Relative to annealed alone, materialized pass@2 gains `2.50`
+points. Raw top-two exact queries move `38 -> 44`: there are seven gains and
+one loss, comprising four ARC-1.5 gains, three ARC-2 gains, and one ARC-2
+loss. The retained top-two union oracle contains 48 exact queries, so the
+fixed label-blind rule recovers 44/48 without query-label selection. A
+50,000-replicate paired task analysis gives bootstrap 95% interval
+`[+0.2273,+5.0000]`, probability-positive `0.9865`, and sign-flip
+`p=0.0711`. The result is stronger directional evidence than any single arm,
+but still borderline under the discrete paired randomization test and costs
+three AIRV runs rather than one.
+
+The full-pool, top-two replay, materialized artifact/report, and paired
+comparison SHA-256 values are respectively
+`30f7b13782d425a817626d0f739904f25db3d1475c27310c8ac3de7cecf44ced`,
+`6f7b9a585737ecf65aba119c1cb97d35453a9f85c8b4367d53182dd7ec334b7f`,
+`91317e6a947554c50c023cd5fa007111c9ae19571ffb67135a43610d1ebf90af`,
+`32852e8664ef2b88f2049b394001fca5e1df6317e3df90f0b5b8fd39b27bf186`,
+and `de79ea4edb5aebf0b6f7d0a79bdcdf1a34b28aaee1a6ced5d17e61857c51c242`.
+They are under
+`/media/jcole75/8T/arc2026-runs/drm_w2048_conjoint50k_post_ttt_self_ensemble_20260810/`.
+
+The fixed/continued-conjoint control is now complete. The final matched
+step-1.6M source TTT control has also completed all 6,250 optimizer updates at
+batch 16, or exactly 100,000 dynamically augmented support examples. It used
+the same Adam-atan2, 400-step warmup, flat `3e-5`, and EMA `0.99` protocol as
+the accepted ordinary/conjoint arms. The measured training window was
+1,823.67 seconds at 3.4272 steps/s and 54.8345 examples/s, with 22.85 GiB peak
+CUDA allocation. Its 47-batch, 8,976-view AIRV-32 evaluation and exact-coverage
+audit are complete; the accepted source result is now included in the table
+above. Metrics and candidate-diagnostics SHA-256 values are
+`a67a6307be997939b31aad367f79415ff31dbe0e0e0720b170038c2ff458ea1f`
+and
+`f5db93eedef9794f6c324ba14073c572b9f74d352b5990ff1443a3b377b76d13`.
+The first triggered AIRV-128 confirmation is now complete for the matched
+ordinary-50k control. Across the same 220 tasks and 272 queries it reaches
+combined pass@`1/2/5/10/128`
+`14.7727/18.3333/20.1515/21.0606/23.1061%`, ARC-1.5 hard100
+`28/33/37/38/40%`, and ARC-2 full120
+`3.7500/6.1111/6.1111/6.9444/9.0278%`. Cell and shape accuracy are
+`79.4551%` and `8.3183%`. Candidate diagnostics prove format-2 coverage of
+all 220 tasks and 272 distinct query identities, and every query carries its
+input hash. Raw-view diagnostics record all 35,031 label-free, unranked views.
+The metrics, candidate-diagnostics, raw-view-diagnostics, and submission
+SHA-256 values are respectively
+`964d9ea9e5f7a249c9627086448784bc8c9906944ddad8f7ba0b7a2f7c7604db`,
+`af489da4b77313a34edce6e2dd167fc8f17c755cf7fcbe293134e939b188452c`,
+`8e8d056b1a871ab2e1f4e70e735664c30bcb75ec8f0d975aeadd0e9b1df8c213`,
+and `6bfa68a17c97c29981adf308db93c53693af398e20f0e33c9a60b6d278ca7265`.
+
+Because the 128-view run retained label-free raw views, deterministic prefix
+replay obtains the lower AIRV budgets with zero additional model forwards.
+Combined pass@1/pass@2 at AIRV `8/16/32/64/128` is respectively
+`12.6515/13.1061`, `12.9545/14.6970`, `14.3182/16.2879`,
+`14.5455/18.1061`, and `14.7727/18.3333%`; corresponding oracle-at-budget is
+`15.1515/17.4242/18.5606/21.0606/23.1061%`. This confirms that one AIRV-128
+run can answer the lower-budget question, and shows that most top-one gain has
+saturated by AIRV-64 while deeper coverage still grows through 128. The replay
+is selection-label-free, independently reproduces the full AIRV-128 metrics,
+and has SHA-256
+`5a3a716859970f974050a9ae16d5052c8a821af4fc20e414c168146a2ac5c681`.
+
+The annealed-conjoint AIRV-128 confirmation is now complete in the same
+summary artifact. Its combined pass@1/2/5/10/128 is
+`15.4545/17.2727/19.5455/21.5152/23.1061%`, versus matched ordinary-50k
+`14.7727/18.3333/20.1515/21.0606/23.1061%`. Thus annealed conjoint gains
+`0.6818` point at pass@1 and `0.4546` at pass@10, ties final oracle coverage,
+but loses `1.0606` at the top-two target.
+
+The split confirms capability redistribution. ARC-1.5 pass@1/2/5/10/128
+changes `28/33/37/38/40 -> 27/31/34/36/38%`; paired single-query tasks have
+four gains/five losses at pass@1 and three/five at pass@2. ARC-2 changes
+`3.7500/6.1111/6.1111/6.9444/9.0278 ->
+5.8333/5.8333/7.5000/9.4444/10.6944%`: it improves pass@1, pass@5, pass@10,
+and oracle depth while narrowly losing pass@2. Only three ARC-2 tasks improve
+and none decline at pass@1; four improve and none decline at pass@10. The
+paired sign tests remain weak (`p=0.25` and `p=0.125`) because so few tasks
+change. The defensible conclusion is that 50k annealed conjoint TTT shifts
+capacity toward ARC-2 and is ensemble-useful, not that it replaces ordinary
+TTT as the best single top-two policy.
+
+Several preliminary confirmation attempts exposed isolated-checkout
+compatibility failures rather than model failures: the launcher initially
+passed the newer optional `save_view_diagnostics` argument to an older ARC
+evaluator, then the new diagnostics schema was not accepted by the legacy
+summary validator. The launcher now requires the normal ARC evaluator and
+full coverage, saves raw views when supported, and the summarizer accepts both
+candidate-diagnostics formats 1 and 2. The completed inference artifact was
+reused after the reporting-only fix rather than recomputed. The no-aux,
+annealed-conjoint, and fixed/continued-input-denoising AIRV-128 confirmations
+are now complete with the same seed, dataset, batch 192, and 16-step decoder;
+their split interpretation is recorded above.
+Accepted metrics/candidate/submission/shape/paired-rank/
+paired-shape SHA-256 values are
+`cc2a0e6e17950ea3b7b6a7b2141e29d2ac40263a38e24143610fde87c69757cf`,
+`e0e76d29687de63929b51a6f9a3ae7272f057971df0af3ac468cf07a13e90f06`,
+`29135b952a0c5006899db31e477054580d63d941db7b4976b37e5fa363d4b60b`,
+`2d0c93404e69546d94eaae7d8a7ef6ec9c4f093bf4115b9da91a5d98efaed0fe`,
+`062336e22d7f28ece86650ea13899c52e287a71625b79faccee5348706737933`,
+and `10f7983c9409fee49266947916e231c70783c86fb31348b435f5225b3a8d92a5`.
+
+The final fixed/continued-input-denoising control reaches combined
+pass@`1/2/5/10/128`
+`14.7727/17.6515/19.2424/19.9242/21.8939%`, with cell accuracy `78.6924%`
+and shape accuracy `9.6543%`.  Relative to matched ordinary TTT it ties
+pass@1 but loses `0.6818/0.9091/1.1364/1.2122` points at
+pass@2/5/10/128.  Relative to annealed conjoint TTT it loses at pass@1,
+pass@5, pass@10, and final coverage, while gaining only `0.3788` point at
+pass@2.  This closes the causal control in the negative: retaining input
+corruption and its auxiliary throughout TTT does not improve the full-suite
+frontier.
+
+Inference completed all 35,031 views before a reporting-only gate found ten
+paired-rank files where the summarizer expected the nine canonical reports.
+The extra file was a durable post-hoc `*_paired100k.json` analysis, not a
+missing or duplicated evaluation.  The summarizer now selects only canonical
+`*_airv32.json` and `*_airv128.json` reports and accepts the backward-compatible
+rank-diagnostic schemas 1 and 2.  Seventeen focused tests pass locally and in
+the isolated GH200 checkout; the completed inference was reused, and the
+terminal marker was written without GPU recomputation.  Metrics, candidate,
+view-diagnostics, submission, and combined-summary SHA-256 values are
+`eb15c4acae4d99cea246368bfd45cdf15850b03845d9a866550175803e6dda7c`,
+`01e8a59c4c4ca8c58b9593ffd0640b8f2de4dff22707ac961087632b9f0881d5`,
+`4ce994c0e346ec5a296e9d7a8ba0aa39d068f32b542740ac44af0cad863fc7dc`,
+`5d6f4f7738087d820486113f1f99eb7aad11e715c53a0774cd2550553965b6a4`,
+and `cb0894263efb06d8a37450428ba5f65f2d1c88724a8bb427cfed468d7a47c206`.
+
+The completed source pool was then added to a training-free ensemble audit.
+The already defined equal-source-vote rule was applied label-blind to the
+saved top two from `{step-1.6M source, matched ordinary-50k control,
+clean-conjoint, annealed-conjoint}`. The source composition is a post-hoc
+diagnostic, but candidate ranking never reads correctness. The materialized
+two-attempt artifact reaches combined pass@1/pass@2 `17.5000/19.4697%`, with
+ARC-1.5 `30/34%` and ARC-2 `7.0833/7.3611%`; raw exact-query hits are `41/46`.
+Against source, the pass@2 gain is `+3.1818` points, task-clustered 95%
+interval `[+1.1364,+5.6818]`, bootstrap probability-positive `0.9999`, and
+sign-flip `p=0.0089`. Against annealed conjoint, it gains `+3.1061` points,
+interval `[+0.6818,+5.6818]`, probability-positive `0.9949`, and
+`p=0.0246`. This is stronger evidence for complementary policies than the
+near-tied single-arm aggregate.
+
+The same fixed ranking over all retained diagnostic candidates reaches
+combined pass@`1/2/5/10/32`
+`18.1818/19.6970/21.2879/21.7424/21.9697%`; only the top-two replay can be
+materialized because deeper stored diagnostics retain hashes rather than all
+prediction grids. The source metrics/candidate/submission/shape SHA-256 values
+are
+`a67a6307be997939b31aad367f79415ff31dbe0e0e0720b170038c2ff458ea1f`,
+`f5db93eedef9794f6c324ba14073c572b9f74d352b5990ff1443a3b377b76d13`,
+`89674c21f6c61ca2aa330556e42b72e9b0e48d81519c26f9948f047cc6035537`,
+and `d48a9547c92b26a673d0317a087b843997a77d0c2ac598f71ee0a8214517a540`.
+The four-way materialization/report SHA-256 values are
+`dd354578851a5186d343251edda0f1638e57d80040a15d699dfdcc16ea51efc2`
+and `f8b35840613e7f85b623872f1dd8a8571315fec5cbd3632e4101d1e02e06814e`.
+All source comparisons and ensemble artifacts are preserved under
+`/media/jcole75/8T/arc2026-runs/drm_w2048_source_posttt_ensemble_20260810/`.
+
+### 40. CAPO is implemented as a calibration-signal gate, not yet a training result
+
+A primary-source audit of [Calibration-Aware Policy Optimization
+(CAPO)](https://arxiv.org/abs/2604.12632) identified a direct match to the
+remaining AIRV rank problem. CAPO derives its group advantage from a logistic
+AUC surrogate rather than reward alone. A correct/wrong pair receives weight
+`sigmoid(-(confidence_correct - confidence_wrong) / tau)`, concentrating the
+update on cases where an incorrect response is at least as confident as a
+correct sibling. The paper uses mean token log probability for confidence,
+PPO-style clipping, `tau=0.6` at 1.5B scale, and class-conditional frozen-
+reference PPL quartiles to suppress likely lucky correct samples and plausible
+near-correct failures. Its reported claim is joint calibration and accuracy,
+not merely higher verifier reward. The paper's 1.5B reference configuration
+uses eight rollouts, 600 updates, learning rate `1e-6`, PPO clip `0.2`, and no
+entropy or KL term; DRM's four-rollout zero-update gate is intentionally a
+signal-availability screen rather than a reproduction of that training run.
+
+The DRM feasibility gate is implemented in
+`scripts/diagnose_capo_sequence_calibration.py`, with focused tensor and
+contract tests in `tests/test_capo_sequence_calibration.py`. It performs zero
+optimizer updates, never opens query labels, exhaustively uses the 94 canonical
+ARC-2 holdout support pseudo-queries, creates two dynamic-online complete
+D4/color/translation views, and samples groups of four at 16 denoising steps.
+The exact budget is 188 augmented groups, 752 trajectories, and 12,032 model-
+row forwards. Confidence is the mean across the fixed denoising horizon of the
+committed-token behavior log probability, weighted by each boundary's exact
+selected-action count so every sampled token action contributes once; position
+likelihood is excluded from the primary score to avoid its changing action-
+count scale. The report
+measures global and within-group exact AUC, mixed-group/pair availability,
+top-confidence exact and cell selection, misranking headroom, CAPO advantage
+magnitudes, and the paper's reference-likelihood mask retention.
+
+The raw-source CAPO gate is now complete and is a clear no-go for training from
+that checkpoint. All 188 augmented groups and 752 trajectories were valid,
+covering 94 canonical support pseudo-queries, two online complete-augmentation
+views, group size four, 16 denoising steps, and exactly 12,032 model-row
+forwards with zero optimizer updates. Query labels were never loaded; support
+labels were opened only post hoc. None of the 752 trajectories was exact, so
+there were zero mixed groups, zero correct/wrong pairs, no class-conditional
+reference mask, and no nonzero CAPO advantages. Mean wrong-trajectory token
+log likelihood was `-0.951576`. Highest-confidence sibling selection improved
+cell accuracy from the random-sibling expectation `36.5045%` to `45.0667%`,
+but exact accuracy remained zero for both; this dense-only signal cannot create
+the correctness contrast CAPO requires. The summary and retained diagnostic
+tensor SHA-256 values are
+`65629124d0bc170244f367a10b46f935fb152cd28962f1a867da8a682d721ba6`
+and `5368a3d170edeacb41111f99c18001d38c48508052b1a65321e16b0e94072f8a`.
+The artifact is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_capo_sequence_calibration_20260810/`.
+
+This rejects only pre-TTT CAPO on the raw source. A matched post-TTT CAPO gate
+is serialized after the local draft/refine screen, using the SHA-verified
+matched-control step-6250 checkpoint where correct candidates are known to
+exist. The draft/refine launcher initially failed before inference because its
+new Hydra fields lacked the required append prefix; all five fields and the
+dependent PRISM/RemeDi launchers were corrected, their focused tests passed,
+and the screen relaunched successfully at 100% local-GPU utilization. A CAPO
+training arm remains gated on at least ten mixed groups, twenty correct/wrong
+pairs, both retained advantage signs, and nontrivial misranking headroom; it
+must also retain scalar-GRPO, pass@32, and candidate-transition controls.
+
+The paper's inference-time confidence aggregation was also replayed before any
+training. CAPO groups identical responses and sums their probability mass; the
+available DRM candidate records do not contain diffusion sequence likelihood,
+but they do contain the mean sigmoid halt score and its producing-view count.
+The exact available analogue is therefore `vote_count * mean_halt_score`,
+explicitly named **halt-confidence mass** rather than likelihood mass. Across
+the source, ordinary-50k, and conjoint-50k pre-TTT pools plus the completed
+ordinary and no-aux post-TTT pools, it produced no pass@1, pass@2, pass@5, MRR,
+or pairwise-AUC win over ordinary vote-first ranking. Four pools tied exactly.
+On the post-TTT ordinary control it preserved pass@2/pass@5 but reduced raw
+query pass@1 from `31/272` to `30/272` by moving the correct `task_7` output
+below an incorrect candidate; the no-aux post-TTT pool tied at every reported
+cutoff. This is a no-go for deploying the halt-score substitute, not for CAPO:
+the training gate measures action-log-likelihood calibration, which is the
+closer DRM counterpart to the paper's response likelihood. The reproducible
+artifact is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_capo_confidence_mass_replay_20260810/summary.json`
+(SHA-256
+`14dc95a64f6ab3e5d15bdaf63c0692862f67e8031fbf19c5e5761eab18e319f0`).
+
+### 41. DiPO-style global token-action normalization is implemented, not yet evaluated
+
+A primary-source audit of [DiPO](https://arxiv.org/abs/2512.22234) found one
+controlled mismatch with DRM's existing sampled-action REINFORCE. The legacy
+DRM objective first averages committed-token log probabilities within each
+recorded denoising boundary and then gives every boundary equal weight. Because
+the scheduled number of committed cells changes across the reverse trajectory,
+that convention gives the current early 116-cell boundary the same total token-
+gradient mass as the final 900-cell boundary. DiPO's DAPO-integrated formulation
+instead divides the token surrogate once by the total number of sampled token
+actions.
+
+This is not evidence that the legacy convention is erroneous. The
+[mask-aware policy-gradient paper](https://arxiv.org/abs/2607.15200) displays
+the exact extended-trajectory score as summed token and unmasking gradients,
+but its practical method applies GSPO with separate sequence-level token and
+position ratios at subsampled StepMerge boundaries. DRM's historical means are
+closer to that practical sequence-normalized optimizer. The DiPO arm is
+therefore a genuine competing normalization measure, not a silent repair.
+
+The opt-in `--reinforce-token-normalization global_action_mean` path now applies
+that global denominator to the executed DRM token actions. The default remains
+`boundary_mean`. This is explicitly a DiPO-inspired normalization ablation, not
+a complete reproduction: DRM retains a separately sampled Plackett--Luce
+position action, while DiPO's deterministic schedule has no position policy.
+The position term therefore remains equal-boundary normalized, isolating the
+token aggregation change. The new mode is restricted to one on-policy epoch
+and fixed uniform replay boundaries; token-level replay ratios and clipping are
+outside this first test, and randomly self-normalizing by a sampled action
+count is deliberately rejected.
+
+Six mathematical tests prove boundary-partition invariance, exact gradients,
+and fail-closed input validation; four integration tests exercise unequal-
+width replay, CLI opt-in behavior, and rejection of replay epochs, random
+boundary denominators, trees, or competing credit auxiliaries, and verify the
+persisted algorithm identity. The complete DRM policy test pair passes `333`
+tests. Training telemetry now records selected action count, action-weighted
+token log probability, normalization mode, and boundary keep-count range.
+
+The exposure-normalized width-2048 normalized-control telemetry strengthens
+the license for one bounded run. Its four retained boundaries span `116` to
+`900` committed cells (mean `597.75`); action weighting changes mean token log
+probability from `-0.2399` to `-0.2795`, a `16.5%` magnitude shift. This is a
+meaningful estimator difference, not a numerical no-op, but it is not accuracy
+evidence. A single 100-update `global_action_mean` arm is now tested and queued
+behind the complete exact/DiSPO coefficient program. It uses the identical
+25,078-example source, seed, rollout geometry, optimizer, SFT anchor, and
+reduced dev50 AIRV-8 cohort as the already-evaluated boundary-mean control.
+The launcher performs a real CUDA smoke, activity and cohort audits, compares
+against all terminal parent rows, and deletes its model payload unless it wins
+the combined pass@2/pass@8/cell/pass@1 selector. No optimizer run or accuracy
+result exists yet. The launcher is
+`scripts/run_gh200_w2048_global_action_normalization.sh`.
+
+### 42. Padding-safe consensus utility is implemented, not yet trained
+
+[Consensus Group Relative Policy Optimization
+(C-GRPO)](https://arxiv.org/abs/2602.03102) proposes distilling reference-free
+Minimum Bayes Risk consensus into the policy so repeated sample-and-rerank
+inference is less necessary. Direct 30x30 agreement is not a valid ARC reward:
+shared padding can dominate the score, and dynamically augmented outputs can
+represent the same logical grid at different offsets.
+
+The new `arc_candidate_consensus_utility` therefore crops each generated canvas
+to the bounding box of its emitted color tokens before comparing candidates.
+Blank and different-shape pairs score zero; same-shape siblings score
+`0.5 + 0.5 * cropped_cell_agreement`. It is label-free and translation
+invariant, and it records exact-sibling, shape-match, cell-agreement, and
+per-candidate utility telemetry. Eight focused tests pass, including translated
+exact siblings, one-cell disagreements, blank predictions, shape mismatches,
+incomplete groups, malformed canvases, and invalid token ranges.
+
+This is deliberately only a feasibility primitive. Sparse-grid background can
+still dominate *inside* the predicted bounding box, and the current adapted
+decoder produces roughly 27--29 distinct outputs from 33 views, making exact
+duplicate consensus rare. A support-only zero-update audit must first show that
+cropped consensus predicts exact or dense correctness better than vote count
+and behavior likelihood, including on groups with no exact duplicate. Only a
+passing audit licenses a matched C-GRPO arm after the conjoint-transfer
+factorial. The audit is now embedded in the queued CAPO diagnostic and reuses
+its 752 predictions, so it adds no model-row forwards or optimizer updates.
+The summary records utility/exact AUC, cell-accuracy correlation, exact-
+duplicate availability, three label-free selectors, and performance on groups
+without an exact duplicate; the tensor artifact retains predictions and every
+selection index. The combined DRM-RL, CAPO, and collapse-summarizer focused
+suite passes `357` tests. No training or accuracy result is reported here.
+
+### 43. RL-ZVP exact-collapse credit is implemented and queued, not yet evaluated
+
+A primary-source audit of
+[RL-ZVP](https://arxiv.org/abs/2509.21880) found a direct nonredundant follow-up
+to the existing binary Sign screen. Ordinary exact GRPO assigns zero advantage
+when every rollout for a prompt is correct or every rollout is wrong. Sign
+recovers those groups with a uniform fixed-baseline `+1/-1`; RL-ZVP instead
+uses behavior-policy token entropy. Correct homogeneous groups receive
+`alpha * H`, while wrong homogeneous groups receive
+`-alpha * (H_max - H)`, preserving exploration at high-entropy decisions.
+Mixed groups retain ordinary exact-GRPO credit.
+
+The DRM implementation records behavior entropy only for selected replay
+actions, computes each response maximum across all retained denoising
+boundaries, and excludes padding from the maximum and loss. The default path
+is unchanged. `--rl-zvp-exact-coef 1` fully replaces the shaped scalar
+objective with exact GRPO on mixed groups and entropy-shaped token credit on
+homogeneous groups; intermediate coefficients are explicit convex blends. No
+entropy-shaped position-action credit is invented. The paper uses
+`alpha=0.1` as its reference setting and reports strong sensitivity to that
+scale. Because DRM has only 13 token classes and therefore token entropy at
+most `log(13)`, the queue now prespecifies both the paper-reference `0.1` and a
+DRM-scale `1.0` arm rather than describing the latter as paper-faithful. The
+complete DRM-RL model/trainer/collapse-summarizer test set passes `357` tests,
+including a replay-gradient test where scalar exact GRPO is inactive.
+
+The isolated remote checkout
+`/lambda/nfs/east-3/arc2026-drm/repo_w2048_conjoint_rl_zvp_20260810` passes all
+`11` focused remote tests. Its validated two-alpha launcher has SHA-256
+`bb3a2c1de5de5bdf8fbc9fb30903ffc80c6e1e870d33fce957b5af8a7ad361b9`.
+Persistent session
+`drm_w2048_conjoint_rl_zvp_transfer_20260810` waits for the matched
+ordinary-versus-annealed-conjoint RL factorial. It will reuse the factorial's
+scalar arms, apply identical 125-step AdamW `1e-6` pure RL-ZVP continuations at
+both alpha values to both sources, and evaluate all ARC-1.5 hard100 and ARC-2
+full120 tasks at AIRV-32. An alpha value with a positive combined or ARC-2
+pass@2 delta on either source triggers matched AIRV-128 confirmation. That
+gate is explicitly query-label-informed screening, so the confirmation must
+not be presented as an untouched final estimate. This is queued executable
+work, not an accuracy result.
+
+[GEPO](https://arxiv.org/abs/2607.16850) was also audited. Its EMA-thresholded
+group-entropy shaping rebalances positive and negative advantages across
+already-active low/high-entropy groups. Because the current measured question
+is exact homogeneous-group starvation, GEPO is deferred until the factorial's
+persisted entropy/collapse telemetry demonstrates that mixed-group entropy
+imbalance remains a material bottleneck.
+
+### 44. Width-1,280 step-1.2M weight perturbation during both TTT and inference
+
+The latest completed checkpoint in the original width-1,280 EOS1-switchback
+lineage was downloaded from
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_eos1_switchback_from400000/checkpoints/step_1200000`
+and validated locally at
+`/media/jcole75/8T/arc2026-models/drm/w1280_eos1_switchback/step_1200000`.
+The source pretraining configuration had `support_aux_loss: none`,
+`support_aux_weight: 0`, and no recurrent-weight perturbation. Accordingly,
+the matched control TTT did not add VICReg. The rule for these checkpoint
+evaluations is to retain VICReg during TTT only when the source lineage itself
+used VICReg; this checkpoint did not.
+
+Both runs used ARC2 holdout30, dynamic on-the-fly dihedral/color/translation
+augmentation, 3,500 full-weight Adam-atan2 optimizer updates, batch 32
+(`112,000` sampled TTT examples), halt-gradient detachment, weight decay
+`0.1`, EMA `0.999`, and the same cosine LR schedule from `6e-5` to `6e-6`
+with 500 warmup steps. AIRV used seed `20260809`, evaluation batch 128, 16
+denoising steps, and aggregated voting at counts 8, 16, 32, 64, and 128.
+The evaluated step-3,500 artifacts are EMA snapshots.
+
+The paired-perturbation arm changed only the recurrent-weight perturbation:
+
+- during TTT, relative RMS `0.001` Gaussian noise was resampled once per
+  optimizer update and held coherent across tied recurrent calls;
+- it warmed up for 100 updates and began linearly annealing at update 3,000
+  toward zero at update 4,000, leaving half scale at the 3,500 endpoint; and
+- during inference, fixed recurrent-matrix parameter noise at relative RMS
+  `0.001` and seed `20260809` was applied independently for each AIRV run.
+
+The unperturbed step-1.2M control result was:
+
+| AIRV | pass@1 | pass@2 | pass@5 | pass@10 | pass@N | dense accuracy | exact accuracy | LM loss |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 9.44% | 10.56% | 13.89% | 13.89% | 13.89% | 84.51% | 8.00% | 0.9281 |
+| 16 | 10.00% | **13.89%** | 13.89% | 13.89% | 13.89% | 84.67% | 8.35% | 0.9341 |
+| 32 | **11.67%** | 12.78% | 12.78% | 13.89% | 13.89% | 84.52% | 8.06% | 0.9426 |
+| 64 | 10.00% | 12.78% | 15.56% | 15.56% | **15.56%** | 84.57% | 7.54% | 0.9395 |
+| 128 | 10.00% | 12.78% | 13.89% | 13.89% | **15.56%** | 84.59% | 7.92% | 0.9384 |
+
+Applying relative-RMS `0.001` noise only at AIRV-128 inference was neutral:
+pass@1/pass@2/pass@128 remained `10.00%/12.78%/15.56%`, dense accuracy was
+`84.58%`, and LM loss was `0.9391`. The useful result required perturbation
+during adaptation as well as inference:
+
+| AIRV | pass@1 | pass@2 | pass@5 | pass@10 | pass@N | dense accuracy | exact accuracy | LM loss |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 7.78% | 11.11% | 11.11% | 11.11% | 11.11% | 85.38% | 6.44% | 0.8612 |
+| 16 | 11.11% | 12.78% | 12.78% | 13.89% | 13.89% | 85.41% | **8.12%** | **0.8523** |
+| 32 | **12.78%** | 12.78% | 12.78% | 12.78% | 12.78% | **85.48%** | 7.88% | 0.8528 |
+| 64 | 11.11% | 12.78% | **17.78%** | **22.78%** | **22.78%** | 85.37% | 7.97% | 0.8567 |
+| 128 | 11.11% | 12.78% | 12.78% | 16.11% | 17.78% | 85.26% | 7.53% | 0.8649 |
+
+Relative to the control's best value at each metric, paired perturbation moved
+pass@1 from `11.67%` to `12.78%`, pass@max from `15.56%` to `22.78%`, dense
+accuracy from `84.67%` to `85.48%`, and best LM loss from `0.9281` to
+`0.8523`. Best pass@2 declined from `13.89%` to `12.78%`. AIRV-64 is the
+clearest deployment point: it captures the broad-search gain without the
+extra AIRV-128 cost, and the AIRV-128 perturbed result itself was weaker.
+
+For scale context, the paired-perturbation width-1,280 arm nearly matched the
+best recent width-2,048 broad-search score (`22.78%` versus `23.33%`) but did
+not match the width-2,048 peak early-rank result (`15.56%` pass@1/pass@2 at
+step 1.525M). This is not an exposure-matched width comparison: width 1,280
+saw `112,000` TTT examples, whereas the recent width-2,048 dynamic runs saw
+`42,000` (`3,500 x 12`). The result supports perturbation as a diversity and
+dense-quality intervention for the smaller model, not a conclusion that the
+width gap has disappeared.
+
+The authoritative paired result root is
+`/media/jcole75/8T/arc2026-runs/drm_w1280_step1200k_weightnoise001_ttt_and_inference_20260809`.
+Its initial AIRV launch encountered a transient syntax error in the concurrently
+edited local evaluator after TTT had completed. The saved step-3,500 EMA
+checkpoint was preserved, the evaluator passed `py_compile`, and AIRV resumed
+without repeating or altering TTT. The terminal marker is
+`W1280_STEP1200K_WEIGHTNOISE_BOTH_COMPLETE`.
+
+### 45. Step-GRPO-inspired adaptive diffusion exit: implemented eligibility gate
+
+[Step-GRPO](https://aclanthology.org/2026.acl-long.990/) rewards correct
+rollouts partly according to their reasoning-step count relative to the mean
+among correct members of the rollout group, and dynamically truncates
+generation when answer confidence clears a threshold. A code audit found that
+DRM's existing `q_halt` output cannot be treated as an already deployed
+version of this method: in discrete-diffusion mode the recurrent wrapper
+deliberately disables learned halting, while evaluation always executes all 16
+denoising calls. The head estimates correctness but does not choose a
+stop/continue action.
+
+A support-only zero-update gate is now implemented before any adaptive-compute
+RL is allowed. Complete trajectory collection records the grid, `q_halt`
+probability, and geometric mean selected-token probability at every diffusion
+boundary. The latter is the categorical-grid analogue of Step-GRPO's average
+answer log probability and averages over the model's emitted ARC-color cells.
+Neither target token values nor target shape enter the score; official support
+labels are used only after generation to measure exactness.
+
+`scripts/diagnose_step_grpo_halting.py` evaluates fixed thresholds from step
+four onward against the full 16-call endpoint. It reports exact and cell
+accuracy, calls saved, exact gains/losses, stepwise and terminal calibration
+AUC, first correct step, first stably correct step, and cases where later
+denoising destroys an earlier exact grid. A training arm is promoted only if a
+fixed threshold retains at least `99%` of endpoint exactness, saves at least
+`10%` of model calls, and achieves at least `0.60` stepwise exact AUC.
+
+The promotion AUC is specifically the macro mean of within-boundary AUCs.
+Flattening tasks and diffusion times into one statistic was rejected because
+the common rise of confidence and correctness over time creates optimistic
+calibration even when the score has no within-step discrimination. The pooled
+AUC remains descriptive telemetry only. A synthetic regression realizes this
+confound (`pooled > 0.60`, boundary macro `0.50`) and verifies that promotion
+fails.
+
+Seven focused local tests and the same seven tests in the isolated GH200 checkout
+pass. Persistent session
+`drm_w2048_step_grpo_halting_diagnostic_20260810` is queued behind the joined
+terminal marker `TOKEN_EXACT_SMALL_CONFLICT_COMPLETE`, then independently
+waits for an idle GPU. It will trace all 758 official ARC-1.5 hard100 and
+ARC-2 full120 support pairs from the query-label-free annealed-conjoint post-TTT
+source, in four batches of 192, with no optimizer update and no query
+evaluator. This is an implementation and queueing result; no halting metric or
+accuracy result exists yet.
+
+The waiting session was restarted with the corrected diagnostic before it had
+used the GPU or saved any trajectory.
+
+### 46. Lp-Reg is implemented as a high-oracle mechanistic RL follow-up
+
+[Low-probability Tokens Sustain Exploration in Reinforcement Learning with
+Verifiable Reward](https://aclanthology.org/2026.findings-acl.1209/) identifies
+the loss of plausible low-probability actions as a more targeted exploration
+failure than global entropy collapse. Its Lp-Reg objective filters extremely
+low-probability noise with a min-p proxy and selectively protects plausible
+actions in the low-probability negative-advantage tail.
+
+The DRM adaptation constructs a stopped, renormalized proxy from the current
+12 legal actions of the 13-token cell head after excluding MASK. It removes
+tokens at or below `0.02` times the maximum cell probability, computes the
+bottom-`1%` threshold over all sampled selected actions in the replay batch,
+then intersects that global tail with negative-advantage trajectories and adds forward
+`KL(proxy || current policy)` only when the sampled action survives the
+filter. The loss is normalized across all selected actions rather than only
+the rare active tail. New telemetry makes the mechanism falsifiable: proxy
+support and removed mass, negative/tail/active action fractions,
+noise-filtered fraction, tail threshold, and active KL are all persisted.
+
+The matched launcher starts both arms from the completed post-TTT step-1.6M
+source checkpoint, whose AIRV-32 oracle coverage is `48/272`, the largest of
+the five completed conjoint-study arms. That choice is explicitly recorded as
+a **label-informed global high-oracle diagnostic**: it is not deployable and
+does not provide an unbiased checkpoint comparison. Its purpose is narrower:
+test whether Lp-Reg can move already-covered deep candidates toward the top of
+the vote ranking. Scalar control and Lp-Reg treatment otherwise share 125
+AdamW updates at `1e-6`, batch 8, group size 4, two dynamic complete views,
+four replay boundaries, SFT `0.25`, entropy `0.001`, identical seeds, and the
+758 official support pairs.
+
+Both checkpoints will be evaluated on all ARC-1.5 hard100 and ARC-2 full120
+tasks at AIRV-32. A positive combined or ARC-2 pass@2/pass@32 or oracle delta
+triggers matched AIRV-128; raw view diagnostics then reconstruct deterministic
+AIRV-8/16/32/64/128 prefixes without repeated inference. The complete local
+slice passes `369` tests and the corresponding isolated remote checkout passes
+`367`. Persistent session
+`drm_w2048_source_high_oracle_lp_reg_rl_20260810` waits behind the RL-ZVP
+transfer. The conditional TACO waiter was inserted after Lp-Reg, so the current GH200
+frontier is serialized as full conjoint evaluation -> conjoint-by-RL
+factorial -> RL-ZVP -> Lp-Reg -> conditional TACO -> early-step credit. This is an implementation
+and queueing result, not an accuracy result.
+
+An equation-level prelaunch audit caught and corrected a meaningful fidelity
+error: the first implementation calculated the percentile only among negative
+actions. Equations 6--7 define a batch-wide probability percentile and apply
+the negative-advantage condition afterward. The corrected code also uses the
+paper's strict min-p and percentile inequalities. A regression test fixes the
+distinction, and the corrected focused Lp-Reg/TACO/generalized-view suite passes
+`21` tests locally and in both isolated remote checkouts. No Lp-Reg arm had
+started when the correction was synchronized.
+
+### 47. TACO is implemented as a telemetry-gated matched factorial
+
+[TACO](https://arxiv.org/abs/2607.07976) addresses the complementary tail
+failure to Lp-Reg. Lp-Reg prevents plausible rare actions on failed
+trajectories from being over-penalized; TACO prevents an implausible rare
+action inside a successful trajectory from receiving the complete broadcast
+positive advantage. For sampled-action probability `p` and local legal-policy
+entropy `H`, the paper defines `r = -log(p) - H + log(alpha)` and, when
+`r > 0`, uses weight `1 - lambda * (1 - exp(-r))`. Only positive advantages
+are attenuated. The implementation matches the paper defaults
+`alpha=0.01`, `lambda=0.9`.
+
+The transfer to DRM is not assumed. A 12-action legal distribution has a much
+smaller tail than a language-model vocabulary, although a rare wrong color at
+a low-entropy cell is a direct local analogue of the paper's implausible
+token. Both matched Lp-Reg arms therefore enable `--taco-diagnostics` without
+changing their gradients. The diagnostic records risky positive-action
+fraction, affected positive absolute-advantage mass, proposed mean/minimum
+weight, sampled probability, and local entropy. Padding, MASK, and unselected
+actions are excluded, and the computation is detached.
+
+The prespecified promotion gate requires at least 25 observed updates and
+medians of at least `1%` for both risky positive-action fraction and affected
+positive-advantage mass. Passing licenses one matched
+`scalar / Lp-Reg / TACO / Lp-Reg+TACO` factorial from the same fixed source and
+seed. Failing means the large-vocabulary motivation does not transfer and no
+TACO optimizer arm is run. The gate cannot alter or select the currently
+queued Lp-Reg experiment. Its top-level `summary.json` will persist both arm
+statuses and one explicit `taco_factorial_gate_passed` decision; no TACO
+accuracy result exists yet.
+
+The paper-matched objective is now also implemented, default-off. It computes
+the risk and attenuation from a detached legal-token policy, applies the
+weight only to selected token actions with positive trajectory advantage, and
+leaves both negative advantages and the separately sampled remasking-position
+action unchanged. It is fail-closed to one-epoch on-policy boundary-mean
+REINFORCE. `--taco-coef 1 --taco-alpha 0.01 --taco-suppression 0.9` activates
+the complete calibrated token objective; coefficient zero leaves the scalar
+path unchanged.
+
+An equation-and-reference-code audit against paper Equations 2--4 and upstream
+commit `7a2f458e8ebfc3e9222a8e74429319db0dd69711` found no objective mismatch.
+The sampled surprisal and local entropy are detached, the positive-risk weight
+uses the exact exponential attenuation, positive advantages alone are scaled,
+and negative advantages remain untouched. The separately sampled DRM position
+action is intentionally unchanged because it has no token-level analogue in
+TACO. The regression now verifies the exact closed-form gradient ratio.
+
+The conditional launcher is
+`scripts/run_gh200_w2048_taco_factorial_rl.sh`. After the Lp-Reg summary exists,
+it either writes a terminal `not_promoted` result with exactly zero optimizer
+updates or trains only TACO and Lp-Reg+TACO, reusing the already matched scalar
+and Lp-Reg checkpoints. All four cells are compared on ARC-1.5 hard100 and
+ARC-2 full120 at AIRV-32. A prespecified positive combined/ARC-2 exact or oracle
+delta licenses AIRV-128, raw-view 8/16/32/64/128 prefix replay, and a separate
+`airv128_summary.json`.
+
+The local model/trainer/launcher/queue slice passes `369` tests. The isolated
+GH200 TACO checkout passes `367`; the separately updated early-step checkout
+passes `2/2`. Persistent session
+`drm_w2048_source_high_oracle_taco_factorial_rl_20260810` waits behind Lp-Reg,
+while early-step credit waits behind `TACO_FACTORIAL_COMPLETE`, preventing a
+GPU race whether the gate promotes or skips. This remains an implementation
+and queueing result until persisted metrics exist.
+
+### 48. DPR uses the paper's exact-correctness gate, not shaped-reward sign
+
+[Denoising Process Rewards](https://aclanthology.org/2026.acl-long.1978/)
+estimates the value of a cached intermediate diffusion state by drawing fresh
+suffix completions and subtracting the original rollout group's exact-success
+rate. Its Equation 6 adds that process reward only when the binary outcome's
+mean-centered advantage is positive.
+
+The zero-update DRM diagnostic already implemented that equation correctly,
+but a prelaunch trainer audit found that the conditional optimizer arm used
+the sign of DRM's shaped ARC advantage as its gate. That was not equivalent:
+a wrong grid with strong shape or cell accuracy could have positive shaped
+advantage and incorrectly receive DPR credit. The trainer now computes
+`A_exact = exact - mean_group(exact)` separately and gates process credit with
+`A_exact > 0`; the shaped generalized-GRPO advantage remains the base policy
+signal. The resulting arm is explicitly a practical exact-gated DPR
+adaptation, not a claim to reproduce the paper's complete binary
+mean-centered objective.
+
+A regression test gives the wrong rollout the largest shaped advantage and
+verifies that its DPR increment is exactly zero. The diagnostic and training
+launchers now use three fresh suffix branches per rollout, matching the
+paper's reported `num_rep=3` reference rather than the original two-branch
+draft. The focused DPR helper, rollout-integration, diagnostic, launcher, and
+algorithm-provenance slice passes `17` tests locally and on the isolated
+GH200 checkout. The remote model/trainer and two launcher SHA-256 values are
+`cea8be6bed28a3487fc5fd72efccbe7dd9ea05e098f41427c95604a39ac664b4`,
+`2a1000e39ba055a5564433a5709da2618d4083f1127c2541915e83612a5690ce`,
+`4cd6963aadfcb71b9e3282a212e73ca11e24b36a10c3b97cb2358b8a8dc6fb3b`,
+and `a2c0fac7704baf16c86506d5c9c27bafe8ad526d1e5cc129375882493640142b`.
+No DPR diagnostic or accuracy result exists yet; both corrected waiting
+sessions remain serialized behind the earlier conjoint/RL work and neither
+had produced a trajectory or checkpoint before restart.
+
+### 49. Early-step focus remains a location ablation, not a VideoRLVR reproduction
+
+An equation-level audit of [VideoRLVR](https://arxiv.org/abs/2605.15458)
+confirms that its Early-Step Focus method generates the complete trajectory
+but restricts stochastic perturbation, likelihood evaluation, policy-gradient
+backpropagation, and reference-KL regularization to all transitions in the
+first half. Its reported comparison is 20 full steps versus the first 10.
+
+The queued DRM experiment intentionally tests a narrower causal question. It
+generates the same complete 16-action rollout in every arm and replays four
+evenly spaced actions from either `0..7` or `8..15`; the existing four-action
+full-window arm is the third reference. Thus early versus late changes only
+the location receiving terminal generalized-GRPO credit. It does not turn off
+late-half sampling noise, replay all eight early actions, or add the paper's
+SDE reference KL. DRM retains its matched SFT anchor instead. These are
+explicit architectural differences, so any result will support or reject an
+early-credit-location hypothesis, not claim the paper's approximately 40%
+training-speed benefit.
+
+The paper's dense-reward motivation does transfer directly enough for this
+test: DRM's verifier already decomposes exact correctness, output shape, cell
+accuracy, and invalid output mass. The existing early/late selector and
+launcher tests remain sufficient; this audit found no code change that would
+make the stated location ablation more faithful to its own purpose. No
+early-step accuracy result exists yet.
+
+### 50. Current-source DPS supersedes the old holdout checkpoint sweep
+
+The DACA-GRPO/Denoising Progress Scores implementation remains mathematically
+sound: it scores the model's own eventual grid on an identical future-mask
+set at adjacent retained boundaries, normalizes deltas per boundary across
+the rollout batch, extrapolates the terminal delta, and applies
+`1 + 0.1 * z(progress)` to terminal policy credit. Nonmonotonic DRM remasking
+prevents a literal permanent token-birth mapping, so the declared adaptation
+modulates the complete retained token-plus-position action.
+
+The previously queued evaluation was nevertheless outdated for the current
+research question. It used an older 5k-TTT checkpoint, Adam-Atan2, ARC-2
+holdout30, eight training checkpoints, and query-label checkpoint selection.
+It has been left intact for historical queue comparability but moved behind a
+new current-source experiment.
+
+`scripts/run_gh200_w2048_conjoint_dps_fullsuite.sh` reuses the annealed-
+conjoint factorial's scalar AdamW-125 checkpoint and trains only the missing
+`lambda=0.1` treatment from the identical query-label-free post-TTT source.
+Training uses all 758 official support pairs, two dynamic complete views,
+group four, four replay boundaries, LR `1e-6`, SFT `0.25`, and the fixed seed.
+There is no query-label checkpoint selection. Both cells receive the complete
+ARC-1.5 hard100 and ARC-2 full120 AIRV-32 evaluation; only an explicitly
+label-informed positive pass@2/pass@32 screen licenses AIRV-128.
+
+The isolated GH200 checkout passes all four launcher tests and three focused
+DPS tests. Launcher SHA-256 is
+`6beff55fc250f9c84b66b9abf491484d1e832aacc76320d036faed5449057d3a`.
+Persistent session `drm_w2048_conjoint_dps_fullsuite_20260810` waits behind
+the conditional DPR terminal marker. The old DPS waiter was restarted before
+training and now additionally waits for `DPS_FULLSUITE_TERMINAL`, preserving a
+single GPU frontier. This is queued executable work, not an accuracy result.
+
+### 51. Clean-input TTT throughout loses at AIRV-128; clean-tail annealing redistributes suite performance
+
+The clean/no-aux conjoint arm has completed the triggered AIRV-128 evaluation
+on ARC-1.5 hard100 plus ARC-2 full120. Against the matched ordinary control,
+combined pass@1/2/5/10/128 changes from
+`14.7727/18.3333/20.1515/21.0606/23.1061%` to
+`13.6364/15.3788/17.1970/18.1061/20.1515%`. ARC-1.5 pass@2 falls
+`33% -> 28%`; ARC-2 pass@2/pass@128 falls
+`6.1111/9.0278% -> 4.8611/6.9444%`. Cell accuracy also falls
+`79.4551% -> 78.5696%`. The only favorable exact cutoff is ARC-2 pass@1,
+`3.7500% -> 4.1667%`, which is insufficient to offset the broader loss.
+
+This rules against eliminating input denoising for the entire TTT run, not
+against conjoint TTT. The already trained annealed-conjoint arm is the direct
+test of the cleaner mechanism: fixed denoising through 50%, linear removal by
+90%, a final 10% clean-input/zero-auxiliary tail, and inference with the input
+adapter bypassed. On August 10 the evaluation scope was deliberately reduced
+after the clean/no-aux AIRV-128 anchor completed: each additional 35,031-view,
+220-task confirmation costs about 90 GH200 minutes while contributing little
+to iterative selection. The already-started annealed AIRV-128 arm was retained
+and is now complete. It improves combined pass@1 and ARC-2 pass@1/5/10/128,
+but loses combined pass@2 and every ARC-1.5 cutoff versus ordinary TTT, as
+quantified above. No additional conjoint full-suite arm was launched. A future
+periodic full-suite anchor can still be run deliberately, but routine arm
+selection uses the smaller fixed development suite below.
+
+### 52. Iterative evaluation moves to a fixed 50-task suite; TOPD is next
+
+The full benchmark remains the reporting anchor, but it is no longer the
+inner-loop selection set. The replacement combines the established ARC-2
+holdout30 (`30` tasks, `94` support pairs, `50` held-out query outputs) with
+the first `20` tasks in the checksummed source order of ARC-1.5 hard100 (`80`
+support pairs, `20` held-out query outputs). The selection rule is based only
+on stable source order, never labels or model performance. The resulting
+development suite has `50` tasks, `174` support pairs, and `70` query outputs;
+both augmentation-zero and AIRV-32 materializations use seed `20260810`.
+Recurring full-suite Lp-Reg/TACO, early-step, DPR, DPS, RLDF, and conjoint-RL
+waiters were retired before optimizer work started. Existing ARC-2 holdout30
+experiments remain valid low-cost work.
+
+A label-free throughput screen now compares inference batches
+`128/192/256/384/512/768` on exactly `1,536` views per arm. It disables ARC
+evaluators and selects only examples per second, so the chosen batch does not
+leak query labels. Subsequent AIRV launchers consume the measured batch rather
+than retaining it by assumption. The completed GH200 screen selected batch
+`192` at `6.4699` examples/s (`237.41` seconds). Batch `128` was a close second
+at `6.4267` examples/s; batches `256/384/512/768` reached
+`6.3781/6.3000/6.2958/6.2011` examples/s. Peak allocated CUDA memory rose from
+`10.29` GiB at batch 128 to `59.67` GiB at batch 768 without a throughput gain.
+
+The next post-training experiment is a DRM adaptation of
+[Trace-Based On-Policy Distillation (TOPD)](https://arxiv.org/abs/2607.16872).
+The clean/no-aux conjoint post-TTT checkpoint is the student and the stronger
+pre-conjoint source-lineage post-TTT checkpoint is a frozen teacher. The
+student generates the complete 16-step denoising path. At every student state,
+the teacher is forced along the exact same partial-grid sequence while keeping
+its own recurrent latents. Only sampled token actions that survive into the
+student's final response remain in the trace. At each retained state-position
+pair, the primary objective now computes exact
+`KL(p_student || p_teacher)` over DRM's full 11-symbol vocabulary. Each step
+means over its retained positions, trajectories are averaged, and all 16
+steps are summed.
+
+The prespecified run uses two constant-AdamW learning rates: the paper-faithful
+`2e-7` and the DRM transfer-scale `1e-6`. Each gets 125 updates, prompt batch
+`16`, group size `1`, one dynamic complete augmentation view, no SFT/reward/
+position/entropy auxiliary, and checkpoints `25/75/125`. Each arm therefore
+sees 2,000 distinct prompt-trajectories, close to the paper's 64-prompt by
+30-round early-learning budget, without paying for unnecessary within-prompt
+GRPO groups. It trains only on the 758
+official support pairs from the full adaptation suite, then evaluates the
+reference checkpoints and all six arm/milestone combinations on the same fixed
+dev50 AIRV-32 views. Before the two long arms, one exact-configuration CUDA
+update exercises both width-2048 models, prompt batch 16, and all 16 replay
+boundaries; this fail-fast smoke is under 1% of planned TOPD optimization. The
+local model/trainer/evaluator slice passes `433` tests and the isolated GH200
+TOPD/dOPSD/rank-analysis slice passes `17`; the persistent TOPD session
+is queued immediately behind the already-active final annealed AIRV-128 anchor.
+No TOPD accuracy result exists yet.
+
+A paper-equation audit on 2026-08-10 confirmed that the retained sampled-token
+alternative matches TOPD equation 22: minimizing
+`-log p_student(x) * stop(log p_teacher(x) - log p_student(x))` increases a
+retained token when the teacher prefers it and suppresses it when the teacher
+does not. The teacher is evaluated before each
+student action on the same visible partial grid, then forced through the
+student's accepted grid while retaining teacher-owned recurrent latents. One
+important reproduction boundary is explicit: equation 22 gives a sampled-token
+score-function estimator, whereas the paper reports full-vocabulary reverse KL
+for its main SDAR experiment (and top-10 vocabulary KL for its LLaDA
+experiment). The initial DRM implementation used equation 22. The pre-launch
+audit changed the primary arm to the paper's exact full-vocabulary reverse KL:
+DRM has only 11 output symbols, both policies already materialize those logits,
+and the teacher distribution is already stored at every retained boundary, so
+the exact objective adds negligible memory or compute while removing the
+estimator's token-sampling variance. The sampled-token mode remains available
+as an explicit ablation. Rollout temperature was also corrected from `0.9` to
+the paper's `1.0`; the native DRM position sampler remains at `0.5` because
+TOPD does not prescribe a compatible position-temperature analogue for DRM's
+fixed-cardinality decoder.
+
+One missing interpretation control was corrected before optimizer work: the
+launcher now evaluates the frozen source teacher itself, the exact no-RL
+student, and the practical annealed-conjoint checkpoint on identical dev50
+AIRV-32 views before reporting all three milestones for both LR arms. This matters because
+the source teacher is stronger in the full-suite aggregate but is not uniformly
+stronger on ARC-2; TOPD should therefore be read as causal behavior transfer,
+not as imitation of an assumed oracle.
+
+The matched current-source dOPSD follow-up was also corrected against the
+paper before launch. The paper's default divergence is the forward-KL endpoint
+(`beta=0`), while the initial DRM launcher had only symmetric JSD (`beta=0.5`).
+The loss now implements exact forward KL at `beta=0`, exact reverse KL at
+`beta=1`, and generalized JSD in between, avoiding the vanishing scale of a
+literal unnormalized `beta -> 0` limit. The queued experiment compares
+paper-forward-KL and symmetric-JSD with identical source, seed, 2,000-trajectory
+budget, optimizer, and steps `25/75/125`. The related local tests pass `10` and
+the isolated GH200 TOPD/dOPSD slice passes `16`.
+
+Both launchers now fail closed on training activity rather than treating a
+serialized checkpoint as proof of learning. Every arm must contain exactly
+125 ordered metric records and 125 optimizer updates, finite nonzero gradient
+norms, objective-specific active supervision (retained TOPD actions or
+verified dOPSD rows), and at least one changed non-adapter model tensor. The
+input-denoising adapter must remain byte-identical. Each checkpoint writes a
+durable `activity_audit_step_*.json`. The two-arm dOPSD expansion also exposed
+and fixed a stale single-arm paired-rank path that otherwise would have failed
+after evaluation and prevented its completion marker and downstream handoff.
+
+The TOPD handoff now also binds its cheap preflight to a composite SHA-256 of
+the model, trainer, launcher, activity auditor, and focused tests. A generic
+preflight marker from an earlier source snapshot was still present in the run
+directory; although the separate exact-configuration CUDA smoke had not run
+and therefore could not be skipped, the old marker could have bypassed updated
+static checks. The fingerprint is absent for that stale snapshot, so the live
+launcher must rerun all `16` TOPD/dOPSD-focused and `7` activity-audit tests
+before acquiring the GPU, then records the fingerprint in its manifest.
+
+A matched current-source dOPSD follow-up is serialized directly after TOPD.
+It starts from the same conjoint no-aux student and uses the same 2,000 sampled
+trajectories, AdamW `1e-6`, prompt batch `16`, group size `1`, and one dynamic
+complete augmentation view per prompt. Instead of a frozen external teacher,
+dOPSD builds a stopped target from strictly later states of the model's own
+trajectory and applies it only to support rollouts whose final grid is exactly
+correct. Paper-forward-KL and symmetric-JSD arms report steps `25/75/125` on the identical dev50
+AIRV-32 views. The exact no-RL control is reused from TOPD, saving one redundant
+evaluation. The obsolete old-checkpoint dOPSD waiter was retired. No current-
+source dOPSD accuracy result exists yet.
+
+Every teacher, annealed, TOPD, and dOPSD row is also paired query-by-query with
+the exact no-RL student. The durable reports include top-K gains and losses,
+oracle coverage, correct-answer rank and vote count, plus a task-clustered,
+suite-stratified bootstrap interval and task-level sign-flip test using 20,000
+samples. These diagnostics are label-informed interpretation only: they do not
+choose a checkpoint or silently license another full-suite evaluation.
+
+The earlier proposal to train a head that predicts answer correctness is now
+ported from the obsolete 5k-TTT/ARC-2-only source to the practical annealed-
+conjoint width-2048 checkpoint. The DRM is frozen, and two matched 256-wide
+heads receive 200 updates over all 758 official support pairs with two dynamic
+complete views, four siblings, and four retained boundaries. One head regresses
+the shaped verifier reward with Smooth-L1; the other is an explicit strict ARC
+exact classifier trained with class-balanced BCE. A deterministic
+whole-task 80/20 split prevents any held-out task from entering head updates;
+query labels are never loaded. The fixed 64-prompt held-out buffer compares the
+exact classifier against the reward-regression head and four label-free
+confidence baselines. Head-guided policy RL is explicitly disallowed unless
+the exact head improves AUC by at least `0.02` and conditional top-1 exact
+recall by at least `0.05` over every comparator; its reward Pearson must also
+beat every label-free baseline. The gate is evaluated at the prespecified
+terminal step 200; earlier
+milestones are logged but are not selected on that same held-out buffer. This
+avoids an eight-checkpoint calibration-selection leak while preserving the
+legacy best-checkpoint mode only for historical launchers. The current-source
+launcher and calibration suite pass `12` focused
+tests and are serialized after the dev50 spatial-frontier screen, preventing
+the two post-clean-tail waiters from racing for the same GPU. This is a
+calibration experiment rather than an ARC-query reranker.
+
+The prespecified terminal step-200 calibration is now complete. The fixed
+held-out buffer contains 24 exact-positive and 488 exact-negative trajectories
+(96 and 1,952 boundary observations) spanning 56 groups with at least one exact
+candidate. The decoded-exact head reaches AUC `0.740309`, versus `0.572009` for
+the shaped-reward head and `0.434760` for the best label-free exact-ranking
+baseline. Its conditional top-one exact recall is `0.392857`, versus
+`0.357143` for the best comparator: a real `+0.035714` improvement, but below
+the preregistered `+0.05` margin. Separately, the reward head reaches Pearson
+`0.491118` against shaped reward, above the best label-free baseline at
+`0.349071`.
+
+The strict gate therefore records `VGB_GATE_REJECTED`; no critic-guided policy
+RL is authorized. Step 100 temporarily reached recall `0.410714`, but selecting
+that checkpoint on the same held-out buffer would violate the terminal-step
+protocol. The conclusion is narrower and more useful: frozen DRM trajectory
+features contain substantial eventual-correctness ranking information, while
+the current mean-pooled 256-wide head is not yet reliable enough to choose the
+best candidate within already-solvable groups. A next critic experiment should
+use whole-task cross-fitting and compare uncertainty-, instability-, mask-, or
+attention-weighted latent pools on the same frozen trajectories. The durable
+summary is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_annealed_current_path_critic_calibration_20260810/summary.json`;
+the source checkpoint SHA-256 is
+`9c871f6d410ec623ffb8d8ffafa573e0d3e82258d40aae2635409b25b00c68d9`, and
+query labels were never loaded.
+
+The post-run gate audit also found a wiring error that does not change this
+decision. The implementation compared the exact classifier's Pearson
+correlation with shaped reward, although the protocol assigns that regression
+check to the separately trained reward head. The corrected gate uses reward-
+head Pearson `0.491118` against the best label-free `0.349071`; the exact head
+is judged only on exact AUC and sibling selection. The old run still fails the
+unchanged predeclared recall margin, so its marker remains rejected. A
+regression now gives the exact head deliberately poor reward correlation while
+the reward head passes, proving the two-head contract is no longer conflated.
+
+A post-hoc decision-time audit exposed an important metric distinction without
+changing that rejection. Pooling all four retained boundaries yields the
+reported 22/56 (`39.29%`) solvable-group recall. At the terminal boundary the
+exact head selects 8/14 (`57.14%`), versus 5/14 (`35.71%`) for the reward head;
+however, simple stability and agreement also happen to select 8/14 on this
+small slice. Mean-path scoring remains 8/14 for the exact head, versus 7/14
+(`50.00%`) for the reward head, 4/14 for stability, and 3/14 for agreement.
+Thus pooled state-level AUC and completed-trajectory selection should not share
+one recall gate. Because terminal and mean-path rules were inspected after
+labels on this holdout, neither is retroactively promoted. A fresh nested holdout
+must predeclare the trajectory aggregation, report state AUC separately, and
+judge selection recall only once per completed sibling group. The reproducible
+artifact is `decision_time_audit.json` under the run root and its external
+mirror at
+`/media/jcole75/8T/arc2026-runs/drm_w2048_annealed_current_path_critic_calibration_20260811/`.
+
+Follow-up collection support now records compact matched latent-pool features
+at each retained boundary: mean, uncertainty-, unresolved-mask-, instability-,
+and confidence-weighted summaries. It does not store the full 900-cell hidden
+tensor, does not alter the existing mean-pool critic, and remains disabled in
+ordinary RL. The relevant model/trainer/critic slice passes its focused tests.
+No new head has yet been selected or evaluated from this bank; a fresh whole-task
+split and a predeclared completed-path aggregation are required first.
+
+That fresh test is now implemented as a nested whole-task screen rather than a
+post-hoc rescore. All five heads train in parallel on the same frozen rollout
+stream. An inner task split selects one pool at terminal update 200 by
+predeclared mean-path recall, state AUC, terminal recall, and fixed tie order;
+only that pool is then gated once on a disjoint outer task split. The outer
+gate requires state AUC `+0.02`, completed mean-path sibling recall `+0.05`,
+and the corrected reward-head Pearson check. It uses two dynamic complete
+views, group four, four retained boundaries, 64 inner and 64 outer prompts,
+and performs zero DRM or query-label updates. Local and isolated remote gates
+pass 440 tests. Persistent session
+`drm_w2048_path_critic_pool_after_hierarchical_20260811` waits behind the
+hierarchical-reward completion marker; this is a queued calibration protocol,
+not a result.
+
+### 53. Clean-tail causality and spatial-frontier inference are executable follow-ups
+
+The clean-tail ablation compares 20%, 10%, 5%, and 0% exact-clean TTT tails
+with the anneal start, optimizer, LR/warmup, batch, 100,000-example dynamic-
+online exposure, and checkpoint fixed. TTT still uses all 758 official support
+pairs, but the evaluation was corrected before GPU work to the fixed ARC-1.5
+hard20 plus ARC-2 holdout30 dev50 AIRV-32 suite. The existing 10% artifact and
+its TOPD-produced annealed dev50 reference are reused exactly, so only three
+new TTT arms and three new dev50 evaluations run. All four cells are reported;
+there is no label-selected winner masquerading as causal evidence.
+
+That dev50 sweep is complete:
+
+| Exact-clean tail | Combined p1 | p2 | p5 | p10 | p32 | ARC-1.5 p2 | ARC-2 p2 | Cell acc. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20% | **16.67%** | 19.67% | 21.67% | 21.67% | **27.67%** | 45.00% | **2.78%** | 79.4712% |
+| 10% | 16.00% | 20.00% | 20.67% | 20.67% | 20.67% | 50.00% | 0.00% | 79.1020% |
+| 5% | 16.00% | **22.00%** | **22.67%** | **22.67%** | 22.67% | **55.00%** | 0.00% | **81.2280%** |
+| 0% | 14.00% | 18.00% | 18.67% | 18.67% | 18.67% | 45.00% | 0.00% | 79.3277% |
+
+Zero clean consolidation is uniformly worse. Five percent favors top-rank
+promotion and dense accuracy; 20% favors deep candidate coverage and is the
+only schedule with ARC-2 top-two coverage in this small screen. The 5% and
+20% arms were therefore frozen before a full ARC-1.5 hard100 plus ARC-2
+full120 confirmation. The 5% arm is now complete and reverses its dev50
+ranking signal. Against the established 10% tail, combined
+pass@1/2/5/10/32 changes
+`14.7727/16.3636/16.9697/17.4242/18.5606 ->`
+`12.9545/14.6970/15.1515/15.6061/16.9697%`, while cell accuracy improves
+`76.9734 -> 78.3659%`. Raw exact-query counts fall
+`34/38/40/42/45 -> 30/35/36/37/40`; at pass@2 there are six gains and nine
+losses, and at pass@32 seven gains and twelve losses. Mean rank among the
+remaining covered answers improves `3.13 -> 2.55` and their mean votes rise
+`12.24 -> 14.48`, but this is survivorship after losing five oracle-covered
+queries, not overall promotion.
+
+The 20% full-suite arm is also complete. Relative to the 10% reference,
+combined pass@1/2/5/10/32 changes
+`14.7727/16.3636/16.9697/17.4242/18.5606 ->`
+`12.9545/15.1515/16.9697/16.9697/18.5606%`. Raw query hits change
+`34/38/40/42/45 -> 29/35/40/40/44`; pass@2 has nine gains but twelve losses,
+and pass@32 has nine gains and ten losses. Mean covered-answer rank worsens
+`3.13 -> 3.20`, mean correct votes fall `12.24 -> 11.93`, and cell accuracy
+falls `76.9734 -> 76.7117%`. ARC-1.5 pass@32 improves `30 -> 32%`, but ARC-2
+pass@32 falls `9.0278 -> 7.3611%`. Thus the dev50 deep-coverage signal does not
+generalize either: among `{5%,10%,20%}`, the established 10% clean tail is the
+best defensible default on the full suite.
+
+#### TTT/AIRV cohort-lineage correction
+
+An older artifact,
+`drm_w2048_step1600k_ttt5k_rl_adamw_full_eval_20260808`, performed TTT only
+on ARC-2 holdout30 and then applied that checkpoint to ARC-1.5 hard100 plus
+ARC-2 full120 AIRV. Its resulting full-suite numbers are a cross-domain
+transfer diagnostic, **not** a full-suite TTT control, and must not be pooled
+with or substituted for the matched full-suite results above. In particular,
+its zero ARC-1.5 exact score is unsurprising because its TTT stage saw no
+ARC-1.5 support examples.
+
+The current conjoint-50k lineage is different and valid for the stated
+transductive protocol. Its authoritative `finetune_report.json` declares TTT
+on `arc15_hard100_arc2_full120_aug0_seed20260808`: 100 ARC-1.5 tasks with 400
+support pairs and 120 ARC-2 tasks with 358 support pairs. AIRV uses the same
+task and source cohort with deterministically materialized inference views;
+query outputs are not loaded by TTT. TOPD, symmetric-dOPSD, clean-tail, and
+the evaluator-decoded exact replication all load this full-suite TTT lineage.
+
+`scripts/audit_ttt_eval_lineage.py` now enforces this contract. It fingerprints
+task groups, counts, and checksummed source files while deliberately ignoring
+only augmentation count (canonical support TTT versus materialized AIRV
+views). For an RL artifact it checks both the RL support data and the upstream
+TTT checkpoint's adjacent `finetune_report.json`; missing provenance fails
+closed. The accepted current lineage passes with fingerprint
+`328959685087a598b3576ff97a623a40e0128743ba1ae07fbb164f960ea29140`.
+The historical holdout30-to-full-suite artifact is rejected with distinct
+holdout fingerprint
+`ae7f58a69a3f8b7c85dc52a9f2b0a17fdb8404f325c72f2dec4a95742d8aa80c`.
+
+Batch 16 is not a memory-default choice. The prior width-2048 dynamic-online
+TTT batch screen compared batches 12, 16, 20, and 24 for 1,000 updates on the
+ARC-2 holdout30 source. Batch 16 won the fixed-seed AIRV-16 screen at pass@2
+`8.33%` and pass@5 `9.44%`; the other three batches reached pass@2/pass@5 of
+`6.11/6.11%`, `6.11/6.11%`, and `4.44/4.44%`, respectively. The clean-tail
+screen therefore preserves batch 16 for optimization behavior, even though it
+does not maximize GH200 memory allocation. AIRV separately uses the
+throughput-selected inference batch 192.
+
+The Answer-First commitment-order hypothesis also now has an ARC-specific
+zero-update test that does not impose an arbitrary raster direction. The
+first clean proposal seeds each 8-connected predicted non-padding component
+at every confidence maximum; subsequent fixed-cardinality commits are
+restricted to the smallest Chebyshev dilation radius that can fill the
+historical quota. Confidence orders cells only within that frontier. The
+construction commutes with rotations, reflections, translations, and color
+relabeling.
+
+The prespecified inference screen compares random, historical-confidence,
+and spatial-frontier decoding at identical NFE, AIRV views, seed, checkpoint,
+and the fixed ARC-1.5 hard20 plus ARC-2 holdout30 dev50 coverage. This replaced
+the original full-220-task plan before the screen acquired a GPU. The decoder
+is label-free. AIRV-8 query metrics are used only for an explicitly label-
+informed promotion gate; frontier AIRV-32 runs only if it improves pass@1 or
+pass@2 over both controls without losing pass@8 in either suite. A matching
+dev50 AIRV-8 dataset was built from the same checksummed task selection, and
+the focused launcher checks pass `2` tests in isolated remote checkout
+`repo_w2048_spatial_frontier_20260810`. A persistent session is serialized
+after the clean-tail screen and waits for an idle GPU, so this remains an
+implementation result rather than an accuracy result.
+
+The August 2026 [dTRPO](https://arxiv.org/abs/2603.18806) result suggests a
+compute-reduction follow-up rather than another immediate accuracy arm. Its
+state-reduction estimator samples one diffusion transition per block, while
+its ratio reduction scores only coordinates newly unmasked on that transition
+under the current and frozen reference policies. For DRM's single 16-step
+grid block, the closest controlled mapping is therefore a uniformly sampled
+retained boundary, scaled by 16, with current/reference logits evaluated on
+the identical partial grid and only the newly committed cells entering the
+ratio. This is distinct from maximizing masked-token likelihood and from the
+existing moving-behavior pairwise trajectory DPO. A support-only offline
+preference version could pair the official correct support output with a
+sampled rejected grid, but it should be built only if TOPD or dOPSD first
+shows that current-source transfer is useful. The isolated
+`trajectory_reduced_dpo_loss` primitive now enforces matching matrix shapes,
+nonempty newly-unmasked action sets, detached reference scores, and the
+single-block 16-step state-reduction scale. A paired random-k transition
+sampler gives preferred and rejected grids the same uniformly sampled step
+while drawing independent position orders; it fails rather than condition
+away empty-action steps, which would bias the estimator. Ten CPU tests cover
+the neutral `log(2)` start, action-only gradients, reference detachment,
+invalid horizons, exact action partitions, reproducibility, and sampled-time
+uniformity. These primitives are not wired to rollout collection or
+optimization. No dTRPO arm
+was added to the active GPU queue, avoiding another speculative evaluation
+matrix.
+
+The contemporaneous [STP](https://arxiv.org/abs/2602.08905) source was also
+audited and does not justify another immediate DRM arm. Its spatial component
+fixes a small token subset to a static prior and explores only the remainder;
+for ARC, support gold could leak the answer transformation if applied to query
+cells, while a self-generated prior largely overlaps the already implemented
+frozen-source anchoring/rehearsal family. Its default temporal cutoff is
+`0.05`; on DRM's 16-action schedule that is less than one action, and DRM's
+terminal action already fills all remaining cells in one model call. More
+fundamentally, STP targets variance in Monte-Carlo ELBO likelihood estimates,
+whereas current DRM policy gradients replay the exact sampled token and
+position actions. The defensible ARC adaptation would first be a zero-update,
+equal-call decoder diagnostic that replaces the last two actions with one
+greedy fill. It should be considered only if the existing spatial-frontier
+screen reveals useful commitment-order structure; no STP training arm was
+added to the queue.
+
+The newer [OPTD](https://arxiv.org/abs/2608.02942) work is a more concrete
+future extension of the same commitment-order question, but it is primarily
+an inference-efficiency method rather than an accuracy-first RL method. It
+samples a state from the student's own decoder, lets a frozen teacher complete
+from that exact state, and considers future cells whose current teacher token
+already matches the teacher's completed outcome. Candidates are ordered by
+current confidence. A descending joint check finds the longest prefix whose
+immediate commitment leaves the teacher's complete outcome unchanged; the
+paper explicitly warns that consistency is not monotone, so binary search is
+invalid. Training raises the least-ready verified cell to the decoder's
+release threshold and forward-KL anchors every other active cell to the frozen
+teacher. The released experiment uses LoRA, 512 updates, and a threshold
+decoder, and its headline benefit is tokens per forward with a modest quality
+tradeoff—not a uniform exact-accuracy gain.
+
+DRM currently uses a fixed 16-step cardinality schedule rather than OPTD's
+threshold release policy, so directly porting the loss would optimize a
+threshold that inference ignores. The correct order is therefore: first use
+the queued spatial-frontier screen to test whether release order matters;
+then, only if it does, add a label-free threshold-decoder calibration screen;
+and only after that consider OPTD transition training. For ARC, the teacher's
+outcome-equality verifier can remain fully query-label-free because it compares
+counterfactual teacher completions with the teacher's own baseline completion.
+No OPTD arm was added to the active queue, preserving the reduced GPU budget.
+
+### 54. RL exact-verifier correction and matched dOPSD redesign
+
+The historical post-TTT RL verifier did not implement the deployed ARC exact
+match. It compared tokens only where the encoded label was non-ignored and did
+not apply the evaluator's EOS/PAD-bounded rectangle decoder. A trajectory could
+therefore match the target region while emitting a color that expands the
+submitted rectangle and still receive the exact bonus. Historical
+symmetric-dOPSD makes the mismatch visible: mean content-only `rl/exact` is
+`6.75%`, dimension match is only `2.20%`, and mean outside-region colored-cell
+fraction is `83.35%`. The last statistic is diagnostic rather than itself a
+failure condition: the deployed decoder ignores latent colors outside its
+maximum top-left rectangle, but colors that expand that rectangle invalidate
+the submitted grid. Evaluator-faithful exactness must reproduce that decoder,
+not impose zero color everywhere outside the target canvas.
+
+The first attempted correction defined a zero-outside **canvas** exact signal:
+content match, bounding-box match, and no colored emission anywhere else on
+the latent 30x30 canvas. It logs the old quantity separately as
+`rl/content_exact_without_shape`; that diagnostic metadata records
+`exact_reward_mode=strict`. A matched width-2048 CUDA smoke using the same four
+rollouts measured historical content-only exact `50%` versus strict exact,
+dimension match, and valid spatial output all `0%`. The old mean reward was
+therefore inflated by exactly `1.0` (`1.7471` versus `0.7471`). The corrected
+shaped-reward path still performed a real update with gradient norm `2.2843`
+and 26 changed tensors, showing that the strict fix does not itself disable
+all post-training gradients. It does **not**, however, match the deployed ARC
+decoder, which submits the maximum EOS/PAD-bounded color rectangle and ignores
+latent cells outside that rectangle.
+
+The evaluator-faithful correction is therefore `exact_reward_mode=decoded`.
+For ordinary top-left evaluation examples it is tested directly against
+`evaluators.arc._crop`; for translated online training views it anchors the
+same rectangle decoder at the augmented target origin. Zero-outside canvas
+exact remains only a stronger diagnostic. The parity suite covers an ignored
+outside emission, an emission that truly expands the decoded rectangle, wrong
+content, and translated geometry.
+
+A repository-wide remote provenance inventory found 14 extant `rl_run.json`
+files. All 14 predate the corrected metadata contract and classify as
+`unrecorded`: none records either strict or historical content-only semantics.
+That absence does not by itself prove which verifier every objective consumed,
+but it does mean none can support a strict-exact causal claim. The audit fails
+on inconsistent mode/semantics pairs and will be rerun after the matched
+replication; its current artifact is
+`/lambda/nfs/east-3/arc2026-drm/runs/rl_exact_reward_provenance_audit_20260811.json`.
+
+The full reward-contract comparison remains named
+`scripts/run_gh200_w2048_strict_exact_grpo_replication.sh` for queue
+compatibility, but the valid treatment is evaluator-decoded exact. Historical
+content-only and decoded exact receive the same annealed-conjoint post-TTT
+source, rollout seed, AdamW `1e-6`, 125 updates, group four, two dynamic complete
+views, four replay boundaries, and full ARC-1.5 hard100 plus ARC-2 full120
+AIRV-32 at steps 25 and 125. The decoded treatment is now the active GH200
+workload; the completed historical arm is reused without retraining. Prior AIRV scores remain valid measurements of
+their checkpoints, but they cannot establish a causal benefit from an exact
+reward that was not actually exact.
+
+A post-training telemetry audit found a second confound before interpreting
+this comparison causally. The reused historical implementation measured
+dimensions from the bounding box of every emitted color on the latent canvas;
+the corrected implementation measures the evaluator's submitted rectangle.
+Their mean dimension-match rates are consequently `1.4875%` and `82.0500%`,
+and dimensions carry reward coefficient `0.5`. The running four evaluations
+remain useful as a comparison of the complete historical and evaluator-aligned
+reward contracts, but they do **not** isolate the exact bonus.
+The matched first update proves this is code semantics rather than policy
+stochasticity: both arms have content exact `7.8125%`, cell accuracy
+`91.4756%`, and invalid fraction `54.9693%`, while dimensions are `0%` versus
+`73.4375%`. Their reward gap is `0.3671875`, exactly `0.5 * 0.734375` because
+their exact rates are equal on that update.
+
+The causal repair is
+`scripts/run_gh200_w2048_decoded_geometry_content_control.sh`: a fresh
+content-only arm evaluated under the same corrected decoder geometry as the
+decoded-exact arm, with the same source, code, seed, optimizer, augmentation,
+and 125-update schedule. A preflight edge case asserts that content-only and
+decoded modes have identical dimension, cell, and invalid-emission terms while
+their exact flags differ. It waits for the current four GPU evaluations, runs
+a real one-update CUDA smoke, trains, and evaluates steps 25/125 on the full
+272-query AIRV-32 suite. The path critic was rewired to wait for its
+`GEOMETRY_MATCHED_CONTROL_GPU_EVALUATIONS_COMPLETE` marker.
+
+The zero-outside treatment was stopped before evaluation. The historical arm
+made 125 optimizer updates,
+changed 26 policy tensors, and had mean gradient norm `1.388`, so it genuinely
+trained. Its terminal training stream nevertheless shows why that learning
+signal is suspect: mean content-only exact was `9.625%`, strict exact was
+`0%`, dimension match was `1.4875%`, and outside-region invalid fraction was
+`83.2169%`. At the configured weights, the false historical exact bonus
+(`+0.1925`) nearly canceled the outside penalty (`-0.2080`), whereas the true
+dimension bonus averaged only `+0.0074`.
+
+The first 30 zero-outside updates preserve the canvas-contamination diagnosis. Canvas
+exact remains `0%`; content-only exact averages `8.28125%`, and every one of
+those apparent hits is shape-invalid. Seventeen of 30 updates contain at least
+one false content-only hit, while none contains a strict hit. The shaped reward
+still supplies gradients (`99.17%` mean active-group fraction and mean gradient
+norm `1.358`), so strict GRPO is not globally inert, but its exact-reward
+component has no positive examples. These are diagnostics for a stronger rule,
+not AIRV accuracy, and that treatment will not be evaluated. The replacement
+decoded-exact run begins with `7.8125%` exact rollouts and `18.75%` mixed exact
+groups on update 1; at update 10 it reaches `17.1875%` exact and `37.5%` mixed
+groups. The earlier zero-positive interpretation was therefore caused by the
+wrong verifier, not a lack of evaluator-correct candidates. Across all `125`
+completed updates, decoded exact averages `9.7750%`, mixed-exact groups average
+`12.9500%`, all-wrong groups average `83.9000%`, mean cell accuracy is
+`81.1288%`, and mean gradient norm is `1.4081`. Training averages `0.0652`
+optimizer updates per second. These are training-stream diagnostics, not
+held-out accuracy; activity audits at steps 25 and 125 both pass and find 26
+changed non-frozen tensors.
+
+The next queued checkouts use a batched evaluator-decoder implementation rather
+than reading individual CUDA scalars through Python. It preserves the exact
+maximum-area/tie behavior and the translated-origin rule. Five direct decoder
+tests—including 64 randomized translated canvases—match `evaluators.arc._crop`.
+An additional edge test confirms that non-color special-token labels outside
+the decoded target rectangle affect the historical content-only diagnostic but
+not evaluator-decoded exactness. The complete DRM reward/trainer slice passes
+`421/421`. The active replication
+was not modified mid-run, while every downstream checkout will rerun its own
+one-step CUDA smoke before formal optimization.
+
+The first prespecified full-suite evaluation is complete. Historical
+content-only GRPO at step 25 reaches combined pass@1/2/5/10/32
+`13.6364/16.8182/17.4242/18.3333/19.6970%` on exactly 100 ARC-1.5 hard queries
+and 172 ARC-2 query outputs. The correct no-RL baseline is the identical
+annealed-input-denoising TTT source checkpoint, which reaches
+`14.7727/16.3636/16.9697/17.4242/18.5606%`; it is not the separately evaluated
+clean/no-aux TTT endpoint. Against this matched source, historical step 25
+changes pass@1/2/5/10/32 by
+`-1.1363/+0.4546/+0.4545/+0.9091/+1.1364` points. This is a real inference
+result for the historical arm but not evidence for evaluator-decoded reward.
+This corrects a draft-only provenance mistake: the previously quoted no-RL
+row belonged to the clean/no-aux TTT endpoint, while all RL arms start from
+`input_denoising_lite_annealed_aux/step_6250`. The matched baseline metrics
+name that exact checkpoint, whose SHA-256 is
+`9c871f6d410ec623ffb8d8ffafa573e0d3e82258d40aae2635409b25b00c68d9`.
+The evaluated treatment scores are unchanged; only their no-RL deltas and
+interpretation were corrected. Both launchers now fail preflight if the
+baseline metrics checkpoint does not equal the RL source checkpoint.
+The remaining historical and decoded milestones subsequently completed in the
+preregistered order; the active fresh geometry-matched control supplies the
+actual exact-bonus contrast.
+
+The step-25 candidate pool suggests both discovery and promotion rather than a
+pure voting fluctuation. Query-level AIRV-32 oracle coverage rises from `45`
+to `47`: four correct query outputs are newly discovered and two are lost.
+Among the 43 queries correct in both pools, four correct candidates move up,
+four move down, and 35 tie; their mean rank change is `-0.3953` (lower is
+better) and their mean correct vote count changes by `+0.3953`. On ARC-2's
+shared correct queries, mean rank improves by `1.2143` positions. These are
+descriptive paired diagnostics pending the preregistered bootstrap and the
+remaining three checkpoints.
+
+Historical content-only step 125 is also complete at full coverage. Combined
+pass@1/2/5/10/32 is
+`14.3182/15.4545/17.5000/18.1061/19.4697%`. Relative to its matched
+annealed-input-denoising no-RL source this is
+`-0.4545/-0.9091/+0.5303/+0.6819/+0.9091` points, and it gives back `1.3637`
+points of the step-25 pass@2 gain. Its query oracle remains `47`; versus no-RL
+it discovers five correct query outputs and loses three. Across 42 shared
+correct queries, mean rank improves by `0.5238` and mean correct vote count by
+`1.3095`, with six promotions and six demotions. Thus more historical RL
+strengthens some covered candidates but is not monotone for the top-two task
+metric.
+
+Decoded-exact step 25 is now complete at the same 220-task/272-query coverage.
+Combined pass@1/2/5/10/32 is
+`13.8636/15.6818/17.4242/18.1061/19.0152%`. Relative to the matched
+annealed-input-denoising no-RL source it changes
+`-0.9091/-0.6818/+0.4545/+0.6819/+0.4546` points; relative to historical
+step 25 it changes `+0.2272/-1.1364/0/-0.2272/-0.6818`. Query oracle coverage
+is `46`, one above no-RL and one below historical step 25. Versus no-RL it
+discovers three correct outputs and loses two; among 43 shared-correct queries,
+mean rank worsens by `0.2093`, with two promotions and four demotions. This is
+the evaluator-aligned *full reward-contract* result. It cannot attribute the
+difference to decoded exact until the fresh corrected-geometry content control
+finishes.
+
+Decoded-exact step 125 is now complete at the same full-suite coverage.
+Combined pass@1/2/5/10/32 is
+`14.3182/16.1364/17.5000/17.9545/18.4091%`. Relative to matched no-RL it
+changes `-0.4545/-0.2272/+0.5303/+0.5303/-0.1515` points; relative to
+decoded-exact step 25 it changes
+`+0.4546/+0.4546/+0.0758/-0.1516/-0.6061`. Query oracle coverage falls from
+`46` at step 25 to `43` at step 125 (and is `45` for no-RL). Against step 25,
+one correct query output is gained and four are lost, while the 42 outputs
+correct in both pools improve mean rank by `0.4524` position and mean correct
+vote count by `0.2143`; eight are promoted and four demoted. More updates thus
+concentrate probability on some surviving correct candidates but lose deeper
+coverage. This remains a full reward-contract comparison, not an exact-only
+result.
+
+The fresh corrected-geometry content-only control passed its geometry probe,
+matched-step-1 confound audit, focused tests, lineage checks, and a real CUDA
+smoke before formal training. Its formal step 1 exactly matches the decoded
+arm on content exact (`7.8125%`), decoded-exact telemetry (`7.8125%`),
+dimension match (`73.4375%`), cell accuracy (`91.4756%`), invalid fraction
+(`54.9693%`), reward (`1.3007706`), and gradient norm (`2.4749`). This is the
+required common starting point for isolating the exact-reward definition. The
+125-update W&B run `pqfnzhh5` is complete; its step-25 and step-125 full-suite
+AIRV-32 evaluations are complete and validated at 220 tasks/272 query outputs.
+
+Formal fresh-control training is now complete and both endpoint activity
+audits pass: 125 optimizer updates, 26 changed policy tensors, mean gradient
+norm `1.3210`, and mean throughput `0.06524` updates/s. Its complete telemetry
+is closely matched to decoded exact: reward `1.2061` versus `1.2102`, cell
+accuracy `81.0989%` versus `81.1288%`, dimensions `82.375%` versus `82.050%`,
+invalid fraction `83.0156%` versus `82.7546%`, mixed-exact groups `13.30%`
+versus `12.95%`, and shaped collapse `3.60%` versus `3.70%`. Fresh content
+exact fires on `9.5375%` of rollouts while its decoded-exact telemetry fires
+on `9.9000%`; the decoded treatment optimizes `9.7750%` decoded exact. Thus
+the treatment changes a small subset of exact labels on an otherwise nearly
+identical optimization trace.
+
+The first geometry-matched causal endpoint is complete. Fresh content-only
+step 25 reaches combined pass@1/2/5/10/32
+`13.8636/17.0455/17.6515/18.1061/19.0152%`; decoded exact at the same step is
+`13.8636/15.6818/17.4242/18.1061/19.0152%`. The exact-only treatment therefore
+ties pass@1/10/32 and oracle coverage (`46` queries) but loses `1.3636` points
+at pass@2 and `0.2273` at pass@5. Relative to matched no-RL
+`14.7727/16.3636/16.9697/17.4242/18.5606%`, fresh content changes
+`-0.9091/+0.6819/+0.6818/+0.6819/+0.4546` points.
+
+The step-25 paired diagnostics make the direction concrete but not conclusive.
+Decoded exact versus fresh content has one pass@2 gain and five losses; its
+combined delta is `-1.3636` points, bootstrap 95% interval
+`[-3.4091,+0.4545]`, probability positive `7.15%`, and two-sided sign-flip
+`p=0.2500`. Fresh content versus no-RL has four gains and two losses at
+pass@2; the combined `+0.6818`-point interval is
+`[-1.3636,+2.7273]`. ARC-1.5 pass@2 ties no-RL at `29%`, while ARC-2 rises
+`5.8333% -> 7.0833%`. These results suggest that content match can function as
+useful partial credit once dimension and invalid-output geometry are correct;
+the changed-task count is small, so the direction still requires replication.
+
+The prespecified step-125 causal endpoint is also complete:
+
+| matched reward arm | update | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | query oracle |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| no RL, annealed-conjoint source | 0 | 14.7727% | 16.3636% | 16.9697% | 17.4242% | 18.5606% | 45 |
+| corrected-geometry content | 25 | 13.8636% | **17.0455%** | 17.6515% | 18.1061% | 19.0152% | 46 |
+| decoded exact | 25 | 13.8636% | 15.6818% | 17.4242% | 18.1061% | 19.0152% | 46 |
+| corrected-geometry content | 125 | 13.1818% | 16.1364% | 16.7424% | 17.4242% | **21.0606%** | **51** |
+| decoded exact | 125 | **14.3182%** | 16.1364% | **17.5000%** | **17.9545%** | 18.4091% | 43 |
+
+At update 125, decoded exact versus fresh content gains `1.1364/0/0.7576/
+0.5303` points at pass@1/2/5/10 but loses `2.6515` points at pass@32. The
+pass@2 contrast is exactly tied, with two gains and two losses, bootstrap 95%
+interval `[-1.3636,+1.3636]`, and sign-flip `p=1.0`. The pass@32 loss has one
+gain and nine losses, bootstrap 95% interval `[-5.1515,-0.4545]`, and
+two-sided sign-flip `p=0.0437`. Corrected content discovers eight more
+oracle-covered query outputs than decoded exact (`51` versus `43`) but ranks
+the covered answers less aggressively on average (`4.3922` versus `1.7674`).
+
+Across both prespecified endpoints, replacing corrected content credit with a
+decoded-exact bit therefore does **not** improve the primary pass@2 metric: it
+hurts at update 25 and ties at update 125. The longer decoded arm trades deep
+candidate coverage for stronger promotion of some survivors. The next
+mechanistically justified reward test is hierarchical rather than another
+replacement: retain content near-match credit and add a smaller decoded-exact
+completion bonus, with the exact coefficient screened at update 25 and a
+prespecified update-125 endpoint. An annealed variant can increase the exact
+bonus late only if the short screen preserves AIRV oracle coverage.
+
+That hierarchical follow-up is now implemented and serialized after the
+existing PAPO endpoint. It independently trains bonus weights `0.25`, `0.5`,
+and `1.0` from the same SHA-verified source with seed `820102`, AdamW `1e-6`,
+batch/group `8/4`, two dynamic complete online views, and checkpoints 25/125.
+Every checkpoint receives AIRV-32 on the full 100-task ARC-1.5 hard and
+120-task/172-query ARC-2 suites; no arm is selected on training reward. Its
+two-view CUDA smoke explicitly verifies that logged bonus contribution equals
+`weight * decoded_exact`, preventing the one-view preflight gap found in the
+preceding path-critic handoff. The run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_hierarchical_exact_bonus_screen_20260811`;
+this is a queued protocol, not a reported result.
+
+At update 51, the existing advantage-collapse audit reports `87.13%` mean
+exact-group collapse (median `93.75%`) but only `3.31%` shaped-reward collapse;
+cross-view credit keeps `99.51%` of groups active. Its prespecified GEPO gate
+is `do_not_promote` because the median mixed-exact group fraction remains below
+`10%`, despite sufficient entropy dispersion. The immediate bottleneck is
+therefore sparse correctness rather than duplicate or uniformly confident
+rollouts. This supports the queued dense cell-validity and process-credit
+experiments over another entropy-only weighting arm.
+
+A label-blind checkpoint self-ensemble tests the apparent step-25/step-125
+complementarity without training another policy. Equal-source normalized
+voting over each decoded checkpoint's retained top two candidates reaches
+combined pass@1/2 `14.5455/16.3636%`; step 125 alone is
+`14.3182/16.1364%`. Adding the matched no-RL source as a third equal-weight
+source reaches `15.0000/16.8182%`, versus no-RL
+`14.7727/16.3636%`. ARC-1.5 pass@2 is `30%`; ARC-2 pass@2 is `5.8333%`.
+The three-source pass@2 gain is only one task-macro point-equivalent
+(`+0.4545` combined point; bootstrap 95% interval `0` to `+1.3636`, sign-flip
+`p=1.0`) and uses 96 generated trajectories versus 32 for a single source, so
+it is descriptive complementarity rather than compute-matched improvement.
+The materialized nonempty top-two artifacts and 100,000-sample paired reports
+are under
+`/media/jcole75/8T/arc2026-runs/drm_w2048_decoded_exact_step25_125_selfensemble_20260811/`.
+
+The most relevant new coverage-preserving candidate is
+[DyJR](https://arxiv.org/abs/2603.16157): a short-age FIFO of recent correct
+trajectories used through Jensen-Shannon regularization rather than replayed
+positive policy updates. A prospective DRM arm would cache one recurrent
+boundary from evaluator-decoded-exact support trajectories, use the paper's
+high early/low later admission schedule, and compare the paper-grounded ages
+`8/16` plus JS coefficients `0.01/0.05/0.2` before a matched 125-update
+full-suite test. The source study reports `0.05` and age `8` as its optima, but
+DRM treats them only as transfer hypotheses. It is
+conditional behind dOPSD/PAPO because the current evidence may be explained by
+credit assignment rather than missing diversity regularization. StableDRL is
+not an immediate substitute: its diffusion-specific contribution targets
+noisy estimated sequence ratios, while this one-epoch reinforce path uses
+exact recorded token and position action scores; StableDRL is already placed
+in the ESPO ratio-estimation study.
+
+The dOPSD follow-up was also changed before acquiring the GPU. The historical
+content-only arm is excluded as a contaminated causal control. Three fresh
+matched arms now compare evaluator-decoded exact verification, padding-safe continuous
+weight `cell_accuracy^2 * (1 - invalid_fraction)`, and unit-weight unverified
+self-distillation at steps 25/75/125 on fixed dev50 AIRV-32. A dedicated audit
+accepts the decoded-exact arm as inactive only when all verifier activity and gradients
+are zero and the checkpoint is byte-unchanged; it still requires genuine
+activity and changed policy tensors from both dense arms. This distinguishes
+“decoded exact is too sparse” from “the launcher silently failed.” Local
+relevant tests pass `423`; the isolated GH200 preflight passes `25`. The
+restarted persistent waiter writes to
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_conjoint_noaux_strict_verifier_dopsd_20260811`
+after the self-aware scheduler.
+
+The corrected dOPSD study now also has an unbiased full-suite terminal
+confirmation. All three prespecified step-125 arms—decoded exact,
+cell-validity, and unverified—receive AIRV-32 on ARC-1.5 hard100 plus ARC-2
+full120 regardless of their dev50 scores. The full evaluation therefore does
+not promote a dev-selected winner. It enforces 272-query coverage, uses the
+matched no-RL/no-aux full-suite checkpoint for paired rank comparisons, and
+passes the executable TTT/AIRV cohort-lineage audit. Local expanded preflight
+passes `14/14`; isolated GH200 launcher/lineage preflight passes `9/9` before
+the waiting session can acquire the GPU.
+
+A PAPO-inspired process-credit factorial is serialized after that dOPSD full
+evaluation. It compares terminal control, step-aware one-shot process reward,
+entropy-guided historical-state replay, and their combination from the same
+full-suite TTT checkpoint. Before any formal arm can acquire CUDA, its launcher
+runs focused tests, the executable cohort-lineage audit, an actual one-step
+CUDA smoke, and a peak-memory/throughput check. Each completed arm must then
+pass a checkpoint-update activity audit, and every AIRV-32 result must contain
+exactly 100 ARC-1.5 plus 172 ARC-2 queries. Local focused tests pass `27/27`;
+the isolated GH200 checkout also passes `27/27`, and the real lineage audit
+passes with cohort fingerprint
+`328959685087a598b3576ff97a623a40e0128743ba1ae07fbb164f960ea29140`.
+All four formal arms use evaluator-decoded exact semantics. This is queued
+implementation evidence, not an accuracy result.
+
+The active full-suite confirmation has already produced two accepted RL rows.
+TOPD step 25 reaches combined pass@1/2/5/10/32
+`12.7273/14.6970/16.5152/16.5152/16.9697%`; symmetric-dOPSD step 125 reaches
+`12.9545/14.4697/16.7424/17.1970/17.8788%`. Their common no-RL conjoint
+control is `14.0909/14.6970/15.8333/16.7424/18.1061%`. Thus neither improves
+pass@2: TOPD ties and dOPSD loses `0.2273` point. Both improve pass@5, and
+dOPSD improves pass@10, but neither improves oracle pass@32. These are accepted
+metrics with exact 220-task/272-query coverage. The clean-tail arms are now
+complete, so the full-suite conclusion is closed.
+The suite split is informative: TOPD ties the control at pass@2 on both
+ARC-1.5 (`27%`) and ARC-2 (`4.4444%`). dOPSD moves ARC-1.5 pass@2
+`27% -> 26%` but ARC-2 `4.4444% -> 4.8611%`; at pass@5 it moves those
+suites `28% -> 29%` and `5.6944% -> 6.5278%`. Its dense cell accuracy also
+rises modestly `78.5312% -> 78.7790%`. The pattern is compatible with useful
+dense-fidelity transfer on the harder suite but not with reliable top-two rank
+promotion, and it does not rescue the contaminated verifier interpretation.
+
+The subsequent 5% clean-tail row is also accepted at exact 220-task/272-query
+coverage. It reaches pass@1/2/5/10/32
+`12.9545/14.6970/15.1515/15.6061/16.9697%`, below the 10% annealed control at
+every exact cutoff despite `+1.3925` points of cell accuracy. This rejects the
+small-screen hypothesis that shortening the clean consolidation phase to 5%
+improves full-suite top-rank performance. The 20% arm reaches
+`12.9545/15.1515/16.9697/16.9697/18.5606%`; it ties the 10% reference only at
+pass@5 and pass@32 and loses at pass@1/2/10. Its raw oracle count is `44`
+versus `45`, with nine pass@32 gains and ten losses. Both alternatives
+therefore fail to displace the 10% annealed clean-tail schedule.
+
+A newly reviewed diffusion-specific stability result adds one matched future
+arm rather than another standalone queue. [StableDRL](https://arxiv.org/abs/2603.06743)
+identifies signed conditional-clipping bypasses and random group-scale changes
+as failure modes when diffusion likelihood ratios are Monte-Carlo estimates.
+The existing ESPO code already estimates precisely such sequence-ELBO ratios
+and logs bypass frequency, so its screen now contains a fourth arm with
+unconditional log-ratio clipping at `5.0` and detached, within-prompt
+self-normalization. The implementation averages per-prompt convex-combination
+score gradients; it does not normalize across unrelated ARC tasks or
+differentiate through the random denominator.
+
+The ESPO launcher now also applies test-before-formal-run resource selection.
+It runs one-step width-2048 CUDA probes at prompt batches `{8,16,24}`, records
+rollout-row throughput and peak allocated/reserved memory, and selects the
+fastest successful setting while preferring at least 8 GiB of GH200 headroom.
+All four formal arms inherit that setting. Focused unit, metadata, launcher,
+and syntax checks pass locally; this is implemented queued work, not an
+accuracy result.
+
+### 55. Static HolderPO is the first single checkpoint above 20% full-suite pass@2
+
+The width-2,048 HolderPO study uses the corrected common evaluation cohort:
+ARC-1.5 hard100 plus ARC-AGI-2 full120, totaling 220 tasks and 272 query
+outputs. TTT and RL use support rows from those same tasks; query outputs are
+not loaded. Every AIRV row below uses the same clean-input evaluator and fixed
+seed. The source checkpoint is the ordinary post-TTT step-1.6M policy selected
+earlier for high candidate coverage, so the experiment is mechanistic and its
+checkpoint selection is label-informed.
+
+At AIRV-32, the three 50-batch/200-update Holder policies are:
+
+| Holder aggregation | Combined p1 | p2 | p5 | p10 | p32 | ARC-1.5 p2 | ARC-2 p2 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| geometric `p=0` | **17.4242%** | **18.3333%** | 18.5606% | 19.6970% | 20.3788% | **35.00%** | **4.4444%** |
+| static `p=+2` | 15.8333% | 17.8788% | **20.3788%** | **20.8333%** | **21.2879%** | 34.00% | **4.4444%** |
+| linear `p=+2 -> -2` | 16.0606% | 17.6515% | 19.0152% | 19.2424% | 20.3788% | 34.00% | 4.0278% |
+
+Static `p=+2` was prespecified for AIRV-128 because it had the greatest
+AIRV-32 deep coverage and oracle count. Its completed AIRV-128 result is:
+
+| Model | Combined p1 | p2 | p5 | p10 | p128 | ARC-1.5 p2 | ARC-1.5 p128 | ARC-2 p2 | ARC-2 p128 | Cell acc. | Shape acc. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ordinary +50k control | 14.7727% | 18.3333% | 20.1515% | 21.0606% | 23.1061% | 33.00% | 40.00% | 6.1111% | 9.0278% | **79.4551%** | 8.3183% |
+| Geometric HolderPO `p=0` | 17.0455% | 19.6970% | 20.8333% | 21.7424% | **24.9242%** | **35.00%** | **40.00%** | 6.9444% | **12.3611%** | 78.4762% | 10.0540% |
+| Static HolderPO `p=+2` | **18.8636%** | **20.1515%** | **21.9697%** | **23.1061%** | **24.9242%** | **35.00%** | 40.00% | **7.7778%** | **12.3611%** | 78.6547% | **10.1196%** |
+
+Static Holder therefore improves combined pass@1/2/5/10/128 by
+`+4.0909/+1.8182/+1.8182/+2.0455/+1.8181` points over the ordinary control.
+The improvement appears in both suites: ARC-1.5 gains two pass@2 points, and
+ARC-2 gains `+1.6667` at pass@2 and `+3.3333` at pass@128. It gives back
+`0.8004` valid-cell point, consistent with Holder changing candidate ranking
+and coverage rather than simply improving average token prediction.
+
+This is the strongest completed single-checkpoint full-suite pass@2 result in
+the current width-2,048 study. It is not a clean causal estimate of static
+positive-power aggregation because AIRV-32 labels selected that arm. Metrics SHA-256 is
+`36b1d275f66036f09550e71661aebfaa253abe8367f18b2aae746d397ea35821`.
+
+The prespecified geometric `p=0` AIRV-128 control is now complete with exact
+220-task/272-query coverage. Relative to geometric replay, static `p=+2`
+changes combined pass@1/2/5/10/128 by
+`+1.8181/+0.4545/+1.1364/+1.3636/0.0000` points. ARC-1.5 pass@2 and pass@128
+tie exactly at `35/40%`; ARC-2 pass@2 rises only `6.9444% -> 7.7778%`, while
+ARC-2 pass@128 ties at `12.3611%`. Cell and shape accuracy move modestly by
+`+0.1785` and `+0.0657` points.
+
+This materially narrows the mechanism claim. Most of the gain over the
+ordinary continuation comes from the matched multi-epoch Holder replay path
+already present at `p=0`; positive-power aggregation supplies a smaller
+top-rank improvement and no additional AIRV-128 oracle coverage. Static
+`p=+2` remains the best observed single checkpoint at pass@2, but the effect
+requiring replication is `+0.4545` point over geometric—not the earlier
+`+1.8182` points over ordinary control.
+
+The completed 100,000-sample paired task-cluster analysis confirms that this
+increment is not yet statistically secure. Static versus geometric changes
+combined pass@1/2/5/10/128 by
+`+1.8182/+0.4545/+1.1364/+1.3636/0.0000` points, with bootstrap 95% intervals
+of `[-0.2273,+4.0909]`, `[0,+1.3636]`, `[-0.2273,+2.9545]`,
+`[0,+3.1818]`, and `[-1.8182,+1.8182]`. Corresponding paired sign-flip
+two-sided p-values are `0.1420/1.0000/0.2489/0.1888/1.0000`. At pass@2 the
+entire difference is one gained query and zero losses. Among the 60 queries
+covered by each policy, mean correct-answer rank improves from `8.15` to
+`6.60`, while mean correct-answer vote count changes only `44.82 -> 44.40`.
+The defensible interpretation is therefore a promising ranking shift that
+requires the independent training-seed replication, not a confirmed
+positive-power Holder effect. The reproducible analysis artifact is
+`analysis/geometric_vs_static_airv128.json` under the HolderPO run root.
+
+The direct follow-up is now executable and serialized. A two-stage Holder arm
+uses static `p=+2` for exactly the first 25 rollout batches, then geometric
+`p=0` for the final 25, holding the source, 200 optimizer updates, dynamic
+online views, AdamW `1e-6`, and evaluation seeds fixed. A two-batch CUDA smoke
+verifies the exponent switch before formal training. AIRV-128 is gated behind
+AIRV-32 evidence: either pass@2 must exceed geometric without losing geometric
+pass@32, or oracle coverage must exceed geometric while retaining static
+pass@2. Nineteen focused tests pass both locally and in the isolated GH200
+checkout; the broader affected local slice passes 105 tests. The persistent
+waiter follows the final conjoint AIRV-128 negative-control cell and precedes
+PMPO. No two-stage accuracy result exists yet.
+
+A corrected full-suite continuous-time reward-to-go experiment is also now
+executable, but remains behind the complete existing queue. The historical
+launcher used ARC-2 holdout30 and is excluded from full-suite claims. The new
+`scripts/run_gh200_w2048_continuous_time_rtg_fullsuite.sh` instead uses the
+same SHA-verified ordinary post-TTT source and ARC-1.5-hard100 plus
+ARC-2-full120 cohort as HolderPO. It tests updates `25/50/125/200`, selects its
+training batch from `{4,8,12}` by throughput and memory only, records a matched
+full-16-boundary resource reference at batches `{1,2,4}`, and requires the
+executable cohort-lineage audit before CUDA. The isolated GH200 preflight
+passes `9/9` tests and cohort fingerprint
+`328959685087a598b3576ff97a623a40e0128743ba1ae07fbb164f960ea29140`.
+Session `drm_w2048_continuous_time_fullsuite_after_igpo_20260811` waits for
+`IGPO_DIAGNOSTIC_COMPLETE`; no accuracy result exists yet.
+
+This is explicitly a component test rather than a paper-faithful CTRL/GRPO
+reproduction. It matches Algorithm 2's group-and-time running-reward
+normalization, separate terminal normalization, and uniform-without-
+replacement time estimator. It intentionally differs from the paper's
+six-inner-update clipped LoRA regime by using one on-policy full-weight update
+and the existing SFT anchor. DRM also retains `4/16` actions, whereas the paper
+reports `N=8` as favorable for much longer `128--512`-step trajectories. A
+clipped repeated-replay and `N=8` factorial is conditional on a positive
+one-update full-suite result.
+
+The queued continuous-time protocol now prevents its resource screen from
+becoming a six-checkpoint storage leak. Selection is bound to source SHA and
+data; all six step-1 probes are deleted after telemetry validates. AIRV reuse
+requires the exact milestone checkpoint and complete finite 220-task/272-query
+diagnostics. All four AIRV-32 metric rows remain, but after selection only the
+winning milestone checkpoint and the final step-200 model are retained. The
+revised slice passes `7/7` locally and `6/6` in the isolated checkout, and the
+idle waiter was restarted from that copy.
+
+A complementary inference-only direction is now specified from
+[Locally Confident, Globally Stuck](https://arxiv.org/abs/2604.00375). It
+retains random-remasking proposals for AIRV diversity but applies independent
+Metropolis--Hastings acceptance using a fixed label-free geometric-product plus
+support-calibrated shape energy. The native proposal density cancels from the
+acceptance ratio for target `q(x) exp(beta S(x))`. Temperature and chain layout
+must be chosen on support pseudoqueries, with full-suite query labels reserved
+strictly for final evaluation. This is a future compute-matched inference
+control behind view-product readout, not a completed result or queued GPU arm.
+
+The first fixed offline diagnostic rejects the historical candidate
+`mean_score` as that energy. At `beta=1`, eight chains, 16 burn-in proposals,
+and 64 retained samples per chain on the ordinary-control 272-query AIRV-32
+pool, MH changes 185 top-two lists and reduces raw exact hits from `31/35` to
+`18/24` at rank 1/2. The analytic tilted target itself reaches only `18/21`
+and changes 106 top-two lists, so longer chains cannot rescue this score. Mean
+acceptance is `0.4868` and mean TV distance to the exact target is `0.1353`.
+Eight tests prove the implementation is deterministic, recovers empirical
+proposal probabilities at beta zero, and cannot read correctness-derived
+fields. This is useful negative evidence: MH is not queued until view-product
+or a support-calibrated energy exists.
+
+The subsequent adaptive geometry arm is now implemented and serialized.
+[PMPO](https://arxiv.org/abs/2601.22521) differs materially from both existing
+Holder mechanisms: it computes a clipping fraction from each rollout's raw
+selected-cell log-ratios, converts that to a target normalized ESS, solves a
+distinct exponent `p in [0.01,0.99]` by ten bisections, and performs
+advantage-sign-aware per-cell log clipping before its power mean. Static and
+two-stage Holder use a prescribed exponent plus sequence-level clipping;
+APMPO uses decoded-exact batch reward to select one exponent. The new path
+therefore tests whether the static Holder gain benefits from trajectory-local
+trust-region adaptation rather than adding another hand-tuned schedule.
+
+The formal arm holds the source, 50 rollout batches/200 optimizer updates,
+AdamW `1e-6`, group four, two complete dynamic online views, and full-suite
+AIRV seeds fixed. Its paper-default treatment is `epsilon_ess=0.1`, action-log
+clip `c=0.4`, exponent bounds `0.01/0.99`, and ten bisections. Before formal
+training, one-step/two-inner-epoch CUDA probes at prompt batches `{4,8,12}`
+select measured rollout throughput while preferring at least eight GiB of
+memory headroom. A subsequent five-batch/four-epoch smoke requires at least
+one active mean exponent in `(0.02,0.98)`; otherwise the paper defaults are
+declared boundary-degenerate and the formal run is skipped. Active PMPO
+telemetry excludes zero-advantage rows so reward
+collapse cannot masquerade as an exponent or clipping response. The affected
+local suite passes `484` tests and the isolated GH200 checkout passes `32`
+focused tests. Persistent session
+`drm_w2048_pmpo_after_two_stage_20260811` is alive and waiting for
+`HOLDER_TWO_STAGE_TERMINAL`; ODD now waits for `PMPO_TERMINAL`. This is queued
+implementation evidence, not an accuracy result.
+
+The pending evaluator is now fail-closed on reuse: a pre-existing AIRV metrics
+file is accepted only when its recorded checkpoint is the PMPO step-50 file,
+its step is 50, every full-suite pass metric is finite, and its diagnostics
+contain exactly 220 tasks/272 queries with the expected split. Invalid stale
+metrics stop the launcher instead of entering the promotion gate. The revised
+PMPO slice passes `22/22` locally and in the isolated checkout, and its waiter
+was restarted from that copy.
+
+The two downstream frozen-policy sampler screens are recovery-safe as well.
+ODD and MDP multi-temperature summaries now have to bind the exact ordinary
+TTT-6250 checkpoint SHA, corrected full-suite support dataset, common prompt
+fingerprint, 94 groups/752 trajectories per arm, and finite scalar metrics
+before their terminal markers can release downstream work. The combined
+launcher/sampler/frontier slice passes `25/25` locally and in the isolated
+GH200 checkout. Both idle waiters were restarted from the verified copy; the
+active Holder AIRV-128 evaluator was left untouched. These are protocol
+checks, not sampler-accuracy results.
+
+The immediate two-stage Holder handoff was also corrected. Its default script
+previously waited only on the already-complete conjoint marker and relied on a
+session-inherited override to delay the replication audit. It now explicitly
+waits for `HOLDER_STATIC_REPLICATION_TERMINAL`, runs the terminal audit, and
+only then competes for CUDA. Reused AIRV files must bind the formal step-50
+checkpoint and complete 220-task/272-query finite metrics. Its validated
+two-step smoke checkpoint is deleted; the formal endpoint remains. The local
+handoff slice passes `11/11`, while the isolated checkout passes `5/5` with
+one cross-checkout dependency test deselected. The restarted waiter is alive
+on the explicit replication marker.
+
+PMPO's throughput and adaptive-geometry preflights no longer retain disposable
+model weights. The batch selection is checkpoint-SHA/data-bound, after which
+all three step-1 probes are removed; the step-5 smoke checkpoint is removed
+after its exponent diagnostic validates. Telemetry and selection summaries
+remain, while the formal step-50 endpoint is protected. The revised slice
+passes `22/22` locally and `21/21` in the isolated checkout; the one-test
+difference is the repository-wide launcher-assignment test absent from that
+isolated copy.
+
+The implementation can reproduce the paper appendix's `p_max=2/4` variants,
+but the queue still runs only the prespecified `0.99` cap. Active bound-hit
+fractions now make a future `p_max=2` DRM ablation conditional rather than
+automatic: it requires at least 50% late active upper-bound pressure plus
+AIRV-32 pass@2 and pass@32 no worse than geometric Holder. This is relevant
+because static `p=2` is strong for DRM even though PMPO reports degradation
+above one for language reasoning.
+
+### 56. Width-1,280 step-1.6M bounded dev50 sweep is preflighted behind pretraining
+
+The protected width-1,280 lineage is continuing unchanged to optimizer step
+1,600,000.  Its downstream launcher
+`scripts/run_gh200_w1280_step1600k_fullsuite_sweep.sh` waits for both the
+step-1.6M checkpoint and the pretraining process to finish before acquiring
+the GH200. The filename is retained for compatibility, but the executable
+protocol is no longer a full-suite sweep. It uses ARC-1.5 hard20 plus ARC-2
+holdout30 (50 tasks, 70 query outputs), identity support records for TTT, and
+fresh online dihedral/color/translation augmentation. Stored duplicate views
+are confined to AIRV inference. Full ARC-1.5 hard100 plus ARC-2 full120 is
+reserved for a separately named final or historical comparison.
+
+A late provenance audit found that the source config's requested
+`[0.80,0.15,0.05]` weights use the historical `family` sampling unit. Because
+the three pools contain means of approximately `5.533`, `4.827`, and `4.239`
+examples per puzzle, batch 128 realizes quotas `106/17/5`, or
+`82.8125%/13.28125%/3.90625%` by example, rather than literal 80/15/5. The
+93%-complete protected run was not interrupted or retroactively relabeled.
+The downstream protocol now pins all three source-pool names, the requested
+weights and sampling unit, reads each pool's authoritative mean-example
+metadata, recomputes the realized quota with the training allocator, and
+records both requested and realized mixtures. Results from this checkpoint
+must therefore be labeled with the realized proportions; a future clean
+pretraining run now inherits `data_sampling_weight_unit=example` from the
+width-1280 long-run config, yielding the intended batch-128 quota `103/19/6`
+instead of silently repeating the historical semantics.
+
+The launcher first performs label-blind capacity selection.  TTT batches
+`32/48/64/80/96/112/128` receive equal 35-step timing probes after ten warmup
+steps.  Inference batches `128/192/256/384` each process exactly 1,536 views.
+Both selectors now require a finite measured peak-reserved CUDA value no
+greater than the configurable `DRM_HEADROOM_GIB` threshold; the faster arm is
+not eligible merely because it avoids OOM. The selected training batch is
+then checked against batch 32 at equal `12,500`-example exposure before the
+label-informed optimizer/LR screen.
+
+The optimizer screen covers Adam-atan2 at `3e-5/6e-5`, matched warmup-50 and
+constant-LR variants at `1e-4`, AdamW at `3e-5/1e-4/3e-4`, and Muon at
+`0.0015/0.0020/0.0025`.  This explicitly retests the historically strong
+constant `1e-4` TTT recipe instead of silently attaching the common 50-step
+warmup to it. Muon retains a hard 1,000-update ceiling because prior
+width-1,280 runs showed that it can overfit before 2,000, but the matched
+`12,500`-example screen should terminate earlier. All optimizer arms receive
+the same effective-example budget. The winning setting then runs one
+uninterrupted trajectory capped at approximately `25,100` effective examples,
+saving optimizer steps calculated from the measured nonpadding batch rate to
+target roughly `3,100/6,300/12,500/25,100` examples. It does not interpret
+25k as optimizer updates.
+AIRV-8 chooses the reported TTT checkpoint, after which both zero-shot source
+and selected checkpoint receive bounded AIRV-8 and AIRV-32 evaluation on the
+same dev50 cohort. Optimizer, LR, batch, and step selection use dev50 labels
+and are therefore explicitly reported as label-informed research estimates.
+No AIRV-64/128 or 220-task evaluation is implicit in this iterative sweep.
+
+The final pre-handoff audit found a literal shell `done` embedded in the
+inference-selector Python heredoc.  Shell syntax checking could not detect it;
+it would have failed only after pretraining and the CUDA capacity probes.  The
+token was removed, every embedded Python heredoc is now compiled by a focused
+test, and a behavioral test proves that a faster 90-GiB inference arm loses to
+a slower 80-GiB arm under an 86-GiB limit. The latest handoff audit additionally
+runs the task-shared D4/color, pair-aligned translation, complete-group online
+TTT, true leave-one-out, and train/query data-separation tests before the
+waiter can claim CUDA. It hashes the augmentation implementation and separation
+audit into `protocol.json`, recording exactly 174 support rows, 70 query rows,
+and no query-label loading. The current isolated preflight passes `25/25`, the
+focused exposure-contract slice passes `13/13`, and the complete local DRM
+suite passes `1881/1881`. The repaired waiter
+is alive without modifying the active pretraining process. No step-1.6M
+accuracy result exists yet.
+
+### 57. Static HolderPO receives an independent-seed full-suite replication
+
+The geometric `p=0` AIRV-128 run is a necessary mechanism control, but it is
+not a replication of static `p=+2`.  Because static Holder is currently the
+strongest completed single-checkpoint result, an independent training-seed
+replication now precedes further Holder/PMPO mechanism expansion.  The new
+launcher is
+`scripts/run_gh200_w2048_holderpo_static_replication.sh`.
+
+The replication changes only the RL seed from `820081` to `820181`.  It keeps
+the SHA-bound post-TTT source, full 758-row support cohort, dynamic complete
+online views, 50 rollout batches, four policy epochs/200 optimizer updates,
+prompt batch eight, group four, two views, AdamW `1e-6`, decoded reward,
+static `p=+2`, and evaluation seed `20260808`.  AIRV-32 and AIRV-128 on the
+same ARC-1.5-hard100 plus ARC-2-full120 cohort are both unconditional: no
+intermediate label-based promotion decision is made.  The eventual summary
+will report original and replication metrics, deltas, oracle-query coverage,
+and training reward/gradient health.  Both budgets also require 100,000-sample
+paired task-cluster bootstrap and task-level sign-flip reports before the
+terminal marker can be written.
+
+The launcher has a real two-view CUDA smoke, TTT/evaluation cohort-lineage
+audit, policy-update activity audit, exact 220-task/272-query coverage guards,
+and fails closed on partial artifacts.  Local focused checks pass `31/31`, the
+Holder core subset passes `5/5`, and the isolated GH200 checkout passes
+`25/25` selected contract/lineage tests.  A new repository-wide guard also
+shell-checks all 113 GH200 launchers and compiles all 418 embedded Python
+heredocs; this directly prevents recurrence of the delayed W1280 heredoc
+failure.
+
+The serialized order is now geometric AIRV-128 -> final conjoint AIRV-128
+control -> independent static-Holder replication -> two-stage Holder -> PMPO.
+The replication and rewired two-stage waiters are alive; the active geometric
+evaluation was not interrupted.  This section records queued implementation
+evidence, not an accuracy result.
+
+The independent seed passed its real CUDA smoke and completed formal training:
+50 rollout batches, 200 optimizer updates, 26 changed policy tensors, mean
+pre-clipping gradient norm `2.1668`, `0.03469` rollout batches/s, and 77.87 GiB
+peak reserved allocation in trainer telemetry. A separate label-free
+training-health audit requires exactly 50 contiguous
+rollout batches and 200 optimizer updates, static `p=+2`, nonzero active groups,
+and finite telemetry, then compares the two seeds in five ten-batch windows
+over reward, exact/cell accuracy, group collapse, Holder weight ESS/entropy,
+log-ratio spread, token entropy, gradients, SFT loss, throughput, and reserved
+memory. Two focused tests pass. This analysis cannot inspect evaluation labels
+and runs concurrently with AIRV inference after training.
+
+That audit now passes. Relative to the original seed, the replication has
+lower mean support reward (`1.2805 -> 1.2301`), cell accuracy
+(`0.8414 -> 0.8262`), decoded exact (`0.1103 -> 0.0925`), token entropy
+(`0.6537 -> 0.6295`), and Holder log-ratio spread (`0.1731 -> 0.1546`). It has
+slightly more all-wrong groups (`0.8137 -> 0.8375`), while active-group
+coverage (`0.9875 -> 0.9900`), Holder ESS (`0.8909 -> 0.8884`), throughput,
+and memory are essentially matched. This is a genuinely trained but somewhat
+harder second-seed trajectory, not a failed update. AIRV-32 completed and the
+mandatory AIRV-128 evaluation is active; no evaluation conclusion is drawn
+from support-training telemetry. The audit
+SHA-256 is
+`be86dd900722885ca85793e00ae0e443e76c1b6c2540ce4cd6becf792c5513a5`.
+
+The next GPU handoff no longer trusts the terminal marker alone. Before
+two-stage Holder may wait for CUDA, a fail-closed audit SHA-verifies the source,
+requires the training-activity and TTT-lineage reports, binds every original
+and replication AIRV-32/128 metric to its exact checkpoint, verifies identical
+220-task/272-query coverage, and checks both 100,000-sample paired reports.
+Only then does it write `HOLDER_STATIC_REPLICATION_VALIDATED`. Three synthetic
+artifact tests and two isolated launcher checks pass, and the two-stage waiter
+was restarted from the audited launcher.
+
+A second CPU-only waiter now materializes a two-attempt ensemble after both
+mandatory AIRV-128 evaluations. It verifies each retained grid against its
+candidate hash, combines the two seeds by equal normalized source vote without
+reading correctness, fixes the top two for every one of the 272 queries, and
+only then opens labels for the 220-task report. This strict two-pass contract
+replaces an earlier overstrong provenance string and is enforced by a
+cross-query timing test. Paired 100,000-sample task-cluster comparisons are
+computed against each seed separately. The combined ensemble/prefix slice
+passes `20/20` locally and in the isolated checkout, and both CPU waiters were
+restarted from that verified copy. This can reveal complementary seed coverage
+without changing either replication result or consuming GPU time.
+
+A second post-completion audit protects the comparison from hidden AIRV-budget
+drift. A direct identifier audit found that the historical standalone AIRV-32
+dataset is **not** the first 32 augmentations of AIRV-128: only `1/220` task
+groups has an identical augmented-view prefix, although the canonical view
+matches in all `220/220`. The builder consumes one global random stream
+sequentially, so requesting 128 rather than 32 views advances that stream
+before the next task. Consequently, completed standalone AIRV-32 and AIRV-128
+rows remain valid fixed-seed stochastic evaluations, but their difference is
+not a pure nested-view budget curve.
+
+The corrected audit deterministically replays a genuinely nested AIRV-32 row
+from the first 33 per-query records of the saved AIRV-128 trace, validates the
+complete 128-view ranking against the recorded candidate diagnostics, records
+all standalone-versus-replay metric deltas, and labels the standalone AIRV-32
+row as an independent stochastic evaluation rather than requiring false exact
+agreement. It performs zero model forwards. Ten focused tests pass locally and
+in the isolated checkout; persistent CPU-only session
+`drm_w2048_holder_prefix_consistency_20260811` waits for the replication
+terminal marker.
+
+Future datasets now use `augmentation_rng_mode=per_puzzle_v1`. Each task's
+D4/color stream is derived from a stable SHA-256 seed over the global seed,
+subset, and task ID; serialization translations use a second stable seed over
+the split and augmented puzzle ID. Independently built lower-budget suites are
+therefore exact per-task prefixes of higher-budget suites rather than merely
+sharing a global seed. An end-to-end tensor test builds two multi-example tasks
+at augmentation budgets 2 and 4 and verifies identical identifiers, inputs,
+and labels for every lower-budget prefix. The versioned full-suite builder
+creates AIRV-32 and AIRV-128 atomically and refuses completion unless all
+`220/220` task groups pass the identifier-prefix audit. Historical dataset
+directories are retained unchanged for reproducibility.
+
+The complete corrected ladder at AIRV `8/16/32/64/128` is now materialized;
+each of the four lower budgets matches the AIRV-128 identifier prefix in
+`220/220` task groups. The waiting width-1,280 step-1.6M batch/LR/optimizer/TTT
+sweep has been rewired to require this audit before using that ladder. The
+formal MOSC experiment likewise uses corrected AIRV-32/128 datasets. Existing
+Holder mechanism replications retain the historical matched datasets so they
+remain directly comparable with their already completed controls.
+
+#### How much screening signal is present at AIRV-8?
+
+A zero-forward post-hoc replay uses the nested prefixes of six completed
+AIRV-128 traces: ordinary, annealed-input, continued-input, no-aux, geometric
+Holder, and static Holder. Relative to their AIRV-128 ordering, AIRV-8 has
+Spearman rank correlations of `0.794/0.771/0.714` at pass@1/2/5. AIRV-16 is
+substantially more stable at `0.955/0.943/0.829`; AIRV-32 gives
+`0.899/0.986/0.771`. The six-arm AIRV-8 top-two set is correct—geometric and
+static Holder—but their order is wrong: static versus geometric pass@2 is
+`14.7727% vs 15.4545%` at AIRV-8, `17.7273% vs 16.2879%` at AIRV-16, and
+`20.1515% vs 19.6970%` at AIRV-128. Thus an AIRV-8 winner-take-all gate would
+have rejected the eventual best pass@2 checkpoint.
+
+AIRV-8 is nevertheless useful as a cheap futility screen. It processes 9
+views per query versus 33 for AIRV-32—about 27% of the model-forward work—and
+correctly preserves the broad contender set in this retrospective. The safe
+protocol is to discard only arms that are clearly Pareto-dominated across
+pass@1/2/5/8, retain a generous noninferiority band, and use AIRV-16 or
+AIRV-32 for actual arm selection. For small three-arm mechanistic studies,
+AIRV-16 is the better default compromise; it uses about 52% of AIRV-32's view
+count and was much more rank-stable here. These are post-hoc, label-informed
+screening diagnostics, not a new unbiased estimate of model quality. Replay
+artifacts are under
+`drm_w2048_source_high_oracle_holderpo_rl_20260810/analysis/nested_airv_signal`.
+
+### 58. Credit-conserving boundary-to-cell allocation is implemented, not queued
+
+A primary-source review of FACTOR (`arXiv:2608.07118`) identifies a missing
+interface between the already queued boundary-credit and cell-credit studies.
+FACTOR first assigns a scalar to each temporal action, then uses nonnegative
+mean-one token multipliers and an action-mean reduction so token allocation
+cannot alter the action's average credit or sign.  For DRM the corresponding
+units are one retained denoising boundary and its selected cell actions.
+
+`models.drm_rl.credit_conserving_boundary_cell_coefficients` now provides this
+interface.  It preserves the exact mean boundary credit under unequal valid
+cell counts, supports a uniform-to-focused concentration control, gives
+padding zero coefficient, detaches the allocation path, and fails on nonzero
+credit assigned to an empty boundary.  It reports mean conservation error,
+sign-flip fraction, allocation ESS, normalized entropy, and active-boundary
+coverage.  Three new focused tests pass, and the full DRM-RL tensor suite
+passes `285/285`.
+
+This does not create another GPU arm yet.  A valid experiment requires both a
+nondegenerate temporal credit source (continuous-time RTG or the path critic)
+and a support-only cell-allocation signal (for example DelTA) to pass their
+existing gates.  The later matched comparison will vary only uniform versus
+conserved selective within-boundary allocation.  SCPO was not promoted: its
+paper reports no clear gain on symbolic math/code with the generic semantic
+matcher, whereas ARC permits exact structural matching.
+
+### 59. A support-only masked-subproblem curriculum is implemented below the localized-credit gate
+
+[Subproblem Curriculum Reinforcement Learning](https://arxiv.org/abs/2605.22074)
+addresses all-wrong outcome-reward groups by replacing one hard problem with
+smaller verifiable subproblems and attaching each normalized advantage only to
+its corresponding answer span. ARC supplies no reference reasoning chain, so
+arbitrary rows or components cannot honestly be treated as causal reasoning
+steps. The DRM adaptation instead uses the model's native inpainting
+structure: on labeled **support outputs only**, reveal part of the transformed
+output, score exact reconstruction of a selected hidden region, then harden
+the curriculum until its final stage is the ordinary fully hidden output.
+
+The trainer-independent implementation in `models/mosc_curriculum.py` samples
+seeded one-cell, four-neighbour patch, row, and column regions from color cells.
+The full endpoint masks both color cells and token-1 EOS shape actions, so the
+final stage does not leak output shape and matches production decoding. It
+preserves padding and revealed cells and returns binary exact plus cell
+accuracy computed only on hidden actions. Disconnected masks that cannot
+satisfy the requested patch size fail instead of silently changing the
+curriculum. Its grouping helper requires identical task/view/region keys and
+an identical complete hidden mask before centering rewards, then broadcasts
+the stopped advantage only to hidden actions. Context or region mixing fails
+closed.
+
+The rollout-facing context builder is now implemented as well. It consumes
+the production `-100` label geometry after dynamic complete augmentation,
+repeats one identical hidden region across every candidate in a GRPO group,
+reveals EOS only during partial stages, and never turns ignored padding into a
+hint. A deterministic five-bin schedule advances through
+`cell -> patch -> row -> column -> full`; integer boundary tests guarantee
+that the final update is always the zero-reveal full-output problem, including
+a one-update smoke configuration. Trainer integration now passes the fixed
+hints into the native recurrent rollout, replaces the verifier with a
+prespecified hidden-region exact/cell blend, and applies stopped trajectory
+credit only to selected hidden actions. Revealed context and padding contribute
+neither loss nor normalization mass, and position-policy credit is disabled.
+The integrated broad RL regression slice passes `502/502`; an actual CUDA
+smoke and throughput comparison remain required before queueing formal work.
+The smoke launcher exercises all five stages and compares the revealed-context
+treatment with a zero-reveal arm using the identical sampled region reward and
+hidden-action count. This isolates the value of curricular output context
+without confounding the comparison by more backward token actions.
+
+A real-cohort audit exposed and corrected the initial assumption that every
+non-ignore label is a solid rectangle: non-ignore labels include an L-shaped
+EOS boundary around the color grid. The corrected audit separates 231,936
+color cells and 21,165 EOS actions across all 758 support rows/220 tasks. It
+observes output heights and widths from 1 through 30 and 505 translated rows,
+verifies all five region families, obtains exact one for every clean target and
+exact zero after one forced hidden-cell error, and runs the actual production
+collator to prove disk padding `0` becomes model ignore label `-100` without
+changing color/EOS geometry. It never opens the 272-query label array. Twenty focused MOSC/audit tests plus the existing DRM-RL tensor
+suite pass `305/305`. The report is
+`/media/jcole75/8T/arc2026-runs/mosc_support_audit_20260811/full220_support_audit.json`
+(SHA-256 `2284031505f79dde08bdf1c2ed324a233fa203c5c256c4dcbbff96122031f7a3`).
+
+The same audit found an interpretation issue in existing localized RL rather
+than a training bug. Token-exact and row-exact advantages operate on all
+non-ignore sampled actions, including EOS shape tokens; this is appropriate
+for a full diffusion action but means their historical “cell” aggregates mix
+color and shape credit. EOS is 8.3623% of the 253,101 non-ignore support-output
+actions. Existing behavior remains unchanged for causal comparability. New
+zero-behavior-change telemetry reports color/EOS correctness and active-credit
+fractions separately, and row-exact additionally identifies EOS-only lower
+boundary rows. Two focused tests cover this split. The expanded focused
+MOSC/credit slice passes `28/28`, and the integrated broader RL regression
+slice passes `502/502`. A future localized-credit gain must improve the color
+metrics, not merely EOS closure, before it is described as better cell content.
+
+No valid post-hoc split exists for the completed coefficient-0.5 trajectory:
+its retained decoded submissions and candidate diagnostics omit the latent
+30x30 EOS actions, and the run did not persist per-view training trajectories.
+A new rollout diagnostic would be required. This does **not** invalidate the
+reported `+0.116`-point held-out cell-accuracy movement. The ordinary ARC
+verifier derives its dense rectangle from color tokens `2..11` and computes
+`cell_accuracy` over color content only, while reporting dimensions separately.
+The new telemetry is prospective evidence about where the auxiliary gradient
+acts, not a reinterpretation of the existing held-out content metric.
+
+### 60. SC-GRPO is documented as a support-only diagnostic, not another queued arm
+
+[Self-Conditioned GRPO](https://arxiv.org/abs/2606.18810) uses a verified
+rollout as temporary privileged context for a stopped self-teacher, measures
+the per-token forward KL to the ordinary policy, and uses bounded KL only as a
+multiplicative weight on the normal verifier advantage. It is not teacher
+distillation. The paper routes partial-solve groups with at least two correct
+rollouts through this weighting, leaves one-correct/all-correct groups on
+ordinary GRPO, and constructs a KL-diversity pseudo-advantage for all-wrong
+groups.
+
+The leakage-safe ARC version would operate on the 758 leave-one-support-out
+pseudoqueries. The held pair is absent from student context; a verified held
+rollout is appended only to the teacher context, and teacher/student copies
+score identical candidate boundary states with separate recurrent state. A
+zero-update audit must compare KL localization with known held-cell errors and
+the existing GCPO support-contrastive signal before training. This is lower
+priority than token-exact/MOSC credit because ARC support labels already give
+cheaper exact per-cell supervision, while the privileged teacher may simply
+copy the appended answer. No SC-GRPO GPU job was added to the saturated queue.
+
+The isolated partial-solve weighting core is implemented with stopped
+legal-token forward KL, the paper's p75 threshold and `1e-4` floor, and
+weight/ESS telemetry. Three focused tests bring the relevant combined slice to
+`310/310`. Teacher construction, group routing, and training integration remain
+absent. In particular, the paper's solve-none text excludes the reference
+rollout from KL scoring but its equation normalizes over `G` diversity scores
+without defining the reference score, and no official implementation is
+available. That branch will not be guessed into the experiment.
+
+This is infrastructure, not an accuracy result or a queued run. A later
+MOSC-RL experiment must apply dynamic complete augmentation before selecting
+the region, normalize rollouts within identical task/view/region groups, give
+revealed and padded cells exactly zero policy credit, and finish with a
+zero-reveal clean tail. Its matched control uses the same support prompts,
+sampled hidden regions, rollouts, backward-token count, optimizer, and online
+augmentations but disables complement hints; ordinary whole-output GRPO remains
+an external baseline. Promotion remains conditional on the existing
+scalar-versus-token-local credit comparison improving clean full-suite
+pass@1/pass@2; hinted support reconstruction alone cannot license the arm.
+
+### 61. AG-GRPO motivates a mixed zero-reveal/revealed MOSC group
+
+[AG-GRPO](https://aclanthology.org/2026.acl-long.1724/) mixes answer-free and
+answer-guided masked-diffusion rollouts inside one group, then computes shared
+group-relative advantages so privileged training context can improve the
+answer-free policy used at inference. Its answer-guided samples anchor the
+known answer while generating reasoning, then mask and re-predict the answer
+before verification so copying the anchor is not itself rewarded.
+
+ARC has no separate textual reasoning span, so the leakage-safe analogue is
+the MOSC held-region construction: all candidates share one sampled hidden
+output region; half receive no output hints and half receive only the known
+complement; every candidate is rewarded exclusively for reconstructing the
+held region. The first half therefore matches the zero-reveal test-time
+condition, while the second half supplies curriculum context. Candidate
+ordering is fixed within each even-sized group, and hidden-region token credit
+remains the only policy loss. Query labels are never loaded.
+
+This mixed mode is implemented alongside the all-revealed treatment and the
+action-count-matched all-zero-reveal control. Two new contract tests verify
+the half/half layout and fail closed on odd or context-misaligned groups. The
+integrated regression slice passes `507/507`; the CUDA smoke now exercises all
+three modes over every curriculum stage and records throughput, memory,
+gradient activity, hidden-action fraction, and reward-group activity. This is
+paper-grounded executable infrastructure, not an accuracy result.  The
+isolated GH200 checkout
+`/lambda/nfs/east-3/arc2026-drm/repo_w2048_mosc_20260811` also passes the full
+`507/507` regression slice plus shell and Python static checks.  Persistent
+session `drm_w2048_mosc_after_continuous_20260811` is serialized behind the
+existing Holder/PMPO/frontier chain's
+`CONTINUOUS_TIME_FULLSUITE_TERMINAL`; it therefore cannot move ahead of the
+independent Holder replication or contend with an active GPU.  Its first job
+is only the five-update three-arm CUDA/throughput smoke.  Formal training
+remains gated on finite gradients, nonzero active groups, and acceptable
+memory/throughput from that smoke.
+
+The gated formal protocol is now executable and conditionally queued in
+session `drm_w2048_mosc_formal_after_smoke_20260811`; the launcher cannot pass
+its wait loop unless the preceding three-arm smoke writes a successful terminal
+marker.
+`scripts/run_gh200_w2048_mosc_fullsuite.sh` first benchmarks prompt batches
+`2/4/8` on the actual mixed MOSC objective and chooses the fastest successful
+setting below 86 GiB peak reserved memory. It then resets all three arms from the
+same SHA-bound annealed-conjoint checkpoint and uses identical seed, 125
+one-epoch updates, group four, two dynamic complete views, AdamW `1e-6`, and
+zero position credit. The three arms are all-revealed, shared-group mixed
+answer-free/answer-guided, and action-count-matched all-zero-reveal. Each of
+the five curriculum stages receives exactly 25 updates, making the last 25 a
+fully hidden clean-output tail. All three receive the complete 220-task
+nested AIRV-16 evaluation. Every arm advances to AIRV-32 if a contextual arm
+improves pass@1/2/5/16 while remaining within one point of zero-reveal at
+pass@2 and pass@16. AIRV-128 then runs for all three, not only the apparent
+winner, iff either contextual arm strictly improves zero-reveal at pass@2 or
+pass@32. Both gates are explicitly label-informed; every attempted row and
+paired 100,000-sample analysis remains reported. The exact local and isolated
+preflight slice passes `45/45`, and the isolated checkout also passes the
+`33/33` launcher/curriculum hardening slice. The persistent formal waiter was
+restarted from that verified copy.
+
+### 62. TraFL receives a corrected coverage-preserving full-suite test
+
+The independent Holder seed and evaluator-correct reward ablations make the
+remaining RL failure mode more specific: some objectives improve the rank of
+surviving correct candidates while reducing deeper oracle coverage. This is
+the trajectory-locking failure targeted by
+[TraFL](https://arxiv.org/abs/2605.13935), which fits a reward-tilted
+trajectory-balance constraint anchored to a frozen reference rather than
+performing another unconstrained advantage ascent. The prior TraFL launcher
+was tied to the obsolete ARC-2 holdout30/TTT-5k lineage and never produced a
+result; it is not reused as evidence.
+
+The replacement `scripts/run_gh200_w2048_trafl_fullsuite.sh` starts from the
+SHA-verified ordinary +50k full-cohort checkpoint and compares one-epoch
+generalized REINFORCE with TraFL under identical seed, group four, two dynamic
+complete support views, AdamW `1e-6`, SFT `0.25`, decoded reward geometry,
+and zero position/entropy credit. Before formal work it benchmarks prompt
+batches `2/4/8` on the actual four-mask-sample TraFL objective and chooses the
+fastest arm below 86 GiB peak reserved memory. Both objectives save steps 25
+and 125 and must pass a changed-tensor/gradient/objective-activity audit.
+
+The label-informed evaluation ladder is deliberately conservative. The
+control and all four treatment endpoints receive corrected nested AIRV-16.
+TraFL advances only if it improves pass@2 or pass@16 over both no-RL and the
+matched REINFORCE family while remaining within one point on both measures.
+AIRV-32 repeats the control and the selected endpoint from each family; the
+same improvement-plus-noninferiority rule gates an all-three AIRV-128
+confirmation. All attempted rows remain reported. Twenty-two focused tests
+pass locally and in the isolated GH200 checkout. Persistent session
+`drm_w2048_trafl_after_mosc_20260811` waits for `MOSC_FORMAL_TERMINAL`, so it
+cannot contend with the active Holder replication or reorder existing work.
+This is a tested queued protocol, not an accuracy result.
+
+### 63. Nested replay establishes AIRV-16 as the screening default
+
+The historical separately generated AIRV-8/16/32/64/128 datasets were not
+nested: only one of 220 augmented task prefixes matched between AIRV-32 and
+AIRV-128. Future suites now use stable per-puzzle RNG and pass exact `220/220`
+prefix checks. Existing AIRV-128 raw traces also permit a zero-forward nested
+prefix replay, so six completed full-suite checkpoints were compared without
+another GPU evaluation.
+
+Spearman arm-order correlation against AIRV-128 for pass@1/2/5 is
+`0.794/0.771/0.714` at AIRV-8, `0.955/0.943/0.829` at AIRV-16, and
+`0.899/0.986/0.771` at AIRV-32. Across the 15 arm pairs, AIRV-8 reverses three
+pass@2 comparisons, including static versus geometric Holder; AIRV-16
+reverses one; AIRV-32 reverses none and has one tie. Thus AIRV-8 is suitable
+only for broad futility pruning with a generous multi-metric frontier. It is
+not a winner selector. AIRV-16 is the default first screen for three-arm
+mechanism studies, AIRV-32 resolves finalists, and AIRV-128 remains the
+confirmation budget.
+
+The complete reproducible report is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_source_high_oracle_holderpo_rl_20260810/analysis/nested_airv_signal/airv_budget_signal.json`,
+generated by `scripts/analyze_airv_budget_signal.py`. Three analyzer tests and
+three pruning-frontier tests pass locally; the analyzer also passes its three
+tests in the isolated Holder checkout.
+
+### 64. Categorical temporal consistency receives a full-suite causal screen
+
+[Temporal Difference Learning for Diffusion Models](https://arxiv.org/abs/2606.15048)
+targets accumulated cross-time denoising inconsistency and reports its largest
+benefits at small sampling budgets. That is relevant to DRM's observed regime
+where token accuracy improves smoothly while whole-grid exact accuracy remains
+volatile. The repository's existing categorical analogue uses nested masks,
+a same-step detached cleaner teacher, and KL only on cells masked in both
+states. It is explicitly not the paper's continuous/Gaussian posterior-mean
+objective or its EMA target, and it remains separate from terminal-reward RL.
+
+The old ARC-2 holdout30 launcher is replaced by
+`scripts/run_gh200_w2048_temporal_consistency_fullsuite.sh`. Control, weight
+`0.01`, and weight `0.05` all reset from the SHA-bound ordinary-TTT-6250
+width-2,048 checkpoint and receive 500 matched support-only updates over the
+complete ARC-1.5 hard100 plus ARC-2 full120 cohort. Dynamic dihedral, color,
+and translation augmentations are generated online. Before formal training, a
+five-step treatment probe over TTT batches `8/12/16` selects maximum measured
+examples per second.
+
+The evaluation ladder follows the corrected budget evidence: nested AIRV-16
+is a permissive futility gate for all three arms, AIRV-32 resolves surviving TD
+arms, and AIRV-128 confirms control plus a promising selected TD arm. Existing
+metrics are accepted only when their checkpoint, step, finite split metrics,
+and exact 220-task/272-query diagnostics validate. The implementation slice
+passes `12/12` locally and in the isolated GH200 checkout. Session
+`drm_w2048_temporal_consistency_after_trafl_20260811` is alive behind
+`TRAFL_FULLSUITE_TERMINAL`; this is tested queued protocol evidence, not an
+accuracy result.
+
+### 65. Static Holder does not replicate at early ranks
+
+The prespecified independent training-seed replication of static HolderPO
+`p=+2` is complete on the full ARC-1.5 hard100 plus ARC-AGI-2 full120 suite.
+It holds the source checkpoint, all 758 support rows, dynamic online training
+augmentations, 50 rollout batches, four policy epochs (200 optimizer updates),
+AdamW `1e-6`, and evaluation seed fixed while changing only training seed
+`820081 -> 820181`. The terminal audit passes the exact source SHA, all four
+checkpoint-bound metric files, 220 tasks, 272 queries, and both 100,000-sample
+paired reports.
+
+This factorial is a **legacy mechanistic result, not a benchmark for the
+corrected TTT protocol**. Every Holder arm inherited
+`ttt/source/step_6250` from the earlier conjoint full-evaluation run. That
+source did use the correct support-only cohort—400 ARC-1.5 plus 358 ARC-2
+support rows, with all 272 query labels excluded—but it used the old
+epoch-style loader: batch 16, 6,250 updates/100,000 presentations,
+`online_train_steps=None`, and no `support_complete_puzzles` contract. Thus it
+revisited each base support row about 132 times and did not guarantee complete
+task groups or true full leave-one-out context in each batch. The RL source was
+also chosen from label-informed historical evaluation evidence. The tables
+below remain valid for isolating Holder weighting within that frozen legacy
+lineage, but their poor ARC-2 accuracy must not be attributed to corrected
+dynamic-online complete-group LOO TTT.
+
+| Training seed | pass@1 | pass@2 | pass@5 | pass@10 | pass@128 |
+|---|---:|---:|---:|---:|---:|
+| Original `820081` | 18.8636% | 20.1515% | 21.9697% | 23.1061% | 24.9242% |
+| Replication `820181` | 16.8182% | 18.5606% | 21.5152% | 22.4242% | 24.0152% |
+| Replication minus original | -2.0455 pp | -1.5909 pp | -0.4545 pp | -0.6818 pp | -0.9091 pp |
+
+The paired task-cluster bootstrap interval is
+`[-3.8636,-0.4545]` points at pass@1 (paired sign-flip `p=0.0312`) and
+`[-3.4091,-0.2273]` at pass@2 (sign-flip `p=0.1255`). At pass@128 the interval
+spans zero. ARC-1.5 pass@128 is `40%` for both seeds; the early-rank loss is
+largely ARC-2, whose pass@1/pass@2 fall from `6.25/7.78%` to `4.17/5.69%`.
+The second seed remains a healthy, fully active RL run, so this is evidence of
+training-seed sensitivity rather than a broken update.
+
+A strictly label-blind equal-source-vote ensemble of the two AIRV-128 pools
+scores `18.8636%` pass@1 and `19.2424%` pass@2. It recovers the better seed's
+pass@1 but does not beat its `20.1515%` pass@2, so it is not a deployable gain.
+The historical standalone AIRV-32 and AIRV-128 datasets are also confirmed
+non-nested (`1/220` augmented prefixes match); direct within-budget seed
+comparisons remain valid, while cross-budget curves should use the saved-view
+prefix replay. The evidence argues against further static positive-power
+tuning. The already prespecified two-stage Holder schedule remains a distinct
+test and began only after this terminal audit passed.
+
+The observed seed sensitivity requires one additional causal control before
+deciding whether Holder power itself failed to replicate: a geometric `p=0`
+arm using the second training seed. That exact arm is now queued after the
+active two-stage schedule. It holds every other training and evaluation field
+fixed, runs mandatory AIRV-32 and AIRV-128, and will report the complete 2x2
+`(p=0,p=2) x (seed820081,seed820181)` table, within-seed treatment effects,
+and their difference-in-differences. Its saved AIRV-128 trace also produces a
+zero-forward nested AIRV-32 replay, avoiding the historical cross-budget RNG
+confound. PMPO was moved behind this terminal gate
+to avoid both GPU contention and a premature mechanism conclusion. This is a
+tested queued protocol, not an additional result. The terminal 2x2 analysis
+has been extracted from the launcher into
+`scripts/analyze_holder_seed_factorial.py`. Synthetic four-cell tests verify
+the within-seed effects and difference-in-differences numerically and reject
+training-contract drift or incomplete 220-task/272-query inventories. The
+combined local and isolated-GH200 slice passes `17/17`; the waiting wrapper was
+restarted with the tested analyzer before geometric-control training began.
+
+Two-stage Holder training subsequently completed its exact 25-batch `p=+2`
+discovery plus 25-batch geometric consolidation schedule. Its activity audit
+passes with 200 optimizer updates, 26 changed tensors, and finite gradients.
+The consolidation half has lower mean gradient norm (`1.4156` versus `2.7466`)
+and token clipping (`0.6571` versus `0.7152`) while its mean cell accuracy is
+slightly higher (`0.8470` versus `0.8304`). Because the two halves see
+different support prompts, these are health diagnostics only.
+
+The full-suite AIRV-32 result is now complete and checkpoint-bound over the
+exact 220-task/272-query inventory:
+
+| Holder schedule | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 | oracle queries |
+|---|---:|---:|---:|---:|---:|---:|
+| geometric `p=0` | 17.4242% | **18.3333%** | 18.5606% | 19.6970% | 20.3788% | 48 |
+| static `p=+2` | 15.8333% | 17.8788% | **20.3788%** | **20.8333%** | **21.2879%** | **50** |
+| `p=+2 -> p=0` | 16.0606% | 17.4242% | 19.0152% | 20.1515% | 20.6061% | 48 |
+
+The two-stage arm loses `0.9091` point at pass@2 versus geometric while gaining
+only `0.2273` point at pass@32, and its oracle coverage merely ties geometric.
+It therefore fails the prespecified promotion rule and AIRV-128 is correctly
+skipped. The serialized seed-820181 geometric control immediately acquired the
+GPU, passed its source/data audit, focused tests, and real CUDA smoke, and
+completed the matched 50-batch training run.
+
+Its standalone AIRV-32 result supplies the first complete 2x2 early-budget
+Holder comparison:
+
+| Training seed | Holder power | pass@1 | pass@2 | pass@5 | pass@10 | pass@32 |
+|---|---:|---:|---:|---:|---:|---:|
+| `820081` | geometric `p=0` | 17.4242% | 18.3333% | 18.5606% | 19.6970% | 20.3788% |
+| `820081` | static `p=+2` | 15.8333% | 17.8788% | 20.3788% | 20.8333% | 21.2879% |
+| `820181` | geometric `p=0` | 16.0606% | 16.5152% | 18.3333% | 19.0152% | 19.4697% |
+| `820181` | static `p=+2` | 16.0606% | 17.8788% | 19.2424% | 19.4697% | 19.9242% |
+
+At pass@2 the static-minus-geometric effect changes from `-0.4545` point in
+seed `820081` to `+1.3636` points in seed `820181`; the second-seed paired
+task bootstrap interval is `[0,+3.1818]` points and its two-sided sign-flip
+`p=0.2518`. The observed second-seed gain is entirely ARC-1.5 (`+3` tasks),
+with zero ARC-2 task-macro difference. Thus power is not a replicated pass@2
+effect. Static `p=+2` does, however, beat geometric at pass@5 and pass@32 in
+both seeds, consistent with shifting correct candidates deeper into the pool.
+The new label-free matched-seed training comparison confirms that static
+Holder is a real credit-reweighting intervention rather than a renamed
+control. Relative to geometric `p=0`, static `p=2` lowers mean Holder weight
+ESS from `1.0000` to `0.8884`, lowers weight entropy
+`6.1489 -> 6.0501`, raises cell-log-ratio dispersion
+`0.1311 -> 0.1546`, and raises mean pre-clipping gradient norm
+`1.7244 -> 2.1668` (about 26%). Those changes persist across all five
+ten-batch windows. They do not produce a broad training-quality lift: decoded
+exact changes only `9.125% -> 9.250%`, mean reward only
+`1.2270 -> 1.2301`, and cell accuracy falls `82.91% -> 82.62%`.
+Throughput and reserved memory are effectively identical. This supports a
+credit/ranking explanation for the deeper AIRV coverage, not a general
+training-accuracy explanation. The reproducible artifact is
+`analysis/geometric_vs_static_seed820181_training_health.json` under the
+geometric replication run; its direct local and isolated tests pass `2/2`.
+The terminal seed-factorial analyzer now also fail-closes on this artifact: it
+requires seed `820181`, exactly 50 rollout batches and 200 optimizer updates,
+the named geometric-`p=0` versus static-`p=2` protocol, finite metrics, and a
+matching SHA-256 before PMPO can inherit the predecessor. The active Holder
+checkout passes the resulting analyzer gate `3/3`, and the PMPO checkout
+passes its combined analyzer/training-comparison gate `5/5`.
+
+The required AIRV-128 geometric replication and prespecified factorial are now
+terminal. The complete matched 2x2 table at the maximum budget is:
+
+| Training seed | Holder power | pass@1 | pass@2 | pass@5 | pass@10 | pass@128 |
+|---|---:|---:|---:|---:|---:|---:|
+| `820081` | geometric `p=0` | 17.0455% | 19.6970% | 20.8333% | 21.7424% | 24.9242% |
+| `820081` | static `p=+2` | 18.8636% | 20.1515% | 21.9697% | 23.1061% | 24.9242% |
+| `820181` | geometric `p=0` | 16.8182% | 19.0152% | 21.2879% | 22.4242% | 24.2424% |
+| `820181` | static `p=+2` | 16.8182% | 18.5606% | 21.5152% | 22.4242% | 24.0152% |
+
+On the independent seed, static-minus-geometric is therefore `0.0000`,
+`-0.4545`, `+0.2273`, `0.0000`, and `-0.2273` points at pass@1/2/5/10/128.
+The paired task bootstrap interval at pass@2 is
+`[-2.2727,+0.9091]` points (probability positive `0.2881`, sign-flip
+`p=1.0`); every reported cutoff spans zero. The pass@2
+difference-in-differences across seeds is `-0.9091` point. Static Holder thus
+does not provide a replicated early-rank or oracle-coverage gain. Its changed
+ESS, entropy, log-ratio spread, and gradient norm prove that the mechanism is
+active, but the effect is a stochastic redistribution of candidate ranks—not
+a promoted policy improvement.
+
+The standalone AIRV-32 row must not override that conclusion. Its datasets
+are not prefixes of the AIRV-128 datasets (`1/220` task groups match), and the
+zero-forward replay of the first 32 saved AIRV-128 views changes geometric
+combined pass@2 from the standalone `16.5152%` to `17.4242%`. Cross-budget
+curves therefore use saved-view prefix replay; within-budget comparisons use
+their respective matched runs. The terminal audit binds both 100,000-sample
+paired reports, the prefix audit, the training-health SHA, all four evaluated
+endpoints, 220 tasks, and 272 queries. Post-training optimizer recovery was
+deleted only after that audit; all evaluated step-50 models remain preserved.
+
+Artifacts:
+
+- `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_holderpo_static_p2_replication_20260811/summary.json`
+- `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_holderpo_static_p2_replication_20260811/analysis/terminal_audit.json`
+- `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_holderpo_static_p2_replication_20260811/analysis/two_seed_ensemble_airv128/summary.json`
+- `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_holderpo_static_p2_replication_20260811/analysis/airv_prefix_consistency/audit.json`
+
+### 66. ARC2-full120 matched-exposure TTT curve and AIRV promotion
+
+The local RTX 3090 repeated the W2048 ARC2-only adaptation from the immutable
+step-1.6M source, using the complete 120-task ARC2 support pool for TTT.  The
+run used Adam-Atan2, peak LR `3e-5` with a 500-step warmup and cosine decay to
+`3e-6`, global batch 12, online D4/color/translation augmentation, and exactly
+14,000 optimizer steps: `168,000` sampled TTT examples.  This is the requested
+four-times nominal step exposure, not a true per-support-pair exposure match;
+the attached repository inspection calculates roughly `104,416` optimizer
+steps (about `1.25M` examples) for 3,500 task-view draws per each of the 358
+ARC2 support pairs.  EMA inference
+checkpoints were materialized every 2,000 steps and retained at
+`2k/4k/6k/8k/10k/12k/14k`.  ARC-1.5 was deliberately absent from both the TTT
+pool and evaluator.
+
+AIRV-8 screened the complete curve on ARC2-full120:
+
+| TTT steps | pass@1 | pass@2 | pass@8 | dense accuracy |
+|---:|---:|---:|---:|---:|
+| 2,000 | 2.08% | 2.50% | 3.75% | 73.73% |
+| 4,000 | 2.50% | 3.33% | 5.42% | 76.59% |
+| 6,000 | 9.03% | 9.86% | 11.39% | 78.65% |
+| 8,000 | 5.42% | 5.42% | 7.92% | 79.21% |
+| 10,000 | 6.67% | 7.78% | 8.06% | 79.30% |
+| **12,000** | **9.58%** | **11.25%** | 12.50% | 79.47% |
+| 14,000 | 8.33% | 9.58% | **13.06%** | **79.73%** |
+
+Selection by pass@2, then pass@1, pass@8, and dense accuracy promoted the 12k
+checkpoint.  AIRV-32 on that checkpoint produced pass@1 `10.00%`, pass@2
+`12.92%`, pass@5 `15.28%`, pass@10 `16.11%`, pass@32 `16.94%`, and dense
+accuracy `79.48%` (exact cell accuracy `4.84%`, LM loss `0.9838`).
+
+These are adaptation-on-evaluation-set results: the ARC2 support pool is the
+same 120-task family used for the full evaluation.  They are valid for the
+requested exposure/curve experiment, but must not be presented as clean
+held-out generalization.  The complete artifact is
+`/media/jcole75/8T/arc2026-runs/drm_w2048_arc2full120_ttt168k_curve_20260811`.
+
+The next useful local experiment is the group-size/confound screen from the
+inspection plan: ARC2 holdout30, group sizes `1/2/4/8/all`, fixed total update
+budget, batch 12, Adam-Atan2, and AIRV-8 only.  The per-group caps should be
+scaled by support-pair count and recorded in an exposure manifest; the legacy
+3,500-step per-cohort cap is not exposure-matched.  This is preferable to
+another long single-curve run because the new curve already shows a noisy
+peak around 12k–14k and does not isolate whether gains come from exposure or
+from adapting jointly across tasks.
+
+### Checkpoint retention during storage cleanup
+
+The storage cleanup performed during this phase does not prune the
+authoritative pretraining tree. Every file under
+`/lambda/nfs/east-3/arc2026-drm/checkpoints/` is protected, including the
+width-2,048 step-1.6M source and all twenty 5k-spaced checkpoints from the
+matched 50k conjoint/control continuations. The entire conjoint-continuation
+tree is protected, including two additional checkpoints from the explicitly
+invalid exploratory arm; invalid evidence is not treated as deletion
+authorization. The active width-1,280 pretraining
+checkpoint series and the five conjoint full-cohort TTT step-6250 model
+endpoints are protected as well. Cleanup is restricted to completed
+post-training optimizer recovery states, disposable smoke/batch probes, and
+unevaluated RL intermediates after retained artifacts validate. The detailed
+rule is in `drm/experiments_to_do/checkpoint_preservation_policy.md`.
+
+The pending width-1,280 step-1.6M sweep was corrected before GPU handoff. Its
+iterative benchmark is ARC-1.5 hard20 plus ARC-2 holdout30, not the full
+220-task suite. TTT now uses a step-budgeted dynamic-online stream with
+`epochs=1`; complete task groups are packed atomically so every target support
+pair sees every other pair from its task, and every revisit draws new
+D4/color/translation transforms. Throughput and equal-exposure batch screens
+use actual non-padding examples rather than nominal batch capacity. The batch
+and optimizer screens are capped at 12.5k examples, and the final continuous
+trajectory is capped at about 25.1k examples. Quality-bearing runs use a
+horizon-matched EMA rate targeting about 80% cumulative adapted mass rather
+than extending TTT to mature EMA `0.999`. The source pretraining checkpoint
+remains immutable. After a validated terminal summary, cleanup removes only
+screen models and optimizer recovery states and retains the selected and final
+exposure-bounded endpoints.
+
+Older speculative W2048 waiters that still hard-coded ARC-1.5 hard100 plus
+ARC-2 full120 were paused without deleting artifacts. The in-flight matched
+Holder seed factorial is the named historical-comparison exception. Its
+successor PMPO experiment uses hard20+holdout30, AIRV-8 selection, and gated
+AIRV-32 confirmation. A further matched exact sampled-boundary
+augmented-action likelihood control uses the same bounded protocol. It averages
+four uniformly retained boundaries rather than claiming a full-trajectory or
+final-grid marginal likelihood, and fails if behavior/replay scores differ by
+more than `1e-3`. Full 100/120 evaluation is no longer
+an automatic queue default.
+
+The later PAPO 2x2 factorial follows the same convention for all four arms.
+It retains every evaluated step-125 model and the complete AIRV-32 reports,
+but removes formal optimizer recovery files and the one-step CUDA-smoke model
+only after exact checkpoint provenance, finite split metrics, and the full
+220-task/272-query inventory validate. Invalid pre-existing metrics stop the
+launcher rather than being overwritten or silently reused.
+
+#### Corrected W2048 post-TTT handoff
+
+A final source-provenance audit caught a remaining violation before the PMPO
+handoff. PMPO, the exact augmented-action control, and the monotonic-DUEL
+screen still named the historical `ttt/source/step_6250` checkpoint. Its
+authoritative `finetune_report.json` records `epochs=6250`, no
+`online_train_steps`, batch 16, and the full ARC-1.5-hard100 plus
+ARC-2-full120 dataset. That checkpoint remains valid for the already-running
+named historical Holder comparison, but it is not a compliant source for new
+experiments under the online complete-group rule.
+
+The serialized queue now inserts
+`scripts/run_gh200_w2048_dev50_online_loo_ttt_source.sh`. It starts from the
+immutable width-2,048 step-1.6M checkpoint (SHA-256
+`760518d5b5fd84fa0cade62166f16c87d1f7db8496df4e8ee02b58ccad706d81`),
+screens TTT batches `32/48/64/80/96` using examples/second and an 86-GiB
+peak-reserved ceiling, and then runs enough `--online-steps` to process at
+least 100,000 effective support examples. Every step uses the identity
+hard20+holdout30 support cohort with newly sampled D4/color/translation
+augmentation, atomic complete task groups, and each support target conditioned
+on all other supports in its task. The fixed source recipe is Adam-Atan2 at
+constant `1e-4`, EMA `0.999`; no query label enters source construction or
+capacity selection. `source.json` records the final checkpoint SHA, actual
+optimizer steps and effective examples and fails closed below 100,000. Before
+using CUDA, `audit_ttt_data_separation.py` parses the actual finetune entrypoint
+and requires its sole loader call to use `split="train"` with
+`test_set_mode=False`; it hashes both splits, records exactly 174 support rows
+and 70 query rows, and certifies that adaptation never loads the query-label
+array. The audit path and SHA are then embedded in `source.json`.
+
+PMPO now retrains geometric `p=0` and static `p=2` controls from that same
+corrected source, seed, selected prompt batch, rollout budget, and optimizer
+before evaluating its adaptive treatment. The exact-action and
+monotonic-DUEL launchers likewise resolve their checkpoint and step from the
+validated `source.json`; neither can silently fall back to the old step-6250
+artifact. Local protocol/launcher validation passes `19/19`; isolated GH200
+validation passes `30/30` for online-TTT/PMPO, `5/5` for exact action, and
+`7/7` for monotonic DUEL. The three waiting tmux sessions were restarted on
+these corrected snapshots while the in-flight historical Holder AIRV-128
+evaluation continued untouched. No corrected-source accuracy result exists
+yet.
+
+A subsequent augmentation-coherence audit verified the exact online path
+rather than relying on the launcher description. `augment_arc_batch` samples
+one D4 transform and one black-preserving color permutation per task identifier,
+then applies that shared task frame to every pseudoquery and peer support in the
+packed complete-task batch. Translation is intentionally sampled per support
+pair, but the input and output of that pair receive the same offset; using one
+offset for differently sized pairs across a task is neither required nor
+generally feasible. `_support_context_from_batch` runs only after augmentation
+and selects peers from those transformed arrays while excluding the target row.
+New regression coverage proves both the shared D4/color frame and pair-aligned
+translation. The focused augmentation, online-TTT, support-context, source-
+launcher, and data-separation suite passes `28/28`.
+
+The corrected source now binds this behavior into its result provenance.
+`source.json` records the SHA-256 of the exact
+`puzzle_dataset.py` implementation, declare D4 and color permutation as
+task-shared components, declare input/output translation as pair-shared, and
+names the three regression tests that ran in the source preflight. The expanded
+local and isolated-GH200 source slices both pass `32/32`. This metadata change
+was synced while the PMPO parent was still waiting and did not interrupt or
+alter the historical Holder evaluation.
+
+Recovery and downstream handoff now use the shared fail-closed
+`validate_online_ttt_source.py` rather than duplicated shallow JSON checks. It
+recomputes the final checkpoint, augmentation implementation, and data-
+separation audit hashes; revalidates the 174 support/70 query row boundary;
+and requires the explicit task-shared D4/color, pair-shared translation,
+leave-one-out, no-replay, and no-query-label invariants. Tampered-code and
+missing-contract regression tests are included. After the early-control and
+W1280 handoff guards were added, the complete local DRM suite passes
+`1838/1838`; isolated PMPO/source, exact-action, and DUEL slices pass
+`11/11`, `6/6`, and `6/6`. Their non-CUDA waiters were refreshed without
+touching the active Holder CUDA process.
+
+The PMPO successor also no longer trusts the historical Holder terminal marker
+by itself. Before constructing the corrected TTT source, it reruns the complete
+2-by-2 seed/Holder-power analyzer from the checkpoint-bound AIRV-32 and
+AIRV-128 metrics and 220-task/272-query candidate diagnostics, verifies both
+100,000-sample paired reports and the AIRV-prefix audit, and requires its
+canonical JSON to byte-match the predecessor's terminal factorial. It also
+requires the evaluated step-50 model, the post-training cleanup marker, and no
+remaining optimizer-recovery state. Local predecessor/successor checks pass
+`11/11`; the applicable isolated PMPO slice passes `8/8`. The PMPO waiter was
+refreshed without interrupting the historical evaluation. After the Holder
+terminal marker appeared, it byte-matched the regenerated factorial, verified
+the cleanup marker and absence of recovery states, and immediately acquired
+the GPU. Its corrected online-LOO source completed the prespecified capacity
+screen. Batch `32/48/64` achieved `57.41/59.14/59.29` effective examples/s
+with `42.06/61.18/80.73` GiB peak reserved memory; batch 80 OOMed and the
+monotonic sweep correctly skipped larger unsafe batches. Batch 64 therefore
+won without labels. The formal source is running for 1,631 online complete-
+group LOO updates, targeting at least 100,000 freshly augmented support
+examples, with explicit EMA 0.999 and W&B logging. This is live adaptation,
+not an accuracy result.
+
+The PMPO evaluation now includes the missing corrected **TTT-only** control.
+AIRV-8 therefore compares the unchanged online-LOO source, matched geometric
+Holder, matched static Holder, and PMPO on the same hard20+holdout30 cohort.
+The TTT-only AIRV-8 evaluation runs immediately after source validation and
+before any RL capacity probe or policy update, so it provides an early direct
+test of whether corrected complete-group LOO TTT repaired the legacy ARC-2
+collapse. Its checkpoint, source step, 50-task/70-query inventory, and split
+metrics must validate before RL compute begins.
+PMPO advances to AIRV-32 only if it passes the original method-comparison gate
+and is no worse than TTT-only at pass@2 and oracle-query coverage. This avoids
+calling one RL weighting successful when every RL arm harms the adapted base.
+The updated early-control launcher slice passes `40/40` locally; the isolated
+checkout passes its dedicated launcher `5/5` and PMPO implementation `18/18`
+tests. Because the TTT source was already running when this
+gate was added, a persistent refresh watcher will restart only the PMPO parent
+from the completed source before any RL probe begins; it does not interrupt or
+repeat the formal TTT trajectory.
+
+The corrected TTT source and its prespecified early AIRV-8 control are now
+complete. The source processed 102,217 effective examples in 1,631 updates at
+batch 64, sustained 58.80 examples/s, used Adam-Atan2 at constant `1e-4`, and
+materialized EMA `0.999`. Its final checkpoint SHA-256 is
+`cbed2e39b1176229eb4086169e9b7035011fda11e73afe59744707f72be1691d`;
+all optimizer-recovery checkpoints were removed only after `source.json` and
+the separation/augmentation hashes validated.
+
+| Corrected online-LOO TTT, AIRV-8 | pass@1 | pass@2 | pass@5 | pass@8 |
+|---|---:|---:|---:|---:|
+| Combined hard20 + holdout30 | **26.00%** | **30.00%** | **31.00%** | **31.00%** |
+| ARC-1.5 hard20 | 50.00% | 60.00% | 60.00% | 60.00% |
+| ARC-2 holdout30 | 10.00% | 10.00% | 11.67% | 11.67% |
+
+Combined cell accuracy is `84.4285%` and shape accuracy is `10.6349%`.
+Candidate diagnostics cover 18/70 query outputs: 15 at rank 1, two at rank 2,
+and one at rank 3. ARC-2 contributes six covered query outputs across four
+tasks (five rank-1 and one rank-3). This bounded holdout30 result cannot be
+numerically substituted for the historical full120 score because the task
+cohort and AIRV budget differ. It nevertheless rejects the hypothesis that the
+corrected source is globally nonfunctional and provides the required no-RL
+baseline for every PMPO comparison. The authoritative metric is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_pmpo_rl_20260811/evals/ttt_only/airv8/step_1631/metrics.json`.
+
+The first PMPO capacity attempt then exposed a loader boundary bug before
+formal RL. Because the post-TTT `all_config.yaml` correctly retains
+`support_complete_puzzles`, some online batches contain fewer real task rows
+than nominal capacity and `_collate_batch` appends blank shape-padding rows.
+The RL loop previously passed the nominal tensor through augmentation, which
+tried to decode a blank padding row as an ARC grid. `train_drm_rl.py` now trims
+the leading real rows using the loader's authoritative `effective_batch`
+before augmentation, rollout, reward, or replay. A regression constructs that
+exact padded complete-group batch and proves all generated views remain valid.
+The focused local PMPO/exact-action slice passes `46/46`; isolated PMPO and
+exact-action snapshots pass `24/24` and `6/6`. The interrupted capacity and
+adaptive-smoke artifacts were disposable and were removed, while the validated
+TTT-only metrics were preserved. On the corrected restart the formerly failing
+prompt-batch-4 probe completes in 8.4 seconds with 16.87 GiB peak reserved;
+prompt batch 8 also completes, so the formal experiment remains in its
+prespecified capacity screen rather than inheriting the contaminated choice.
+
+That corrected screen exposed a second, purely accounting-level consequence
+of complete-group packing. Requested prompt batches `4/8/12` contained
+`2/8/11` real prompts in their measured first batches. The old selector
+multiplied nominal capacity by measured steps/s and would therefore have
+selected batch 4. It now reads `train/effective_prompt_batch` and measures
+actual rollout rows (`effective prompts * four samples * two views`). Corrected
+throughputs are `2.131/2.398/2.445` rollout rows/s with
+`16.87/59.25/80.30` GiB peak reserved, making requested batch 12 the fastest
+candidate below the 88-GiB limit. A regression executes the embedded selector
+on exactly this counterexample and requires batch 12. The invalid nominal
+selection is retained as `selection_nominal_invalid.json`; the corrected
+`selection.json` is source-SHA-bound, and the adaptive smoke restarted from
+the untouched TTT source at batch 12.
+
+The corrected five-step adaptive PMPO smoke then terminated as a clean
+geometry negative rather than advancing to formal training. Its realized
+active-token probability was essentially pinned to the paper-default upper
+bound on every step (`0.98919` to `0.98952`), while the achieved effective
+sample-size fraction remained `0.9805` to `0.9997`, far above the requested
+adaptive target (`0.006` to `0.134`). Consequently there was no feasible
+interior power in the preregistered `[0.01, 0.99]` range. The formal PMPO and
+matched Holder arms were skipped, the smoke checkpoint was deleted, and the
+TTT-only control above was preserved. This is evidence that paper-default
+PMPO geometry is mismatched to DRM's near-unity action ratios, not an ARC
+accuracy comparison. Any follow-up must first justify and smoke-test the
+appendix-style extended power range; it must not silently reinterpret this
+failed gate as a trained PMPO result. The terminal audit is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_pmpo_rl_20260811/adaptive_smoke_summary.json`.
+
+The weak ARC-2 side of the TTT-only row also motivated an exposure audit.
+The `102,217` effective examples are freshly augmented presentations of only
+`174` semantic support pairs (`80` hard20 and `94` holdout30), not 102,217
+independent ARC problems. Exact-action and monotonic-DUEL work inherited from
+that endpoint was therefore superseded before a formal comparison was
+completed. A hash-matched reduced-dev50 stochastic replicate now runs only 800
+updates, saving EMA snapshots at steps `50/100/200/400/800` (roughly
+`3k/6k/12k/25k/50k` effective examples). AIRV-8 compares those points against
+the immutable TTT=0 source and existing 102k endpoint on exactly ARC-1.5
+hard20 plus ARC-2 holdout30. The trainer now records exact cumulative effective
+examples in every EMA snapshot so the x-axis is measured rather than inferred
+from nominal batch 64. Training/model/scheduler hashes match the original TTT
+checkout, but CUDA/augmentation stochasticity means early points are a matched
+replicate rather than recoveries of the deleted original early weights. No
+hard100/full120 inference is part of this screen.
+The completed 800-update trajectory realized exactly
+`3,126/6,257/12,523/25,078/50,136` examples at those snapshots, equal to
+`17.97/35.96/71.97/144.13/288.14` fresh augmented presentations per semantic
+support row. Because checkpoint inference uses EMA `0.999`, the corresponding
+cumulative update weights are only `4.88/9.52/18.14/32.98/55.09%`; exposure
+and EMA dose must therefore be interpreted together.
+
+This audit changes the operating rule for the reduced suite. Routine dev50
+TTT screens use the `3.1k/6.3k/12.5k/25.1k` points; the already-completed
+`50.1k` point is retained only as a long-tail endpoint. A `100k`-example run
+would present each of the 174 semantic support rows about 575 times and is not
+a justified routine sweep point merely because every presentation receives a
+fresh online augmentation. If more apparent exposure is needed to mature a
+slow EMA, compare raw weights or a faster EMA first. No reduced-suite 100k TTT
+run is queued.
+The run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_short_ttt_exposure_curve_20260811`;
+the first `1e-4` curve is now terminal:
+
+| Effective TTT examples | Mean presentations/support row | EMA update weight | Combined p1/p2/p5/p8 | Cell acc. | Shape acc. |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0.00 | 0.00% | 0/0/0/0% | 30.45% | 8.41% |
+| 3,126 | 17.97 | 4.88% | 0/0/0/0% | 31.27% | 8.57% |
+| 6,257 | 35.96 | 9.52% | 0/0/0/0% | 37.89% | 8.41% |
+| 12,523 | 71.97 | 18.14% | 0/0/0/0% | **56.35%** | 8.57% |
+| 25,078 | 144.13 | 32.98% | 0/0/0/0% | 46.47% | 8.57% |
+| 50,136 | 288.14 | 55.09% | 0/0/0/0% | 46.48% | 8.57% |
+| Historical 102,217 | 587.45 | 80.44% | **26/30/31/31%** | **84.43%** | **10.63%** |
+
+The new trajectory's live learner diverged after step 25, and its dense
+AIRV-8 score peaked at 12.5k exposure before regressing; no saved point found
+one correct candidate among 70 queries. In contrast, the earlier nominally
+matched `1e-4` trajectory remained healthy and its 102k endpoint covers 18/70
+queries. This is a stochastic stability bifurcation, not evidence that 12.5k
+or 25k exposure is intrinsically sufficient or harmful. Matched `3e-5` and
+`6e-5` trajectories are running before an RL source is selected. The first
+curve's nonwinning weights and recovery states were removed after every metric
+and SHA-256 had been preserved; the historical source, metrics, reports, and
+pretraining checkpoint remain intact.
+
+The matched `3e-5` curve then completed without learner divergence. Its
+support-training endpoint reported `98.12%` token accuracy and `84.13%` exact
+accuracy, but held-query AIRV shows why training health is not the selection
+metric:
+
+| `3e-5` effective TTT examples | Combined p1 | p2 | p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. |
+|---:|---:|---:|---:|---:|---:|
+| 3,126 | 0% | 0% | 0% | 0% | 27.86% |
+| 6,257 | 0% | 0% | 0% | 0% | 29.68% |
+| 12,523 | 0% | 0% | 0% | 0% | 32.33% |
+| 25,078 | 0% | 0% | 2% | 0% | 47.11% |
+| 50,136 | **13%** | **17%** | **19%** | **1.67%** | **76.00%** |
+
+At 50k exposure, ARC-1.5 hard20 reaches `30/40/45/45%` at
+pass@1/2/5/8, while ARC2 holdout30 remains `1.67%` at every cutoff. Thus the
+lower LR gives a coherent rising trajectory and substantial recovery by 50k,
+but it remains below the historical 102k endpoint (`26/30/31/31%` combined;
+`10/10/11.67/11.67%` ARC2). The step-800 checkpoint was SHA-256 validated at
+`d3a09e5e1e5df4093d38658643e92b864ee6e9de957487cc0fd942ea6a3c5d7d` and
+is the sole retained new `3e-5` model pending cross-LR selection. The `6e-5`
+trajectory has now completed:
+
+| `6e-5` effective TTT examples | Combined p1 | p2 | p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3,126 | 0% | 0% | 0% | 0% | 0% | 30.58% |
+| 6,257 | 0% | 0% | 0% | 0% | 0% | 35.35% |
+| 12,523 | 0% | 0% | 0% | 0% | 0% | 50.26% |
+| 25,078 | 2% | 4% | 8% | 5/10/20/20% | 0% | 73.55% |
+| 50,136 | **19%** | **21%** | **21%** | **45/50/50/50%** | **1.67%** | **82.45%** |
+
+This is the strongest measured short trajectory so far. At every matched
+exposure from 6.3k onward it exceeds the `3e-5` curve in dense cell accuracy,
+and at 50,136 examples it improves combined pass@1/pass@2 from `13/17%` to
+`19/21%`. It still does not match the historical 102,217-example endpoint at
+combined `26/30/31/31%`, and ARC-2 remains the limiting split: only one ARC-2
+query output is covered at any AIRV-8 rank. ARC-1.5 accounts for ten of the
+eleven covered query outputs.
+
+The retained step-800 checkpoint SHA-256 is
+`88c7c1999b9b93c58d0131d24237f8b6bccff71d5050bbbb5816e9c3149fee36`.
+All four nonwinning model snapshots and every optimizer-recovery state were
+deleted after `summary.json`, `best_new_short_source.json`, and their hashes
+validated, reducing the run from multiple gigabytes to one 399-MB retained
+checkpoint plus metrics. The authoritative run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_short_ttt_lr6e5_exposure_curve_20260811`.
+The final matched `1e-5` curve then completed:
+
+| `1e-5` effective TTT examples | Combined p1 | p2 | p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3,126 | 0% | 0% | 0% | 0% | 0% | 29.28% |
+| 6,257 | 2% | 2% | 2% | 5/5/5/5% | 0% | 30.96% |
+| 12,523 | 0% | 0% | 0% | 0% | 0% | 32.35% |
+| 25,078 | 2% | 2% | 2% | 5/5/5/5% | 0% | 36.16% |
+| 50,136 | **4%** | **4%** | **6%** | **10/10/15/15%** | 0% | **50.20%** |
+
+The isolated early exact hits disappear and reappear while dense accuracy
+rises, so they are candidate-sampling noise rather than a monotonic learning
+claim. At the matched 50,136-example endpoint, `1e-5` is substantially below
+both `3e-5` and `6e-5`; no `1e-5` checkpoint was promoted. Its retained
+step-800 SHA-256 is
+`efc263608394138f692d1874365c478dfe2749850b40f6fd6f50346f9317e757`.
+
+The completed cross-LR selector therefore promotes flat `6e-5`, step 800,
+50,136 examples. The matched endpoint comparison is:
+
+| LR | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered queries |
+|---:|---:|---:|---:|---:|---:|
+| `1e-5` | 4/4/6/6% | 10/10/15/15% | 0/0/0/0% | 50.20% | 3/70 |
+| `3e-5` | 13/17/19/19% | 30/40/45/45% | 1.67/1.67/1.67/1.67% | 76.00% | 10/70 |
+| **`6e-5`** | **19/21/21/21%** | **45/50/50/50%** | **1.67/1.67/1.67/1.67%** | **82.45%** | **11/70** |
+| `1e-4`, best measured at 12,523 | 0/0/0/0% | 0/0/0/0% | 0/0/0/0% | 56.35% | 0/70 |
+
+This selector is explicitly label-informed (`ARC2 pass@2`, then ARC2
+pass@8, combined pass@2, dense cell accuracy, and lower exposure), so it is a
+development decision rather than a deployable inference rule. The
+authoritative aggregate is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_ttt_lr_sweep_20260811/summary.json`.
+
+Short-horizon EMA lag was measured rather than guessed. A tested utility
+extracted the live learner from the `1e-5` step-800 recovery state before
+cleanup, verified exact parameter-key/source/step equality against its EMA
+artifact, and evaluated it on the identical AIRV-8 cohort:
+
+| `1e-5`, 50,136 examples | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered queries |
+|---|---:|---:|---:|---:|---:|
+| EMA `0.999` | 4/4/6/6% | 10/10/15/15% | 0/0/0/0% | 50.20% | 3/70 |
+| **Raw learner** | **14/18/20.67/20.67%** | **35/45/50/50%** | 0/0/1.11/1.11% | **73.90%** | **11/70** |
+| Cross-LR winner, `6e-5` EMA | **19/21/21/21%** | **45/50/50/50%** | **1.67/1.67/1.67/1.67%** | **82.45%** | **11/70** |
+
+Thus EMA lag is real and large: at 800 updates EMA `0.999` contains only
+`55.09%` cumulative new-weight mass, and the raw learner gains `+23.70`
+cell-accuracy points plus `+14` combined pass@2 points over its matched EMA.
+It does **not** overturn the LR decision: the `6e-5` EMA still has the better
+ARC2 pass@2, combined pass@2, and dense accuracy. The nonwinning raw 395-MB
+checkpoint was deleted after its metrics and SHA-256 were recorded. A future
+short-TTT confirmation should compare EMA `0.998` (about `79.84%` cumulative
+new-weight mass at 800 updates) with the raw learner, rather than increasing
+the reduced-suite exposure toward 100k examples merely to mature EMA `0.999`.
+The diagnostic summary is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_raw_vs_ema_lr1e5_20260811/summary.json`.
+
+The exposure-normalized confirmation is now complete. It stopped the same
+flat-`6e-5`, Adam-Atan2, batch-64 online-LOO recipe at 400 updates and exactly
+`25,078` fresh presentations, then evaluated both the exact raw learner and
+EMA `0.996` on reduced dev50 at AIRV-8. EMA `0.996` has `79.875%` cumulative
+new-weight mass after 400 updates. Both artifacts came from one trajectory and
+were checked tensor-for-tensor against the saved recovery state; held query
+labels were excluded from TTT.
+
+| 25,078-example weight variant | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered queries |
+|---|---:|---:|---:|---:|---:|
+| EMA `0.996` | **21.67/27.67/27.67/29.67%** | **50/65/65/65%** | 2.78/2.78/2.78/**6.11%** | **81.26%** | **16/70** |
+| Raw learner | **21.67**/25.67/25.67/25.67% | 45/55/55/55% | **6.11/6.11/6.11/6.11%** | 77.15% | 14/70 |
+
+The preregistered ARC2-first selector chooses the raw learner because its ARC2
+pass@2 is `+3.33` points higher; the EMA is better on combined pass@2 by
+`+2.00` points, cell accuracy by `+4.11` points, and coverage by two queries.
+This is therefore a development choice tied to the ARC2-primary objective,
+not evidence that raw weights dominate generally. The retained raw checkpoint
+has SHA-256
+`2864968f9807dbaaea28e550ba31fc2953abe3c37a0c4541715af21cd39da30e`.
+The EMA and 1.54-GB optimizer recovery state were deleted only after metrics,
+hashes, and the cleanup manifest were durable. The run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_short_horizon_ema_20260812`.
+
+A matched normalized/exact-action/DiSPO replication passed its source,
+code-lineage, and CUDA preflight and runs from that retained raw source.
+It is limited to the same reduced dev50 cohort and AIRV-8; it cannot request a
+100k TTT exposure or the full evaluation suite. Nonwinning RL checkpoints will
+be deleted at terminal selection. Its run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_horizon_exact_dispo_replication_20260812`.
+All three arms have now completed 100 updates and reduced-suite AIRV-8. The
+exact arm passes its optimizer-activity and TTT/RL/AIRV cohort-lineage audits;
+every exact augmented action replays with absolute behavior-score error `0.0`.
+Training remains deliberately nondiagnostic for held-out selection: normalized
+versus exact mean reward is `1.4168` versus `1.4074`, exact rollout rate
+`17.76%` versus `17.66%`, cell accuracy `85.96%` versus `86.16%`, and preclip
+gradient norm `1.1811` versus `1.1817`. Thus exact accounting is stable but did
+not separate during training.
+
+| Exposure-normalized arm | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered queries |
+|---|---:|---:|---:|---:|---:|
+| TTT source | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 77.15% | 14/70 |
+| Normalized REINFORCE | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 78.97% | 14/70 |
+| Exact augmented action | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 79.33% | 14/70 |
+| **Exact + DiSPO `0.5`** | **23.67**/25.67/25.67/25.67% | **50**/55/55/55% | 6.11/6.11/6.11/6.11% | **79.59%** | 14/70 |
+
+DiSPO promotes one ARC1.5 answer into rank 1, for `+2.00` combined pass@1,
+but neither it nor the other RL arms changes pass@2, pass@8, ARC2 exact
+accuracy, or oracle coverage. All three updates improve cell accuracy; exact
+action adds `+2.18` points and DiSPO `+2.44` over the source. This is narrower
+than the earlier long-tail result: fixed-state credit again helps top-rank
+ordering, but it does not yet move deeper candidates into the top two on this
+exposure-normalized source.
+
+The `0.5` arm's mean pre-clip gradient norm is `5.3245`, versus `1.1817` for
+exact action; `88%` of updates exceed the common norm-1 clip and the maximum
+is `52.7767`. Mean fixed-state activity is `45.13%`, exact behavior replay
+error remains `0.0`, and the DiSPO/exact mean-gradient ratio is `4.506x`.
+The preregistered coefficient sweep therefore advanced both because DiSPO won
+the parent selector and because its valid fixed-state term was oversized. It
+is now running coefficients `0.0625`, `0.125`, and `0.25` from the same source
+and seed. Parent cleanup retained the DiSPO checkpoint (SHA-256
+`b3fd1994c39e8ba21d3ba265847f49676527c7b7a5ec1b7ba7a7a597a7dcd08b`)
+and deleted normalized and exact-only weights, reclaiming `2,480,972,468`
+bytes while preserving all metrics and audits.
+
+This coefficient calibration is consistent with the DiSPO paper rather than
+a departure from it. The paper defines separate `alpha_base` and `alpha_step`
+weights, fixes the former at 1, and sweeps the latter over `0.1/0.5/0.9`; it
+does not normalize the fixed-state gradient to the terminal gradient. Its
+reported recipe also uses LoRA, norm clipping at `0.2`, and one selected state
+per trajectory. Consequently, the paper's best `0.5` is not a scale-invariant
+default for DRM's full-weight update geometry. The coefficient sweep is now
+complete:
+
+| DiSPO coefficient | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered | Mean / max grad norm |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `0.0625` | 21.67/25.67/**27.67/27.67%** | 45/55/**60/60%** | 6.11/6.11/6.11/6.11% | 79.91% | 12.06% | **15/70** | **1.461/4.678** |
+| **`0.125`** | **23.67**/25.67/**27.67/27.67%** | **50**/55/**60/60%** | 6.11/6.11/6.11/6.11% | **80.21%** | **13.02%** | **15/70** | 1.838/8.611 |
+| `0.25` | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 79.22% | 10.79% | 14/70 | 2.693/11.651 |
+| `0.5` | **23.67**/25.67/25.67/25.67% | **50**/55/55/55% | 6.11/6.11/6.11/6.11% | 79.59% | 10.16% | 14/70 | 5.325/52.777 |
+
+Coefficient `0.125` is selected: it retains `0.5`'s pass@1 promotion, adds one
+new ARC1.5 solution at rank 3, and has the strongest cell and shape accuracy.
+Relative to the TTT source, it gains one pass@1 task and one pass@5/8 task with
+zero losses at every reported cutoff. Oracle coverage rises `14 -> 15`; the
+newly covered query is `arc15_hard20::task_10` at rank 3, while
+`arc15_hard20::task_12` moves from rank 2 to rank 1. Relative to `0.5`, it
+retains identical pass@1/2 and adds the same rank-3 query. These are two
+favorable task transitions, but each individual cutoff still has only one
+changed task and an exact sign-flip `p=1.0`; replication remains required.
+The paired artifacts are `analysis/source_vs_c0125_paired_rank.json` and
+`analysis/c05_vs_c0125_paired_rank.json` under the coefficient run root.
+
+All coefficient arms preserve behavior replay error `0.0`. Mean pre-clip norm
+increases monotonically with coefficient (`1.461`, `1.838`, `2.693`, `5.325`),
+making `0.125` a materially calmer update than `0.5`. Cleanup retained its
+checkpoint (SHA-256
+`e8400740cd803b150a9776337587a31fc0227dff3a27f1e47d46ebe0c84edf37`)
+and deleted the `0.0625` and `0.25` payloads, reclaiming another
+`2,480,972,468` bytes.
+
+The optimizer clip incidence here must not be confused with DiSPO's reported
+policy-ratio clip fraction. The paper measures branch-level current/old
+`|log rho|` after up to 12 cached inner updates and reports step-loss p99 near
+`0.042--0.046` with at most `0.9%` ratio clipping. DRM uses one on-policy epoch:
+exact augmented actions replay with error `0.0`, and fixed-state ratios begin
+at one up to floating-point noise. Its `79%` figure for coefficient `0.125`
+instead means the combined full-weight gradient norm exceeds the optimizer's
+norm-1 cap before clipping. It diagnoses update scale, not cached-branch policy
+drift or invalid importance sampling.
+
+The global-action normalization control then acquired
+the GPU from the same protected TTT source and completed its matched 100-update
+run:
+
+| Token-action normalization | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| Boundary mean (exact action) | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 79.33% | 10.79% | 14/70 |
+| Global action mean | 19.67/25.67/25.67/25.67% | 40/55/55/55% | 6.11/6.11/6.11/6.11% | **79.46%** | **13.97%** | 14/70 |
+| Selected DiSPO `0.125` | **23.67**/25.67/**27.67/27.67%** | **50**/55/**60/60%** | 6.11/6.11/6.11/6.11% | **80.21%** | 13.02% | **15/70** |
+
+Global normalization is a mixed but operationally negative result. It passes
+the preregistered boundary-control selector because pass@2 and pass@8 tie and
+cell accuracy is `+0.13` points higher, which explains the run manifest's
+`global_action_beats_boundary_mean=true`. However, it demotes one ARC1.5 query
+from rank 1, adds no exact solution or oracle coverage, and is dominated by
+DiSPO `0.125` on pass@1, pass@5/8, cell accuracy, and coverage. Training is
+healthy rather than broken: mean/median/p90/max preclip gradient norm is
+`1.211/1.121/1.711/5.432`, with `60%` of steps above the norm-1 clip. This does
+not support advancing global token-action normalization without a new
+mechanistic hypothesis.
+
+The terminal cleanup deleted both the superseded DiSPO `0.5` checkpoint and
+the global-action checkpoint after validating their SHA-256s, reclaiming
+`2,480,972,468` bytes. The protected TTT source and the selected DiSPO `0.125`
+checkpoint remain. The global-control run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_horizon_global_action_normalization_20260812`.
+
+The independent training-seed replication of DiSPO `0.125` is complete with
+RL seed `820232` while holding the AIRV seed fixed:
+
+| Reduced dev50 AIRV-8 arm | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| TTT source | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 77.15% | 10.16% | 14/70 |
+| DiSPO `0.125`, seed `820231` | **23.67**/25.67/**27.67/27.67%** | **50**/55/**60/60%** | 6.11/6.11/6.11/6.11% | **80.21%** | **13.02%** | **15/70** |
+| DiSPO `0.125`, seed `820232` | **23.67**/25.67/25.67/25.67% | **50**/55/55/55% | 6.11/6.11/6.11/6.11% | 79.36% | 10.79% | 14/70 |
+
+This is partial replication. Both independent RL seeds improve combined
+pass@1 by `+2.00` points with no pass@1 loss relative to the TTT source, but
+they promote different ARC1.5 tasks: seed `820231` promotes `task_12`, while
+seed `820232` promotes `task_7`. The seeds tie at pass@1/2, but only `820231`
+adds `task_10` at rank 3; the pass@5/8 and coverage gain does not replicate.
+Seed `820232` still improves mean covered-only rank `1.1429 -> 1.0714` and
+mean correct vote count `5.6429 -> 6.2143`. With one changed task per positive
+cutoff, the task-bootstrap interval for the pass@1 delta is `[0, 0.06]` and
+the sign-flip `p=1.0`; this is a repeated aggregate tendency, not population-
+level statistical confirmation. Its training is valid: replay error `0.0`,
+mean fixed-state activity `45.68%`, and mean gradient norm `2.283`.
+
+The selector retains seed `820231` because its pass@8, cell accuracy, and
+coverage are higher. Seed `820232`'s checkpoint was SHA-verified and deleted,
+reclaiming `1,240,486,234` bytes. A third seed, `820233`, then completed one
+continuous 200-update trajectory with checkpoints evaluated at
+`25/50/100/200` on the same reduced dev50 AIRV-8 cohort:
+
+| Seed `820233` RL updates | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---:|---:|---:|---:|---:|---:|---:|
+| `0` / TTT source | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 77.15% | 10.16% | 14/70 |
+| `25` | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 77.60% | 10.48% | 14/70 |
+| `50` | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 78.18% | 11.11% | 14/70 |
+| `100` | **23.67**/25.67/25.67/**27.67%** | **50**/55/55/**60%** | 6.11/6.11/6.11/6.11% | 79.43% | 10.95% | **15/70** |
+| `200` | **23.67**/25.67/25.67/**27.67%** | **50**/55/55/**60%** | 6.11/6.11/6.11/6.11% | **80.09%** | **11.43%** | **15/70** |
+
+The dose response has a clear threshold: 25 and 50 updates only improve dense
+fidelity, while 100 updates reproduces the `+2.00`-point combined pass@1 gain
+for a third independent seed and adds one covered answer at pass@8. Extending
+to 200 preserves those exact gains and adds `+0.66` point of cell accuracy but
+no further exact-rank movement. Relative to source, both 100 and 200 promote
+`arc15_hard20::task_12` from rank 2 to rank 1 and newly cover `task_10` at rank
+6, with no exact losses. This replicate therefore supports a real 100-update
+top-rank effect but again shows seed-dependent depth: seed `820231` placed
+`task_10` at rank 3, whereas `820233` leaves it outside pass@5. ARC2 is unchanged
+at every dose.
+
+Training remains valid across all 200 updates: exact-action behavior replay
+error is `0.0`; the first 100 updates have mean preclip norm `2.135`, `82%`
+norm-1 clipping, and `45.98%` mean fixed-state activity. The isolated large
+preclip spikes are bounded by clipping and do not persist. The selector still
+retains seed `820231`, which matches seed `820233` at pass@1/2/8 while winning
+pass@5 and slightly winning cell accuracy (`80.21%` versus `80.09%`). All eight
+temporary dose checkpoint payloads were hashed and deleted after metrics and
+paired audits became durable, reclaiming `9,923,887,997` bytes. This is both a
+second stochastic replication and a dose-response test without four duplicate
+training jobs. Neither launcher can request a full-suite evaluation or 100k
+TTT exposure. Their run roots are
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_horizon_dispo_c0125_seed_replication_20260812`
+and
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_horizon_dispo_c0125_dose_replication_20260812`.
+The paired replication artifacts are
+`analysis/source_vs_seed820232_paired_rank.json` and
+`analysis/seed820231_vs_seed820232_paired_rank.json` under the first run root,
+plus `analysis/source_vs_seed820233_step{25,50,100,200}_paired_rank.json` and
+`analysis/seed820232_vs_seed820233_step100_paired_rank.json` under the dose root.
+
+The two retained AIRV-8 candidate pools also support a label-blind equal-vote
+self-ensemble. Summing equal-view vote counts and breaking ties with
+vote-weighted mean confidence gives combined pass@1/2/5/8
+`25.67/25.67/25.67/27.67%`, versus `23.67/25.67/27.67/27.67%` for seed
+`820231` and `23.67/25.67/25.67/25.67%` for seed `820232`. It promotes both
+seed-specific rank-1 tasks (`task_7` and `task_12`) and retains `task_10` at
+rank 6, so coverage remains `15/70`. Relative to either seed it gains one
+pass@1 task with no pass@1 losses. Relative to `820231`, however, `task_10`
+moves from rank 3 to rank 6, so pass@5 falls by one task while pass@8 is
+retained. Adding the TTT source lowers ensemble pass@1 back to `23.67%` and
+is not useful.
+
+This fusion uses 16 augmented views plus two identity views per query, twice a
+single AIRV-8 arm, and its
+one-task deltas remain non-significant (`[0, 0.06]`, sign-flip `p=1.0`). More
+precisely, each stored AIRV-8 suite contains identity plus eight augmentations,
+so the fusion costs 18 forward views/query even though its named augmentation
+budget is 16. It is
+therefore evidence of seed complementarity, not a compute-matched 25.67%
+policy result. Durable artifacts are
+`analysis/seed820231_seed820232_equal_vote_fusion.json`,
+`analysis/seed820231_vs_two_seed_fusion_paired_rank.json`, and
+`analysis/seed820232_vs_two_seed_fusion_paired_rank.json`.
+
+An exact compute control is now tested and queued after the dose terminal. It
+evaluates the original selected seed on identity plus 17 augmentations, giving
+the same 18 views/query and 1,260 total forward views as the two-seed fusion.
+The selected checkpoint is protected across dose cleanup by a same-filesystem
+hard link (same inode, no duplicate model blocks), which the control removes
+after metrics and paired ranks are durable. Its run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dispo_seed_fusion_compute_control_20260812`.
+
+That exact compute control is now complete:
+
+| Equal 18-forward-view method | Combined p1/p2/p5/p8/p17 | Covered |
+|---|---:|---:|
+| Single seed `820231`, identity + 17 augmentations | 23.67/25.67/**27.67/27.67/27.67%** | 15/70 |
+| Two-seed fusion, each identity + 8 augmentations | **25.67**/25.67/25.67/**27.67/27.67%** | 15/70 |
+
+Fusion is therefore not merely a disguised inference-compute gain: at exactly
+1,260 forward views, it improves pass@1 by `+2.00` points. But it is also not a
+uniformly stronger policy: pass@2, pass@8, pass@17, and coverage tie, while the
+single policy is `+2.00` points better at pass@5. Paired ranks contain two
+pass@1 gains and one loss, one pass@2 gain and one loss, and one pass@5 loss;
+the covered-only mean rank is identical (`1.3333`). The label-blind fusion is
+useful specifically for top-1 seed complementarity, not deeper search or new
+oracle coverage. The temporary protected hard link was SHA-checked and removed
+after the metrics and paired report became durable.
+
+An attempted exact reconstruction of the deleted EMA checkpoint correctly
+failed closed before RL. The identical 400-update, batch-64, Adam-Atan2
+`6e-5`, EMA-`0.996` recipe reproduced update 1 exactly, but subsequent CUDA
+updates diverged numerically. The recreated raw payload therefore did not
+match the retained raw SHA-256 (`acfe1e10...` versus `2864968f...`), and the
+recreated EMA SHA-256 was `6d38d9ae...`, not the deleted original
+`b1bdd125...`. This is a full-weight stochastic replication, not recovery of
+the original checkpoint; configuration equality is insufficient provenance
+for claiming identical dynamic TTT weights.
+
+The failed exact-control run stopped before RL and its 1.54-GB recovery state
+and 395-MB reproduced-raw payload were deleted. Its independently recreated
+EMA was retained once, moved into
+`drm_w2048_dispo_independent_ema_replication_20260812/source/step_400`, and
+queued behind the row-credit factorial. That revised experiment first measures
+the new source on the same reduced dev50 AIRV-8 cohort, then applies the
+identical seed-`820231`, 100-update DiSPO-`0.125` recipe and compares it with
+its own source. It also records comparisons with the original raw source and
+raw-source DiSPO arm. No result from it should be called an original-EMA
+control.
+
+A paired task-level rank audit confirms that this is one promotion rather than
+a hidden coverage gain: pass@1 has one gain and zero losses, while pass@2/5/8
+have zero gains and zero losses. Among the same 14 covered queries, mean
+correct rank improves `1.1429 -> 1.0714` and mean correct-answer vote count
+improves `5.6429 -> 6.2857`; oracle coverage remains 14. A 100,000-sample
+task-cluster bootstrap gives the pass@1 task-macro delta a `[0, 0.06]` 95%
+interval, and the exact paired sign-flip test is non-significant (`p=1.0`)
+because only one task changes. The correct interpretation is a favorable
+borderline rank movement, not replicated evidence of a population-level gain.
+The durable audit is `analysis/source_vs_dispo_paired_rank.json` under the
+replication run root.
+A second tested waiter is conditional on DiSPO `0.5` winning that complete
+source/control comparison or exposing an oversized but valid fixed-state
+gradient. The rescue gate requires at least `10%` active fixed-state groups,
+nonzero actionable cells, exact replay error at most `1e-3`, and mean preclip
+gradient norm at least `2x` the exact-action control. This prevents coefficient
+`0.5` from suppressing its own lower-scale ablation merely by overclipping and
+losing AIRV. A negative dual gate exits without GPU work; a positive gate
+trains only coefficient `0.0625`, `0.125`, and `0.25` treatments at the
+same source, seed, two branches, and degree-4 state schedule, reusing the
+existing exact and `0.5` controls. The added log-spaced `0.0625` point is meant
+to bracket the norm-1 clipping knee rather than assuming `0.125` is already
+below it. This tests whether the gradient-cost can be reduced without
+rerunning duplicate controls. Because the waiter can remain idle for hours, it
+writes SHA-256s for the five source-lineage model/data/scheduler files during
+preflight and rechecks them after the terminal wait, immediately before source
+validation and CUDA acquisition. Every resulting RL arm must also pass the
+executable TTT/RL/AIRV cohort-fingerprint audit before evaluation; this rejects
+a reduced-suite TTT checkpoint applied to full-suite AIRV even when aggregate
+counts or filenames appear plausible. Its run root is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_horizon_dispo_coef_sweep_20260812`.
+
+After the cross-LR decision, the nonselected `1e-5` and `3e-5` step-800 model
+files were SHA-256 revalidated and deleted, reclaiming `827,152,478` bytes.
+Their complete AIRV metrics, reports, source records, and hashes remain; the
+selected `6e-5` checkpoint is preserved. The deletion manifest is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_ttt_lr_sweep_20260811/postselection_checkpoint_cleanup.json`.
+
+The matched normalized-action, exact-augmented-action, and DiSPO fixed-state
+RL queue then started from the validated `6e-5` step-800 source above, using
+only the reduced dev50 suite and AIRV-8. The source-selection record is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_ttt_exact_action_rl_20260811/source_selection.json`.
+All three corrected arms have now completed 100 optimizer updates and the same
+AIRV-8 evaluation:
+
+| Arm | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered queries |
+|---|---:|---:|---:|---:|---:|
+| TTT source | 19/21/21/21% | 45/50/50/50% | 1.67/1.67/1.67/1.67% | **82.45%** | 11/70 |
+| Normalized REINFORCE | 19/21.67/21.67/23.67% | 45/50/50/50% | 1.67/2.78/2.78/**6.11%** | 82.19% | 13/70 |
+| Exact augmented action | 19/21.67/21.67/21.67% | 45/50/50/50% | 1.67/**2.78**/2.78/2.78% | **82.61%** | 12/70 |
+| **Exact + DiSPO** | **21/23/24.33/24.33%** | **50/55/55/55%** | 1.67/1.67/**3.89/3.89%** | 82.36% | **14/70** |
+
+DiSPO is the selected arm: versus the TTT source it gains `+2.0` combined
+pass@1 and pass@2 points, `+3.33` pass@8 points, and three covered queries.
+The gain is primarily ARC-1.5 rank promotion; ARC2 pass@2 does not improve.
+Normalized scoring gives the strongest ARC2 deep coverage, while exact action
+scoring ties its pass@2 and raises dense accuracy but loses that pass@8 gain.
+Thus exact likelihood accounting is mechanically valid but is not itself the
+accuracy improvement; the fixed-state branching credit is the positive
+component in this one reduced-suite seed.
+
+Every corrected exact-action replay has absolute behavior-score error `0.0`.
+DiSPO's mean fixed-state log-ratio error is `3.16e-5`, mean active-state
+fraction `0.4648`, and mean branch exactness `0.2690`. Its mean pre-clipping
+gradient norm is `4.411`, versus `0.901` for exact-only and `0.987` for
+normalized; the common `1.0` gradient clip bounds every actual optimizer
+update. This is a clear variance cost and motivates coefficient/branch
+normalization before scaling. The result also inherits a `50,136`-example
+long-tail TTT source selected with dev labels, so it must be repeated from the
+queued exposure-normalized <=25.1k source before becoming a deployment recipe.
+
+Postselection cleanup retained the DiSPO checkpoint (SHA-256
+`abd944f5d9b17c300409372dc1c49ab23e5d634045f41682f5f71930c0e7bddd`)
+and deleted the two nonwinning 1.24-GB checkpoints, reclaiming
+`2,480,972,468` bytes. The authoritative table and audit are
+`consolidated_table.md` and `consolidated_summary.json` under the run root.
+
+The queued support-only V-GRPO variance gate then completed with zero optimizer
+updates and no query-label loading. Group-shared stratified corruptions reduced
+gradient-norm CV from `0.5393` to `0.1366` and slightly improved mean
+within-group reward-rank correlation (`0.0002 -> 0.0453`), but worsened the
+candidate-estimator CV (`0.1197 -> 0.1419`) and centered noise-to-signal
+(`1.633 -> 1.799`). Replay error was zero for every estimator. Because the
+preregistered gate required at least 10% improvement in both candidate and
+gradient CV, `recommend_training_arm=false`; no V-GRPO weight update was
+launched. The authoritative artifact is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dev50_vgrpo_variance_20260811/summary.json`.
+
+The first launch was rejected before comparison after the exact-action audit
+exposed a recurrence-mode mismatch. Rollouts used the deployment recurrence in
+evaluation mode, but differentiable boundary replay called `train()`. On the
+elastic model this can choose a different recurrence depth: among the first 12
+exact-action updates, five exceeded the `1e-3` replay tolerance and the maximum
+absolute behavior-score error was `203.5540`. The completed normalized arm was
+also rejected because it used the same mismatched replay path even though its
+legacy score did not expose the exact-action diagnostic. No accuracy result
+from that launch is valid. Its compact audit is retained at
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_short_ttt_exact_action_rl_20260811/rejected_trainmode_replay/summary.json`;
+the invalid model payload was deleted.
+
+Boundary and DiSPO fixed-state replay now remain in evaluation mode while
+autograd stays enabled; the subsequent SFT branch explicitly restores training
+mode. The corrected production CUDA gates report exact-action replay error
+`0.0`, DiSPO fixed-state ratio `1.00000036`, maximum fixed-state log-ratio error
+`3.0518e-5`, and finite nonzero gradients. The complete local suite passes
+`1881/1881`, including trainer-level and external fail-fast replay guards. All three
+matched arms were restarted from the same source and seed. The corrected
+normalized control completed 100/100 optimizer updates with a passing activity
+audit (`97.76%` mean active-group fraction, mean grad norm `0.9869`). The
+exact-action and DiSPO arms also completed, and every update reproduced the
+behavior action score with absolute error exactly `0.0`. An external guard
+checks every exact-action and DiSPO row against the `1e-3` tolerance and
+would interrupt the launcher immediately on a violation. The clean rerun and
+all three AIRV-8 evaluations are terminal; the consolidated table above is
+authoritative.
+
+Transient checkpoint cleanup now happens at the earliest safe selection
+boundary rather than only at terminal completion. The corrected W2048 source
+deletes all capacity-probe model and optimizer payloads immediately after the
+batch/step decision, while retaining every timing report and the selection
+JSON. The W1280 sweep likewise removes TTT-capacity weights before inference
+screening and removes all optimizer-screen weights after the winning recipe is
+fixed, before starting the uninterrupted 25.1k-example trajectory. Protected
+pretraining sources, chosen trajectory checkpoints, evaluated endpoints,
+metrics, and audits are untouched. Focused local and isolated launcher checks
+pass `20/20`, `3/3`, and `11/11` for the combined/local, W2048, and W1280
+slices respectively.
+
+Before the W1280 waiter reached its GPU handoff, its capacity launcher was
+also brought under the same failure semantics as the proven W2048 screen.
+Expected CUDA OOM exits are classified with the global `ERR` trap temporarily
+disabled, including PyTorch's `OutOfMemoryError` spelling; the trap is restored
+immediately afterward. Because activation memory is monotonic over the ordered
+batch candidates, the first OOM now terminates the capacity loop instead of
+wasting time on larger batches. The disposable 35-step timing probes retain
+EMA `0.999`; quality-bearing TTT arms instead pass a horizon-derived EMA rate
+through the entrypoint's real `--ema-rate` interface, targeting 80% cumulative
+adapted mass at each terminal step. The corrected waiter was restarted while
+it was still CPU-only and waiting for step 1.6M, so no W1280 GPU experiment or
+result was interrupted. It reran its current isolated preflight successfully
+(`25/25`) and returned to waiting behind pretraining.
+
+The W1280 handoff now also evaluates the immutable step-1.6M source at AIRV-8
+immediately after the label-free inference-batch screen and before any
+label-informed TTT batch, optimizer, LR, or step selection. That artifact is
+written directly to the later formal source path and reused, rather than
+recomputed. A strict guard requires the exact source checkpoint and step,
+finite combined and split pass metrics, 50 unique tasks, 70 queries, and the
+20/50 ARC-1.5/ARC-2 query split. The additional local and isolated focused
+slice passes `19/19`; the restarted CPU preflight passes `24/24` and remains
+behind the active pretraining process.
+
+The same W1280 waiter now applies the executable TTT/AIRV cohort-fingerprint
+audit to every label-informed screen arm and to the final uninterrupted
+trajectory before any corresponding evaluation. The audit binds task groups,
+support/query counts, and source-file SHA-256s while allowing only the expected
+`aug0` TTT versus `aug8` AIRV view-count difference. The updated local slice
+passes `18/18`; the isolated CPU preflight passes `30/30`. The waiter was
+restarted while still CPU-only, and the width-1280 pretraining process remained
+untouched.
+
+The terminal-phase storage audit then removed exactly three regenerable
+CUDA-smoke model copies: decoded-exact, its matched geometry-content control,
+and the completed original Holder study. This reclaimed `3,723,747,712` bytes
+(about 3.47 GiB). Each deleted file's path, size, SHA-256, and terminal marker
+is preserved in
+`/lambda/nfs/east-3/arc2026-drm/runs/storage_cleanup_cuda_smoke_20260811.json`.
+Post-deletion validation re-opened all three summaries and verified the formal
+decoded step-125, geometry-control step-125, and all three Holder step-50
+endpoints. The strict-exact CUDA smoke was deliberately retained because that
+research phase has no terminal marker. No pretraining, conjoint-continuation,
+full-cohort TTT, or evaluated formal RL checkpoint was deleted.
+
+### 67. Exact-row credit promotes one ARC-1.5 answer but loses ARC-2 coverage
+
+The reduced-dev50 row-aligned factorial completed both same-seed 100-update
+arms from the retained 25,078-example raw TTT source. Both arms used AdamW
+`1e-6`, prompt batch `8`, group size `4`, two fresh online views, and only
+color permutation plus identity/horizontal reflection so canonical output-row
+identity remained valid. Evaluation was the fixed ARC-1.5 hard20 plus ARC-2
+holdout30 cohort at AIRV-8.
+
+| Arm | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| **Row-aligned scalar** | 21.67/**26.67/26.67/26.67%** | 45/55/55/55% | **6.11/7.78/7.78/7.78%** | 79.59% | **10.95%** | **15/70** |
+| Scalar + exact-row `0.5` | **23.67**/25.67/25.67/25.67% | **50**/55/55/55% | 6.11/6.11/6.11/6.11% | **80.67%** | 9.84% | 14/70 |
+
+The exact-row implementation is mechanically active: every treatment update
+has nonzero row-policy loss, mean active-row fraction is `41.75%`, and the
+treatment changes all 26 audited trainable tensors. Relative to scalar-only,
+its training means improve reward by `+0.01599`, rollout exactness by
+`+0.01683`, and cell accuracy by `+0.00311`, with only `+0.0225` mean preclip
+gradient norm and effectively identical throughput. Training telemetry alone
+would therefore have selected the wrong arm.
+
+The paired AIRV audit identifies the tradeoff precisely. Exact-row credit
+promotes `arc15_hard20::task_12` from rank 2 to rank 1, but removes the rank-2
+correct answer for ARC-2 task `4a21e3da` from the candidate set. It consequently
+gains `+2.00` combined pass@1 points while losing `1.00` point at pass@2/5/8,
+one oracle-covered query, and `1.11` shape-accuracy points. It simultaneously
+gains `1.08` cell-accuracy points. The preregistered pass@2-first selector
+retains row-aligned scalar.
+The result does not reject row-local credit altogether; it rejects coefficient
+`0.5` as the default additive objective in this source/seed. A later test may
+use a smaller coefficient or anneal row credit to zero, but only after the
+independent EMA-DiSPO replication and the width-1,280 exposure sweep.
+
+The authoritative artifacts are `summary.json`,
+`row_scalar_vs_exact_paired_rank.json`, and
+`row_credit_activity_audit.json` under
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_reduced_row_exact_factorial_20260812`.
+The losing exact-row checkpoint SHA-256
+`ebb073aebb19ec4938fd8c909d6cfc8cf4d8785a81159679ba5490076fd55e04`
+was recorded before its payload was deleted, reclaiming `1,240,486,234`
+bytes. The selected scalar checkpoint remains retained at SHA-256
+`067c9769a2619e0012380efd36f123fc442fce2ffbe1493bf9756672d8ca55ab`.
+
+The minimal exact-row coefficient `0.125` follow-up is now complete. It
+preserved the same source, seed, views, optimizer, and 100-update budget while
+reusing the durable scalar evaluation:
+
+| Exact-row coefficient | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---:|---:|---:|---:|---:|---:|---:|
+| **`0` / scalar** | 21.67/**26.67/26.67/26.67%** | 45/55/55/55% | **6.11/7.78/7.78/7.78%** | **79.59%** | 10.95% | **15/70** |
+| `0.125` | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 79.36% | **11.11%** | 14/70 |
+| `0.5` | **23.67**/25.67/25.67/25.67% | **50**/55/55/55% | 6.11/6.11/6.11/6.11% | 80.67% | 9.84% | 14/70 |
+
+Shrinking the coefficient did not repair the ARC-2 failure. Both nonzero
+coefficients remove the same rank-2 correct candidate for
+`arc2_holdout30::4a21e3da`; `0.125` additionally fails to retain `0.5`'s
+ARC1.5 top-1 promotion. Against scalar, it has no pass@1 changes, one pass@2/5/8
+loss, zero gains, and coverage `15 -> 14`. Mean rank among surviving correct
+answers improves `1.2000 -> 1.1429` and mean votes improve `5.6000 -> 6.0714`,
+but those survivor-only summaries conceal the deleted mode. Exact-row credit
+is therefore closed as a default on this source/seed rather than expanded into
+a broader coefficient sweep. The losing checkpoint SHA-256
+`cad5cbea0982508363d15aacc2921d9ca2d443292e56ffc8511fd7397b216bd0`
+was recorded before deletion, reclaiming `1,240,486,234` bytes.
+
+The next controlled interaction keeps the selected row-aligned scalar
+terminal objective and adds only calibrated DiSPO fixed-state credit at
+coefficient `0.125`. It uses the same source, seed, views, optimizer, and
+reduced-dev50 AIRV-8 evaluation. A representative four-update CUDA activity
+smoke must pass before its formal 100 updates; the treatment payload is deleted
+if it loses the same pass@2-first selector. The smoke passed all four updates:
+fixed-state activity was `31.25/87.50/40.63/60.94%`, maximum absolute replay
+log-ratio error was `6.10e-5`, and mean preclip gradient norm was `2.387`.
+The formal interaction is now complete:
+
+| Row-aligned scalar objective | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| **Scalar** | 21.67/**26.67/26.67/26.67%** | 45/55/55/55% | **6.11/7.78/7.78/7.78%** | **79.59%** | 10.95% | **15/70** |
+| Scalar + DiSPO `0.125` | **23.67**/25.67/25.67/25.67% | **50**/55/55/55% | 6.11/6.11/6.11/6.11% | 79.34% | **11.43%** | 14/70 |
+
+The interaction repeats exactly the task-level tradeoff seen with exact-row
+`0.5`: it promotes ARC1.5 `task_12` from rank 2 to rank 1 and deletes the
+rank-2 ARC2 `4a21e3da` candidate. Against scalar it therefore gains one
+pass@1 task, loses one pass@2/5/8 task, and lowers coverage `15 -> 14`.
+Training is valid: mean fixed-state activity is `49.25%`, maximum replay
+log-ratio error is `6.10e-5`, and mean preclip norm is `2.341`. This suggests
+the recurring exchange is tied to the seed/source update trajectory rather
+than uniquely to exact-row credit. The pass@2-first selector retains scalar;
+the treatment SHA-256 `46953d80...` was recorded before deleting its
+`1,240,486,234`-byte checkpoint.
+
+The independent seed-`820235` matched factorial is complete:
+
+| Seed-820235 objective | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| **Row scalar** | 21.67/25.67/25.67/**27.67%** | 45/55/55/**60%** | 6.11/6.11/6.11/6.11% | **79.67%** | 9.21% | **15/70** |
+| Scalar + DiSPO `0.125` | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 79.31% | **11.27%** | 14/70 |
+
+Unlike seed `820234`, DiSPO creates no top-1 promotion or top-2/5 change. It
+removes only ARC1.5 `task_10` at rank 7, lowering pass@8 by two combined points
+and coverage by one. Survivor-only statistics again look deceptively better:
+mean correct rank improves `1.533 -> 1.143`, but only because the deepest
+correct candidate disappears. The treatment was mechanically active with
+`44.41%` mean fixed-state activity, maximum replay log-ratio error `6.10e-5`,
+and mean preclip gradient norm `1.803`. The selector retains scalar and deleted
+the losing DiSPO checkpoint (SHA-256 `78d413dc...`), reclaiming
+`1,240,486,234` bytes. Across two matched seeds, adding DiSPO to row-scalar is
+therefore closed: one seed trades a top-2 ARC2 answer for a top-1 ARC1.5
+promotion, and the independent seed yields no early-rank gain while losing
+deep coverage.
+
+### 68. DiSPO does not replicate on an independently recreated EMA-TTT source
+
+The independent EMA-TTT source and its matched 100-update DiSPO-`0.125` arm
+have completed reduced-dev50 AIRV-8 evaluation:
+
+| Independent trajectory | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| EMA-TTT source | **22/24/26/26%** | **50/55/60/60%** | **3.33/3.33/3.33/3.33%** | **81.78%** | 8.57% | **14/70** |
+| EMA-TTT + DiSPO `0.125` | 19/21/21.67/23.67% | 45/50/50/55% | 1.67/1.67/2.78/2.78% | 81.69% | 8.57% | 13/70 |
+
+The paired comparison is unfavorable rather than a cutoff artifact. DiSPO has
+one gain and two losses at pass@1 and pass@2, two gains and three losses at
+pass@5, and two gains and two losses at pass@8. Coverage falls `14 -> 13`;
+among surviving correct answers, mean rank superficially improves
+`1.7857 -> 1.6923` and mean votes rise `5.6429 -> 6.3846`, illustrating again
+that survivor-only rank can conceal a deleted correct mode.
+
+The independent source itself is not the deleted original EMA checkpoint and
+cannot support a raw-versus-EMA causal claim. Relative to the retained raw TTT
+source, it keeps `14/70` oracle coverage but exchanges several tasks, lowers
+pass@2 `25.67 -> 24%`, raises pass@5/8 `25.67 -> 26%`, and worsens covered-only
+mean rank `1.1429 -> 1.7857`. Its much higher dense cell accuracy is therefore
+not equivalent to better exact candidate ordering. Relative to the favorable
+retained raw-source DiSPO arm, the independent DiSPO arm is lower by
+`4.67/4.67/6.00/4.00` combined points at pass@1/2/5/8 and covers two fewer
+queries. The defensible conclusion is source sensitivity: the identical
+DiSPO recipe did not replicate across an independently recreated TTT
+trajectory. It is not yet a robust default post-TTT recipe.
+
+The first terminal attempt stopped after the 100 RL updates but before AIRV
+because moving the recreated EMA tensor had omitted its adjacent
+`finetune_report.json`. The fail-closed lineage audit therefore worked as
+designed. The report from the exact recreation run was restored by hard link;
+the rerun proved the identical cohort fingerprint across RL aug0, TTT aug0,
+and AIRV aug8 (`174` support pairs, `70` queries) before evaluating the saved
+checkpoint. The launcher now moves the report as part of the source package
+and performs this audit before acquiring CUDA. Five focused launcher tests
+pass locally. No training result was discarded or silently accepted around
+the failure.
+
+The authoritative `summary.json`, three paired-rank reports, source-relocation
+repair record, candidate diagnostics, training activity audit, and hashes are
+under
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_dispo_independent_ema_replication_20260812`.
+After validating those artifacts, both the 395-MB independent source
+(`6d38d9ae...`) and 1.24-GB treatment (`a324895d...`) were deleted, reclaiming
+`1,654,062,473` bytes. The exact deletion records remain in
+`checkpoint_cleanup.json`.
+
+### 69. Width-1,280 reaches 1.6M and enters its exact-code reduced-dev50 sweep
+
+Width-1,280 pretraining completed step `1,600,000`. The immutable checkpoint is
+`493,557,903` bytes with SHA-256
+`d4127c1c82f2c207594c25a8ac6acbabd2696edcacf41a5c165699e9bf292c00`.
+The sweep protocol records requested family weights `80/15/5%` for NVARC-v2,
+ARC-Mega, and ARC-Gen-v2. Because the pretraining loader allocates by family
+and accounts for mean examples per puzzle, the authoritative batch-128 example
+quota is `106/17/5`, or `82.8125/13.28125/3.90625%`; this realized mixture is
+disclosed rather than relabeled as exact example-level `80/15/5`.
+
+Two fail-closed handoff checks prevented silent drift. First, the original
+process wait matched the tmux server's retained historical
+`new-session ... pretrain.py ... w1280` argument after the Python child had
+exited. The waiter now inspects `/proc/<pid>/comm` and counts only live Python
+processes; fourteen focused launcher tests pass. Second, the isolated sweep
+checkout contained a newer backward-compatible `rm.py` and `losses.py` than
+the exact files snapshotted when this pretraining lineage began. The existing
+byte-for-byte contract stopped before checkpoint loading. The checkout was
+then rebound to the checkpoint copies at SHA-256 `a457370e...` and
+`a9e51564...`; compilation plus the complete CPU handoff slice passed `31/31`.
+The repair hashes are durable in `source_code_contract_repair.json`.
+
+The resulting `protocol.json` verifies the source step/hash, 50 tasks and 70
+queries, 174 support pairs, no query-label loading, complete-puzzle
+leave-one-out batches, and fresh online D4/color/translation augmentation with
+no stored replay. Iterative selection remains limited to AIRV-8/32 on
+ARC-1.5 hard20 plus ARC-2 holdout30, with formal exposure capped at
+approximately 25.1k examples; no 100k TTT or full-suite evaluation is
+implicit in this launcher.
+
+The complete label-free TTT capacity screen selected batch `128`:
+
+| TTT batch | Effective examples/s | Mean effective batch | Peak reserved GiB |
+|---:|---:|---:|---:|
+| 32 | 103.013 | 30.257 | 19.240 |
+| 48 | 106.004 | 46.657 | 28.166 |
+| 64 | 107.320 | 62.543 | 37.172 |
+| 80 | 107.853 | 78.429 | 45.906 |
+| 96 | 109.059 | 94.686 | 54.891 |
+| 112 | 109.168 | 110.571 | 63.857 |
+| **128** | **110.092** | **126.743** | 72.453 |
+
+The first inference-capacity attempt then failed before scoring because this
+checkpoint-era model config predates the optional IDDM, running-confidence,
+spatial-frontier, and stability-weighted inference fields. These absent flags
+now default to disabled, matching historical behavior. A second compatibility
+guard filters the boundary-update call to the checkpoint method's actual
+signature: the old method receives only its five historical arguments, while
+new methods retain discrete boundary-state returns. Any request for a newer
+stateful policy against the old interface fails closed rather than being
+silently ignored. Sixty-one focused tests pass locally and in the isolated
+remote checkout. The resumed label-free inference batch screen has reached its
+first real batch on the GH200.
+
+That compute-matched 1,536-view screen completed without OOM:
+
+| Inference batch | Views/s | Peak reserved GiB |
+|---:|---:|---:|
+| **128** | **12.275** | 7.629 |
+| 192 | 12.185 | 11.262 |
+| 256 | 12.118 | 14.896 |
+| 384 | 12.046 | 22.158 |
+
+Batch `128` is selected because it is slightly fastest; using more memory does
+not improve throughput. The immutable step-1.6M source AIRV-8 baseline then
+completed on the reduced suite:
+
+| W1280 source | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| Step 1.6M, no TTT | 0/**2/2/2%** | 0/**5/5/5%** | 0/0/0/0% | 27.57% | 8.41% | 1/70 |
+
+This is a valid but extremely weak zero-shot baseline, not a selected model:
+the checkpoint, 70-query cohort, AIRV-8 count, and split metrics passed their
+guards. The sweep has advanced to the matched 12.5k-effective-example batch
+quality comparison (`32` versus throughput-selected `128`) before the
+optimizer/LR screen. That comparison is now complete:
+
+| TTT batch at ~12.5k examples | Updates | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered |
+|---:|---:|---:|---:|---:|---:|---:|
+| **32** | 414 | **17/21/21/23%** | **40/50/50/55%** | **1.67/1.67/1.67/1.67%** | **81.26%** | **12/70** |
+| 128 | 99 | 0/0/0/0% | 0/0/0/0% | 0/0/0/0% | 42.89% | 0/70 |
+
+Batch `32` is selected. The larger batch's marginal throughput gain is
+irrelevant to adaptation quality: at matched examples it receives roughly one
+quarter as many optimizer updates, and 50 of its 99 updates are warmup versus
+50 of 414 for batch 32. This screen therefore also explains why a healthy TTT
+run can use substantially less than all GH200 memory. Maximizing occupancy
+would have selected a catastrophically worse adaptation recipe. The first
+batch-32 optimizer/LR arm then scored only combined `4/6/6/6%` at Adam-Atan2
+`3e-5`, versus `17/21/21/23%` for `6e-5`.
+
+Before the optimizer loop redundantly retrained `6e-5`, that exact duplicate
+was stopped after one update. The optimizer arm now reuses the already
+completed batch-32 quality checkpoint and AIRV metrics through a same-inode
+hard link; its manifest records SHA-256 `58c1537f...`, `same_inode=true`, and
+zero duplicate bytes. Sixty-one focused local and isolated-remote tests pass.
+The sweep resumed directly at the genuinely new Adam-Atan2 `1e-4` warmup arm.
+Current Adam-Atan2 results are:
+
+| LR recipe | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered |
+|---|---:|---:|---:|---:|---:|
+| `3e-5`, warmup 50 | 4/6/6/6% | 10/15/15/15% | 0/0/0/0% | 55.93% | 3/70 |
+| **`6e-5`, warmup 50** | **17/21**/21/23% | **40/50**/50/55% | **1.67/1.67**/1.67/1.67% | 81.26% | 12/70 |
+| `1e-4`, warmup 50 | 16/18/**25/27%** | **40**/45/**55/60%** | 0/0/**5/5%** | **84.70%** | **14/70** |
+| **`1e-4`, constant** | **17/23/23.67/23.67%** | **40/55/55/55%** | **1.67/1.67/2.78/2.78%** | 83.68% | 13/70 |
+
+The `1e-4` arm improves dense fidelity and deep coverage, including two ARC2
+answers at ranks 3--5, but loses three combined pass@2 points. The
+preregistered pass@2-first selector initially favored `6e-5`. Constant `1e-4`
+then restored pass@1, raised combined pass@2 `21 -> 23%`, and retained one
+additional deeper ARC2 answer. It was the leader within Adam-Atan2. This isolates warmup
+as consequential at the short 414-update horizon: spending 50 updates ramping
+the LR helps deep coverage but hurts the primary top-2 metric.
+
+The completed AdamW portion makes the optimizer comparison more specific:
+
+| AdamW LR recipe | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| `3e-5`, warmup 50 | 4/4/4/4% | 10/10/10/10% | 0/0/0/0% | 48.80% | 8.57% | 2/70 |
+| **`1e-4`, warmup 50** | **20/23.67/23.67/23.67%** | **50/55/55/55%** | 0/**2.78/2.78/2.78%** | **85.28%** | 8.57% | **13/70** |
+| `3e-4`, warmup 50 | 0/0/0/0% | 0/0/0/0% | 0/0/0/0% | 13.13% | 0% | 0/70 |
+
+AdamW `1e-4` was the leader after the Adam-family arms: it raises constant
+Adam-Atan2 `1e-4` from `23.00%` to `23.67%` combined pass@2, from `17%` to
+`20%` pass@1, and from `83.68%` to `85.28%` cell accuracy. AdamW is not
+uniformly superior, however: `3e-5` underfits and `3e-4` collapses completely.
+The evidence is therefore for a narrow AdamW learning-rate window, not a broad
+optimizer-family advantage.
+
+All three bounded Muon arms then completed:
+
+| Muon matrix LR | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---:|---:|---:|---:|---:|---:|---:|
+| **`0.0015`** | 23.67/**28.67**/28.67/28.67% | 50/**60**/60/60% | **6.11/7.78/7.78/7.78%** | **85.42%** | 8.57% | 16/70 |
+| `0.0020` | 19.67/25.67/**27.67/29.67%** | 45/**60/65/65%** | 2.78/2.78/2.78/**6.11%** | 84.89% | 8.57% | **17/70** |
+| `0.0025` | **25**/25/25/25% | **55**/55/55/55% | 5/5/5/5% | 84.32% | 8.57% | 13/70 |
+
+Muon `0.0015` is the preregistered pass@2-first winner. Relative to the best
+AdamW arm, it raises combined pass@2 from `23.67%` to `28.67%`, cell accuracy
+from `85.28%` to `85.42%`, and oracle query coverage from `13/70` to `16/70`.
+Muon `0.0020` has the best deep result and coverage, but three fewer combined
+pass@2 points; `0.0025` instead concentrates every correct result at rank 1
+while losing coverage. This confirms the earlier observation that Muon peaks
+quickly and has a narrow useful scale. The selector therefore launched one
+fresh, uninterrupted batch-32 Muon-`0.0015` trajectory from the immutable
+step-1.6M source. It will evaluate approximately 3.1k, 6.3k, 12.5k, and 25.1k
+effective examples; it does not continue from the label-selected screen
+checkpoint. All ten optimizer-screen model payloads were deleted after their
+metrics and reports were retained, while the pretraining source remains
+untouched.
+
+The first continuous-trajectory launch was invalidated before selection when
+its step-103 AIRV-8 result was `0/0/0/0%`. Diagnosis found that the launcher
+had recomputed EMA decay for the 830-update final horizon (`0.9980628`) rather
+than preserving the selected 414-update screen decay (`0.9961200`). This left
+early snapshots dominated by immutable-source weight and made even step 414 a
+different recipe from the winning screen arm. The four invalid model hashes,
+the zero-score metric, and `658,105,036` deleted bytes are recorded in
+`invalidated/trajectory_final_horizon_ema_20260812/manifest.json`. The launcher
+now reads EMA rate directly from `optimizer_lr_selection.json`. Resume guards
+also skip both the batch-quality and optimizer loops after their model-cleanup
+marker, preventing intentional screen cleanup from triggering retraining.
+Fifteen focused tests pass locally and remotely. The corrected immutable-source
+trajectory is running with EMA `0.9961200154774519`; no invalid checkpoint is
+eligible for selection or formal evaluation.
+
+The corrected continuous exposure curve is complete at AIRV-8:
+
+| Estimated effective examples | Updates | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3,152 | 103 | 0/0/0/0% | 0/0/0/0% | 0/0/0/0% | 47.60% | 7.62% | 0/70 |
+| 6,396 | 209 | 13/13/15/15% | 30/30/35/35% | 1.67/1.67/1.67/1.67% | 80.90% | 8.10% | 8/70 |
+| 12,669 | 414 | 23/26/26.67/27.67% | 55/60/60/60% | 1.67/3.33/4.44/6.11% | **84.92%** | **8.57%** | 16/70 |
+| **25,400** | **830** | **25/31/33.67/33.67%** | **60/65/70/70%** | 1.67/**8.33/9.44/9.44%** | 84.57% | **8.57%** | **19/70** |
+
+The estimated counts use the trajectory's realized `25,400/830` mean
+effective batch because snapshot records contain optimizer steps but not
+cumulative examples. Exact accuracy has not saturated at 12.5k: continuing to
+25.4k gains `+5` combined pass@2 points, `+6` pass@5/8 points, and three
+covered queries, including a large ARC2 pass@2 increase from `3.33%` to
+`8.33%`. Cell accuracy peaks slightly earlier (`84.92%` versus `84.57%`), so
+dense token fidelity alone would again choose the wrong endpoint. The
+pass@2-first selector chooses step 830. Bounded AIRV-32 confirmation of the
+selected checkpoint and immutable source is now running; no full-suite
+evaluation is implied by this reduced-development selection.
+
+The bounded formal comparison is terminal:
+
+| Model | AIRV | Combined pass sequence | ARC1.5 pass sequence | ARC2 pass sequence | Cell acc. | Shape acc. |
+|---|---:|---:|---:|---:|---:|---:|
+| Step-1.6M source | 8 | p1/2/5/8 = 0/2/2/2% | 0/5/5/5% | 0/0/0/0% | 27.57% | 8.41% |
+| Step-1.6M source | 32 | p1/2/5/10/32 = 2/2/2/2/2% | 5/5/5/5/5% | 0/0/0/0/0% | 26.23% | 8.18% |
+| Muon 25.4k TTT | 8 | p1/2/5/8 = **25/31/33.67/33.67%** | **60/65/70/70%** | **1.67/8.33/9.44/9.44%** | **84.57%** | **8.57%** |
+| **Muon 25.4k TTT** | **32** | p1/2/5/10/32 = **29/33/34.67/34.67/34.67%** | **70/70/70/70/70%** | **1.67/8.33/11.11/11.11/11.11%** | **84.49%** | **8.57%** |
+
+AIRV-32 adds four combined pass@1 points, two pass@2 points, and one pass@5+
+point over AIRV-8. The immutable source remains essentially unsolved even with
+four times the sampling, so the gain is adaptation rather than merely more
+inference views. The terminal summary is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_step1600k_dev50_online_loo_sweep_20260811/summary.json`.
+Only the selected/final step-830 model remains under the trajectory; all
+capacity and optimizer-screen weights plus nonselected exposure checkpoints
+were removed.
+
+The final reduced-dev50 AIRV-64 saturation point is also complete on the same
+step-830 checkpoint, with no additional TTT and no full-suite expansion:
+
+| AIRV | Combined pass sequence | ARC1.5 p2 | ARC2 p2 | Cell acc. | Shape acc. |
+|---:|---:|---:|---:|---:|---:|
+| 8 | p1/2/5/8 = 25/31/33.67/33.67% | 65% | 8.33% | **84.57%** | 8.57% |
+| 32 | p1/2/5/10/32 = 29/33/34.67/34.67/34.67% | **70%** | 8.33% | 84.49% | 8.57% |
+| **64** | p1/2/5/10/32/64 = **30/35/35.67/35.67/35.67/35.67%** | **70%** | **11.67%** | 84.47% | 8.57% |
+
+AIRV-64 adds one pass@1 point and two pass@2 points over AIRV-32, entirely
+through ARC2 pass@2 (`8.33 -> 11.67%`), while pass@5 and deeper coverage add
+only one further point. Thus AIRV-64 is useful for a final reduced-set
+comparison, but the flat pass@5/10/32/64 sequence shows that this candidate
+reservoir is saturated after its first five ranked answers. AIRV-32 remains
+the cheaper development setting; AIRV-64 is the bounded confirmation setting.
+The authoritative AIRV ladder is
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_step1600k_selected_airv64_20260812/summary.json`.
+
+An independent online-augmentation seed replication then reran the frozen
+Muon-`0.0015`, batch-32, 830-update, EMA-`0.9961200155` recipe from the same
+immutable step-1.6M checkpoint. It changed only the TTT/data seed from `0` to
+`1`; training again consumed approximately 25.4k fresh online-augmented
+leave-one-out examples and evaluation remained reduced-dev50 AIRV-8:
+
+| TTT seed | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Covered |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 25/**31/33.67/33.67%** | **60/65/70/70%** | 1.67/8.33/**9.44/9.44%** | 84.57% | **19/70** |
+| 1 | **27**/**31**/31/31% | 55/65/65/65% | **8.33/8.33**/8.33/8.33% | **85.43%** | 17/70 |
+
+The primary 31% pass@2 result replicates exactly. Seed 1 improves pass@1 by
+two points and dense cell accuracy by `0.86` point, but seed 0 retains two
+additional deep candidates. This makes the large TTT gain substantially more
+credible while also showing that candidate coverage remains seed-sensitive.
+A label-blind equal-source ensemble over each seed's retained top two raises
+combined pass@1 to **30%** while preserving **31% pass@2**; it does not recover
+the deeper seed-0-only candidates because deployable output is limited to two
+attempts. The replication, paired-rank report, checkpoint hash, and ensemble
+artifact are under
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_muon25k_seed1_replication_20260812`.
+
+The bounded seed-1 AIRV-32 evaluation and label-blind two-seed top-2 ensemble
+are now terminal:
+
+| AIRV-32 source | Combined p1/p2/p5/p32 | ARC1.5 p2 | ARC2 p2 | Cell acc. |
+|---|---:|---:|---:|---:|
+| Seed 0 | 29/**33**/**34.67/34.67%** | **70%** | 8.33% | 84.49% |
+| Seed 1 | 29/31.67/33.67/34.33% | 60% | **12.78%** | **85.35%** |
+| **Label-blind top-2 ensemble** | **30/33.67%** | — | — | — |
+
+The second trajectory trades ARC1.5 strength for materially better ARC2
+top-2. Equal-source voting over each seed's two retained candidates combines
+part of that diversity: it gains one combined pass@1 point and `0.67` pass@2
+point over seed 0 alone. Ranking is entirely label-blind; correctness is opened
+only after every query's two outputs are fixed. This is a deployable result,
+not an oracle union. The seed-1 checkpoint is retained because it contributes
+to the winning ensemble. Its AIRV-32 metrics and materialized ensemble are
+under
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_muon25k_seed1_airv32_20260812`.
+
+### 70. GeMPO-Linear improves the W2048 short-horizon TTT source
+
+The paper-derived GeMPO objective is implemented as ratio-free weighted
+likelihood on one uniformly sampled forward-corrupted completion state. For
+each four-candidate prompt group, the population normalizer is solved by
+bisection so the empirical weights sum to one, matching the paper's linear
+normalizer construction. GeMPO-Neg additionally permits bounded signed mass.
+Focused loss, backward-path, CLI-isolation, and launcher tests pass locally and
+in the isolated W2048 checkout.
+
+A five-update, label-free geometry screen rejected the initial signed choices
+at `lambda=0.5` because their maximum pre-clip norms reached `43.8--63.0`.
+Extending the fixed screen to `lambda=1/2` selected `lambda=2`, floor `-0.1`:
+mean negative fraction `10.49%`, negative mass `0.0380`, mean pre-clip norm
+`14.06`, and maximum `35.68`. The formal comparison then ran 50 updates per
+arm from the same retained W2048 25,078-example raw TTT source, with AdamW
+`1e-6`, prompt batch 16, group size 4, one view, identical seed, and reduced
+dev50 AIRV-8:
+
+| Objective | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Shape acc. | Covered |
+|---|---:|---:|---:|---:|---:|---:|
+| TTT source | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 77.15% | **10.16%** | 14/70 |
+| WD1 group | 19.67/25.67/25.67/25.67% | 40/55/55/55% | 6.11/6.11/6.11/6.11% | 77.24% | 9.68% | 14/70 |
+| **GeMPO-Linear** | **24.67/26.67/26.67/26.67%** | 50/55/55/55% | **7.78/7.78/7.78/7.78%** | 81.12% | 8.89% | **15/70** |
+| GeMPO-Neg `-0.1` | **25.67**/25.67/25.67/25.67% | **55**/55/55/55% | 6.11/6.11/6.11/6.11% | **81.32%** | 9.37% | 14/70 |
+
+GeMPO-Linear is the pass@2-first winner. Its paired audit has no losses: it
+promotes ARC1.5 `task_12` from rank 2 to rank 1 and adds ARC2 `4a21e3da`
+query 1 directly at rank 1. Thus the `+3` pass@1 and `+1` pass@2 points are not
+a survivor-only artifact; coverage rises `14 -> 15`. Signed negative mass
+concentrates existing correct answers at rank 1 but fails to add the ARC2
+candidate, so it does not beat the source at pass@2. WD1 similarly ties the
+source at pass@2 while lowering pass@1.
+
+The Linear checkpoint (SHA-256 `b33cbfe4...`) is retained. WD1 and signed
+GeMPO checkpoints were hash-recorded and deleted after metrics, reclaiming
+`2,480,902,378` bytes. The authoritative summary and paired audit are under
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_gempo_reduced_dev50_20260812`.
+Because the gain is one newly covered query on a 50-task development cohort,
+independent RL-seed replication is required before promoting Linear to the
+default post-TTT objective.
+
+Two independent replications at seeds `820238` and `820239` are terminal:
+
+| GeMPO-Linear seed | Combined p1/p2/p5/p8 | ARC1.5 p1/p2 | ARC2 p1/p2 | Cell acc. | Covered |
+|---:|---:|---:|---:|---:|---:|
+| 820237 | **24.67/26.67/26.67/26.67%** | 50/55% | **7.78/7.78%** | 81.12% | **15/70** |
+| 820238 | 23.67/25.67/25.67/25.67% | 50/55% | 6.11/6.11% | 81.14% | 14/70 |
+| 820239 | 23.67/25.67/25.67/25.67% | 50/55% | 6.11/6.11% | **81.26%** | 14/70 |
+
+All three seeds promote the same ARC1.5 `task_12` candidate from rank 2 to
+rank 1 with no pass@1 or pass@2 losses. The robust effect is therefore a
+`+2`-point pass@1 gain while preserving pass@2. Only seed `820237` also adds
+ARC2 `4a21e3da` query 1, so the `+1` pass@2 point and coverage gain do **not**
+replicate. A label-blind equal-source ensemble of all three GeMPO seeds, both
+with and without the source, scores `23.67/25.67%` pass@1/2: majority voting
+suppresses the useful but seed-unique ARC2 candidate. Linear is promising as a
+rank-concentration objective, but it is not yet a robust top-2 improvement.
+
+The consolidated evidence is `cross_seed_summary.json`. Since seeds `820238`
+and `820239` add neither pass@2 coverage nor ensemble value, their hashes were
+recorded and their checkpoint payloads deleted, reclaiming another
+`2,480,902,378` bytes. Seed `820237` remains retained as the best measured arm.
+The next controlled question is dose: whether a continuous 25/50/100-update
+trajectory can move candidates from deeper ranks consistently rather than
+merely promoting `task_12`.
+
+That two-seed continuous dose experiment is now complete. Each trajectory was
+trained once for 100 updates and checkpointed at 25, 50, and 100; these are not
+independently restarted arms. All settings other than RL seed remained fixed.
+
+| Seed | RL updates | Combined p1/p2/p5/p8 | ARC1.5 p1/p2/p5/p8 | ARC2 p1/p2/p5/p8 | Cell acc. | Diagnostic coverage |
+|---:|---:|---:|---:|---:|---:|---:|
+| 820240 | 25 | 23.67/25.67/25.67/**27.67%** | 50/55/55/**60%** | 6.11/6.11/6.11/6.11% | 79.14% | 15/70 |
+| 820240 | 50 | 23.67/25.67/26.67/26.67% | 50/55/55/55% | 6.11/6.11/**7.78/7.78%** | 80.88% | 15/70 |
+| 820240 | 100 | 21.67/25.67/25.67/25.67% | 45/55/55/55% | 6.11/6.11/6.11/6.11% | 82.04% | 14/70 |
+| 820241 | 25 | 23.67/25.67/25.67/25.67% | 50/55/55/55% | 6.11/6.11/6.11/6.11% | 80.10% | 15/70 |
+| **820241** | **50** | **25.67/26.67/26.67/26.67%** | **55/55/55/55%** | 6.11/**7.78/7.78/7.78%** | 81.34% | **15/70** |
+| 820241 | 100 | 25.67/25.67/25.67/25.67% | 55/55/55/55% | 6.11/6.11/6.11/6.11% | **82.11%** | 14/70 |
+
+The dose response peaks at 50 updates for exact ranking. Seed `820241` step 50
+has no paired losses: it promotes ARC1.5 `task_7` and `task_12` from rank 2 to
+rank 1 and adds ARC2 `4a21e3da` query 1 at rank 2. Seed `820240` instead adds
+ARC2 `221dfab4` at rank 4 at step 50. By 100 updates both trajectories remove
+their added exact candidate even though dense cell accuracy continues upward
+to about 82.1%. This is direct evidence that optimizing dense rollout fidelity
+past the short exact-rank optimum can overshoot the ARC objective.
+
+The AIRV-8 materialization contains identity plus eight augmented views, so
+the diagnostic candidate pool can have rank 9; this explains why seed
+`820241` step 25 reports 15 covered queries while pass@8 remains unchanged.
+Equal-source, label-blind top-two ensembles of the two dose seeds, all five
+50-update seeds, the source plus all five seeds, and the two individually best
+seeds do not beat seed `820241` step 50. That checkpoint is therefore the new
+retained GeMPO winner (SHA-256 `65d312e1...`). The earlier seed-`820237`
+winner and five dominated dose checkpoints were hash-recorded and deleted,
+reclaiming `7,442,708,372` bytes while preserving all pretraining, conjoint,
+and TTT-source checkpoints. Durable evidence is in `dose_curve_consolidation.json`,
+`dose_ensemble_analysis/`, and `dose_curve_checkpoint_cleanup.json` under the
+primary GeMPO run.
+
+The next matched test is live on both GH200s: group size 8 with prompt batch 8
+keeps exactly 64 rollout rows per update, 50 updates, AdamW `1e-6`, and the
+same source/evaluation cohort. Seeds `820242` and `820243` test whether a larger
+within-task comparison population makes the top-two gain more reproducible
+without increasing rollout compute.
+
+That group-size test is terminal and negative. At equal 64 rollout rows per
+update, seed `820242` scores `25.67/25.67/25.67/25.67%` and seed `820243`
+scores `21.67/25.67/25.67/25.67%`. Both remain at `14/70` covered queries and
+ARC2 `6.11%` at every cutoff. The first seed promotes `task_7` and `task_12`
+to rank 1; the second promotes `task_12` but demotes `task_16`, and neither
+adds an exact candidate. Larger groups do expose more exact contrast during
+training—mean mixed-exact group fraction is about `29--31%`—but that signal
+concentrates known ARC1.5 answers rather than improving top-two coverage.
+Every tested label-blind top-two ensemble with these checkpoints suppresses
+the selected group-4 arm's ARC2 candidate. Both group-8 payloads were therefore
+hash-recorded and deleted, reclaiming `2,480,902,378` bytes. The authoritative
+files are `group8_consolidation.json`, `group8_ensemble_analysis/`, and
+`group8_checkpoint_cleanup.json` in the primary GeMPO run.
+
+The next equal-compute experiment implements the user's earlier color and
+horizontal-transform grouping directly in GeMPO: two row-aligned online views,
+four candidates per view, prompt batch 8, and one eight-sample GeMPO population
+per original support pseudoquery. The implementation explicitly pools the two
+views in the GeMPO population normalizer; merely setting `augmentation_views=2`
+would otherwise normalize each transformed prompt independently and fail to
+test the hypothesis. Fifteen focused tests pass locally and remotely. Two fresh
+50-update replications are live on the GH200s.
+
+Both row-aligned transform-pooled runs completed, and both improve AIRV-8
+diagnostic coverage from `14 -> 15` without paired losses. Seed `820244`
+scores `25.67/25.67/25.67/27.67%` and adds ARC1.5 `task_10` at rank 8. Seed
+`820245` scores `25.67/26.67/26.67/26.67%` and adds ARC2 `221dfab4` at rank 2.
+Both also promote `task_7` and `task_12` to rank 1. The identity of the added
+candidate remains training-seed-sensitive, but the coverage effect itself
+replicates two out of two, unlike ordinary group size 8.
+
+A matched AIRV-32 comparison was then repeated under inference seeds
+`20260810` and `20260812`:
+
+| Arm | AIRV seed | Combined p1/p2/p5/p8/p16/p32 | Covered |
+|---|---:|---:|---:|
+| TTT source | 20260810 | 27.67/27.67/27.67/27.67/27.67/27.67% | 15/70 |
+| TTT source | 20260812 | 27.67/27.67/27.67/27.67/27.67/27.67% | 15/70 |
+| ordinary GeMPO group 4 | 20260810 | 25.67/25.67/25.67/27.67/29.67/29.67% | 16/70 |
+| ordinary GeMPO group 4 | 20260812 | 27.67/27.67/27.67/27.67/29.67/29.67% | 16/70 |
+| **transform pool 820244** | **20260810** | **25.67/29.67/29.67/29.67/29.67/29.67%** | **16/70** |
+| **transform pool 820244** | **20260812** | **27.67/29.67/29.67/29.67/29.67/29.67%** | **16/70** |
+| transform pool 820245 | 20260810 | 27.67/27.67/27.67/29.67/29.67/29.67% | 16/70 |
+| transform pool 820245 | 20260812 | 23.67/23.67/23.67/25.67/27.67/29.67% | 16/70 |
+
+All RL arms eventually discover the same additional ARC1.5 `task_14`, but
+ordinary group-4 GeMPO places it at rank 7 or rank 1 while pushing `task_10`
+to rank 13. Transform seed `820244` consistently gives the preferable top-two
+trade: `task_14` is rank 2 or 1 and `task_10` remains rank 2. Its combined
+pass@2 is therefore **29.67% under both inference seeds**, versus `27.67%` for
+the source and ordinary GeMPO. Seed `820245` reaches the same deep coverage but
+is inference-seed unstable and has no robust label-blind ensemble benefit; its
+checkpoint was hash-recorded and deleted, reclaiming another `1,240,451,189`
+bytes. Seed `820244` is retained as the confirmed transform-pooled winner.
+Authoritative evidence is in `transform_pool_consolidation.json`, the two
+AIRV-32 directories, paired reports, and `transform_pool_checkpoint_cleanup.json`.
+
+The final augmentation-scope ablation replaced the restricted
+color/horizontal views with complete online D4/color/translation transforms,
+while retaining two views, four candidates, one joint eight-sample GeMPO
+population, 64 rollout rows per update, 50 updates, AdamW `1e-6`, and two fresh
+training seeds. Seventeen focused tests passed locally and remotely.
+
+At AIRV-8, full-transform seed `820246` scores
+`25.67/25.67/25.67/25.67%` at pass@1/2/5/8 and remains at `14/70` covered;
+seed `820247` scores `26.67%` at every cutoff and raises coverage to `15/70`.
+The latter adds ARC2 `4a21e3da` query 1 directly at rank 1 and promotes the
+same ARC1.5 `task_7` and `task_12` answers, with no paired losses. Thus the
+AIRV-8 coverage effect appears in one of two training seeds rather than two of
+two as it did with the restricted transform pool.
+
+The stronger distinction appears in the matched AIRV-32 replications:
+
+| Arm | AIRV seed | Combined p1/p2/p5/p8/p16/p32 | ARC1.5 p2 | ARC2 p2 | Covered |
+|---|---:|---:|---:|---:|---:|
+| TTT source | 20260810 | 27.67/27.67/27.67/27.67/27.67/27.67% | 60% | 6.11% | 15/70 |
+| TTT source | 20260812 | 27.67/27.67/27.67/27.67/27.67/27.67% | 60% | 6.11% | 15/70 |
+| Restricted transform pool `820244` | 20260810 | 25.67/**29.67/29.67/29.67/29.67/29.67%** | **65%** | 6.11% | **16/70** |
+| Restricted transform pool `820244` | 20260812 | 27.67/**29.67/29.67/29.67/29.67/29.67%** | **65%** | 6.11% | **16/70** |
+| Full transform pool `820246` | 20260810 | 25.67/25.67/27.67/27.67/27.67/29.67% | 55% | 6.11% | **16/70** |
+| Full transform pool `820246` | 20260812 | 25.67/27.67/27.67/27.67/27.67/29.67% | 60% | 6.11% | **16/70** |
+| **Full transform pool `820247`** | **20260810** | **27.67/29.67/29.67/29.67/29.67/29.67%** | **65%** | 6.11% | **16/70** |
+| **Full transform pool `820247`** | **20260812** | **29.67/29.67/29.67/29.67/29.67/29.67%** | **65%** | 6.11% | **16/70** |
+
+Full-transform seed `820247` is the selected checkpoint. It matches the
+restricted winner's **29.67% pass@2 under both inference seeds**, but improves
+pass@1 from `25.67/27.67%` to `27.67/29.67%`. Under inference seed `20260812`,
+all 16 covered answers are already ranked first. Both selected transform-pooled
+checkpoints discover ARC1.5 `task_14` within the top two while preserving
+`task_10`; ordinary GeMPO requires deeper ranks to reach the same coverage.
+
+The matched confidence-remasking AIRV-32 robustness check is also terminal:
+
+| Arm | Inference seed | Combined p1/p2/p5/p32 | ARC1.5 p1/p2 | ARC2 p1/p2 | Covered |
+|---|---:|---:|---:|---:|---:|
+| TTT source | 20260810 | 25.67/27.67/27.67/27.67% | 55/60% | 6.11/6.11% | 15/70 |
+| **Full transform pool `820247`** | **20260810** | **29.67/29.67/29.67/29.67%** | **65/65%** | 6.11/6.11% | **16/70** |
+| TTT source | 20260812 | 27.67/27.67/27.67/27.67% | 60/60% | 6.11/6.11% | 15/70 |
+| **Full transform pool `820247`** | **20260812** | 27.67/**29.67/29.67/29.67%** | 60/**65%** | 6.11/6.11% | **16/70** |
+
+Thus the selected checkpoint's `+2`-point pass@2 and `+1` covered query hold
+under random and confidence remasking for both inference seeds. This clears
+the prespecified inference-policy robustness requirement. The gain remains an
+ARC1.5 improvement; neither scheduler changes ARC2 pass@2.
+
+A label-blind equal-source ensemble audit further shows that pooling the
+retained top two from the TTT source, restricted transform seed `820244`, and
+full transform seed `820247` scores **29.67/29.67% pass@1/2 under both
+inference seeds**. It improves seed-`20260810` full-`820247` pass@1 by two
+points and ties it under seed `20260812`, without changing pass@2. Pairing
+full seeds `820246` and `820247` provides no such robust benefit. The source,
+restricted winner, and full winner therefore remain useful; `820246` does not
+contribute to the deployable ensemble. Its SHA-256 and all terminal metrics
+were recorded before deleting the payload, reclaiming `1,240,451,189` bytes
+and bringing GeMPO-phase checkpoint reclamation to `17,366,317,884` bytes.
+
+The AGDO-inspired zero-update attention gate was then implemented honestly for
+DRM's representation. Supports are compressed into task-prefix tokens, while
+query input and evolving output share the same grid positions, so separate
+input-token and committed-output-token attention regions do not exist. On 16
+held-out, online-augmented support prompts, negative token entropy achieves
+global correctness AUC `0.878` on the TTT source and `0.966` on full `820247`.
+The best raw attention feature reaches only `0.380` and `0.330`; even reversing
+its direction gives only about `0.620` and `0.670`. For next-boundary stability,
+confidence/entropy scores `0.936` and `0.891`, versus attention `0.468` and
+`0.611`. The attention gate is therefore rejected before a formal 64-prompt
+run or learned scheduler. No parameter updates or query labels were used.
+
+Two additional full-transform training seeds complete the AIRV-8 replication:
+
+| Full-transform seed | Combined p1/p2/p5/p8 | ARC1.5 p1/p2 | ARC2 p1/p2 | Cell acc. | Covered |
+|---:|---:|---:|---:|---:|---:|
+| 820246 | 25.67/25.67/25.67/25.67% | 55/55% | 6.11/6.11% | 80.92% | 14/70 |
+| **820247** | **26.67/26.67/26.67/26.67%** | **55/55%** | **7.78/7.78%** | 81.06% | **15/70** |
+| **820249** | **26.67/26.67/26.67/26.67%** | **55/55%** | **7.78/7.78%** | 80.83% | **15/70** |
+| 820250 | 23.67/25.67/25.67/25.67% | 50/55% | 6.11/6.11% | **81.27%** | 14/70 |
+
+Seeds `820247` and `820249` are exact aggregate and behavioral replications:
+both add ARC2 `4a21e3da` query 1 at rank 1 and promote ARC1.5 `task_7` and
+`task_12` from rank 2 to rank 1, with no losses. The pass@2/coverage gain thus
+occurs in two of four training seeds and, when it occurs, follows the same
+candidate transition. Seed `820250` adds neither pass@2, coverage, nor
+label-blind ensemble value; its hash and terminal evidence were retained and
+its payload deleted. Total GeMPO-phase reclamation is now
+`18,606,769,073` bytes.
+
+The matched AIRV-32 confirmation shows that seed `820249` reproduces discovery
+but not early-rank robustness:
+
+| Full-transform seed | AIRV seed | Combined p1/p2/p5/p8/p16/p32 | ARC1.5 p1/p2 | ARC2 p1/p2 | Covered |
+|---:|---:|---:|---:|---:|---:|
+| **820247** | 20260810 | **27.67/29.67/29.67/29.67/29.67/29.67%** | 60/65% | 6.11/6.11% | 16/70 |
+| **820247** | 20260812 | **29.67/29.67/29.67/29.67/29.67/29.67%** | 65/65% | 6.11/6.11% | 16/70 |
+| 820249 | 20260810 | 27.67/27.67/**29.67/29.67/29.67/29.67%** | 60/60% | 6.11/6.11% | 16/70 |
+| 820249 | 20260812 | 25.67/25.67/25.67/25.67/25.67/**29.67%** | 55/55% | 6.11/6.11% | 16/70 |
+
+Equal-source top-two ensembles of `820247+820249` and of the source,
+restricted `820244`, `820247`, and `820249` both score `27.67/29.67%` under
+each inference seed. Adding `820249` therefore lowers pass@1 relative to the
+existing source+restricted-`820244`+full-`820247` ensemble, which remains at
+`29.67/29.67%` under both seeds. The second successful trajectory is useful as
+replication evidence but not as an independently deployable checkpoint. A
+final bounded arithmetic-weight-average check is evaluating whether the two
+successful trajectories can reduce seed variance before the redundant payload
+is removed.
+
+That interpolation test is now terminal. A 75/25 average favoring `820247`
+regresses AIRV-8 to `23.67/25.67%` pass@1/2 with `14/70` coverage. The 50/50
+average preserves AIRV-8 pass@2 at `26.67%` and `15/70` coverage, but its
+matched AIRV-32 pass@1/2 is `27.67/27.67%` under inference seed `20260810`
+and `27.67/29.67%` under seed `20260812`. It therefore fails to reproduce
+`820247`'s `29.67%` pass@2 under both seeds. Weight interpolation does not
+remove the short-RL seed variance. Both soup payloads and redundant seed
+`820249` were hash-recorded and deleted after all metrics completed, bringing
+GeMPO-phase reclamation to `20,674,362,338` bytes.
+
+The next matched variance-reduction test increases prompt diversity per
+optimizer update while holding total rollout work nearly fixed. The baseline
+uses batch 8, 50 updates, LR `1e-6`, and 3,200 rollout rows. Batch 16 exceeded
+the 94.5-GiB GH200 limit on its first exact backward pass, so the viable arm
+uses batch 12, 33 updates, LR `1.5e-6`, and 3,168 rollout rows. Its first full
+step peaks near 88.0 GiB and completes normally. Two independent training
+seeds `820251/820252` are running on the two GH200s; AIRV-8 remains the screen
+before any AIRV-32 confirmation.
+
+### Corrected W1280 step-1.6M TTT-to-RL transfer (2026-08-12)
+
+The later RL transfer work was moved off the questionable width-2048 raw-TTT
+source and onto the faster width-1280 step-1.6M lineage. The W1280 source has
+two independently trained, dynamically augmented complete-task leave-one-out
+TTT endpoints. Both use Muon `0.0015`, batch 32, 830 updates, approximately
+25.4k effective support presentations, and EMA. Each independently scores
+`31%` combined pass@2 at AIRV-8 on ARC-1.5 hard20 plus ARC-2 holdout30.
+
+A direct two-source-seed transfer of the W2048 full-transform,
+transform-pooled GeMPO recipe was then run for 25 RL updates:
+
+| W1280 TTT source | Control p1/p2/p5/p8 | 25-step GeMPO p1/p2/p5/p8 | Coverage |
+|---|---:|---:|---:|
+| TTT seed 0 | 25/31/33.67/33.67% | 25/**33**/33.67/33.67% | 19 -> 19 |
+| TTT seed 1 | 27/31/31/31% | 27/**29**/31/31% | 17 -> 17 |
+
+The mean pass@2 change is exactly zero. Seed 0 promotes one ARC-1.5 answer
+from rank 3 to rank 2; seed 1 demotes a different ARC-1.5 answer from rank 2
+to rank 5. Neither source gains oracle coverage. This is seed-dependent rank
+reshuffling, so the larger-AIRV gate remains closed.
+
+Doubling the dose to 50 updates also fails to improve pass@2: both source
+seeds remain at exactly `31%`. Seed 0 changes from
+`25/31/33.67/33.67%` to `23/31/31.67/32.67%` and retains 19 covered queries.
+Seed 1 changes from `27/31/31/31%` to `27/31/32/32%`; it adds one ARC-2
+candidate only at ranks 3--8, increasing diagnostic coverage from 17 to 18
+without improving top two. Therefore additional ordinary GeMPO dose does not
+solve the ranking problem.
+
+The matched lower-LR (`1e-6`), batch-8 boundary experiment is also terminal.
+Highest-entropy boundary selection and uniformly random boundary selection
+produce the same aggregate result on both source seeds: seed 0 is exactly
+unchanged at `25/31/33.67/33.67%` with 19 covered queries, while seed 1 is
+`27/29/31/31%` with 17 covered queries, a two-point pass@2 regression. Thus
+critical-boundary targeting is not the missing ingredient at this dose.
+Because GeMPO directly constructs signed weights from raw reward populations
+and does not consume generalized-view advantages, the next experiment uses
+the standard sampled-action REINFORCE/GRPO path with coupled mean,
+worst-view, and consistency credit; it does not bypass GeMPO's fail-closed
+multi-view invariant.
+
+That two-source generalized-view experiment is now terminal at 50 RL updates,
+LR `1e-6`, prompt batch 8, two full online transform views, and group four.
+The matched local-credit control uses the same source checkpoint, RL seed,
+rollouts, and optimizer settings but sets the generalized-view coefficient to
+zero:
+
+| W1280 TTT source | Source p1/p2/p5/p8 | Generalized-view GRPO | Local-credit control |
+|---|---:|---:|---:|
+| TTT seed 0 | 25/31/33.67/33.67% | 25/**33**/33.67/33.67% | 25/**33**/33.67/33.67% |
+| TTT seed 1 | 27/31/31/31% | 27/31/31/31% | 27/31/31/31% |
+
+The generalized coefficient therefore contributes no measurable pass-rate
+benefit in this screen. The seed-0 rank-3 to rank-2 promotion is retained, and
+neither arm changes source coverage (`19/70` and `17/70`, respectively), but
+the identical local-control result means it cannot be credited to cross-view
+generalization.
+
+The compute-matched ordinary-GRPO control then reduces to one transformed view
+while doubling prompt batch to 16, preserving 64 rollout rows per update. Seed
+0 changes to `26/31/33.67/33.67%`, a one-point pass@1 gain with no pass@2 or
+coverage change; seed 1 remains exactly `27/31/31/31%`. Direct one-view versus
+two-view comparison shows a trade rather than a net rank improvement on seed
+0: the second view demotes ARC-2 `36a08778` from rank 1 to rank 2 while
+promoting ARC-1.5 `task_10` from rank 3 to rank 2. Seed 1 has no correct-rank
+changes. Mean correct rank and oracle coverage are unchanged on both sources,
+so neither a second view nor generalized cross-view credit has replicated
+evidence at 50 updates.
+
+The continuous one-view dose curve is now terminal:
+
+| RL updates | TTT seed 0 p1/p2/p5/p8 | TTT seed 1 p1/p2/p5/p8 |
+|---:|---:|---:|
+| 50 | 26/31/33.67/33.67% | 27/31/31/31% |
+| 100 | 26/31/33.67/33.67% | 27/31/31/31% |
+| 150 | 26/31/33.67/33.67% | 27/31/31/31% |
+| 200 | 26/30/33.33/33.33% | 25/31/31/31% |
+| 250 | 24/30/32.67/32.67% | 25/31/31/31% |
+
+Steps 50--150 are exact-cutoff plateaus; steps 200--250 begin to regress top
+ranks. The most conspicuous learned movement is not exact solving: seed 1
+shape accuracy rises from `9.52%` at step 50 to `28.10%` at step 250 while
+pass@1 falls two points and all other exact cutoffs remain unchanged. Ordinary
+GRPO is therefore capable of learning a structural surrogate on this source,
+but more exposure does not move missing answers into the candidate pool or
+reliably improve ranking. No dose checkpoint qualifies for AIRV-32. All ten
+checkpoint payloads were SHA-recorded and deleted after the five-point paired
+evaluation, reclaiming `4,934,003,728` bytes while retaining every metric,
+candidate diagnostic, W&B history, and the combined dose summary.
+
+The final two-source transfer used static HolderPO `p=+2`, the strongest prior
+full-suite W2048 objective, with its original two-view, four-replay-epoch,
+four-boundary, decoded-exact, SFT-anchored recipe. It is terminal and exactly
+null on both W1280 TTT sources:
+
+| W1280 TTT source | Source p1/p2/p5/p8 | HolderPO p1/p2/p5/p8 | Coverage |
+|---|---:|---:|---:|
+| seed 0 | 25/31/33.67/33.67% | 25/31/33.67/33.67% | 19 -> 19 |
+| seed 1 | 27/31/31/31% | 27/31/31/31% | 17 -> 17 |
+
+Each arm used 50 rollout batches and four policy epochs, for 200 optimizer
+updates, with two full transformation views, group four, prompt batch eight,
+four uniform trajectory boundaries, AdamW `1e-6`, SFT `0.25`, position
+coefficient `1`, entropy coefficient `0.001`, and decoded-exact reward. Holder
+effective sample size remained approximately `0.999`, so the `p=2` transform
+was nearly uniform on this source. No AIRV-32 confirmation is justified.
+Together with the ordinary-GRPO dose plateau, this closes the open-ended
+W1280 RL branch pending a genuinely new source of exact-answer signal. Both
+nonwinning HolderPO payloads were SHA-verified against their terminal
+summaries and deleted, reclaiming `986,844,020` bytes. Both source TTT
+checkpoints, metrics, candidate diagnostics, W&B histories, and the cleanup
+manifest remain preserved.
+
+All four
+non-selected 25/50-step checkpoint payloads were SHA-verified after terminal
+metrics and deleted, reclaiming `1,973,599,536` bytes while retaining their
+summaries, candidate diagnostics, paired-rank reports, and W&B histories.
+The four entropy/random-control payloads were likewise verified and deleted,
+reclaiming a further `1,973,599,536` bytes without touching either source TTT
+checkpoint. After the view ablations were fully scored and paired, their six
+SHA-verified checkpoint payloads were also deleted while retaining metrics,
+rank diagnostics, summaries, and W&B histories, reclaiming another
+`2,960,399,304` bytes.
+
+### W2048 ordinary and conjoint continuation after step 1.65M (2026-08-13)
+
+The two GH200s were reassigned after the W1280 HolderPO replication gate
+failed. Both continuations preserve the complete Adam-Atan2 optimizer state
+from their distinct step-1.65M parents, use batch 64, fresh online data,
+example-level `80/15/5%` NVARC-v2/ARC-Mega/ARC-Gen-v2 sampling (realized
+`51/10/3` examples per batch), and a flat `6e-6` learning rate with no new
+warmup. This is the terminal learning rate of the completed schedule and
+therefore avoids a discontinuous restart.
+
+- The mainline ordinary-output branch resumes SHA-256 `d58ef9d5...` from the
+  matched-control step-1.65M checkpoint and targets step 2.0M, saving every
+  25k steps. Its W&B run is
+  `drm_w2048_standard_continuation_1650k_to2m_20260812`.
+- The experimental conjoint branch resumes SHA-256 `d5701375...` from the
+  input/output-denoising step-1.65M checkpoint and adds exactly 50k updates to
+  step 1.70M. The input adapter remains fixed at auxiliary weight `0.03`,
+  clean-input probability `0.5`, mask rates `{0.10, 0.25}`, and no feedback.
+  Its W&B run is in the same `arc2026-drm-pretrain` project and existing
+  ordinary-run comparison group:
+  `drm_w2048_conjoint_continuation_1650k_to1700k_20260812`.
+
+The ordinary arm restored at optimizer step `1,650,000`, reached steady-state
+throughput around `1.5--1.7` updates/s after compilation, occupied about 65
+GiB, and synchronized to W&B. The conjoint arm passed all 31 adapter/support
+tests, proved adapter tensors and optimizer state in its parent checkpoint,
+restored step `1,650,000`, occupied about 60--66 GiB, and completed step
+`1,700,000` in 8.5 hours. Its endpoint is SHA-256 `226b531d...`, contains all
+57 expected model tensors and one optimizer state, and W&B is terminal at
+exactly step 1.70M. Its last logged batch has LM loss `0.1724`, token accuracy
+`94.34%`, and input-reconstruction accuracy `75.83%`; these are training-health
+measurements, not ARC evaluation results.
+
+The ordinary mainline remains active past its matching 1.70M checkpoint. The
+four preregistered comparison sources are validated as ordinary/conjoint at
+steps 1.675M and 1.70M. Their SHA-256 prefixes are respectively
+`4ccbc15e`, `71da0abd`, `d076750b`, and `226b531d`. A reduced-dev50 evaluator
+is now running on the freed GH200. Each source receives exactly 400 updates
+and approximately 25,078 fresh complete-task leave-one-out presentations at
+batch 64, Adam-Atan2 `6e-5`, no warmup, and EMA `0.996`, followed by AIRV-8.
+The conjoint arms use the established practical schedule: fixed input
+corruption/reconstruction through 50% of TTT, linear annealing to zero by 90%,
+and a final 10% clean consolidation tail. The first ordinary-1.675M arm passed
+a one-update GPU smoke, then began the formal trajectory at 97% utilization
+and about 83.5 GiB. Only a defensible reduced-suite gain should trigger the
+expensive hard100/full120 confirmation.
+
+The four-arm AIRV-8 screen is now terminal. Every arm completed exactly 400
+optimizer updates and `25,021` realized fresh online presentations; all
+conjoint endpoint audits prove clean-input probability `1`, zero masked-input
+fraction, zero reconstruction weight, and zero weighted auxiliary loss at the
+deployed endpoint.
+
+| Pretraining branch | Combined p1/p2/p5/p8 | ARC-1.5 hard20 p1/p2/p5/p8 | ARC-2 holdout30 p1/p2/p5/p8 | Cell acc. | Covered |
+|---|---:|---:|---:|---:|---:|
+| Ordinary 1.675M | 17.67/19.67/25.67/25.67% | 40/45/60/60% | 2.78/2.78/2.78/2.78% | 80.38% | 14/70 |
+| Conjoint 1.675M | 2/2/2/2% | 5/5/5/5% | 0/0/0/0% | 15.43% | 1/70 |
+| **Ordinary 1.700M** | **21.67/26.33/30.33/30.33%** | 45/55/**65/65%** | **6.11/7.22/7.22/7.22%** | **81.94%** | **17/70** |
+| Conjoint 1.700M | 21/23/25.67/25.67% | **50/55**/55/55% | 1.67/1.67/6.11/6.11% | 81.45% | 14/70 |
+
+Ordinary continuation from 1.675M to 1.70M gains `+4.00` combined pass@1,
+`+6.67` pass@2, `+4.67` pass@5/8, `+4.44` ARC-2 pass@2, and three covered
+queries. At the matched 1.70M step, conjoint ties ordinary on ARC-1.5 pass@2
+and improves ARC-1.5 pass@1 by five points, but loses `3.33` combined pass@2,
+`5.56` ARC-2 pass@2, `4.67` deep combined coverage, and three covered queries.
+The 1.675M conjoint collapse occurs despite a valid clean endpoint and healthy
+resource/exposure audit, but this screen changed the established conjoint TTT
+optimizer regime from batch 16, Adam-Atan2 `3e-5`, 400-step warmup, and EMA
+`0.99` to batch 64, `6e-5`, no warmup, and EMA `0.996`. The collapse therefore
+cannot be attributed to the pretraining checkpoint or interpreted as general
+conjoint instability. The selection is only ordinary 1.70M **under this new
+aggressive TTT recipe**.
+
+A matched AIRV-32 confirmation completed for ordinary 1.675M, ordinary
+1.70M, and conjoint 1.70M. The collapsed conjoint-1.675M arm was excluded from
+additional inference.
+
+| Pretraining branch | Combined p1/p2/p5/p10/p32 | ARC-1.5 hard20 p1/p2/p5/p10/p32 | ARC-2 holdout30 p1/p2/p5/p10/p32 | Cell acc. | Covered |
+|---|---:|---:|---:|---:|---:|
+| Ordinary 1.675M | 19.67/25.67/25.67/25.67/25.67% | 45/60/60/60/60% | 2.78/2.78/2.78/2.78/2.78% | 81.20% | 14/70 |
+| **Ordinary 1.700M** | **21/27.67/29.67/29.67/29.67%** | **50/60/65/65/65%** | 1.67/**6.11/6.11/6.11/6.11%** | **82.40%** | **16/70** |
+| Conjoint 1.700M | 21/23/25.67/25.67/25.67% | 45/50/55/55/55% | **5/5**/6.11/6.11/6.11% | 81.34% | 14/70 |
+
+The larger candidate budget confirms ordinary 1.70M: versus ordinary 1.675M
+it gains `+2.00` combined pass@2, `+4.00` pass@5/32, `+3.33` ARC-2 pass@2,
+`+1.20` cell accuracy, and two covered queries. Versus matched conjoint 1.70M
+it ties pass@1 but gains `+4.67` combined pass@2, `+4.00` pass@5/32, `+10`
+ARC-1.5 pass@2, `+1.06` cell accuracy, and two covered queries. Conjoint has
+the best ARC-2 pass@1, but that isolated rank-one result does not survive the
+combined pass@2 or coverage criteria. Candidate coverage saturates by pass@5
+for all three arms, so AIRV beyond eight views is mainly a vote/rank
+stabilizer here rather than a source of materially deeper exact candidates.
+AIRV-32 confirms the ordinary-1.70M selection only within this changed TTT
+recipe. It does **not** reproduce the earlier annealed-conjoint experiment and
+does not clear the hard100/full120 gate. A defensible comparison must rerun
+the later ordinary and conjoint sources with the established batch-16,
+Adam-Atan2 `3e-5`, warmup, EMA `0.99` recipe, while separately preregistering
+whether the reduced cohort receives the earlier full 100,000-example dose or
+a cohort-size-proportional 25,000-example dose.
+
+### W1280 step-1.6M restored Adam-Atan2 TTT record (2026-08-13)
+
+A clean evaluation of the immutable width-1,280 step-1.6M checkpoint restored
+the established adaptation pipeline after several later replications had used
+non-comparable data or optimizer settings. The run performs full-weight TTT on
+the established `arc2_holdout30_aug300` corpus with fresh online dihedral,
+color, and translation augmentation. It uses Adam-Atan2, batch 32, 3,500
+optimizer updates (`112,000` nominal TTT examples), peak LR `6e-5`, a
+500-update warmup, cosine decay to `6e-6`, weight decay `0.1`, and EMA
+`0.999`. Support auxiliary loss is disabled and the halt loss is detached from
+the backbone.
+
+The table below reports ARC's task-macro exact score: every parent task is
+worth one point, split equally across that task's test queries. This is the
+submission-comparable score. The parenthesized figures are query-micro exact
+accuracy over the 50 individual test grids and are retained only as secondary
+diagnostics.
+
+| AIRV views | Submission-style attempt 1 | Submission-style top 2 | Query-micro attempt 1 | Query-micro top 2 |
+|---:|---:|---:|---:|---:|
+| 8 | 11.11% | 12.78% | 12.00% (6/50) | 14.00% (7/50) |
+| 16 | 10.00% | 11.67% | 10.00% (5/50) | 12.00% (6/50) |
+| 32 | 10.00% | 13.89% | 10.00% (5/50) | 16.00% (8/50) |
+| 64 | **12.22%** | 13.89% | **14.00% (7/50)** | 16.00% (8/50) |
+| 128 | 11.11% | **17.22%** | 12.00% (6/50) | **18.00% (9/50)** |
+
+AIRV-128 is therefore the current single-checkpoint DRM record on ARC-2
+holdout30 under the submission-style two-attempt score: `5.1667/30` task
+points, or `17.22%`. AIRV-64 gives the best first-attempt score (`12.22%`),
+while AIRV-128 improves top-two ranking by another `3.33` points. The deeper
+candidate metric at AIRV-128 is `18.33%`, so most of the available exact
+coverage is successfully promoted into the two submitted attempts.
+
+The preceding horizon screen scored 2,500 TTT updates at AIRV-8 as
+`10/14%` query-micro attempt-1/top-2 and 3,500 updates as `12/14%`; 3,500 was
+selected by the preregistered order of top-2, then top-1, then fewer updates.
+Thus the extra 1,000 updates improved first-choice ranking but did not explain
+the later AIRV-128 top-two gain. The likely primary recovery was the correct,
+broad dynamically augmented TTT corpus together with the matched Adam-Atan2
+schedule; AIRV diversity supplied the final ranking gain. This attribution is
+strong protocol evidence rather than a single matched ablation of every
+changed factor.
+
+Authoritative artifacts:
+
+- Summary and submission paths:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_step1600k_proven_adamatan2_20260813/summary.json`
+- Horizon selection:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_step1600k_proven_horizon_20260813/selection.json`
+- Source checkpoint:
+  `/media/jcole75/8T/arc2026-models/drm/w1280_eos1_switchback/step_1600000`
+- Rendered task-level report:
+  `/home/jcole75/arc2026/scoring_visualizations/scoring_report.html`
+
+This is a locally labeled 30-task ARC-2 holdout result, not a Kaggle public or
+private score. A matched width-2,048 confirmation should hold TTT exposure at
+the same `112,000` examples and use this exact optimizer, augmentation, EMA,
+and AIRV protocol before attributing any difference to model scale.
+
+### 71. Matched W2048 step-1.8M control rejects pretraining weight perturbation (2026-08-13)
+
+A controlled width-2,048 experiment tested whether coherent recurrent-matrix
+weight noise during the last 50,000 ordinary pretraining updates improves
+subsequent TTT adaptability. Both branches start from the same optimizer-bearing
+ordinary step-1.75M checkpoint and terminate at step 1.80M. The control follows
+the ordinary continuation unchanged. The treatment changes only train-time
+coherent recurrent attention/MLP weight noise: relative RMS `0.001`, seed
+`1729`, a 1,250-update local warmup, a constant plateau through local update
+37,500, and cosine annealing to exactly zero at update 50,000. Both branches
+otherwise use batch 64, Adam-Atan2, constant LR `6e-6`, and the same
+80/15/5 example-weighted dynamic-online mixture. The treatment endpoint has
+zero active noise and one valid optimizer state.
+
+Each step-1.80M endpoint then receives the identical full-suite adaptation:
+dynamic online complete-puzzle leave-one-support-pair-out augmentation, batch
+16, 6,250 Adam-Atan2 updates, LR `3e-5` with 400-update warmup, EMA `0.99`, and
+seed 0. This is 100,000 nominal examples and 91,985 realized non-padding
+presentations. AIRV-8 measures the retained EMA snapshots at approximately
+25k/50k/75k/100k examples; AIRV-32 evaluates the terminal snapshot. The cohort
+is ARC-1.5 hard100 plus ARC-2 full120, **not** ARC-2 holdout30.
+
+| TTT dose | Branch | Combined p1/p2/p5/p8 | Cell accuracy |
+|---:|---|---:|---:|
+| 25k | Ordinary 1.80M | 5.15/5.61/6.06/6.52% | 72.17% |
+| 25k | Perturbed 1.80M | 5.23/5.83/6.52/6.52% | 72.18% |
+| 50k | Ordinary 1.80M | 7.95/9.02/9.92/10.61% | 73.97% |
+| 50k | Perturbed 1.80M | **8.18/10.00/11.14/11.59%** | **74.90%** |
+| 75k | **Ordinary 1.80M** | **13.26/14.62/15.76/16.44%** | **78.40%** |
+| 75k | Perturbed 1.80M | 10.68/11.14/12.65/12.65% | 77.51% |
+| 100k | **Ordinary 1.80M** | **12.88/13.33/15.08/15.76%** | **77.93%** |
+| 100k | Perturbed 1.80M | 11.74/12.80/12.80/14.17% | 77.03% |
+
+The treatment is effectively tied at 25k and modestly ahead at 50k, but the
+ordering reverses strongly by 75k and remains in favor of ordinary at 100k.
+The terminal AIRV-32 comparison is decisive for this recipe:
+
+| Branch | Combined p1/p2/p5/p10/p32 | ARC-1.5 hard100 p1/p2/p5/p10/p32 | ARC-2 full120 p1/p2/p5/p10/p32 | Cell acc. | Covered |
+|---|---:|---:|---:|---:|---:|
+| **Ordinary 1.80M** | **14.62/16.67/18.03/18.94/20.76%** | **27/31/34/36/39%** | **4.31/4.72/4.72**/4.72/**5.56%** | **78.15%** | **49/272** |
+| Perturbed 1.80M | 12.42/13.48/15.08/15.76/16.67% | 24/26/28/29/31% | 2.78/3.06/4.31/4.72/4.72% | 76.67% | 40/272 |
+
+Ordinary gains `+2.20/+3.18/+2.95/+3.18/+4.09` percentage points at combined
+pass@1/2/5/10/32, `+1.47` points of cell accuracy, and nine covered query
+outputs. It wins every combined exact cutoff, every ARC-1.5 cutoff, and four
+of five ARC-2 cutoffs while tying ARC-2 pass@10. The late divergence also
+shows that a short 25k or 50k TTT screen would have selected the wrong branch.
+
+This is fairly decisive negative evidence for the tested **pretraining-time**
+noise schedule: do not continue this RMS-`0.001` all-recurrent-matrix treatment
+or promote its checkpoint. It does not establish that every smaller noise
+scale, MLP-only scope, sampler-only parameter perturbation, PSN-style
+sampler/clean-learner RL, or inference-time diversity method must fail; those
+are different interventions. It does establish that any such future method
+must beat the unperturbed same-step control and must be screened through at
+least the 75k TTT point.
+
+An earlier comparison of perturbed step 1.80M against ordinary step 1.70M was
+invalid as a causal treatment comparison because it confounded perturbation
+with checkpoint age and 100,000 additional pretraining updates. It is
+explicitly retracted. Only the same-source, same-step ordinary-1.80M comparison
+above supports the conclusion.
+
+Authoritative artifacts:
+
+- Ordinary control summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_ordinary1800_full100k_control_20260813/summary.json`
+- Ordinary terminal AIRV-32 metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_ordinary1800_full100k_control_20260813/evals/ordinary_1800/airv32/step_6250/metrics.json`
+- Perturbation summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_weight_perturbation_full100k_eval_20260813/summary.json`
+- Perturbation terminal AIRV-32 metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_weight_perturbation_full100k_eval_20260813/evals/weight_perturbation_1800/airv32/step_6250/metrics.json`
+
+Both terminal checksum manifests pass in full. The four selected TTT EMA
+snapshots and both pretraining checkpoints are retained; only regenerable
+recovery states were removed after verification.
+
+### 72. W2048 step-1.8M establishes a new holdout30 top-two record (2026-08-13)
+
+The ordinary width-2,048 step-1.80M checkpoint was evaluated under the exact
+restored width-1,280 record protocol rather than the earlier full120 TTT
+recipe. Full-weight TTT uses the established `arc2_holdout30_aug300` corpus,
+fresh online D4/color/translation augmentation, batch 32, 3,500 Adam-Atan2
+updates (`112,000` examples), peak LR `6e-5`, a 500-update warmup, cosine
+decay to `6e-6`, weight decay `0.1`, EMA `0.999`, no support auxiliary loss,
+and halt loss detached from the backbone. This run retains the historical
+black-fixed color permutation used during pretraining. The AIRV suites use
+the same holdout30 tasks, seed, evaluator, random remasking, and 16 denoising
+steps as the width-1,280 record.
+
+The primary figures below are ARC task-macro scores: each of the 30 parent
+tasks contributes one point, divided equally among that task's query outputs.
+Parenthesized values are query-micro scores over the 50 output grids.
+
+| AIRV | ARC pass@1 | ARC pass@2 | ARC pass@max | Query-micro p1/p2 | Cell acc. |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 11.11% | 16.11% | 16.11% | 12/16% (6/8 of 50) | 84.58% |
+| 16 | 12.78% | 16.11% | 16.11% | 14/16% (7/8 of 50) | 84.94% |
+| 32 | **14.44%** | **17.78%** | 17.78% | **16/18% (8/9 of 50)** | 84.72% |
+| 64 | **14.44%** | **17.78%** | **18.89%** | **16/18% (8/9 of 50)** | **84.82%** |
+| 128 | **14.44%** | **17.78%** | 17.78% | **16/18% (8/9 of 50)** | 84.73% |
+
+This is the new single-checkpoint DRM top-two record on ARC-2 holdout30:
+`17.78%`, versus `17.22%` for width 1,280 at AIRV-128. Width 2,048 reaches
+that result by AIRV-32 and retains it through AIRV-128. AIRV-64 additionally
+finds `18.89%` deep task-macro coverage, but the independently executed
+AIRV-128 decode does not retain that extra candidate. Although the materialized
+view suites are deterministic budget prefixes, stochastic diffusion decoding
+is rerun with a different global batching/RNG trajectory at each budget, so
+coverage across separate AIRV jobs is not guaranteed to be monotone.
+
+The result supports the corrected 112k-example TTT recipe and shows that the
+earlier weak W2048 results were predominantly protocol/exposure problems, not
+evidence that width 2,048 was intrinsically worse. AIRV beyond 32 does not
+improve submitted top-two accuracy in this run. AIRV-64 remains useful as a
+candidate-coverage diagnostic, while AIRV-32 is the efficient submitted-score
+operating point.
+
+A prespecified follow-up restarts TTT **fresh from the stage-1 EMA checkpoint**:
+the stage-1 optimizer is not restored. The second stage receives a new
+Adam-Atan2 optimizer, a new 500-update warmup/cosine schedule, a new EMA
+accumulator, and another 3,500 updates/112,000 examples with every other
+setting fixed. This tests a two-stage `EMA -> fresh TTT` consolidation path,
+not a continuous 7,000-update optimizer trajectory. It is queued after the
+separate full-palette diagnostic to avoid competing for the GH200.
+
+Authoritative artifacts:
+
+- Summary:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_step1800k_matched_w1280_112k_20260813/summary.json`
+- Stage-1 EMA checkpoint:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_step1800k_matched_w1280_112k_20260813/checkpoints/step_3500`
+- AIRV-128 metrics:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_w2048_step1800k_matched_w1280_112k_20260813/airv_ladder/airv128/step_3500/metrics.json`
+
+This is a locally labeled ARC-2 holdout30 result, not a Kaggle public or
+private score.
+
+### 73. W1280 perturbation and focal-loss TTT matrix is running (2026-08-13)
+
+A matched local RTX-3090 matrix is testing whether recurrent-weight
+perturbation is useful during early TTT exploration but harmful during final
+consolidation, and whether focal loss helps only after ordinary TTT has learned
+the broad rule. This section records the frozen protocol and current execution
+state; **no treatment score is claimed until its atomic evaluation artifact
+exists**.
+
+All pilot arms restart from the same immutable width-1,280 step-1.6M
+checkpoint. Each receives 1,750 Adam-Atan2 updates at batch 32 (56,000 nominal
+examples), peak LR `6e-5`, 500-update warmup, cosine decay to `6e-6`, weight
+decay `0.1`, EMA `0.999`, seed 0, support auxiliary loss off, and halt gradient
+detached. The ARC-2 holdout30 training path, online D4/color/translation
+augmentation, AIRV-8 suite, evaluator seed, and inference batch are held
+fixed. Selection is submission-style task-macro pass@2, pass@1, pass@8, then
+dense accuracy; deep coverage cannot compensate for a pass@2 regression.
+
+The eight preregistered pilot arms are:
+
+1. clean control;
+2. recurrent-matrix noise RMS `0.001`, annealed to zero by 50% of TTT;
+3. the same noise annealed to zero by 75% of TTT;
+4. one noisy `L` THINK recurrence followed by clean THINK/WRITE calls inside
+   each of the three `H` cycles;
+5. two noisy `L` THINK recurrences followed by clean THINK/WRITE calls inside
+   each of the three `H` cycles;
+6. focal gamma 2 from the first update;
+7. focal gamma 1 ramped in during the final quarter;
+8. focal gamma 2 ramped in during the final quarter.
+
+Every checkpoint is evaluated both cleanly and with the historical fixed
+inference parameter-noise draw. Consequently the matrix identifies clean,
+inference-only, TTT-only, and combined perturbation effects rather than
+collapsing them into one treatment. Focal weighting is applied only to valid
+target cells. The target-probability path remains differentiable; only the
+per-example mean-weight denominator is detached, preserving the ordinary loss
+scale without turning focal loss into fixed hard-example weights. Padding and
+halt losses are not focal-weighted.
+
+The augmentation stream was replay-audited under the exact pilot seed and
+first 1,750 batches. Of 56,000 input/label/identifier presentations, 55,999
+were byte-distinct (`99.9982%`); one exact collision occurred. The stream
+visited 7,852 of 9,030 stored puzzle identifiers while redrawing augmentation
+parameters on every visit. Resetting seed 0 makes this highly diverse stream
+identical across arms, so treatment differences are not augmentation-order
+differences.
+
+At most one perturbation arm and one focal arm may advance. A pilot survivor
+is restarted from the immutable source for the full 3,500-update/112,000-
+example dose, must pass the same no-pass@2-regression gate, and is then
+compared against a freshly trained seed-0 clean control. It is then retrained
+with seed 1 beside a newly trained seed-1 clean control. Only a
+replicated survivor receives AIRV-32/128 consideration for GH200 evaluation.
+
+A pre-promotion audit rejected reuse of the nominally matched historical
+112,000-example clean anchor: although every declared protocol field matched,
+none of its 71 common logged updates through step 1,750 exactly reproduced the
+current frozen control trace. Before the pilot completed or the promotion
+worker touched the GPU, its idle waiter was revised and restarted to train a
+fresh seed-0 control. The repair, old/new launcher hashes, test result, and
+non-interruption evidence are recorded in
+`/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_promotions_20260813_v4/protocol_revision_20260813.json`.
+
+An inference-step extension is staged separately so it cannot invalidate the
+running source contract. It holds one coherent perturbation direction during
+early DRM diffusion calls, cosine-anneals its magnitude, and removes the
+controls entirely for an exact clean tail. The two prepared 16-call schedules
+are 6 full + 2 annealing + 8 clean calls and 2 full + 2 annealing + 12 clean
+calls. The implementation proves that scale changes reuse one direction and
+that clean-tail logits equal the unperturbed logits bit-for-bit. It screens at
+AIRV-8, replicates a winner under a second inference seed, then permits
+AIRV-32/128 only after the matched gate. A conservative 20-GiB reserved-memory
+ceiling protects the four-independent-L4 deployment constraint.
+That gate is fail-closed: no evaluations, missing telemetry, nonfinite values,
+negative values, or any measurement at least 20 GiB all reject eligibility.
+The staged evaluator also writes metric reports by fsync plus atomic replace;
+simulated interrupted writes preserve the prior valid JSON and clean their
+temporary artifacts. The isolated handoff suite passes 48 focused tests.
+
+Authoritative in-progress artifacts:
+
+- Protocol and rationale:
+  `/home/jcole75/arc2026/drm/PERTURBATION_FOCAL_TTT_PLAN.md`
+- Pilot root:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_screen_20260813_v4`
+- Augmentation audit:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_screen_20260813_v4/augmentation_diversity_audit.json`
+- Fail-closed full-dose/replication queue:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_promotions_20260813_v4`
+- Isolated inference-step integration sandbox:
+  `/media/jcole75/8T/arc2026-worktrees/drm-inference-clean-tail`
+
+The pilot and promotion source/data manifests are frozen and revalidated
+before every arm. Terminal scores, runtime, peak memory, failures, promotion
+decisions, and L4 disposition will replace this pending status after the
+atomic summaries are complete.
+
+The first pilot arm has since completed and validates the control protocol.
+Its terminal payload is an atomic final EMA (`ema=0.999`, step 1,750, source
+step 1.6M), not the live-weight endpoint. Training consumed exactly 56,000
+presentations in 3,114.74 seconds (`17.98` examples/s), with 18.80 GiB peak
+allocated and 19.48 GiB peak reserved on the RTX 3090. The paired AIRV-8
+readouts are:
+
+| Control inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval seconds | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean | 9.44% | **13.89%** | 13.89% | **17.22%** | **85.16%** | **0.7331** | 233.23 | 7.59 GiB |
+| Fixed RMS-0.001 noise | 9.44% | **13.89%** | 13.89% | **17.22%** | 85.11% | 0.7344 | 234.13 | 7.59 GiB |
+
+Fixed inference-only noise is therefore exactly neutral at every measured ARC
+cutoff in this seed and slightly worse on dense accuracy/loss. It is not a
+pilot winner on current evidence. The 56k clean control is also stronger at
+AIRV-8 pass@2/pass@8 than expected from the earlier 112k control, so the full
+matrix must retain its own matched control and should not assume that more TTT
+is monotonic.
+
+The halfway-annealed TTT arm is also complete. It used coherent recurrent-
+matrix RMS-`0.001` noise, warmed from zero through update 100 and cosine-
+annealed to exactly zero at update 875, leaving the second half of adaptation
+clean. The implementation held one deterministic direction per optimizer
+update and removed its buffers at zero scale. Its final EMA and both atomic
+AIRV-8 reports validate successfully:
+
+| Halfway-annealed TTT inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval seconds | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean (TTT-only perturbation) | 7.78% | 9.44% | 12.22% | 12.22% | 84.86% | 0.7625 | 233.81 | 7.59 GiB |
+| Fixed RMS-0.001 noise (combined) | **11.11%** | **11.11%** | **13.89%** | **13.89%** | **84.91%** | **0.7617** | 233.70 | 7.59 GiB |
+
+Relative to the matched clean control, TTT-only perturbation loses 4.44
+percentage points of pass@2 and 5.00 points of pass@8. Adding fixed inference
+noise recovers top-1 and part of deep coverage, but pass@2 remains 2.78 points
+lower, pass@8 remains 3.33 points lower, and dense accuracy/loss remain worse.
+The arm therefore fails the preregistered no-pass@2-regression gate and will
+not be promoted. Its 56,000-example TTT took 3,053.28 seconds (50.89 minutes),
+with 18.80 GiB peak allocated and 19.54 GiB peak reserved. The paired
+inference runs stayed at 7.59 GiB reserved, so the negative result is not due
+to an OOM or reduced batch protocol and remains technically compatible with a
+24-GB L4. The three-quarter anneal began immediately after the valid handoff.
+
+The three-quarter anneal is now complete as well. It used the same RMS-
+`0.001` perturbation, warmed through update 100 and cosine-annealed to exactly
+zero at update 1,313. Direct boundary verification measured `1.68e-9` at
+update 1,312 and exactly zero from 1,313 onward, so the final 437 updates were
+clean. Its paired readouts are:
+
+| Three-quarter-annealed TTT inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval seconds | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean (TTT-only perturbation) | 9.44% | 9.44% | 11.11% | 11.11% | **84.85%** | 0.7402 | 234.97 | 7.59 GiB |
+| Fixed RMS-0.001 noise (combined) | 9.44% | 9.44% | 11.11% | 11.11% | 84.81% | **0.7380** | 234.29 | 7.59 GiB |
+
+Both inference modes lose 4.44 points of pass@2 and 6.11 points of pass@8
+against the matched control; fixed inference noise changes no exact cutoff.
+The three-quarter arm therefore also fails promotion. TTT consumed 2,851.91
+seconds (47.53 minutes), peaked at 18.95 GiB allocated and 19.63 GiB reserved,
+and produced valid recovery states at steps 500, 1,000, and 1,500 before its
+atomic final EMA. This is a valid negative result under the same batch and
+example exposure, not a resource failure. The one-noisy-THINK-cycle arm began
+after the paired metrics were validated.
+
+The one-noisy-THINK-cycle arm is now complete. Within each of the three H
+cycles it perturbed only the first L THINK call and kept the remaining three
+THINK calls plus WRITE clean; this was sustained throughout all 1,750 TTT
+updates rather than annealed over optimizer time. Its paired results are:
+
+| One-noisy-THINK-cycle inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval seconds | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean (TTT-only perturbation) | **11.11%** | 11.11% | **14.44%** | 14.44% | 85.54% | **0.7293** | 234.23 | 7.59 GiB |
+| Fixed RMS-0.001 noise (combined) | **11.11%** | 11.11% | **14.44%** | 14.44% | **85.58%** | 0.7304 | 234.33 | 7.59 GiB |
+
+This is qualitatively better than either optimizer-time anneal: relative to
+control it gains 1.67 points of pass@1 and 0.38--0.42 points of dense accuracy,
+and its clean LM loss improves slightly. It nevertheless loses 2.78 points of
+pass@2 and 2.78 points of pass@8. Under the preregistered submission-first
+gate, those secondary gains cannot compensate for lower top-two coverage, so
+the arm is rejected. TTT took 2,845.59 seconds (47.43 minutes), peaked at
+18.80 GiB allocated and 19.42 GiB reserved, and completed with valid EMA and
+recovery artifacts. The two-noisy-THINK-cycle arm began immediately afterward.
+
+The two-noisy-THINK-cycle arm is complete. It perturbed the first two L THINK
+calls in each H cycle while retaining two clean THINK calls plus clean WRITE.
+Its stronger per-refinement exposure did not preserve the one-cycle arm's
+top-1/dense gains:
+
+| Two-noisy-THINK-cycle inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval seconds | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean (TTT-only perturbation) | 8.33% | 11.11% | 11.11% | 11.11% | **85.05%** | **0.7488** | 234.33 | 7.59 GiB |
+| Fixed RMS-0.001 noise (combined) | 8.33% | 11.11% | 11.11% | 11.11% | 85.00% | 0.7525 | 234.38 | 7.59 GiB |
+
+Both views lose 1.11 points of pass@1, 2.78 points of pass@2, 6.11 points of
+pass@8, and dense accuracy versus the matched control. Fixed inference noise
+changes no exact cutoff and worsens dense/loss. The arm is rejected. TTT took
+2,847.46 seconds (47.46 minutes), peaked at 18.80 GiB allocated and 19.46 GiB
+reserved, and completed with valid EMA/recovery artifacts. Across the four
+perturbation-training treatments, none meets the pass@2 gate; the one-cycle
+arm is the only one with positive pass@1/dense evidence, but it is not a
+submission-style survivor. The focal-gamma-2-from-start arm began after the
+paired metrics were validated.
+
+The focal-gamma-2-from-start arm is now complete. Focal weighting was applied
+only to valid target cells and normalized to mean one per example; halt,
+padding, EOS, and auxiliary objectives remained unchanged. Its intermediate
+states stayed finite. At step 1,000, 28.34% of valid cells carried above-mean
+focal weight, so the observed maximum normalized weight (`37.15`) did not
+represent collapse onto a tiny handful of cells. The final EMA produced:
+
+| Focal gamma 2 from start | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval seconds | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean inference | 9.44% | 9.44% | 12.78% | 12.78% | 85.59% | **0.5759** | 233.21 | 7.59 GiB |
+| Fixed RMS-0.001 inference noise | **11.11%** | **12.78%** | 12.78% | 12.78% | **85.61%** | **0.5714** | 232.99 | 7.59 GiB |
+
+The much lower LM loss does not translate into the submission endpoint.
+Clean pass@2 loses 4.44 percentage points and noisy pass@2 still loses 1.11
+points against the matched control; both views lose 4.44 points of pass@8.
+The arm therefore fails promotion. Training took 2,827.18 seconds (47.12
+minutes) for 56,000 presentations (`19.81` examples/s), with 18.80 GiB peak
+allocated and 19.48 GiB peak reserved. This is evidence that from-start focal
+loss over-concentrates optimization on cellwise errors relative to exact-grid
+ranking even though it is numerically stable and improves dense diagnostics.
+The gamma-1 final-quarter arm began after both atomic focal-full reports were
+validated.
+
+The gamma-1 final-quarter arm is complete. It used ordinary StableMax CE
+through step 1,313, ramped focal gamma from zero to one over 125 updates, and
+held gamma one for the remaining updates. Its step-1,500 recovery state
+verified full gamma `1.0`, mean target probability `0.9947`, 37.78% of valid
+cells above mean normalized focal weight, and maximum normalized weight
+`14.56`; all values were finite. Both inference views produced identical ARC
+cutoffs:
+
+| Late gamma-1 focal inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Clean | 9.44% | 9.44% | 9.44% | 9.44% | 85.12% | **0.7385** | 7.59 GiB |
+| Fixed RMS-0.001 noise | 9.44% | 9.44% | 9.44% | 9.44% | **85.12%** | 0.7389 | 7.59 GiB |
+
+Against the control, late gamma 1 loses 4.44 percentage points of pass@2 and
+7.78 points of pass@8. Fixed inference noise recovers nothing. The arm is
+rejected despite stable optimization. TTT consumed 2,826.29 seconds (47.10
+minutes), processed 56,000 presentations at `19.81` examples/s, and peaked at
+18.80 GiB allocated / 19.48 GiB reserved. The gamma-2 final-quarter arm began
+after both gamma-1 reports were validated.
+
+The gamma-2 final-quarter arm is complete. It used the same step-1,313 start
+and 125-update ramp, reaching full gamma `2.0`. At step 1,500, 41.12% of valid
+cells carried above-mean normalized focal weight and the maximum was `37.12`;
+all metrics were finite. Its paired AIRV-8 results are:
+
+| Late gamma-2 focal inference | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Peak reserved |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Clean | 9.44% | 11.11% | **14.44%** | **14.44%** | **85.27%** | 0.7151 | 7.59 GiB |
+| Fixed RMS-0.001 noise | 9.44% | 11.11% | **14.44%** | **14.44%** | 85.26% | **0.7133** | 7.59 GiB |
+
+Gamma 2 is better than late gamma 1 but still loses 2.78 percentage points of
+pass@2 and 2.78 points of pass@8 against control. Inference noise changes no
+exact cutoff. The arm is rejected. Its 56,000-example TTT took 2,825.02
+seconds (47.08 minutes), ran at `19.82` examples/s, and peaked at 18.80 GiB
+allocated / 19.48 GiB reserved.
+
+The atomic pilot summary and selector are now terminal. The control is the
+overall winner at pass@1 `9.44%`, pass@2 `13.89%`, and pass@8 `17.22%`.
+Neither the perturbation family nor focal family passed the no-pass@2-
+regression gate; the promotion workflow therefore wrote outcome `no pilot
+treatment promoted` and consumed no full-dose replication or GH200 compute.
+The clean-tail inference schedules were then completed as a separate
+inference-mechanism test, not as a promotion of a failed training treatment.
+They reused one seeded RMS-`0.001` recurrent-weight perturbation direction and
+annealed only its magnitude over the 16 inference calls. `Early half` used six
+full-noise calls, a two-call cosine transition whose second call was exactly
+zero, and eight additional clean calls. `Early quarter` used two full-noise
+calls, the same two-call transition, and twelve additional clean calls. The
+zero-scale calls removed the perturbation controls entirely and therefore used
+the ordinary clean model path.
+
+| TTT source | Inference schedule | pass@1 | pass@2 | pass@5 | pass@8 | Dense acc. | LM loss | Eval time | Peak reserved |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean control | Ordinary clean | 9.44% | **13.89%** | 13.89% | **17.22%** | **85.16%** | **0.7331** | 231.36 s | 7.59 GiB |
+| Clean control | Early half | 9.44% | **13.89%** | 13.89% | **17.22%** | 85.08% | 0.7342 | 231.46 s | 7.61 GiB |
+| Clean control | Early quarter | 9.44% | **13.89%** | 13.89% | **17.22%** | 85.10% | 0.7343 | 234.09 s | 7.61 GiB |
+| One-cycle perturbation TTT | Ordinary clean | **11.11%** | 11.11% | **14.44%** | 14.44% | 85.54% | **0.7293** | 233.04 s | 7.59 GiB |
+| One-cycle perturbation TTT | Early half | **11.11%** | 11.11% | **14.44%** | 14.44% | **85.57%** | 0.7311 | 234.59 s | 7.61 GiB |
+| One-cycle perturbation TTT | Early quarter | **11.11%** | 11.11% | 11.11% | 14.44% | 85.57% | 0.7306 | 233.95 s | 7.61 GiB |
+
+Thus inference-only clean-tail perturbation changes no exact cutoff on the
+control checkpoint. Combined TTT plus inference perturbation also fails to
+repair the one-cycle arm's `2.78`-point pass@2 deficit; the shorter noisy
+prefix additionally loses `3.33` points of pass@5 versus that checkpoint's
+ordinary clean inference. The selector wrote `promote: false`,
+`gh200_eligible: false`, no replication, and an atomic `COMPLETE`. The peak
+inference reservation was only `7.61` GiB, while pilot TTT peaked at `19.48`
+GiB, so the implementation passes the conservative `<20` GiB independent-L4-
+process memory gate. The method is operationally deployable but empirically
+rejected under this matched pilot; no AIRV-32/128 confirmation or GH200 run is
+warranted.
+
+As a terminal protocol audit, ordinary-clean inference was explicitly replayed
+for both checkpoints at evaluation seed `20260803`, matching the clean-tail
+rows rather than relying on the pilot's seed-0 baselines. Both clean replays
+reproduced all pilot metrics exactly; the atomic summary and selector were then
+rebuilt from the seed-matched rows. Pre-audit summaries are retained beside the
+terminal artifacts for provenance.
+
+Authoritative terminal artifacts:
+
+- pilot summary and marker:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_screen_20260813_v4/summary.json`
+  and `COMPLETE`;
+- family selection:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_promotions_20260813_v4/pilot_selection.json`;
+- no-promotion summary and marker:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_perturb_focal_promotions_20260813_v4/summary.json`
+  and `COMPLETE`.
+- clean-tail inference summary and marker:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_inference_clean_tail_20260813_v1/summary.json`
+  and `COMPLETE`.
+- seed-matching audit:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_inference_clean_tail_20260813_v1/seed_match_audit_20260814.json`.
+
+### 74. Cross-family T5 consensus plus W2048 reranking reaches 26.11% top-two on holdout30 (2026-08-14)
+
+A candidate-level ensemble study combined the established width-2,048 DRM
+stage-1/stage-2 TTT checkpoints with a frozen historical T5 candidate source.
+The target remains the same 30-task, 50-query ARC-2 holdout30 cohort and all
+reported pass rates use task-macro ARC scoring. The first submission slot is
+the established stage-1 AIRV-32 native-vote candidate. Only slot two is
+reranked.
+
+The external pool was constructed without query labels. It aggregates 64
+historical T5 runs representing 58 checkpoints from steps 12,500 through
+1,162,500. For every query, it takes the top 16 candidates under six frozen
+checkpoint-consensus statistics: checkpoint presence, reciprocal rank,
+top-10 support, recent presence, legacy presence, and phase stability. Their
+union contains 1,600 candidates, 20--47 per query. A parallel RRF-60 sidecar
+turns the six source ranks into a continuous prior. Labels were read only
+after pool construction and candidate selection for the final score report.
+
+Two W2048 AIRV-32 verifier passes then scored this exact pool using the stage-1
+and independently restarted stage-2 checkpoints. These add no model forwards
+beyond ordinary AIRV: candidate grids are scored against saved per-view
+logits. The resulting six-arm evidence set consists of the earlier stage-1
+and stage-2 AIRV-32/64 scorers plus both expanded-pool AIRV-32 scorers.
+
+| Candidate-selection method | pass@1 | pass@2 | Status |
+|---|---:|---:|---|
+| W2048 stage-1 native votes, AIRV-32 | 14.44% | 17.78% | Established single-checkpoint baseline |
+| Native slot 1 + four-arm W2048 PoE/vote slot 2 | 14.44% | 18.89% | Label-free fixed aggregation |
+| Native slot 1 + fixed prior CodeT5/T5 slot 2 | 14.44% | 19.44% | Post-hoc comparison of an already materialized method |
+| Native slot 1 + four-arm W2048/T5-prior screen | 14.44% | 23.33% | Exploratory four-weight screen |
+| Expanded-pool stage-1 raw PoE | 11.11% | 11.11% | Fixed verifier run; pass@100 = 29.44% |
+| Expanded-pool stage-2 raw PoE | 9.44% | 11.11% | Fixed verifier run; pass@32 = 18.33% |
+| Precommitted expanded-pool two-arm guarded reranker | 14.44% | 19.44% | Locked before verifier execution |
+| Six-arm RRF-guarded reranker | **14.44%** | **26.11%** | Exact deterministic score; target-informed threshold |
+
+The best six-arm method obtains 8/50 rank-1 hits and 14/50 top-two hits,
+which task-macro score to `14.4444%` and `26.1111%`. It normally selects slot
+two by checkpoint-mean normalized W2048 PoE plus `0.5` times the normalized T5
+RRF prior. When that blended candidate has nonzero but weak raw T5-RRF support
+below `0.085`, it uses the direct T5-RRF leader instead. The final submission
+contains 30 tasks, 50 query rows, and 100 valid grids. One empty DRM candidate
+was deterministically sanitized to `[[0]]`; it was incorrect before and after
+sanitization, so the score is unchanged. Independent materialization/scoring
+matches the analyzer exactly, and every recorded SHA-256 verifies.
+
+The `26.11%` result clears the optimization target for this particular
+holdout, but it is **not an untouched generalization estimate**. The guard
+family and `0.085` threshold were developed while inspecting this same
+holdout30 target. Applying the locked guard to only the two newly expanded
+verifier arms produced `19.44%`, not `26.11%`; the record requires the full
+six-arm evidence set. Therefore the result is authoritative as an exact,
+reproducible score for the documented deterministic method, while its method-
+selection gain must be treated as target-informed. A fresh cohort or hidden
+Kaggle evaluation is required to estimate generalization.
+
+Authoritative artifacts:
+
+- Expanded verifier protocol and raw results:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_t5_shortlist_airv32_20260814/protocol.json`
+  and `summary.json`
+- Six-arm analysis:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_t5_shortlist_airv32_20260814/sixarm_rrf_analysis.json`
+- Materialized two-attempt submission:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_t5_shortlist_airv32_20260814/sixarm_rrf_guard0p085_submission.json`
+- Independent score report:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_t5_shortlist_airv32_20260814/sixarm_rrf_guard0p085_score_report.json`
+- Checksums:
+  `/media/jcole75/8T/arc2026-runs/drm_w2048_t5_shortlist_airv32_20260814/sixarm_rrf_guard0p085_artifacts.sha256`
+
+This remains a locally labeled ARC-2 holdout30 result, not a Kaggle public or
+private score.
+
+### 75. W1280 TTT group size and horizon (2026-08-17 to 2026-08-18)
+
+The Kaggle ensemble jointly adapts leftover Qwen-empty tasks plus a pad of
+already-answered tasks, 30 parents per GPU. These local screens ask whether
+that group size and the 3,500-step per-cohort cap are the right TTT geometry
+for the immutable width-1,280 step-1.6M checkpoint.
+
+Shared recipe on every arm: halt-detached W1280 `step_1600000`, Adam-Atan2,
+batch 12, online dihedral/color/translation, augmentation pool 0, AIRV-8,
+warmup fraction `1/7`, EMA `0.999`. Official score is ARC task-macro: one
+point per parent task, split equally across that task's test items. AIRV and
+scoring always use only the scored parents; extras, when present, enter TTT
+only.
+
+![W1280 TTT group-size and horizon official scores](figures/w1280_ttt_group_horizon_all.png)
+
+#### ARC-2 holdout30 (points / 30)
+
+The first screen padded the 30 holdout parents to the requested group size
+with unused ARC-2 evaluation tasks and split the 3,500-step budget across
+cohorts (`cap = ceil(3500 / n_cohorts)`). Intended g20 was not a 20-task
+group: cost-balanced packing put the 30 scored tasks into two 15s, so that
+arm is a second partition of the matched g15 setting.
+
+| Arm | TTT group | Extras in TTT | Steps / cohort | Official /30 |
+|---|---|---:|---:|---:|
+| two 15s, matched | 15 + 15 | 0 | 1750 | 3.500 |
+| intended g20 (ran as 15+15) | 15 + 15 | 0 | 1750 | 2.833 |
+| joint 30 | 30 | 0 | 3500 | **3.833** |
+| 30 + 10 extras | 40 | 10 | 3500 | 2.333 |
+| 30 + 90 extras | 120 | 90 | 3500 | 1.833 |
+
+Horizon follow-ups, still scored only on the 30 holdout parents:
+
+| Arm | Steps / cohort | Official /30 |
+|---|---:|---:|
+| two 15s | 1750 | 3.500 |
+| two 15s, more than matched | **3500** | **4.167** |
+| two 15s, overshoot | 5500 | 2.833 |
+| joint 30 | 3000 | 3.333 |
+| joint 30 | **3500** | 3.833 |
+| joint 30 | 4000 | 2.833 |
+| 30 + 10 extras | 2500 | 2.667 |
+| 30 + 10 extras | 3000 | 2.833 |
+| 30 + 10 extras | 3500 | 2.333 |
+| 30 + 10 extras, scaled 40/30 | 4667 | 2.000 |
+
+On this 30-task set, a clean joint group of 30 at 3,500 is the best
+single-cohort setting. Giving each 15-task half the *same* 3,500-step
+cohort budget, not the matched 1,750, is the overall holdout30 winner at
+`4.167/30`. Stretching that split to 5,500 overshoots. Padding the scored
+30 with 10 or 90 extra parents is worse at every horizon, and giving the
+padded 40-task group more steps makes it worse, not better.
+
+#### ARC-1.5 hard20 (points / 20)
+
+First 20 tasks of `arc-agi-1-5_eval_set_100_hard`, one test item each, seed
+`20260817`. Hard20 is easier but less sensitive: joint 20 at 3,500 and 4,000
+tie at 13/20 on the same tasks, and two 10s at matched 1,750 also hit 13.
+
+| Arm | TTT group | Extras | Steps / cohort | Official /20 |
+|---|---|---:|---:|---:|
+| two 10s, matched | 10 + 10 | 0 | 1750 | **13** |
+| two 10s, more than matched | 10 + 10 | 0 | 3500 | 12 |
+| joint 20 | 20 | 0 | 3000 | 12 |
+| joint 20 | 20 | 0 | 3500 | **13** |
+| joint 20 | 20 | 0 | 4000 | **13** |
+| 20 + 10 extras | 30 | 10 | 3500 | 11 |
+
+#### ARC-1.5 hard50, new seed (points / 50)
+
+First 50 hard100 tasks, seed `20260818`. One test item per task. This set
+separates the grouping story that hard20 could not.
+
+| Arm | TTT group | Extras | Steps / cohort | Official /50 |
+|---|---|---:|---:|---:|
+| two 25s | 25 + 25 | 0 | 1750 | 26 |
+| two 25s | 25 + 25 | 0 | **2500** | **28** |
+| two 25s | 25 + 25 | 0 | 3500 | **28** |
+| joint 50 | 50 | 0 | 2000 | 21 |
+| joint 50 | 50 | 0 | 2500 | 23 |
+| joint 50 | 50 | 0 | **3000** | 25 |
+| joint 50 | 50 | 0 | 3500 | 23 |
+| 50 + 10 extras | 60 | 10 | 3500 | 20 |
+
+Splitting into two clean 25s beats every joint-50 horizon. The 25s plateau at
+28 from 2,500 through 3,500; 1,750 is a bit short. Joint 50 peaks at 3,000
+(25/50) and does not recover the split by going shorter or longer. Ten extra
+parents in the same TTT group is again the worst arm.
+
+#### Takeaways
+
+- Official score, not query-micro, is the comparison. Rankings did not
+  change when the first holdout screen was rescored that way.
+- A large joint group of the *scored* tasks is much better than the same
+  scored tasks diluted by extras. Extra parents are contaminants, not free
+  TTT diversity.
+- Smaller clean splits can beat the joint scored group when each split
+  gets more than its matched share of steps (holdout g15@3500 = 4.167 vs
+  g30@3500 = 3.833; hard50 two-25s@2500/3500 = 28 vs joint-50@3000 = 25).
+  Matched exposure is not always enough, and too much overshoots.
+- hard20 tied too many arms at 13/20 to decide this. hard50 on a new seed
+  reproduced the split-beats-joint and extras-hurt pattern.
+- The Kaggle hidden ensemble now TTTs leftovers only in clean 15-30 groups
+  (two parallel 15s when there are 30 leftovers) at 3500 steps/cohort, with
+  AIRV only on empty Qwen slots. It no longer pads already-answered tasks
+  into those groups.
+
+Authoritative artifacts:
+
+- Holdout30 pad screen:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_holdout30_group_size_pad_20260817`
+- Holdout30 horizon:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_holdout30_horizon_explore_20260817/explore_ledger.md`
+- g40 2500 / 3000 / scaled-4667 follow-ups under
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_holdout30_g40_*_20260817`
+- ARC-1.5 hard20:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_arc15_hard20_horizon_20260817/explore_ledger.md`
+- ARC-1.5 hard50 seed 20260818:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_arc15_hard50_seed20260818/replicate_ledger.md`
+- Combined figure:
+  `docs/figures/w1280_ttt_group_horizon_all.png`
+- Regenerator:
+  `scripts/plot_w1280_ttt_group_horizon.py`
+
+These are local labeled screens, not Kaggle public or private scores.
+
+### 76. W1280 step-1.6M frozen g5 TTT-exposure frontier (2026-08-21 to 2026-08-22)
+
+The earlier holdout30 result established that two clean 15-task cohorts at
+3,500 steps/cohort beat a joint 30-task cohort, but that comparison mixed group
+size with total optimization. This follow-up subdivided each established
+15-task cohort into three support-pair-balanced groups of five and varied the
+steps given to every g5 cohort. It used the immutable W1280 `step_1600000`,
+Adam-Atan2, batch 12, online D4/color/translation augmentation, peak LR `6e-5`,
+warmup fraction `1/7`, cosine decay to `6e-6`, EMA `0.999`, and AIRV-8.
+
+The TTT and AIRV tensors were not regenerated. Every g5 dataset was obtained by
+whole-task slicing and identifier remapping from the exact frozen tensors used
+by the prior g15/3500 winner. The launcher pins the source checkpoint and all
+four frozen dataset-tree hashes, records the original materialization seed for
+every derived cohort, and verifies that each task retains identity plus the
+same eight AIRV views.
+
+| Group and steps/cohort | Cohorts | Total optimizer updates | Official top-1 /30 | Official top-2 /30 | Query top-1 | Query top-2 |
+|---|---:|---:|---:|---:|---:|---:|
+| g5 × 1,167 | 6 | 7,002 | 3.833 | 3.833 | 6/50 | 6/50 |
+| g5 × 1,500 | 6 | 9,000 | 3.333 | 4.167 | 6/50 | 8/50 |
+| g5 × 1,750 | 6 | 10,500 | 3.167 | 3.167 | 6/50 | 6/50 |
+| **g5 × 2,333** | **6** | **13,998** | **3.667** | **5.000** | **7/50** | **9/50** |
+| g5 × 2,750 | 6 | 16,500 | 3.167 | 3.667 | 6/50 | 7/50 |
+| prior g15 × 3,500 | 2 | 7,000 | 4.167 | 4.167 | 8/50 | 8/50 |
+
+![W1280 frozen small-group TTT frontier](figures/w1280_ttt_small_group_frontier.png)
+
+The combined holdout30 chart above now overlays the completed g5 top-2 curve
+on the earlier g15/g30/padded-group results. The companion chart below uses
+cumulative TTT examples processed across every cohort on the horizontal axis,
+calculated as `steps/cohort × cohort count × logical batch 12`.
+
+No clean g15 horizon was run between 1,750 and 3,500 steps/cohort. The combined
+chart marks that interval as untested instead of implying that the connecting
+segment was measured. It also distinguishes the historical stochastic
+g15/3500 winner (`4.167/30`) from the strict deterministic frozen-data control
+(`3.167/30`) that matches the deterministic contract used by the new g5 arms.
+
+![W1280 holdout30 top-2 versus cumulative TTT examples](figures/w1280_holdout30_top2_ttt_examples.png)
+
+The repeated g15/3500 observations and matched deterministic checkpoint
+comparisons are separated below. The default-CUDA repeats are diagnostic
+observations, not interchangeable estimates of checkpoint quality.
+
+![W1280 g15 repeat and checkpoint controls](figures/w1280_g15_3500_repeats_checkpoints.png)
+
+The answer to the immediate question is yes: clean groups smaller than 15 can
+benefit from more-than-matched TTT. At g5, 2,333 steps/cohort reached
+`5.0/30` (`16.67%`) official top-2, improving by `0.833` task-macro points over
+g15/3500. The gain is confined to top-2; the g15 control remains stronger at
+top-1. The completed 2,750-step upper probe then fell back to `3.667/30`
+top-2, below both the 2,333-step peak and the g15 control. The exposure curve is
+therefore non-monotonic—g5/1750 is also a local trough—and one cannot infer a
+smooth scaling law from this single partition.
+
+The next registered frontier has two purposes. First, g5/2750 and g5/3500
+probe the upper side of the current winner, with a conditional g5/4500 arm if
+the curve has not declined. Second, g3/1400 and taskwise g1/467 each use about
+14,000 total updates, matching g5/2333 in both total compute and approximate
+per-task exposure. Promising g3 or g1 points receive one higher-exposure
+follow-up. This is exploratory selection on the same labeled holdout30 and
+requires a frozen-partition or disjoint-suite replication before changing a
+general deployment policy.
+
+Authoritative artifacts:
+
+- completed ledger:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_step1600k_nested_group_ttt_frontier_20260821/frontier_ledger.json`
+- human-readable ledger:
+  `/media/jcole75/8T/arc2026-runs/drm_w1280_step1600k_nested_group_ttt_frontier_20260821/frontier_ledger.md`
+- frozen-data launcher:
+  `drm/DenoisingRecursionModels/scripts/run_local_w1280_nested_group_ttt_frontier.py`
+- combined historical and current chart:
+  `docs/figures/w1280_ttt_group_horizon_all.png`
+- dedicated small-group score/compute chart:
+  `docs/figures/w1280_ttt_small_group_frontier.png`
+- all-group top-2 versus cumulative TTT-example chart:
+  `docs/figures/w1280_holdout30_top2_ttt_examples.png`
+- g15 repeat and matched checkpoint-control chart:
+  `docs/figures/w1280_g15_3500_repeats_checkpoints.png`
+- chart regenerator (loads newly completed ledger arms automatically):
+  `scripts/plot_w1280_ttt_group_horizon.py`
+
+These are local labeled holdout results, not Kaggle public or private scores.

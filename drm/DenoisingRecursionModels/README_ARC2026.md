@@ -142,12 +142,13 @@ therefore require up to three complete AIRV vote pools.
 
 Independent cohorts are a deployment approximation, not the paper's
 synchronized data-parallel protocol. They merge predictions, never adapted
-weights. The current submission default is the width-2048 Combined-EMA
-treatment with Adam-atan2:
-`cfg_full_ttt_airv_support_w2048_c4_elastic_edit_attack_weight001_adamatan2_kaggle_eval`.
-It combines elastic train-time depth, the observed-only edit prior, attack-only
-AAR, and recurrent weight noise 0.001. VICReg remains supported, but is off for
-this recipe because the promoted local factorial did not test that interaction.
+weights. The current submission default is the validated width-2048
+elastic+edit Adam-atan2 control:
+`cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc2_eval`. The width-1280
+Combined-EMA treatment was strongest at 1,000 short-adaptation steps but
+deteriorated by 4,000 steps, and its width-2048/3,500-step transfer collapsed
+in the exact notebook replay. VICReg remains supported but is off for the
+validated deployment recipe.
 
 TTT is budgeted in parent-task epochs, not query items or suite-relative
 optimizer steps. `DRM_TTT_TASK_EPOCHS_PER_PARENT=3500` means that every parent
@@ -161,10 +162,16 @@ a nonzero value is only an emergency per-cohort cap.
 
 The two augmentation budgets are explicit:
 
-- `DRM_TTT_AUGMENTATION_POOL_PER_PARENT=600` builds the offline transformed
+- `DRM_TTT_AUGMENTATION_POOL_PER_PARENT=300` builds the offline transformed
   view reservoir from which each TTT task epoch samples; and
-- `DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM=32` evaluates the original plus up to
-  32 unique reversible views for every individual test item.
+- `DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM=64` evaluates the original plus up to
+  64 unique reversible views for every individual test item.
+
+At the end of a visible or local run, the runner automatically scores the
+final merged submission when the matching `*_solutions.json` is mounted. It
+writes `score_report.json` with attempt-1 and top-2 exact match at both the
+query level and whole-task level (all test items must be correct). Hidden
+competition reruns never resolve or read a solutions file.
 
 When both values match, TTT and AIRV share one on-disk dataset. When they
 differ, the runner builds separate datasets so AIRV support context remains in
