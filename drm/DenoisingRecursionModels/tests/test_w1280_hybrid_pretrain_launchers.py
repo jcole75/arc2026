@@ -69,7 +69,7 @@ def test_gh200_forge50_replication_preserves_the_local_protocol() -> None:
     assert "validated {len(required)} immutable training source files" in text
     assert "FORGE50_TREE_SHA256=a39aa4019eb69f619a1d463e3dc969fe67548e1751e7d1e44ce07c7611da0aa6" in text
     assert '"query_labels_used_for_training_or_selection": False' in text
-    assert '"optimizer_batch": $((BATCH * GRAD_ACCUM))' in text
+    assert '"optimizer_batch": int(os.environ["BATCH"]) * int(os.environ["GRAD_ACCUM"])' in text
     assert "STEPS=3500" in text
     assert "BATCH=16" in text
     assert "GRAD_ACCUM=2" in text
