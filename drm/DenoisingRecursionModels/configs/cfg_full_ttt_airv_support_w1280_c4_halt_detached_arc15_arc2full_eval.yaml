@@ -1,0 +1,14 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_eval
+  - _self_
+
+# Fixed full benchmark used for the width-1280 step-1.6M TTT search.  The
+# launcher supplies the exact AIRV dataset and pass_K ladder at runtime.
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc15_hard100: 'arc15_hard100::'
+      arc2_full120: 'arc2_full120::'

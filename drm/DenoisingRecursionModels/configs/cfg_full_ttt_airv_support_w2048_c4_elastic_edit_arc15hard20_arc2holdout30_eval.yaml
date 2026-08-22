@@ -1,0 +1,15 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc2_eval
+  - _self_
+
+# Fixed inexpensive development benchmark. The ARC-1.5 cohort is selected by
+# task ID only (never by labels or model performance), while the ARC-2 cohort
+# is the established holdout-30 split.
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc15_hard20: 'arc15_hard20::'
+      arc2_holdout30: 'arc2_holdout30::'

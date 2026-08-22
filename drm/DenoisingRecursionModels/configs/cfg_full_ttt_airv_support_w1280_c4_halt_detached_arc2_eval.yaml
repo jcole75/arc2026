@@ -2,6 +2,10 @@ defaults:
   - cfg_full_ttt_airv_support_w1280_c4_halt_detached_eval
   - _self_
 
+# Explicit neutral defaults required by the shared cohort runner.
+support_aux_loss: none
+support_aux_weight: 0.0
+
 # Competition-directed milestone evaluation: ARC-AGI-2 only.
 evaluators:
   - name: arc@ARC

@@ -1,0 +1,22 @@
+# Function-preserving CodeT5 residual on the 1.6M-step W1280 DRM. The existing
+# convolutional support encoder and every pretrained DRM tensor remain intact;
+# a zero-output adapter adds frozen CodeT5 conditioning after conversion.
+defaults:
+  - drm_support_w1280_c4
+  - _self_
+
+support_encoder_type: conv_codet5
+support_codet5_model_path: ${oc.env:DRM_CODET5_MODEL_PATH,/kaggle/input/codet5_small}
+support_codet5_source: jcole75/codet5-small
+support_codet5_max_length: 3200
+support_codet5_prompt_format: legacy
+support_codet5_freeze: true
+support_codet5_dtype: bfloat16
+support_codet5_zero_init_output: true
+support_codet5_pooling: auto
+support_codet5_encoder_microbatch_size: 0
+support_codet5_sort_by_length: false
+support_codet5_encoder_layer_limit: 0
+support_codet5_encoder_layer_indices: []
+support_codet5_attention_backend: eager
+support_codet5_projection_autocast: false

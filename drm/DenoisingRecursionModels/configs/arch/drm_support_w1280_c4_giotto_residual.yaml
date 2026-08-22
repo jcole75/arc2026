@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w1280_c4_codet5_residual
+  - _self_
+
+support_codet5_model_path: ${oc.env:DRM_GIOTTO_MODEL_PATH,/kaggle/input/giotto-longt5-arc-model}
+support_codet5_source: giotto-longt5-arc-model
+support_codet5_max_length: 2048
+support_codet5_prompt_format: giotto_tokens

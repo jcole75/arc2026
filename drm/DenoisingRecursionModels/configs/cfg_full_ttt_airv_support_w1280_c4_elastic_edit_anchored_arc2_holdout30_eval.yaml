@@ -1,0 +1,8 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_arc2_lr1e4_flat_nowarmup_eval
+  - override /arch: drm_support_w1280_c4_edit_observed_only_elastic_anchored
+  - _self_
+
+# Evaluate the anchored elastic+edit pretraining continuation at the canonical
+# fixed C4 inference depth. The elastic schedule is training-only; retaining it
+# here preserves the checkpoint's exact architecture/source contract.

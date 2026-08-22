@@ -1,0 +1,18 @@
+defaults:
+  - cfg_pretrain_support_idfree_w512_c4
+  - _self_
+
+# Coverage-preserving PUMA integration smoke: three ordinary random-mask
+# updates for each confidence-progressive update.  This config is not an
+# accuracy experiment and intentionally uses the small width-512 model.
+progressive_unmasking: true
+progressive_unmasking_fraction: 0.25
+progressive_unmasking_reveals_per_step: 64
+progressive_unmasking_confidence_threshold: null
+progressive_unmasking_initialize_from_ordinary_step: null
+
+disable_compile: true
+wandb_log_interval_steps: 1
+checkpoint_interval_steps: 4
+checkpoint_keep: 2
+save_optimizer_state: true

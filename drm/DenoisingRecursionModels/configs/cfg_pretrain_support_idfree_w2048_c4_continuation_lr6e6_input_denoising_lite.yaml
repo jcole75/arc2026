@@ -1,0 +1,21 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long_lr3e5_input_denoising_lite
+  - _self_
+
+# Dose-extension of the completed step-1.65M conjoint branch. At 1.65M the
+# original cosine has reached 6e-6, so continue there without a second warmup.
+lr: 6e-6
+lr_min_ratio: 1.0
+lr_warmup_steps: 0
+max_steps: 1700000
+stop_after_steps: 1700000
+
+global_batch_size: 64
+checkpoint_interval_steps: 25000
+checkpoint_keep: 3
+save_optimizer_state: true
+resume_checkpoint_state: true
+
+# The step-1.65M treatment already contains the adapter and its optimizer
+# state. Appended-parameter relaxation is no longer required on this resume.
+resume_optimizer_allow_appended_params: false

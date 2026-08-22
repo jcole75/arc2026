@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w1280_c4_codet5_large_residual
+  - _self_
+
+# Orthogonal, function-preserving additions to the pretrained W1280 trunk:
+# frozen CodeT5-large support conditioning and an observed-support edit prior.
+# Both output paths begin at exactly zero.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+elastic_recurrence_depths: []
+elastic_recurrence_schedule: []

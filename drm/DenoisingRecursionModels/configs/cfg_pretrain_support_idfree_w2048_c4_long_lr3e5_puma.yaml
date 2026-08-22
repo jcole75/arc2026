@@ -1,0 +1,17 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long_lr3e5_halt_detached_edit_elastic_anchored
+  - _self_
+
+# Coverage-preserving progressive-unmasking continuation.  The launcher varies
+# the progressive-update dose while holding the source checkpoint, optimizer,
+# example mixture, online augmentations, and total update count fixed.
+progressive_unmasking: true
+progressive_unmasking_fraction: 0.25
+progressive_unmasking_reveals_per_step: 64
+progressive_unmasking_confidence_threshold: null
+progressive_unmasking_initialize_from_ordinary_step: 1600000
+
+optimizer: adam_atan2
+checkpoint_interval_steps: 5000
+checkpoint_keep: 12
+save_optimizer_state: true

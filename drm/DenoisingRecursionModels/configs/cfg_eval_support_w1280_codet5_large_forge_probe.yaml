@@ -1,0 +1,25 @@
+defaults:
+  - cfg_local_arc1_easy_support_w1280_codet5_large_residual_eval
+  - _self_
+
+data_paths:
+  - data/concept_forge_data_experiment_20260815/forge_probe
+data_paths_test:
+  - data/concept_forge_data_experiment_20260815/forge_probe
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      forge_probe: 'forge::'
+
+support_context: true
+support_max_examples: 8
+disable_compile: true
+
+arch:
+  support_codet5_max_length: 4096
+  support_codet5_truncation_side: left
+  support_codet5_encoder_microbatch_size: 32

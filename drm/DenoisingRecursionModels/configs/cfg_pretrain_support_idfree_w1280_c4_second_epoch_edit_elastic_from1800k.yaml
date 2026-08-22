@@ -1,0 +1,26 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_long_lr6e5_halt_detached
+  - override /arch: drm_support_w1280_c4_edit_observed_only_elastic_anchored
+  - _self_
+
+# The 1.8M source optimizer predates only the two zero-start edit-prior
+# parameters. Preserve all inherited Adam-Atan2 buffers and append empty state
+# for those audited parameters. Elastic recurrence itself adds no parameters.
+resume_optimizer_allow_appended_params: true
+
+# Continue the existing 1.6M -> 3.2M second-epoch cosine. Launchers set the
+# absolute checkpoint and data paths and retain the original data offset.
+max_steps: 3200000
+stop_after_steps: 3200000
+global_batch_size: 128
+checkpoint_interval_steps: 25000
+checkpoint_keep: 80
+save_optimizer_state: true
+resume_checkpoint_state: true
+
+lr: 6.0e-6
+lr_min_ratio: 0.5
+lr_warmup_steps: 0
+lr_schedule_offset_step: 1600000
+lr_warmup_start_ratio: 1.0
+weight_decay: 0.1

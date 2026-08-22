@@ -1,0 +1,14 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_arc2_eval
+  - override arch: drm_support_w1280_c4_codet5_residual
+  - _self_
+
+# Keep the source checkpoint's detached halt-head treatment while adding the
+# zero-start frozen CodeT5 support residual used by the winning exact-coverage
+# architecture arm.
+arch:
+  halt_loss_backprop_to_backbone: false
+
+support_aux_loss: none
+support_aux_weight: 0.0
+disable_compile: true

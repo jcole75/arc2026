@@ -1,0 +1,13 @@
+defaults:
+  - drm_support_w1280_c4
+  - _self_
+
+# Function-preserving fork from the fixed-C4 W1280 checkpoint. The observed
+# edit gate contributes exactly zero at initialization.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+
+# Ten updates retain exactly 40 recurrent cycles: C4 receives six updates and
+# C2/C3/C5/C6 one each. A checkpoint step divisible by ten resumes at C4.
+elastic_recurrence_depths: [2, 3, 4, 5, 6]
+elastic_recurrence_schedule: [4, 2, 4, 3, 4, 5, 4, 6, 4, 4]

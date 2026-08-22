@@ -8,6 +8,10 @@ data_paths:
   - data/drm_pool_arc_mega_8m_seed1039
   - data/drm_pool_arc_gen_v2_all_seed2036
 data_sampling_weights: [0.80, 0.15, 0.05]
+# These are intended example-exposure proportions. Historical checkpoints
+# omitted this field and therefore used family-draw semantics, which realizes
+# 106/17/5 rather than the intended 103/19/6 examples at batch 128.
+data_sampling_weight_unit: example
 data_seed_offset: 0
 
 # Five logical loader passes safely exceed the two-million-step optimizer

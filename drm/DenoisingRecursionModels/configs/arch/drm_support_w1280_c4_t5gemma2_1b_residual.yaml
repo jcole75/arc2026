@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w1280_c4_codet5_residual
+  - _self_
+
+support_codet5_model_path: ${oc.env:DRM_T5GEMMA2_1B_MODEL_PATH,/kaggle/input/t5gemma2-1b-1b-numericchars}
+support_codet5_source: t5gemma2-1b-1b-longmix-chunk129-r16
+support_codet5_max_length: 2048
+support_codet5_prompt_format: digits_holdout

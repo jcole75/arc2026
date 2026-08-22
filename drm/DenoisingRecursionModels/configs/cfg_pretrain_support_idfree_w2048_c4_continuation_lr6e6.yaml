@@ -1,0 +1,17 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long_lr3e5_halt_detached_edit_elastic_anchored
+  - _self_
+
+# Mainline extension from the ordinary step-1.65M checkpoint. Keep the
+# terminal LR flat instead of restarting or stretching the completed cosine.
+lr: 6e-6
+lr_min_ratio: 1.0
+lr_warmup_steps: 0
+max_steps: 2000000
+stop_after_steps: 2000000
+
+global_batch_size: 64
+checkpoint_interval_steps: 25000
+checkpoint_keep: 15
+save_optimizer_state: true
+resume_checkpoint_state: true

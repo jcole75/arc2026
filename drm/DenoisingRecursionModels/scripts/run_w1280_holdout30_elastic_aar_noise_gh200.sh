@@ -195,7 +195,10 @@ PY
 TRAIN_BATCH="$($PYTHON_BIN -c 'import json,sys; print(json.load(open(sys.argv[1]))["selected_batch"])' "$OUTPUT_ROOT/batch_selection.json")"
 
 evaluate_arm() {
-  local arm="$1" step="$2" view="$3"; local root="$OUTPUT_ROOT/arms/$arm"
+  local arm="$1"
+  local step="$2"
+  local view="$3"
+  local root="$OUTPUT_ROOT/arms/$arm"
   local checkpoint="$root/step_$step"
   [[ "$view" == live ]] && checkpoint="$root/training_state_step_${step}.pt"
   local out="$root/eval_${view}_step_${step}"
@@ -207,7 +210,10 @@ evaluate_arm() {
 }
 
 train_arm() {
-  local arm="$1" target="$2" resume="$3"; local out="$OUTPUT_ROOT/arms/$arm"
+  local arm="$1"
+  local target="$2"
+  local resume="$3"
+  local out="$OUTPUT_ROOT/arms/$arm"
   TRAIN_BATCH="$TRAIN_BATCH"; train_args "$arm" "$out" "$target"
   [[ "$resume" == 1 ]] && TRAIN_ARGS+=(--resume)
   "${TRAIN_ARGS[@]}"

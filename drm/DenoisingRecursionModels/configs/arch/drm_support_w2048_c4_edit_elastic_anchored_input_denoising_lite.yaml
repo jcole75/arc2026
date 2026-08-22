@@ -1,0 +1,19 @@
+defaults:
+  - drm_support_w2048_c4_edit_observed_only_elastic_anchored
+  - _self_
+
+# CJ-DRM-lite: the ordinary DRM continues denoising the target, while a
+# target-independent auxiliary adapter reconstructs mildly masked query-input
+# cells. Feedback is disabled for the first long pretraining test so the
+# pretrained target trajectory is identical at initialization.
+input_denoising: true
+input_denoising_aux_weight: 0.03
+input_denoising_feedback: false
+input_denoising_clean_probability: 0.50
+input_denoising_mask_rates: [0.10, 0.25]
+input_denoising_anneal_start_fraction: 1.0
+input_denoising_anneal_end_fraction: 1.0
+input_denoising_channels: 64
+input_denoising_blocks: 2
+input_denoising_feedback_rank: 64
+input_denoising_context_consistency_weight: 0.0

@@ -1,0 +1,9 @@
+defaults:
+  - cfg_pretrain_support_idfree_w2048_c4_long_lr3e5_halt_detached_edit_elastic_anchored
+  - override /arch: drm_support_w2048_c4_edit_elastic_anchored_input_denoising_lite
+  - _self_
+
+# The adapter is appended after all checkpointed base/elastic-edit parameters.
+# Restore their Adam-atan2 moments exactly and initialize empty optimizer state
+# only for the newly attached input-denoising parameters.
+resume_optimizer_allow_appended_params: true

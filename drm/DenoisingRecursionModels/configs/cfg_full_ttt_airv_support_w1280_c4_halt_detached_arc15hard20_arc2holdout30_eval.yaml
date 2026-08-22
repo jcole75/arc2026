@@ -1,0 +1,14 @@
+defaults:
+  - cfg_full_ttt_airv_support_w1280_c4_halt_detached_eval
+  - _self_
+
+# Fixed inexpensive development benchmark. ARC-1.5 selection is a
+# checksummed source-order prefix; ARC-2 is the established holdout-30 split.
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 8, 32]
+    aggregated_voting: true
+    task_group_prefixes:
+      arc15_hard20: 'arc15_hard20::'
+      arc2_holdout30: 'arc2_holdout30::'

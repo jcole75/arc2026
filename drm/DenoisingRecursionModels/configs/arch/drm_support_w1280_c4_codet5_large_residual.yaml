@@ -1,0 +1,8 @@
+defaults:
+  - drm_support_w1280_c4_codet5_residual
+  - _self_
+
+support_codet5_model_path: ${oc.env:DRM_CODET5_LARGE_MODEL_PATH,/kaggle/input/codet5-large}
+support_codet5_source: jcole75/codet5-large
+support_codet5_max_length: 2100
+support_codet5_prompt_format: legacy

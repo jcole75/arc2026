@@ -1,0 +1,8 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w512_c4_codet5
+  - _self_
+
+# Transformers encoder execution is intentionally outside torch.compile for
+# this first frozen-transfer pilot.
+disable_compile: true

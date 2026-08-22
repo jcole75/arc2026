@@ -1,0 +1,10 @@
+defaults:
+  - drm_support_w1280_c4_codet5_residual
+  - _self_
+
+# Orthogonal zero-start additions: aligned support-edit logits and frozen
+# CodeT5 task conditioning. Both are initially neutral.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+elastic_recurrence_depths: []
+elastic_recurrence_schedule: []

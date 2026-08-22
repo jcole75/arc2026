@@ -1,0 +1,12 @@
+defaults:
+  - cfg_local_arc1_easy_support_eval
+  - override arch: drm_support_w1280_c4_codet5_residual
+  - _self_
+
+# Preserve the W1280 source checkpoint's halt-detached training treatment.
+arch:
+  halt_loss_backprop_to_backbone: false
+
+support_aux_loss: none
+support_aux_weight: 0.0
+disable_compile: true

@@ -1,0 +1,7 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_codet5_large_forge_continuation
+  - override arch: drm_support_w1280_c4_edit_codet5_large_residual
+  - _self_
+
+# Adds the orthogonal exact-zero observed-support edit gate to the same
+# optimizer-preserving CodeT5-large continuation contract.

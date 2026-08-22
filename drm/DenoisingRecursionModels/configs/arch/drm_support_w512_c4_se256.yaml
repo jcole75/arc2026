@@ -1,0 +1,6 @@
+# Support-encoder capacity ablation. Keep the recurrent W512-C4 trunk fixed.
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+support_encoder_channels: 256

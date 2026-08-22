@@ -24,20 +24,81 @@ def _task_id(name: str) -> str:
     return name.split("::", 1)[-1]
 
 
+def _expected_queries(solution: Any, *, task_id: str) -> list[Any]:
+    """Accept either ARC solution lists or evaluation puzzle dictionaries."""
+
+    if isinstance(solution, list):
+        return solution
+    if isinstance(solution, dict) and isinstance(solution.get("test"), list):
+        outputs = []
+        for index, query in enumerate(solution["test"]):
+            if not isinstance(query, dict) or "output" not in query:
+                raise ValueError(f"{task_id} test query {index} has no output")
+            outputs.append(query["output"])
+        return outputs
+    raise ValueError(f"unsupported solution format for {task_id}")
+
+
+def _summarize_rows(
+    rows: list[dict[str, Any]],
+    *,
+    full_canvas_shape: tuple[int, int],
+) -> dict[str, Any]:
+    if not rows:
+        raise ValueError("submission analysis requires at least one query")
+    count = len(rows)
+    canvas = list(full_canvas_shape)
+    return {
+        "query_count": count,
+        "attempt_1_shape_accuracy": sum(
+            row["attempts"][0]["shape_correct"] for row in rows
+        )
+        / count,
+        "attempt_2_shape_accuracy": sum(
+            row["attempts"][1]["shape_correct"] for row in rows
+        )
+        / count,
+        "top2_shape_coverage": sum(row["any_shape_correct"] for row in rows)
+        / count,
+        "top2_exact": sum(row["any_exact"] for row in rows) / count,
+        "mean_best_aligned_cell_accuracy": sum(
+            row["best_aligned_cell_accuracy"] for row in rows
+        )
+        / count,
+        "target_full_canvas_fraction": sum(
+            row["target_shape"] == canvas for row in rows
+        )
+        / count,
+        "attempt_1_full_canvas_fraction": sum(
+            row["attempts"][0]["shape"] == canvas for row in rows
+        )
+        / count,
+        "attempt_2_full_canvas_fraction": sum(
+            row["attempts"][1]["shape"] == canvas for row in rows
+        )
+        / count,
+    }
+
+
 def analyze(
     submission: dict[str, Any],
     solutions: dict[str, Any],
     rule_classes: dict[str, int] | None = None,
+    *,
+    full_canvas_shape: tuple[int, int] = (30, 30),
 ) -> dict[str, Any]:
     rows = []
     for submitted_name, query_attempts in submission.items():
         task_id = _task_id(submitted_name)
+        task_group = submitted_name.split("::", 1)[0] if "::" in submitted_name else "all"
         solution_key = submitted_name if submitted_name in solutions else task_id
         if solution_key not in solutions:
             raise KeyError(
                 f"no solution for {submitted_name!r} or stripped task ID {task_id!r}"
             )
-        expected_queries = solutions[solution_key]
+        expected_queries = _expected_queries(
+            solutions[solution_key], task_id=task_id
+        )
         if len(query_attempts) != len(expected_queries):
             raise ValueError(f"{task_id} query count mismatch")
         for query_index, (attempts, expected) in enumerate(
@@ -63,6 +124,7 @@ def analyze(
             rows.append(
                 {
                     "task_id": task_id,
+                    "task_group": task_group,
                     "query_index": query_index,
                     "target_shape": list(target.shape),
                     "rule_class": (
@@ -77,24 +139,18 @@ def analyze(
                 }
             )
 
-    count = len(rows)
+    summary = _summarize_rows(rows, full_canvas_shape=full_canvas_shape)
+    groups = {}
+    for group in sorted({row["task_group"] for row in rows}):
+        groups[group] = _summarize_rows(
+            [row for row in rows if row["task_group"] == group],
+            full_canvas_shape=full_canvas_shape,
+        )
     return {
         "format_version": 1,
-        "query_count": count,
-        "attempt_1_shape_accuracy": sum(
-            row["attempts"][0]["shape_correct"] for row in rows
-        )
-        / count,
-        "attempt_2_shape_accuracy": sum(
-            row["attempts"][1]["shape_correct"] for row in rows
-        )
-        / count,
-        "top2_shape_coverage": sum(row["any_shape_correct"] for row in rows) / count,
-        "top2_exact": sum(row["any_exact"] for row in rows) / count,
-        "mean_best_aligned_cell_accuracy": sum(
-            row["best_aligned_cell_accuracy"] for row in rows
-        )
-        / count,
+        "full_canvas_shape": list(full_canvas_shape),
+        **summary,
+        "groups": groups,
         "rows": rows,
     }
 

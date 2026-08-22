@@ -1,0 +1,11 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_edit_codet5_large_forge_continuation
+  - _self_
+
+# The launcher supplies encoder_layer_limit for the screened candidate.  The
+# inherited prefix is retained verbatim; no selected encoder tensor is reset.
+arch:
+  support_codet5_max_length: 4096
+  support_codet5_truncation_side: left
+  support_codet5_encoder_microbatch_size: 32
+  support_codet5_sort_by_length: true

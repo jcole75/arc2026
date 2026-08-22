@@ -1,0 +1,6 @@
+defaults:
+  - cfg_local_arc1_easy_support_w1280_halt_detached_eval
+  - override arch: drm_support_w1280_c4_giotto_residual
+  - _self_
+
+disable_compile: true

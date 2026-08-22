@@ -1,0 +1,11 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_edit_codet5_large_forge_continuation
+  - _self_
+
+# Sweep launchers override the endpoint, batch, peak, and ratios. Every arm
+# starts from the same optimizer-bearing step-1.6M hybrid conversion.
+max_steps: 1602000
+stop_after_steps: null
+checkpoint_interval_steps: 2000
+checkpoint_keep: 2
+wandb_log_interval_steps: 25

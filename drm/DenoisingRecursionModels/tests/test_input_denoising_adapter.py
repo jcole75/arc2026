@@ -21,6 +21,7 @@ from models.recursive_reasoning.rm import (
 )
 from pretrain import (
     _attach_input_denoising_controls,
+    _input_denoising_anneal_scale,
     _upgrade_checkpoint_to_recurrence_assistants,
 )
 
@@ -336,6 +337,33 @@ def test_disabled_input_denoising_matches_control_logits() -> None:
     torch.testing.assert_close(out_a["logits"], out_b["logits"], rtol=0, atol=0)
 
 
+def test_optional_input_denoiser_initialization_preserves_global_rng() -> None:
+    """Treatment/control arms must start the shared DRM RNG at the same state."""
+
+    torch.manual_seed(20260809)
+    control = RecursiveReasoningModel(_config().model_dump())
+    control_rng = torch.random.get_rng_state().clone()
+
+    torch.manual_seed(20260809)
+    treatment = RecursiveReasoningModel(
+        _config(
+            input_denoising=True,
+            input_denoising_aux_weight=0.03,
+            input_denoising_feedback=False,
+            input_denoising_channels=16,
+            input_denoising_blocks=1,
+        ).model_dump()
+    )
+    treatment_rng = torch.random.get_rng_state().clone()
+
+    # The optional adapter is initialized inside ``torch.random.fork_rng``.
+    # Its extra parameters therefore cannot shift output diffusion masks,
+    # halting exploration, or any other shared stochastic training path.
+    torch.testing.assert_close(control_rng, treatment_rng, rtol=0, atol=0)
+    assert not hasattr(control.core, "input_denoiser")
+    assert hasattr(treatment.core, "input_denoiser")
+
+
 def test_checkpoint_upgrade_and_training_aux_loss() -> None:
     source = _loss_model(_config())
     target = _loss_model(
@@ -383,6 +411,135 @@ def test_checkpoint_upgrade_and_training_aux_loss() -> None:
     loss.backward()
     grad = target.model.core.input_denoiser.token_head.weight.grad
     assert grad is not None and torch.isfinite(grad).all()
+
+
+def test_input_denoising_anneal_scale_is_stage_local_and_exact() -> None:
+    assert _input_denoising_anneal_scale(
+        step=50, total_steps=100, start_fraction=0.5
+    ) == 1.0
+    assert _input_denoising_anneal_scale(
+        step=70, total_steps=100, start_fraction=0.5, end_fraction=0.9
+    ) == 0.5
+    assert _input_denoising_anneal_scale(
+        step=90, total_steps=100, start_fraction=0.5, end_fraction=0.9
+    ) == 0.0
+    assert _input_denoising_anneal_scale(
+        step=100, total_steps=100, start_fraction=0.5, end_fraction=0.9
+    ) == 0.0
+    # Default one means no annealing and preserves historical training.
+    assert _input_denoising_anneal_scale(
+        step=100, total_steps=100, start_fraction=1.0
+    ) == 1.0
+
+
+def test_input_denoising_controls_anneal_corruption_to_clean() -> None:
+    batch = _grid_batch()
+    train_state = SimpleNamespace(step=70, total_steps=100, model=None)
+    config = SimpleNamespace(
+        seed=0,
+        arch=SimpleNamespace(
+            input_denoising=True,
+            input_denoising_clean_probability=0.5,
+            input_denoising_mask_rates=(1.0,),
+            input_denoising_anneal_start_fraction=0.5,
+            input_denoising_anneal_end_fraction=0.9,
+            mask_token_id=12,
+        ),
+    )
+
+    _attach_input_denoising_controls(config, train_state, batch, rank=0)
+
+    torch.testing.assert_close(
+        batch["input_denoising_aux_scale"], torch.full((2,), 0.5)
+    )
+    torch.testing.assert_close(
+        batch["input_denoising_effective_clean_probability"],
+        torch.full((2,), 0.75),
+    )
+
+
+def test_input_denoising_controls_are_clean_at_annealed_endpoint() -> None:
+    batch = _grid_batch()
+    original = batch["inputs"].clone()
+    train_state = SimpleNamespace(step=90, total_steps=100, model=None)
+    config = SimpleNamespace(
+        seed=0,
+        arch=SimpleNamespace(
+            input_denoising=True,
+            input_denoising_clean_probability=0.0,
+            input_denoising_mask_rates=(1.0,),
+            input_denoising_anneal_start_fraction=0.5,
+            input_denoising_anneal_end_fraction=0.9,
+            mask_token_id=12,
+        ),
+    )
+
+    _attach_input_denoising_controls(config, train_state, batch, rank=0)
+
+    torch.testing.assert_close(batch["inputs"], original)
+    assert not batch["input_corruption_mask"].any()
+    assert batch["input_denoising_aux_scale"].eq(0).all()
+    assert batch["input_denoising_effective_clean_probability"].eq(1).all()
+
+
+def test_input_denoising_auxiliary_reaches_shared_support_encoder() -> None:
+    """The reconstruction task must train shared task context, not only its head."""
+
+    model = RecursiveReasoningModel(
+        _config(
+            support_context=True,
+            support_encoder_channels=8,
+            puzzle_emb_len=1,
+            input_denoising=True,
+            input_denoising_aux_weight=0.03,
+            input_denoising_feedback=False,
+            input_denoising_channels=16,
+            input_denoising_blocks=1,
+        ).model_dump()
+    )
+    batch = _grid_batch()
+    generator = torch.Generator().manual_seed(20260809)
+    batch.update(
+        {
+            "support_inputs": torch.randint(
+                2, 12, (2, 2, 900), generator=generator
+            ),
+            "support_labels": torch.randint(
+                2, 12, (2, 2, 900), generator=generator
+            ),
+            "support_mask": torch.ones(2, 2, dtype=torch.bool),
+        }
+    )
+    task_prefix = model.core.encode_task(batch)
+    assert task_prefix is not None and task_prefix.requires_grad
+
+    clean = batch["inputs"]
+    corruption_mask = torch.zeros_like(clean, dtype=torch.bool)
+    corruption_mask[:, :5] = valid_input_cell_mask(
+        clean, mask_token_id=12
+    )[:, :5]
+    noisy = torch.where(
+        corruption_mask,
+        torch.full_like(clean, 12),
+        clean,
+    )
+    denoising = model.core.input_denoiser(
+        noisy,
+        clean_targets=clean,
+        corruption_mask=corruption_mask,
+        task_vector=task_prefix[:, 0],
+        timesteps=torch.full((2,), 0.25),
+    )
+    denoising.auxiliary_loss_per_example.sum().backward()
+
+    support_gradients = [
+        parameter.grad
+        for parameter in model.core.support_encoder.parameters()
+        if parameter.grad is not None
+    ]
+    assert support_gradients
+    assert all(torch.isfinite(gradient).all() for gradient in support_gradients)
+    assert any(torch.count_nonzero(gradient) for gradient in support_gradients)
 
 
 def test_eval_rejects_training_corruption_controls() -> None:

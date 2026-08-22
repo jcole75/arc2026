@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w1280_c4
+  - _self_
+
+# Fixed-C4 observed-cell edit prior for a clean 2x2 factorial against the
+# CodeT5 residual. The zero-start gate preserves the source checkpoint's
+# initial logits exactly.
+dense_edit_logit_prior: true
+dense_edit_logit_prior_mode: observed_only_neutral
+elastic_recurrence_depths: []
+elastic_recurrence_schedule: []

@@ -1,0 +1,4 @@
+defaults:
+  - cfg_full_ttt_airv_support_w2048_c4_elastic_edit_arc15_arc2full_eval
+  - override /arch: drm_support_w2048_c4_edit_elastic_anchored_input_denoising_lite
+  - _self_

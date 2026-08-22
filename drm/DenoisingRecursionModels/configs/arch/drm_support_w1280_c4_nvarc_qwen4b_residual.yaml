@@ -1,0 +1,11 @@
+defaults:
+  - drm_support_w1280_c4_codet5_residual
+  - _self_
+
+# The historical support_codet5_* field names now denote any original-text
+# transformer branch. This arm uses the long-trained 16-token NVARC Qwen3-4B.
+support_codet5_model_path: ${oc.env:DRM_NVARC_QWEN4B_MODEL_PATH,/kaggle/input/qwen3_4b_grids15_sft139/transformers/bfloat16/1}
+support_codet5_source: sorokin/qwen3_4b_grids15_sft139
+support_codet5_max_length: 512
+support_codet5_prompt_format: nvarc_chat
+support_codet5_pooling: last

@@ -1,0 +1,7 @@
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4_edit_codet5_large_shallow_compute_match
+  - _self_
+
+arch:
+  support_codet5_max_length: 2100
+  support_codet5_encoder_layer_limit: 3

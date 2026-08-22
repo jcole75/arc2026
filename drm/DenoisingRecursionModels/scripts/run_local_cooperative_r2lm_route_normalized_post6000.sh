@@ -102,7 +102,8 @@ print(json.dumps(payload, indent=2, sort_keys=True))
 PY
 
 validate_metrics() {
-  local label="$1" metrics="$FINAL_ROOT/$label/step_6000/metrics.json"
+  local label="$1"
+  local metrics="$FINAL_ROOT/$label/step_6000/metrics.json"
   [[ -s "$metrics" ]] || return 1
   "$PYTHON_BIN" - "$metrics" "$CHECKPOINT" <<'PY'
 import json, math, sys

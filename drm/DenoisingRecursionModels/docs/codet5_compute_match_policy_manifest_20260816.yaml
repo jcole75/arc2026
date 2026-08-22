@@ -1,0 +1,98 @@
+policy_version: architecture-frontier-v1
+track: B
+status: running_shortlist
+claim_label: smooth-metric-promising
+hypothesis: >-
+  A frozen project-trained text encoder, combined with the optimizer-bearing
+  W1280 DRM through an exact-zero residual and the inherited observed edit
+  prior, can extend the parent's task-disjoint quality-versus-GH200-time
+  frontier. Layer-drop-eligible blocks may transfer better to a shallow
+  encoder than blocks protected during layer dropout.
+candidate: codet5_longt5_support_encoder_family
+matched_parent: >-
+  optimizer-bearing W1280 DRM step 1600000; no-support and edit-only controls
+  are references and are not eligible winners
+source_checkpoint_by_scale:
+  w1280: /lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_hybrid_forge_pretrain_sweep_20260816/source_codet5_large_edit/step_1600000
+code_commit: 4ebc3ebd45df6161f3218f1b4ff005c9dedad920
+dirty_diff_hash: f179e5d20aa36b36320c963308f653601990c462da41a17a4ab02cc890f06364
+source_snapshot: /lambda/nfs/east-3/arc2026-drm/repo_codet5_policy_frontier_20260816
+data_manifest_hash: 00f8a03e1dd6808199c5d9a5ca89d06a0201728d01f76c8de7dc852e191e4ed0
+evaluation_suite_hash: 8161905f1ef0893c2a3e8b939c5a9cfe83a06fca0c25439537d36ccd48d6b049
+scale_axis: measured_gh200_training_time
+scale_rungs:
+  - width: 1280
+    source_step: 1600000
+held_out_rung: unavailable
+single_scale_exception:
+  required: true
+  rationale: >-
+    This is an optimizer-preserving retrofit of the mature W1280 lineage.
+    Older width-256 and width-512 target-tuning/smoke artifacts use different
+    source maturity, data, and budgets, and no matched width-1024 counterpart
+    was found. A fixed-data three-rung source lineage therefore does not
+    currently exist, so this is local W1280 evidence rather than an
+    architecture-scaling claim.
+  pretraining_authorized: false
+fixed_factors:
+  data_mix_example_weights: [0.72, 0.135, 0.045, 0.10]
+  data_order_seed_offset: 0
+  optimizer: adam_atan2_resumed_by_parameter_name
+  source_step: 1600000
+  support_prompt_format: legacy
+  support_truncation_side: left
+  support_length_sorting: true
+  evaluator: forge_probe_compute_match_split_20260816
+search_space:
+  systems_screen:
+    physical_batch: measured_candidate_specific_frontier
+    encoder_microbatch: measured_candidate_specific_frontier
+  initial_shortlist:
+    peak_lr: [1.0e-5, 2.0e-5, 4.0e-5]
+    process_wall_seconds: 300
+  policy_frontier:
+    design: paired_successive_halving
+    first_stage_configurations_per_candidate: 16
+    first_stage_process_wall_seconds: 90
+    peak_lr: log_uniform_8e-6_to_8e-5
+    warmup_fraction: uniform_0.05_to_0.40
+    lr_min_ratio: log_uniform_0.10_to_0.80
+    weight_decay: log_uniform_0.01_to_0.30
+    confirmation_process_wall_seconds: 300
+    convergence_check: independent_proposal_halves_and_bootstrap_frontier
+search_seed: 20260816
+training_seeds: [42, 43]
+primary_smooth_metric: evaluator_faithful_cell_accuracy
+exact_metrics: [pass_at_1, pass_at_2, pass_at_10, pass_at_32]
+smallest_effect_of_interest:
+  pass_at_2_tasks: 1
+  cell_accuracy: 0.02
+training_compute_definition: >-
+  Candidate-specific confirmed physical batch and encoder microbatch under an
+  80 GiB reserved-memory cap, compared at equal measured GH200 process wall
+  time. Actual steps and examples are recorded per run.
+inference_compute_definition: >-
+  Identical DRM recurrent calls, AIRV views, decoding configuration, and
+  evaluator for every candidate; frozen encoder latency and peak memory are
+  recorded separately.
+promotion_rule: >-
+  Use the initial 22-candidate screen only to shortlist. Estimate a broader
+  paired hyperparameter frontier for viable families. Advance at most one
+  primary candidate and one uncertainty backup to the untouched final32
+  cohort, require two independent training/evaluation seeds, and rank by
+  pass@2, pass@10, pass@1, cell accuracy, then negative loss at equal wall
+  time. Base/native controls cannot win.
+stop_rule: >-
+  Stop or expand search if the optimum is pinned to a boundary, independent
+  proposal halves disagree by more than the smallest effect of interest, the
+  top-candidate seed interval overlaps a practical reversal, exact metrics do
+  not support the smooth-metric ordering, or any lineage/leakage/evaluator
+  contract fails.
+pretraining_gate:
+  auto_launch_allowed: false
+  requirements:
+    - policy_frontier_complete
+    - primary_plus_backup_final_complete
+    - two_seed_disjoint_task_confirmation
+    - explicit_single_scale_risk_exception
+    - inherited_weights_reinitialized_false
