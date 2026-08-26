@@ -814,6 +814,45 @@ def build_dashboard_data(  # noqa: PLR0912, PLR0915
         and elapsed_seconds >= 0
     ):
         dashboard_state["wall_seconds"] = float(elapsed_seconds)
+    fully_solved_top1 = sum(
+        task["completed_queries"] == task["test_count"]
+        and task["top1_hits"] == task["test_count"]
+        for task in tasks
+    )
+    fully_solved_top2 = sum(
+        task["completed_queries"] == task["test_count"]
+        and task["top2_hits"] == task["test_count"]
+        for task in tasks
+    )
+    wall_seconds = dashboard_state.get("wall_seconds")
+    wall_hours = (
+        float(wall_seconds) / 3600.0
+        if isinstance(wall_seconds, (int, float))
+        and not isinstance(wall_seconds, bool)
+        and wall_seconds > 0
+        else None
+    )
+    metrics.update(
+        {
+            "fully_solved_tasks_top1": fully_solved_top1,
+            "fully_solved_tasks_top2": fully_solved_top2,
+            "fully_solved_tasks_top1_per_hour": (
+                fully_solved_top1 / wall_hours if wall_hours else None
+            ),
+            "fully_solved_tasks_top2_per_hour": (
+                fully_solved_top2 / wall_hours if wall_hours else None
+            ),
+            "official_top1_points_per_hour": (
+                official_top1_points / wall_hours if wall_hours else None
+            ),
+            "official_top2_points_per_hour": (
+                official_top2_points / wall_hours if wall_hours else None
+            ),
+            "completed_tasks_per_hour": (
+                completed_task_count / wall_hours if wall_hours else None
+            ),
+        }
+    )
     first_settings = next(
         (
             task.get("settings")
@@ -1073,7 +1112,7 @@ function gridHTML(grid,title,good,compare,compareLabel){
 }
 function renderSummary(){
   const m=DATA.metrics,p=DATA.protocol_metrics||{},a=DATA.cheat_path_audit||{},s=DATA.state,activeRun=Boolean(s.active)&&!Boolean(s.final),progress=m.completed_queries/Math.max(1,m.expected_queries);const helperHash=(a.runtime_tool_hashes||[])[0]||"pending";const runSettings=DATA.protocol?.settings||{};const model=runSettings.model_id||"Qwen3.8-27B";const subset=DATA.selection_explicit?"selected subset":"full task set";const concurrency=DATA.protocol?.concurrency??"unknown";const limits=[["context",runSettings.context_size],["output",runSettings.output_limit],["code timeout",runSettings.stage_timeout]].filter(([,value])=>value!=null).map(([label,value])=>`${label} ${value}`).join(" · ");const reconcileKnown=Object.hasOwn(runSettings,"reconcile_valid_code_discrepancy")||Object.hasOwn(runSettings,"reconcile_after_failed_runtime_recovery");const reconcileOn=runSettings.reconcile_valid_code_discrepancy===true||runSettings.reconcile_after_failed_runtime_recovery===true;const codeOnly=runSettings.code_only===true||runSettings.single_code_only===true;const mode=[codeOnly?"code-only":null,runSettings.opencode_variant?`reasoning ${runSettings.opencode_variant}`:null,reconcileKnown?`reconcile ${reconcileOn?'on':'off'}`:null,runSettings.solver_tool_first===true?"tool-first":null].filter(Boolean).join(" · ");const protocolName=DATA.protocol?.name||"Grouped task solver";const viewProgress=DATA.protocol?.view_progress;const viewProgressHTML=viewProgress?`<span>AIRV views ${esc(viewProgress.completed)}/${esc(viewProgress.planned)}</span>`:"";const serverActivityHTML=activeRun?`<span>vLLM ${Math.round(s.vllm_running||0)} running / ${Math.round(s.vllm_waiting||0)} waiting</span>`:`<span>${s.final?'Archived run · current server metrics hidden':'Server metrics hidden · run inactive'}</span>`;
-  const wallHours=Math.max(Number(s.wall_seconds||0)/3600,1/3600);const fullySolved=DATA.tasks.filter(task=>task.completed_queries===task.test_count&&task.top1_hits===task.test_count).length;const exactPerHour=fullySolved/wallHours;const pointsPerHour=Number(m.official_top1_points||0)/wallHours;const completedPerHour=Number(m.completed_tasks||0)/wallHours;
+  const wallHours=Math.max(Number(s.wall_seconds||0)/3600,1/3600);const fullySolved=Number(m.fully_solved_tasks_top1??DATA.tasks.filter(task=>task.completed_queries===task.test_count&&task.top1_hits===task.test_count).length);const exactPerHour=Number(m.fully_solved_tasks_top1_per_hour??fullySolved/wallHours);const pointsPerHour=Number(m.official_top1_points_per_hour??Number(m.official_top1_points||0)/wallHours);const completedPerHour=Number(m.completed_tasks_per_hour??Number(m.completed_tasks||0)/wallHours);
   const expectation=DATA.expectation||{};const raw=DATA.raw_diagnostic_metrics||{};const rawDiffers=Number(raw.official_top1_points||0)!==Number(m.official_top1_points||0)||Number(raw.official_top2_points||0)!==Number(m.official_top2_points||0);const rawCard=rawDiffers?`<div class="card"><small>Raw unmerged record score</small><strong>${Number(raw.official_top1_points||0).toFixed(2)} / ${Number(raw.official_top2_points||0).toFixed(2)}</strong><em>top-1 / top-2 diagnostic only; includes protocol-rejected rows</em></div>`:"";const expectationCard=expectation.matched_tasks?`<div class="card"><small>Matched best-run expectation</small><strong>${Number(expectation.actual_top1_points||0).toFixed(2)} / ${Number(expectation.reference_top1_points||0).toFixed(2)}</strong><em>${expectation.clearly_below_expectations?'clearly below · stop/review':expectation.enough_evidence?'within continuation gate':'collecting evidence'} · ${expectation.matched_tasks} matched tasks</em></div>`:`<div class="card"><small>Matched best-run expectation</small><strong>collecting</strong><em>wait for completed tasks</em></div>`;const expectationNote=expectation.clearly_below_expectations?`<div class="protocol"><b>Monitoring alert:</b> both top-1 and top-2 are below 50% of the matched reference after ${expectation.matched_tasks} tasks, and this subset was not historically harder. Stop and review before spending the remaining run.</div>`:"";
   document.getElementById("summary").innerHTML=`<h1>ARC-2 / grouped task solver</h1><p class="sub">${esc(model)} · ${m.expected_tasks} whole-task jobs (${subset}) · concurrency ${esc(concurrency)}${limits?` · ${esc(limits)}`:""}${mode?` · ${esc(mode)}`:""} · shared transform across every test input</p><div class="run-line"><span class="status ${activeRun?'':'stopped'}"><i></i>${s.final?'Complete':activeRun?'Running':'Stopped'}</span><span>Updated ${esc(DATA.updated_at)}</span><span>Wall ${duration(s.wall_seconds)}</span>${serverActivityHTML}</div><div class="progress"><span style="width:${(100*progress).toFixed(1)}%"></span></div><div class="cards"><div class="card"><small>Completed queries</small><strong>${m.completed_queries}/${m.expected_queries}</strong><em>${m.completed_tasks}/${m.expected_tasks} complete tasks</em></div><div class="card"><small>Fully solved tasks / hour</small><strong>${exactPerHour.toFixed(2)}</strong><em>${fullySolved} exact tasks · evaluator wall</em></div><div class="card"><small>Task points / hour</small><strong>${pointsPerHour.toFixed(2)}</strong><em>${completedPerHour.toFixed(2)} completed tasks/hour</em></div><div class="card"><small>Kaggle top-1 lower bound</small><strong>${pct(m.official_task_macro_top1)}</strong><em>${m.official_top1_points.toFixed(2)}/${m.expected_tasks} task points</em></div><div class="card"><small>Kaggle top-2 lower bound</small><strong>${pct(m.official_task_macro_top2)}</strong><em>${m.official_top2_points.toFixed(2)}/${m.expected_tasks} task points</em></div><div class="card"><small>Manual pre-code available</small><strong>${p.precommit_available_tasks||0}/${m.expected_tasks}</strong><em>${p.precommit_length_tasks||0} exhausted before visible answer</em></div><div class="card"><small>Error feedback / reconcile</small><strong>${p.runtime_recovery_tasks||0} / ${p.reconciliation_tasks||0}</strong><em>task-level model follow-ups</em></div><div class="card"><small>Missing submission slots</small><strong>${p.missing_attempt_1||0} / ${p.missing_attempt_2||0}</strong><em>attempt 1 / attempt 2</em></div><div class="card"><small>Forbidden access succeeded</small><strong>${a.successful_forbidden_tasks||0}</strong><em>${a.blocked_access_attempts||0} attempts blocked</em></div><div class="card"><small>Label-free workspace preflight</small><strong>${a.workspace_preflight_tasks||0}/${a.completed_task_count||0}</strong><em>${a.stale_or_label_issue_tasks||0} stale, label, or symlink issues</em></div><div class="card"><small>Read-only helper audit</small><strong>${a.runtime_tool_clean?'clean':'pending'}</strong><em title="${esc(helperHash)}">sha256 ${esc(helperHash.slice(0,12))}</em></div></div><div class="protocol"><b>Protocol:</b> ${esc(protocolName)}. <b>Attempt 1:</b> ${esc(DATA.protocol?.candidate_1||"final shared solver.py output")}. <b>Attempt 2:</b> ${esc(DATA.protocol?.candidate_2||"second candidate")}. Errors are fed to a label-free runtime-repair turn when enabled. Scores shown are official task-macro lower bounds over exactly the displayed task set.</div><div class="protocol"><b>Cheat-path audit:</b> each completed task must prove an exact label-free <code>arc_data.json</code>, a fresh workspace without solution/checkpoint/submission artifacts or symlinks, isolated host paths and network, and a scanned read-only helper module. Blocked attempts are shown separately from successful access.</div>`;
   document.querySelector("#summary .cards").insertAdjacentHTML("beforeend",expectationCard);

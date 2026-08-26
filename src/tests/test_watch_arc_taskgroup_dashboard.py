@@ -354,7 +354,7 @@ def test_grouped_dashboard_scores_code_and_frozen_candidate_by_task():
         challenges=challenges,
         solutions=solutions,
         phases={"b": {"phase": "code"}},
-        state={"active": 1},
+        state={"active": 1, "wall_seconds": 3600},
         source="test",
         updated_at="now",
     )
@@ -365,6 +365,13 @@ def test_grouped_dashboard_scores_code_and_frozen_candidate_by_task():
     assert data["metrics"]["expected_queries"] == 3
     assert data["metrics"]["official_task_macro_top1"] == 0.25
     assert data["metrics"]["official_task_macro_top2"] == 0.5
+    assert data["metrics"]["fully_solved_tasks_top1"] == 0
+    assert data["metrics"]["fully_solved_tasks_top2"] == 1
+    assert data["metrics"]["fully_solved_tasks_top1_per_hour"] == 0.0
+    assert data["metrics"]["fully_solved_tasks_top2_per_hour"] == 1.0
+    assert data["metrics"]["official_top1_points_per_hour"] == 0.5
+    assert data["metrics"]["official_top2_points_per_hour"] == 1.0
+    assert data["metrics"]["completed_tasks_per_hour"] == 1.0
     task_a = next(task for task in data["tasks"] if task["task_id"] == "a")
     task_b = next(task for task in data["tasks"] if task["task_id"] == "b")
     assert task_a["phase"] == "complete"
