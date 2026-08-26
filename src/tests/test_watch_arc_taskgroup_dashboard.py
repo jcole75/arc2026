@@ -563,6 +563,8 @@ def test_grouped_html_has_navigation_reasoning_and_refresh_persistence():
     assert "Task points / hour" in html
     assert "completed tasks/hour" in html
     assert "evaluator wall" in html
+    assert "Fallback completed" in html
+    assert "it does not mean the candidate is correct" in html
     assert ".grid td.bad" in html
     assert 'Gold · differences vs Attempt 1' in html
     assert 'q.attempt_1,"Attempt 1"' in html
