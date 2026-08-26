@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -35,6 +36,51 @@ def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
     assert args.opencode_variant == "xhigh"
     assert args.precommit_unrestricted_reasoning is False
     assert args.precommit_format_repair is True
+    assert args.task_panel_manifest is None
+    assert args.task_panel is None
+
+
+def test_task_panel_manifest_pins_challenges_and_selected_ids(tmp_path):
+    challenges = {
+        "a": {"train": [], "test": [{"input": [[1]]}]},
+        "b": {"train": [], "test": [{"input": [[2]]}]},
+    }
+    challenges_path = tmp_path / "challenges.json"
+    challenges_path.write_text(json.dumps(challenges))
+    manifest_path = tmp_path / "panel.json"
+    manifest = {
+        "format_version": 1,
+        "protocol": "arc2-label-free-paired-panels-v1",
+        "source": {
+            "sha256": hashlib.sha256(challenges_path.read_bytes()).hexdigest(),
+            "task_count": 2,
+        },
+        "dev_task_ids": ["a"],
+        "confirm_task_ids": ["b"],
+    }
+    manifest_path.write_text(json.dumps(manifest))
+
+    task_ids, provenance = runner.load_task_panel(
+        manifest_path,
+        panel="dev",
+        challenges_path=challenges_path,
+        challenges=challenges,
+    )
+
+    assert task_ids == ["a"]
+    assert provenance["panel"] == "dev"
+    assert provenance["task_ids"] == ["a"]
+    assert provenance["challenge_sha256"] == manifest["source"]["sha256"]
+    assert len(provenance["manifest_sha256"]) == 64
+
+    challenges_path.write_text(json.dumps({**challenges, "c": challenges["a"]}))
+    with pytest.raises(SystemExit, match="challenge SHA-256 mismatch"):
+        runner.load_task_panel(
+            manifest_path,
+            panel="dev",
+            challenges_path=challenges_path,
+            challenges={**challenges, "c": challenges["a"]},
+        )
 
 
 def test_adaptive_airv_runs_two_label_free_whole_task_views_and_inverts(

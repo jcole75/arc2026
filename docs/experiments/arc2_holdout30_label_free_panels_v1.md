@@ -40,6 +40,11 @@ Use the exact reproduced 44.44% protocol on both arms:
 - isolated filesystem/network sandbox;
 - all 15 `dev15` tasks admitted concurrently.
 
+Select the panel with
+`--task-panel-manifest docs/experiments/arc2_holdout30_label_free_panels_v1.json --task-panel dev`.
+The runner verifies the manifest's challenge hash and records the manifest hash,
+panel name, and exact task IDs in its resume metadata.
+
 The control uses the reproduced 32,768-token precommit. The experimental arm
 changes only `--precommit-output-limit` to 16,384. In the exact reproduction,
 all 28 tasks completed at the time this experiment was selected exhausted the

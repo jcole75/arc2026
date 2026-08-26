@@ -82,6 +82,50 @@ def _parse_task_ids(spec: str | None) -> list[str] | None:
     return [value.strip() for value in spec.split(",") if value.strip()]
 
 
+def load_task_panel(
+    manifest_path: Path,
+    *,
+    panel: str,
+    challenges_path: Path,
+    challenges: dict[str, Any],
+) -> tuple[list[str], dict[str, Any]]:
+    """Load a pinned label-free task panel and verify its challenge source."""
+    raw_manifest = manifest_path.read_bytes()
+    manifest = json.loads(raw_manifest)
+    if not isinstance(manifest, dict):
+        raise SystemExit("task panel manifest must be a JSON object")
+    if manifest.get("protocol") != "arc2-label-free-paired-panels-v1":
+        raise SystemExit("unsupported task panel manifest protocol")
+    source = manifest.get("source") or {}
+    challenge_sha256 = hashlib.sha256(challenges_path.read_bytes()).hexdigest()
+    if source.get("sha256") != challenge_sha256:
+        raise SystemExit(
+            "task panel challenge SHA-256 mismatch; refusing a drifting panel"
+        )
+    key = f"{panel}_task_ids"
+    task_ids = manifest.get(key)
+    if not isinstance(task_ids, list) or not task_ids:
+        raise SystemExit(f"task panel manifest has no non-empty {key}")
+    normalized = [str(task_id) for task_id in task_ids]
+    if len(set(normalized)) != len(normalized):
+        raise SystemExit(f"task panel {panel} contains duplicate task IDs")
+    missing = sorted(set(normalized) - set(challenges))
+    if missing:
+        raise SystemExit(
+            "task panel contains IDs absent from challenges: " + ",".join(missing)
+        )
+    if int(source.get("task_count", -1)) != len(challenges):
+        raise SystemExit("task panel source task count does not match challenges")
+    provenance = {
+        "protocol": manifest["protocol"],
+        "panel": panel,
+        "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),
+        "challenge_sha256": challenge_sha256,
+        "task_ids": normalized,
+    }
+    return normalized, provenance
+
+
 def _evaluate_job(
     job: dict[str, Any],
     challenges: dict[str, Any],
@@ -451,6 +495,7 @@ def _resume_manifest(
             "proot_lib_dir": path_setting("proot_lib_dir"),
             "sandbox_python_bin": path_setting("sandbox_python_bin"),
             "sandbox_python_prefix": path_setting("sandbox_python_prefix"),
+            "task_panel": getattr(args, "task_panel_metadata", None),
         },
     }
 
@@ -831,6 +876,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--deadline-seconds", type=float, default=0)
     parser.add_argument("--final-buffer-seconds", type=float, default=600)
     parser.add_argument("--allowed-task-ids")
+    parser.add_argument("--task-panel-manifest", type=Path)
+    parser.add_argument("--task-panel", choices=("dev", "confirm"))
     parser.add_argument("--retry-errors", action="store_true")
     parser.add_argument("--allow-unclean-protocol", action="store_true")
     parser.add_argument("--opencode-bin", default=str(Path.home() / ".opencode/bin/opencode"))
@@ -905,6 +952,24 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     nvarc_submission = _load_json(args.nvarc_submission)
     if not isinstance(challenges, dict) or not isinstance(nvarc_submission, dict):
         raise SystemExit("challenges and NVARC submission must both be JSON objects")
+    if bool(args.task_panel_manifest) != bool(args.task_panel):
+        raise SystemExit(
+            "--task-panel-manifest and --task-panel must be supplied together"
+        )
+    if args.task_panel_manifest is not None and args.allowed_task_ids:
+        raise SystemExit(
+            "--task-panel-manifest cannot be combined with --allowed-task-ids"
+        )
+    allowed_task_ids = _parse_task_ids(args.allowed_task_ids)
+    task_panel_metadata = None
+    if args.task_panel_manifest is not None:
+        allowed_task_ids, task_panel_metadata = load_task_panel(
+            args.task_panel_manifest,
+            panel=args.task_panel,
+            challenges_path=args.challenges,
+            challenges=challenges,
+        )
+    args.task_panel_metadata = task_panel_metadata
 
     slot_report = _load_saved_slot_report(args.slot_report)
     if slot_report is None:
@@ -922,7 +987,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     jobs = build_opencode_jobs(
         slot_report,
         challenges,
-        allowed_task_ids=_parse_task_ids(args.allowed_task_ids),
+        allowed_task_ids=allowed_task_ids,
     )
     if args.max_items > 0:
         if args.airv_mode == "progressive2":
@@ -1052,6 +1117,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             len(job.get("queries") or [])
             for job in planned_jobs
         ),
+        "task_panel": task_panel_metadata,
         "started_unix": started,
     }
     if args.airv_mode == "progressive2":
