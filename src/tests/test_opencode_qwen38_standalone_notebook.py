@@ -29,6 +29,7 @@ def test_standalone_notebook_is_task_grouped_progressive_and_offline():
     assert 'ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True' in source
     assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in source
     assert '"--airv-mode"' in source
+    assert '"--job-order"' in source
     assert 'def server_startup_diagnostics() -> str:' in source
     assert 'Only {len(endpoints)}/{server_count} Qwen3.8 OpenCode servers became ready.' in source
     assert 'raise RuntimeError(message)' in source
@@ -110,6 +111,7 @@ def test_standalone_settings_assign_each_main_knob_once():
         "ENSEMBLE_OPENCODE_CONCURRENCY",
         "ENSEMBLE_OPENCODE_CONTEXT_SIZE",
         "ENSEMBLE_OPENCODE_AIRV_MODE",
+        "ENSEMBLE_OPENCODE_JOB_ORDER",
         "ENSEMBLE_OPENCODE_REQUIRE_L4X4",
         "ENSEMBLE_OPENCODE_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_STAGE_TIMEOUT",
@@ -136,6 +138,7 @@ def test_standalone_settings_assign_each_main_knob_once():
         assert sum(line.startswith(name + " ") for line in settings.splitlines()) == 1, name
     assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768" in settings
     assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in settings
+    assert 'ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"' in settings
     assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 8192" in settings

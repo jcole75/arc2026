@@ -36,6 +36,7 @@ from src.modules.nvarc_opencode_ensemble import (  # noqa: E402
     summarize_slot_report,
     transform_task_for_view,
     validate_airv_view_records,
+    visible_task_cost,
 )
 
 
@@ -80,6 +81,28 @@ def _parse_task_ids(spec: str | None) -> list[str] | None:
     if not spec:
         return None
     return [value.strip() for value in spec.split(",") if value.strip()]
+
+
+def order_jobs(
+    jobs: list[dict[str, Any]],
+    challenges: dict[str, Any],
+    *,
+    policy: str,
+) -> list[dict[str, Any]]:
+    """Order atomic tasks using label-free information only."""
+    if policy == "challenge":
+        return list(jobs)
+    if policy != "visible-sjf":
+        raise ValueError(f"unsupported job-order policy: {policy}")
+    return sorted(
+        jobs,
+        key=lambda job: (
+            int(job.get("priority", 1)),
+            visible_task_cost(challenges[str(job["task_id"])]),
+            int(job.get("task_order", 0)),
+            str(job["task_id"]),
+        ),
+    )
 
 
 def load_task_panel(
@@ -462,6 +485,7 @@ def _resume_manifest(
             "model_id": args.model_id,
             "opencode_variant": args.opencode_variant,
             "airv_mode": args.airv_mode,
+            "job_order": getattr(args, "job_order", "challenge"),
             "airv_two_empty_views": ["identity", "rot90"],
             "progressive_phase_order": [
                 {"phase": phase, "view": view} for phase, view, _ in PROGRESSIVE_PHASES
@@ -865,6 +889,15 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--job-order",
+        choices=("challenge", "visible-sjf"),
+        default="challenge",
+        help=(
+            "Order whole-task admissions by challenge order or by a stable "
+            "label-free visible-size shortest-job-first policy."
+        ),
+    )
+    parser.add_argument(
         "--single-code-only",
         action="store_true",
         help=(
@@ -989,6 +1022,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         challenges,
         allowed_task_ids=allowed_task_ids,
     )
+    jobs = order_jobs(jobs, challenges, policy=args.job_order)
     if args.max_items > 0:
         if args.airv_mode == "progressive2":
             identity_plan = [
@@ -1109,6 +1143,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         ),
         "concurrency": args.concurrency,
         "airv_mode": args.airv_mode,
+        "job_order": args.job_order,
         "airv_two_empty_views": ["identity", "rot90"],
         "resume_manifest": resume_manifest,
         "slot_summary": slot_summary,

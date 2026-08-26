@@ -29,6 +29,7 @@ def test_notebook_is_nvarc_then_opencode_without_drm_runtime():
     assert "--base-urls" in source
     assert "--concurrency" in source
     assert "--airv-mode" in source
+    assert "--job-order" in source
     assert '"--reconcile-output-limit"' in source
     assert '"--reconcile-timeout"' in source
     assert '"--precommit-timeout"' in source
@@ -157,6 +158,7 @@ def test_notebook_settings_are_single_source_of_truth():
         "SELECTION_ALGORITHM",
         "ENSEMBLE_OPENCODE_CONTEXT_SIZE",
         "ENSEMBLE_OPENCODE_AIRV_MODE",
+        "ENSEMBLE_OPENCODE_JOB_ORDER",
         "ENSEMBLE_OPENCODE_REQUIRE_L4X4",
         "ENSEMBLE_OPENCODE_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_STAGE_TIMEOUT",
@@ -187,6 +189,7 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "# With the defaults: 8 * 16 = 128" not in settings
     assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768" in settings
     assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in settings
+    assert 'ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"' in settings
     assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1800" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT = 12288" in settings

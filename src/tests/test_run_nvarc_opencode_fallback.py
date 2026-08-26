@@ -36,8 +36,48 @@ def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
     assert args.opencode_variant == "xhigh"
     assert args.precommit_unrestricted_reasoning is False
     assert args.precommit_format_repair is True
+    assert args.job_order == "challenge"
     assert args.task_panel_manifest is None
     assert args.task_panel is None
+
+
+def test_visible_sjf_orders_within_priority_without_test_labels():
+    challenges = {
+        "large": {
+            "train": [{"input": [[1, 1]], "output": [[2, 2]]}],
+            "test": [{"input": [[3, 3]], "output": [[9, 9]]}],
+        },
+        "small": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]], "output": [[8]]}],
+        },
+        "one_slot": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]], "output": [[7]]}],
+        },
+    }
+    jobs = [
+        {"task_id": "large", "priority": 0, "task_order": 0},
+        {"task_id": "one_slot", "priority": 1, "task_order": 1},
+        {"task_id": "small", "priority": 0, "task_order": 2},
+    ]
+
+    ordered = runner.order_jobs(jobs, challenges, policy="visible-sjf")
+    assert [job["task_id"] for job in ordered] == ["small", "large", "one_slot"]
+
+    changed_hidden = {
+        task_id: {
+            **task,
+            "test": [
+                {
+                    **task["test"][0],
+                    "output": [[0] * 100 for _ in range(100)],
+                }
+            ],
+        }
+        for task_id, task in challenges.items()
+    }
+    assert runner.order_jobs(jobs, changed_hidden, policy="visible-sjf") == ordered
 
 
 def test_task_panel_manifest_pins_challenges_and_selected_ids(tmp_path):

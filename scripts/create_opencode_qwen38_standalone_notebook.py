@@ -74,6 +74,7 @@ ENSEMBLE_OPENCODE_MODEL_ID = "qwen3.8-27b-ud-q4-k-xl"
 ENSEMBLE_OPENCODE_SERVER_COUNT = 4
 ENSEMBLE_OPENCODE_CONCURRENCY = 4
 ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True
+ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"
 # Full-120 adaptive AIRV2 is not budget-safe; keep the proven single-view
 # precommit+code protocol unless running a deliberately bounded experiment.
 ENSEMBLE_OPENCODE_AIRV_MODE = "single"

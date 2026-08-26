@@ -82,6 +82,7 @@ ENSEMBLE_OPENCODE_MODEL_ID = "qwen3.8-27b-ud-q4-k-xl"
 ENSEMBLE_OPENCODE_SERVER_COUNT = 4
 ENSEMBLE_OPENCODE_CONCURRENCY = 4
 ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True
+ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"
 ## "single" is the strongest broadly tested protocol: one deep precommit+code
 ## rollout per atomic task. The optional "progressive2" and "adaptive2" modes
 ## trade depth for geometric-view breadth, but are not the submission default.
@@ -1068,6 +1069,7 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
             int(getattr(CFG, "ENSEMBLE_OPENCODE_CONCURRENCY", 4)),
         )),
         "--airv-mode", str(getattr(CFG, "ENSEMBLE_OPENCODE_AIRV_MODE", "single")),
+        "--job-order", str(getattr(CFG, "ENSEMBLE_OPENCODE_JOB_ORDER", "challenge")),
         "--deadline-seconds", str(remaining_seconds),
         "--final-buffer-seconds", str(final_buffer_seconds),
         "--opencode-bin", str(server_state["opencode_bin"]),
