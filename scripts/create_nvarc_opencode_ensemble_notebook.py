@@ -93,8 +93,11 @@ ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768
 # the smallest tested cap that retains them without making one task unbounded.
 ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1800
 ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 600
-ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 600
-ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 600
+# Completed-run audit: 94 long-recovery calls across 64 task instances made
+# zero solver changes and scored zero exact points.  Fail fast and spend the
+# saved L4 slot time on a fresh task instead.
+ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1
+ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1
 ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT = 12288
 ENSEMBLE_OPENCODE_RECONCILE_TIMEOUT = 900
 ENSEMBLE_OPENCODE_RECONCILE_VALID_CODE_DISCREPANCY = False
@@ -1043,9 +1046,9 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         "--precommit-timeout",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT", 360)),
         "--recovery-timeout",
-        str(getattr(CFG, "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT", 600)),
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT", 1)),
         "--final-candidate-timeout",
-        str(getattr(CFG, "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT", 600)),
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT", 1)),
         "--reconcile-output-limit",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT", 12288)),
         "--reconcile-timeout",

@@ -194,8 +194,8 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 600" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 8192" in settings
     assert "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192" in settings
-    assert "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 600" in settings
-    assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 600" in settings
+    assert "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1" in settings
+    assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_VALID_CODE_DISCREPANCY = False" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_AFTER_FAILED_RUNTIME_RECOVERY = False" in settings
     assert "ENSEMBLE_OPENCODE_SOLVER_TOOL_FIRST = False" in settings
