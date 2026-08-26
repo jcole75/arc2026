@@ -1201,6 +1201,23 @@ history.scrollRestoration="manual";renderSummary();renderPhases();applyFilter();
     return template.replace("__REFRESH_META__", refresh_meta).replace("__DATA__", embedded)
 
 
+def _run_index_throughput_html(metrics: dict[str, Any]) -> str:
+    values = (
+        metrics.get("fully_solved_tasks_top1_per_hour"),
+        metrics.get("official_top1_points_per_hour"),
+        metrics.get("completed_tasks_per_hour"),
+    )
+    if not all(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        for value in values
+    ):
+        return ""
+    return (
+        "<p>Throughput: {:.2f} exact solves/hour · "
+        "{:.2f} task-points/hour · {:.2f} completed/hour</p>"
+    ).format(*values)
+
+
 def update_run_index(directory: Path) -> None:
     """Write a compact permanent index for every archived/live grouped dashboard."""
     rows: list[tuple[str, dict[str, Any]]] = []
@@ -1274,9 +1291,11 @@ def update_run_index(directory: Path) -> None:
         )
         top1 = 100.0 * float(metrics.get("official_task_macro_top1") or 0.0)
         top2 = 100.0 * float(metrics.get("official_task_macro_top2") or 0.0)
+        throughput_html = _run_index_throughput_html(metrics)
         cards.append(
             '<a class="run" href="{}"><h2>{}</h2><p><b>{}</b> · {}</p>'
             '<p>Official lower bound: top-1 {:.2f}% · top-2 {:.2f}%</p>'
+            '{}'
             '<p>{}</p>'
             '<small>Updated {}<br>{}</small></a>'.format(
                 escape(filename),
@@ -1285,6 +1304,7 @@ def update_run_index(directory: Path) -> None:
                 escape(completed),
                 top1,
                 top2,
+                throughput_html,
                 escape(audit_text),
                 escape(str(value.get("updated_at") or "unknown")),
                 escape(str(value.get("source") or "unknown source")),

@@ -579,7 +579,9 @@ def test_run_index_lists_live_and_archived_dashboards(tmp_path):
     (tmp_path / "grouped.json").write_text(
         '{"updated_at":"2026-08-26 03:00:00Z","source":"new",'
         '"state":{"active":1},"metrics":{"completed_tasks":2,"expected_tasks":6,'
-        '"official_task_macro_top1":0.25,"official_task_macro_top2":0.5}}'
+        '"official_task_macro_top1":0.25,"official_task_macro_top2":0.5,'
+        '"fully_solved_tasks_top1_per_hour":1.25,'
+        '"official_top1_points_per_hour":2.5,"completed_tasks_per_hour":3.75}}'
     )
     (tmp_path / "grouped-earlier.html").write_text("old")
     (tmp_path / "grouped-earlier.json").write_text(
@@ -607,6 +609,9 @@ def test_run_index_lists_live_and_archived_dashboards(tmp_path):
     assert "Running" in page
     assert "Complete" in page
     assert "top-2 50.00%" in page
+    assert "Throughput: 1.25 exact solves/hour" in page
+    assert "2.50 task-points/hour" in page
+    assert "3.75 completed/hour" in page
     assert "Protocol audit: 29/30 completed tasks clean" in page
     assert "Protocol audit: not reported in this artifact" in page
 
