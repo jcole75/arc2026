@@ -56,6 +56,10 @@ solver protocol and `xhigh` reasoning unchanged.
 If the 16K arm passes, the next isolated change is OpenCode variant `high`
 against the promoted precommit setting.
 
+Use a host crossover to reduce machine-specific confounding: on `dev15`, run
+the 32K control on GH200A and 16K experimental arm on GH200B. On `confirm15`,
+reverse the assignments (16K on GH200A, 32K on GH200B).
+
 Primary decision metric is official fractional task-macro top-1. Report top-2,
 completed tasks/hour, task points/hour, fully solved tasks/hour, median task
 wall time, first-write latency, errors, preemptions, and protocol audit status.
