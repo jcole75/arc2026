@@ -552,6 +552,10 @@ def test_grouped_html_has_navigation_reasoning_and_refresh_persistence():
     assert "Manual pre-code" in html
     assert "Generated solver code" in html
     assert "Error repair" in html
+    assert "Fully solved tasks / hour" in html
+    assert "Task points / hour" in html
+    assert "completed tasks/hour" in html
+    assert "evaluator wall" in html
     assert ".grid td.bad" in html
     assert 'Gold · differences vs Attempt 1' in html
     assert 'q.attempt_1,"Attempt 1"' in html
