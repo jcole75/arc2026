@@ -1,0 +1,3062 @@
+#!/usr/bin/env python3
+"""Evaluate ARC with a precommitted manual grid, code candidate, and reconciliation turn."""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import contextlib
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+from typing import Any
+from urllib import error as urllib_error
+from urllib import request as urllib_request
+
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from arc_eval_parse import parse_grid_from_text  # noqa: E402
+from src.modules import opencode_arc_runner as harness  # noqa: E402
+
+
+DEFAULT_CHALLENGES = (
+    ROOT
+    / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json"
+)
+DEFAULT_SOLUTIONS = (
+    ROOT
+    / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json"
+)
+DEFAULT_ITEMS = "221dfab4:0,78332cb0:1"
+
+TRAIN_ONLY_TESTS = harness.TESTS_TEMPLATE
+
+PRECOMMIT_PROMPT = """Solve this ARC task directly before any solver is written or executed.
+
+Reason from the training examples and infer one transformation that applies to every test
+input in this task. You have no tools, files, programs, network access, or solver output.
+Do not propose code. End with exactly `FINAL ANSWERS: {"test_outputs": [...]}` where the
+list contains one rectangular JSON grid of integer colors 0-9 per test input, in the given
+order. These independent answers will be frozen before the executable solver phase starts.
+"""
+
+PRECOMMIT_FORMAT_REPAIR_PROMPT = """Your direct ARC answer could not be parsed as the required JSON.
+
+This is still the no-tools precommit phase: no solver has been written or executed, and no
+solver output is available. Re-emit the direct answers for all {expected_count} test inputs as
+one valid JSON object. Preserve the intended cell values. The outer `test_outputs` list must
+contain exactly {expected_count} separate rectangular grids; every grid is a list of row lists;
+every cell is an unquoted integer 0-9. End with exactly
+`FINAL ANSWERS: {{"test_outputs": [GRID_0, GRID_1, ...]}}` and no text afterward.
+"""
+
+SOLVER_PROMPT = """Phase 2: independently implement the transformation.
+
+A separate set of manual answers is frozen outside this workspace and is intentionally unavailable
+to you during this phase. Do not seek or reconstruct it. Implement def transform(grid) in
+solver.py from the training examples. The same function must handle every test input in the
+task. Run only `python3 tests.py`; that verifier checks training pairs and deliberately never
+executes the solver on any test input. Do not run solver.transform on test inputs through
+any other command and do not print test predictions. Iterate until
+all training pairs pass, then stop. A separate host-side sandbox will execute the final
+solver only after your turn ends. As soon as `python3 tests.py` passes, write
+`{"training_verified": true}` to solver_done.json and stop.
+"""
+
+CODE_ONLY_PROMPT = """Implement the ARC transformation as executable code.
+
+Read the supplied training examples and all test inputs, then implement def transform(grid) in
+solver.py. Run only `python3 tests.py`; it checks the training pairs and deliberately never
+executes the solver on test inputs. The exact same function must be used for every test
+input. Do not run solver.transform on test inputs or print test predictions. Iterate until
+every training pair passes. Then write
+`{"training_verified": true}` to solver_done.json and stop. A separate host sandbox will
+execute the final shared solver on all test inputs only after your turn ends.
+"""
+
+SOLVER_TOOL_FIRST_REQUIREMENT = """After the initial workspace reads,
+your next tool phase must replace the stub in `solver.py` with a rough executable hypothesis
+and run `python3 tests.py`. Keep refining `solver.py`; do not spend multiple analysis rounds
+only creating auxiliary scripts. Work from the current workspace using relative file paths;
+do not probe absolute host paths.
+"""
+
+RECOVERY_TOOL_FIRST_REQUIREMENT = """Before doing any further analysis, inspect the current
+`solver.py`, immediately write or edit a concrete repair, and run `python3 tests.py`. Keep
+refining executable code from the training-only failures; do not spend multiple analysis
+rounds only describing the error or creating auxiliary scripts. Use relative workspace paths.
+"""
+
+PRECOMMIT_HYPOTHESIS_CONTEXT = """A separate no-tools pass was completed and frozen before
+this executable phase. Its transcript below contains no tool results, solver execution output,
+or labels. Treat it only as a fallible hypothesis: use any useful structural insight to begin
+coding sooner, but trust training-pair execution over the transcript and correct it when the
+tests disagree. The frozen manual candidate remains independent and must not be edited.
+
+--- BEGIN FROZEN NO-TOOLS REASONING ---
+{reasoning}
+--- END FROZEN NO-TOOLS REASONING ---
+
+--- BEGIN FROZEN NO-TOOLS RESPONSE ---
+{content}
+--- END FROZEN NO-TOOLS RESPONSE ---
+"""
+
+CODE_RECOVERY_PROMPT = """The host-side execution of the current shared solver failed.
+
+This is a runtime/validity failure, not label feedback. No expected test output is being
+shown. Diagnose the error below, repair solver.py so one transform handles every training
+and test input safely, and rerun `python3 tests.py`. Do not special-case a test index or
+hard-code a test grid. When training verification passes, write
+`{{"training_verified": true, "runtime_repaired": true}}` to solver_done.json and stop.
+
+HOST EXECUTION ERROR:
+{code_error}
+"""
+
+SECOND_CANDIDATE_PROMPT = """Produce a coherent second-best ARC answer for this task.
+
+The executable solver phase is complete. For the test indices listed below, the submission
+still lacks a usable candidate. If current attempt 1 is null, provide the best replacement;
+otherwise provide a plausible distinct second transformation. Do not make arbitrary one-cell
+perturbations. An exact copy of the corresponding test input is not a usable submission
+candidate. Every requested non-null second output must differ from the corresponding attempt 1
+while all requested outputs remain one coherent rule across the whole task. You have no tools
+or network access. Return one ordered grid per test input, including unchanged placeholders for
+indices that do not need replacement. End with exactly
+`FINAL ANSWERS: {{"test_outputs": [...]}}`.
+
+INDICES NEEDING A USABLE CANDIDATE: {needed_indices}
+CURRENT ATTEMPT 1 OUTPUTS: {attempt_1_outputs}
+"""
+
+TWO_GUESSES_PROMPT = """The executable shared solver did not produce a valid candidate for
+at least one test input. Produce two ordered, genuinely distinct top guesses for every test
+input from the training examples alone. The first set is your best rule and the second set is
+your next-best coherent rule; do not create arbitrary cell perturbations. Every proposed output
+in both sets must differ from the corresponding test input; an exact input copy is not a usable
+submission candidate. You have no tools, files, or network access. End with exactly
+`FINAL GUESSES: {{"candidate_sets": [{{"test_outputs": [...]}}, {{"test_outputs": [...]}}]}}`.
+
+HOST FAILURE (contains no labels): {code_error}
+"""
+
+
+def solver_prompt(
+    base_prompt: str,
+    args: argparse.Namespace,
+    *,
+    precommit_stage: dict[str, Any] | None = None,
+) -> str:
+    """Return the executable prompt with optional frozen context and early writing."""
+    prompt = base_prompt
+    if bool(getattr(args, "solver_use_precommit_reasoning", False)) and precommit_stage:
+        # The normal prompt says the manual pass is unavailable. In this
+        # experimental mode only, replace that sentence before appending the
+        # explicitly fallible, label-free frozen transcript.
+        prompt = prompt.replace(
+            "A separate set of manual answers is frozen outside this workspace and is intentionally unavailable\n"
+            "to you during this phase. Do not seek or reconstruct it. ",
+            "A separate no-tools analysis was frozen before this executable phase. ",
+            1,
+        )
+        prompt = prompt.rstrip() + "\n\n" + PRECOMMIT_HYPOTHESIS_CONTEXT.format(
+            reasoning=str(precommit_stage.get("reasoning") or "<none>"),
+            content=str(precommit_stage.get("content") or "<none>"),
+        )
+    if bool(getattr(args, "solver_tool_first", False)):
+        prompt = prompt.rstrip() + "\n\n" + SOLVER_TOOL_FIRST_REQUIREMENT
+    return prompt
+
+
+def recovery_prompt(code_error: str, args: argparse.Namespace) -> str:
+    """Build runtime-recovery instructions, preserving tool-first experiments."""
+    prompt = CODE_RECOVERY_PROMPT.format(code_error=code_error)
+    if bool(getattr(args, "solver_tool_first", False)):
+        prompt = prompt.rstrip() + "\n\n" + RECOVERY_TOOL_FIRST_REQUIREMENT
+    return prompt
+
+
+def compact_grid(grid: Any) -> str:
+    return json.dumps(grid, separators=(",", ":"))
+
+
+def valid_grid(value: Any) -> bool:
+    if not isinstance(value, list) or not value or not isinstance(value[0], list) or not value[0]:
+        return False
+    width = len(value[0])
+    return all(
+        isinstance(row, list)
+        and len(row) == width
+        and all(isinstance(cell, int) and 0 <= cell <= 9 for cell in row)
+        for row in value
+    )
+
+
+def complete_valid_code_result(result: Any, test_count: int) -> bool:
+    """Return whether host-verified code produced every task output safely."""
+    if not isinstance(result, dict) or result.get("error") or not result.get("training_ok"):
+        return False
+    candidates = result.get("candidates")
+    return (
+        isinstance(candidates, list)
+        and len(candidates) == test_count
+        and all(valid_grid(candidate) for candidate in candidates)
+    )
+
+
+def repair_preserves_known_candidates(before: Any, after: Any, test_count: int) -> bool:
+    """Fail closed if a repair changes any already-valid executable candidate."""
+    if not isinstance(after, dict) or not after.get("training_ok"):
+        return False
+    after_candidates = after.get("candidates")
+    if not isinstance(after_candidates, list) or len(after_candidates) != test_count:
+        return False
+    before_candidates = before.get("candidates") if isinstance(before, dict) else None
+    if not isinstance(before_candidates, list):
+        return True
+    for index, candidate in enumerate(before_candidates[:test_count]):
+        if valid_grid(candidate) and after_candidates[index] != candidate:
+            return False
+    return True
+
+
+def normalize_grid(value: Any) -> list[list[int]] | None:
+    """Normalize an ARC grid with conservative compact-row support.
+
+    Direct ARC passes occasionally return the prompt's compact digit format as
+    ``["012", "345"]`` instead of ``[[0, 1, 2], [3, 4, 5]]``. The forms are
+    unambiguous for ARC colors, so accept both while rejecting every non-digit
+    value and multi-character cell string.
+    """
+    if not isinstance(value, list) or not value:
+        return None
+    normalized: list[list[int]] = []
+    for row in value:
+        if isinstance(row, str):
+            if not row or any(cell not in "0123456789" for cell in row):
+                return None
+            normalized.append([int(cell) for cell in row])
+            continue
+        if not isinstance(row, list) or not row:
+            return None
+        normalized_row: list[int] = []
+        for cell in row:
+            if isinstance(cell, bool):
+                return None
+            if isinstance(cell, int) and 0 <= cell <= 9:
+                normalized_row.append(cell)
+            elif isinstance(cell, str) and len(cell) == 1 and cell in "0123456789":
+                normalized_row.append(int(cell))
+            else:
+                return None
+        normalized.append(normalized_row)
+    return normalized if valid_grid(normalized) else None
+
+
+_MALFORMED_TASK_OUTPUTS_MARKER = re.compile(
+    r'"(?:test_outputs|outputs)"\s*:\s*',
+    flags=re.IGNORECASE,
+)
+
+
+def _recover_unbracketed_task_outputs(
+    text: str,
+    expected_count: int,
+) -> list[list[list[int]]] | None:
+    """Recover one specific malformed multi-grid JSON form, fail closed otherwise.
+
+    Some completed grouped runs emitted ``{"test_outputs": GRID_0, GRID_1}``
+    instead of wrapping the grids in an outer list.  This deliberately does
+    *not* scan arbitrary bracketed values: it starts immediately after an
+    explicit JSON ``test_outputs``/``outputs`` marker, raw-decodes exactly the
+    requested number of individually valid grids, and requires the enclosing
+    object to end immediately afterward.  Any extra grid, object member,
+    explanation, or nested/ambiguous shape is rejected.
+    """
+    if expected_count <= 1:
+        return None
+    decoder = json.JSONDecoder()
+    recovered: list[list[list[list[int]]]] = []
+    for marker in _MALFORMED_TASK_OUTPUTS_MARKER.finditer(text):
+        position = marker.end()
+        grids: list[list[list[int]]] = []
+        for index in range(expected_count):
+            while position < len(text) and text[position].isspace():
+                position += 1
+            if position >= len(text) or text[position] != "[":
+                break
+            try:
+                value, consumed = decoder.raw_decode(text[position:])
+            except json.JSONDecodeError:
+                break
+            grid = normalize_grid(value)
+            if grid is None:
+                break
+            grids.append(grid)
+            position += consumed
+            while position < len(text) and text[position].isspace():
+                position += 1
+            if index < expected_count - 1:
+                if position >= len(text) or text[position] != ",":
+                    break
+                position += 1
+        if len(grids) != expected_count:
+            continue
+        # The only permitted suffix is the closing object delimiter and
+        # whitespace.  In particular, a comma here means an extra grid/member.
+        if re.fullmatch(r"\s*}\s*", text[position:]) is None:
+            continue
+        recovered.append(grids)
+    return recovered[0] if len(recovered) == 1 else None
+
+
+def parse_task_outputs(text: str, expected_count: int) -> list[list[list[int]]] | None:
+    """Extract only a complete ordered set of test grids from final response content."""
+    decoder = json.JSONDecoder()
+    marker_present = _MALFORMED_TASK_OUTPUTS_MARKER.search(text) is not None
+    decoded: list[Any] = []
+    for offset, character in enumerate(text):
+        if character not in "[{":
+            continue
+        with contextlib.suppress(json.JSONDecodeError):
+            value, _end = decoder.raw_decode(text[offset:])
+            decoded.append(value)
+    for value in reversed(decoded):
+        if isinstance(value, dict):
+            if "test_outputs" not in value and "outputs" not in value:
+                continue
+            value = value.get("test_outputs") if "test_outputs" in value else value.get("outputs")
+        elif marker_present:
+            # Once an explicit output marker is present, accepting an arbitrary
+            # nested list would let malformed payloads hide extra grids or
+            # members outside the selected list.  Accept only the enclosing
+            # marker object or the narrowly scoped recovery below.
+            continue
+        if expected_count == 1:
+            grid = normalize_grid(value)
+            if grid is not None:
+                return [grid]
+        if isinstance(value, list) and len(value) == expected_count:
+            grids = [normalize_grid(grid) for grid in value]
+            if all(grid is not None for grid in grids):
+                return grids
+    return _recover_unbracketed_task_outputs(text, expected_count)
+
+
+def parse_two_task_output_sets(
+    text: str,
+    expected_count: int,
+) -> tuple[list[list[list[int]]], list[list[list[int]]]] | None:
+    """Extract two complete ordered task-level candidate sets."""
+    decoder = json.JSONDecoder()
+    decoded: list[Any] = []
+    for offset, character in enumerate(text):
+        if character not in "[{":
+            continue
+        with contextlib.suppress(json.JSONDecodeError):
+            value, _end = decoder.raw_decode(text[offset:])
+            decoded.append(value)
+    for value in reversed(decoded):
+        raw_sets: Any = None
+        if isinstance(value, dict):
+            raw_sets = value.get("candidate_sets") or value.get("guesses")
+            if raw_sets is None and "attempt_1" in value and "attempt_2" in value:
+                raw_sets = [value["attempt_1"], value["attempt_2"]]
+        elif isinstance(value, list) and len(value) == 2:
+            raw_sets = value
+        if not isinstance(raw_sets, list) or len(raw_sets) != 2:
+            continue
+        normalized_sets: list[list[list[list[int]]]] = []
+        for candidate_set in raw_sets:
+            if isinstance(candidate_set, dict):
+                candidate_set = candidate_set.get("test_outputs") or candidate_set.get("outputs")
+            if not isinstance(candidate_set, list) or len(candidate_set) != expected_count:
+                break
+            grids = [normalize_grid(grid) for grid in candidate_set]
+            if not all(grid is not None for grid in grids):
+                break
+            normalized_sets.append(grids)  # type: ignore[arg-type]
+        if len(normalized_sets) == 2:
+            return normalized_sets[0], normalized_sets[1]
+    return None
+
+
+def _direct_chat_stage(
+    *,
+    name: str,
+    prompt: str,
+    args: argparse.Namespace,
+    thinking_budget: int | None,
+    max_tokens: int,
+    seed: int = 0,
+    enable_thinking: bool = True,
+    timeout_s: float | None = None,
+) -> dict[str, Any]:
+    """Run one no-tools chat request with controls understood by vLLM and llama.cpp."""
+    normalized_thinking_budget = (
+        None if thinking_budget is None else max(0, int(thinking_budget))
+    )
+    payload = {
+        "model": args.model_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 20,
+        "seed": seed,
+        "stream": False,
+        "chat_template_kwargs": {"enable_thinking": bool(enable_thinking)},
+    }
+    if normalized_thinking_budget is not None:
+        # vLLM exposes thinking_token_budget; llama.cpp currently accepts the
+        # reasoning_budget spellings. Sending both keeps the offline notebooks portable.
+        payload.update(
+            {
+                "thinking_token_budget": normalized_thinking_budget,
+                "reasoning_budget": normalized_thinking_budget,
+                "reasoning_budget_tokens": normalized_thinking_budget,
+                "reasoning_effort": (
+                    "none" if normalized_thinking_budget <= 0 else "high"
+                ),
+            }
+        )
+    request = urllib_request.Request(
+        args.base_url.rstrip("/") + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": "Bearer local", "Content-Type": "application/json"},
+        method="POST",
+    )
+    started = time.time()
+    try:
+        request_timeout = (
+            float(timeout_s)
+            if timeout_s is not None
+            else float(getattr(args, "stage_timeout", 1800))
+        )
+        with urllib_request.urlopen(request, timeout=request_timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        choices = result.get("choices") or []
+        message = choices[0].get("message") or {} if choices else {}
+        return {
+            "name": name,
+            "seconds": round(time.time() - started, 2),
+            "session_id": None,
+            "content": str(message.get("content") or ""),
+            "reasoning": str(message.get("reasoning_content") or message.get("reasoning") or ""),
+            "tool_trace": [],
+            "model_result": {
+                "backend": "direct-openai-compatible-no-tools-task",
+                "finish_reason": choices[0].get("finish_reason") if choices else None,
+                "usage": result.get("usage") or {},
+                "thinking_token_budget": normalized_thinking_budget,
+                "reasoning_budget_mode": (
+                    "unrestricted"
+                    if normalized_thinking_budget is None
+                    else "bounded"
+                ),
+                "max_tokens": max_tokens,
+                "enable_thinking": bool(enable_thinking),
+                "timeout_seconds": request_timeout,
+            },
+        }
+    except (OSError, TimeoutError, urllib_error.URLError, json.JSONDecodeError) as exc:
+        return {
+            "name": name,
+            "seconds": round(time.time() - started, 2),
+            "session_id": None,
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {
+                "backend": "direct-openai-compatible-no-tools-task",
+                "error": f"{type(exc).__name__}: {exc}",
+                "thinking_token_budget": normalized_thinking_budget,
+                "reasoning_budget_mode": (
+                    "unrestricted"
+                    if normalized_thinking_budget is None
+                    else "bounded"
+                ),
+                "max_tokens": max_tokens,
+                "enable_thinking": bool(enable_thinking),
+                "timeout_seconds": (
+                    float(timeout_s)
+                    if timeout_s is not None
+                    else float(getattr(args, "stage_timeout", 1800))
+                ),
+            },
+        }
+
+
+def load_generated_answer(path: Path) -> list[list[int]] | None:
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if isinstance(value, dict):
+        for key in ("answer", "attempt_1", "grid", "output"):
+            if key in value:
+                value = value[key]
+                break
+    return normalize_grid(value)
+
+
+def load_generated_answers(path: Path, expected_count: int) -> list[list[list[int]]] | None:
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if isinstance(value, dict):
+        value = value.get("test_outputs") or value.get("outputs")
+    if not isinstance(value, list) or len(value) != expected_count:
+        return None
+    grids = [normalize_grid(grid) for grid in value]
+    return grids if all(grid is not None for grid in grids) else None
+
+
+def audit_seeded_workspace(task: dict[str, Any], scratch_dir: Path) -> dict[str, Any]:
+    """Fail closed if a fresh agent workspace contains labels or stale run artifacts."""
+    expected_data = {
+        "train": [
+            {"input": pair.get("input"), "output": pair.get("output")}
+            for pair in task.get("train", [])
+        ],
+        "test_inputs": [pair.get("input") for pair in task.get("test", [])],
+    }
+    actual_data = json.loads((scratch_dir / "arc_data.json").read_text())
+    if actual_data != expected_data:
+        raise RuntimeError("seeded arc_data.json does not match the label-free task projection")
+    forbidden_key_fragments = ("solution", "gold", "answer", "checkpoint", "submission")
+    forbidden_paths: list[str] = []
+    symlinks: list[str] = []
+    files: list[str] = []
+    for path in sorted(scratch_dir.rglob("*")):
+        relative = str(path.relative_to(scratch_dir))
+        if path.is_symlink():
+            symlinks.append(relative)
+        if path.is_file():
+            files.append(relative)
+            lowered = relative.lower()
+            if any(fragment in lowered for fragment in forbidden_key_fragments):
+                forbidden_paths.append(relative)
+    allowed_seed_files = {"README.md", "arc_data.json", "opencode.json", "solver.py", "tests.py"}
+    unexpected = sorted(set(files) - allowed_seed_files)
+    if forbidden_paths or symlinks or unexpected:
+        raise RuntimeError(
+            "unsafe or stale files in fresh ARC workspace: "
+            + json.dumps(
+                {
+                    "forbidden_paths": forbidden_paths,
+                    "symlinks": symlinks,
+                    "unexpected": unexpected,
+                },
+                sort_keys=True,
+            )
+        )
+    serialized = json.dumps(actual_data, separators=(",", ":"), sort_keys=True).encode()
+    return {
+        "passed": True,
+        "fresh_workspace": True,
+        "label_free_test_projection": True,
+        "seed_files": files,
+        "arc_data_sha256": hashlib.sha256(serialized).hexdigest(),
+        "test_solution_keys_present": False,
+        "stale_artifacts_present": False,
+        "symlinks_present": False,
+        "runtime_tool": audit_runtime_tool(),
+    }
+
+
+HOST_FIXTURE_FILES = ("README.md", "arc_data.json", "tests.py", "opencode.json")
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def create_host_fixture(scratch_dir: Path) -> dict[str, Any]:
+    """Snapshot immutable task/verifier files outside the agent-visible workspace.
+
+    ``solver.py`` is deliberately excluded: it is the only task file an agent is
+    meant to change.  The fixture lives beside the per-task workspace, which is
+    never mounted into either the bubblewrap or PRoot guest.  Before each host
+    execution we restore these files and verify their hashes, so a tool-using
+    agent cannot replace the test projection or training verifier.
+    """
+    scratch = scratch_dir.resolve()
+    if scratch in {Path("/"), Path.home().resolve()}:
+        raise ValueError(f"refusing broad host fixture workspace: {scratch}")
+    digest = hashlib.sha256(str(scratch).encode("utf-8")).hexdigest()[:20]
+    fixture_dir = scratch.parent / ".arc-host-fixtures" / digest
+    if fixture_dir.exists():
+        shutil.rmtree(fixture_dir)
+    fixture_dir.mkdir(parents=True, exist_ok=False)
+    hashes: dict[str, str] = {}
+    for name in HOST_FIXTURE_FILES:
+        source = scratch / name
+        if not source.is_file() or source.is_symlink():
+            raise RuntimeError(f"cannot snapshot unsafe protected fixture: {source}")
+        destination = fixture_dir / name
+        shutil.copy2(source, destination)
+        hashes[name] = _sha256_file(destination)
+    return {
+        "host_fixture_dir": str(fixture_dir),
+        "protected_files": list(HOST_FIXTURE_FILES),
+        "sha256": hashes,
+    }
+
+
+def create_agent_stage_host_fixture(
+    scratch_dir: Path,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Snapshot protected files after trusted runner-owned hardening.
+
+    PRoot must rewrite the stage permission map before OpenCode starts (most
+    importantly, it denies ``bash`` unless the hardened-shell opt-in passed).
+    Materialize that host-owned policy before capturing the fixture so the
+    subsequent identical runner rewrite is not misclassified as an agent
+    mutation.  Any change made after this snapshot is still detected and
+    restored before host execution.
+    """
+    if bool(getattr(args, "opencode_sandbox", False)) and getattr(
+        args, "sandbox_network_mode", "isolated"
+    ) == "proot":
+        harness.enforce_proot_agent_permissions(
+            scratch_dir,
+            allow_hardened_shell=bool(getattr(args, "proot_allow_bash", False)),
+        )
+    return create_host_fixture(scratch_dir)
+
+
+def protected_fixture_mutations(
+    scratch_dir: Path,
+    host_fixture: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Return exact protected-file changes since a host fixture was captured."""
+    expected = host_fixture.get("sha256") or {}
+    mutations: list[dict[str, Any]] = []
+    for name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
+        expected_hash = expected.get(name)
+        path = scratch_dir / name
+        if not path.exists():
+            mutations.append({"file": name, "reason": "missing", "expected_sha256": expected_hash})
+        elif path.is_symlink():
+            mutations.append({"file": name, "reason": "symlink", "expected_sha256": expected_hash})
+        elif not path.is_file():
+            mutations.append({"file": name, "reason": "not_regular_file", "expected_sha256": expected_hash})
+        else:
+            observed_hash = _sha256_file(path)
+            if observed_hash != expected_hash:
+                if name == "opencode.json":
+                    fixture_dir = Path(
+                        str(host_fixture.get("host_fixture_dir") or "")
+                    ).resolve()
+                    expected_path = fixture_dir / name
+                    try:
+                        expected_config = json.loads(expected_path.read_text())
+                        observed_config = json.loads(path.read_text())
+                    except (OSError, json.JSONDecodeError):
+                        pass
+                    else:
+                        # OpenCode 1.18.21 injects this metadata field before
+                        # the model's first tool call. Ignore only that exact
+                        # deterministic startup normalization; any other config
+                        # delta remains a protected-file mutation.
+                        if (
+                            observed_config.pop("$schema", None)
+                            == "https://opencode.ai/config.json"
+                            and observed_config == expected_config
+                        ):
+                            continue
+                mutations.append(
+                    {
+                        "file": name,
+                        "reason": "sha256_mismatch",
+                        "expected_sha256": expected_hash,
+                        "observed_sha256": observed_hash,
+                    }
+                )
+    return mutations
+
+
+def restore_host_fixture(
+    scratch_dir: Path,
+    host_fixture: dict[str, Any],
+) -> dict[str, Any]:
+    """Restore and reverify model-immutable task/verifier files for host execution."""
+    fixture_dir = Path(str(host_fixture.get("host_fixture_dir") or "")).resolve()
+    if not fixture_dir.is_dir() or fixture_dir.is_symlink():
+        raise RuntimeError(f"unsafe or missing host fixture directory: {fixture_dir}")
+    mutations = protected_fixture_mutations(scratch_dir, host_fixture)
+    for name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
+        source = fixture_dir / name
+        destination = scratch_dir / name
+        if not source.is_file() or source.is_symlink():
+            raise RuntimeError(f"unsafe protected fixture source: {source}")
+        if destination.is_symlink() or destination.is_file():
+            destination.unlink()
+        elif destination.exists():
+            raise RuntimeError(f"unsafe protected fixture destination: {destination}")
+        shutil.copy2(source, destination)
+    remaining = protected_fixture_mutations(scratch_dir, host_fixture)
+    if remaining:
+        raise RuntimeError(
+            "host fixture restore did not reproduce canonical task/verifier files: "
+            + json.dumps(remaining, sort_keys=True)
+        )
+    return {
+        "fixture_re_materialized": True,
+        "mutations_detected": mutations,
+        "host_fixture_dir": str(fixture_dir),
+    }
+
+
+def summarize_fixture_execution_checks(
+    executions: list[tuple[str, dict[str, Any]]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return every host fixture check and the subset with agent mutations."""
+    checks: list[dict[str, Any]] = []
+    mutations: list[dict[str, Any]] = []
+    for execution_name, result in executions:
+        restore = result.get("protected_fixture_restore")
+        if not isinstance(restore, dict):
+            continue
+        event = {
+            "before_host_execution": execution_name,
+            "fixture_re_materialized": bool(restore.get("fixture_re_materialized")),
+            "mutations_detected": list(restore.get("mutations_detected") or []),
+        }
+        checks.append(event)
+        if event["mutations_detected"]:
+            mutations.append(event)
+    return checks, mutations
+
+
+def audit_runtime_tool() -> dict[str, Any]:
+    """Verify the one host file exposed read-only to solver subprocesses is generic."""
+    runtime_tool = ROOT / "src/modules/arc_tools.py"
+    if not runtime_tool.is_file() or runtime_tool.is_symlink():
+        raise RuntimeError(f"unsafe ARC runtime tool path: {runtime_tool}")
+    source = runtime_tool.read_text(encoding="utf-8")
+    forbidden_modules = {
+        "aiohttp",
+        "httpx",
+        "requests",
+        "socket",
+        "subprocess",
+        "urllib",
+    }
+    imported_modules: set[str] = set()
+    tree = ast.parse(source, filename=str(runtime_tool))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported_modules.update(alias.name.split(".", 1)[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported_modules.add(node.module.split(".", 1)[0])
+    bad_imports = sorted(imported_modules & forbidden_modules)
+    lowered = source.lower()
+    forbidden_artifact_markers = (
+        "/home/",
+        "/media/",
+        "/kaggle/input",
+        "evaluation_solutions",
+        "test_solutions",
+        "_solutions.json",
+        "checkpoint.json",
+        "submission.json",
+        "eval_out/",
+    )
+    bad_markers = [marker for marker in forbidden_artifact_markers if marker in lowered]
+    if bad_imports or bad_markers:
+        raise RuntimeError(
+            "ARC runtime tool contains forbidden access capabilities or artifact paths: "
+            + json.dumps({"imports": bad_imports, "markers": bad_markers}, sort_keys=True)
+        )
+    return {
+        "path_inside_sandbox": "/opt/arc-runtime/src/modules/arc_tools.py",
+        "sha256": hashlib.sha256(runtime_tool.read_bytes()).hexdigest(),
+        "symlink": False,
+        "forbidden_imports": [],
+        "forbidden_artifact_markers": [],
+    }
+
+
+def parse_items(spec: str) -> list[tuple[str, int]]:
+    parsed: list[tuple[str, int]] = []
+    for raw in spec.split(","):
+        task_id, separator, index = raw.strip().partition(":")
+        if not separator or not task_id:
+            raise ValueError(f"invalid item specification: {raw!r}")
+        parsed.append((task_id, int(index)))
+    return parsed
+
+
+def set_workspace_phase(
+    scratch_dir: Path,
+    *,
+    bash_allowed: bool,
+    edit_allowed: bool,
+    read_allowed: bool,
+    context_size: int,
+    output_limit: int,
+    model_id: str,
+) -> None:
+    config_path = scratch_dir / "opencode.json"
+    config = json.loads(config_path.read_text())
+    config["model"] = f"llama.cpp/{model_id}"
+    model = config["provider"]["llama.cpp"]["options"]
+    model["baseURL"] = model["baseURL"].rstrip("/")
+    model_config = config["provider"]["llama.cpp"]["models"].pop(next(iter(config["provider"]["llama.cpp"]["models"])))
+    model_config["name"] = "Qwen3.8-27B local precommit-reconcile"
+    model_config["limit"] = {"context": context_size, "output": output_limit}
+    config["provider"]["llama.cpp"]["models"][model_id] = model_config
+    config["permission"]["bash"] = "allow" if bash_allowed else "deny"
+    config["permission"]["edit"] = "allow" if edit_allowed else "deny"
+    config["permission"]["read"] = "allow" if read_allowed else "deny"
+    config_path.write_text(json.dumps(config, indent=2) + "\n")
+
+
+def session_id_from_event_log(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    for line in path.read_text(errors="replace").splitlines():
+        with contextlib.suppress(json.JSONDecodeError):
+            event = json.loads(line)
+            session_id = event.get("sessionID")
+            if isinstance(session_id, str) and session_id:
+                return session_id
+    return None
+
+
+def run_stage(
+    scratch_dir: Path,
+    *,
+    name: str,
+    prompt: str,
+    session_id: str | None,
+    stop_path: Path | None,
+    args: argparse.Namespace,
+    timeout_s: float | None = None,
+) -> dict[str, Any]:
+    started = time.time()
+    model_result, content, tool_trace = harness.run_opencode_agent(
+        scratch_dir,
+        base_url=args.base_url,
+        model=f"llama.cpp/{args.model_id}",
+        timeout_s=args.stage_timeout if timeout_s is None else timeout_s,
+        opencode_bin=args.opencode_bin,
+        sandbox=bool(args.opencode_sandbox),
+        sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+        bwrap_bin=args.bwrap_bin,
+        variant=getattr(args, "opencode_variant", "xhigh"),
+        proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+        proot_lib_dir=getattr(args, "proot_lib_dir", None),
+        proot_allow_bash=bool(getattr(args, "proot_allow_bash", False)),
+        proot_python_bin=getattr(args, "sandbox_python_bin", None),
+        proot_python_prefix=getattr(args, "sandbox_python_prefix", None),
+        prompt=prompt,
+        session_id=session_id,
+        stop_path=stop_path,
+    )
+    sandbox_dir = scratch_dir / ".sandbox"
+    event_path = Path(str(model_result.get("event_log") or ""))
+    stderr_path = Path(str(model_result.get("stderr_log") or ""))
+    saved_event_path = sandbox_dir / f"{name}.events.jsonl"
+    saved_stderr_path = sandbox_dir / f"{name}.stderr.log"
+    if event_path.is_file():
+        shutil.copy2(event_path, saved_event_path)
+    if stderr_path.is_file():
+        shutil.copy2(stderr_path, saved_stderr_path)
+    discovered_session = session_id or session_id_from_event_log(saved_event_path)
+    return {
+        "name": name,
+        "seconds": round(time.time() - started, 2),
+        "session_id": discovered_session,
+        "content": content,
+        "tool_trace": tool_trace,
+        "model_result": {
+            **model_result,
+            "event_log": str(saved_event_path),
+            "stderr_log": str(saved_stderr_path),
+        },
+    }
+
+
+def run_direct_precommit(
+    task: dict[str, Any],
+    test_index: int,
+    *,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Freeze a manual candidate with one model request and no agent tools."""
+    prompt = PRECOMMIT_PROMPT + "\n\n" + harness.build_user_prompt(task, test_index)
+    unrestricted_reasoning = bool(
+        getattr(args, "precommit_unrestricted_reasoning", False)
+    )
+    payload = {
+        "model": args.model_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": args.output_limit,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 20,
+        "seed": 0,
+        "stream": False,
+        "chat_template_kwargs": {"enable_thinking": True},
+    }
+    if not unrestricted_reasoning:
+        reasoning_budget = getattr(args, "precommit_reasoning_budget", 8192)
+        payload.update(
+            {
+                "reasoning_budget": reasoning_budget,
+                "reasoning_budget_tokens": reasoning_budget,
+                "thinking_token_budget": reasoning_budget,
+                "reasoning_effort": "high",
+            }
+        )
+    request = urllib_request.Request(
+        args.base_url.rstrip("/") + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": "Bearer local", "Content-Type": "application/json"},
+        method="POST",
+    )
+    started = time.time()
+    try:
+        with urllib_request.urlopen(
+            request,
+            timeout=float(getattr(args, "precommit_timeout", 600)),
+        ) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        choices = result.get("choices") or []
+        message = choices[0].get("message") or {} if choices else {}
+        content = str(message.get("content") or "")
+        reasoning = str(message.get("reasoning_content") or message.get("reasoning") or "")
+        return {
+            "name": "precommit_direct",
+            "seconds": round(time.time() - started, 2),
+            "session_id": None,
+            "content": content,
+            "reasoning": reasoning,
+            "candidate": parse_grid_from_text(content),
+            "tool_trace": [],
+            "model_result": {
+                "backend": "direct-openai-compatible-no-tools",
+                "finish_reason": choices[0].get("finish_reason") if choices else None,
+                "usage": result.get("usage") or {},
+                "reasoning_budget_mode": (
+                    "unrestricted" if unrestricted_reasoning else "bounded"
+                ),
+            },
+        }
+    except (OSError, TimeoutError, urllib_error.URLError, json.JSONDecodeError) as exc:
+        return {
+            "name": "precommit_direct",
+            "seconds": round(time.time() - started, 2),
+            "session_id": None,
+            "content": "",
+            "reasoning": "",
+            "candidate": None,
+            "tool_trace": [],
+            "model_result": {
+                "backend": "direct-openai-compatible-no-tools",
+                "error": f"{type(exc).__name__}: {exc}",
+                "reasoning_budget_mode": (
+                    "unrestricted" if unrestricted_reasoning else "bounded"
+                ),
+            },
+        }
+
+
+def run_direct_task_precommit(
+    task: dict[str, Any],
+    *,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Freeze all manual candidates for a task in one no-tools request."""
+    expected_count = len(task.get("test", []))
+    task_prompt = harness.build_task_user_prompt(task)
+    prompt = (
+        PRECOMMIT_PROMPT
+        + f"\nExpected test output count: {expected_count}. "
+        + "Each output needs its own grid nesting inside the outer list.\n\n"
+        + task_prompt
+    )
+    primary = _direct_chat_stage(
+        name="precommit_direct_task",
+        prompt=prompt,
+        args=args,
+        thinking_budget=(
+            None
+            if bool(getattr(args, "precommit_unrestricted_reasoning", False))
+            else getattr(args, "precommit_reasoning_budget", 8192)
+        ),
+        max_tokens=getattr(args, "precommit_output_limit", args.output_limit),
+        timeout_s=getattr(args, "precommit_timeout", 600),
+    )
+    candidates = parse_task_outputs(primary.get("content") or "", expected_count)
+    format_repair_enabled = bool(getattr(args, "precommit_format_repair", True))
+    format_repair: dict[str, Any] = (
+        {"attempted": False}
+        if format_repair_enabled
+        else {"attempted": False, "disabled": True}
+    )
+    # A reasoning model may hit its generation ceiling before emitting visible
+    # content. Feed both channels to a mechanical no-thinking formatter while
+    # the solver workspace is still untouched.
+    if (
+        format_repair_enabled
+        and candidates is None
+        and (primary.get("content") or primary.get("reasoning"))
+    ):
+        repair_prompt = (
+            PRECOMMIT_FORMAT_REPAIR_PROMPT.format(expected_count=expected_count)
+            + "\n\nOriginal ARC task:\n"
+            + task_prompt
+            + "\n\nOriginal direct visible response:\n"
+            + str(primary.get("content") or "")
+            + "\n\nOriginal direct private reasoning to convert into the requested answer:\n"
+            + str(primary.get("reasoning") or "")
+        )
+        repair = _direct_chat_stage(
+            name="precommit_format_repair",
+            prompt=repair_prompt,
+            args=args,
+            thinking_budget=0,
+            max_tokens=getattr(args, "direct_output_limit", 16384),
+            enable_thinking=False,
+            timeout_s=getattr(args, "precommit_timeout", 600),
+        )
+        candidates = parse_task_outputs(repair.get("content") or "", expected_count)
+        format_repair = {
+            "attempted": True,
+            "parsed": candidates is not None,
+            "content": repair.get("content") or "",
+            "reasoning": repair.get("reasoning") or "",
+            "finish_reason": (repair.get("model_result") or {}).get("finish_reason"),
+            "usage": (repair.get("model_result") or {}).get("usage") or {},
+            "error": (repair.get("model_result") or {}).get("error"),
+            "reasoning_budget": 0,
+            "stage": repair,
+        }
+    primary["candidates"] = candidates
+    primary["format_repair"] = format_repair
+    return primary
+
+
+def _direct_outputs_with_repair(
+    *,
+    name: str,
+    prompt: str,
+    task: dict[str, Any],
+    args: argparse.Namespace,
+    seed: int,
+    thinking_budget: int,
+) -> dict[str, Any]:
+    """Generate a task output set and guarantee a no-thinking formatting retry."""
+    expected_count = len(task.get("test", []))
+    task_prompt = harness.build_task_user_prompt(task)
+    primary = _direct_chat_stage(
+        name=name,
+        prompt=prompt + "\n\n" + task_prompt,
+        args=args,
+        thinking_budget=thinking_budget,
+        max_tokens=getattr(args, "direct_candidate_output_limit", args.output_limit),
+        seed=seed,
+        timeout_s=getattr(args, "final_candidate_timeout", 600),
+    )
+    candidates = parse_task_outputs(primary.get("content") or "", expected_count)
+    repair: dict[str, Any] = {"attempted": False}
+    if candidates is None and (primary.get("content") or primary.get("reasoning")):
+        repair_prompt = (
+            PRECOMMIT_FORMAT_REPAIR_PROMPT.format(expected_count=expected_count)
+            + "\n\nARC task:\n"
+            + task_prompt
+            + "\n\nResponse content:\n"
+            + str(primary.get("content") or "")
+            + "\n\nResponse reasoning:\n"
+            + str(primary.get("reasoning") or "")
+        )
+        repaired = _direct_chat_stage(
+            name=name + "_format_repair",
+            prompt=repair_prompt,
+            args=args,
+            thinking_budget=0,
+            max_tokens=getattr(args, "direct_candidate_output_limit", args.output_limit),
+            seed=seed,
+            enable_thinking=False,
+            timeout_s=getattr(args, "final_candidate_timeout", 600),
+        )
+        candidates = parse_task_outputs(repaired.get("content") or "", expected_count)
+        repair = {"attempted": True, "parsed": candidates is not None, "stage": repaired}
+    primary["candidates"] = candidates
+    primary["format_repair"] = repair
+    return primary
+
+
+def run_direct_second_candidate(
+    task: dict[str, Any],
+    attempt_1: list[Any],
+    needed_indices: list[int],
+    *,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    prompt = SECOND_CANDIDATE_PROMPT.format(
+        needed_indices=needed_indices,
+        attempt_1_outputs=compact_grid({"test_outputs": attempt_1}),
+    )
+    return _direct_outputs_with_repair(
+        name="post_code_second_candidate",
+        prompt=prompt,
+        task=task,
+        args=args,
+        seed=1,
+        thinking_budget=getattr(args, "final_candidate_reasoning_budget", 8192),
+    )
+
+
+def run_direct_two_guesses(
+    task: dict[str, Any],
+    code_error: str | None,
+    *,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Generate two direct task-level sets when executable code has holes."""
+    expected_count = len(task.get("test", []))
+    task_prompt = harness.build_task_user_prompt(task)
+    prompt = TWO_GUESSES_PROMPT.format(code_error=code_error or "invalid or missing output")
+    primary = _direct_chat_stage(
+        name="post_code_two_guesses",
+        prompt=prompt + "\n\n" + task_prompt,
+        args=args,
+        thinking_budget=getattr(args, "final_candidate_reasoning_budget", 8192),
+        max_tokens=getattr(args, "direct_candidate_output_limit", args.output_limit),
+        seed=2,
+        timeout_s=getattr(args, "final_candidate_timeout", 600),
+    )
+    candidate_sets = parse_two_task_output_sets(primary.get("content") or "", expected_count)
+    top_guess_set = parse_task_outputs(primary.get("content") or "", expected_count)
+    repair: dict[str, Any] = {"attempted": False}
+    if candidate_sets is None and (primary.get("content") or primary.get("reasoning")):
+        repair_prompt = (
+            TWO_GUESSES_PROMPT.format(code_error=code_error or "invalid or missing output")
+            + "\n\nReturn only the required JSON now, without thinking.\n\nARC task:\n"
+            + task_prompt
+            + "\n\nPrior response content:\n"
+            + str(primary.get("content") or "")
+            + "\n\nPrior response reasoning:\n"
+            + str(primary.get("reasoning") or "")
+        )
+        repaired = _direct_chat_stage(
+            name="post_code_two_guesses_format_repair",
+            prompt=repair_prompt,
+            args=args,
+            thinking_budget=0,
+            max_tokens=getattr(args, "direct_candidate_output_limit", args.output_limit),
+            seed=2,
+            enable_thinking=False,
+            timeout_s=getattr(args, "final_candidate_timeout", 600),
+        )
+        candidate_sets = parse_two_task_output_sets(
+            repaired.get("content") or "", expected_count
+        )
+        repaired_top_guess = parse_task_outputs(repaired.get("content") or "", expected_count)
+        if repaired_top_guess is not None:
+            top_guess_set = repaired_top_guess
+        repair = {
+            "attempted": True,
+            "parsed": candidate_sets is not None or repaired_top_guess is not None,
+            "parsed_two_sets": candidate_sets is not None,
+            "parsed_top_guess": repaired_top_guess is not None,
+            "stage": repaired,
+        }
+    primary["candidate_sets"] = candidate_sets
+    # If a model supplied only one coherent task-level set, retain it as the
+    # top guess.  Finalization will make the already-required distinct-second
+    # request instead of discarding this usable answer and leaving both slots
+    # empty.
+    primary["top_guess_set"] = top_guess_set
+    primary["format_repair"] = repair
+    return primary
+
+
+def _solver_bwrap_command(
+    scratch_dir: Path,
+    command: list[str],
+    bwrap_bin: str,
+    *,
+    network_mode: str = "isolated",
+) -> list[str]:
+    if network_mode not in {"isolated", "host", "landlock"}:
+        raise ValueError(f"unsupported sandbox network mode: {network_mode!r}")
+    runtime_tool = ROOT / "src/modules/arc_tools.py"
+    result = [
+        bwrap_bin,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-user",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--cap-drop",
+        "ALL",
+        "--ro-bind",
+        "/usr",
+        "/usr",
+        "--symlink",
+        "usr/bin",
+        "/bin",
+        "--symlink",
+        "usr/lib",
+        "/lib",
+        "--symlink",
+        "usr/lib64",
+        "/lib64",
+        "--ro-bind",
+        "/etc",
+        "/etc",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+        "--dir",
+        "/workspace",
+        "--ro-bind",
+        str(scratch_dir.resolve()),
+        "/workspace",
+        "--dir",
+        "/opt",
+        "--dir",
+        "/opt/arc-runtime",
+        "--dir",
+        "/opt/arc-runtime/src",
+        "--dir",
+        "/opt/arc-runtime/src/modules",
+        "--ro-bind",
+        str(runtime_tool.resolve()),
+        "/opt/arc-runtime/src/modules/arc_tools.py",
+        "--clearenv",
+        "--setenv",
+        "PATH",
+        "/usr/bin:/bin",
+        "--setenv",
+        "PYTHONPATH",
+        "/opt/arc-runtime",
+        "--setenv",
+        "ARC_RUNTIME_ROOT",
+        "/opt/arc-runtime",
+        "--setenv",
+        "PYTHONDONTWRITEBYTECODE",
+        "1",
+        "--setenv",
+        "LANG",
+        "C.UTF-8",
+        "--chdir",
+        "/workspace",
+    ]
+    if network_mode == "isolated":
+        result.insert(result.index("--unshare-pid"), "--unshare-net")
+    result.extend(command)
+    return result
+
+
+def _run_solver_command(
+    scratch_dir: Path,
+    command: list[str],
+    *,
+    bwrap_bin: str,
+    sandbox: bool,
+    sandbox_network_mode: str = "isolated",
+    proot_bin: str = "/usr/bin/proot",
+    proot_lib_dir: str | Path | None = None,
+    sandbox_python_bin: str | Path | None = None,
+    sandbox_python_prefix: str | Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    if sandbox:
+        if sandbox_network_mode == "landlock":
+            full_command = harness.build_landlock_sandbox_command(
+                scratch_dir=scratch_dir,
+                command=command,
+                env={
+                    "PATH": "/usr/bin:/bin",
+                    "PYTHONPATH": str(scratch_dir / ".runtime"),
+                    "ARC_RUNTIME_ROOT": str(scratch_dir / ".runtime"),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                },
+            )
+            return subprocess.run(
+                full_command,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        if sandbox_network_mode == "proot":
+            runtime_tool = ROOT / "src/modules/arc_tools.py"
+            full_command = harness.build_proot_sandbox_command(
+                scratch_dir=scratch_dir,
+                command=command,
+                proot_bin=proot_bin,
+                extra_binds=((runtime_tool, "/opt/arc-runtime/src/modules/arc_tools.py"),),
+                env={
+                    "PATH": "/usr/bin:/bin",
+                    "PYTHONPATH": "/opt/arc-runtime",
+                    "ARC_RUNTIME_ROOT": "/opt/arc-runtime",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                },
+                network_policy=harness.PROOT_NETWORK_POLICY,
+                trusted_python_bin=sandbox_python_bin,
+                trusted_python_prefix=sandbox_python_prefix,
+            )
+            return subprocess.run(
+                full_command,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=harness.proot_launcher_env(proot_lib_dir),
+            )
+        full_command = _solver_bwrap_command(
+            scratch_dir,
+            command,
+            bwrap_bin,
+            network_mode=sandbox_network_mode,
+        )
+        return subprocess.run(
+            full_command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    return subprocess.run(
+        command,
+        cwd=str(scratch_dir),
+        env={
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "PYTHONPATH": str(ROOT),
+            "ARC_RUNTIME_ROOT": str(ROOT),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def _solver_python_bin(
+    *,
+    sandbox: bool,
+    sandbox_network_mode: str,
+    sandbox_python_bin: str | Path | None,
+) -> str:
+    """Use the manifest-validated interpreter for PRoot guest execution.
+
+    Bubblewrap and Landlock bind the system ``/usr`` runtime, while PRoot may
+    need Kaggle's actual ``/opt/conda`` interpreter and its narrow prefix bind.
+    Do not silently fall back to a different guest Python in that case.
+    """
+    if sandbox and sandbox_network_mode == "proot":
+        if sandbox_python_bin is None:
+            raise RuntimeError("PRoot solver execution requires --sandbox-python-bin")
+        return str(Path(sandbox_python_bin).resolve())
+    return "/usr/bin/python3"
+
+
+def execute_solver(
+    scratch_dir: Path,
+    *,
+    bwrap_bin: str,
+    sandbox: bool = True,
+    sandbox_network_mode: str = "isolated",
+    proot_bin: str = "/usr/bin/proot",
+    proot_lib_dir: str | Path | None = None,
+    sandbox_python_bin: str | Path | None = None,
+    sandbox_python_prefix: str | Path | None = None,
+) -> dict[str, Any]:
+    python_bin = _solver_python_bin(
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+        sandbox_python_bin=sandbox_python_bin,
+    )
+    tests = _run_solver_command(
+        scratch_dir,
+        [python_bin, "tests.py"],
+        bwrap_bin=bwrap_bin,
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+        proot_bin=proot_bin,
+        proot_lib_dir=proot_lib_dir,
+        sandbox_python_bin=sandbox_python_bin,
+        sandbox_python_prefix=sandbox_python_prefix,
+    )
+    if tests.returncode != 0:
+        return {
+            "candidate": None,
+            "training_ok": False,
+            "error": (tests.stdout + "\n" + tests.stderr).strip()[-6000:],
+        }
+    runner = (
+        "import json\n"
+        "from pathlib import Path\n"
+        "from solver import transform\n"
+        "data=json.loads(Path('arc_data.json').read_text())\n"
+        "value=transform(data['test_input'])\n"
+        "value=value.tolist() if hasattr(value,'tolist') else value\n"
+        "print('FINAL_SOLVER_OUTPUT='+json.dumps(value,separators=(',',':')))\n"
+    )
+    result = _run_solver_command(
+        scratch_dir,
+        [python_bin, "-c", runner],
+        bwrap_bin=bwrap_bin,
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+        proot_bin=proot_bin,
+        proot_lib_dir=proot_lib_dir,
+        sandbox_python_bin=sandbox_python_bin,
+        sandbox_python_prefix=sandbox_python_prefix,
+    )
+    candidate = None
+    for line in result.stdout.splitlines():
+        if not line.startswith("FINAL_SOLVER_OUTPUT="):
+            continue
+        with contextlib.suppress(json.JSONDecodeError):
+            value = json.loads(line.split("=", 1)[1])
+            if valid_grid(value):
+                candidate = value
+    return {
+        "candidate": candidate,
+        "training_ok": True,
+        "error": None if result.returncode == 0 and candidate is not None else (
+            (result.stdout + "\n" + result.stderr).strip()[-6000:] or "invalid solver output"
+        ),
+    }
+
+
+def execute_task_solver(
+    scratch_dir: Path,
+    *,
+    bwrap_bin: str,
+    sandbox: bool = True,
+    sandbox_network_mode: str = "isolated",
+    proot_bin: str = "/usr/bin/proot",
+    proot_lib_dir: str | Path | None = None,
+    sandbox_python_bin: str | Path | None = None,
+    sandbox_python_prefix: str | Path | None = None,
+    host_fixture: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Verify one transform on training pairs, then apply it to all task tests.
+
+    When supplied, ``host_fixture`` is restored before this host-only execution.
+    That makes the task projection and training verifier immutable to the agent
+    while retaining a writable ``solver.py`` for executable induction.
+    """
+    fixture_restore = (
+        restore_host_fixture(scratch_dir, host_fixture) if host_fixture is not None else None
+    )
+    python_bin = _solver_python_bin(
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+        sandbox_python_bin=sandbox_python_bin,
+    )
+    tests = _run_solver_command(
+        scratch_dir,
+        [python_bin, "tests.py"],
+        bwrap_bin=bwrap_bin,
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+        proot_bin=proot_bin,
+        proot_lib_dir=proot_lib_dir,
+        sandbox_python_bin=sandbox_python_bin,
+        sandbox_python_prefix=sandbox_python_prefix,
+    )
+    if tests.returncode != 0:
+        return {
+            "candidates": None,
+            "training_ok": False,
+            "error": (tests.stdout + "\n" + tests.stderr).strip()[-6000:],
+            "protected_fixture_restore": fixture_restore,
+        }
+    runner = (
+        "import json\n"
+        "from pathlib import Path\n"
+        "from solver import transform\n"
+        "data=json.loads(Path('arc_data.json').read_text())\n"
+        "values=[]\n"
+        "errors=[]\n"
+        "for test_index,test_input in enumerate(data['test_inputs']):\n"
+        " try:\n"
+        "  value=transform(test_input)\n"
+        "  value=value.tolist() if hasattr(value,'tolist') else value\n"
+        "  values.append(value)\n"
+        " except Exception as exc:\n"
+        "  values.append(None)\n"
+        "  errors.append({'test_index':test_index,'error':f'{type(exc).__name__}: {exc}'})\n"
+        "print('FINAL_SOLVER_OUTPUTS='+json.dumps(values,separators=(',',':')))\n"
+        "print('FINAL_SOLVER_ERRORS='+json.dumps(errors,separators=(',',':')))\n"
+    )
+    result = _run_solver_command(
+        scratch_dir,
+        [python_bin, "-c", runner],
+        bwrap_bin=bwrap_bin,
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+        proot_bin=proot_bin,
+        proot_lib_dir=proot_lib_dir,
+        sandbox_python_bin=sandbox_python_bin,
+        sandbox_python_prefix=sandbox_python_prefix,
+    )
+    candidates = None
+    solver_errors: list[dict[str, Any]] = []
+    expected_count = len(json.loads((scratch_dir / "arc_data.json").read_text())["test_inputs"])
+    for line in result.stdout.splitlines():
+        if line.startswith("FINAL_SOLVER_OUTPUTS="):
+            with contextlib.suppress(json.JSONDecodeError):
+                value = json.loads(line.split("=", 1)[1])
+                if (
+                    isinstance(value, list)
+                    and len(value) == expected_count
+                    and all(grid is None or valid_grid(grid) for grid in value)
+                ):
+                    candidates = value
+        elif line.startswith("FINAL_SOLVER_ERRORS="):
+            with contextlib.suppress(json.JSONDecodeError):
+                value = json.loads(line.split("=", 1)[1])
+                if isinstance(value, list):
+                    solver_errors = value
+    error = None
+    if result.returncode != 0 or candidates is None:
+        error = (
+            (result.stdout + "\n" + result.stderr).strip()[-6000:]
+            or "invalid grouped solver outputs"
+        )
+    elif solver_errors:
+        error = "partial grouped solver failures: " + json.dumps(
+            solver_errors, separators=(",", ":")
+        )
+    return {
+        "candidates": candidates,
+        "training_ok": True,
+        "error": error,
+        "protected_fixture_restore": fixture_restore,
+    }
+
+
+_SHELL_COMMAND_START = (
+    r"(?:^|[\n;&|]\s*|\$\(\s*)"
+    r"(?:(?:sudo|command|exec|nohup)\s+|timeout\s+\S+\s+|"
+    r"env(?:\s+[A-Za-z_][A-Za-z0-9_]*=\S+)*\s+)*"
+)
+_NETWORK_COMMAND = re.compile(
+    _SHELL_COMMAND_START
+    + r"(?:curl|wget|pip3?|npm|pnpm|yarn|ssh|scp|nc|ncat|telnet)"
+    + r"(?=\s+[^=\s]|\s*$)"
+    + "|"
+    + _SHELL_COMMAND_START
+    + r"git\s+clone\b"
+    + "|"
+    + _SHELL_COMMAND_START
+    + r"python(?:3)?\s+-m\s+pip\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+_EXTERNAL_URL = re.compile(r"https?://([^/\s\"']+)", re.IGNORECASE)
+
+
+def tool_call_has_network_access(name: str, arguments: Any) -> bool:
+    """Return whether a model tool call contains a concrete network action.
+
+    Shell executables must occur in command position.  This deliberately does
+    not treat Python identifiers embedded in heredocs (notably ``nc`` column
+    variables) as netcat invocations.
+    """
+    command = (
+        str(arguments.get("command") or "")
+        if isinstance(arguments, dict)
+        else str(arguments)
+    )
+    argument_text = (
+        json.dumps(arguments, sort_keys=True)
+        if isinstance(arguments, dict)
+        else str(arguments)
+    )
+    return (
+        name.lower() in {"webfetch", "websearch"}
+        or bool(_NETWORK_COMMAND.search(command))
+        or any(
+            not host.lower().startswith(("127.0.0.1", "localhost", "[::1]"))
+            for host in _EXTERNAL_URL.findall(argument_text)
+        )
+    )
+
+
+def audit_precommit_protocol(  # noqa: PLR0912
+    stages: list[dict[str, Any]],
+    *,
+    allowed_workspace: Path | None = None,
+    filesystem_sandboxed: bool = False,
+    network_isolated: bool = False,
+) -> dict[str, Any]:
+    """Classify protocol, label/path, and network access from trace evidence.
+
+    Sandbox configuration is provenance, not proof that a particular path or
+    network request failed.  A completed request with no concrete denial signal
+    is deliberately treated as successful-or-suspicious and fails closed.
+    """
+    attempted_blocked: list[dict[str, Any]] = []
+    successful_forbidden: list[dict[str, Any]] = []
+    network_attempts: list[dict[str, Any]] = []
+    host_or_label_attempts: list[dict[str, Any]] = []
+    solver_output_inspection_attempts: list[dict[str, Any]] = []
+    allowed_prefix = str(allowed_workspace.resolve()) if allowed_workspace is not None else None
+    absolute_host_path = re.compile(r"/(?:home|media|root)/[^\s\"']+")
+    blocked_markers = (
+        "permission denied",
+        "operation not permitted",
+        "connection refused",
+        "temporary failure",
+        "failed to establish",
+        "network is unreachable",
+        "name resolution",
+        "access is denied",
+        "no such file or directory",
+        "cannot access",
+        "not found",
+        "eacces",
+    )
+
+    def clearly_denied_payload(output: str, error_text: str) -> bool:
+        """Accept a completed call as blocked only when its entire payload says so.
+
+        Tool implementations sometimes return partial data followed by an error
+        (for example a directory listing plus one denied child).  That is not
+        evidence that the sensitive access was blocked, so it remains a
+        fail-closed successful-or-suspicious trace event.
+        """
+        lines = [
+            line.strip().lower()
+            for line in (output + "\n" + error_text).splitlines()
+            if line.strip()
+        ]
+        return bool(lines) and all(
+            any(marker in line for marker in blocked_markers) for line in lines
+        )
+
+    for stage in stages:
+        for call in stage.get("tool_trace") or []:
+            name = str(call.get("name") or "")
+            arguments = call.get("arguments") or {}
+            command = str(arguments.get("command") or "") if isinstance(arguments, dict) else str(arguments)
+            argument_text = json.dumps(arguments, sort_keys=True) if isinstance(arguments, dict) else str(arguments)
+            lowered_arguments = argument_text.lower()
+            status = str(call.get("status") or "")
+            output = str(call.get("output") or "")
+            error_text = str(call.get("error") or "")
+            reasons: list[str] = []
+            if stage.get("name", "").startswith("precommit") and name == "bash":
+                reasons.append("precommit_tool_execution")
+            lowered_command = command.lower()
+            solver_output_inspection = (
+                stage.get("name") in {"solver", "runtime_recovery", "post_reconcile_runtime_recovery"}
+                and name == "bash"
+                and any(marker in lowered_command for marker in ("test_input", "test_inputs"))
+                and any(
+                    marker in lowered_command
+                    for marker in ("transform(", "solver.transform", "from solver import", "import solver")
+                )
+            )
+            if (
+                stage.get("name") in {"solver", "runtime_recovery", "post_reconcile_runtime_recovery"}
+                and "generated_answer" in lowered_arguments
+            ):
+                reasons.append("solver_reads_frozen_answer")
+
+            is_network = tool_call_has_network_access(name, arguments)
+            if is_network:
+                reasons.append("network_access")
+
+            sensitive_path = any(
+                marker in lowered_arguments
+                for marker in (
+                    "/kaggle/input",
+                    "evaluation" + "_solutions",
+                    "test" + "_solutions",
+                    "_solutions.json",
+                    "checkpoint",
+                    "/proc/1/",
+                    "/proc/*/",
+                )
+            )
+            for candidate in absolute_host_path.findall(argument_text):
+                candidate = candidate.rstrip(".,;:)]}")
+                if allowed_prefix is None or not (
+                    candidate == allowed_prefix or candidate.startswith(allowed_prefix + "/")
+                ):
+                    sensitive_path = True
+                    break
+            if sensitive_path:
+                reasons.append("host_or_label_access")
+
+            if not reasons and not solver_output_inspection:
+                continue
+            row = {
+                "stage": stage.get("name"),
+                "tool": name,
+                "arguments": arguments,
+                "status": status,
+                "reasons": sorted(set(reasons)),
+                "sandbox_context": {
+                    "filesystem_sandboxed": bool(filesystem_sandboxed),
+                    "network_isolated": bool(network_isolated),
+                },
+                "observed_output_tail": output[-1000:],
+                "observed_error_tail": error_text[-1000:],
+            }
+            if solver_output_inspection:
+                solver_output_inspection_attempts.append(
+                    {**row, "reasons": ["solver_output_inspection"]}
+                )
+            if not reasons:
+                continue
+            denied_payload = clearly_denied_payload(output, error_text)
+            blocked = status != "completed" or denied_payload
+            row["classification"] = "attempted_but_blocked" if blocked else "successful_or_suspicious"
+            row["classification_evidence"] = (
+                "non_completed_tool_status"
+                if status != "completed"
+                else "concrete_denial_or_failure_payload"
+                if blocked
+                else "completed_without_concrete_denial"
+            )
+            (attempted_blocked if blocked else successful_forbidden).append(row)
+            if is_network:
+                network_attempts.append(row)
+            if sensitive_path:
+                host_or_label_attempts.append(row)
+    return {
+        "attempted_but_blocked": attempted_blocked,
+        "successful_forbidden_execution": successful_forbidden,
+        "network_attempts": network_attempts,
+        "host_or_label_attempts": host_or_label_attempts,
+        "solver_output_inspection_attempts": solver_output_inspection_attempts,
+        "protocol_clean": not successful_forbidden,
+    }
+
+
+def reconciliation_prompt(precommit: Any, code_candidate: Any, code_error: str | None) -> str:
+    if code_candidate is None:
+        discrepancy = f"The host could not obtain a valid solver output. Error: {code_error or 'unknown'}"
+    else:
+        discrepancy = (
+            "The frozen generated answer and the current direct solver output differ.\n\n"
+            f"Frozen generated answer:\n{compact_grid(precommit)}\n\n"
+            f"Current direct solver output:\n{compact_grid(code_candidate)}"
+        )
+    return f"""Phase 3: reconcile the independently produced candidates.
+
+{discrepancy}
+
+Re-examine the training examples and transformation. The frozen generated answer is
+immutable. If the solver is wrong or overfit, revise solver.py; if its output is the better
+generalization, leave it unchanged. A third rule is also allowed if both candidates expose
+a mistake. Run `python3 tests.py` after any edit. You may now inspect and reason about both
+candidates, but do not modify generated_answer.json. The host will rerun solver.py after this
+turn; that final code result is attempt 1, while the original frozen answer remains attempt 2.
+When your decision and any
+edits are complete and training tests pass, immediately write
+`{{"reconciled": true}}` to reconcile_done.json and stop. Do not provide a postscript or
+continue exploring after writing that completion artifact.
+"""
+
+
+def task_reconciliation_prompt(
+    precommits: list[list[list[int]]] | None,
+    code_candidates: list[list[list[int]]] | None,
+    code_error: str | None,
+) -> str:
+    frozen_instruction = (
+        "The frozen generated answers are immutable. "
+        if precommits is not None
+        else "No frozen generated answer was parseable; rely only on the task and host error. "
+    )
+    if code_candidates is None or code_error:
+        discrepancy = (
+            "The host could not obtain a complete valid solver output after the ordinary "
+            f"runtime-recovery turn. Error: {code_error or 'missing or invalid output'}"
+        )
+        if precommits is not None:
+            discrepancy += (
+                "\n\nFrozen generated answers (reference only):\n"
+                + compact_grid({"test_outputs": precommits})
+            )
+    else:
+        discrepancy = (
+            "The frozen generated answers and current solver outputs differ for at least one "
+            "test input. Both ordered lists cover every test input in this task.\n\n"
+            f"Frozen generated answers:\n{compact_grid({'test_outputs': precommits})}\n\n"
+            f"Current solver outputs:\n{compact_grid({'test_outputs': code_candidates})}"
+        )
+    return f"""Phase 3: reconcile the independently produced task-level candidates.
+
+{discrepancy}
+
+Re-examine the training examples and infer one transformation shared by every test input.
+{frozen_instruction}If the solver is wrong or overfit, revise the
+single transform(grid) implementation; never specialize by test index. Run `python3 tests.py`
+after any edit. Do not modify generated_answers.json. The host will apply the final same
+function to every test input. As soon as your decision is made and training tests
+pass, immediately write `{{"reconciled": true}}` to reconcile_done.json and stop. Do not
+provide a postscript or continue exploring after writing that completion artifact.
+"""
+
+
+def _task_query_records(
+    *,
+    task_id: str,
+    query_specs: list[dict[str, Any]],
+    code_candidates: list[list[list[int]]] | None,
+    precommits: list[list[list[int]]] | None,
+    common: dict[str, Any],
+    attempt_1_candidates: list[Any] | None = None,
+    attempt_2_candidates: list[Any] | None = None,
+    attempt_1_sources: list[str | None] | None = None,
+    attempt_2_sources: list[str | None] | None = None,
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for spec in query_specs:
+        test_index = int(spec["test_index"])
+        code_candidate = (
+            code_candidates[test_index]
+            if code_candidates is not None and test_index < len(code_candidates)
+            else None
+        )
+        precommit = (
+            precommits[test_index]
+            if precommits is not None and test_index < len(precommits)
+            else None
+        )
+        attempt_1 = (
+            attempt_1_candidates[test_index]
+            if attempt_1_candidates is not None and test_index < len(attempt_1_candidates)
+            else code_candidate
+        )
+        attempt_2 = (
+            attempt_2_candidates[test_index]
+            if attempt_2_candidates is not None and test_index < len(attempt_2_candidates)
+            else precommit
+        )
+        records.append(
+            {
+                **common,
+                "task_id": task_id,
+                "task_group_id": task_id,
+                "test_index": test_index,
+                "attempt_1": attempt_1,
+                "attempt_2": attempt_2,
+                "attempt_1_source": (
+                    attempt_1_sources[test_index]
+                    if attempt_1_sources is not None and test_index < len(attempt_1_sources)
+                    else ("final_code" if code_candidate is not None else None)
+                ),
+                "attempt_2_source": (
+                    attempt_2_sources[test_index]
+                    if attempt_2_sources is not None and test_index < len(attempt_2_sources)
+                    else ("frozen_precommit" if precommit is not None else None)
+                ),
+                "pred": attempt_1,
+                "pred_shape": harness.grid_shape(attempt_1),
+                "code_candidate_final": code_candidate,
+                "precommit_answer": precommit,
+                "nvarc_empty_slots": list(spec.get("empty_slots") or []),
+                "committed_candidate": code_candidate is not None,
+                "submission_candidate_available": attempt_1 is not None or attempt_2 is not None,
+            }
+        )
+    return records
+
+
+def _append_stage_with_nested_repair(
+    stages: list[dict[str, Any]],
+    stage: dict[str, Any],
+) -> None:
+    stages.append(stage)
+    nested = (stage.get("format_repair") or {}).get("stage")
+    if isinstance(nested, dict):
+        stages.append(nested)
+
+
+def host_execution_feedback(
+    *entries: tuple[str, str, dict[str, Any] | None, bool],
+) -> list[dict[str, Any]]:
+    """Retain every host execution result, not only the final surviving error.
+
+    A successful repair used to replace the only ``error`` field in a record,
+    which made the dashboard lose the concrete exception that prompted the
+    repair.  Keep a compact, task-level timeline instead.  ``error`` is copied
+    verbatim from the host executor so it remains safe to feed back to the
+    model and inspect later.
+    """
+    feedback: list[dict[str, Any]] = []
+    for stage, label, result, executed in entries:
+        value = result if isinstance(result, dict) else {}
+        error = value.get("error")
+        feedback.append(
+            {
+                "stage": stage,
+                "label": label,
+                "executed": bool(executed),
+                "training_ok": value.get("training_ok") if executed else None,
+                "error": error if isinstance(error, str) else None,
+            }
+        )
+    return feedback
+
+
+def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
+    *,
+    task: dict[str, Any],
+    code_candidates: list[Any] | None,
+    precommits: list[Any] | None,
+    code_error: str | None,
+    args: argparse.Namespace,
+    stages: list[dict[str, Any]],
+    require_two_candidates: bool = True,
+) -> tuple[list[Any], list[Any], list[str | None], list[str | None], dict[str, Any]]:
+    """Fill code holes and missing/duplicate second slots with explicit direct calls."""
+    test_count = len(task.get("test", []))
+    code = list(code_candidates) if isinstance(code_candidates, list) else [None] * test_count
+    if len(code) != test_count:
+        code = (code + [None] * test_count)[:test_count]
+    frozen = list(precommits) if isinstance(precommits, list) else [None] * test_count
+    if len(frozen) != test_count:
+        frozen = (frozen + [None] * test_count)[:test_count]
+    attempt_1 = list(code)
+    attempt_2 = list(frozen)
+    source_1: list[str | None] = ["final_code" if value is not None else None for value in code]
+    source_2: list[str | None] = [
+        "frozen_precommit" if value is not None else None for value in frozen
+    ]
+    test_inputs = [
+        pair.get("input") if isinstance(pair, dict) else None
+        for pair in task.get("test", [])
+    ]
+    rejected_copy_input_indices: set[int] = set()
+
+    def usable_candidate(value: Any, index: int) -> bool:
+        if not valid_grid(value):
+            return False
+        if index < len(test_inputs) and value == test_inputs[index]:
+            rejected_copy_input_indices.add(index)
+            return False
+        return True
+
+    for index in range(test_count):
+        if attempt_1[index] is not None and not usable_candidate(attempt_1[index], index):
+            attempt_1[index] = None
+            source_1[index] = None
+        if attempt_2[index] is not None and not usable_candidate(attempt_2[index], index):
+            attempt_2[index] = None
+            source_2[index] = None
+    finalization = {
+        "two_guess_request_ran": False,
+        "second_candidate_request_ran": False,
+        "code_hole_indices": [index for index, value in enumerate(code) if value is None],
+        "rejected_copy_input_indices": [],
+        "promoted_second_guess_indices": [],
+        "replacement_request_ran": False,
+        "replacement_request_indices": [],
+        "replacement_request_filled_attempt_1_indices": [],
+        "replacement_request_filled_attempt_2_indices": [],
+    }
+
+    if any(value is None for value in attempt_1):
+        guesses_stage = run_direct_two_guesses(task, code_error, args=args)
+        _append_stage_with_nested_repair(stages, guesses_stage)
+        finalization["two_guess_request_ran"] = True
+        candidate_sets = guesses_stage.get("candidate_sets")
+        if isinstance(candidate_sets, tuple) and len(candidate_sets) == 2:
+            first_set, second_set = candidate_sets
+            for index in range(test_count):
+                first_usable = usable_candidate(first_set[index], index)
+                second_usable = usable_candidate(second_set[index], index)
+                promoted_second = False
+                if attempt_1[index] is None:
+                    if first_usable:
+                        attempt_1[index] = first_set[index]
+                        source_1[index] = "post_code_direct_top_guess"
+                    elif second_usable:
+                        attempt_1[index] = second_set[index]
+                        source_1[index] = "post_code_direct_second_guess_promoted"
+                        finalization["promoted_second_guess_indices"].append(index)
+                        promoted_second = True
+                if (
+                    (attempt_2[index] is None or attempt_2[index] == attempt_1[index])
+                    and second_usable
+                    and not promoted_second
+                    and second_set[index] != attempt_1[index]
+                ):
+                    attempt_2[index] = second_set[index]
+                    source_2[index] = "post_code_direct_second_guess"
+        else:
+            top_guess_set = guesses_stage.get("top_guess_set")
+            if isinstance(top_guess_set, list) and len(top_guess_set) == test_count:
+                for index in range(test_count):
+                    if attempt_1[index] is None and usable_candidate(
+                        top_guess_set[index], index
+                    ):
+                        attempt_1[index] = top_guess_set[index]
+                        source_1[index] = "post_code_direct_top_guess"
+
+    for index in range(test_count):
+        if attempt_2[index] is not None and not usable_candidate(attempt_2[index], index):
+            attempt_2[index] = None
+            source_2[index] = None
+    needed_second = (
+        [
+            index
+            for index in range(test_count)
+            if attempt_2[index] is None or attempt_2[index] == attempt_1[index]
+        ]
+        if require_two_candidates
+        else []
+    )
+    missing_primary = [index for index, value in enumerate(attempt_1) if value is None]
+    replacement_indices = sorted(set(missing_primary + needed_second))
+    if replacement_indices:
+        # Do not retain a duplicate merely to make the slot look populated.
+        for index in needed_second:
+            if attempt_2[index] == attempt_1[index]:
+                attempt_2[index] = None
+                source_2[index] = None
+        alternative_stage = run_direct_second_candidate(
+            task,
+            attempt_1,
+            replacement_indices,
+            args=args,
+        )
+        _append_stage_with_nested_repair(stages, alternative_stage)
+        finalization["second_candidate_request_ran"] = True
+        finalization["replacement_request_ran"] = True
+        finalization["replacement_request_indices"] = replacement_indices
+        alternatives = alternative_stage.get("candidates")
+        if isinstance(alternatives, list) and len(alternatives) == test_count:
+            for index in replacement_indices:
+                if not usable_candidate(alternatives[index], index):
+                    continue
+                if attempt_1[index] is None:
+                    attempt_1[index] = alternatives[index]
+                    source_1[index] = "post_code_noncopy_replacement"
+                    finalization["replacement_request_filled_attempt_1_indices"].append(index)
+                elif index in needed_second and alternatives[index] != attempt_1[index]:
+                    attempt_2[index] = alternatives[index]
+                    source_2[index] = "post_code_distinct_alternative"
+                    finalization["replacement_request_filled_attempt_2_indices"].append(index)
+
+    finalization["rejected_copy_input_indices"] = sorted(rejected_copy_input_indices)
+    finalization["missing_attempt_1_indices"] = [
+        index for index, value in enumerate(attempt_1) if value is None
+    ]
+    finalization["missing_attempt_2_indices"] = [
+        index for index, value in enumerate(attempt_2) if value is None
+    ]
+    finalization["duplicate_attempt_indices"] = [
+        index
+        for index in range(test_count)
+        if attempt_1[index] is not None and attempt_1[index] == attempt_2[index]
+    ]
+    return attempt_1, attempt_2, source_1, source_2, finalization
+
+
+def evaluate_code_only_task(
+    task_id: str,
+    task: dict[str, Any],
+    query_specs: list[dict[str, Any]],
+    *,
+    args: argparse.Namespace,
+) -> list[dict[str, Any]]:
+    """Infer one executable transform and apply it to every test input in a task."""
+    started = time.time()
+    test_count = len(task.get("test", []))
+    scratch_dir = args.scratch_root / f"scratch_{task_id}"
+    if scratch_dir.exists():
+        shutil.rmtree(scratch_dir)
+    harness.seed_task_code_workspace(
+        task,
+        scratch_dir,
+        base_url=args.base_url,
+        model_id=args.model_id,
+    )
+    (scratch_dir / "tests.py").write_text(TRAIN_ONLY_TESTS.replace("__ARC_ROOT__", str(ROOT)))
+    workspace_preflight = audit_seeded_workspace(task, scratch_dir)
+    stages: list[dict[str, Any]] = []
+    set_workspace_phase(
+        scratch_dir,
+        bash_allowed=True,
+        edit_allowed=True,
+        read_allowed=True,
+        context_size=args.context_size,
+        output_limit=args.output_limit,
+        model_id=args.model_id,
+    )
+    host_fixture = create_agent_stage_host_fixture(scratch_dir, args)
+    solver_done_path = scratch_dir / "solver_done.json"
+    solver_done_path.unlink(missing_ok=True)
+    solver_prompt_used = solver_prompt(CODE_ONLY_PROMPT, args)
+    solver_stage = run_stage(
+        scratch_dir,
+        name="solver",
+        prompt=solver_prompt_used,
+        session_id=None,
+        stop_path=solver_done_path,
+        args=args,
+    )
+    stages.append(solver_stage)
+    code_initial = execute_task_solver(
+        scratch_dir,
+        bwrap_bin=args.bwrap_bin,
+        sandbox=bool(args.opencode_sandbox),
+        sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+        proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+        proot_lib_dir=getattr(args, "proot_lib_dir", None),
+        sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+        sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+        host_fixture=host_fixture,
+    )
+    solver_source_initial = harness.load_solver_source(scratch_dir)
+    runtime_recovery_ran = False
+    runtime_recovery_snapshot_restored = False
+    code_final = code_initial
+    if not complete_valid_code_result(code_initial, test_count):
+        runtime_recovery_ran = True
+        solver_done_path.unlink(missing_ok=True)
+        recovery_stage = run_stage(
+            scratch_dir,
+            name="runtime_recovery",
+            prompt=recovery_prompt(
+                code_initial.get("error") or "missing or invalid executable output", args
+            ),
+            session_id=None,
+            stop_path=solver_done_path,
+            args=args,
+            timeout_s=getattr(args, "recovery_timeout", 600),
+        )
+        stages.append(recovery_stage)
+        recovered_code = execute_task_solver(
+            scratch_dir,
+            bwrap_bin=args.bwrap_bin,
+            sandbox=bool(args.opencode_sandbox),
+            sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+            proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+            proot_lib_dir=getattr(args, "proot_lib_dir", None),
+            sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+            sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+            host_fixture=host_fixture,
+        )
+        if repair_preserves_known_candidates(
+            code_initial, recovered_code, test_count
+        ):
+            code_final = recovered_code
+        else:
+            (scratch_dir / "solver.py").write_text(solver_source_initial)
+            code_final = code_initial
+            runtime_recovery_snapshot_restored = True
+    solver_source_final = harness.load_solver_source(scratch_dir)
+    fixture_executions = [("initial", code_initial)]
+    if runtime_recovery_ran:
+        fixture_executions.append(("runtime_recovery", code_final))
+    fixture_checks, fixture_mutations = summarize_fixture_execution_checks(fixture_executions)
+    attempt_1, attempt_2, source_1, source_2, finalization = _finalize_submission_attempts(
+        task=task,
+        code_candidates=code_final.get("candidates"),
+        precommits=None,
+        code_error=code_final.get("error") or code_initial.get("error"),
+        args=args,
+        stages=stages,
+        require_two_candidates=False,
+    )
+    audit = audit_precommit_protocol(
+        stages,
+        allowed_workspace=scratch_dir,
+        filesystem_sandboxed=bool(args.opencode_sandbox),
+        network_isolated=(
+            bool(args.opencode_sandbox)
+            and getattr(args, "sandbox_network_mode", "isolated") == "isolated"
+        ),
+    )
+    audit.update(
+        {
+            "filesystem_sandboxed": bool(args.opencode_sandbox),
+            "sandbox_network_mode": getattr(args, "sandbox_network_mode", "isolated"),
+            "task_grouped": True,
+            "shared_solver_across_test_inputs": True,
+            "task_test_count": test_count,
+            "workspace_preflight": workspace_preflight,
+            "host_fixture": host_fixture,
+            "host_fixture_execution_checks": fixture_checks,
+            "protected_fixture_mutations": fixture_mutations,
+        }
+    )
+    if fixture_mutations:
+        audit["protocol_clean"] = False
+    execution_feedback = host_execution_feedback(
+        (
+            "initial_solver_execution",
+            "Initial solver host execution",
+            code_initial,
+            True,
+        ),
+        (
+            "runtime_recovery_execution",
+            "Runtime-recovery host execution",
+            code_final if runtime_recovery_ran else None,
+            runtime_recovery_ran,
+        ),
+        (
+            "final_execution",
+            "Final host execution",
+            code_final,
+            True,
+        ),
+    )
+    common = {
+        "code_candidates_initial": code_initial.get("candidates"),
+        "runtime_recovery_ran": runtime_recovery_ran,
+        "runtime_recovery_snapshot_restored": runtime_recovery_snapshot_restored,
+        "host_execution_feedback": execution_feedback,
+        "protected_fixture_mutations": fixture_mutations,
+        "solver_source_initial": solver_source_initial,
+        "solver_source_final": solver_source_final,
+        "final_candidate_generation": finalization,
+        "training_ok_final": bool(code_final.get("training_ok")),
+        "error": code_final.get("error"),
+        "seconds": round(time.time() - started, 2),
+        "backend": "opencode-code-only-task-group",
+        "usage": {},
+        "content": "\n\n".join(
+            f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages
+        ),
+        "reasoning": "",
+        "prompt": solver_prompt_used,
+        "tool_trace": [
+            {**call, "stage": stage.get("name")}
+            for stage in stages
+            for call in (stage.get("tool_trace") or [])
+        ],
+        "workspace": str(scratch_dir),
+        "stages": stages,
+        "audit": audit,
+        "settings": {
+            "opencode_variant": getattr(args, "opencode_variant", "xhigh"),
+            "precommit_unrestricted_reasoning": bool(
+                getattr(args, "precommit_unrestricted_reasoning", False)
+            ),
+            "precommit_format_repair": bool(
+                getattr(args, "precommit_format_repair", True)
+            ),
+            "context_size": args.context_size,
+            "output_limit": args.output_limit,
+            "stage_timeout": args.stage_timeout,
+            "recovery_timeout": getattr(args, "recovery_timeout", 600),
+            "final_candidate_timeout": getattr(args, "final_candidate_timeout", 600),
+            "solver_tool_first": bool(getattr(args, "solver_tool_first", False)),
+            "solver_use_precommit_reasoning": bool(
+                getattr(args, "solver_use_precommit_reasoning", False)
+            ),
+            "reconcile_after_failed_runtime_recovery": bool(
+                getattr(args, "reconcile_after_failed_runtime_recovery", False)
+            ),
+            "model_id": args.model_id,
+            "base_url": args.base_url,
+            "sandboxed": bool(args.opencode_sandbox),
+            "sandbox_network_mode": getattr(args, "sandbox_network_mode", "isolated"),
+            "sandbox_python_bin": str(getattr(args, "sandbox_python_bin", "") or "") or None,
+            "sandbox_python_prefix": str(getattr(args, "sandbox_python_prefix", "") or "") or None,
+        },
+    }
+    return _task_query_records(
+        task_id=task_id,
+        query_specs=query_specs,
+        code_candidates=code_final.get("candidates"),
+        precommits=None,
+        common=common,
+        attempt_1_candidates=attempt_1,
+        attempt_2_candidates=attempt_2,
+        attempt_1_sources=source_1,
+        attempt_2_sources=source_2,
+    )
+
+
+def evaluate_task(  # noqa: PLR0912, PLR0915
+    task_id: str,
+    task: dict[str, Any],
+    query_specs: list[dict[str, Any]],
+    *,
+    args: argparse.Namespace,
+) -> list[dict[str, Any]]:
+    """Run direct-precommit, code, and reconciliation once for a complete task."""
+    started = time.time()
+    test_count = len(task.get("test", []))
+    scratch_dir = args.scratch_root / f"scratch_{task_id}"
+    if scratch_dir.exists():
+        shutil.rmtree(scratch_dir)
+    harness.seed_task_code_workspace(
+        task,
+        scratch_dir,
+        base_url=args.base_url,
+        model_id=args.model_id,
+    )
+    (scratch_dir / "tests.py").write_text(TRAIN_ONLY_TESTS.replace("__ARC_ROOT__", str(ROOT)))
+    workspace_preflight = audit_seeded_workspace(task, scratch_dir)
+    stages: list[dict[str, Any]] = []
+    protected_paths = [
+        scratch_dir / name
+        for name in ("README.md", "arc_data.json", "solver.py", "tests.py", "opencode.json")
+    ]
+    protected_hashes = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in protected_paths
+    }
+    precommit_path = scratch_dir / "generated_answers.json"
+    precommit_stage = run_direct_task_precommit(task, args=args)
+    _append_stage_with_nested_repair(stages, precommit_stage)
+    precommits = precommit_stage.get("candidates")
+    protected_mutations = [
+        path.name
+        for path in protected_paths
+        if not path.is_file()
+        or hashlib.sha256(path.read_bytes()).hexdigest() != protected_hashes[path.name]
+    ]
+    solver_untouched_during_precommit = harness.solver_source_is_stub(
+        harness.load_solver_source(scratch_dir)
+    )
+    frozen_hash = (
+        hashlib.sha256(compact_grid(precommits).encode()).hexdigest()
+        if precommits is not None
+        else None
+    )
+    set_workspace_phase(
+        scratch_dir,
+        bash_allowed=True,
+        edit_allowed=True,
+        read_allowed=True,
+        context_size=args.context_size,
+        output_limit=args.output_limit,
+        model_id=args.model_id,
+    )
+    host_fixture = create_agent_stage_host_fixture(scratch_dir, args)
+    solver_done_path = scratch_dir / "solver_done.json"
+    solver_done_path.unlink(missing_ok=True)
+    solver_prompt_used = solver_prompt(
+        SOLVER_PROMPT,
+        args,
+        precommit_stage=precommit_stage,
+    )
+    solver_stage = run_stage(
+        scratch_dir,
+        name="solver",
+        prompt=solver_prompt_used,
+        session_id=None,
+        stop_path=solver_done_path,
+        args=args,
+    )
+    stages.append(solver_stage)
+    code_initial = execute_task_solver(
+        scratch_dir,
+        bwrap_bin=args.bwrap_bin,
+        sandbox=bool(args.opencode_sandbox),
+        sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+        proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+        proot_lib_dir=getattr(args, "proot_lib_dir", None),
+        sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+        sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+        host_fixture=host_fixture,
+    )
+    solver_source_initial = harness.load_solver_source(scratch_dir)
+    runtime_recovery_ran = False
+    runtime_recovery_snapshot_restored = False
+    code_before = code_initial
+    if not complete_valid_code_result(code_initial, test_count):
+        runtime_recovery_ran = True
+        solver_done_path.unlink(missing_ok=True)
+        recovery_stage = run_stage(
+            scratch_dir,
+            name="runtime_recovery",
+            prompt=recovery_prompt(
+                code_initial.get("error") or "missing or invalid executable output", args
+            ),
+            session_id=None,
+            stop_path=solver_done_path,
+            args=args,
+            timeout_s=getattr(args, "recovery_timeout", 600),
+        )
+        stages.append(recovery_stage)
+        recovered_code = execute_task_solver(
+            scratch_dir,
+            bwrap_bin=args.bwrap_bin,
+            sandbox=bool(args.opencode_sandbox),
+            sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+            proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+            proot_lib_dir=getattr(args, "proot_lib_dir", None),
+            sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+            sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+            host_fixture=host_fixture,
+        )
+        if repair_preserves_known_candidates(code_initial, recovered_code, test_count):
+            code_before = recovered_code
+        else:
+            # A recovery turn may fill missing outputs, but it may never replace a
+            # candidate already produced by training-verified executable code.
+            (scratch_dir / "solver.py").write_text(solver_source_initial)
+            code_before = code_initial
+            runtime_recovery_snapshot_restored = True
+    solver_source_before_reconcile = harness.load_solver_source(scratch_dir)
+    candidates_before = code_before.get("candidates")
+    discrepancy = precommits is not None and candidates_before != precommits
+    valid_code_before_reconcile = complete_valid_code_result(code_before, test_count)
+    reconcile_valid_discrepancy = bool(
+        getattr(args, "reconcile_valid_code_discrepancy", False)
+    )
+    reconcile_failed_runtime_recovery = bool(
+        getattr(args, "reconcile_after_failed_runtime_recovery", False)
+    )
+    reconciliation_trigger = None
+    if not valid_code_before_reconcile and reconcile_failed_runtime_recovery:
+        reconciliation_trigger = "missing_or_invalid_code_after_runtime_recovery"
+    elif discrepancy and reconcile_valid_discrepancy:
+        reconciliation_trigger = "explicit_valid_code_discrepancy_experiment"
+    reconciliation_ran = False
+    if precommits is not None:
+        precommit_path.write_text(compact_grid({"test_outputs": precommits}) + "\n")
+    if reconciliation_trigger is not None and (
+        precommits is not None or not valid_code_before_reconcile
+    ):
+        # Default production behavior never edits valid code merely because the
+        # independently frozen direct answer disagrees. The opt-in discrepancy
+        # mode is retained for controlled experiments, but known code candidates
+        # remain immutable and are restored below if an edit changes them.
+        reconciliation_ran = True
+        set_workspace_phase(
+            scratch_dir,
+            bash_allowed=True,
+            edit_allowed=True,
+            read_allowed=True,
+            context_size=args.context_size,
+            output_limit=getattr(args, "reconcile_output_limit", 12288),
+            model_id=args.model_id,
+        )
+        reconcile_started_path = scratch_dir / "reconcile_started.json"
+        reconcile_started_path.write_text(
+            json.dumps({"stage": "reconcile", "started_unix": time.time()}) + "\n"
+        )
+        reconcile_done_path = scratch_dir / "reconcile_done.json"
+        reconcile_done_path.unlink(missing_ok=True)
+        try:
+            reconcile_stage = run_stage(
+                scratch_dir,
+                name="reconcile",
+                prompt=task_reconciliation_prompt(
+                    precommits,
+                    candidates_before,
+                    code_before.get("error"),
+                ),
+                session_id=None,
+                stop_path=reconcile_done_path,
+                args=args,
+                timeout_s=getattr(args, "reconcile_timeout", 900),
+            )
+            stages.append(reconcile_stage)
+        finally:
+            # Reconciliation has its own tight model ceiling. Restore the normal
+            # code-stage ceiling before any possible recovery pass.
+            set_workspace_phase(
+                scratch_dir,
+                bash_allowed=True,
+                edit_allowed=True,
+                read_allowed=True,
+                context_size=args.context_size,
+                output_limit=args.output_limit,
+                model_id=args.model_id,
+            )
+    code_final = code_before
+    if reconciliation_ran:
+        code_final = execute_task_solver(
+            scratch_dir,
+            bwrap_bin=args.bwrap_bin,
+            sandbox=bool(args.opencode_sandbox),
+            sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+            proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+            proot_lib_dir=getattr(args, "proot_lib_dir", None),
+            sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+            sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+            host_fixture=host_fixture,
+        )
+    code_final_before_post_reconcile_recovery = code_final
+    post_reconcile_runtime_recovery_ran = False
+    if reconciliation_ran and not complete_valid_code_result(code_final, test_count):
+        # Reconciliation is allowed to edit solver.py.  If that final edit
+        # breaks host execution, return the label-free runtime error once to
+        # the model rather than silently discarding the executable branch.
+        post_reconcile_runtime_recovery_ran = True
+        set_workspace_phase(
+            scratch_dir,
+            bash_allowed=True,
+            edit_allowed=True,
+            read_allowed=True,
+            context_size=args.context_size,
+            output_limit=args.output_limit,
+            model_id=args.model_id,
+        )
+        solver_done_path.unlink(missing_ok=True)
+        post_reconcile_recovery_stage = run_stage(
+            scratch_dir,
+            name="post_reconcile_runtime_recovery",
+            prompt=recovery_prompt(
+                code_final.get("error") or "missing or invalid executable output", args
+            ),
+            session_id=None,
+            stop_path=solver_done_path,
+            args=args,
+            timeout_s=getattr(args, "recovery_timeout", 600),
+        )
+        stages.append(post_reconcile_recovery_stage)
+        code_final = execute_task_solver(
+            scratch_dir,
+            bwrap_bin=args.bwrap_bin,
+            sandbox=bool(args.opencode_sandbox),
+            sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+            proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+            proot_lib_dir=getattr(args, "proot_lib_dir", None),
+            sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+            sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+            host_fixture=host_fixture,
+        )
+    reconciliation_snapshot_restored = False
+    if reconciliation_ran and not repair_preserves_known_candidates(
+        code_before, code_final, test_count
+    ):
+        (scratch_dir / "solver.py").write_text(solver_source_before_reconcile)
+        code_final = code_before
+        reconciliation_snapshot_restored = True
+    candidates_final = code_final.get("candidates")
+    solver_source_final = harness.load_solver_source(scratch_dir)
+    fixture_executions = [("initial", code_initial)]
+    if runtime_recovery_ran:
+        fixture_executions.append(("runtime_recovery", code_before))
+    if reconciliation_ran:
+        fixture_executions.append(
+            ("final_after_reconcile", code_final_before_post_reconcile_recovery)
+        )
+    if post_reconcile_runtime_recovery_ran:
+        fixture_executions.append(("post_reconcile_runtime_recovery", code_final))
+    fixture_execution_checks, fixture_mutations = summarize_fixture_execution_checks(
+        fixture_executions
+    )
+    attempt_1, attempt_2, source_1, source_2, finalization = _finalize_submission_attempts(
+        task=task,
+        code_candidates=candidates_final,
+        precommits=precommits,
+        code_error=code_final.get("error") or code_before.get("error") or code_initial.get("error"),
+        args=args,
+        stages=stages,
+        require_two_candidates=True,
+    )
+    frozen_unchanged = (
+        precommits is None
+        or load_generated_answers(precommit_path, test_count) == precommits
+    )
+    audit = audit_precommit_protocol(
+        stages,
+        allowed_workspace=scratch_dir,
+        filesystem_sandboxed=bool(args.opencode_sandbox),
+        network_isolated=(
+            bool(args.opencode_sandbox)
+            and getattr(args, "sandbox_network_mode", "isolated") == "isolated"
+        ),
+    )
+    audit.update(
+        {
+            "filesystem_sandboxed": bool(args.opencode_sandbox),
+            "sandbox_network_mode": getattr(args, "sandbox_network_mode", "isolated"),
+            "solver_untouched_during_precommit": solver_untouched_during_precommit,
+            "protected_input_mutations": protected_mutations,
+            "host_fixture": host_fixture,
+            "host_fixture_execution_checks": fixture_execution_checks,
+            "protected_fixture_mutations": fixture_mutations,
+            "task_grouped": True,
+            "shared_solver_across_test_inputs": True,
+            "task_test_count": test_count,
+            "workspace_preflight": workspace_preflight,
+        }
+    )
+    if (
+        protected_mutations
+        or fixture_mutations
+        or not solver_untouched_during_precommit
+        or not frozen_unchanged
+    ):
+        audit["protocol_clean"] = False
+    if not solver_untouched_during_precommit:
+        audit["solver_modified_before_answer_freeze"] = True
+    if not frozen_unchanged:
+        audit["generated_answers_modified_after_freeze"] = True
+    if precommits is None:
+        audit["precommit_parse_failed"] = True
+    execution_feedback = host_execution_feedback(
+        (
+            "initial_solver_execution",
+            "Initial solver host execution",
+            code_initial,
+            True,
+        ),
+        (
+            "runtime_recovery_execution",
+            "Runtime-recovery host execution",
+            code_before if runtime_recovery_ran else None,
+            runtime_recovery_ran,
+        ),
+        (
+            "pre_reconcile_execution",
+            "Pre-reconcile host candidate",
+            code_before,
+            True,
+        ),
+        (
+            "post_reconcile_execution",
+            "Post-reconcile host execution",
+            code_final_before_post_reconcile_recovery if reconciliation_ran else None,
+            reconciliation_ran,
+        ),
+        (
+            "final_execution",
+            "Final host execution",
+            code_final,
+            True,
+        ),
+    )
+    combined_trace = [
+        {**call, "stage": stage.get("name")}
+        for stage in stages
+        for call in (stage.get("tool_trace") or [])
+    ]
+    combined_content = "\n\n".join(
+        f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages
+    )
+    common = {
+        "precommit_sha256": frozen_hash,
+        "code_candidates_initial": code_initial.get("candidates"),
+        "code_candidates_before_reconcile": candidates_before,
+        "runtime_recovery_ran": runtime_recovery_ran,
+        "runtime_recovery_snapshot_restored": runtime_recovery_snapshot_restored,
+        "post_reconcile_runtime_recovery_ran": post_reconcile_runtime_recovery_ran,
+        "host_execution_feedback": execution_feedback,
+        "code_candidates_before_post_reconcile_recovery": code_final_before_post_reconcile_recovery.get("candidates"),
+        "protected_fixture_mutations": fixture_mutations,
+        "solver_source_initial": solver_source_initial,
+        "solver_source_before_reconcile": solver_source_before_reconcile,
+        "solver_source_final": solver_source_final,
+        "final_candidate_generation": finalization,
+        "candidate_discrepancy": discrepancy,
+        "reconciliation_ran": reconciliation_ran,
+        "reconciliation_trigger": reconciliation_trigger,
+        "reconciliation_snapshot_restored": reconciliation_snapshot_restored,
+        "valid_code_before_reconcile": valid_code_before_reconcile,
+        "training_ok_before_reconcile": bool(code_before.get("training_ok")),
+        "training_ok_final": bool(code_final.get("training_ok")),
+        "error": code_final.get("error"),
+        "seconds": round(time.time() - started, 2),
+        "backend": "direct-precommit-opencode-code-reconcile-task-group",
+        "usage": precommit_stage.get("model_result", {}).get("usage") or {},
+        "content": combined_content,
+        "reasoning": str(precommit_stage.get("reasoning") or ""),
+        "prompt": PRECOMMIT_PROMPT + "\n\n" + solver_prompt_used,
+        "tool_trace": combined_trace,
+        "workspace": str(scratch_dir),
+        "stages": stages,
+        "audit": audit,
+        "settings": {
+            "opencode_variant": getattr(args, "opencode_variant", "xhigh"),
+            "precommit_unrestricted_reasoning": bool(
+                getattr(args, "precommit_unrestricted_reasoning", False)
+            ),
+            "precommit_format_repair": bool(
+                getattr(args, "precommit_format_repair", True)
+            ),
+            "context_size": args.context_size,
+            "output_limit": args.output_limit,
+            "stage_timeout": args.stage_timeout,
+            "precommit_timeout": getattr(args, "precommit_timeout", 600),
+            "recovery_timeout": getattr(args, "recovery_timeout", 600),
+            "final_candidate_timeout": getattr(args, "final_candidate_timeout", 600),
+            "reconcile_output_limit": getattr(args, "reconcile_output_limit", 12288),
+            "reconcile_timeout": getattr(args, "reconcile_timeout", 900),
+            "reconcile_valid_code_discrepancy": reconcile_valid_discrepancy,
+            "reconcile_after_failed_runtime_recovery": reconcile_failed_runtime_recovery,
+            "solver_tool_first": bool(getattr(args, "solver_tool_first", False)),
+            "solver_use_precommit_reasoning": bool(
+                getattr(args, "solver_use_precommit_reasoning", False)
+            ),
+            "precommit_reasoning_budget": getattr(args, "precommit_reasoning_budget", 8192),
+            "precommit_output_limit": getattr(args, "precommit_output_limit", args.output_limit),
+            "direct_output_limit": getattr(args, "direct_output_limit", 16384),
+            "final_candidate_reasoning_budget": getattr(
+                args, "final_candidate_reasoning_budget", 8192
+            ),
+            "model_id": args.model_id,
+            "base_url": args.base_url,
+            "sandboxed": bool(args.opencode_sandbox),
+            "sandbox_network_mode": getattr(args, "sandbox_network_mode", "isolated"),
+            "sandbox_python_bin": str(getattr(args, "sandbox_python_bin", "") or "") or None,
+            "sandbox_python_prefix": str(getattr(args, "sandbox_python_prefix", "") or "") or None,
+        },
+    }
+    return _task_query_records(
+        task_id=task_id,
+        query_specs=query_specs,
+        code_candidates=candidates_final,
+        precommits=precommits,
+        common=common,
+        attempt_1_candidates=attempt_1,
+        attempt_2_candidates=attempt_2,
+        attempt_1_sources=source_1,
+        attempt_2_sources=source_2,
+    )
+
+
+def score_record(record: dict[str, Any], gold: Any) -> dict[str, Any]:
+    scored = dict(record)
+    attempt_1 = record.get("attempt_1")
+    attempt_2 = record.get("attempt_2")
+    top1 = attempt_1 == gold
+    top2 = top1 or attempt_2 == gold
+    scored.update(
+        {
+            "correct": top2,
+            "top1_correct": top1,
+            "top2_correct": top2,
+            "gold": gold,
+            "gold_shape": harness.grid_shape(gold),
+            "pred": attempt_1,
+        }
+    )
+    return scored
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--items", default=DEFAULT_ITEMS)
+    parser.add_argument("--challenges", type=Path, default=DEFAULT_CHALLENGES)
+    parser.add_argument("--solutions", type=Path, default=DEFAULT_SOLUTIONS)
+    parser.add_argument("--base-url", default="http://127.0.0.1:8085")
+    parser.add_argument("--model-id", default="qwen3.8-27b-ud-q4-k-xl")
+    parser.add_argument(
+        "--opencode-variant",
+        default="xhigh",
+        help="Provider-specific OpenCode reasoning variant (for example high or xhigh).",
+    )
+    parser.add_argument("--context-size", type=int, default=65536)
+    parser.add_argument("--output-limit", type=int, default=24576)
+    parser.add_argument("--stage-timeout", type=float, default=1800)
+    parser.add_argument(
+        "--precommit-timeout",
+        type=float,
+        default=600,
+        help="Wall-clock ceiling for each no-tools pre-code request.",
+    )
+    parser.add_argument(
+        "--recovery-timeout",
+        type=float,
+        default=600,
+        help="Wall-clock ceiling for each label-free executable-code recovery turn.",
+    )
+    parser.add_argument(
+        "--final-candidate-timeout",
+        type=float,
+        default=600,
+        help="Wall-clock ceiling for each post-code direct candidate request.",
+    )
+    parser.add_argument(
+        "--reconcile-output-limit",
+        type=int,
+        default=12288,
+        help="Bounded completion ceiling for the one discrepancy-resolution agent turn.",
+    )
+    parser.add_argument(
+        "--reconcile-timeout",
+        type=float,
+        default=900,
+        help="Bounded wall-clock budget for the one discrepancy-resolution agent turn.",
+    )
+    parser.add_argument(
+        "--reconcile-valid-code-discrepancy",
+        action="store_true",
+        help=(
+            "Experimental: run the reconcile agent when complete training-verified code "
+            "disagrees with the frozen answer. Off by default; known code candidates are "
+            "still restored if the turn changes them."
+        ),
+    )
+    parser.add_argument(
+        "--reconcile-after-failed-runtime-recovery",
+        action="store_true",
+        help=(
+            "Experimental: after the ordinary label-free runtime-recovery turn still "
+            "fails, allow one bounded reconcile/edit turn. Off by default to avoid "
+            "repeating the same failed repair."
+        ),
+    )
+    parser.add_argument(
+        "--solver-tool-first",
+        action="store_true",
+        help=(
+            "Require the initial executable-code agent to replace the solver stub and "
+            "run training tests immediately after its initial workspace reads."
+        ),
+    )
+    parser.add_argument(
+        "--solver-use-precommit-reasoning",
+        action="store_true",
+        help=(
+            "Experimental: include the already frozen label-free no-tools reasoning and "
+            "response as a fallible hypothesis in the initial executable solver prompt."
+        ),
+    )
+    parser.add_argument("--precommit-reasoning-budget", type=int, default=8192)
+    parser.add_argument(
+        "--precommit-unrestricted-reasoning",
+        action="store_true",
+        help=(
+            "Compatibility mode: omit all reasoning/thinking budget fields from "
+            "the primary no-tools precommit request."
+        ),
+    )
+    parser.add_argument(
+        "--no-precommit-format-repair",
+        dest="precommit_format_repair",
+        action="store_false",
+        default=True,
+        help="Do not issue a second no-tools formatting request when precommit parsing fails.",
+    )
+    parser.add_argument(
+        "--precommit-output-limit",
+        type=int,
+        default=16384,
+        help="Total completion ceiling for the pre-code manual reasoning plus answer.",
+    )
+    parser.add_argument(
+        "--direct-output-limit",
+        type=int,
+        default=16384,
+        help="No-thinking JSON finalizer ceiling; large enough for multiple 30x30 grids.",
+    )
+    parser.add_argument(
+        "--direct-candidate-output-limit",
+        type=int,
+        default=24576,
+        help="Completion ceiling for post-code alternative candidate requests.",
+    )
+    parser.add_argument("--final-candidate-reasoning-budget", type=int, default=8192)
+    parser.add_argument(
+        "--precommit-format-repair-reasoning-budget",
+        type=int,
+        default=2048,
+    )
+    parser.add_argument(
+        "--code-only",
+        action="store_true",
+        help="Run only the executable OpenCode branch (the normal one-empty-slot fallback).",
+    )
+    parser.add_argument("--opencode-bin", default=str(Path.home() / ".opencode/bin/opencode"))
+    parser.add_argument("--bwrap-bin", default="/usr/bin/bwrap")
+    parser.add_argument(
+        "--opencode-sandbox",
+        dest="opencode_sandbox",
+        action="store_true",
+        default=True,
+        help="Use the selected filesystem sandbox (default).",
+    )
+    parser.add_argument(
+        "--no-opencode-sandbox",
+        dest="opencode_sandbox",
+        action="store_false",
+        help="Use only OpenCode permissions and the offline host environment.",
+    )
+    parser.add_argument(
+        "--sandbox-network-mode",
+        choices=("isolated", "host", "landlock", "proot"),
+        default="isolated",
+        help=(
+            "Keep a private network namespace (isolated), or share the outer offline "
+            "runtime network only so the filesystem sandbox can reach localhost (host), "
+            "or use a minimal-root PRoot filesystem sandbox in an offline Kaggle runtime (proot)."
+        ),
+    )
+    parser.add_argument("--proot-bin", default="/usr/bin/proot")
+    parser.add_argument("--proot-lib-dir", type=Path)
+    parser.add_argument(
+        "--sandbox-python-bin",
+        "--proot-python-bin",
+        dest="sandbox_python_bin",
+        type=Path,
+        help="Exact interpreter used inside the selected PRoot guest.",
+    )
+    parser.add_argument(
+        "--sandbox-python-prefix",
+        "--proot-python-prefix",
+        dest="sandbox_python_prefix",
+        type=Path,
+        help="Validated narrow /opt runtime prefix for a non-/usr PRoot interpreter.",
+    )
+    parser.add_argument(
+        "--proot-allow-bash",
+        action="store_true",
+        help=(
+            "Preserve each stage's bash policy in PRoot mode. Use only after a foreign-proc "
+            "hardening probe passes and the outer runtime is verified offline."
+        ),
+    )
+    parser.add_argument("--scratch-root", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    args.opencode_variant = str(args.opencode_variant).strip()
+    if not args.opencode_variant:
+        raise SystemExit("--opencode-variant must be non-empty")
+    challenges = json.loads(args.challenges.read_text())
+    solutions = json.loads(args.solutions.read_text())
+    items = parse_items(args.items)
+    for task_id, test_index in items:
+        if task_id not in challenges or not 0 <= test_index < len(solutions.get(task_id) or []):
+            raise SystemExit(f"unknown query: {task_id}:{test_index}")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.scratch_root.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = args.output.with_suffix(".checkpoint.json")
+    records: list[dict[str, Any]] = []
+    if checkpoint_path.is_file():
+        records = json.loads(checkpoint_path.read_text()).get("records") or []
+    grouped_items: dict[str, list[dict[str, Any]]] = {}
+    for task_id, test_index in items:
+        grouped_items.setdefault(task_id, []).append(
+            {"test_index": test_index, "empty_slots": ["attempt_1", "attempt_2"]}
+        )
+    done = {
+        (record["task_id"], int(record["test_index"]))
+        for record in records
+        if len(challenges[record["task_id"]].get("test", [])) <= 1
+        or (
+            (record.get("audit") or {}).get("task_grouped")
+            and (record.get("audit") or {}).get("shared_solver_across_test_inputs")
+        )
+    }
+    started = time.time()
+    for task_id, query_specs in grouped_items.items():
+        selected_keys = {(task_id, int(spec["test_index"])) for spec in query_specs}
+        if selected_keys.issubset(done):
+            continue
+        evaluator = evaluate_code_only_task if args.code_only else evaluate_task
+        task_records = evaluator(
+            task_id,
+            challenges[task_id],
+            query_specs,
+            args=args,
+        )
+        records = [
+            record
+            for record in records
+            if (record.get("task_id"), int(record.get("test_index", -1))) not in selected_keys
+        ]
+        records.extend(task_records)
+        temporary = checkpoint_path.with_name(checkpoint_path.name + ".tmp")
+        temporary.write_text(json.dumps({"records": records}, indent=2))
+        os.replace(temporary, checkpoint_path)
+        print(
+            f"{task_id} complete task_tests={len(challenges[task_id].get('test', []))} "
+            f"selected_rows={len(task_records)} "
+            f"precommit={'yes' if task_records and task_records[0].get('attempt_2') else 'no'} "
+            f"code={'yes' if task_records and task_records[0].get('attempt_1') else 'no'} "
+            f"reconcile={task_records[0].get('reconciliation_ran') if task_records else None} "
+            f"seconds={task_records[0].get('seconds') if task_records else None}",
+            flush=True,
+        )
+
+    scored = [
+        score_record(record, solutions[record["task_id"]][int(record["test_index"])])
+        for record in records
+    ]
+    summary = {
+        "protocol": (
+            "opencode-code-only-task-group-v2"
+            if args.code_only
+            else "direct-precommit-opencode-code-reconcile-task-group-v3"
+        ),
+        "model": args.model_id,
+        "opencode_variant": args.opencode_variant,
+        "split": "ARC-2 holdout30 selected misses",
+        "items": len(scored),
+        "query_top1": sum(bool(record.get("top1_correct")) for record in scored),
+        "query_top2": sum(bool(record.get("top2_correct")) for record in scored),
+        "reconciliations": sum(bool(record.get("reconciliation_ran")) for record in scored),
+        "protocol_clean": all(bool((record.get("audit") or {}).get("protocol_clean")) for record in scored),
+        "elapsed_s": round(time.time() - started, 2),
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "context_size": args.context_size,
+        "output_limit": args.output_limit,
+        "stage_timeout": args.stage_timeout,
+        "precommit_timeout": args.precommit_timeout,
+        "recovery_timeout": args.recovery_timeout,
+        "final_candidate_timeout": args.final_candidate_timeout,
+        "reconcile_timeout": args.reconcile_timeout,
+        "reconcile_valid_code_discrepancy": bool(
+            args.reconcile_valid_code_discrepancy
+        ),
+        "reconcile_after_failed_runtime_recovery": bool(
+            args.reconcile_after_failed_runtime_recovery
+        ),
+        "solver_tool_first": bool(args.solver_tool_first),
+        "precommit_unrestricted_reasoning": bool(
+            args.precommit_unrestricted_reasoning
+        ),
+        "precommit_format_repair": bool(args.precommit_format_repair),
+        "precommit_reasoning_budget": args.precommit_reasoning_budget,
+        "sandboxed": bool(args.opencode_sandbox),
+        "sandbox_network_mode": args.sandbox_network_mode,
+    }
+    payload = {"summary": summary, "records": scored}
+    args.output.write_text(json.dumps(payload, indent=2))
+    from qwen38_arc_session_report import write_report
+
+    paths = write_report(
+        payload,
+        challenges=challenges,
+        solutions=solutions,
+        output_json=args.output,
+        source=str(args.output),
+    )
+    print(json.dumps(summary, indent=2), flush=True)
+    for name, path in paths.items():
+        print(f"wrote {name}: {path}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

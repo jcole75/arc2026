@@ -1,0 +1,1217 @@
+#!/usr/bin/env python3
+"""Run a checkpointed, label-free OpenCode fallback behind NVARC outputs."""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+import copy
+import hashlib
+import json
+from pathlib import Path
+import signal
+import sys
+import time
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import eval_opencode_precommit_reconcile_arc2 as protocol  # noqa: E402
+from src.modules.nvarc_opencode_ensemble import (  # noqa: E402
+    aggregate_airv_view_records,
+    atomic_write_json,
+    build_opencode_jobs,
+    build_progressive_view_plan,
+    classify_nvarc_slots,
+    load_nvarc_occurrence_counts,
+    merge_nvarc_with_opencode,
+    reconstruct_airv_view_records,
+    route_airv_views,
+    summarize_slot_report,
+    transform_task_for_view,
+    validate_airv_view_records,
+)
+
+
+PROGRESSIVE_PHASES = (
+    ("A", "identity", "both-empty identity"),
+    ("B", "identity", "one-slot identity"),
+    ("C", "rot90", "both-empty optional upgrade"),
+)
+
+
+def progressive_worker_endpoints(
+    endpoints: list[str],
+    *,
+    concurrency: int,
+    multiplex: bool,
+) -> list[str]:
+    """Return the worker-slot endpoint list for progressive scheduling.
+
+    Kaggle supplies one single-slot server per distinct endpoint, so the safe
+    default deduplicates URLs.  A GH200 vLLM server can intentionally multiplex
+    many rollouts on one endpoint; that behavior requires an explicit opt-in so
+    notebook defaults cannot accidentally oversubscribe a one-slot server.
+    """
+    selected = endpoints[: max(1, int(concurrency))]
+    return selected if multiplex else list(dict.fromkeys(selected))
+
+
+def _load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _load_saved_slot_report(path: Path | None) -> dict[str, Any] | None:
+    if path is None or not path.is_file():
+        return None
+    payload = _load_json(path)
+    if isinstance(payload, dict) and isinstance(payload.get("slots"), dict):
+        return payload["slots"]
+    return payload if isinstance(payload, dict) else None
+
+
+def _parse_task_ids(spec: str | None) -> list[str] | None:
+    if not spec:
+        return None
+    return [value.strip() for value in spec.split(",") if value.strip()]
+
+
+def _evaluate_job(
+    job: dict[str, Any],
+    challenges: dict[str, Any],
+    args: argparse.Namespace,
+    endpoint: str,
+) -> list[dict[str, Any]]:
+    task_id = str(job["task_id"])
+    query_specs = list(job.get("queries") or [])
+    needs_two_candidates = any(
+        set(spec.get("empty_slots") or []) == {"attempt_1", "attempt_2"}
+        for spec in query_specs
+    )
+    views = route_airv_views(job, args.airv_mode)
+    if args.airv_mode == "single":
+        worker_args = copy.copy(args)
+        worker_args.base_url = endpoint
+        evaluator = (
+            protocol.evaluate_code_only_task
+            if bool(getattr(args, "single_code_only", False))
+            or not needs_two_candidates
+            else protocol.evaluate_task
+        )
+        records = evaluator(task_id, challenges[task_id], query_specs, args=worker_args)
+        _validated, validation_errors = validate_airv_view_records(
+            task_id, query_specs, records
+        )
+        if validation_errors:
+            records = [
+                {
+                    "task_id": task_id,
+                    "task_group_id": task_id,
+                    "test_index": int(spec["test_index"]),
+                    "attempt_1": None,
+                    "attempt_2": None,
+                    "error": (
+                        "single-view whole-task result failed closed: "
+                        + ",".join(validation_errors)
+                    ),
+                    "audit": {
+                        "protocol_clean": False,
+                        "task_grouped": True,
+                        "shared_solver_across_test_inputs": True,
+                        "task_atomic_validation_errors": validation_errors,
+                    },
+                }
+                for spec in query_specs
+            ]
+    else:
+        # Each transformed view receives an independent workspace and agent
+        # rollout. Views run sequentially on this endpoint because Kaggle's
+        # production llama.cpp servers use one decoding slot each; task-level
+        # parallelism already keeps all four L4s occupied.
+        records_by_view: dict[str, Any] = {}
+        for view in views:
+            if getattr(args, "stop_at_unix", float("inf")) <= time.time():
+                records_by_view[view] = []
+                continue
+            view_args = copy.copy(args)
+            view_args.base_url = endpoint
+            view_args.scratch_root = args.scratch_root / "airv_views" / task_id / view
+            transformed_task = transform_task_for_view(challenges[task_id], view)
+            try:
+                records_by_view[view] = protocol.evaluate_code_only_task(
+                    task_id, transformed_task, query_specs, args=view_args
+                )
+            except Exception as exc:
+                records_by_view[view] = [
+                    {
+                        "task_id": task_id,
+                        "test_index": int(spec["test_index"]),
+                        "attempt_1": None,
+                        "attempt_2": None,
+                        "error": f"AIRV {view} worker failed: {type(exc).__name__}: {exc}",
+                        "audit": {
+                            "protocol_clean": False,
+                            "task_grouped": True,
+                            "shared_solver_across_test_inputs": True,
+                        },
+                    }
+                    for spec in query_specs
+                ]
+        records = aggregate_airv_view_records(
+            task_id, query_specs, views, records_by_view
+        )
+    for record in records:
+        record["fallback_priority"] = int(job["priority"])
+        record["endpoint"] = endpoint
+        record["nvarc_empty_slots"] = next(
+            (
+                list(spec.get("empty_slots") or [])
+                for spec in query_specs
+                if int(spec["test_index"]) == int(record.get("test_index", -1))
+            ),
+            [],
+        )
+    return records
+
+
+def _evaluate_progressive_view(
+    plan_item: dict[str, Any],
+    challenges: dict[str, Any],
+    args: argparse.Namespace,
+    endpoint: str,
+) -> list[dict[str, Any]]:
+    """Run exactly one independent whole-task code-only view."""
+    job = plan_item["job"]
+    task_id = str(job["task_id"])
+    view = str(plan_item["view"])
+    query_specs = list(job.get("queries") or [])
+    view_args = copy.copy(args)
+    view_args.base_url = endpoint
+    view_args.scratch_root = args.scratch_root / "airv_views" / task_id / view
+    transformed_task = transform_task_for_view(challenges[task_id], view)
+    rows = protocol.evaluate_code_only_task(
+        task_id, transformed_task, query_specs, args=view_args
+    )
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        row["endpoint"] = endpoint
+        row["airv_view"] = view
+        row["progressive_phase"] = plan_item["phase"]
+        row["fallback_priority"] = int(job["priority"])
+        row["nvarc_empty_slots"] = next(
+            (
+                list(spec.get("empty_slots") or [])
+                for spec in query_specs
+                if int(spec["test_index"]) == int(row.get("test_index", -1))
+            ),
+            [],
+        )
+    return rows
+
+
+def _task_rows(records: list[dict[str, Any]], task_id: str) -> list[dict[str, Any]]:
+    return [row for row in records if str(row.get("task_id")) == task_id]
+
+
+def _replace_task_rows(
+    records: list[dict[str, Any]],
+    task_id: str,
+    replacement: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    output = [row for row in records if str(row.get("task_id")) != task_id]
+    output.extend(replacement)
+    return sorted(
+        output,
+        key=lambda row: (str(row.get("task_id")), int(row.get("test_index", -1))),
+    )
+
+
+def _annotate_progressive_aggregate(
+    rows: list[dict[str, Any]],
+    plan_item: dict[str, Any],
+    endpoint: str,
+) -> list[dict[str, Any]]:
+    job = plan_item["job"]
+    planned_views = (
+        ["identity", "rot90"]
+        if int(job["priority"]) == 0
+        else ["identity"]
+    )
+    completed_views = (
+        ["identity"]
+        if plan_item["view"] == "identity"
+        else ["identity", "rot90"]
+    )
+    upgrade_pending = "rot90" in planned_views and "rot90" not in completed_views
+    for row in rows:
+        row["endpoint"] = endpoint
+        row["progressive_phase"] = plan_item["phase"]
+        row["progressive_checkpoint"] = (
+            "identity" if plan_item["view"] == "identity" else "identity+rot90"
+        )
+        row["airv_planned_views"] = planned_views
+        row["airv_completed_views"] = completed_views
+        row["airv_upgrade_pending"] = upgrade_pending
+        row["audit"] = {
+            **dict(row.get("audit") or {}),
+            "airv_planned_views": planned_views,
+            "airv_completed_views": completed_views,
+            "airv_upgrade_pending": upgrade_pending,
+        }
+        row["fallback_priority"] = int(job["priority"])
+        row["nvarc_empty_slots"] = next(
+            (
+                list(spec.get("empty_slots") or [])
+                for spec in job.get("queries") or []
+                if int(spec["test_index"]) == int(row.get("test_index", -1))
+            ),
+            [],
+        )
+    return rows
+
+
+def _compact_published_progressive_attempt(
+    attempt: dict[str, Any],
+    raw_rows: list[dict[str, Any]],
+    resume_manifest: dict[str, Any],
+) -> None:
+    audits = [
+        row.get("audit") or {}
+        for row in raw_rows
+        if isinstance(row, dict)
+    ]
+    attempt.pop("raw_records", None)
+    attempt["raw_record_count"] = len(raw_rows)
+    attempt["raw_records_sha256"] = _canonical_sha256(raw_rows)
+    attempt["generation_settings_sha256"] = _canonical_sha256(
+        resume_manifest.get("settings") or {}
+    )
+    attempt["audit_summary"] = {
+        "protocol_clean_count": sum(
+            bool(audit.get("protocol_clean")) for audit in audits
+        ),
+        "task_grouped_count": sum(
+            bool(audit.get("task_grouped")) for audit in audits
+        ),
+        "shared_solver_count": sum(
+            bool(audit.get("shared_solver_across_test_inputs"))
+            for audit in audits
+        ),
+        "error_row_count": sum(bool(row.get("error")) for row in raw_rows),
+    }
+
+
+def _progressive_completed_views(
+    records: list[dict[str, Any]], job: dict[str, Any]
+) -> set[str]:
+    task_id = str(job["task_id"])
+    task_records = _task_rows(records, task_id)
+    completed: set[str] = set()
+    for view in ("identity", "rot90"):
+        _rows, errors = reconstruct_airv_view_records(
+            task_id, list(job.get("queries") or []), task_records, view
+        )
+        if not errors:
+            completed.add(view)
+    return completed
+
+
+def _update_progressive_completion_metadata(
+    metadata: dict[str, Any],
+    records: list[dict[str, Any]],
+    jobs: list[dict[str, Any]],
+    *,
+    last_event: dict[str, Any] | None,
+) -> None:
+    identity_tasks: list[str] = []
+    rot90_tasks: list[str] = []
+    for job in jobs:
+        task_id = str(job["task_id"])
+        completed = _progressive_completed_views(records, job)
+        if "identity" in completed:
+            identity_tasks.append(task_id)
+        if "rot90" in completed:
+            rot90_tasks.append(task_id)
+    attempts = list(metadata.get("progressive_view_attempts") or [])
+    metadata["progressive_completion"] = {
+        "identity_completed_task_count": len(identity_tasks),
+        "identity_completed_task_ids": identity_tasks,
+        "rot90_completed_task_count": len(rot90_tasks),
+        "rot90_completed_task_ids": rot90_tasks,
+        "clean_attempt_count": sum(bool(row.get("clean")) for row in attempts),
+        "failed_or_unclean_attempt_count": sum(
+            not bool(row.get("clean")) for row in attempts
+        ),
+        "last_event": last_event,
+    }
+
+
+def _canonical_sha256(value: Any) -> str:
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _label_free_challenge_projection(challenges: dict[str, Any]) -> dict[str, Any]:
+    """Strip any accidental test labels before checkpoint identity is computed."""
+    return {
+        task_id: {
+            "train": [
+                {"input": pair.get("input"), "output": pair.get("output")}
+                for pair in task.get("train", [])
+            ],
+            "test": [{"input": pair.get("input")} for pair in task.get("test", [])],
+        }
+        for task_id, task in challenges.items()
+    }
+
+
+def _resume_manifest(
+    args: argparse.Namespace,
+    *,
+    challenges: dict[str, Any],
+    nvarc_submission: dict[str, Any],
+    slot_report: dict[str, Any],
+    selected_jobs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Bind checkpoint reuse to label-free inputs and generation settings."""
+    selected_job_projection = [
+        {
+            "task_id": str(job["task_id"]),
+            "queries": [
+                {
+                    "test_index": int(query["test_index"]),
+                    "empty_slots": list(query.get("empty_slots") or []),
+                }
+                for query in job.get("queries") or []
+            ],
+            "all_test_indices": [
+                int(test_index) for test_index in job.get("all_test_indices") or []
+            ],
+            "priority": int(job.get("priority", 1)),
+            "task_order": int(job.get("task_order", 0)),
+        }
+        for job in selected_jobs
+    ]
+
+    def path_setting(name: str) -> str | None:
+        value = getattr(args, name, None)
+        return str(Path(value).resolve()) if value is not None else None
+
+    return {
+        "format_version": 3,
+        "protocol": "nvarc-opencode-progressive-airv-v3",
+        "challenges_sha256": _canonical_sha256(
+            _label_free_challenge_projection(challenges)
+        ),
+        "nvarc_submission_sha256": _canonical_sha256(nvarc_submission),
+        "slot_report_sha256": _canonical_sha256(slot_report),
+        "selected_jobs": selected_job_projection,
+        "selected_jobs_sha256": _canonical_sha256(selected_job_projection),
+        "settings": {
+            "model_id": args.model_id,
+            "opencode_variant": args.opencode_variant,
+            "airv_mode": args.airv_mode,
+            "airv_two_empty_views": ["identity", "rot90"],
+            "progressive_phase_order": [
+                {"phase": phase, "view": view} for phase, view, _ in PROGRESSIVE_PHASES
+            ],
+            "progressive_sjf_policy": (
+                "visible_cells_then_visible_pairs_then_test_count_then_manifest_order"
+            ),
+            "context_size": args.context_size,
+            "output_limit": args.output_limit,
+            "stage_timeout": args.stage_timeout,
+            "recovery_timeout": args.recovery_timeout,
+            "final_candidate_timeout": args.final_candidate_timeout,
+            "direct_output_limit": args.direct_output_limit,
+            "direct_candidate_output_limit": args.direct_candidate_output_limit,
+            "final_candidate_reasoning_budget": args.final_candidate_reasoning_budget,
+            "precommit_unrestricted_reasoning": bool(
+                args.precommit_unrestricted_reasoning
+            ),
+            "precommit_format_repair": bool(args.precommit_format_repair),
+            "solver_tool_first": bool(args.solver_tool_first),
+            "single_code_only": bool(getattr(args, "single_code_only", False)),
+            "solver_use_precommit_reasoning": bool(
+                args.solver_use_precommit_reasoning
+            ),
+            "opencode_sandbox": bool(args.opencode_sandbox),
+            "sandbox_network_mode": args.sandbox_network_mode,
+            "proot_allow_bash": bool(args.proot_allow_bash),
+            "opencode_bin": path_setting("opencode_bin"),
+            "bwrap_bin": path_setting("bwrap_bin"),
+            "proot_bin": path_setting("proot_bin"),
+            "proot_lib_dir": path_setting("proot_lib_dir"),
+            "sandbox_python_bin": path_setting("sandbox_python_bin"),
+            "sandbox_python_prefix": path_setting("sandbox_python_prefix"),
+        },
+    }
+
+
+def publish_progress(
+    *,
+    records: list[dict[str, Any]],
+    nvarc_submission: dict[str, Any],
+    challenges: dict[str, Any],
+    slot_report: dict[str, Any],
+    output_path: Path,
+    records_path: Path,
+    metadata: dict[str, Any],
+    require_clean_protocol: bool,
+) -> dict[str, Any]:
+    merged, merge_stats = merge_nvarc_with_opencode(
+        nvarc_submission,
+        records,
+        challenges,
+        slot_report,
+        require_clean_protocol=require_clean_protocol,
+    )
+    payload = {
+        "format_version": 1,
+        "protocol": "nvarc-primary-task-grouped-opencode-fallback-v5-airv",
+        "metadata": metadata,
+        "merge_stats": merge_stats,
+        "records": records,
+    }
+    atomic_write_json(records_path, payload)
+    atomic_write_json(output_path, merged)
+    return merge_stats
+
+
+def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
+    *,
+    args: argparse.Namespace,
+    challenges: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    endpoints: list[str],
+    records: list[dict[str, Any]],
+    nvarc_submission: dict[str, Any],
+    slot_report: dict[str, Any],
+    output_path: Path,
+    records_path: Path,
+    metadata: dict[str, Any],
+    stop_at: float,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run progressive phases with a publication barrier after every view."""
+    plan = build_progressive_view_plan(jobs, challenges)
+    job_by_task = {str(job["task_id"]): job for job in jobs}
+    attempts = metadata.setdefault("progressive_view_attempts", [])
+    for previous_attempt in attempts:
+        previous_raw = previous_attempt.get("raw_records")
+        if previous_attempt.get("published") and isinstance(previous_raw, list):
+            _compact_published_progressive_attempt(
+                previous_attempt,
+                previous_raw,
+                metadata["resume_manifest"],
+            )
+    metadata["progressive_phase_order"] = [
+        {"phase": phase, "view": view, "purpose": purpose}
+        for phase, view, purpose in PROGRESSIVE_PHASES
+    ]
+    metadata["progressive_sjf_policy"] = (
+        "visible_cells_then_visible_pairs_then_test_count_then_manifest_order"
+    )
+    metadata["progressive_planned_views"] = [
+        {
+            key: item[key]
+            for key in (
+                "phase",
+                "view",
+                "task_id",
+                "phase_order",
+                "visible_cell_count",
+                "visible_pair_count",
+                "test_count",
+            )
+        }
+        for item in plan
+    ]
+    metadata["progressive_planned_identity_view_count"] = sum(
+        item["view"] == "identity" for item in plan
+    )
+    metadata["progressive_planned_rot90_view_count"] = sum(
+        item["view"] == "rot90" for item in plan
+    )
+    # At most one active view per distinct endpoint.  This packs four one-slot
+    # L4 servers without accidentally multiplexing two rollouts onto one model.
+    worker_endpoints = progressive_worker_endpoints(
+        endpoints,
+        concurrency=args.concurrency,
+        multiplex=bool(args.progressive_multiplex_endpoints),
+    )
+    metadata["progressive_worker_endpoints"] = worker_endpoints
+    metadata["progressive_endpoint_multiplexing"] = bool(
+        args.progressive_multiplex_endpoints
+    )
+    metadata["progressive_no_new_work_after_unix"] = (
+        stop_at if stop_at != float("inf") else None
+    )
+    _update_progressive_completion_metadata(
+        metadata, records, jobs, last_event=None
+    )
+    merge_stats: dict[str, Any] = {}
+
+    for phase, view, _purpose in PROGRESSIVE_PHASES:
+        if time.time() >= stop_at:
+            break
+        phase_items = [item for item in plan if item["phase"] == phase]
+        runnable: list[dict[str, Any]] = []
+        for item in phase_items:
+            completed = _progressive_completed_views(
+                records, job_by_task[item["task_id"]]
+            )
+            if view in completed:
+                continue
+            # A rotation can only upgrade a clean, already committed identity.
+            if view == "rot90" and "identity" not in completed:
+                continue
+            runnable.append(item)
+        pending = iter(runnable)
+        active: dict[
+            Future[list[dict[str, Any]]], tuple[dict[str, Any], str]
+        ] = {}
+        with ThreadPoolExecutor(max_workers=max(1, len(worker_endpoints))) as executor:
+            for endpoint in worker_endpoints:
+                if time.time() >= stop_at:
+                    break
+                try:
+                    item = next(pending)
+                except StopIteration:
+                    break
+                active[executor.submit(
+                    _evaluate_progressive_view, item, challenges, args, endpoint
+                )] = (item, endpoint)
+
+            while active:
+                completed_futures, _ = wait(active, return_when=FIRST_COMPLETED)
+                for future in completed_futures:
+                    item, endpoint = active.pop(future)
+                    job = item["job"]
+                    task_id = str(item["task_id"])
+                    query_specs = list(job.get("queries") or [])
+                    worker_error = None
+                    try:
+                        raw_rows = future.result()
+                    except Exception as exc:
+                        worker_error = f"{type(exc).__name__}: {exc}"
+                        raw_rows = []
+                    _validated, validation_errors = validate_airv_view_records(
+                        task_id, query_specs, raw_rows
+                    )
+                    clean = not validation_errors and worker_error is None
+                    attempt = {
+                        "attempt_index": len(attempts),
+                        "task_id": task_id,
+                        "phase": phase,
+                        "view": view,
+                        "phase_order": item["phase_order"],
+                        "endpoint": endpoint,
+                        "visible_cell_count": item["visible_cell_count"],
+                        "started_or_resumed_unix": metadata["started_unix"],
+                        "finished_unix": time.time(),
+                        "clean": clean,
+                        "worker_error": worker_error,
+                        "validation_errors": validation_errors,
+                    }
+                    attempts.append(attempt)
+                    published = False
+                    if clean and view == "identity":
+                        aggregate = aggregate_airv_view_records(
+                            task_id, query_specs, ["identity"], {"identity": raw_rows}
+                        )
+                        _rows, aggregate_errors = validate_airv_view_records(
+                            task_id, query_specs, aggregate
+                        )
+                        if not aggregate_errors:
+                            aggregate = _annotate_progressive_aggregate(
+                                aggregate, item, endpoint
+                            )
+                            records = _replace_task_rows(records, task_id, aggregate)
+                            published = True
+                        else:
+                            attempt["aggregate_validation_errors"] = aggregate_errors
+                    elif clean and view == "rot90":
+                        identity_rows, identity_errors = reconstruct_airv_view_records(
+                            task_id,
+                            query_specs,
+                            _task_rows(records, task_id),
+                            "identity",
+                        )
+                        if not identity_errors:
+                            aggregate = aggregate_airv_view_records(
+                                task_id,
+                                query_specs,
+                                ["identity", "rot90"],
+                                {"identity": identity_rows, "rot90": raw_rows},
+                            )
+                            _rows, aggregate_errors = validate_airv_view_records(
+                                task_id, query_specs, aggregate
+                            )
+                            if not aggregate_errors:
+                                aggregate = _annotate_progressive_aggregate(
+                                    aggregate, item, endpoint
+                                )
+                                records = _replace_task_rows(records, task_id, aggregate)
+                                published = True
+                            else:
+                                attempt["aggregate_validation_errors"] = aggregate_errors
+                        else:
+                            attempt["identity_reconstruction_errors"] = identity_errors
+                    attempt["published"] = published
+                    attempt["identity_preserved"] = view == "rot90" and not published
+                    if published:
+                        _compact_published_progressive_attempt(
+                            attempt,
+                            raw_rows,
+                            metadata["resume_manifest"],
+                        )
+                    else:
+                        # Failed/unpublished views are not nested in a committed
+                        # aggregate, so retain their exact trace/audit/error rows.
+                        attempt["raw_records"] = raw_rows
+                    _update_progressive_completion_metadata(
+                        metadata,
+                        records,
+                        jobs,
+                        last_event={
+                            "task_id": task_id,
+                            "phase": phase,
+                            "view": view,
+                            "phase_order": item["phase_order"],
+                            "clean": clean,
+                            "published": published,
+                        },
+                    )
+                    merge_stats = publish_progress(
+                        records=records,
+                        nvarc_submission=nvarc_submission,
+                        challenges=challenges,
+                        slot_report=slot_report,
+                        output_path=output_path,
+                        records_path=records_path,
+                        metadata=metadata,
+                        require_clean_protocol=not args.allow_unclean_protocol,
+                    )
+                    print(
+                        f"progressive2 phase={phase} view={view} task={task_id} "
+                        f"clean={clean} published={published} "
+                        f"remaining_empty={merge_stats['remaining_empty_slots']}",
+                        flush=True,
+                    )
+                    if time.time() >= stop_at:
+                        continue
+                    try:
+                        next_item = next(pending)
+                    except StopIteration:
+                        continue
+                    active[executor.submit(
+                        _evaluate_progressive_view,
+                        next_item,
+                        challenges,
+                        args,
+                        endpoint,
+                    )] = (next_item, endpoint)
+    metadata["progressive_cutoff_reached"] = time.time() >= stop_at
+    metadata["progressive_completion"]["terminal_state"] = (
+        "cutoff" if metadata["progressive_cutoff_reached"] else "queue_exhausted"
+    )
+    return records, merge_stats
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--challenges", type=Path, required=True)
+    parser.add_argument("--nvarc-submission", type=Path, required=True)
+    parser.add_argument("--nvarc-output-dir", type=Path)
+    parser.add_argument("--slot-report", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--records-output", type=Path)
+    parser.add_argument("--scratch-root", type=Path, required=True)
+    parser.add_argument("--base-url", default="http://127.0.0.1:8085")
+    parser.add_argument(
+        "--base-urls",
+        help="Comma-separated endpoints. Worker slots are assigned round-robin across them.",
+    )
+    parser.add_argument("--model-id", default="qwen3.8-27b-ud-q4-k-xl")
+    parser.add_argument(
+        "--opencode-variant",
+        default="xhigh",
+        help="Provider-specific OpenCode reasoning variant (for example high or xhigh).",
+    )
+    parser.add_argument("--context-size", type=int, default=65536)
+    parser.add_argument("--output-limit", type=int, default=32768)
+    parser.add_argument("--stage-timeout", type=float, default=3600)
+    parser.add_argument("--precommit-timeout", type=float, default=600)
+    parser.add_argument("--recovery-timeout", type=float, default=600)
+    parser.add_argument("--final-candidate-timeout", type=float, default=600)
+    parser.add_argument("--reconcile-output-limit", type=int, default=12288)
+    parser.add_argument("--reconcile-timeout", type=float, default=900)
+    parser.add_argument("--reconcile-valid-code-discrepancy", action="store_true")
+    parser.add_argument(
+        "--reconcile-after-failed-runtime-recovery",
+        action="store_true",
+        help=(
+            "Opt in to a bounded reconcile/edit turn only when ordinary runtime "
+            "recovery still leaves executable output missing or invalid."
+        ),
+    )
+    parser.add_argument(
+        "--solver-tool-first",
+        action="store_true",
+        help=(
+            "Require the solver agent to write and train-test a rough executable "
+            "candidate immediately after its initial workspace reads."
+        ),
+    )
+    parser.add_argument(
+        "--solver-use-precommit-reasoning",
+        action="store_true",
+        help=(
+            "Experimental: pass the already frozen label-free no-tools transcript "
+            "to the executable solver as a fallible hypothesis."
+        ),
+    )
+    parser.add_argument("--precommit-reasoning-budget", type=int, default=8192)
+    parser.add_argument(
+        "--precommit-unrestricted-reasoning",
+        action="store_true",
+        help=(
+            "Compatibility mode: omit all reasoning/thinking budget fields from "
+            "the primary no-tools precommit request."
+        ),
+    )
+    parser.add_argument(
+        "--no-precommit-format-repair",
+        dest="precommit_format_repair",
+        action="store_false",
+        default=True,
+        help="Do not issue a second no-tools formatting request when precommit parsing fails.",
+    )
+    parser.add_argument("--precommit-output-limit", type=int, default=16384)
+    parser.add_argument("--direct-output-limit", type=int, default=16384)
+    parser.add_argument("--direct-candidate-output-limit", type=int, default=24576)
+    parser.add_argument("--final-candidate-reasoning-budget", type=int, default=8192)
+    parser.add_argument("--concurrency", type=int, default=1)
+    parser.add_argument(
+        "--progressive-multiplex-endpoints",
+        action="store_true",
+        help=(
+            "Allow progressive2 to assign multiple concurrent workers to the "
+            "same endpoint. Intended for multi-sequence vLLM servers such as "
+            "GH200; keep disabled for Kaggle's one-slot llama.cpp endpoints."
+        ),
+    )
+    parser.add_argument(
+        "--airv-mode",
+        choices=("single", "adaptive2", "progressive2"),
+        default="single",
+        help=(
+            "single preserves the existing precommit+code behavior; adaptive2 "
+            "uses independent identity+rot90 code rollouts only for tasks with "
+            "both NVARC slots empty and identity only for one-slot holes; "
+            "progressive2 checkpoints SJF identity results before optional rot90 upgrades"
+        ),
+    )
+    parser.add_argument(
+        "--single-code-only",
+        action="store_true",
+        help=(
+            "Experimental: in single mode, skip the precommit branch and run "
+            "one executable code-only rollout even when both candidate slots are empty."
+        ),
+    )
+    parser.add_argument("--max-items", type=int, default=0)
+    parser.add_argument("--deadline-seconds", type=float, default=0)
+    parser.add_argument("--final-buffer-seconds", type=float, default=600)
+    parser.add_argument("--allowed-task-ids")
+    parser.add_argument("--retry-errors", action="store_true")
+    parser.add_argument("--allow-unclean-protocol", action="store_true")
+    parser.add_argument("--opencode-bin", default=str(Path.home() / ".opencode/bin/opencode"))
+    parser.add_argument("--bwrap-bin", default="/usr/bin/bwrap")
+    parser.add_argument("--proot-bin", default="/usr/bin/proot")
+    parser.add_argument("--proot-lib-dir", type=Path)
+    parser.add_argument(
+        "--sandbox-python-bin",
+        "--proot-python-bin",
+        dest="sandbox_python_bin",
+        type=Path,
+        help="Exact interpreter used inside the PRoot guest.",
+    )
+    parser.add_argument(
+        "--sandbox-python-prefix",
+        "--proot-python-prefix",
+        dest="sandbox_python_prefix",
+        type=Path,
+        help="Validated narrow /opt runtime prefix for a non-/usr guest interpreter.",
+    )
+    parser.add_argument("--proot-allow-bash", action="store_true")
+    parser.add_argument(
+        "--opencode-sandbox",
+        dest="opencode_sandbox",
+        action="store_true",
+        default=True,
+    )
+    parser.add_argument(
+        "--no-opencode-sandbox",
+        dest="opencode_sandbox",
+        action="store_false",
+    )
+    parser.add_argument(
+        "--sandbox-network-mode",
+        choices=("isolated", "host", "landlock", "proot"),
+        default="isolated",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:  # noqa: PLR0912, PLR0915
+    args = parse_args()
+    args.opencode_variant = str(args.opencode_variant).strip()
+    if not args.opencode_variant:
+        raise SystemExit("--opencode-variant must be non-empty")
+    if args.single_code_only and args.airv_mode != "single":
+        raise SystemExit("--single-code-only requires --airv-mode single")
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
+
+    def _hard_stop(signum: int, _frame: Any) -> None:
+        protocol.harness.terminate_active_opencode_process_groups(signal.SIGTERM)
+        time.sleep(2)
+        protocol.harness.terminate_active_opencode_process_groups(signal.SIGKILL)
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _hard_stop)
+    args.concurrency = max(1, int(args.concurrency))
+    endpoints = [
+        endpoint.strip().rstrip("/")
+        for endpoint in (args.base_urls or args.base_url).split(",")
+        if endpoint.strip()
+    ]
+    if not endpoints:
+        raise SystemExit("at least one model endpoint is required")
+    worker_endpoints = [endpoints[index % len(endpoints)] for index in range(args.concurrency)]
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.scratch_root.mkdir(parents=True, exist_ok=True)
+    records_path = args.records_output or args.output.with_suffix(".records.json")
+    records_path.parent.mkdir(parents=True, exist_ok=True)
+
+    challenges = _load_json(args.challenges)
+    nvarc_submission = _load_json(args.nvarc_submission)
+    if not isinstance(challenges, dict) or not isinstance(nvarc_submission, dict):
+        raise SystemExit("challenges and NVARC submission must both be JSON objects")
+
+    slot_report = _load_saved_slot_report(args.slot_report)
+    if slot_report is None:
+        occurrence_counts = (
+            load_nvarc_occurrence_counts(args.nvarc_output_dir)
+            if args.nvarc_output_dir is not None
+            else {}
+        )
+        slot_report = classify_nvarc_slots(
+            nvarc_submission,
+            challenges,
+            occurrence_counts=occurrence_counts,
+        )
+    slot_summary = summarize_slot_report(slot_report)
+    jobs = build_opencode_jobs(
+        slot_report,
+        challenges,
+        allowed_task_ids=_parse_task_ids(args.allowed_task_ids),
+    )
+    if args.max_items > 0:
+        if args.airv_mode == "progressive2":
+            identity_plan = [
+                item
+                for item in build_progressive_view_plan(jobs, challenges)
+                if item["view"] == "identity"
+            ]
+            selected = {
+                item["task_id"] for item in identity_plan[: args.max_items]
+            }
+            jobs = [job for job in jobs if str(job["task_id"]) in selected]
+        else:
+            jobs = jobs[: args.max_items]
+    planned_jobs = list(jobs)
+    resume_manifest = _resume_manifest(
+        args,
+        challenges=challenges,
+        nvarc_submission=nvarc_submission,
+        slot_report=slot_report,
+        selected_jobs=planned_jobs,
+    )
+
+    records: list[dict[str, Any]] = []
+    saved_metadata: dict[str, Any] = {}
+    if records_path.is_file():
+        saved = _load_json(records_path)
+        if isinstance(saved, dict) and isinstance(saved.get("records"), list):
+            saved_manifest = (saved.get("metadata") or {}).get("resume_manifest")
+            if saved_manifest != resume_manifest:
+                raise SystemExit(
+                    "fallback checkpoint resume manifest mismatch; refusing to mix "
+                    "different tasks, NVARC slots, AIRV routing, or generation settings"
+                )
+            records = saved["records"]
+            saved_metadata = dict(saved.get("metadata") or {})
+    if args.airv_mode != "progressive2":
+        done: set[tuple[str, int]] = set()
+        for record in records:
+            key = (str(record.get("task_id")), int(record.get("test_index", -1)))
+            audit = record.get("audit") or {}
+            task_test_count = len(challenges.get(key[0], {}).get("test", []))
+            grouped_or_single = task_test_count <= 1 or (
+                audit.get("task_grouped")
+                and audit.get("shared_solver_across_test_inputs")
+            )
+            if grouped_or_single and (not args.retry_errors or not record.get("error")):
+                done.add(key)
+        pending_jobs = [
+            job
+            for job in jobs
+            if not all(
+                (str(job["task_id"]), int(spec["test_index"])) in done
+                for spec in job.get("queries") or []
+            )
+        ]
+        pending_task_ids = {str(job["task_id"]) for job in pending_jobs}
+        # A partial task cannot be resumed query-by-query because that would use a
+        # different transform. Remove its old rows until the whole task reruns.
+        records = [
+            record
+            for record in records
+            if str(record.get("task_id")) not in pending_task_ids
+        ]
+        jobs = pending_jobs
+
+    started = time.time()
+    stop_at = (
+        started + args.deadline_seconds - max(0.0, args.final_buffer_seconds)
+        if args.deadline_seconds > 0
+        else float("inf")
+    )
+    args.stop_at_unix = stop_at
+    metadata = {
+        "model_id": args.model_id,
+        "opencode_variant": args.opencode_variant,
+        "base_urls": endpoints,
+        "context_size": args.context_size,
+        "output_limit": args.output_limit,
+        "stage_timeout": args.stage_timeout,
+        "precommit_timeout": args.precommit_timeout,
+        "recovery_timeout": args.recovery_timeout,
+        "final_candidate_timeout": args.final_candidate_timeout,
+        "reconcile_output_limit": args.reconcile_output_limit,
+        "reconcile_timeout": args.reconcile_timeout,
+        "reconcile_valid_code_discrepancy": bool(
+            args.reconcile_valid_code_discrepancy
+        ),
+        "reconcile_after_failed_runtime_recovery": bool(
+            args.reconcile_after_failed_runtime_recovery
+        ),
+        "solver_tool_first": bool(args.solver_tool_first),
+        "single_code_only": bool(getattr(args, "single_code_only", False)),
+        "solver_use_precommit_reasoning": bool(
+            args.solver_use_precommit_reasoning
+        ),
+        "precommit_unrestricted_reasoning": bool(
+            args.precommit_unrestricted_reasoning
+        ),
+        "precommit_format_repair": bool(args.precommit_format_repair),
+        "precommit_reasoning_budget": args.precommit_reasoning_budget,
+        "precommit_output_limit": args.precommit_output_limit,
+        "direct_output_limit": args.direct_output_limit,
+        "direct_candidate_output_limit": args.direct_candidate_output_limit,
+        "final_candidate_reasoning_budget": args.final_candidate_reasoning_budget,
+        "sandboxed": bool(args.opencode_sandbox),
+        "sandbox_network_mode": args.sandbox_network_mode,
+        "proot_allow_bash": bool(args.proot_allow_bash),
+        "sandbox_python_bin": str(args.sandbox_python_bin.resolve())
+        if args.sandbox_python_bin is not None
+        else None,
+        "sandbox_python_prefix": str(args.sandbox_python_prefix.resolve())
+        if args.sandbox_python_prefix is not None
+        else None,
+        "sandbox_network_policy": (
+            protocol.harness.PROOT_NETWORK_POLICY
+            if args.opencode_sandbox and args.sandbox_network_mode == "proot"
+            else None
+        ),
+        "concurrency": args.concurrency,
+        "airv_mode": args.airv_mode,
+        "airv_two_empty_views": ["identity", "rot90"],
+        "resume_manifest": resume_manifest,
+        "slot_summary": slot_summary,
+        "planned_task_count": len(planned_jobs),
+        "planned_query_count": sum(
+            len(job.get("queries") or [])
+            for job in planned_jobs
+        ),
+        "started_unix": started,
+    }
+    if args.airv_mode == "progressive2":
+        metadata["progressive_view_attempts"] = list(
+            saved_metadata.get("progressive_view_attempts") or []
+        )
+    merge_stats = publish_progress(
+        records=records,
+        nvarc_submission=nvarc_submission,
+        challenges=challenges,
+        slot_report=slot_report,
+        output_path=args.output,
+        records_path=records_path,
+        metadata=metadata,
+        require_clean_protocol=not args.allow_unclean_protocol,
+    )
+    print("NVARC slot summary:", json.dumps(slot_summary, sort_keys=True), flush=True)
+    print(
+        f"OpenCode task_queue={len(jobs)} concurrency={args.concurrency} "
+        f"initial_empty={merge_stats['remaining_empty_slots']}",
+        flush=True,
+    )
+
+    if args.airv_mode == "progressive2":
+        records, merge_stats = _run_progressive2(
+            args=args,
+            challenges=challenges,
+            jobs=jobs,
+            endpoints=worker_endpoints,
+            records=records,
+            nvarc_submission=nvarc_submission,
+            slot_report=slot_report,
+            output_path=args.output,
+            records_path=records_path,
+            metadata=metadata,
+            stop_at=stop_at,
+        )
+    else:
+        pending_jobs = iter(jobs)
+        active: dict[Future[list[dict[str, Any]]], tuple[dict[str, Any], str]] = {}
+        with ThreadPoolExecutor(max_workers=args.concurrency) as executor:
+            for endpoint in worker_endpoints:
+                if time.time() >= stop_at:
+                    break
+                try:
+                    job = next(pending_jobs)
+                except StopIteration:
+                    break
+                active[executor.submit(_evaluate_job, job, challenges, args, endpoint)] = (
+                    job,
+                    endpoint,
+                )
+
+            while active:
+                completed, _ = wait(active, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    job, endpoint = active.pop(future)
+                    try:
+                        task_records = future.result()
+                    except Exception as exc:
+                        task_records = [
+                            {
+                                "task_id": job["task_id"],
+                                "task_group_id": job["task_id"],
+                                "test_index": int(spec["test_index"]),
+                                "attempt_1": None,
+                                "attempt_2": None,
+                                "error": (
+                                    "fallback worker failed: "
+                                    f"{type(exc).__name__}: {exc}"
+                                ),
+                                "audit": {
+                                    "protocol_clean": False,
+                                    "task_grouped": True,
+                                    "shared_solver_across_test_inputs": False,
+                                },
+                                "fallback_priority": job["priority"],
+                                "nvarc_empty_slots": list(
+                                    spec.get("empty_slots") or []
+                                ),
+                                "endpoint": endpoint,
+                            }
+                            for spec in job.get("queries") or []
+                        ]
+                    completed_keys = {
+                        (
+                            str(record.get("task_id")),
+                            int(record.get("test_index", -1)),
+                        )
+                        for record in task_records
+                    }
+                    records = [
+                        existing
+                        for existing in records
+                        if (
+                            existing.get("task_id"),
+                            int(existing.get("test_index", -1)),
+                        )
+                        not in completed_keys
+                    ]
+                    records.extend(task_records)
+                    records.sort(
+                        key=lambda row: (
+                            str(row.get("task_id")),
+                            int(row.get("test_index", -1)),
+                        )
+                    )
+                    merge_stats = publish_progress(
+                        records=records,
+                        nvarc_submission=nvarc_submission,
+                        challenges=challenges,
+                        slot_report=slot_report,
+                        output_path=args.output,
+                        records_path=records_path,
+                        metadata=metadata,
+                        require_clean_protocol=not args.allow_unclean_protocol,
+                    )
+                    print(
+                        f"{job.get('task_id')} "
+                        f"tests={len(job.get('all_test_indices') or [])} "
+                        f"rows={len(task_records)} "
+                        f"seconds={task_records[0].get('seconds') if task_records else None} "
+                        f"error={task_records[0].get('error') if task_records else 'no records'!r} "
+                        f"remaining_empty={merge_stats['remaining_empty_slots']}",
+                        flush=True,
+                    )
+                    if time.time() >= stop_at:
+                        continue
+                    try:
+                        next_job = next(pending_jobs)
+                    except StopIteration:
+                        continue
+                    active[
+                        executor.submit(
+                            _evaluate_job,
+                            next_job,
+                            challenges,
+                            args,
+                            endpoint,
+                        )
+                    ] = (next_job, endpoint)
+
+    metadata["finished_unix"] = time.time()
+    metadata["elapsed_seconds"] = round(metadata["finished_unix"] - started, 2)
+    merge_stats = publish_progress(
+        records=records,
+        nvarc_submission=nvarc_submission,
+        challenges=challenges,
+        slot_report=slot_report,
+        output_path=args.output,
+        records_path=records_path,
+        metadata=metadata,
+        require_clean_protocol=not args.allow_unclean_protocol,
+    )
+    print("Final merge stats:", json.dumps(merge_stats, sort_keys=True), flush=True)
+    print("Wrote progressive submission:", args.output, flush=True)
+    print("Wrote fallback records:", records_path, flush=True)
+    signal.signal(signal.SIGTERM, previous_sigterm)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

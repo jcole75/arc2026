@@ -1,0 +1,699 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+import src.modules.opencode_arc_runner as runner
+from src.modules.opencode_arc_runner import (
+    PROOT_HARDENED_SHELL_TOOL_NOTICE,
+    PROOT_NETWORK_POLICY,
+    PROOT_TOOL_NOTICE,
+    PROOT_TRUSTED_PYTHON_GUEST_BIN,
+    build_landlock_sandbox_command,
+    build_opencode_sandbox_command,
+    build_proot_python_runtime_probe_command,
+    build_proot_sandbox_command,
+    enforce_proot_agent_permissions,
+    landlock_abi_version,
+    proot_tool_notice,
+    run_opencode_agent,
+    seed_code_workspace,
+    seed_task_code_workspace,
+    solver_source_is_stub,
+)
+
+
+def test_seed_workspace_contains_only_support_outputs_and_test_input(tmp_path):
+    task = {
+        "train": [{"input": [[1]], "output": [[2]]}],
+        "test": [{"input": [[3]]}],
+    }
+    seed_code_workspace(
+        task,
+        0,
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+    )
+    data = json.loads((tmp_path / "arc_data.json").read_text())
+    assert data == {"train": task["train"], "test_input": [[3]]}
+    assert "solution" not in (tmp_path / "README.md").read_text().lower()
+    assert solver_source_is_stub((tmp_path / "solver.py").read_text())
+    config = json.loads((tmp_path / "opencode.json").read_text())
+    assert "$schema" not in config
+    assert config["permission"]["webfetch"] == "deny"
+    assert config["permission"]["websearch"] == "deny"
+
+
+def test_seed_task_workspace_keeps_all_test_inputs_together(tmp_path):
+    task = {
+        "train": [{"input": [[1]], "output": [[2]]}],
+        "test": [{"input": [[3]]}, {"input": [[4]]}],
+    }
+    seed_task_code_workspace(
+        task,
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+    )
+    data = json.loads((tmp_path / "arc_data.json").read_text())
+    assert data == {"train": task["train"], "test_inputs": [[[3]], [[4]]]}
+    readme = (tmp_path / "README.md").read_text()
+    assert "Test input 0" in readme
+    assert "Test input 1" in readme
+    assert "same function" in readme
+
+
+def test_training_checker_is_stdlib_only_and_never_needs_host_runtime(tmp_path):
+    task = {
+        "train": [{"input": [[1]], "output": [[2]]}],
+        "test": [{"input": [[3]]}, {"input": [[4]]}],
+    }
+    seed_task_code_workspace(
+        task,
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+    )
+    tests_source = (tmp_path / "tests.py").read_text()
+    assert "numpy" not in tests_source
+    assert "scipy" not in tests_source
+    assert "arc_tools" not in tests_source
+    (tmp_path / "solver.py").write_text("def transform(grid):\n    return [[2]]\n")
+    completed = subprocess.run(
+        ["/usr/bin/python3", "tests.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "TRAINING_ONLY_VERIFICATION=true" in completed.stdout
+    assert "No test input was executed." in completed.stdout
+
+
+def test_sandbox_command_binds_workspace_but_not_repo_or_kaggle_input(tmp_path):
+    scratch = tmp_path / "scratch"
+    relay = tmp_path / "relay"
+    scratch.mkdir()
+    relay.mkdir()
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+    command = build_opencode_sandbox_command(
+        scratch_dir=scratch,
+        relay_dir=relay,
+        model="llama.cpp/qwen",
+        port=8085,
+        opencode_bin=str(opencode),
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="solve",
+    )
+    joined = " ".join(command)
+    assert str(scratch.resolve()) in command
+    assert "/workspace" in command
+    assert "/kaggle/input" not in joined
+    assert str(tmp_path.parent) not in command
+    assert "--unshare-net" in command
+    assert "--pure" in command
+    assert command[command.index("--variant") + 1] == "xhigh"
+
+
+def test_sandbox_command_accepts_high_opencode_variant(tmp_path):
+    scratch = tmp_path / "scratch"
+    relay = tmp_path / "relay"
+    scratch.mkdir()
+    relay.mkdir()
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+
+    command = build_opencode_sandbox_command(
+        scratch_dir=scratch,
+        relay_dir=relay,
+        model="llama.cpp/qwen",
+        port=8085,
+        opencode_bin=str(opencode),
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="solve",
+        variant="high",
+    )
+
+    assert command[command.index("--variant") + 1] == "high"
+
+
+def test_host_network_mode_keeps_filesystem_sandbox_without_relay(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+    command = build_opencode_sandbox_command(
+        scratch_dir=scratch,
+        relay_dir=None,
+        model="llama.cpp/qwen",
+        port=8085,
+        opencode_bin=str(opencode),
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="solve",
+        network_mode="host",
+    )
+    joined = " ".join(command)
+    assert "--unshare-user" in command
+    assert "--unshare-net" not in command
+    assert "/workspace" in command
+    assert "/kaggle/input" not in joined
+    assert "/bridge" not in command
+    assert "/opt/opencode" in command
+
+
+def test_proot_command_uses_minimal_root_and_exact_workspace_bind(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+    command = build_proot_sandbox_command(
+        scratch_dir=scratch,
+        command=["/opt/opencode", "--version"],
+        proot_bin=str(proot),
+        extra_binds=((opencode, "/opt/opencode"),),
+    )
+    joined = " ".join(command)
+    root = Path(command[command.index("-r") + 1])
+    assert root.parent == tmp_path / ".arc-proot-roots"
+    assert not str(root).startswith(str(scratch.resolve()))
+    assert f"{scratch.resolve()}:/workspace" in command
+    assert f"{opencode.resolve()}:/opt/opencode" in command
+    assert "/kaggle/input" not in joined
+    assert "/home" not in joined
+    assert "/media" not in joined
+    assert "/root" not in joined
+    assert "/dev:/dev" not in command
+    assert "/etc:/etc" not in command
+    assert "/proc:/proc" not in command
+    assert command[command.index("/usr/bin/env") + 1] == "-i"
+    assert "HTTP_PROXY=" in command
+    assert "HTTPS_PROXY=" in command
+    assert "ALL_PROXY=" in command
+    assert "TMPDIR=/workspace/.tmp" in command
+    assert (scratch / ".tmp").is_dir()
+    assert (root / "workspace").is_dir()
+    assert not (root / "home").exists()
+    assert not (root / "kaggle").exists()
+    assert not (root / "media").exists()
+
+
+def test_proot_command_uses_actual_usr_python_without_extra_prefix_bind(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    python_bin = Path("/usr/bin/python3.12").resolve()
+    assert python_bin.is_file()
+    assert str(python_bin).startswith("/usr/")
+    command = build_proot_sandbox_command(
+        scratch_dir=scratch,
+        command=[str(python_bin), "-c", "print('ok')"],
+        proot_bin=str(proot),
+        trusted_python_bin=python_bin,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    expected_path = ":".join(
+        dict.fromkeys(("/opt/arc-python/bin", "/usr/bin", "/bin"))
+    )
+    assert f"PATH={expected_path}" in command
+    assert f"{python_bin}:{PROOT_TRUSTED_PYTHON_GUEST_BIN}" in command
+    assert not any(item.endswith(":/usr") and item != "/usr:/usr" for item in command)
+    assert command[-3:] == [str(python_bin), "-c", "print('ok')"]
+
+
+def test_proot_python_runtime_probe_checks_real_uid_and_write_denial(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    python_bin = Path(sys.executable).resolve()
+    command = build_proot_python_runtime_probe_command(
+        scratch_dir=scratch,
+        proot_bin=str(proot),
+        trusted_python_bin=python_bin,
+    )
+    source = command[-1]
+    assert command[-4:-1] == [PROOT_TRUSTED_PYTHON_GUEST_BIN, "-I", "-c"]
+    assert f"{python_bin}:{PROOT_TRUSTED_PYTHON_GUEST_BIN}" in command
+    assert "PRoot tracee retained root privileges" in source
+    assert "PROOT_PYTHON_RUNTIME_WRITE_DENIED=true" in source
+    assert "os.open(python_bin, os.O_WRONLY)" in source
+    assert "os.open(guest_python_bin, os.O_WRONLY)" in source
+
+
+@pytest.mark.skipif(
+    os.environ.get("ARC_RUN_STAGED_PROOT_SMOKE") != "1" or os.geteuid() != 0,
+    reason="requires explicit root staged-PRoot smoke opt-in",
+)
+def test_staged_proot_python_alias_runs_training_checker_as_dropped_uid(tmp_path):
+    proot = Path(
+        os.environ.get(
+            "ARC_STAGED_PROOT_BIN",
+            "/media/jcole75/8T/kaggle-datasets/arc2026-qwen38-opencode-runtime/proot",
+        )
+    )
+    assert proot.is_file()
+    # The real root launcher refuses to broaden host-parent permissions.  Give
+    # the dropped identity traverse-only access to pytest's dedicated temp
+    # parents before constructing the per-task workspace.
+    tmp_path.parent.chmod(0o755)
+    tmp_path.chmod(0o755)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    seed_task_code_workspace(
+        {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]]}],
+        },
+        scratch,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+    )
+    (scratch / "solver.py").write_text("def transform(grid):\n    return [[2]]\n")
+    python_bin = Path("/usr/bin/python3.12").resolve()
+    assert python_bin.is_file()
+    version = subprocess.run(
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/usr/bin/env", "python3", "--version"],
+            proot_bin=str(proot),
+            trusted_python_bin=python_bin,
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert version.returncode == 0, version.stderr
+    assert "Python 3" in version.stdout
+    identity = subprocess.run(
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=[
+                "/usr/bin/env",
+                "python3",
+                "-c",
+                "import os; print(os.geteuid())",
+            ],
+            proot_bin=str(proot),
+            trusted_python_bin=python_bin,
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert identity.returncode == 0, identity.stderr
+    assert identity.stdout.strip() == "65534"
+    checked = subprocess.run(
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/usr/bin/env", "python3", "tests.py"],
+            proot_bin=str(proot),
+            trusted_python_bin=python_bin,
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
+    assert "TRAINING_ONLY_VERIFICATION=true" in checked.stdout
+
+
+def test_proot_python_outside_usr_requires_narrow_opt_prefix(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    python_bin = tmp_path / "runtime" / "bin" / "python"
+    python_bin.parent.mkdir(parents=True)
+    python_bin.write_text("binary")
+    python_bin.chmod(0o555)
+    with pytest.raises(ValueError, match="requires an explicit trusted runtime prefix"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=[str(python_bin), "-c", "print('ok')"],
+            proot_bin=str(proot),
+            trusted_python_bin=python_bin,
+        )
+    with pytest.raises(ValueError, match="existing /opt subtree"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=[str(python_bin), "-c", "print('ok')"],
+            proot_bin=str(proot),
+            trusted_python_bin=python_bin,
+            trusted_python_prefix=python_bin.parents[1],
+        )
+
+
+def test_proot_runtime_tree_must_be_nonwritable_to_tracee(tmp_path):
+    prefix = tmp_path / "runtime"
+    binary = prefix / "bin" / "python"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("binary")
+    binary.chmod(0o555)
+    binary.parent.chmod(0o555)
+    prefix.chmod(0o555)
+    runner._verify_runtime_tree_read_only(prefix, uid=65534, gids={65534})
+    runner._VERIFIED_PROOT_RUNTIME_TREES.clear()
+    binary.chmod(0o557)
+    with pytest.raises(PermissionError, match="writable by sandbox identity"):
+        runner._verify_runtime_tree_read_only(prefix, uid=65534, gids={65534})
+
+
+def test_proot_runtime_tree_must_not_be_owned_by_tracee(tmp_path):
+    prefix = tmp_path / "runtime"
+    prefix.mkdir()
+    prefix.chmod(0o555)
+    runner._VERIFIED_PROOT_RUNTIME_TREES.clear()
+    with pytest.raises(PermissionError, match="owned by sandbox identity"):
+        runner._verify_runtime_tree_read_only(
+            prefix,
+            uid=runner.os.geteuid(),
+            gids=set(runner.os.getgroups()) | {runner.os.getegid()},
+        )
+
+
+def test_root_proot_launch_uses_real_nobody_identity(monkeypatch, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    prepared = {}
+    monkeypatch.setattr(runner.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(
+        runner.pwd,
+        "getpwnam",
+        lambda _name: SimpleNamespace(pw_uid=65534, pw_gid=65534),
+    )
+    monkeypatch.setattr(
+        runner,
+        "_prepare_workspace_for_dropped_identity",
+        lambda path, *, uid, gid: prepared.update(path=path, uid=uid, gid=gid),
+    )
+    command = build_proot_sandbox_command(
+        scratch_dir=scratch,
+        command=["/usr/bin/true"],
+        proot_bin=str(proot),
+    )
+    assert Path(command[0]).name == "setpriv"
+    assert command[1:7] == [
+        "--reuid", "65534", "--regid", "65534", "--clear-groups", "--no-new-privs",
+    ]
+    assert prepared == {"path": scratch.resolve(), "uid": 65534, "gid": 65534}
+
+
+def test_root_proot_launch_fails_closed_without_setpriv(monkeypatch, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    original_is_file = runner.Path.is_file
+    monkeypatch.setattr(runner.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(
+        runner.pwd,
+        "getpwnam",
+        lambda _name: SimpleNamespace(pw_uid=65534, pw_gid=65534),
+    )
+    monkeypatch.setattr(
+        runner.Path,
+        "is_file",
+        lambda path: False if path.name == "setpriv" else original_is_file(path),
+    )
+    with pytest.raises(RuntimeError, match="requires the trusted /usr/bin/setpriv"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/usr/bin/true"],
+            proot_bin=str(proot),
+        )
+
+
+def test_proot_command_fails_closed_for_unknown_network_policy(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    with pytest.raises(ValueError, match="unsupported PRoot network policy"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/usr/bin/true"],
+            proot_bin=str(proot),
+            network_policy="internet-enabled",
+        )
+
+
+def test_proot_command_rejects_broad_or_non_runtime_extra_binds(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    with pytest.raises(ValueError, match="one exact file"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/usr/bin/true"],
+            proot_bin=str(proot),
+            extra_binds=((tmp_path, "/opt/host"),),
+        )
+    exact_file = tmp_path / "runtime"
+    exact_file.write_text("binary")
+    with pytest.raises(ValueError, match="below /opt"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/usr/bin/true"],
+            proot_bin=str(proot),
+            extra_binds=((exact_file, "/kaggle/input/runtime"),),
+        )
+
+
+def test_proot_agent_rejects_non_loopback_model_before_launch(tmp_path):
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+    with pytest.raises(ValueError, match="requires a loopback HTTP model endpoint"):
+        run_opencode_agent(
+            tmp_path,
+            base_url="https://models.example/v1",
+            model="llama.cpp/test",
+            timeout_s=1,
+            opencode_bin=str(opencode),
+            sandbox=True,
+            bwrap_bin="/usr/bin/bwrap",
+            prompt="solve",
+            sandbox_network_mode="proot",
+            proot_bin=str(proot),
+        )
+
+
+def test_proot_policy_name_is_explicit_about_outer_offline_network():
+    assert PROOT_NETWORK_POLICY == "outer-offline-loopback-only"
+    assert "proc-free sandbox" in PROOT_TOOL_NOTICE
+    assert "read, edit, and write" in PROOT_TOOL_NOTICE
+
+
+def test_proot_tool_notice_matches_effective_stage_shell_policy():
+    denied = proot_tool_notice(shell_allowed=False)
+    allowed = proot_tool_notice(shell_allowed=True)
+    assert denied == PROOT_TOOL_NOTICE
+    assert "unavailable" in denied
+    assert allowed == PROOT_HARDENED_SHELL_TOOL_NOTICE
+    assert "shell permission is preserved" in allowed
+    assert "startup hardening probe verified" in allowed
+    assert "prefer\nrelative workspace paths" in allowed
+    assert "`python3` command is the verified read-only interpreter" in allowed
+    assert "proc-free sandbox" in allowed
+
+
+def test_proot_agent_permission_guard_denies_shell_and_external_access(tmp_path):
+    (tmp_path / "opencode.json").write_text(
+        json.dumps(
+            {
+                "permission": {
+                    "bash": "allow",
+                    "read": "allow",
+                    "edit": "allow",
+                    "external_directory": "allow",
+                    "webfetch": "allow",
+                    "websearch": "allow",
+                }
+            }
+        )
+    )
+    enforce_proot_agent_permissions(tmp_path)
+    permission = json.loads((tmp_path / "opencode.json").read_text())["permission"]
+    assert permission["bash"] == "deny"
+    assert permission["read"] == "allow"
+    assert permission["edit"] == "allow"
+    assert permission["external_directory"] == "deny"
+    assert permission["webfetch"] == "deny"
+    assert permission["websearch"] == "deny"
+
+
+def test_proot_agent_permission_guard_preserves_explicit_shell_after_hardening(tmp_path):
+    (tmp_path / "opencode.json").write_text(
+        json.dumps(
+            {
+                "permission": {
+                    "*": "allow",
+                    "bash": "allow",
+                    "external_directory": "allow",
+                    "webfetch": "allow",
+                    "websearch": "allow",
+                }
+            }
+        )
+    )
+    allowed = enforce_proot_agent_permissions(tmp_path, allow_hardened_shell=True)
+    permission = json.loads((tmp_path / "opencode.json").read_text())["permission"]
+    assert allowed is True
+    assert permission["bash"] == "allow"
+    assert permission["external_directory"] == "deny"
+    assert permission["webfetch"] == "deny"
+    assert permission["websearch"] == "deny"
+
+
+def test_proot_proc_bind_requires_explicit_trusted_command_opt_in(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    command = build_proot_sandbox_command(
+        scratch_dir=scratch,
+        command=["/usr/bin/true"],
+        proot_bin=str(proot),
+        expose_host_proc_to_trusted_command=True,
+    )
+    assert "/proc:/proc" in command
+
+
+def test_landlock_sandbox_denies_unlisted_sibling_file(tmp_path):
+    if landlock_abi_version() < 1:
+        return
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    secret = tmp_path / "secret.txt"
+    secret.write_text("hidden")
+    command = build_landlock_sandbox_command(
+        scratch_dir=scratch,
+        command=[
+            "/usr/bin/python3",
+            "-c",
+            f"from pathlib import Path; Path({str(secret)!r}).read_text()",
+        ],
+    )
+    completed = __import__("subprocess").run(command, capture_output=True, text=True)
+    assert completed.returncode != 0
+    assert "Permission denied" in completed.stderr
+
+
+def test_landlock_sandbox_denies_other_process_command_lines(tmp_path):
+    if landlock_abi_version() < 1:
+        return
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    command = build_landlock_sandbox_command(
+        scratch_dir=scratch,
+        command=["/usr/bin/python3", "-c", "open('/proc/1/cmdline','rb').read()"],
+    )
+    completed = __import__("subprocess").run(command, capture_output=True, text=True)
+    assert completed.returncode != 0
+    assert "Permission denied" in completed.stderr
+
+
+def test_agent_stops_as_soon_as_requested_artifact_is_stable(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "from pathlib import Path\n"
+        "import time\n"
+        "Path('generated_answer.json').write_text('[[1]]')\n"
+        "time.sleep(30)\n"
+    )
+    fake_opencode.chmod(0o755)
+    started = time.monotonic()
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="write the answer",
+        stop_path=tmp_path / "generated_answer.json",
+    )
+    assert time.monotonic() - started < 5
+    assert result["stopped_after_artifact"] is True
+    assert result["timed_out"] is False
+
+
+def test_agent_api_forwards_high_opencode_variant(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json\n"
+        "from pathlib import Path\n"
+        "import sys\n"
+        "Path('opencode-argv.json').write_text(json.dumps(sys.argv))\n"
+    )
+    fake_opencode.chmod(0o755)
+
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="no-op",
+        variant="high",
+    )
+    command = json.loads((tmp_path / "opencode-argv.json").read_text())
+
+    assert command[command.index("--variant") + 1] == "high"
+    assert result["opencode_variant"] == "high"
+
+
+def test_harness_fallback_trace_does_not_expose_launcher_host_paths(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text("#!/bin/sh\necho no-json-event\n")
+    fake_opencode.chmod(0o755)
+    _result, _content, trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="no-op",
+    )
+    assert trace[0]["name"] == "opencode_harness"
+    assert str(tmp_path) not in json.dumps(trace[0]["arguments"])
+
+
+def test_hard_stop_forwards_signal_to_every_detached_agent_group(monkeypatch):
+    delivered = []
+    monkeypatch.setattr(runner.os, "killpg", lambda process_group, sig: delivered.append((process_group, sig)))
+    with runner._ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK:
+        runner._ACTIVE_OPENCODE_PROCESS_GROUPS.update({2002, 1001})
+    try:
+        assert runner.terminate_active_opencode_process_groups(signal.SIGKILL) == [1001, 2002]
+        assert delivered == [(1001, signal.SIGKILL), (2002, signal.SIGKILL)]
+        assert runner._OPENCODE_SHUTDOWN.is_set()
+    finally:
+        with runner._ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK:
+            runner._ACTIVE_OPENCODE_PROCESS_GROUPS.clear()
+        runner._OPENCODE_SHUTDOWN.clear()

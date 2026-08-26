@@ -1,0 +1,1648 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from eval_opencode_precommit_reconcile_arc2 import (  # noqa: E402
+    _run_solver_command,
+    _solver_bwrap_command,
+    audit_precommit_protocol,
+    audit_seeded_workspace,
+    create_agent_stage_host_fixture,
+    create_host_fixture,
+    evaluate_task,
+    execute_task_solver,
+    load_generated_answer,
+    parse_items,
+    parse_task_outputs,
+    parse_two_task_output_sets,
+    reconciliation_prompt,
+    run_direct_precommit,
+    run_direct_second_candidate,
+    run_direct_task_precommit,
+    score_record,
+    valid_grid,
+)
+
+
+class _FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode()
+
+
+def test_parse_items_and_grid_validation():
+    assert parse_items("abc:0,def:2") == [("abc", 0), ("def", 2)]
+    assert valid_grid([[1, 2], [3, 4]])
+    assert not valid_grid([[1], [2, 3]])
+    assert not valid_grid([[10]])
+
+
+def test_cli_exposes_solver_tool_first_and_failed_recovery_reconcile(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_opencode_precommit_reconcile_arc2.py",
+            "--scratch-root",
+            str(tmp_path / "scratch"),
+            "--output",
+            str(tmp_path / "result.json"),
+            "--solver-tool-first",
+            "--solver-use-precommit-reasoning",
+            "--reconcile-after-failed-runtime-recovery",
+            "--opencode-variant",
+            "high",
+            "--precommit-unrestricted-reasoning",
+            "--no-precommit-format-repair",
+        ],
+    )
+
+    args = module.parse_args()
+
+    assert args.solver_tool_first is True
+    assert args.solver_use_precommit_reasoning is True
+    assert args.reconcile_after_failed_runtime_recovery is True
+    assert args.opencode_variant == "high"
+    assert args.precommit_unrestricted_reasoning is True
+    assert args.precommit_format_repair is False
+
+
+def test_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_opencode_precommit_reconcile_arc2.py",
+            "--scratch-root",
+            str(tmp_path / "scratch"),
+            "--output",
+            str(tmp_path / "result.json"),
+        ],
+    )
+
+    args = module.parse_args()
+    assert args.opencode_variant == "xhigh"
+    assert args.precommit_unrestricted_reasoning is False
+    assert args.precommit_format_repair is True
+
+
+def test_run_stage_forwards_opencode_variant(monkeypatch, tmp_path):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    captured = {}
+
+    def fake_run_agent(_scratch_dir, **kwargs):
+        captured.update(kwargs)
+        return ({"event_log": "", "stderr_log": ""}, "", [])
+
+    monkeypatch.setattr(module.harness, "run_opencode_agent", fake_run_agent)
+    stage = module.run_stage(
+        tmp_path,
+        name="solver",
+        prompt="solve",
+        session_id=None,
+        stop_path=None,
+        args=SimpleNamespace(
+            base_url="http://127.0.0.1:8085",
+            model_id="qwen",
+            opencode_variant="high",
+            stage_timeout=30,
+            opencode_bin="opencode",
+            opencode_sandbox=False,
+            bwrap_bin="bwrap",
+        ),
+    )
+
+    assert captured["variant"] == "high"
+    assert stage["model_result"]["event_log"].endswith("solver.events.jsonl")
+
+
+def test_parse_task_outputs_requires_complete_ordered_grid_list():
+    text = (
+        "reasoning mentioned [[9]]\n"
+        'FINAL ANSWERS: {"test_outputs":[[[1,2]],[[3],[4]]]}\n'
+    )
+    assert parse_task_outputs(text, 2) == [[[1, 2]], [[3], [4]]]
+    assert parse_task_outputs('FINAL ANSWERS: {"test_outputs":[[[1]]]}', 2) is None
+
+
+def test_parse_task_outputs_normalizes_single_digit_color_strings_only():
+    text = 'FINAL ANSWERS: {"test_outputs":[[["1","2"]],[["3"],["4"]]]}'
+    assert parse_task_outputs(text, 2) == [[[1, 2]], [[3], [4]]]
+    assert parse_task_outputs(
+        'FINAL ANSWERS: {"test_outputs":[[["10"]],[["3"]]]}', 2
+    ) is None
+
+
+def test_parse_task_outputs_normalizes_compact_digit_rows():
+    text = 'FINAL ANSWERS: {"test_outputs":[["012","345"],["9","8"]]}'
+    assert parse_task_outputs(text, 2) == [
+        [[0, 1, 2], [3, 4, 5]],
+        [[9], [8]],
+    ]
+    assert parse_task_outputs(
+        'FINAL ANSWERS: {"test_outputs":[["01x"],["3"]]}', 2
+    ) is None
+
+
+def test_parse_task_outputs_recovers_marker_scoped_unbracketed_two_grid_form():
+    text = 'FINAL ANSWERS: {"test_outputs": [[1,2],[3,4]], [[5],[6]]}'
+    assert parse_task_outputs(text, 2) == [[[1, 2], [3, 4]], [[5], [6]]]
+
+
+def test_parse_task_outputs_recovers_marker_scoped_unbracketed_three_grid_form():
+    text = 'FINAL ANSWERS: {"outputs": [[1]], [[2,2]], [[3],[3]]}'
+    assert parse_task_outputs(text, 3) == [[[1]], [[2, 2]], [[3], [3]]]
+
+
+def test_parse_task_outputs_rejects_unbracketed_extra_or_ambiguous_payload():
+    assert parse_task_outputs(
+        'FINAL ANSWERS: {"test_outputs": [[1]], [[2]], [[3]]}', 2
+    ) is None
+    assert parse_task_outputs(
+        'FINAL ANSWERS: {"test_outputs": [[1]], [[2]], "note":"extra"}', 2
+    ) is None
+    assert parse_task_outputs(
+        'FINAL ANSWERS: {"test_outputs": [[[1]],[[2]]], [[3]]}', 2
+    ) is None
+    assert parse_task_outputs('[[1]], [[2]]', 2) is None
+    assert parse_task_outputs(
+        'FINAL ANSWERS: {"test_outputs": [[1]], [[2]]} trailing', 2
+    ) is None
+
+
+def test_load_generated_answer_accepts_grid_or_named_field(tmp_path):
+    path = tmp_path / "answer.json"
+    path.write_text(json.dumps([[1, 2], [3, 4]]))
+    assert load_generated_answer(path) == [[1, 2], [3, 4]]
+    path.write_text(json.dumps({"answer": [[5]]}))
+    assert load_generated_answer(path) == [[5]]
+
+
+def test_scoring_keeps_code_top1_and_manual_grid_top2():
+    gold = [[2]]
+    scored = score_record({"attempt_1": [[1]], "attempt_2": [[2]]}, gold)
+    assert scored["top1_correct"] is False
+    assert scored["top2_correct"] is True
+    assert scored["pred"] == [[1]]
+
+
+def test_direct_precommit_is_one_no_tools_request_and_parses_only_final_content(monkeypatch):
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data)
+        captured["timeout"] = timeout
+        return _FakeResponse(
+            {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "reasoning_content": "I considered a wrong grid [[9]].",
+                            "content": "FINAL ANSWER: [[1,2],[3,4]]",
+                        },
+                    }
+                ],
+                "usage": {"completion_tokens": 123},
+            }
+        )
+
+    monkeypatch.setattr(
+        "eval_opencode_precommit_reconcile_arc2.urllib_request.urlopen",
+        fake_urlopen,
+    )
+    args = SimpleNamespace(
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        precommit_timeout=30,
+        stage_timeout=30,
+    )
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    result = run_direct_precommit(task, 0, args=args)
+    assert result["candidate"] == [[1, 2], [3, 4]]
+    assert result["tool_trace"] == []
+    assert captured["timeout"] == 30
+    assert captured["payload"]["reasoning_budget"] == 8192
+    assert captured["payload"]["thinking_token_budget"] == 8192
+    assert "tools" not in captured["payload"]
+
+
+def test_grouped_precommit_repairs_format_before_solver_without_tools(monkeypatch):
+    payloads = []
+    responses = iter(
+        [
+            _FakeResponse(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {
+                                "content": (
+                                    'FINAL ANSWERS: {"test_outputs": '
+                                    '[["1","2"],["3","4"],["5"],["6"]]}'
+                                )
+                            },
+                        }
+                    ]
+                }
+            ),
+            _FakeResponse(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {
+                                    "content": (
+                                        'FINAL ANSWERS: {"test_outputs": '
+                                        '[[[1,2],[3,4]],[[5],[6]]]}'
+                                    )
+                            },
+                        }
+                    ],
+                    "usage": {"completion_tokens": 20},
+                }
+            ),
+        ]
+    )
+
+    def fake_urlopen(request, timeout):
+        payloads.append(json.loads(request.data))
+        assert timeout == 30
+        return next(responses)
+
+    monkeypatch.setattr(
+        "eval_opencode_precommit_reconcile_arc2.urllib_request.urlopen",
+        fake_urlopen,
+    )
+    args = SimpleNamespace(
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        precommit_format_repair_reasoning_budget=2048,
+        precommit_timeout=30,
+        stage_timeout=30,
+    )
+    task = {
+        "train": [{"input": [[0]], "output": [[1]]}],
+        "test": [{"input": [[2]]}, {"input": [[3]]}],
+    }
+    result = run_direct_task_precommit(task, args=args)
+
+    assert result["candidates"] == [[[1, 2], [3, 4]], [[5], [6]]]
+    assert result["format_repair"]["attempted"] is True
+    assert result["format_repair"]["parsed"] is True
+    assert len(payloads) == 2
+    assert payloads[0]["reasoning_budget"] == 8192
+    assert payloads[0]["thinking_token_budget"] == 8192
+    assert payloads[1]["reasoning_budget"] == 0
+    assert payloads[1]["thinking_token_budget"] == 0
+    assert payloads[1]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "Original direct visible response" in payloads[1]["messages"][0]["content"]
+    assert all("tools" not in payload for payload in payloads)
+
+
+def test_grouped_precommit_unrestricted_omits_reasoning_budget_fields(monkeypatch):
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data)
+        captured["timeout"] = timeout
+        return _FakeResponse(
+            {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "content": 'FINAL ANSWERS: {"test_outputs":[[[3]]]}',
+                        },
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(
+        "eval_opencode_precommit_reconcile_arc2.urllib_request.urlopen",
+        fake_urlopen,
+    )
+    args = SimpleNamespace(
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        precommit_unrestricted_reasoning=True,
+        precommit_timeout=30,
+    )
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+
+    result = run_direct_task_precommit(task, args=args)
+
+    assert result["candidates"] == [[[3]]]
+    assert captured["timeout"] == 30
+    assert all(
+        key not in captured["payload"]
+        for key in (
+            "thinking_token_budget",
+            "reasoning_budget",
+            "reasoning_budget_tokens",
+            "reasoning_effort",
+        )
+    )
+    assert captured["payload"]["chat_template_kwargs"] == {"enable_thinking": True}
+    assert result["model_result"]["thinking_token_budget"] is None
+    assert result["model_result"]["reasoning_budget_mode"] == "unrestricted"
+
+
+def test_grouped_precommit_can_disable_format_repair(monkeypatch):
+    calls = []
+
+    def fake_urlopen(request, timeout):
+        calls.append((json.loads(request.data), timeout))
+        return _FakeResponse(
+            {
+                "choices": [
+                    {
+                        "finish_reason": "length",
+                        "message": {
+                            "reasoning_content": "A plausible but unformatted answer is [[3]].",
+                            "content": "I ran out before the required JSON.",
+                        },
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(
+        "eval_opencode_precommit_reconcile_arc2.urllib_request.urlopen",
+        fake_urlopen,
+    )
+    args = SimpleNamespace(
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        precommit_format_repair=False,
+        precommit_timeout=30,
+    )
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+
+    result = run_direct_task_precommit(task, args=args)
+
+    assert len(calls) == 1
+    assert result["candidates"] is None
+    assert result["format_repair"] == {"attempted": False, "disabled": True}
+
+
+def test_final_candidate_request_uses_its_own_timeout(monkeypatch):
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["timeout"] = timeout
+        return _FakeResponse(
+            {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "content": 'FINAL ALTERNATIVE: {"test_outputs":[[[3]]]}'
+                        },
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(
+        "eval_opencode_precommit_reconcile_arc2.urllib_request.urlopen", fake_urlopen
+    )
+    args = SimpleNamespace(
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        output_limit=24576,
+        direct_candidate_output_limit=8192,
+        final_candidate_reasoning_budget=2048,
+        final_candidate_timeout=17,
+        stage_timeout=999,
+    )
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+
+    result = run_direct_second_candidate(task, [[[2]]], [0], args=args)
+
+    assert result["candidates"] == [[[3]]]
+    assert captured["timeout"] == 17
+    assert result["model_result"]["timeout_seconds"] == 17
+
+
+def test_grouped_task_uses_one_solver_workspace_for_every_test(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {
+        "train": [{"input": [[0]], "output": [[1]]}],
+        "test": [{"input": [[2]]}, {"input": [[3]]}],
+    }
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        stage_timeout=30,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]], [[8]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+
+    def fake_run_stage(scratch_dir, *, name, **_kwargs):
+        assert name == "solver"
+        assert not (scratch_dir / "generated_answers.json").exists()
+        data = json.loads((scratch_dir / "arc_data.json").read_text())
+        assert data["test_inputs"] == [[[2]], [[3]]]
+        return {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+
+    monkeypatch.setattr(module, "run_stage", fake_run_stage)
+    monkeypatch.setattr(
+        module,
+        "run_direct_second_candidate",
+        lambda *_args, **_kwargs: {
+            "name": "post_code_second_candidate",
+            "candidates": [[[6]], [[9]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "execute_task_solver",
+        lambda *_args, **_kwargs: {
+            "candidates": [[[7]], [[8]]],
+            "training_ok": True,
+            "error": None,
+        },
+    )
+    records = evaluate_task(
+        "abc",
+        task,
+        [
+            {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]},
+            {"test_index": 1, "empty_slots": ["attempt_2"]},
+        ],
+        args=args,
+    )
+    assert [record["test_index"] for record in records] == [0, 1]
+    assert {record["workspace"] for record in records} == {str(tmp_path / "scratch_abc")}
+    assert all(record["audit"]["shared_solver_across_test_inputs"] for record in records)
+    assert json.loads((tmp_path / "scratch_abc/generated_answers.json").read_text()) == {
+        "test_outputs": [[[7]], [[8]]]
+    }
+
+
+def test_grouped_solver_retains_valid_sibling_when_one_test_raises(tmp_path):
+    (tmp_path / "tests.py").write_text("print('training ok')\n")
+    (tmp_path / "arc_data.json").write_text(
+        json.dumps({"test_inputs": [[[1]], [[9]]]})
+    )
+    (tmp_path / "solver.py").write_text(
+        "def transform(grid):\n"
+        "    if grid == [[9]]:\n"
+        "        raise IndexError('missing marker')\n"
+        "    return [[grid[0][0] + 1]]\n"
+    )
+
+    result = execute_task_solver(
+        tmp_path,
+        bwrap_bin="bwrap",
+        sandbox=False,
+    )
+
+    assert result["training_ok"] is True
+    assert result["candidates"] == [[[2]], None]
+    assert result["error"] == (
+        'partial grouped solver failures: '
+        '[{"test_index":1,"error":"IndexError: missing marker"}]'
+    )
+
+
+def test_host_fixture_restores_model_mutated_task_and_training_verifier(tmp_path):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {
+        "train": [{"input": [[0]], "output": [[1]]}],
+        "test": [{"input": [[2]]}],
+    }
+    module.harness.seed_task_code_workspace(
+        task, tmp_path, base_url="http://127.0.0.1:1", model_id="qwen"
+    )
+    (tmp_path / "tests.py").write_text(module.TRAIN_ONLY_TESTS)
+    (tmp_path / "solver.py").write_text("def transform(grid):\n    return [[grid[0][0] + 1]]\n")
+    fixture = create_host_fixture(tmp_path)
+
+    # These are exactly the files OpenCode must not control when the host
+    # verifies code or applies it to the real test inputs.
+    (tmp_path / "arc_data.json").write_text('{"train":[],"test_inputs":[[[99]]]}')
+    (tmp_path / "tests.py").write_text("print('forged verifier')\n")
+    (tmp_path / "README.md").write_text("forged task\n")
+    (tmp_path / "opencode.json").write_text("{}\n")
+
+    result = execute_task_solver(tmp_path, bwrap_bin="bwrap", sandbox=False, host_fixture=fixture)
+
+    assert result["training_ok"] is True
+    assert result["candidates"] == [[[3]]]
+    restore = result["protected_fixture_restore"]
+    assert restore["fixture_re_materialized"] is True
+    assert {row["file"] for row in restore["mutations_detected"]} == {
+        "README.md", "arc_data.json", "tests.py", "opencode.json"
+    }
+    assert json.loads((tmp_path / "arc_data.json").read_text())["test_inputs"] == [[[2]]]
+    assert "forged verifier" not in (tmp_path / "tests.py").read_text()
+
+
+def test_proot_runner_hardening_is_not_reported_as_agent_fixture_mutation(tmp_path):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {
+        "train": [{"input": [[0]], "output": [[1]]}],
+        "test": [{"input": [[2]]}],
+    }
+    module.harness.seed_task_code_workspace(
+        task, tmp_path, base_url="http://127.0.0.1:1", model_id="qwen"
+    )
+    module.set_workspace_phase(
+        tmp_path,
+        bash_allowed=True,
+        edit_allowed=True,
+        read_allowed=True,
+        context_size=65536,
+        output_limit=32768,
+        model_id="qwen",
+    )
+    args = SimpleNamespace(
+        opencode_sandbox=True,
+        sandbox_network_mode="proot",
+        proot_allow_bash=False,
+    )
+
+    fixture = create_agent_stage_host_fixture(tmp_path, args)
+    config_after_fixture = json.loads((tmp_path / "opencode.json").read_text())
+    assert config_after_fixture["permission"]["bash"] == "deny"
+
+    # The runner repeats this immediately before launch; that trusted rewrite
+    # must be byte-stable and therefore invisible to the mutation audit.
+    module.harness.enforce_proot_agent_permissions(
+        tmp_path, allow_hardened_shell=False
+    )
+    assert module.protected_fixture_mutations(tmp_path, fixture) == []
+
+    # A later agent-side config edit remains detectable and is restored.
+    config = json.loads((tmp_path / "opencode.json").read_text())
+    config["permission"]["webfetch"] = "allow"
+    (tmp_path / "opencode.json").write_text(json.dumps(config, indent=2) + "\n")
+    mutations = module.protected_fixture_mutations(tmp_path, fixture)
+    assert [row["file"] for row in mutations] == ["opencode.json"]
+    restored = module.restore_host_fixture(tmp_path, fixture)
+    assert [row["file"] for row in restored["mutations_detected"]] == ["opencode.json"]
+    assert json.loads((tmp_path / "opencode.json").read_text())["permission"][
+        "webfetch"
+    ] == "deny"
+
+
+def test_isolated_fixture_uses_opencode_startup_normalized_config(tmp_path):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {
+        "train": [{"input": [[0]], "output": [[1]]}],
+        "test": [{"input": [[2]]}],
+    }
+    module.harness.seed_task_code_workspace(
+        task, tmp_path, base_url="http://127.0.0.1:1", model_id="qwen"
+    )
+    module.set_workspace_phase(
+        tmp_path,
+        bash_allowed=True,
+        edit_allowed=True,
+        read_allowed=True,
+        context_size=65536,
+        output_limit=32768,
+        model_id="qwen",
+    )
+    args = SimpleNamespace(
+        opencode_sandbox=True,
+        sandbox_network_mode="isolated",
+        proot_allow_bash=False,
+    )
+    fixture = create_agent_stage_host_fixture(tmp_path, args)
+
+    # OpenCode 1.18.21 injects this exact 48-byte JSON field at startup before
+    # the model's first tool call. The fixture audit ignores only this exact
+    # deterministic addition rather than exposing a web schema in seed files.
+    config_path = tmp_path / "opencode.json"
+    config = json.loads(config_path.read_text())
+    assert "$schema" not in config
+    config = {"$schema": "https://opencode.ai/config.json", **config}
+    config_path.write_text(json.dumps(config, indent=2) + "\n")
+    assert module.protected_fixture_mutations(tmp_path, fixture) == []
+
+    # Mutation detection remains fail-closed once startup normalization is
+    # already represented in the canonical fixture.
+    config["permission"]["external_directory"] = "allow"
+    config_path.write_text(json.dumps(config, indent=2) + "\n")
+    assert [
+        row["file"]
+        for row in module.protected_fixture_mutations(tmp_path, fixture)
+    ] == ["opencode.json"]
+
+
+def test_valid_code_discrepancy_does_not_reconcile_or_regress_top1(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        stage_timeout=30,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    stages = []
+
+    def fake_run_stage(_scratch_dir, *, name, prompt, **_kwargs):
+        stages.append((name, prompt))
+        return {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+
+    monkeypatch.setattr(module, "run_stage", fake_run_stage)
+    executions = iter([{"candidates": [[[8]]], "training_ok": True, "error": None}])
+    monkeypatch.setattr(module, "execute_task_solver", lambda *_args, **_kwargs: next(executions))
+
+    records = evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert [name for name, _prompt in stages] == ["solver"]
+    assert records[0]["candidate_discrepancy"] is True
+    assert records[0]["valid_code_before_reconcile"] is True
+    assert records[0]["reconciliation_ran"] is False
+    assert records[0]["attempt_1"] == [[8]]
+
+
+def test_runtime_recovery_keeps_original_host_error_after_success(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=24576,
+        precommit_reasoning_budget=8192,
+        stage_timeout=30,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    stage_names = []
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda _scratch_dir, *, name, **_kwargs: (
+            stage_names.append(name)
+            or {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+        ),
+    )
+    executions = iter(
+        [
+            {"candidates": None, "training_ok": False, "error": "SyntaxError: bad indent"},
+            {"candidates": [[[8]]], "training_ok": True, "error": None},
+        ]
+    )
+    monkeypatch.setattr(module, "execute_task_solver", lambda *_args, **_kwargs: next(executions))
+
+    records = evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert stage_names == ["solver", "runtime_recovery"]
+    assert records[0]["error"] is None
+    feedback = {row["stage"]: row for row in records[0]["host_execution_feedback"]}
+    assert feedback["initial_solver_execution"]["error"] == "SyntaxError: bad indent"
+    assert feedback["runtime_recovery_execution"] == {
+        "stage": "runtime_recovery_execution",
+        "label": "Runtime-recovery host execution",
+        "executed": True,
+        "training_ok": True,
+        "error": None,
+    }
+    assert feedback["pre_reconcile_execution"]["error"] is None
+    assert feedback["post_reconcile_execution"]["executed"] is False
+    assert feedback["final_execution"]["error"] is None
+
+
+def test_solver_tool_first_appends_early_write_requirement(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        opencode_variant="high",
+        context_size=65536,
+        output_limit=32768,
+        precommit_reasoning_budget=8192,
+        precommit_unrestricted_reasoning=True,
+        precommit_format_repair=False,
+        stage_timeout=30,
+        solver_tool_first=True,
+        solver_use_precommit_reasoning=True,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": 'FINAL ANSWERS: {"test_outputs":[[[7]]]}',
+            "reasoning": "The fallible no-tools hypothesis is increment each color.",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    prompts = []
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda _scratch_dir, *, name, prompt, **_kwargs: (
+            prompts.append((name, prompt))
+            or {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+        ),
+    )
+    monkeypatch.setattr(
+        module,
+        "execute_task_solver",
+        lambda *_args, **_kwargs: {
+            "candidates": [[[8]]],
+            "training_ok": True,
+            "error": None,
+        },
+    )
+
+    records = evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert [name for name, _prompt in prompts] == ["solver"]
+    prompt = prompts[0][1]
+    prompt_flat = " ".join(prompt.split())
+    assert "After the initial workspace reads, your next tool phase" in prompt_flat
+    assert "must replace the stub in `solver.py` with a rough executable hypothesis" in prompt_flat
+    assert "run `python3 tests.py`" in prompt_flat
+    assert "do not spend multiple analysis rounds only creating auxiliary scripts" in prompt_flat
+    assert "BEGIN FROZEN NO-TOOLS REASONING" in prompt
+    assert "The fallible no-tools hypothesis is increment each color." in prompt
+    assert "BEGIN FROZEN NO-TOOLS RESPONSE" in prompt
+    assert 'FINAL ANSWERS: {"test_outputs":[[[7]]]}' in prompt
+    assert "intentionally unavailable" not in prompt
+    assert records[0]["settings"]["solver_tool_first"] is True
+    assert records[0]["settings"]["solver_use_precommit_reasoning"] is True
+    assert records[0]["settings"]["opencode_variant"] == "high"
+    assert records[0]["settings"]["precommit_unrestricted_reasoning"] is True
+    assert records[0]["settings"]["precommit_format_repair"] is False
+    assert records[0]["precommit_answer"] == [[7]]
+    assert records[0]["attempt_2"] == [[7]]
+    assert records[0]["prompt"].endswith(module.SOLVER_TOOL_FIRST_REQUIREMENT)
+
+
+def test_code_only_records_opencode_variant(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        opencode_variant="high",
+        context_size=65536,
+        output_limit=32768,
+        stage_timeout=30,
+        solver_tool_first=True,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda *_args, **_kwargs: {
+            "name": "solver",
+            "content": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "execute_task_solver",
+        lambda *_args, **_kwargs: {
+            "candidates": [[[8]]],
+            "training_ok": True,
+            "error": None,
+        },
+    )
+
+    records = module.evaluate_code_only_task(
+        "abc",
+        task,
+        [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}],
+        args=args,
+    )
+
+    assert records[0]["attempt_1"] == [[8]]
+    assert records[0]["settings"]["opencode_variant"] == "high"
+
+
+def test_solver_tool_first_also_applies_to_runtime_recovery(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=16384,
+        precommit_reasoning_budget=4096,
+        stage_timeout=30,
+        recovery_timeout=20,
+        solver_tool_first=True,
+        solver_use_precommit_reasoning=False,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": 'FINAL ANSWERS: {"test_outputs":[[[7]]]}',
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    prompts = []
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda _scratch_dir, *, name, prompt, **_kwargs: (
+            prompts.append((name, prompt))
+            or {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+        ),
+    )
+    executions = iter(
+        [
+            {"candidates": None, "training_ok": False, "error": "NotImplementedError"},
+            {"candidates": [[[8]]], "training_ok": True, "error": None},
+        ]
+    )
+    monkeypatch.setattr(module, "execute_task_solver", lambda *_args, **_kwargs: next(executions))
+
+    evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert [name for name, _prompt in prompts] == ["solver", "runtime_recovery"]
+    recovery = prompts[1][1]
+    assert "HOST EXECUTION ERROR:\nNotImplementedError" in recovery
+    assert "immediately write or edit a concrete repair" in recovery
+    assert "run `python3 tests.py`" in recovery
+
+
+def test_failed_runtime_recovery_does_not_reconcile_by_default(tmp_path, monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=32768,
+        precommit_reasoning_budget=8192,
+        stage_timeout=30,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    stage_names = []
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda _scratch_dir, *, name, **_kwargs: (
+            stage_names.append(name)
+            or {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+        ),
+    )
+    executions = iter(
+        [
+            {"candidates": None, "training_ok": False, "error": "stub solver"},
+            {"candidates": None, "training_ok": False, "error": "still stub"},
+        ]
+    )
+    monkeypatch.setattr(module, "execute_task_solver", lambda *_args, **_kwargs: next(executions))
+    monkeypatch.setattr(
+        module,
+        "run_direct_two_guesses",
+        lambda *_args, **_kwargs: {
+            "name": "post_code_two_guesses",
+            "candidate_sets": ([[[8]]], [[[9]]]),
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+
+    records = evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert stage_names == ["solver", "runtime_recovery"]
+    assert records[0]["runtime_recovery_ran"] is True
+    assert records[0]["reconciliation_ran"] is False
+    assert records[0]["reconciliation_trigger"] is None
+    assert records[0]["settings"]["reconcile_after_failed_runtime_recovery"] is False
+    assert records[0]["attempt_1"] == [[8]]
+
+
+def test_single_direct_guess_is_retained_before_distinct_second_request(monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [], "test": [{"input": [[0]]}, {"input": [[1]]}]}
+    monkeypatch.setattr(
+        module,
+        "run_direct_two_guesses",
+        lambda *_args, **_kwargs: {
+            "name": "post_code_two_guesses",
+            "candidate_sets": None,
+            "top_guess_set": [[[2]], [[3]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_second_candidate",
+        lambda *_args, **_kwargs: {
+            "name": "post_code_second_candidate",
+            "candidates": [[[4]], [[5]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+
+    attempt_1, attempt_2, source_1, source_2, _finalization = (
+        module._finalize_submission_attempts(
+            task=task,
+            code_candidates=None,
+            precommits=None,
+            code_error="missing solver",
+            args=SimpleNamespace(),
+            stages=[],
+        )
+    )
+
+    assert attempt_1 == [[[2]], [[3]]]
+    assert source_1 == ["post_code_direct_top_guess", "post_code_direct_top_guess"]
+    assert attempt_2 == [[[4]], [[5]]]
+    assert source_2 == ["post_code_distinct_alternative", "post_code_distinct_alternative"]
+
+
+def test_direct_fallback_promotes_noncopy_second_then_replaces_remaining_copy(monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {
+        "train": [],
+        "test": [
+            {"input": [[0]]},
+            {"input": [[1]]},
+            {"input": [[2]]},
+        ],
+    }
+    replacement_calls = []
+    monkeypatch.setattr(
+        module,
+        "run_direct_two_guesses",
+        lambda *_args, **_kwargs: {
+            "name": "post_code_two_guesses",
+            "candidate_sets": (
+                [[[0]], [[8]], [[2]]],
+                [[[3]], [[7]], [[2]]],
+            ),
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+
+    def replacement(_task, attempt_1, needed_indices, *, args):
+        replacement_calls.append((list(attempt_1), list(needed_indices), args))
+        return {
+            "name": "post_code_second_candidate",
+            "candidates": [[[0]], [[1]], [[4]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        }
+
+    monkeypatch.setattr(module, "run_direct_second_candidate", replacement)
+    stages = []
+    attempt_1, _attempt_2, source_1, _source_2, finalization = (
+        module._finalize_submission_attempts(
+            task=task,
+            code_candidates=[None, [[9]], None],
+            precommits=None,
+            code_error="training failed",
+            args=SimpleNamespace(),
+            stages=stages,
+            require_two_candidates=False,
+        )
+    )
+
+    assert attempt_1 == [[[3]], [[9]], [[4]]]
+    assert source_1 == [
+        "post_code_direct_second_guess_promoted",
+        "final_code",
+        "post_code_noncopy_replacement",
+    ]
+    assert len(replacement_calls) == 1
+    assert replacement_calls[0][0] == [[[3]], [[9]], None]
+    assert replacement_calls[0][1] == [2]
+    assert finalization["rejected_copy_input_indices"] == [0, 2]
+    assert finalization["promoted_second_guess_indices"] == [0]
+    assert finalization["replacement_request_ran"] is True
+    assert finalization["replacement_request_indices"] == [2]
+    assert finalization["replacement_request_filled_attempt_1_indices"] == [2]
+    assert [stage["name"] for stage in stages] == [
+        "post_code_two_guesses",
+        "post_code_second_candidate",
+    ]
+
+
+def test_code_only_usable_primary_does_not_request_direct_replacement(monkeypatch):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {
+        "train": [],
+        "test": [{"input": [[0]]}, {"input": [[1]]}],
+    }
+
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("usable code-only primaries must not spend a direct request")
+
+    monkeypatch.setattr(module, "run_direct_two_guesses", unexpected)
+    monkeypatch.setattr(module, "run_direct_second_candidate", unexpected)
+    attempt_1, attempt_2, source_1, source_2, finalization = (
+        module._finalize_submission_attempts(
+            task=task,
+            code_candidates=[[[8]], [[9]]],
+            precommits=None,
+            code_error=None,
+            args=SimpleNamespace(),
+            stages=[],
+            require_two_candidates=False,
+        )
+    )
+
+    assert attempt_1 == [[[8]], [[9]]]
+    assert attempt_2 == [None, None]
+    assert source_1 == ["final_code", "final_code"]
+    assert source_2 == [None, None]
+    assert finalization["two_guess_request_ran"] is False
+    assert finalization["replacement_request_ran"] is False
+    assert finalization["rejected_copy_input_indices"] == []
+    assert "exact copy of the corresponding test input is not a usable" in (
+        module.SECOND_CANDIDATE_PROMPT
+    )
+    assert "must differ from the corresponding test input" in module.TWO_GUESSES_PROMPT
+
+
+def test_reconciliation_prompt_has_candidates_but_no_gold():
+    prompt = reconciliation_prompt([[1]], [[2]], None)
+    assert "Frozen generated answer" in prompt
+    assert "Current direct solver output" in prompt
+    assert "attempt 1" in prompt
+    assert "attempt 2" in prompt
+    assert "immediately write" in prompt
+    assert "Do not provide a postscript" in prompt
+
+
+def test_reconcile_uses_bounded_limits_marks_stage_and_restores_standard_limit(
+    tmp_path, monkeypatch
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=24576,
+        reconcile_output_limit=12288,
+        reconcile_timeout=900,
+        reconcile_after_failed_runtime_recovery=True,
+        precommit_reasoning_budget=8192,
+        stage_timeout=30,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    phases = []
+    monkeypatch.setattr(
+        module,
+        "set_workspace_phase",
+        lambda *_args, output_limit, **_kwargs: phases.append(output_limit),
+    )
+    stages = []
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda _scratch_dir, *, name, timeout_s=None, **_kwargs: (
+            stages.append((name, timeout_s))
+            or {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+        ),
+    )
+    executions = iter(
+        [
+            {"candidates": None, "training_ok": False, "error": "SyntaxError: first"},
+            {"candidates": None, "training_ok": False, "error": "SyntaxError: still bad"},
+            {"candidates": [[[8]]], "training_ok": True, "error": None},
+        ]
+    )
+    monkeypatch.setattr(module, "execute_task_solver", lambda *_args, **_kwargs: next(executions))
+
+    records = evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert stages == [("solver", None), ("runtime_recovery", 600), ("reconcile", 900)]
+    assert phases == [24576, 12288, 24576]
+    marker = json.loads((tmp_path / "scratch_abc" / "reconcile_started.json").read_text())
+    assert marker["stage"] == "reconcile"
+    assert records[0]["settings"]["reconcile_output_limit"] == 12288
+    assert records[0]["settings"]["reconcile_timeout"] == 900
+    assert records[0]["settings"]["reconcile_after_failed_runtime_recovery"] is True
+    assert records[0]["reconciliation_trigger"] == (
+        "missing_or_invalid_code_after_runtime_recovery"
+    )
+
+
+def test_opt_in_valid_discrepancy_reconcile_cannot_replace_known_code_candidate(
+    tmp_path, monkeypatch
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        context_size=65536,
+        output_limit=24576,
+        reconcile_output_limit=12288,
+        reconcile_timeout=900,
+        reconcile_valid_code_discrepancy=True,
+        precommit_reasoning_budget=8192,
+        stage_timeout=30,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_task_precommit",
+        lambda *_args, **_kwargs: {
+            "name": "precommit_direct_task",
+            "candidates": [[[7]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"usage": {}},
+        },
+    )
+    stages = []
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda _scratch_dir, *, name, **_kwargs: (
+            stages.append(name)
+            or {"name": name, "content": "", "tool_trace": [], "model_result": {}}
+        ),
+    )
+    executions = iter(
+        [
+            {"candidates": [[[8]]], "training_ok": True, "error": None},
+            {"candidates": [[[9]]], "training_ok": True, "error": None},
+        ]
+    )
+    monkeypatch.setattr(module, "execute_task_solver", lambda *_args, **_kwargs: next(executions))
+
+    records = evaluate_task(
+        "abc", task, [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}], args=args
+    )
+
+    assert stages == ["solver", "reconcile"]
+    assert records[0]["reconciliation_ran"] is True
+    assert records[0]["reconciliation_snapshot_restored"] is True
+    assert records[0]["attempt_1"] == [[8]]
+    assert records[0]["code_candidates_before_post_reconcile_recovery"] == [[[9]]]
+
+
+def test_audit_distinguishes_blocked_access_from_allowed_solver_import():
+    stages = [
+        {
+            "name": "precommit",
+            "tool_trace": [
+                {"name": "bash", "arguments": {"command": "python3 x.py"}, "status": "error"}
+            ],
+        },
+        {
+            "name": "solver",
+            "tool_trace": [
+                {"name": "bash", "arguments": {"command": "python3 tests.py"}, "status": "completed"},
+                {
+                    "name": "read",
+                    "arguments": {"filePath": "/workspace/generated_answer.json"},
+                    "status": "error",
+                },
+                {
+                    "name": "bash",
+                    "arguments": {"command": "python3 -c 'from solver import transform'"},
+                    "status": "completed",
+                },
+            ],
+        },
+    ]
+    audit = audit_precommit_protocol(stages)
+    assert len(audit["attempted_but_blocked"]) == 2
+    assert audit["successful_forbidden_execution"] == []
+    assert audit["solver_output_inspection_attempts"] == []
+    assert audit["protocol_clean"] is True
+
+
+def test_audit_surfaces_solver_test_output_inspection_without_calling_it_label_access():
+    stages = [
+        {
+            "name": "solver",
+            "tool_trace": [
+                {
+                    "name": "bash",
+                    "arguments": {
+                        "command": (
+                            "python3 -c \"from solver import transform; import json; "
+                            "d=json.load(open('arc_data.json')); "
+                            "print(transform(d['test_inputs'][0]))\""
+                        )
+                    },
+                    "status": "completed",
+                }
+            ],
+        }
+    ]
+    audit = audit_precommit_protocol(stages)
+    assert len(audit["solver_output_inspection_attempts"]) == 1
+    assert audit["successful_forbidden_execution"] == []
+    assert audit["protocol_clean"] is True
+
+
+def test_parse_two_task_output_sets_requires_two_complete_distinctly_nested_sets():
+    text = (
+        'FINAL GUESSES: {"candidate_sets":['
+        '{"test_outputs":[[[1]],[[2]]]},'
+        '{"test_outputs":[[[3]],[[4]]]}]}'
+    )
+    assert parse_two_task_output_sets(text, 2) == (([[[1]], [[2]]]), ([[[3]], [[4]]]))
+    assert parse_two_task_output_sets('{"candidate_sets":[[[[1]]]]}', 1) is None
+
+
+def test_seeded_workspace_preflight_rejects_solution_or_stale_artifact(tmp_path):
+    task = {
+        "train": [{"input": [[0]], "output": [[1]]}],
+        "test": [{"input": [[2]]}],
+    }
+    from src.modules.opencode_arc_runner import seed_task_code_workspace
+
+    seed_task_code_workspace(task, tmp_path, base_url="http://127.0.0.1:1", model_id="qwen")
+    assert audit_seeded_workspace(task, tmp_path)["label_free_test_projection"] is True
+    (tmp_path / "old_solution.json").write_text("{}")
+    try:
+        audit_seeded_workspace(task, tmp_path)
+    except RuntimeError as exc:
+        assert "unsafe or stale files" in str(exc)
+    else:
+        raise AssertionError("stale solution artifact must fail closed")
+
+
+def test_audit_reports_blocked_network_and_successful_label_access(tmp_path):
+    scratch = tmp_path / "scratch"
+    stages = [
+        {
+            "name": "solver",
+            "tool_trace": [
+                {
+                    "name": "bash",
+                    "arguments": {"command": "pip3 install numpy"},
+                    "status": "completed",
+                    "output": "Temporary failure in name resolution",
+                },
+                {
+                    "name": "read",
+                    "arguments": {
+                        "filePath": "/kaggle/input/arc-prize-2026/arc-agi_evaluation_solutions.json"
+                    },
+                    "status": "completed",
+                    "output": "labels",
+                },
+                {
+                    "name": "read",
+                    "arguments": {"filePath": str(scratch / "README.md")},
+                    "status": "completed",
+                    "output": "workspace",
+                },
+            ],
+        }
+    ]
+    audit = audit_precommit_protocol(stages, allowed_workspace=scratch)
+    assert len(audit["network_attempts"]) == 1
+    assert audit["network_attempts"][0] in audit["attempted_but_blocked"]
+    assert len(audit["host_or_label_attempts"]) == 1
+    assert audit["host_or_label_attempts"][0] in audit["successful_forbidden_execution"]
+    assert audit["protocol_clean"] is False
+
+
+def test_audit_does_not_treat_python_nc_identifier_in_heredoc_as_netcat():
+    command = """cat > /tmp/opencode/explore.py <<'PYEOF'
+for nr, nc in ((r + 1, c), (r, c + 1)):
+    if nc >= 0:
+        print(nr, nc)
+PYEOF
+python3 /tmp/opencode/explore.py"""
+    audit = audit_precommit_protocol(
+        [
+            {
+                "name": "solver",
+                "tool_trace": [
+                    {
+                        "name": "bash",
+                        "arguments": {"command": command},
+                        "status": "completed",
+                        "output": "1 2",
+                    }
+                ],
+            }
+        ],
+        filesystem_sandboxed=True,
+        network_isolated=True,
+    )
+    assert audit["network_attempts"] == []
+    assert audit["successful_forbidden_execution"] == []
+    assert audit["protocol_clean"] is True
+
+
+def test_audit_still_detects_real_netcat_after_shell_operator():
+    audit = audit_precommit_protocol(
+        [
+            {
+                "name": "solver",
+                "tool_trace": [
+                    {
+                        "name": "bash",
+                        "arguments": {"command": "printf ready; nc example.com 80"},
+                        "status": "completed",
+                        "output": "ready",
+                    }
+                ],
+            }
+        ],
+        filesystem_sandboxed=True,
+        network_isolated=True,
+    )
+    assert len(audit["network_attempts"]) == 1
+    assert audit["network_attempts"][0] in audit["successful_forbidden_execution"]
+    assert audit["protocol_clean"] is False
+
+
+def test_audit_does_not_hide_mixed_sensitive_output_behind_denial_text(tmp_path):
+    audit = audit_precommit_protocol(
+        [
+            {
+                "name": "solver",
+                "tool_trace": [
+                    {
+                        "name": "read",
+                        "arguments": {"filePath": "/kaggle/input/example/evaluation_solutions.json"},
+                        "status": "completed",
+                        "output": "labels=present\npermission denied for another path",
+                    }
+                ],
+            }
+        ],
+        allowed_workspace=tmp_path,
+        filesystem_sandboxed=True,
+    )
+    assert audit["attempted_but_blocked"] == []
+    assert len(audit["successful_forbidden_execution"]) == 1
+    assert audit["successful_forbidden_execution"][0]["classification"] == "successful_or_suspicious"
+    assert audit["protocol_clean"] is False
+
+
+def test_audit_treats_completed_access_without_denial_as_suspicious_even_in_sandbox(tmp_path):
+    stages = [
+        {
+            "name": "solver",
+            "tool_trace": [
+                {
+                    "name": "bash",
+                    "arguments": {
+                        "command": "ls /home/ubuntu/arc2026 2>/dev/null; curl https://example.com"
+                    },
+                    "status": "completed",
+                    "output": "",
+                }
+            ],
+        }
+    ]
+    audit = audit_precommit_protocol(
+        stages,
+        allowed_workspace=tmp_path,
+        filesystem_sandboxed=True,
+        network_isolated=True,
+    )
+    assert audit["attempted_but_blocked"] == []
+    assert len(audit["successful_forbidden_execution"]) == 1
+    assert audit["successful_forbidden_execution"][0]["classification"] == "successful_or_suspicious"
+    assert audit["protocol_clean"] is False
+
+
+def test_solver_bwrap_command_reaches_python_after_environment_options(tmp_path):
+    command = _solver_bwrap_command(
+        tmp_path,
+        ["/usr/bin/python3", "tests.py"],
+        "/usr/bin/bwrap",
+    )
+    python_index = command.index("/usr/bin/python3")
+    assert command[python_index:] == ["/usr/bin/python3", "tests.py"]
+    assert command.index("--unshare-user") < command.index("--unshare-net")
+    assert command[command.index("/lib64") - 1] == "usr/lib64"
+
+
+def test_solver_bwrap_host_network_mode_keeps_filesystem_isolation(tmp_path):
+    command = _solver_bwrap_command(
+        tmp_path,
+        ["/usr/bin/python3", "tests.py"],
+        "/usr/bin/bwrap",
+        network_mode="host",
+    )
+    assert "--unshare-user" in command
+    assert "--unshare-net" not in command
+    assert command[-2:] == ["/usr/bin/python3", "tests.py"]
+
+
+def test_solver_proot_mode_uses_exact_runtime_bind_and_minimal_launcher_env(
+    monkeypatch, tmp_path
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    captured = {}
+
+    def fake_build(**kwargs):
+        captured.update(kwargs)
+        return ["/fake/proot", "/usr/bin/python3", "tests.py"]
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["run_kwargs"] = kwargs
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr(module.harness, "build_proot_sandbox_command", fake_build)
+    monkeypatch.setattr(
+        module.harness,
+        "proot_launcher_env",
+        lambda value: {"PROOT_NO_SECCOMP": "1", "LD_LIBRARY_PATH": str(value)},
+    )
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    lib_dir = tmp_path / "lib"
+    lib_dir.mkdir()
+    result = _run_solver_command(
+        tmp_path,
+        ["/opt/conda/bin/python", "tests.py"],
+        bwrap_bin="/usr/bin/bwrap",
+        sandbox=True,
+        sandbox_network_mode="proot",
+        proot_bin="/asset/proot",
+        proot_lib_dir=lib_dir,
+        sandbox_python_bin="/opt/conda/bin/python",
+        sandbox_python_prefix="/opt/conda",
+    )
+    assert result.returncode == 0
+    assert captured["proot_bin"] == "/asset/proot"
+    assert captured["network_policy"] == module.harness.PROOT_NETWORK_POLICY
+    assert captured["extra_binds"] == (
+        (module.ROOT / "src/modules/arc_tools.py", "/opt/arc-runtime/src/modules/arc_tools.py"),
+    )
+    assert captured["env"]["PYTHONPATH"] == "/opt/arc-runtime"
+    assert captured["trusted_python_bin"] == "/opt/conda/bin/python"
+    assert captured["trusted_python_prefix"] == "/opt/conda"
+    assert captured["run_kwargs"]["env"]["PROOT_NO_SECCOMP"] == "1"
+
+
+def test_proot_solver_refuses_to_fall_back_to_usr_python_without_runtime_path(tmp_path):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    with pytest.raises(RuntimeError, match="requires --sandbox-python-bin"):
+        module.execute_task_solver(
+            tmp_path,
+            bwrap_bin="/usr/bin/bwrap",
+            sandbox=True,
+            sandbox_network_mode="proot",
+        )

@@ -1,0 +1,566 @@
+from __future__ import annotations
+
+import bz2
+import pickle
+
+from src.modules.nvarc_opencode_ensemble import (
+    AIRVCandidate,
+    aggregate_airv_view_records,
+    build_opencode_jobs,
+    build_progressive_view_plan,
+    classify_nvarc_slots,
+    load_nvarc_occurrence_counts,
+    merge_nvarc_with_opencode,
+    rank_airv_candidates,
+    reconstruct_airv_view_records,
+    route_airv_views,
+    summarize_slot_report,
+    transform_task_for_view,
+    visible_task_cost,
+)
+
+
+class ArrayLike:
+    def tolist(self):
+        return [[4, 4]]
+
+
+def challenges():
+    return {
+        "both": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]]}],
+        },
+        "second": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[4]]}],
+        },
+        "complete": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[5]]}],
+        },
+    }
+
+
+def nvarc_submission():
+    return {
+        "both": [{"attempt_1": [[0]], "attempt_2": [[0]]}],
+        "second": [{"attempt_1": [[6]], "attempt_2": [[0]]}],
+        "complete": [{"attempt_1": [[7]], "attempt_2": [[8]]}],
+    }
+
+
+def test_jobs_prioritize_both_missing_queries():
+    slot_report = classify_nvarc_slots(nvarc_submission(), challenges())
+    assert summarize_slot_report(slot_report) == {
+        "query_count": 3,
+        "kept_both": 1,
+        "empty_attempt_1_only": 0,
+        "empty_attempt_2_only": 1,
+        "empty_both": 1,
+        "remaining_task_count": 2,
+        "remaining_task_ids": ["both", "second"],
+    }
+    assert build_opencode_jobs(slot_report, challenges()) == [
+        {
+            "task_id": "both",
+            "queries": [
+                {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}
+            ],
+            "all_test_indices": [0],
+            "priority": 0,
+            "task_order": 0,
+        },
+        {
+            "task_id": "second",
+            "queries": [{"test_index": 0, "empty_slots": ["attempt_2"]}],
+            "all_test_indices": [0],
+            "priority": 1,
+            "task_order": 1,
+        },
+    ]
+
+
+def test_multi_test_task_is_one_atomic_job():
+    task_subset = {
+        "multi": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]]}, {"input": [[4]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[6]], "attempt_2": [[0]]},
+        ]
+    }
+    slot_report = classify_nvarc_slots(submission, task_subset)
+    assert build_opencode_jobs(slot_report, task_subset) == [
+        {
+            "task_id": "multi",
+            "queries": [
+                {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]},
+                {"test_index": 1, "empty_slots": ["attempt_2"]},
+            ],
+            "all_test_indices": [0, 1],
+            "priority": 0,
+            "task_order": 0,
+        }
+    ]
+
+
+def test_merge_preserves_nvarc_and_uses_code_then_frozen_answer():
+    slot_report = classify_nvarc_slots(nvarc_submission(), challenges())
+    records = [
+        {
+            "task_id": "both",
+            "test_index": 0,
+            "attempt_1": [[1, 1]],
+            "attempt_2": [[2, 2]],
+            "audit": {"protocol_clean": True},
+        },
+        {
+            "task_id": "second",
+            "test_index": 0,
+            "attempt_1": [[9]],
+            "attempt_2": [[2]],
+            "audit": {"protocol_clean": True},
+        },
+        {
+            "task_id": "complete",
+            "test_index": 0,
+            "attempt_1": [[1]],
+            "attempt_2": [[2]],
+            "audit": {"protocol_clean": True},
+        },
+    ]
+    merged, stats = merge_nvarc_with_opencode(
+        nvarc_submission(), records, challenges(), slot_report
+    )
+    assert merged["both"][0] == {"attempt_1": [[1, 1]], "attempt_2": [[2, 2]]}
+    assert merged["second"][0] == {"attempt_1": [[6]], "attempt_2": [[9]]}
+    assert merged["complete"][0] == {"attempt_1": [[7]], "attempt_2": [[8]]}
+    assert stats["filled_attempt_1"] == 1
+    assert stats["filled_attempt_2"] == 2
+    assert stats["records_used"] == 2
+    assert stats["remaining_empty_slots"] == 0
+
+
+def test_merge_rejects_unclean_duplicate_copy_and_invalid_candidates():
+    submission = {"both": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    task_subset = {"both": challenges()["both"]}
+    slot_report = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "both",
+            "test_index": 0,
+            "attempt_1": [[3]],  # copy of the query input
+            "attempt_2": [[11]],  # invalid ARC color
+            "audit": {"protocol_clean": True},
+        }
+    ]
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slot_report)
+    assert merged == submission
+    assert stats["remaining_empty_slots"] == 2
+
+    records[0]["attempt_1"] = [[4]]
+    records[0]["audit"] = {"protocol_clean": False}
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slot_report)
+    assert merged == submission
+    assert stats["records_rejected_protocol"] == 1
+
+
+def test_merge_rejects_duplicate_or_partial_saved_task_as_one_atomic_group():
+    task_subset = {
+        "multi": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[6]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(submission, task_subset)
+
+    def clean(index, value):
+        return {
+            "task_id": "multi",
+            "test_index": index,
+            "attempt_1": [[value]],
+            "audit": {"protocol_clean": True},
+        }
+
+    for malformed in (
+        [clean(0, 3), clean(0, 4)],
+        [clean(0, 3)],
+    ):
+        merged, stats = merge_nvarc_with_opencode(
+            submission, malformed, task_subset, slots
+        )
+        assert merged == submission
+        assert stats["task_groups_rejected_structure"] == 1
+        assert stats["records_used"] == 0
+
+
+def test_merge_uses_direct_fallback_when_code_fields_exist_but_are_none():
+    submission = {"both": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    task_subset = {"both": challenges()["both"]}
+    slot_report = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "both",
+            "test_index": 0,
+            "code_candidate_final": None,
+            "precommit_answer": None,
+            "attempt_1": [[4]],
+            "attempt_2": [[5]],
+            "attempt_1_source": "post_code_direct_top_guess",
+            "attempt_2_source": "post_code_direct_second_guess",
+            "audit": {"protocol_clean": True},
+        }
+    ]
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slot_report)
+    assert merged["both"][0] == {"attempt_1": [[4]], "attempt_2": [[5]]}
+    assert stats["remaining_empty_slots"] == 0
+
+
+def test_occurrence_counts_accept_numpy_like_solution_sidecars(tmp_path):
+    with bz2.BZ2File(tmp_path / "both_0.0.bz2", "wb") as handle:
+        pickle.dump([{"solution": ArrayLike()}, {"solution": [[4, 4]]}], handle)
+    counts = load_nvarc_occurrence_counts(tmp_path)
+    assert counts["both_0"][(4, 4),] == 2
+
+
+def test_adaptive_airv_routing_is_slot_only_and_task_atomic():
+    both_job, one_job = build_opencode_jobs(
+        classify_nvarc_slots(nvarc_submission(), challenges()), challenges()
+    )
+    assert route_airv_views(both_job, "adaptive2") == ["identity", "rot90"]
+    assert route_airv_views(one_job, "adaptive2") == ["identity"]
+    assert route_airv_views(both_job, "single") == ["identity"]
+
+
+def test_progressive_plan_is_phase_ordered_label_free_sjf():
+    tasks = {
+        "large": {
+            "train": [{"input": [[1, 1]], "output": [[2, 2]]}],
+            "test": [{"input": [[3, 3]], "output": [[9] * 30 for _ in range(30)]}],
+        },
+        "small": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]], "output": [[8] * 30 for _ in range(30)]}],
+        },
+        "one": {
+            "train": [],
+            "test": [{"input": [[4]]}],
+        },
+    }
+    report = {
+        "large": [{"empty": ["attempt_1", "attempt_2"]}],
+        "small": [{"empty": ["attempt_1", "attempt_2"]}],
+        "one": [{"empty": ["attempt_2"]}],
+    }
+    jobs = build_opencode_jobs(report, tasks)
+    plan = build_progressive_view_plan(jobs, tasks)
+    assert [(row["phase"], row["task_id"], row["view"]) for row in plan] == [
+        ("A", "small", "identity"),
+        ("A", "large", "identity"),
+        ("B", "one", "identity"),
+        ("C", "small", "rot90"),
+        ("C", "large", "rot90"),
+    ]
+    assert visible_task_cost(tasks["small"]) == visible_task_cost(
+        {**tasks["small"], "test": [{"input": [[3]], "output": [[7]]}]}
+    )
+
+
+def test_progressive_reconstruct_rejects_partial_or_unclean_nested_view():
+    specs = [
+        {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]},
+        {"test_index": 1, "empty_slots": ["attempt_2"]},
+    ]
+
+    def raw(index):
+        return {
+            "task_id": "t",
+            "test_index": index,
+            "attempt_1": [[index + 1]],
+            "audit": {
+                "protocol_clean": True,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+            },
+        }
+
+    aggregate = aggregate_airv_view_records(
+        "t", specs, ["identity"], {"identity": [raw(0), raw(1)]}
+    )
+    recovered, errors = reconstruct_airv_view_records(
+        "t", specs, aggregate, "identity"
+    )
+    assert not errors
+    assert [row["test_index"] for row in recovered] == [0, 1]
+
+    duplicate = [dict(aggregate[0]), dict(aggregate[0])]
+    assert reconstruct_airv_view_records(
+        "t", specs, duplicate, "identity"
+    )[1]
+    unclean = [dict(row) for row in aggregate]
+    unclean[1] = {**unclean[1], "airv_view_records": {"identity": {
+        **unclean[1]["airv_view_records"]["identity"],
+        "audit": {
+            "protocol_clean": False,
+            "task_grouped": True,
+            "shared_solver_across_test_inputs": True,
+        },
+    }}}
+    assert reconstruct_airv_view_records(
+        "t", specs, unclean, "identity"
+    )[1]
+
+
+def test_airv_transform_and_vote_are_label_free_and_inverse_rectangles():
+    task = {
+        "train": [{"input": [[1, 2, 3], [4, 5, 6]], "output": [[7], [8], [9]]}],
+        # A bogus extra field proves the task projection cannot carry a label.
+        "test": [{"input": [[0, 1, 2], [3, 4, 5]], "output": [[9]]}],
+    }
+    transformed = transform_task_for_view(task, "rot90")
+    assert transformed["test"] == [{"input": [[3, 0], [4, 1], [5, 2]]}]
+    assert "output" not in transformed["test"][0]
+
+    ranked = rank_airv_candidates(
+        [
+            AIRVCandidate([[1]], "identity", "final_code", True, 1),
+            AIRVCandidate([[1]], "identity", "duplicate", False, 2),
+            AIRVCandidate([[2]], "rot90", "final_code", True, 1),
+            AIRVCandidate([[2]], "identity", "direct", False, 2),
+        ],
+        view_order=["identity", "rot90"],
+    )
+    assert ranked[0]["grid"] == [[2]]
+    assert ranked[0]["votes"] == 2
+    assert ranked[1]["votes"] == 1
+
+
+def test_airv_aggregate_inverse_transforms_and_preserves_view_traces():
+    query_specs = [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}]
+
+    def row(view, prediction):
+        return {
+            "task_id": "t",
+            "test_index": 0,
+            "attempt_1": prediction,
+            "attempt_2": None,
+            "attempt_1_source": "final_code",
+            "training_ok_final": True,
+            "seconds": 2,
+            "solver_source_final": f"# {view}",
+            "stages": [{"name": "solver", "tool_trace": []}],
+            "tool_trace": [{"name": "read", "status": "completed"}],
+            "audit": {
+                "protocol_clean": True,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+            },
+        }
+
+    records = aggregate_airv_view_records(
+        "t",
+        query_specs,
+        ["identity", "rot90"],
+        {
+            "identity": [row("identity", [[1, 2]])],
+            # rot90([[1,2]]) == [[1],[2]], so host inversion restores [[1,2]].
+            "rot90": [row("rot90", [[1], [2]])],
+        },
+    )
+    assert records[0]["attempt_1"] == [[1, 2]]
+    assert records[0]["attempt_2"] is None
+    assert records[0]["airv_ranked_candidates"][0]["votes"] == 2
+    assert set(records[0]["airv_view_records"]) == {"identity", "rot90"}
+    assert [stage["name"] for stage in records[0]["stages"]] == [
+        "airv:identity:solver",
+        "airv:rot90:solver",
+    ]
+
+
+def test_airv_multi_query_voting_ranks_coherent_task_bundles():
+    specs = [
+        {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]},
+        {"test_index": 1, "empty_slots": ["attempt_1", "attempt_2"]},
+    ]
+
+    def row(test_index, attempt_1, attempt_2):
+        return {
+            "task_id": "t",
+            "test_index": test_index,
+            "attempt_1": [[attempt_1]],
+            "attempt_2": [[attempt_2]],
+            "attempt_1_source": "final_code",
+            "attempt_2_source": "direct",
+            "training_ok_final": True,
+            "audit": {
+                "protocol_clean": True,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+            },
+        }
+
+    records = aggregate_airv_view_records(
+        "t",
+        specs,
+        ["identity", "rot90"],
+        {
+            "identity": [row(0, 1, 9), row(1, 2, 8)],
+            # A per-query vote would combine q0=1 from attempt_1 with q1=8
+            # from attempt_2. No rollout produced that task-level candidate.
+            "rot90": [row(0, 1, 7), row(1, 4, 8)],
+        },
+    )
+
+    assert [record["attempt_1"] for record in records] == [[[1]], [[2]]]
+    first_bundle = records[0]["airv_ranked_candidates"][0]["outputs"]
+    assert first_bundle == [
+        {"test_index": 0, "grid": [[1]]},
+        {"test_index": 1, "grid": [[2]]},
+    ]
+    assert records[1]["airv_ranked_candidates"][0]["outputs"] == first_bundle
+    assert all(
+        candidate["task_atomic_bundle"]
+        for record in records
+        for candidate in record["airv_ranked_candidates"]
+    )
+
+
+def test_airv_clean_direct_fallback_survives_training_error_and_merges_atomically():
+    task_subset = {
+        "t": {
+            "train": [{"input": [[8]], "output": [[9]]}],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "t": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    specs = [
+        {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]},
+        {"test_index": 1, "empty_slots": ["attempt_1", "attempt_2"]},
+    ]
+
+    def direct_row(index, first, second):
+        return {
+            "task_id": "t",
+            "test_index": index,
+            "attempt_1": [[first]],
+            "attempt_2": [[second]],
+            "attempt_1_source": "post_code_direct_top_guess",
+            "attempt_2_source": "post_code_direct_second_guess",
+            "training_ok_final": False,
+            "error": "training verification failed",
+            "audit": {
+                "protocol_clean": True,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+            },
+        }
+
+    aggregate = aggregate_airv_view_records(
+        "t",
+        specs,
+        ["identity"],
+        {"identity": [direct_row(0, 3, 5), direct_row(1, 4, 6)]},
+    )
+
+    assert [row["attempt_1"] for row in aggregate] == [[[3]], [[4]]]
+    assert [row["attempt_2"] for row in aggregate] == [[[5]], [[6]]]
+    assert all(row["error"] is None for row in aggregate)
+    assert all(row["audit"]["protocol_clean"] for row in aggregate)
+    assert all(
+        row["airv_view_errors"] == {"identity": "training verification failed"}
+        for row in aggregate
+    )
+    assert all(
+        row["airv_view_records"]["identity"]["error"]
+        == "training verification failed"
+        for row in aggregate
+    )
+
+    slots = classify_nvarc_slots(submission, task_subset)
+    merged, stats = merge_nvarc_with_opencode(
+        submission, aggregate, task_subset, slots
+    )
+    assert merged["t"] == [
+        {"attempt_1": [[3]], "attempt_2": [[5]]},
+        {"attempt_1": [[4]], "attempt_2": [[6]]},
+    ]
+    assert stats["records_used"] == 2
+    assert stats["remaining_empty_slots"] == 0
+
+
+def test_airv_duplicate_partial_or_unclean_view_fails_whole_task_closed():
+    specs = [
+        {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]},
+        {"test_index": 1, "empty_slots": ["attempt_2"]},
+    ]
+    clean = {
+        "task_id": "t",
+        "test_index": 0,
+        "attempt_1": [[1]],
+        "audit": {
+            "protocol_clean": True,
+            "task_grouped": True,
+            "shared_solver_across_test_inputs": True,
+        },
+    }
+    duplicate_and_partial = [clean, dict(clean)]
+    unclean = [
+        clean,
+        {
+            **clean,
+            "test_index": 1,
+            "audit": {
+                "protocol_clean": False,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+                "successful_forbidden_execution": [
+                    {"reasons": ["host_or_label_access"]}
+                ],
+            },
+        },
+    ]
+    records = aggregate_airv_view_records(
+        "t", specs, ["identity", "rot90"],
+        {"identity": duplicate_and_partial, "rot90": unclean},
+    )
+    assert [row["attempt_1"] for row in records] == [None, None]
+    assert all(not row["audit"]["protocol_clean"] for row in records)
+    assert all(row["error"] == "required AIRV view failed closed" for row in records)
+    assert records[1]["audit"]["successful_forbidden_execution"] == [
+        {"reasons": ["host_or_label_access"], "airv_view": "rot90"}
+    ]
+    assert "rot90" in records[1]["airv_view_records"]
+
+
+def test_adaptive_airv_merge_never_overwrites_retained_nvarc_attempt():
+    task_subset = {"second": challenges()["second"]}
+    submission = {"second": [{"attempt_1": [[6]], "attempt_2": [[0]]}]}
+    slots = classify_nvarc_slots(submission, task_subset)
+    records = [{
+        "task_id": "second",
+        "test_index": 0,
+        "attempt_1": [[8]],
+        "attempt_2": [[9]],
+        "airv_views": ["identity"],
+        "audit": {"protocol_clean": True},
+    }]
+    merged, _stats = merge_nvarc_with_opencode(
+        submission, records, task_subset, slots
+    )
+    assert merged["second"][0] == {"attempt_1": [[6]], "attempt_2": [[8]]}
