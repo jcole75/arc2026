@@ -40,8 +40,16 @@ Use the exact reproduced 44.44% protocol on both arms:
 - isolated filesystem/network sandbox;
 - all 15 `dev15` tasks admitted concurrently.
 
-The control uses OpenCode variant `xhigh`. The experimental arm changes only
-the variant to `high`.
+The control uses the reproduced 32,768-token precommit. The experimental arm
+changes only `--precommit-output-limit` to 16,384. In the exact reproduction,
+all 28 tasks completed at the time this experiment was selected exhausted the
+32,768-token precommit limit, emitted reasoning but no content, produced no
+parseable precommit answer, and did not supply attempt 2. This makes the dead
+precommit tail the most direct efficiency target while keeping the executable
+solver protocol and `xhigh` reasoning unchanged.
+
+If the 16K arm passes, the next isolated change is OpenCode variant `high`
+against the promoted precommit setting.
 
 Primary decision metric is official fractional task-macro top-1. Report top-2,
 completed tasks/hour, task points/hour, fully solved tasks/hour, median task
