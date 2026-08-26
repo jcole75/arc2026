@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import copy
+from datetime import timedelta, timezone
 import json
 from pathlib import Path
 import shutil
@@ -23,6 +25,7 @@ from export_kaggle_notebook import (
 )
 from upload_to_kaggle import PROJECT_ROOT, setup_kaggle_credentials
 
+
 DEFAULT_TITLE = "ARC Prize 2026 - Jack Cole"
 DEFAULT_COMPETITION_SOURCE = "arc-prize-2026-arc-agi-2"
 DEFAULT_UNSLOTH_UTILITY_KERNEL_SOURCE = "sorokin/pip-install-unsloth-flash-patch"
@@ -31,6 +34,54 @@ DEFAULT_UNSLOTH_UTILITY_DOCKER_IMAGE = (
     "320043e14c68293f1c946585b9257123385205a58af4b94b17d31868cae4e868"
 )
 KAGGLE_CMD = [sys.executable, "-m", "kaggle"]
+
+
+def _fetch_gpu_quota_snapshot() -> dict[str, float | str | None]:
+    """Read authoritative Kaggle GPU quota, including currently reserved time.
+
+    Kaggle currently serializes exact whole-second durations without the
+    fractional component expected by kagglesdk 0.1.x. Patch that deserializer
+    only for this call and restore it immediately afterward.
+    """
+    from kaggle.api.kaggle_api_extended import KaggleApi
+    from kagglesdk.kaggle_object import TimeDeltaSerializer
+
+    original = TimeDeltaSerializer._from_dict_value
+
+    def compatible_duration(value: str) -> timedelta:
+        raw = value.rstrip("s")
+        if "." not in raw:
+            return timedelta(seconds=int(raw))
+        return original(value)
+
+    TimeDeltaSerializer._from_dict_value = staticmethod(compatible_duration)
+    try:
+        api = KaggleApi()
+        api.authenticate()
+        response = api.quota_view()
+    finally:
+        TimeDeltaSerializer._from_dict_value = staticmethod(original)
+
+    quota = response.gpu_quota
+    if quota is None or quota.time_used is None or quota.total_time_allowed is None:
+        raise RuntimeError("Kaggle returned no complete GPU quota record")
+    used = quota.time_used.total_seconds() / 3600.0
+    reserved = (
+        quota.time_reserved.total_seconds() / 3600.0
+        if quota.time_reserved is not None
+        else 0.0
+    )
+    total = quota.total_time_allowed.total_seconds() / 3600.0
+    refresh = response.quota_refresh_time
+    if refresh is not None and refresh.tzinfo is None:
+        refresh = refresh.replace(tzinfo=timezone.utc)
+    return {
+        "used_gpu_hours": used,
+        "reserved_gpu_hours": reserved,
+        "total_gpu_hours": total,
+        "remaining_unreserved_gpu_hours": max(0.0, total - used - reserved),
+        "refresh_at": refresh.isoformat() if refresh is not None else None,
+    }
 
 
 def _run_kaggle(args: list[str], **kwargs) -> subprocess.CompletedProcess:
@@ -79,11 +130,13 @@ def _pull_remote_kernel_metadata(kernel_id: str) -> tuple[dict, str | None]:
         metadata = json.loads(metadata_path.read_text())
         notebook_accelerator = None
         code_file = metadata.get("code_file")
-        if isinstance(code_file, str) and code_file.endswith(".ipynb"):
+        if isinstance(code_file, str):
             notebook_path = temp_dir / code_file
             if notebook_path.exists():
+                pulled_code = notebook_path.read_text()
+                metadata["_pulled_code_text"] = pulled_code
                 try:
-                    notebook = json.loads(notebook_path.read_text())
+                    notebook = json.loads(pulled_code)
                 except json.JSONDecodeError:
                     # Kaggle can canonicalize a pushed script kernel to an
                     # ``.ipynb`` filename while returning the original plain
@@ -91,12 +144,141 @@ def _pull_remote_kernel_metadata(kernel_id: str) -> tuple[dict, str | None]:
                     # applicable accelerator metadata.
                     metadata["_pulled_code_is_plain_script"] = True
                 else:
+                    metadata["_pulled_notebook"] = notebook
                     kaggle_meta = notebook.get("metadata", {}).get("kaggle", {})
                     if isinstance(kaggle_meta, dict):
                         notebook_accelerator = kaggle_meta.get("accelerator")
         return metadata, notebook_accelerator
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def _metadata_bool(value: object) -> bool | None:
+    """Normalize Kaggle's observed bool-or-lowercase-string serialization."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.lower() in {"true", "false"}:
+        return value.lower() == "true"
+    return None
+
+
+def _metadata_sources(value: object) -> list[str] | None:
+    """Normalize Kaggle's observed one-source string or source-list form."""
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return list(value)
+    return None
+
+
+def _notebook_with_canonical_sources(notebook: object) -> object:
+    """Canonicalize only the known cell ``source`` string/list variation."""
+    normalized = copy.deepcopy(notebook)
+    if not isinstance(normalized, dict) or not isinstance(normalized.get("cells"), list):
+        return normalized
+    for cell in normalized["cells"]:
+        if not isinstance(cell, dict) or "source" not in cell:
+            continue
+        source = cell["source"]
+        if isinstance(source, list) and all(isinstance(part, str) for part in source):
+            cell["source"] = "".join(source)
+    return normalized
+
+
+def _verify_remote_kernel_bundle(  # noqa: PLR0912
+    bundle_path: Path,
+    remote_metadata: dict,
+    remote_notebook_accelerator: str | None,
+) -> list[str]:
+    """Return fail-closed post-push verification errors for the pulled kernel."""
+    expected_metadata = json.loads((bundle_path / "kernel-metadata.json").read_text())
+    errors: list[str] = []
+    for key in ("id", "title", "language", "kernel_type"):
+        if remote_metadata.get(key) != expected_metadata.get(key):
+            errors.append(
+                f"{key}: expected {expected_metadata.get(key)!r}, "
+                f"got {remote_metadata.get(key)!r}"
+            )
+    for key in ("is_private", "enable_internet", "enable_gpu", "enable_tpu"):
+        expected = _metadata_bool(expected_metadata.get(key))
+        observed = _metadata_bool(remote_metadata.get(key))
+        if observed is None or observed != expected:
+            errors.append(f"{key}: expected {expected!r}, got {remote_metadata.get(key)!r}")
+    for key in (
+        "competition_sources",
+        "dataset_sources",
+        "kernel_sources",
+        "model_sources",
+    ):
+        expected = _metadata_sources(expected_metadata.get(key))
+        observed = _metadata_sources(remote_metadata.get(key))
+        if observed is None or sorted(observed) != sorted(expected or []):
+            errors.append(f"{key}: expected {expected!r}, got {remote_metadata.get(key)!r}")
+    if remote_metadata.get("machine_shape") != expected_metadata.get("machine_shape"):
+        errors.append(
+            "machine_shape: "
+            f"expected {expected_metadata.get('machine_shape')!r}, "
+            f"got {remote_metadata.get('machine_shape')!r}"
+        )
+
+    expected_docker = expected_metadata.get("docker_image")
+    remote_docker = remote_metadata.get("docker_image")
+    # A requested digest is part of the contract.  With no override, Kaggle
+    # injects its selected base-image digest into pulled metadata.
+    if expected_docker is not None and remote_docker != expected_docker:
+        errors.append(
+            f"docker_image: expected {expected_docker!r}, got {remote_docker!r}"
+        )
+
+    expected_pinning = expected_metadata.get("docker_image_pinning_type")
+    remote_pinning = remote_metadata.get("docker_image_pinning_type")
+    # Kaggle currently omits the input-only ``original`` pinning field on pull;
+    # the exact digest check above still proves which immutable image was used.
+    omitted_original_pin = (
+        expected_pinning == "original"
+        and remote_pinning is None
+        and expected_docker is not None
+        and remote_docker == expected_docker
+    )
+    if (
+        expected_pinning is not None
+        and remote_pinning != expected_pinning
+        and not omitted_original_pin
+    ):
+        errors.append(
+            "docker_image_pinning_type: "
+            f"expected {expected_pinning!r}, got {remote_pinning!r}"
+        )
+
+    code_file = expected_metadata.get("code_file")
+    local_code_path = bundle_path / str(code_file)
+    if not local_code_path.is_file():
+        errors.append(f"local exported code file missing: {code_file!r}")
+        return errors
+    if expected_metadata.get("kernel_type") == "notebook":
+        try:
+            local_notebook = json.loads(local_code_path.read_text())
+        except json.JSONDecodeError as exc:
+            errors.append(f"local exported notebook is invalid JSON: {exc}")
+        else:
+            remote_notebook = remote_metadata.get("_pulled_notebook")
+            if remote_notebook is None:
+                errors.append("pulled remote code is not a JSON notebook")
+            elif _notebook_with_canonical_sources(remote_notebook) != (
+                _notebook_with_canonical_sources(local_notebook)
+            ):
+                errors.append("pulled remote notebook differs from exported local notebook")
+            expected_accelerator = (
+                local_notebook.get("metadata", {}).get("kaggle", {}).get("accelerator")
+            )
+            if remote_notebook_accelerator != expected_accelerator:
+                errors.append(
+                    "notebook accelerator: "
+                    f"expected {expected_accelerator!r}, got {remote_notebook_accelerator!r}"
+                )
+    elif remote_metadata.get("_pulled_code_text") != local_code_path.read_text():
+        errors.append("pulled remote script differs from exported local script")
+    return errors
 
 
 def _needs_unsloth_utility_source(source: Path) -> bool:
@@ -119,7 +301,11 @@ def _with_required_kernel_sources(source: Path, kernel_sources: list[str]) -> li
     return [*kernel_sources, DEFAULT_UNSLOTH_UTILITY_KERNEL_SOURCE]
 
 
-def _resolve_docker_image_args(source: Path, docker_image: str | None, pinning_type: str | None) -> tuple[str | None, str | None]:
+def _resolve_docker_image_args(
+    source: Path,
+    docker_image: str | None,
+    pinning_type: str | None,
+) -> tuple[str | None, str | None]:
     if not _needs_unsloth_utility_source(source) or docker_image:
         return docker_image, pinning_type
     print(f"Pinning required utility-runtime Docker image: {DEFAULT_UNSLOTH_UTILITY_DOCKER_IMAGE}")
@@ -165,7 +351,11 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional Kaggle docker image pinning type.",
     )
-    parser.add_argument("--no-default-datasets", action="store_true", help="Do not attach the default code/model datasets.")
+    parser.add_argument(
+        "--no-default-datasets",
+        action="store_true",
+        help="Do not attach the default code/model datasets.",
+    )
     parser.add_argument("--cpu", action="store_true", help="Disable GPU in kernel metadata.")
     parser.add_argument("--tpu", action="store_true", help="Enable TPU in kernel metadata.")
     parser.add_argument("--offline", action="store_true", help="Disable internet access in kernel metadata.")
@@ -177,16 +367,45 @@ def parse_args() -> argparse.Namespace:
         help="Optional maximum Kaggle kernel execution time in seconds.",
     )
     parser.add_argument("--accelerator", default=None, help="Optional accelerator override for kaggle kernels push.")
+    parser.add_argument(
+        "--min-remaining-gpu-hours",
+        type=float,
+        default=None,
+        help=(
+            "Fail before export/push unless authoritative unreserved GPU quota "
+            "is at least this many hours."
+        ),
+    )
     return parser.parse_args()
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0912
     args = parse_args()
 
     if not setup_kaggle_credentials():
         return 1
     if not _ensure_kaggle_module_cli():
         return 1
+
+    minimum_quota = getattr(args, "min_remaining_gpu_hours", None)
+    if minimum_quota is not None:
+        if minimum_quota < 0:
+            print("❌ --min-remaining-gpu-hours must be non-negative")
+            return 1
+        try:
+            quota_snapshot = _fetch_gpu_quota_snapshot()
+        except Exception as exc:
+            print(f"❌ Could not verify authoritative Kaggle GPU quota: {exc}")
+            return 1
+        print("Kaggle GPU quota:", json.dumps(quota_snapshot, sort_keys=True))
+        remaining = float(quota_snapshot["remaining_unreserved_gpu_hours"])
+        if remaining < minimum_quota:
+            print(
+                "❌ Refusing GPU kernel push: "
+                f"{remaining:.6f} unreserved hours remain, below required "
+                f"{minimum_quota:.6f}."
+            )
+            return 1
 
     source = (PROJECT_ROOT / args.source).resolve()
     if not source.exists():
@@ -213,7 +432,12 @@ def main() -> int:
         kernel_id=args.kernel_id,
         title=args.title,
         competition_sources=args.competition_sources or [DEFAULT_COMPETITION_SOURCE],
-        dataset_sources=args.dataset_sources or ([] if args.no_default_datasets else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]),
+        dataset_sources=args.dataset_sources
+        or (
+            []
+            if args.no_default_datasets
+            else [load_dataset_id(), *DEFAULT_MODEL_AND_DATASET_SOURCES]
+        ),
         kernel_sources=kernel_sources,
         model_sources=resolve_model_sources(args.model_sources, args.no_default_models),
         machine_shape=effective_machine_shape,
@@ -264,58 +488,29 @@ def main() -> int:
         print("❌ Kaggle reported a kernel push error even though the CLI exited successfully.")
         return 1
 
-    if effective_machine_shape:
-        try:
-            remote_metadata, remote_notebook_accelerator = _pull_remote_kernel_metadata(args.kernel_id)
-        except Exception as exc:
-            print(f"❌ Could not verify remote kernel metadata after push: {exc}")
-            return 1
-        remote_machine_shape = remote_metadata.get("machine_shape")
-        print(f"Remote machine_shape: {remote_machine_shape}")
-        if remote_machine_shape != effective_machine_shape:
-            print(
-                "❌ Remote Kaggle kernel accelerator mismatch: "
-                f"expected {effective_machine_shape}, got {remote_machine_shape!r}. "
-                "Do not submit this version; set the accelerator in Kaggle UI or repush with a working CLI."
-            )
-            return 1
-        expected_notebook_accelerator = normalize_notebook_accelerator(effective_accelerator or effective_machine_shape)
-        remote_code_file = remote_metadata.get("code_file")
-        remote_is_notebook = (
-            isinstance(remote_code_file, str)
-            and remote_code_file.endswith(".ipynb")
-            and not remote_metadata.get("_pulled_code_is_plain_script", False)
+    try:
+        remote_metadata, remote_notebook_accelerator = _pull_remote_kernel_metadata(
+            args.kernel_id
         )
-        if remote_is_notebook:
-            print(f"Remote notebook accelerator: {remote_notebook_accelerator}")
-        else:
-            print("Remote notebook accelerator: <not applicable for script kernel>")
-        if (
-            expected_notebook_accelerator
-            and remote_is_notebook
-            and remote_notebook_accelerator != expected_notebook_accelerator
-        ):
-            print(
-                "❌ Remote Kaggle notebook accelerator mismatch: "
-                f"expected {expected_notebook_accelerator}, got {remote_notebook_accelerator!r}. "
-                "Do not submit this version; the editor/runtime can attach the wrong GPU class."
-            )
-            return 1
-
-    if docker_image:
-        try:
-            remote_metadata, _ = _pull_remote_kernel_metadata(args.kernel_id)
-        except Exception as exc:
-            print(f"❌ Could not verify remote kernel docker image after push: {exc}")
-            return 1
-        remote_docker_image = remote_metadata.get("docker_image")
-        print(f"Remote docker_image: {remote_docker_image}")
-        if remote_docker_image != docker_image:
-            print(
-                "❌ Remote Kaggle kernel docker image mismatch: "
-                f"expected {docker_image!r}, got {remote_docker_image!r}."
-            )
-            return 1
+    except Exception as exc:
+        print(f"❌ Could not verify pulled remote kernel after push: {exc}")
+        return 1
+    print(f"Remote machine_shape: {remote_metadata.get('machine_shape')}")
+    print(f"Remote notebook accelerator: {remote_notebook_accelerator}")
+    print(f"Remote is_private: {remote_metadata.get('is_private')}")
+    print(f"Remote enable_internet: {remote_metadata.get('enable_internet')}")
+    print(f"Remote docker_image: {remote_metadata.get('docker_image')}")
+    verification_errors = _verify_remote_kernel_bundle(
+        bundle_path,
+        remote_metadata,
+        remote_notebook_accelerator,
+    )
+    if verification_errors:
+        print("❌ Pulled remote kernel does not match the exact exported bundle:")
+        for error in verification_errors:
+            print(f"  - {error}")
+        print("Do not submit this version.")
+        return 1
 
     print(f"✓ Kernel pushed from {bundle_path}")
     return 0
