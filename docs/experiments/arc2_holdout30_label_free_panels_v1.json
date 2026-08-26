@@ -1,0 +1,448 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v1",
+  "selection_contract": "Deterministic paired split using only training grids and test inputs. No test output or solution file is read. Tune on dev15, validate a promising single-factor change on confirm15, then run full holdout30.",
+  "source": {
+    "path": "/home/jcole75/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "balance_weights": {
+    "test_queries": 3.0,
+    "visible_cells": 2.0,
+    "train_pairs": 1.0,
+    "distinct_colors": 0.5,
+    "max_grid_cells": 0.5
+  },
+  "dev_task_ids": [
+    "16b78196",
+    "16de56c4",
+    "247ef758",
+    "36a08778",
+    "3dc255db",
+    "409aa875",
+    "4a21e3da",
+    "4c416de3",
+    "62593bfd",
+    "7b3084d4",
+    "9385bd28",
+    "abc82100",
+    "c7f57c3e",
+    "d35bdbdc",
+    "f560132c"
+  ],
+  "confirm_task_ids": [
+    "221dfab4",
+    "2d0172a1",
+    "332f06d7",
+    "446ef5d2",
+    "53fb4810",
+    "581f7754",
+    "7666fa5d",
+    "78332cb0",
+    "7b0280bc",
+    "88bcf3b4",
+    "8f215267",
+    "9bbf930d",
+    "b6f77b65",
+    "dd6b8c4b",
+    "e12f9a14"
+  ],
+  "panel_totals": {
+    "dev": {
+      "tasks": 15,
+      "test_queries": 25,
+      "visible_cells": 34352,
+      "train_pairs": 46,
+      "distinct_colors": 121,
+      "max_grid_cells": 7425
+    },
+    "confirm": {
+      "tasks": 15,
+      "test_queries": 25,
+      "visible_cells": 34437,
+      "train_pairs": 48,
+      "distinct_colors": 116,
+      "max_grid_cells": 7606
+    }
+  },
+  "rank_pairs": [
+    {
+      "rank_pair": 1,
+      "dev_task_id": "16b78196",
+      "confirm_task_id": "e12f9a14",
+      "pair_task_ids": [
+        "16b78196",
+        "e12f9a14"
+      ]
+    },
+    {
+      "rank_pair": 2,
+      "dev_task_id": "62593bfd",
+      "confirm_task_id": "221dfab4",
+      "pair_task_ids": [
+        "221dfab4",
+        "62593bfd"
+      ]
+    },
+    {
+      "rank_pair": 3,
+      "dev_task_id": "4c416de3",
+      "confirm_task_id": "8f215267",
+      "pair_task_ids": [
+        "4c416de3",
+        "8f215267"
+      ]
+    },
+    {
+      "rank_pair": 4,
+      "dev_task_id": "36a08778",
+      "confirm_task_id": "2d0172a1",
+      "pair_task_ids": [
+        "2d0172a1",
+        "36a08778"
+      ]
+    },
+    {
+      "rank_pair": 5,
+      "dev_task_id": "4a21e3da",
+      "confirm_task_id": "7b0280bc",
+      "pair_task_ids": [
+        "4a21e3da",
+        "7b0280bc"
+      ]
+    },
+    {
+      "rank_pair": 6,
+      "dev_task_id": "f560132c",
+      "confirm_task_id": "88bcf3b4",
+      "pair_task_ids": [
+        "88bcf3b4",
+        "f560132c"
+      ]
+    },
+    {
+      "rank_pair": 7,
+      "dev_task_id": "abc82100",
+      "confirm_task_id": "9bbf930d",
+      "pair_task_ids": [
+        "9bbf930d",
+        "abc82100"
+      ]
+    },
+    {
+      "rank_pair": 8,
+      "dev_task_id": "c7f57c3e",
+      "confirm_task_id": "b6f77b65",
+      "pair_task_ids": [
+        "b6f77b65",
+        "c7f57c3e"
+      ]
+    },
+    {
+      "rank_pair": 9,
+      "dev_task_id": "9385bd28",
+      "confirm_task_id": "332f06d7",
+      "pair_task_ids": [
+        "332f06d7",
+        "9385bd28"
+      ]
+    },
+    {
+      "rank_pair": 10,
+      "dev_task_id": "409aa875",
+      "confirm_task_id": "446ef5d2",
+      "pair_task_ids": [
+        "409aa875",
+        "446ef5d2"
+      ]
+    },
+    {
+      "rank_pair": 11,
+      "dev_task_id": "7b3084d4",
+      "confirm_task_id": "53fb4810",
+      "pair_task_ids": [
+        "53fb4810",
+        "7b3084d4"
+      ]
+    },
+    {
+      "rank_pair": 12,
+      "dev_task_id": "247ef758",
+      "confirm_task_id": "581f7754",
+      "pair_task_ids": [
+        "247ef758",
+        "581f7754"
+      ]
+    },
+    {
+      "rank_pair": 13,
+      "dev_task_id": "16de56c4",
+      "confirm_task_id": "7666fa5d",
+      "pair_task_ids": [
+        "16de56c4",
+        "7666fa5d"
+      ]
+    },
+    {
+      "rank_pair": 14,
+      "dev_task_id": "3dc255db",
+      "confirm_task_id": "dd6b8c4b",
+      "pair_task_ids": [
+        "3dc255db",
+        "dd6b8c4b"
+      ]
+    },
+    {
+      "rank_pair": 15,
+      "dev_task_id": "d35bdbdc",
+      "confirm_task_id": "78332cb0",
+      "pair_task_ids": [
+        "78332cb0",
+        "d35bdbdc"
+      ]
+    }
+  ],
+  "task_features": {
+    "16b78196": {
+      "task_id": "16b78196",
+      "train_pairs": 2,
+      "test_queries": 1,
+      "visible_cells": 4500,
+      "max_grid_cells": 900,
+      "distinct_colors": 7
+    },
+    "16de56c4": {
+      "task_id": "16de56c4",
+      "train_pairs": 3,
+      "test_queries": 2,
+      "visible_cells": 1164,
+      "max_grid_cells": 189,
+      "distinct_colors": 10
+    },
+    "221dfab4": {
+      "task_id": "221dfab4",
+      "train_pairs": 2,
+      "test_queries": 2,
+      "visible_cells": 4077,
+      "max_grid_cells": 900,
+      "distinct_colors": 6
+    },
+    "247ef758": {
+      "task_id": "247ef758",
+      "train_pairs": 3,
+      "test_queries": 2,
+      "visible_cells": 1528,
+      "max_grid_cells": 300,
+      "distinct_colors": 10
+    },
+    "2d0172a1": {
+      "task_id": "2d0172a1",
+      "train_pairs": 4,
+      "test_queries": 2,
+      "visible_cells": 3181,
+      "max_grid_cells": 625,
+      "distinct_colors": 8
+    },
+    "332f06d7": {
+      "task_id": "332f06d7",
+      "train_pairs": 4,
+      "test_queries": 1,
+      "visible_cells": 1792,
+      "max_grid_cells": 400,
+      "distinct_colors": 4
+    },
+    "36a08778": {
+      "task_id": "36a08778",
+      "train_pairs": 6,
+      "test_queries": 2,
+      "visible_cells": 3048,
+      "max_grid_cells": 900,
+      "distinct_colors": 3
+    },
+    "3dc255db": {
+      "task_id": "3dc255db",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 932,
+      "max_grid_cells": 156,
+      "distinct_colors": 8
+    },
+    "409aa875": {
+      "task_id": "409aa875",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 1792,
+      "max_grid_cells": 256,
+      "distinct_colors": 6
+    },
+    "446ef5d2": {
+      "task_id": "446ef5d2",
+      "train_pairs": 2,
+      "test_queries": 2,
+      "visible_cells": 1756,
+      "max_grid_cells": 676,
+      "distinct_colors": 9
+    },
+    "4a21e3da": {
+      "task_id": "4a21e3da",
+      "train_pairs": 3,
+      "test_queries": 2,
+      "visible_cells": 2785,
+      "max_grid_cells": 441,
+      "distinct_colors": 3
+    },
+    "4c416de3": {
+      "task_id": "4c416de3",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 3240,
+      "max_grid_cells": 529,
+      "distinct_colors": 10
+    },
+    "53fb4810": {
+      "task_id": "53fb4810",
+      "train_pairs": 2,
+      "test_queries": 1,
+      "visible_cells": 1720,
+      "max_grid_cells": 450,
+      "distinct_colors": 8
+    },
+    "581f7754": {
+      "task_id": "581f7754",
+      "train_pairs": 3,
+      "test_queries": 2,
+      "visible_cells": 1714,
+      "max_grid_cells": 280,
+      "distinct_colors": 6
+    },
+    "62593bfd": {
+      "task_id": "62593bfd",
+      "train_pairs": 2,
+      "test_queries": 2,
+      "visible_cells": 4021,
+      "max_grid_cells": 900,
+      "distinct_colors": 10
+    },
+    "7666fa5d": {
+      "task_id": "7666fa5d",
+      "train_pairs": 2,
+      "test_queries": 1,
+      "visible_cells": 1280,
+      "max_grid_cells": 256,
+      "distinct_colors": 5
+    },
+    "78332cb0": {
+      "task_id": "78332cb0",
+      "train_pairs": 3,
+      "test_queries": 2,
+      "visible_cells": 812,
+      "max_grid_cells": 121,
+      "distinct_colors": 8
+    },
+    "7b0280bc": {
+      "task_id": "7b0280bc",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 2798,
+      "max_grid_cells": 900,
+      "distinct_colors": 10
+    },
+    "7b3084d4": {
+      "task_id": "7b3084d4",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 1752,
+      "max_grid_cells": 400,
+      "distinct_colors": 9
+    },
+    "88bcf3b4": {
+      "task_id": "88bcf3b4",
+      "train_pairs": 5,
+      "test_queries": 2,
+      "visible_cells": 2539,
+      "max_grid_cells": 729,
+      "distinct_colors": 10
+    },
+    "8f215267": {
+      "task_id": "8f215267",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 3657,
+      "max_grid_cells": 621,
+      "distinct_colors": 8
+    },
+    "9385bd28": {
+      "task_id": "9385bd28",
+      "train_pairs": 4,
+      "test_queries": 2,
+      "visible_cells": 1842,
+      "max_grid_cells": 270,
+      "distinct_colors": 10
+    },
+    "9bbf930d": {
+      "task_id": "9bbf930d",
+      "train_pairs": 3,
+      "test_queries": 1,
+      "visible_cells": 2103,
+      "max_grid_cells": 483,
+      "distinct_colors": 10
+    },
+    "abc82100": {
+      "task_id": "abc82100",
+      "train_pairs": 4,
+      "test_queries": 2,
+      "visible_cells": 2228,
+      "max_grid_cells": 400,
+      "distinct_colors": 9
+    },
+    "b6f77b65": {
+      "task_id": "b6f77b65",
+      "train_pairs": 5,
+      "test_queries": 3,
+      "visible_cells": 1872,
+      "max_grid_cells": 144,
+      "distinct_colors": 10
+    },
+    "c7f57c3e": {
+      "task_id": "c7f57c3e",
+      "train_pairs": 2,
+      "test_queries": 1,
+      "visible_cells": 2080,
+      "max_grid_cells": 784,
+      "distinct_colors": 6
+    },
+    "d35bdbdc": {
+      "task_id": "d35bdbdc",
+      "train_pairs": 3,
+      "test_queries": 3,
+      "visible_cells": 900,
+      "max_grid_cells": 100,
+      "distinct_colors": 10
+    },
+    "dd6b8c4b": {
+      "task_id": "dd6b8c4b",
+      "train_pairs": 3,
+      "test_queries": 2,
+      "visible_cells": 968,
+      "max_grid_cells": 121,
+      "distinct_colors": 5
+    },
+    "e12f9a14": {
+      "task_id": "e12f9a14",
+      "train_pairs": 4,
+      "test_queries": 2,
+      "visible_cells": 4168,
+      "max_grid_cells": 900,
+      "distinct_colors": 9
+    },
+    "f560132c": {
+      "task_id": "f560132c",
+      "train_pairs": 2,
+      "test_queries": 2,
+      "visible_cells": 2540,
+      "max_grid_cells": 900,
+      "distinct_colors": 10
+    }
+  }
+}
