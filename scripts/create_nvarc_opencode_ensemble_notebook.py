@@ -110,7 +110,8 @@ ENSEMBLE_OPENCODE_RECONCILE_AFTER_FAILED_RUNTIME_RECOVERY = False
 # Matched two-task evidence on 2026-08-26 favored the ordinary solver loop:
 # tool-first OFF completed the pair in 13:59 at 50% task-macro, while ON left
 # both solvers as stubs after more than 27 minutes. Keep this off for the
-# ensemble while retaining the same 8K reasoning and 32K output budgets.
+# ensemble while retaining the exact-compatible unrestricted reasoning path
+# and 32K output budget.
 ENSEMBLE_OPENCODE_SOLVER_TOOL_FIRST = False
 ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING = False
 ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096
@@ -123,7 +124,11 @@ ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False
 ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192
 ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT = 12288
 ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET = 2048
-ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = 8192
+# llama-server uses this as its default whenever a request intentionally omits
+# a thinking budget.  The exact-compatible precommit does precisely that, so
+# -1 (the runtime's documented unrestricted value) is required here; leaving
+# the older 8192 default would silently defeat `--precommit-unrestricted-reasoning`.
+ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = -1
 ENSEMBLE_OPENCODE_SERVER_PARALLEL = 1
 ENSEMBLE_OPENCODE_SERVER_BATCH_SIZE = 2048
 ENSEMBLE_OPENCODE_SERVER_UBATCH_SIZE = 512

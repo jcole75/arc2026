@@ -68,7 +68,7 @@ def test_notebook_has_four_independent_q4_server_slots_and_progressive_output():
     assert 'ENSEMBLE_OPENCODE_SERVER_PARALLEL = 1' in source
     assert 'ENSEMBLE_OPENCODE_CONTEXT_SIZE = 65536' in source
     assert 'ENSEMBLE_OPENCODE_KV_CACHE_TYPE = "q8_0"' in source
-    assert 'ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = 8192' in source
+    assert 'ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = -1' in source
     assert 'env["LD_LIBRARY_PATH"]' in source
     assert 'runtime_dir = working / "qwen38-runtime"' in source
     assert 'server_state.get("bwrap_bin")' in source
@@ -178,6 +178,7 @@ def test_notebook_settings_are_single_source_of_truth():
         "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET",
+        "ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET",
         "ENSEMBLE_OPENCODE_PROOT_ALLOW_BASH",
         "ENSEMBLE_OPENCODE_SANDBOX_NETWORK_MODE",
     )
@@ -200,6 +201,7 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False" in settings
+    assert "ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = -1" in settings
     assert "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192" in settings
     assert "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1" in settings
     assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1" in settings
