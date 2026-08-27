@@ -44,14 +44,16 @@ TIME_BLOCK = """# Sequential NVARC/OpenCode wall clock.
 # The NVARC solver/model/settings below preserve that submission; only its DRM
 # reserve is reassigned to the OpenCode fallback.
 ENSEMBLE_TOTAL_SECONDS = 12 * 3600
-ENSEMBLE_OPENCODE_RESERVE_SECONDS = int(3.5 * 3600)
+# The scored NVARC lineage normally finishes in roughly six hours.  Give it a
+# 15-minute scheduling cushion (the runner also retains its shutdown safety
+# margin) and reserve the remaining 5h45m for the stronger OpenCode pass.
+ENSEMBLE_OPENCODE_RESERVE_SECONDS = 5 * 3600 + 45 * 60
 ENSEMBLE_FINAL_BUFFER_SECONDS = 10 * 60
 # Visible versions are diagnostic smokes, not the hidden competition rerun.
 # Bound them internally so a failed external cancellation cannot consume the
-# remaining weekly L4x4 quota. On the hidden rerun, 3.5h is a guaranteed
-# minimum OpenCode reserve, not a fixed split: if NVARC finishes near its
-# usual ~6h runtime, OpenCode inherits the roughly 6h remaining on the shared
-# 12h wall clock (less startup/finalization overhead).
+# remaining weekly L4x4 quota. On the hidden rerun, NVARC receives a 6h15m
+# outer budget and OpenCode receives the remaining 5h45m on the shared 12h
+# clock (less startup/finalization overhead).
 ENSEMBLE_VISIBLE_SMOKE_SECONDS = 55 * 60
 ENSEMBLE_VISIBLE_OPENCODE_RESERVE_SECONDS = 40 * 60
 ENSEMBLE_EFFECTIVE_TOTAL_SECONDS = (
@@ -89,11 +91,13 @@ ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"
 ENSEMBLE_OPENCODE_AIRV_MODE = "single"
 ENSEMBLE_OPENCODE_CONTEXT_SIZE = 65536
 ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768
-# Clean no-tool-first GH200 runs produced exact solvers after 1,044 and 1,796
-# seconds.  A 900-second cap therefore discards verified solve paths; 1,800 is
-# the smallest tested cap that retains them without making one task unbounded.
-ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1800
-ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 600
+# Exact-compatible GH200 evidence found valuable solver commits well beyond
+# 1,800 seconds (including a +2/3-point task after 13,304 solver seconds).
+# The notebook-level hard wall still terminates the process before Kaggle's
+# deadline, so these per-task bounds preserve deep candidates without risking
+# the persisted submission.
+ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400
+ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400
 # Completed-run audit: 94 long-recovery calls across 64 task instances made
 # zero solver changes and scored zero exact points.  Fail fast and spend the
 # saved L4 slot time on a fresh task instead.
@@ -110,7 +114,12 @@ ENSEMBLE_OPENCODE_RECONCILE_AFTER_FAILED_RUNTIME_RECOVERY = False
 ENSEMBLE_OPENCODE_SOLVER_TOOL_FIRST = False
 ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING = False
 ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096
-ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 8192
+# The matched dev15 experiment favored unrestricted 32K precommit over the
+# bounded 16K arm (6.8333/15 versus 4.5/15 task-macro).  Suppressing format
+# repair reproduces the exact-compatible path used by the best c8 run.
+ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768
+ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True
+ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False
 ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192
 ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT = 12288
 ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET = 2048

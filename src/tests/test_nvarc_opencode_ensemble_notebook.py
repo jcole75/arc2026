@@ -173,6 +173,8 @@ def test_notebook_settings_are_single_source_of_truth():
         "ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING",
         "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET",
         "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT",
+        "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING",
+        "ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR",
         "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET",
@@ -190,12 +192,14 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768" in settings
     assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in settings
     assert 'ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"' in settings
-    assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1800" in settings
+    assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT = 12288" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_TIMEOUT = 900" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 600" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 8192" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False" in settings
     assert "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192" in settings
     assert "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1" in settings
     assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1" in settings
@@ -228,8 +232,8 @@ def test_visible_smoke_clock_is_bounded_without_changing_hidden_rerun(monkeypatc
     hidden = {"os": os}
     exec(builder.TIME_BLOCK, hidden)
     assert hidden["ENSEMBLE_EFFECTIVE_TOTAL_SECONDS"] == 12 * 3600
-    assert hidden["ENSEMBLE_EFFECTIVE_OPENCODE_RESERVE_SECONDS"] == int(3.5 * 3600)
-    assert hidden["TOTAL_RUN_SECONDS"] == int(8.5 * 3600)
+    assert hidden["ENSEMBLE_EFFECTIVE_OPENCODE_RESERVE_SECONDS"] == 5 * 3600 + 45 * 60
+    assert hidden["TOTAL_RUN_SECONDS"] == 6 * 3600 + 15 * 60
 
 
 def test_nvarc_launch_uses_and_validates_effective_clock():
