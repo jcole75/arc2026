@@ -1,0 +1,49 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-opencode-post-selection-missing-candidate-repair-v1",
+  "experiment_name": "repair_missing_candidates",
+  "target_concurrency": 6,
+  "precommit_timeout": 900,
+  "stage_timeout": 4500,
+  "recovery_timeout": 1,
+  "final_candidate_timeout": 1,
+  "selection": {
+    "task_error": true,
+    "missing_attempt_1": true,
+    "missing_attempt_2_only": false,
+    "whole_task_atomic": true,
+    "max_tasks": 6,
+    "ordering": "task_errors_first_then_visible_sjf"
+  },
+  "merge": {
+    "preserve_valid_primary_slots": true,
+    "fill_empty_slots_only": true,
+    "reject_copy_input": true,
+    "reject_duplicate_candidates": true,
+    "atomic_outputs": true
+  },
+  "strict_audit": {
+    "require_protocol_clean": true,
+    "require_workspace_preflight": true,
+    "successful_forbidden_tool_access": 0,
+    "solver_output_inspection_attempts": 0
+  },
+  "retrospective_evidence": {
+    "primary_dashboard": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200a-best44-compat-xhigh-ctx65-out32-fullc30-c8-20260826.json",
+    "independent_dashboard": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200b-best44-compat-xhigh-ctx65-out32-fullc30-c30-20260826.json",
+    "primary_points": 13.666666666666666,
+    "bounded_union_points": 16.0,
+    "bounded_lift_points": 2.3333333333333335,
+    "bounded_lift_percentage_points": 7.777777777777778,
+    "added_query_hits": 3,
+    "observed_or_capped_request_seconds": 28472.97,
+    "longest_observed_or_capped_task_seconds": 5266.37,
+    "expected_wall_minutes_at_c6": 90,
+    "recovered_task_ids": [
+      "4c416de3",
+      "7b0280bc",
+      "d35bdbdc"
+    ],
+    "post_hoc_cross_concurrency_seed_caveat": true
+  }
+}
