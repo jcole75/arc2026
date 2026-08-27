@@ -651,6 +651,13 @@ def test_run_index_lists_live_and_archived_dashboards(tmp_path):
         '"metrics":{"completed_tasks":2,"expected_tasks":2,'
         '"official_task_macro_top1":0.0,"official_task_macro_top2":0.0}}]'
     )
+    (tmp_path / "grouped-queued.html").write_text("queued")
+    (tmp_path / "grouped-queued.json").write_text(
+        '{"updated_at":"2026-08-26 03:30:00Z","source":"queued",'
+        '"state":{"active":0,"final":false},"phase_counts":{"queued":30},'
+        '"metrics":{"completed_tasks":0,"expected_tasks":30,'
+        '"official_task_macro_top1":0.0,"official_task_macro_top2":0.0}}'
+    )
 
     update_run_index(tmp_path)
 
@@ -661,6 +668,7 @@ def test_run_index_lists_live_and_archived_dashboards(tmp_path):
     assert "Kaggle standalone v12" in page
     assert "Running" in page
     assert "Complete" in page
+    assert "Queued" in page
     assert "top-2 50.00%" in page
     assert "Throughput: 1.25 exact solves/hour" in page
     assert "2.50 task-points/hour" in page
