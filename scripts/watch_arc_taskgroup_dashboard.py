@@ -140,6 +140,11 @@ result = {}
 if root.is_dir():
     task_dirs = list(root.glob("scratch_*"))
     task_dirs.extend(root.glob("views/*/*/scratch/scratch_*"))
+    # Whole-task queue orchestrators isolate each child under
+    # ``<arm>/<task_id>/scratch/scratch_<task_id>``.  The dashboard watches
+    # the arm root, so include that layout as well as the original grouped
+    # evaluator and AIRV layouts above.
+    task_dirs.extend(root.glob("*/scratch/scratch_*"))
     phase_order = {"precommit": 1, "code": 2, "recovery": 3, "reconcile": 4, "finalizing": 5}
     for task_dir in sorted(task_dirs):
         task_id = task_dir.name.removeprefix("scratch_")
@@ -223,6 +228,7 @@ def local_task_phases(scratch_root: str) -> dict[str, dict[str, Any]]:
         return result
     task_dirs = list(root.glob("scratch_*"))
     task_dirs.extend(root.glob("views/*/*/scratch/scratch_*"))
+    task_dirs.extend(root.glob("*/scratch/scratch_*"))
     for task_dir in sorted(task_dirs):
         task_id = task_dir.name.removeprefix("scratch_")
         sandbox = task_dir / ".sandbox"

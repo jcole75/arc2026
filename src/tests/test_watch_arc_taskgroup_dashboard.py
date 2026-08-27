@@ -70,6 +70,7 @@ def test_remote_phase_requires_explicit_reconcile_evidence(monkeypatch):
     )
     assert "elif runtime_recovery_active:" in program
     assert 'root.glob("views/*/*/scratch/scratch_*")' in program
+    assert 'root.glob("*/scratch/scratch_*")' in program
     assert "elif generated or reconcile_events.is_file():" not in program
 
 
@@ -139,6 +140,24 @@ def test_local_state_and_phases_read_evaluator_scratch_without_ssh(tmp_path, mon
         final_path=str(final_path),
     )
     assert literal_state["active"] == 1
+
+
+def test_local_task_phases_reads_whole_task_orchestrator_layout(tmp_path):
+    arm_root = tmp_path / "full30_pre32k"
+    precommit_task = arm_root / "16b78196" / "scratch" / "scratch_16b78196"
+    precommit_task.mkdir(parents=True)
+    (precommit_task / "solver.py").write_text(
+        "def transform(grid):\n    raise NotImplementedError\n"
+    )
+    code_task = arm_root / "16de56c4" / "scratch" / "scratch_16de56c4"
+    (code_task / ".sandbox").mkdir(parents=True)
+    (code_task / "solver.py").write_text("def transform(grid):\n    return grid\n")
+
+    phases = local_task_phases(str(arm_root))
+
+    assert phases["16b78196"]["phase"] == "precommit"
+    assert phases["16de56c4"]["phase"] == "code"
+    assert set(phases) == {"16b78196", "16de56c4"}
 
 
 def test_local_dashboard_renders_summary_records_code_only_payload(tmp_path):
