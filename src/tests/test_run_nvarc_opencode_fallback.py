@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import run_nvarc_opencode_fallback as runner  # noqa: E402
 
 
-def test_publish_progress_updates_submission_first_and_records_checkpoint(monkeypatch, tmp_path):
+def test_publish_progress_journals_submission_before_records_checkpoint(monkeypatch, tmp_path):
     writes = []
 
     def capture(path, payload):
@@ -45,12 +45,108 @@ def test_publish_progress_updates_submission_first_and_records_checkpoint(monkey
         require_clean_protocol=True,
     )
 
-    assert [path for path, _payload in writes] == [output_path, records_path]
-    assert writes[0][1] == nvarc
-    checkpoint = writes[1][1]["metadata"]
+    pending_path = runner._checkpoint_journal_path(records_path)
+    assert [path for path, _payload in writes] == [
+        pending_path,
+        output_path,
+        records_path,
+    ]
+    assert writes[0][1]["submission_sha256"] == runner._canonical_sha256(nvarc)
+    assert writes[1][1] == nvarc
+    checkpoint = writes[2][1]["metadata"]
     assert checkpoint["checkpoint_sequence"] == 1
     assert checkpoint["last_checkpoint_record_count"] == 0
     assert checkpoint["last_checkpoint_submission_sha256"] == runner._canonical_sha256(nvarc)
+
+
+def test_recover_pending_checkpoint_promotes_records_after_output_first_crash(
+    monkeypatch, tmp_path
+):
+    challenges = {"t": {"train": [], "test": [{"input": [[1]]}]}}
+    nvarc = {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    slots = runner.classify_nvarc_slots(
+        nvarc,
+        challenges,
+        preserve_all_valid_candidates=True,
+    )
+    records = [
+        {
+            "task_id": "t",
+            "test_index": 0,
+            "attempt_1": [[2]],
+            "attempt_2": [[3]],
+            "ranked_candidates": [
+                {"grid": [[2]], "source": "final_code"},
+                {"grid": [[3]], "source": "frozen_precommit"},
+            ],
+            "audit": {
+                "protocol_clean": True,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+            },
+        }
+    ]
+    output_path = tmp_path / "submission.json"
+    records_path = tmp_path / "records.json"
+    real_atomic_write = runner.atomic_write_json
+
+    def crash_before_records(path, payload):
+        if Path(path) == records_path:
+            raise RuntimeError("simulated crash after submission replace")
+        return real_atomic_write(path, payload)
+
+    monkeypatch.setattr(runner, "atomic_write_json", crash_before_records)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        runner.publish_progress(
+            records=records,
+            nvarc_submission=nvarc,
+            challenges=challenges,
+            slot_report=slots,
+            output_path=output_path,
+            records_path=records_path,
+            metadata={"resume_manifest": {"test": True}},
+            require_clean_protocol=True,
+        )
+
+    pending_path = runner._checkpoint_journal_path(records_path)
+    assert pending_path.is_file()
+    assert not records_path.exists()
+    output_before_resume = output_path.read_bytes()
+
+    monkeypatch.setattr(runner, "atomic_write_json", real_atomic_write)
+    assert runner.recover_pending_checkpoint(
+        output_path=output_path,
+        records_path=records_path,
+    )
+    assert output_path.read_bytes() == output_before_resume
+    assert json.loads(records_path.read_text())["records"] == records
+    assert not pending_path.exists()
+
+
+def test_recover_pending_checkpoint_discards_journal_before_output_replace(tmp_path):
+    output_path = tmp_path / "submission.json"
+    records_path = tmp_path / "records.json"
+    old_records = {"records": [{"task_id": "old"}]}
+    runner.atomic_write_json(output_path, {"t": [{"attempt_1": [[1]]}]})
+    runner.atomic_write_json(records_path, old_records)
+    runner.atomic_write_json(
+        runner._checkpoint_journal_path(records_path),
+        {
+            "format_version": 1,
+            "protocol": "nvarc-opencode-checkpoint-journal-v1",
+            "submission_sha256": runner._canonical_sha256(
+                {"t": [{"attempt_1": [[2]]}]}
+            ),
+            "records_payload": {"records": [{"task_id": "new"}]},
+        },
+    )
+
+    assert not runner.recover_pending_checkpoint(
+        output_path=output_path,
+        records_path=records_path,
+    )
+    assert json.loads(records_path.read_text()) == old_records
+    assert not runner._checkpoint_journal_path(records_path).exists()
 
 
 def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):

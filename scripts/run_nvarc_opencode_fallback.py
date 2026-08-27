@@ -553,13 +553,50 @@ def publish_progress(
     metadata["last_checkpoint_unix"] = time.time()
     metadata["last_checkpoint_record_count"] = len(records)
     metadata["last_checkpoint_submission_sha256"] = _canonical_sha256(merged)
-    # Submission durability is the first half of every checkpoint.  If the
-    # process is interrupted between the two atomic replaces, Kaggle still has
-    # the newest completed-task predictions; a later resume may safely rerun a
-    # record that was not yet persisted.
+    pending_path = _checkpoint_journal_path(records_path)
+    journal = {
+        "format_version": 1,
+        "protocol": "nvarc-opencode-checkpoint-journal-v1",
+        "submission_sha256": metadata["last_checkpoint_submission_sha256"],
+        "records_payload": payload,
+    }
+    # The journal makes the output-first checkpoint recoverable.  If the
+    # process dies after replacing submission.json but before replacing the
+    # records file, startup promotes this exact payload before doing any merge.
+    atomic_write_json(pending_path, journal)
     atomic_write_json(output_path, merged)
     atomic_write_json(records_path, payload)
+    pending_path.unlink(missing_ok=True)
     return merge_stats
+
+
+def _checkpoint_journal_path(records_path: Path) -> Path:
+    return records_path.with_name(f"{records_path.name}.pending")
+
+
+def recover_pending_checkpoint(*, output_path: Path, records_path: Path) -> bool:
+    """Complete an interrupted output-first checkpoint before resume loading."""
+    pending_path = _checkpoint_journal_path(records_path)
+    if not pending_path.is_file():
+        return False
+    journal = _load_json(pending_path)
+    if (
+        not isinstance(journal, dict)
+        or journal.get("protocol") != "nvarc-opencode-checkpoint-journal-v1"
+        or not isinstance(journal.get("submission_sha256"), str)
+        or not isinstance(journal.get("records_payload"), dict)
+    ):
+        raise SystemExit("malformed OpenCode checkpoint journal; refusing resume")
+    output_matches = False
+    if output_path.is_file():
+        output = _load_json(output_path)
+        output_matches = _canonical_sha256(output) == journal["submission_sha256"]
+    if output_matches:
+        atomic_write_json(records_path, journal["records_payload"])
+    # A mismatch means interruption happened before submission replacement, so
+    # the old output/records pair is still authoritative and the journal is stale.
+    pending_path.unlink(missing_ok=True)
+    return output_matches
 
 
 def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
@@ -988,6 +1025,15 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     args.scratch_root.mkdir(parents=True, exist_ok=True)
     records_path = args.records_output or args.output.with_suffix(".records.json")
     records_path.parent.mkdir(parents=True, exist_ok=True)
+    recovered_checkpoint = recover_pending_checkpoint(
+        output_path=args.output,
+        records_path=records_path,
+    )
+    if recovered_checkpoint:
+        print(
+            "Recovered interrupted output-first OpenCode checkpoint",
+            flush=True,
+        )
 
     challenges = _load_json(args.challenges)
     nvarc_submission = _load_json(args.nvarc_submission)
