@@ -58,6 +58,43 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _load_or_create_state(
+    path: Path,
+    planned_runs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Resume only an identical frozen queue and retain completed-arm status."""
+    if not path.is_file():
+        return {
+            "format_version": 1,
+            "started_unix": time.time(),
+            "supervisor_pid": os.getpid(),
+            "restart_count": 0,
+            "runs": planned_runs,
+        }
+    try:
+        state = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"cannot resume malformed supervisor state {path}: {exc}") from exc
+    if not isinstance(state, dict) or state.get("format_version") != 1:
+        raise RuntimeError(f"unsupported supervisor state: {path}")
+    previous_runs = state.get("runs")
+    if not isinstance(previous_runs, list) or len(previous_runs) != len(planned_runs):
+        raise RuntimeError(f"supervisor run count changed: {path}")
+    identity_keys = ("plan", "plan_sha256", "output_root")
+    for index, (previous, planned) in enumerate(zip(previous_runs, planned_runs, strict=True)):
+        if not isinstance(previous, dict) or any(
+            previous.get(key) != planned.get(key) for key in identity_keys
+        ):
+            raise RuntimeError(f"supervisor run {index} identity changed: {path}")
+        if previous.get("status") not in {"pending", "running", "complete", "failed"}:
+            raise RuntimeError(f"supervisor run {index} has invalid status: {path}")
+    state["supervisor_pid"] = os.getpid()
+    state["restart_count"] = int(state.get("restart_count", 0)) + 1
+    state["restarted_unix"] = time.time()
+    state.pop("finished_unix", None)
+    return state
+
+
 def _wait_for_original_queue(args: argparse.Namespace, state: dict[str, Any]) -> None:
     if args.wait_pid is None:
         return
@@ -131,13 +168,13 @@ def main() -> int:
     args.state = args.state.resolve()
     if not args.cwd.is_dir():
         raise SystemExit(f"cwd does not exist: {args.cwd}")
-    runs = []
+    planned_runs = []
     for raw_plan, raw_root in args.run:
         plan = Path(raw_plan).resolve()
         output_root = Path(raw_root).resolve()
         if not plan.is_file():
             raise SystemExit(f"plan does not exist: {plan}")
-        runs.append(
+        planned_runs.append(
             {
                 "plan": str(plan),
                 "plan_sha256": _file_sha256(plan),
@@ -145,12 +182,8 @@ def main() -> int:
                 "status": "pending",
             }
         )
-    state: dict[str, Any] = {
-        "format_version": 1,
-        "started_unix": time.time(),
-        "supervisor_pid": os.getpid(),
-        "runs": runs,
-    }
+    state = _load_or_create_state(args.state, planned_runs)
+    runs = state["runs"]
     _atomic_json(args.state, state)
     _wait_for_original_queue(args, state)
 
@@ -165,6 +198,8 @@ def main() -> int:
         for index, run in enumerate(runs):
             if terminated:
                 return 128 + signal.SIGTERM
+            if run["status"] == "complete":
+                continue
             _wait_for_idle(args, state)
             output_root = Path(run["output_root"])
             output_root.mkdir(parents=True, exist_ok=True)
@@ -187,6 +222,7 @@ def main() -> int:
                 {
                     "status": "running",
                     "started_unix": time.time(),
+                    "attempt": int(run.get("attempt", 0)) + 1,
                     "command": command,
                 }
             )
