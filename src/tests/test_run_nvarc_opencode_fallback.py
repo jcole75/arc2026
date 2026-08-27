@@ -15,6 +15,44 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import run_nvarc_opencode_fallback as runner  # noqa: E402
 
 
+def test_publish_progress_updates_submission_first_and_records_checkpoint(monkeypatch, tmp_path):
+    writes = []
+
+    def capture(path, payload):
+        writes.append((Path(path), json.loads(json.dumps(payload))))
+        return Path(path)
+
+    monkeypatch.setattr(runner, "atomic_write_json", capture)
+    challenges = {"t": {"train": [], "test": [{"input": [[1]]}]}}
+    nvarc = {"t": [{"attempt_1": [[2]], "attempt_2": [[0]]}]}
+    slots = runner.classify_nvarc_slots(
+        nvarc,
+        challenges,
+        preserve_all_valid_candidates=True,
+    )
+    metadata = {}
+    output_path = tmp_path / "submission.json"
+    records_path = tmp_path / "records.json"
+
+    runner.publish_progress(
+        records=[],
+        nvarc_submission=nvarc,
+        challenges=challenges,
+        slot_report=slots,
+        output_path=output_path,
+        records_path=records_path,
+        metadata=metadata,
+        require_clean_protocol=True,
+    )
+
+    assert [path for path, _payload in writes] == [output_path, records_path]
+    assert writes[0][1] == nvarc
+    checkpoint = writes[1][1]["metadata"]
+    assert checkpoint["checkpoint_sequence"] == 1
+    assert checkpoint["last_checkpoint_record_count"] == 0
+    assert checkpoint["last_checkpoint_submission_sha256"] == runner._canonical_sha256(nvarc)
+
+
 def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
     monkeypatch.setattr(
         sys,

@@ -11,6 +11,7 @@ from __future__ import annotations
 import bz2
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import hashlib
 import json
 from numbers import Integral
 from pathlib import Path
@@ -693,8 +694,17 @@ def classify_nvarc_slots(
     occurrence_counts: Mapping[str, Mapping[tuple[tuple[int, ...], ...], int]] | None = None,
     min_occurrences_attempt_1: int = 1,
     min_occurrences_attempt_2: int = 1,
+    preserve_all_valid_candidates: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Classify retained and objectively empty NVARC attempt slots."""
+    """Classify retained and objectively empty NVARC attempt slots.
+
+    ``preserve_all_valid_candidates`` is the conservative submission policy:
+    every structurally valid NVARC candidate is authoritative unless it is an
+    undecoded ``[[0]]`` placeholder.  In particular, query-input copies and
+    candidates missing from occurrence sidecars remain untouched.  This mode
+    is intended for a holes-only fallback that must never turn a real primary
+    candidate into work for OpenCode.
+    """
     counts = occurrence_counts or {}
     report: dict[str, list[dict[str, Any]]] = {}
     for task_id, task in challenges.items():
@@ -721,7 +731,9 @@ def classify_nvarc_slots(
                 occurrences = decoded.get(key, 0) if key is not None else 0
                 copy_input = key is not None and grids_equal(grid, query.get("input"))
                 placeholder = is_placeholder_grid(grid) and occurrences == 0
-                if have_counts:
+                if preserve_all_valid_candidates:
+                    keep = key is not None and not placeholder
+                elif have_counts:
                     keep = (
                         key is not None
                         and not placeholder
@@ -740,6 +752,62 @@ def classify_nvarc_slots(
             report_rows.append(row_status)
         report[task_id] = report_rows
     return report
+
+
+def _retained_slot_payload(
+    submission: Mapping[str, Any],
+    challenges: Mapping[str, Any],
+    slot_report: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> list[dict[str, Any]]:
+    payload: list[dict[str, Any]] = []
+    for task_id, task in challenges.items():
+        rows = submission.get(task_id)
+        if not isinstance(rows, list):
+            rows = []
+        status_rows = slot_report.get(task_id, [])
+        for test_index, _query in enumerate(task.get("test", [])):
+            attempts = _row_attempts(rows[test_index] if test_index < len(rows) else None)
+            status = status_rows[test_index] if test_index < len(status_rows) else {}
+            for attempt in ATTEMPTS:
+                if attempt not in status.get("kept", []):
+                    continue
+                grid = as_arc_grid(attempts[attempt])
+                if grid is None:
+                    raise ValueError(
+                        f"retained NVARC slot became invalid: {task_id}:{test_index}:{attempt}"
+                    )
+                payload.append(
+                    {
+                        "task_id": task_id,
+                        "test_index": test_index,
+                        "attempt": attempt,
+                        "grid": grid,
+                    }
+                )
+    return payload
+
+
+def verify_retained_nvarc_slots(
+    nvarc_submission: Mapping[str, Any],
+    merged_submission: Mapping[str, Any],
+    challenges: Mapping[str, Any],
+    slot_report: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> dict[str, Any]:
+    """Prove that every retained primary slot is byte-canonical identical."""
+    expected = _retained_slot_payload(nvarc_submission, challenges, slot_report)
+    actual = _retained_slot_payload(merged_submission, challenges, slot_report)
+    expected_json = json.dumps(expected, sort_keys=True, separators=(",", ":"))
+    actual_json = json.dumps(actual, sort_keys=True, separators=(",", ":"))
+    if actual_json != expected_json:
+        raise RuntimeError("merged submission changed at least one retained NVARC slot")
+    expected_sha = hashlib.sha256(expected_json.encode()).hexdigest()
+    actual_sha = hashlib.sha256(actual_json.encode()).hexdigest()
+    return {
+        "retained_nvarc_slots": len(expected),
+        "retained_nvarc_sha256": expected_sha,
+        "retained_output_sha256": actual_sha,
+        "retained_nvarc_preserved": True,
+    }
 
 
 def summarize_slot_report(slot_report: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, Any]:
@@ -936,4 +1004,12 @@ def merge_nvarc_with_opencode(  # noqa: PLR0912
                     stats["remaining_empty_slots"] += 1
             if used_record:
                 stats["records_used"] += 1
+    stats.update(
+        verify_retained_nvarc_slots(
+            nvarc_submission,
+            merged,
+            challenges,
+            slot_report,
+        )
+    )
     return merged, stats

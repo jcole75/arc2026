@@ -549,8 +549,16 @@ def publish_progress(
         "merge_stats": merge_stats,
         "records": records,
     }
-    atomic_write_json(records_path, payload)
+    metadata["checkpoint_sequence"] = int(metadata.get("checkpoint_sequence", 0)) + 1
+    metadata["last_checkpoint_unix"] = time.time()
+    metadata["last_checkpoint_record_count"] = len(records)
+    metadata["last_checkpoint_submission_sha256"] = _canonical_sha256(merged)
+    # Submission durability is the first half of every checkpoint.  If the
+    # process is interrupted between the two atomic replaces, Kaggle still has
+    # the newest completed-task predictions; a later resume may safely rerun a
+    # record that was not yet persisted.
     atomic_write_json(output_path, merged)
+    atomic_write_json(records_path, payload)
     return merge_stats
 
 
@@ -1260,6 +1268,14 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                             int(row.get("test_index", -1)),
                         )
                     )
+                    metadata["last_completed_task_checkpoint"] = {
+                        "task_id": str(job.get("task_id")),
+                        "test_indices": sorted(
+                            int(spec.get("test_index", -1))
+                            for spec in job.get("queries") or []
+                        ),
+                        "record_count": len(task_records),
+                    }
                     merge_stats = publish_progress(
                         records=records,
                         nvarc_submission=nvarc_submission,
@@ -1276,7 +1292,8 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                         f"rows={len(task_records)} "
                         f"seconds={task_records[0].get('seconds') if task_records else None} "
                         f"error={task_records[0].get('error') if task_records else 'no records'!r} "
-                        f"remaining_empty={merge_stats['remaining_empty_slots']}",
+                        f"remaining_empty={merge_stats['remaining_empty_slots']} "
+                        f"checkpoint={metadata['checkpoint_sequence']}",
                         flush=True,
                     )
                     if time.time() >= stop_at:

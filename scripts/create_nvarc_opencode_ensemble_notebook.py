@@ -308,17 +308,34 @@ slots = classify_nvarc_slots(
     occurrence_counts=counts,
     min_occurrences_attempt_1=int(getattr(CFG, "ENSEMBLE_NVARC_MIN_OCCURRENCES_ATTEMPT_1", 1)),
     min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_NVARC_MIN_OCCURRENCES_ATTEMPT_2", 1)),
+    preserve_all_valid_candidates=True,
 )
 summary = summarize_slot_report(slots)
 allowed = None if CFG.is_rerun() else getattr(CFG, "EVAL_ONLY_KEYS", None)
 jobs = build_opencode_jobs(slots, challenges, allowed_task_ids=allowed)
-filtered, stats = merge_nvarc_with_opencode(nvarc, [], challenges, slots)
-atomic_write_json(slot_path, {"summary": summary, "slots": slots})
+fail_safe_submission, stats = merge_nvarc_with_opencode(nvarc, [], challenges, slots)
+if fail_safe_submission != nvarc:
+    raise RuntimeError(
+        "holes-only routing changed the raw NVARC fail-safe submission before OpenCode"
+    )
+atomic_write_json(
+    slot_path,
+    {
+        "format_version": 2,
+        "policy": "preserve-all-valid-nvarc-fill-explicit-holes-only",
+        "summary": summary,
+        "fail_safe_merge_stats": stats,
+        "slots": slots,
+    },
+)
 atomic_write_json(plan_path, {"format_version": 1, "summary": summary, "jobs": jobs})
-atomic_write_json(final_path, filtered)
+# Keep the raw NVARC output authoritative until the fallback has atomically
+# published a merge.  If server startup or OpenCode fails, Kaggle scores this
+# untouched primary submission rather than an intermediate filtered snapshot.
+atomic_write_json(final_path, nvarc)
 print("NVARC slot summary:", json.dumps(summary, indent=2))
 print("OpenCode atomic task plan:", json.dumps(jobs, indent=2))
-print("Published NVARC-only safe submission:", stats)
+print("Published raw NVARC fail-safe submission:", stats)
 ''')
 
 

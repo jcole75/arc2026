@@ -16,6 +16,7 @@ from src.modules.nvarc_opencode_ensemble import (
     route_airv_views,
     summarize_slot_report,
     transform_task_for_view,
+    verify_retained_nvarc_slots,
     visible_task_cost,
 )
 
@@ -79,6 +80,58 @@ def test_jobs_prioritize_both_missing_queries():
             "task_order": 1,
         },
     ]
+
+
+def test_holes_only_policy_preserves_copy_inputs_and_low_occurrence_candidates():
+    task_subset = {
+        "task": {
+            "train": [],
+            "test": [{"input": [[3]]}],
+        }
+    }
+    submission = {
+        "task": [{"attempt_1": [[3]], "attempt_2": [[4]]}],
+    }
+    counts = {"task_0": {((9,),): 1}}
+
+    filtered = classify_nvarc_slots(
+        submission,
+        task_subset,
+        occurrence_counts=counts,
+    )
+    assert filtered["task"][0]["empty"] == ["attempt_1", "attempt_2"]
+
+    holes_only = classify_nvarc_slots(
+        submission,
+        task_subset,
+        occurrence_counts=counts,
+        preserve_all_valid_candidates=True,
+    )
+    assert holes_only["task"][0]["kept"] == ["attempt_1", "attempt_2"]
+    assert holes_only["task"][0]["attempt_1"]["copy_input"] is True
+
+
+def test_merge_emits_immutable_retained_slot_hashes():
+    slot_report = classify_nvarc_slots(
+        nvarc_submission(),
+        challenges(),
+        preserve_all_valid_candidates=True,
+    )
+    merged, stats = merge_nvarc_with_opencode(
+        nvarc_submission(), [], challenges(), slot_report
+    )
+    assert merged == nvarc_submission()
+    assert stats["retained_nvarc_slots"] == 3
+    assert stats["retained_nvarc_preserved"] is True
+    assert stats["retained_nvarc_sha256"] == stats["retained_output_sha256"]
+    assert verify_retained_nvarc_slots(
+        nvarc_submission(), merged, challenges(), slot_report
+    ) == {
+        "retained_nvarc_slots": 3,
+        "retained_nvarc_sha256": stats["retained_nvarc_sha256"],
+        "retained_output_sha256": stats["retained_output_sha256"],
+        "retained_nvarc_preserved": True,
+    }
 
 
 def test_multi_test_task_is_one_atomic_job():

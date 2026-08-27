@@ -267,6 +267,17 @@ def test_nvarc_architecture_and_visible_scope_preserve_rerun_semantics():
     assert "jobs = build_opencode_jobs(slots, challenges, allowed_task_ids=allowed)" in handoff
 
 
+def test_handoff_keeps_raw_nvarc_as_failure_safe_and_routes_explicit_holes_only():
+    notebook = builder.build_notebook()
+    handoff = "".join(notebook["cells"][11]["source"])
+    assert "preserve_all_valid_candidates=True" in handoff
+    assert "if fail_safe_submission != nvarc:" in handoff
+    assert "holes-only routing changed the raw NVARC fail-safe submission" in handoff
+    assert '"policy": "preserve-all-valid-nvarc-fill-explicit-holes-only"' in handoff
+    assert "atomic_write_json(final_path, nvarc)" in handoff
+    assert "atomic_write_json(final_path, filtered)" not in handoff
+
+
 def test_notebook_cells_have_stable_unique_ids():
     cells = builder.build_notebook()["cells"]
     ids = [cell.get("id") for cell in cells]
