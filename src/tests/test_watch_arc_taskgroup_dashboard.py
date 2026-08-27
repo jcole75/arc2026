@@ -386,6 +386,57 @@ def test_grouped_dashboard_scores_code_and_frozen_candidate_by_task():
     assert task_b["reconciliation_ran"] is None
 
 
+def test_grouped_dashboard_reports_strict_no_test_execution_score_separately():
+    challenges = {
+        "inspected": {"train": [], "test": [{"input": [[0]]}]},
+        "strict": {"train": [], "test": [{"input": [[0]]}]},
+    }
+    solutions = {"inspected": [[[1]]], "strict": [[[2]]]}
+    payload = {
+        "records": [
+            {
+                "task_id": "inspected",
+                "test_index": 0,
+                "attempt_1": [[1]],
+                "audit": {
+                    "protocol_clean": True,
+                    "solver_output_inspection_attempts": [{"tool": "bash"}],
+                },
+            },
+            {
+                "task_id": "strict",
+                "test_index": 0,
+                "attempt_1": [[2]],
+                "audit": {"protocol_clean": True},
+            },
+        ]
+    }
+
+    data = build_dashboard_data(
+        payload=payload,
+        challenges=challenges,
+        solutions=solutions,
+        phases={},
+        state={"active": False, "final": True},
+        source="test",
+        updated_at="now",
+    )
+
+    assert data["metrics"]["official_top1_points"] == 2.0
+    assert data["metrics"]["strict_no_test_execution_top1_points"] == 1.0
+    assert data["metrics"]["strict_no_test_execution_top2_points"] == 1.0
+    assert data["metrics"]["strict_no_test_execution_query_top1"] == 1
+    assert data["metrics"]["solver_output_inspection_top1_points"] == 1.0
+    assert data["protocol_metrics"]["solver_output_inspection_tasks"] == 1
+    inspected = next(task for task in data["tasks"] if task["task_id"] == "inspected")
+    strict = next(task for task in data["tasks"] if task["task_id"] == "strict")
+    assert inspected["solver_output_inspection"] is True
+    assert strict["solver_output_inspection"] is False
+    html = render_html(data, refresh_seconds=0)
+    assert "Strict no-test-execution lower bound" in html
+    assert "excludes ${inspectionTasks} whole task" in html
+
+
 def test_grouped_dashboard_separates_raw_records_from_merge_eligible_score():
     challenges = {
         "clean": {"train": [], "test": [{"input": [[0]]}]},
