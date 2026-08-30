@@ -85,6 +85,8 @@ def test_default_push_regenerates_notebook_before_export(
         assert command[command.index("--docker-image-pinning-type") + 1] == "original"
     else:
         assert "--no-default-models" in command
+        assert command[command.index("--docker-image") + 1] == module.KAGGLE_DOCKER_IMAGE
+        assert command[command.index("--docker-image-pinning-type") + 1] == "original"
 
 
 @pytest.mark.parametrize(

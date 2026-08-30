@@ -20,6 +20,7 @@ OUT_ALL = FIGURES / "w1280_ttt_group_horizon_all.png"
 OUT_SMALL = FIGURES / "w1280_ttt_small_group_frontier.png"
 OUT_EXAMPLES = FIGURES / "w1280_holdout30_top2_ttt_examples.png"
 OUT_G15_CONTROLS = FIGURES / "w1280_g15_3500_repeats_checkpoints.png"
+OUT_SCHEDULE = FIGURES / "w1280_g1_g3_schedule_frontier.png"
 FRONTIER_LEDGER = Path(
     "/media/jcole75/8T/arc2026-runs/"
     "drm_w1280_step1600k_nested_group_ttt_frontier_20260821/frontier_ledger.json"
@@ -65,6 +66,21 @@ DETERMINISTIC_G15_CHECKPOINTS = [
     ("W1280 elastic+edit\n1.9M", 3.500, "W1280"),
     ("LongT5+DRM\n1.65M", 3.333, "LongT5"),
 ]
+
+# AIRV-32 schedule/horizon results completed on 2026-08-22.  The interrupted
+# g1x1000 cosine arm is intentionally omitted because it was scored on only the
+# first 15 parents.
+SCHEDULE_FRONTIER = {
+    "g1 constant, no warmup": [
+        (467, 4.000, 6), (600, 5.000, 7), (800, 16 / 3, 8), (1000, 23 / 6, 6)
+    ],
+    "g1 cosine, no warmup": [
+        (467, 4.500, 6), (600, 13 / 3, 6), (800, 5.000, 7)
+    ],
+    "g1 cosine, 1/7 warmup": [(600, 23 / 6, 6)],
+    "g3 constant, no warmup": [(1400, 4.500, 8)],
+    "g3 cosine, no warmup": [(1400, 14 / 3, 8)],
+}
 
 SPLIT = "#2ca02c"
 JOINT = "#1f77b4"
@@ -388,6 +404,45 @@ def _plot_small_frontier(rows):
     plt.close(fig)
 
 
+def _plot_schedule_frontier():
+    styles = {
+        "g1 constant, no warmup": ("#d95f02", "o", "-"),
+        "g1 cosine, no warmup": ("#1b9e77", "o", "-"),
+        "g1 cosine, 1/7 warmup": ("#7570b3", "s", "None"),
+        "g3 constant, no warmup": ("#e7298a", "D", "None"),
+        "g3 cosine, no warmup": ("#66a61e", "D", "None"),
+    }
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 5.4), constrained_layout=True)
+    for label, values in SCHEDULE_FRONTIER.items():
+        color, marker, linestyle = styles[label]
+        xs = [value[0] for value in values]
+        axes[0].plot(xs, [value[1] for value in values], color=color, marker=marker,
+                     linestyle=linestyle, linewidth=2.2, markersize=7, label=label)
+        axes[1].plot(xs, [value[2] for value in values], color=color, marker=marker,
+                     linestyle=linestyle, linewidth=2.2, markersize=7, label=label)
+        for steps, official, query_hits in values:
+            axes[0].annotate(f"{official:.3f}", (steps, official), xytext=(0, 7),
+                             textcoords="offset points", ha="center", fontsize=7.5, color=color)
+            axes[1].annotate(str(query_hits), (steps, query_hits), xytext=(0, 7),
+                             textcoords="offset points", ha="center", fontsize=8, color=color)
+    axes[0].set_ylabel("Official task-macro points / 30")
+    axes[1].set_ylabel("Solved test outputs / 50")
+    for ax in axes:
+        ax.set_xlabel("TTT optimizer steps / cohort")
+        ax.grid(True, alpha=0.25)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_title("Official ARC score", weight="semibold")
+    axes[1].set_title("Output-level exact hits", weight="semibold")
+    axes[0].legend(fontsize=7.5, loc="lower left")
+    fig.suptitle(
+        "W1280 step-1.6M g1/g3 schedule frontier · holdout30 · AIRV-32 · batch 12",
+        fontsize=14,
+        weight="semibold",
+    )
+    fig.savefig(OUT_SCHEDULE, dpi=180, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 def main() -> None:
     plt.rcParams.update({"font.size": 10, "axes.titlesize": 12, "figure.facecolor": "white", "axes.facecolor": "white"})
     FIGURES.mkdir(parents=True, exist_ok=True)
@@ -398,11 +453,13 @@ def main() -> None:
     _plot_small_frontier(rows)
     _plot_example_compute(rows)
     _plot_g15_controls()
+    _plot_schedule_frontier()
     print(f"Loaded {len(rows)} completed small-group arms from {source}")
     print(f"Wrote {OUT_ALL}")
     print(f"Wrote {OUT_SMALL}")
     print(f"Wrote {OUT_EXAMPLES}")
     print(f"Wrote {OUT_G15_CONTROLS}")
+    print(f"Wrote {OUT_SCHEDULE}")
 
 
 if __name__ == "__main__":

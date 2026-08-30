@@ -6276,6 +6276,7 @@ def main():
     p.add_argument("--tokenizer_dropout_apply_to_labels", action="store_true", help="Apply tokenizer dropout to labels as well (when enabled)")
     p.add_argument("--force_single_char_targets", action="store_true")
     p.add_argument("--dataloader_num_workers", type=int, default=0)
+    p.add_argument("--group_by_length", action="store_true")
     p.add_argument("--ttt_grouped_batching", action="store_true")
     p.add_argument("--ttt_group_chunks_adjacent", action="store_true")
     p.add_argument("--ttt_cohort_batching", action="store_true")
@@ -6968,6 +6969,7 @@ def main():
             seed=args.seed,
             data_seed=args.seed,
             dataloader_num_workers=args.dataloader_num_workers,
+            group_by_length=args.group_by_length,
             dataloader_pin_memory=False,  # Disabled to prevent SIGBUS on NFS/distributed training
             remove_unused_columns=False,
             prediction_loss_only=True,
@@ -6978,6 +6980,21 @@ def main():
 
         TArgsCls = TrainingArguments if args.is_causal_lm else Seq2SeqTrainingArguments
         targs_signature = inspect.signature(TArgsCls.__init__)
+        # transformers 5.x renamed the boolean group_by_length argument to the
+        # train_sampling_strategy selector. Preserve the requested behavior
+        # across both APIs instead of silently dropping length grouping.
+        if (
+            bool(targs.get("group_by_length"))
+            and "group_by_length" not in targs_signature.parameters
+            and "train_sampling_strategy" in targs_signature.parameters
+        ):
+            targs.pop("group_by_length", None)
+            targs["train_sampling_strategy"] = "group_by_length"
+            print(
+                "Mapped group_by_length=True to "
+                "train_sampling_strategy='group_by_length' for installed transformers.",
+                flush=True,
+            )
         if not any(param.kind is inspect.Parameter.VAR_KEYWORD for param in targs_signature.parameters.values()):
             unsupported_targs = sorted(name for name in targs if name not in targs_signature.parameters)
             if unsupported_targs:
@@ -7002,6 +7019,7 @@ def main():
                 f"train_batch_size={resolved_train_batch} "
                 f"n_gpu={trainer_n_gpu} "
                 f"visible_gpu_count={visible_gpu_count} "
+                f"train_sampling_strategy={getattr(training_args, 'train_sampling_strategy', '<legacy>')} "
                 f"CUDA_VISIBLE_DEVICES={visible_devices if visible_devices is not None else '<unset>'}",
                 flush=True,
             )

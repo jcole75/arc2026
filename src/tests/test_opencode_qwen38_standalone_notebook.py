@@ -16,7 +16,7 @@ def notebook_source(notebook: dict) -> str:
     return "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
 
 
-def test_standalone_notebook_is_task_grouped_progressive_and_offline():
+def test_standalone_notebook_is_task_grouped_progressive_and_offline():  # noqa: PLR0915
     notebook = builder.build_notebook()
     source = notebook_source(notebook)
     assert "standalone OpenCode Qwen3.8" in source
@@ -25,9 +25,9 @@ def test_standalone_notebook_is_task_grouped_progressive_and_offline():
     assert "run_nvarc_opencode_fallback.py" in source
     assert "atomic_write_json(output_path, merged)" in source
     assert 'ENSEMBLE_OPENCODE_SERVER_COUNT = 4' in source
-    assert 'ENSEMBLE_OPENCODE_CONCURRENCY = 4' in source
+    assert 'ENSEMBLE_OPENCODE_CONCURRENCY = 16' in source
     assert 'ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True' in source
-    assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in source
+    assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "progressive2"' in source
     assert '"--airv-mode"' in source
     assert '"--job-order"' in source
     assert 'def server_startup_diagnostics() -> str:' in source
@@ -42,8 +42,19 @@ def test_standalone_notebook_is_task_grouped_progressive_and_offline():
     assert '"--solver-tool-first"' in source
     assert 'command.append("--precommit-unrestricted-reasoning")' in source
     assert 'command.append("--no-precommit-format-repair")' in source
-    assert "disagreement alone never permits" in source
-    assert "additional reconcile/edit turn" in source
+    assert 'command.append("--single-code-only")' in source
+    assert 'command.append("--code-only-phase2-prompt")' in source
+    assert 'command.append("--prompt-only-test-inputs")' in source
+    assert 'command.append("--stop-on-training-pass")' in source
+    assert 'command.append("--progressive-multiplex-endpoints")' in source
+    assert '"identity_useful_barrier_complete"' in source
+    assert '"progressive_rotation_blocked_by_useful_identity_barrier"' in source
+    assert "no_nonplaceholder_noncopy_candidate" in source
+    assert '"--opencode-variant"' in source
+    assert '"--progressive-repair-opencode-variant"' in source
+    assert '"ENSEMBLE_OPENCODE_SERVER_CONTEXT_SIZE"' in source
+    assert 'len(server_state["endpoints"]) * max(' in source
+    assert "bounded direct task-level fallback" in source
     assert 'RUNTIME_REQUIRED_ASSETS' in source
     assert 'runtime-manifest.json' in source
     assert 'manifest.get("format_version") != 2' in source
@@ -110,6 +121,7 @@ def test_standalone_settings_assign_each_main_knob_once():
         "ENSEMBLE_OPENCODE_SERVER_COUNT",
         "ENSEMBLE_OPENCODE_CONCURRENCY",
         "ENSEMBLE_OPENCODE_CONTEXT_SIZE",
+        "ENSEMBLE_OPENCODE_SERVER_CONTEXT_SIZE",
         "ENSEMBLE_OPENCODE_AIRV_MODE",
         "ENSEMBLE_OPENCODE_JOB_ORDER",
         "ENSEMBLE_OPENCODE_REQUIRE_L4X4",
@@ -131,24 +143,33 @@ def test_standalone_settings_assign_each_main_knob_once():
         "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT",
         "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET",
+        "ENSEMBLE_OPENCODE_VARIANT",
+        "ENSEMBLE_OPENCODE_PROGRESSIVE_REPAIR_VARIANT",
+        "ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY",
+        "ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT",
+        "ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS",
+        "ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS",
+        "ENSEMBLE_OPENCODE_PROGRESSIVE_MULTIPLEX_ENDPOINTS",
         "ENSEMBLE_OPENCODE_PROOT_ALLOW_BASH",
         "ENSEMBLE_OPENCODE_SANDBOX_NETWORK_MODE",
     )
     for name in names:
         assert sum(line.startswith(name + " ") for line in settings.splitlines()) == 1, name
-    assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768" in settings
-    assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in settings
+    assert "ENSEMBLE_OPENCODE_CONTEXT_SIZE = 16384" in settings
+    assert "ENSEMBLE_OPENCODE_SERVER_CONTEXT_SIZE = 65536" in settings
+    assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 12288" in settings
+    assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "progressive2"' in settings
     assert 'ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"' in settings
-    assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768" in settings
+    assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 3600" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 1" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 8192" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT = 12288" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_TIMEOUT = 900" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 1" in settings
     assert "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1" in settings
-    assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1" in settings
+    assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 5 * 60" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_VALID_CODE_DISCREPANCY = False" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_AFTER_FAILED_RUNTIME_RECOVERY = False" in settings
     assert "ENSEMBLE_OPENCODE_SOLVER_TOOL_FIRST = False" in settings
@@ -156,6 +177,18 @@ def test_standalone_settings_assign_each_main_knob_once():
     assert "ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT = 12288" in settings
     assert "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192" in settings
     assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET = 2048" in settings
+    assert 'ENSEMBLE_OPENCODE_VARIANT = "xhigh"' in settings
+    assert 'ENSEMBLE_OPENCODE_PROGRESSIVE_REPAIR_VARIANT = "xhigh"' in settings
+    assert (
+        "ENSEMBLE_OPENCODE_SERVER_REASONING_EFFORT = ENSEMBLE_OPENCODE_VARIANT"
+        in settings
+    )
+    assert "ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY = False" in settings
+    assert "ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT = False" in settings
+    assert "ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS = True" in settings
+    assert "ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS = True" in settings
+    assert "ENSEMBLE_OPENCODE_SERVER_PARALLEL = 4" in settings
+    assert "ENSEMBLE_OPENCODE_PROGRESSIVE_MULTIPLEX_ENDPOINTS = True" in settings
     assert "ENSEMBLE_OPENCODE_PROOT_ALLOW_BASH = True" in settings
     assert "PRECOMMIT_FORMAT_REPAIR_REASONING_BUDGET" not in settings
 
@@ -177,6 +210,12 @@ def test_visible_run_uses_fixed_dev15_but_hidden_rerun_is_unrestricted():
 
 def test_visible_throughput_scoring_is_post_inference_and_rerun_guarded():
     runtime = "".join(builder.build_notebook()["cells"][-1]["source"])
+    assert '"standalone-opencode-label-free-coverage-v1"' in runtime
+    assert '"projected_useful_tasks_at_12h"' in runtime
+    assert '"projected_hours_for_120_useful_tasks"' in runtime
+    assert runtime.index("OpenCode label-free coverage:") < runtime.index(
+        "if not CFG.is_rerun():"
+    )
     assert "if not CFG.is_rerun():" in runtime
     assert 'arc-agi_evaluation_solutions.json' in runtime
     assert runtime.index("Final submission:") < runtime.index(

@@ -1,0 +1,15 @@
+[Unit]
+Description=Queue GH200A adaptive two-pass OpenCode ARC-2 canary after the live arm
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/arc2026
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-opencode-adaptive-two-pass-holdout8-20260829/scripts/queue_gh200a_opencode_adaptive_two_pass_holdout8_20260829.sh
+Environment=PYTHONUNBUFFERED=1
+Restart=no
+TimeoutStartSec=infinity
+KillMode=process
+
+[Install]
+WantedBy=default.target

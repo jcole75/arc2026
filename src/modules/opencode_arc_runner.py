@@ -7,6 +7,7 @@ an offline Kaggle notebook.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import contextlib
 import hashlib
 import json
@@ -132,8 +133,8 @@ def build_user_prompt(task: dict[str, Any], test_index: int) -> str:
     return "\n".join(parts)
 
 
-def build_task_user_prompt(task: dict[str, Any]) -> str:
-    """Describe one ARC task with every test input kept in the same context."""
+def build_training_user_prompt(task: dict[str, Any]) -> str:
+    """Describe only the supplied training pairs for an ARC task."""
     parts = ["Training examples (compact digit format):"]
     for index, pair in enumerate(task.get("train", []), start=1):
         input_grid = pair["input"]
@@ -146,6 +147,12 @@ def build_task_user_prompt(task: dict[str, Any]) -> str:
                 format_grid_compact(output_grid),
             ]
         )
+    return "\n".join(parts)
+
+
+def build_task_user_prompt(task: dict[str, Any]) -> str:
+    """Describe one ARC task with every test input kept in the same context."""
+    parts = [build_training_user_prompt(task)]
     for test_index, test_pair in enumerate(task.get("test", [])):
         test_input = test_pair["input"]
         parts.extend(
@@ -223,22 +230,31 @@ def seed_task_code_workspace(
     *,
     base_url: str,
     model_id: str,
+    include_test_inputs: bool = True,
 ) -> None:
     """Seed one workspace for a task, never one workspace per test query."""
     scratch_dir.mkdir(parents=True, exist_ok=True)
-    data = {
+    data: dict[str, Any] = {
         "train": [
             {"input": pair.get("input"), "output": pair.get("output")}
             for pair in task.get("train", [])
         ],
-        "test_inputs": [pair.get("input") for pair in task.get("test", [])],
     }
+    if include_test_inputs:
+        data["test_inputs"] = [pair.get("input") for pair in task.get("test", [])]
     (scratch_dir / "arc_data.json").write_text(json.dumps(data), encoding="utf-8")
     (scratch_dir / "README.md").write_text(
         "# ARC task workspace\n\n"
         "Infer one shared transformation and implement `transform(grid)` in `solver.py`. "
         "The same function must be applied independently to every test input.\n\n"
-        + build_task_user_prompt(task)
+        + (
+            build_task_user_prompt(task)
+            if include_test_inputs
+            else build_training_user_prompt(task)
+            + "\n\nTest inputs are supplied only in the initial model message. "
+            "They are deliberately absent from executable workspace files. "
+            "Do not copy or execute them; the host applies the final solver after you stop."
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -344,6 +360,41 @@ def extract_opencode_usage(events: list[dict[str, Any]]) -> dict[str, int]:
     totals["total_tokens"] = totals["input_tokens"] + totals["output_tokens"]
     totals["steps"] = steps
     return totals
+
+
+def read_new_opencode_step_finishes(
+    path: Path,
+    *,
+    offset: int,
+    fragment: bytes = b"",
+) -> tuple[int, int, bytes]:
+    """Count newly completed OpenCode turns without rereading the event stream.
+
+    OpenCode writes one JSON object per line.  ``offset`` tracks bytes already
+    read from the file while ``fragment`` retains an incomplete final line.
+    Malformed/non-JSON lines are deliberately ignored because the wall-clock
+    timeout remains the fail-safe bound.
+    """
+    if not path.is_file():
+        return 0, offset, fragment
+    with path.open("rb") as handle:
+        handle.seek(offset)
+        chunk = handle.read()
+        new_offset = handle.tell()
+    if not chunk:
+        return 0, new_offset, fragment
+    lines = (fragment + chunk).split(b"\n")
+    trailing = lines.pop()
+    steps = 0
+    for raw_line in lines:
+        raw_line = raw_line.strip()
+        if not raw_line.startswith(b"{"):
+            continue
+        with contextlib.suppress(json.JSONDecodeError, UnicodeDecodeError):
+            event = json.loads(raw_line.decode("utf-8"))
+            if isinstance(event, dict) and event.get("type") == "step_finish":
+                steps += 1
+    return steps, new_offset, trailing
 
 
 SANDBOX_PROXY_SCRIPT = r'''#!/usr/bin/env python3
@@ -582,15 +633,261 @@ def build_landlock_sandbox_command(
     return result
 
 
+def _compact_message_size(message: dict[str, Any]) -> int:
+    return len(
+        json.dumps(message, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    )
+
+
+def compact_chat_messages(
+    messages: list[dict[str, Any]],
+    *,
+    threshold_chars: int,
+    tail_chars: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Keep immutable instructions and complete recent tool-call rounds.
+
+    Character budgets are deliberately deterministic and tokenizer-free so the
+    isolated relay can use the same policy in every runtime.  The audit calls
+    them characters, never model tokens.  Any unfamiliar linkage fails open.
+    """
+    if threshold_chars <= 0 or tail_chars <= 0:
+        raise ValueError("compaction threshold and tail must be positive")
+    if tail_chars >= threshold_chars:
+        raise ValueError("compaction tail must be smaller than threshold")
+    if not messages or any(not isinstance(message, dict) for message in messages):
+        return messages, {"compacted": False, "reason": "invalid_messages"}
+    original_chars = sum(_compact_message_size(message) for message in messages)
+    if original_chars <= threshold_chars:
+        return messages, {
+            "compacted": False,
+            "reason": "below_threshold",
+            "original_message_count": len(messages),
+            "retained_message_count": len(messages),
+            "original_message_chars": original_chars,
+            "retained_message_chars": original_chars,
+            "dropped_indices": [],
+        }
+
+    mandatory = {
+        index
+        for index, message in enumerate(messages)
+        if str(message.get("role", "")) in {"system", "developer", "user"}
+    }
+    units: list[list[int]] = []
+    index = 0
+    while index < len(messages):
+        message = messages[index]
+        role = str(message.get("role", ""))
+        if role == "tool":
+            return messages, {
+                "compacted": False,
+                "reason": "orphan_tool_message",
+                "original_message_count": len(messages),
+                "original_message_chars": original_chars,
+            }
+        unit = [index]
+        tool_calls = message.get("tool_calls") if role == "assistant" else None
+        if tool_calls is not None:
+            if not isinstance(tool_calls, list) or not tool_calls:
+                return messages, {
+                    "compacted": False,
+                    "reason": "invalid_tool_calls",
+                    "original_message_count": len(messages),
+                    "original_message_chars": original_chars,
+                }
+            call_ids = {
+                str(call.get("id"))
+                for call in tool_calls
+                if isinstance(call, dict) and call.get("id") is not None
+            }
+            if len(call_ids) != len(tool_calls):
+                return messages, {
+                    "compacted": False,
+                    "reason": "invalid_tool_call_ids",
+                    "original_message_count": len(messages),
+                    "original_message_chars": original_chars,
+                }
+            seen_results: set[str] = set()
+            cursor = index + 1
+            while cursor < len(messages) and str(messages[cursor].get("role", "")) == "tool":
+                tool_call_id = messages[cursor].get("tool_call_id")
+                if tool_call_id is None or str(tool_call_id) not in call_ids:
+                    return messages, {
+                        "compacted": False,
+                        "reason": "mismatched_tool_result",
+                        "original_message_count": len(messages),
+                        "original_message_chars": original_chars,
+                    }
+                if str(tool_call_id) in seen_results:
+                    return messages, {
+                        "compacted": False,
+                        "reason": "duplicate_tool_result",
+                        "original_message_count": len(messages),
+                        "original_message_chars": original_chars,
+                    }
+                seen_results.add(str(tool_call_id))
+                unit.append(cursor)
+                cursor += 1
+            if seen_results != call_ids:
+                return messages, {
+                    "compacted": False,
+                    "reason": "incomplete_tool_round",
+                    "original_message_count": len(messages),
+                    "original_message_chars": original_chars,
+                }
+            index = cursor
+        else:
+            index += 1
+        units.append(unit)
+
+    retained = set(mandatory)
+    tail_used = 0
+    for unit in reversed(units):
+        remaining = [item for item in unit if item not in mandatory]
+        if not remaining:
+            continue
+        unit_chars = sum(_compact_message_size(messages[item]) for item in remaining)
+        retained.update(unit)
+        tail_used += unit_chars
+        # Keep a contiguous suffix.  The oldest included complete unit may
+        # cross the budget; splitting or skipping it would orphan the state
+        # needed by a newer assistant message.
+        if tail_used >= tail_chars:
+            break
+
+    retained_indices = sorted(retained)
+    dropped_indices = [item for item in range(len(messages)) if item not in retained]
+    if not dropped_indices:
+        return messages, {
+            "compacted": False,
+            "reason": "nothing_safe_to_drop",
+            "original_message_count": len(messages),
+            "retained_message_count": len(messages),
+            "original_message_chars": original_chars,
+            "retained_message_chars": original_chars,
+            "dropped_indices": [],
+        }
+    compacted = [messages[item] for item in retained_indices]
+    retained_chars = sum(_compact_message_size(message) for message in compacted)
+    return compacted, {
+        "compacted": True,
+        "reason": "prefix_and_recent_tool_rounds",
+        "original_message_count": len(messages),
+        "retained_message_count": len(compacted),
+        "original_message_chars": original_chars,
+        "retained_message_chars": retained_chars,
+        "dropped_indices": dropped_indices,
+        "retained_indices": retained_indices,
+        "tail_chars": tail_chars,
+        "threshold_chars": threshold_chars,
+    }
+
+
+def rewrite_chat_completions_http_request(
+    request: bytes,
+    *,
+    threshold_chars: int,
+    tail_chars: int,
+) -> tuple[bytes, dict[str, Any] | None]:
+    """Rewrite one framed chat-completions request and force one request/connection."""
+    delimiter = b"\r\n\r\n"
+    if delimiter not in request:
+        return request, None
+    raw_headers, body = request.split(delimiter, 1)
+    try:
+        lines = raw_headers.decode("latin-1").split("\r\n")
+        method, path, version = lines[0].split(" ", 2)
+    except (ValueError, UnicodeDecodeError):
+        return request, None
+    if method.upper() != "POST" or not path.rstrip("/").endswith("/chat/completions"):
+        return request, None
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return request, {
+            "compacted": False,
+            "reason": "invalid_json",
+            "path": path,
+            "request_sha256": hashlib.sha256(request).hexdigest(),
+        }
+    messages = payload.get("messages") if isinstance(payload, dict) else None
+    if not isinstance(messages, list):
+        return request, {
+            "compacted": False,
+            "reason": "missing_messages",
+            "path": path,
+            "request_sha256": hashlib.sha256(request).hexdigest(),
+        }
+    compacted, event = compact_chat_messages(
+        messages,
+        threshold_chars=threshold_chars,
+        tail_chars=tail_chars,
+    )
+    if event.get("compacted"):
+        payload = dict(payload)
+        payload["messages"] = compacted
+        rewritten_body = json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8")
+    else:
+        rewritten_body = body
+    rewritten_headers = [f"{method} {path} {version}"]
+    for line in lines[1:]:
+        if ":" not in line:
+            continue
+        name = line.split(":", 1)[0].strip().lower()
+        if name in {"content-length", "connection", "transfer-encoding"}:
+            continue
+        rewritten_headers.append(line)
+    rewritten_headers.extend(
+        [f"Content-Length: {len(rewritten_body)}", "Connection: close"]
+    )
+    rewritten = "\r\n".join(rewritten_headers).encode("latin-1") + delimiter + rewritten_body
+    event = dict(event)
+    event.update(
+        {
+            "path": path,
+            "original_body_sha256": hashlib.sha256(body).hexdigest(),
+            "forwarded_body_sha256": hashlib.sha256(rewritten_body).hexdigest(),
+            "original_request_bytes": len(request),
+            "forwarded_request_bytes": len(rewritten),
+        }
+    )
+    return rewritten, event
+
+
 class LocalModelRelay:
     """Relay a sandbox-visible Unix socket to a host loopback endpoint."""
 
-    def __init__(self, base_url: str):
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        context_compaction_threshold_chars: int = 0,
+        context_compaction_tail_chars: int = 0,
+        context_compaction_log: Path | None = None,
+    ):
         parsed = urlparse(base_url)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError(f"sandbox requires a loopback HTTP endpoint, got {base_url!r}")
+        if context_compaction_threshold_chars < 0:
+            raise ValueError("context compaction threshold must be non-negative")
+        if context_compaction_tail_chars < 0:
+            raise ValueError("context compaction tail must be non-negative")
+        if bool(context_compaction_threshold_chars) != bool(context_compaction_tail_chars):
+            raise ValueError("context compaction threshold and tail must be enabled together")
+        if (
+            context_compaction_threshold_chars
+            and context_compaction_tail_chars >= context_compaction_threshold_chars
+        ):
+            raise ValueError("context compaction tail must be smaller than the threshold")
         self.host = parsed.hostname
         self.port = parsed.port or 80
+        self.context_compaction_threshold_chars = int(context_compaction_threshold_chars)
+        self.context_compaction_tail_chars = int(context_compaction_tail_chars)
+        self.context_compaction_log = context_compaction_log
+        self._context_compaction_log_lock = threading.Lock()
         self.directory: Path | None = None
         self.socket_path: Path | None = None
         self.listener: socket.socket | None = None
@@ -615,6 +912,81 @@ class LocalModelRelay:
                 with contextlib.suppress(OSError):
                     sock.close()
 
+    @staticmethod
+    def _read_initial_http_request(client: socket.socket) -> tuple[bytes, bool]:
+        """Read one Content-Length request, or return a lossless fail-open prefix."""
+        buffer = bytearray()
+        delimiter = b"\r\n\r\n"
+        while delimiter not in buffer and len(buffer) <= 1024 * 1024:
+            chunk = client.recv(1024 * 1024)
+            if not chunk:
+                return bytes(buffer), False
+            buffer.extend(chunk)
+        if delimiter not in buffer:
+            return bytes(buffer), False
+        raw_headers, body_prefix = bytes(buffer).split(delimiter, 1)
+        try:
+            header_lines = raw_headers.decode("latin-1").split("\r\n")
+            headers = {}
+            for line in header_lines[1:]:
+                name, value = line.split(":", 1)
+                headers[name.strip().lower()] = value.strip()
+            if "chunked" in headers.get("transfer-encoding", "").lower():
+                return bytes(buffer), False
+            content_length = int(headers.get("content-length", ""))
+        except (ValueError, UnicodeDecodeError):
+            return bytes(buffer), False
+        if content_length < 0 or content_length > 256 * 1024 * 1024:
+            return bytes(buffer), False
+        while len(body_prefix) < content_length:
+            chunk = client.recv(min(1024 * 1024, content_length - len(body_prefix)))
+            if not chunk:
+                return raw_headers + delimiter + body_prefix, False
+            body_prefix += chunk
+        if len(body_prefix) != content_length:
+            # Pipelined bytes are deliberately left untouched.  The relay will
+            # not risk rewriting a request it cannot frame exactly.
+            return raw_headers + delimiter + body_prefix, False
+        return raw_headers + delimiter + body_prefix, True
+
+    def _write_context_compaction_event(self, event: dict[str, Any]) -> None:
+        if self.context_compaction_log is None:
+            return
+        line = json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n"
+        with self._context_compaction_log_lock:
+            self.context_compaction_log.parent.mkdir(parents=True, exist_ok=True)
+            with self.context_compaction_log.open("a", encoding="utf-8") as handle:
+                handle.write(line)
+
+    def _handle(self, client: socket.socket) -> None:
+        upstream: socket.socket | None = None
+        try:
+            client.settimeout(30.0)
+            request, complete = self._read_initial_http_request(client)
+            client.settimeout(None)
+            forwarded = request
+            event: dict[str, Any] | None = None
+            if complete and self.context_compaction_threshold_chars:
+                forwarded, event = rewrite_chat_completions_http_request(
+                    request,
+                    threshold_chars=self.context_compaction_threshold_chars,
+                    tail_chars=self.context_compaction_tail_chars,
+                )
+            upstream = socket.create_connection((self.host, self.port), timeout=30.0)
+            upstream.settimeout(None)
+            upstream.sendall(forwarded)
+            if event is not None:
+                self._write_context_compaction_event(event)
+            self._relay(client, upstream)
+            upstream = None
+        except OSError:
+            with contextlib.suppress(OSError):
+                client.close()
+        finally:
+            if upstream is not None:
+                with contextlib.suppress(OSError):
+                    upstream.close()
+
     def _accept(self) -> None:
         assert self.listener is not None
         while not self.stop.is_set():
@@ -622,12 +994,7 @@ class LocalModelRelay:
                 client, _ = self.listener.accept()
             except OSError:
                 return
-            try:
-                upstream = socket.create_connection((self.host, self.port), timeout=30.0)
-            except OSError:
-                client.close()
-                continue
-            thread = threading.Thread(target=self._relay, args=(client, upstream), daemon=True)
+            thread = threading.Thread(target=self._handle, args=(client,), daemon=True)
             thread.start()
             self.threads.append(thread)
 
@@ -1224,18 +1591,49 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     variant: str = "xhigh",
     session_id: str | None = None,
     stop_path: Path | None = None,
+    stop_watch_path: Path | None = None,
+    stop_validator: Callable[[bytes], bool] | None = None,
+    max_steps: int | None = None,
+    max_unmodified_steps: int | None = None,
+    unmodified_watch_sha256: str | None = None,
     sandbox_network_mode: str = "isolated",
     proot_bin: str = "/usr/bin/proot",
     proot_lib_dir: str | Path | None = None,
     proot_allow_bash: bool = False,
     proot_python_bin: str | Path | None = None,
     proot_python_prefix: str | Path | None = None,
+    context_compaction_threshold_chars: int = 0,
+    context_compaction_tail_chars: int = 0,
 ) -> tuple[dict[str, Any], str, list[dict[str, Any]]]:
     if _OPENCODE_SHUTDOWN.is_set():
         raise RuntimeError("OpenCode evaluator is shutting down")
     variant = str(variant).strip()
     if not variant:
         raise ValueError("OpenCode variant must be non-empty")
+    if max_steps is not None and int(max_steps) <= 0:
+        raise ValueError("max_steps must be a positive integer when supplied")
+    if max_unmodified_steps is not None and int(max_unmodified_steps) <= 0:
+        raise ValueError("max_unmodified_steps must be a positive integer when supplied")
+    if max_unmodified_steps is not None and stop_watch_path is None:
+        raise ValueError("max_unmodified_steps requires a stop_watch_path")
+    if unmodified_watch_sha256 is not None and max_unmodified_steps is None:
+        raise ValueError("unmodified_watch_sha256 requires max_unmodified_steps")
+    if context_compaction_threshold_chars < 0 or context_compaction_tail_chars < 0:
+        raise ValueError("context compaction budgets must be non-negative")
+    if bool(context_compaction_threshold_chars) != bool(context_compaction_tail_chars):
+        raise ValueError("context compaction threshold and tail must be enabled together")
+    if (
+        context_compaction_threshold_chars
+        and context_compaction_tail_chars >= context_compaction_threshold_chars
+    ):
+        raise ValueError("context compaction tail must be smaller than the threshold")
+    if context_compaction_threshold_chars and (
+        not sandbox or sandbox_network_mode != "isolated"
+    ):
+        raise ValueError("context compaction requires the isolated model relay")
+    sandbox_dir = scratch_dir / ".sandbox"
+    sandbox_dir.mkdir(parents=True, exist_ok=True)
+    context_compaction_log = sandbox_dir / "context_compaction.jsonl"
     relay_context: Any = contextlib.nullcontext(None)
     if sandbox_network_mode not in {"isolated", "host", "landlock", "proot"}:
         raise ValueError(f"unsupported sandbox network mode: {sandbox_network_mode!r}")
@@ -1248,7 +1646,14 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     if sandbox and sandbox_network_mode == "isolated":
         parsed = urlparse(base_url)
         port = parsed.port or 80
-        relay_context = LocalModelRelay(base_url)
+        relay_context = LocalModelRelay(
+            base_url,
+            context_compaction_threshold_chars=context_compaction_threshold_chars,
+            context_compaction_tail_chars=context_compaction_tail_chars,
+            context_compaction_log=(
+                context_compaction_log if context_compaction_threshold_chars else None
+            ),
+        )
     elif not sandbox:
         command = [
             opencode_bin, "run", "--pure", "--dir", str(scratch_dir), "--model", model,
@@ -1258,18 +1663,30 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
         if session_id:
             command.extend(["--session", session_id])
         command.append(prompt)
-    sandbox_dir = scratch_dir / ".sandbox"
-    sandbox_dir.mkdir(parents=True, exist_ok=True)
     raw_stdout = sandbox_dir / "opencode.raw.stdout"
     raw_stderr = sandbox_dir / "opencode.raw.stderr"
     stopped_after_artifact = False
+    stopped_after_step_cap = False
+    stopped_after_unmodified_step_cap = False
+    stop_reason: str | None = None
     timed_out = False
+    observed_steps = 0
+    initial_watch_sha256 = unmodified_watch_sha256
+    if (
+        max_unmodified_steps is not None
+        and initial_watch_sha256 is None
+        and stop_watch_path is not None
+        and stop_watch_path.is_file()
+    ):
+        initial_watch_sha256 = hashlib.sha256(stop_watch_path.read_bytes()).hexdigest()
     proot_stage_bash_allowed = False
     with relay_context as relay:
         if sandbox:
             parsed = urlparse(base_url)
             port = parsed.port or 80
             if sandbox_network_mode == "landlock":
+                for relative in (".home", ".cache", ".local/share", ".config", ".tmp"):
+                    (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
                 agent_command = [
                     str(Path(opencode_bin).resolve()), "run", "--pure", "--dir", str(scratch_dir),
                     "--model", model, "--variant", variant, "--auto", "--format", "json",
@@ -1288,6 +1705,9 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                         "XDG_CONFIG_HOME": str(scratch_dir / ".config"),
                         "XDG_DATA_HOME": str(scratch_dir / ".local/share"),
                         "XDG_CACHE_HOME": str(scratch_dir / ".cache"),
+                        "TMPDIR": str(scratch_dir / ".tmp"),
+                        "TMP": str(scratch_dir / ".tmp"),
+                        "TEMP": str(scratch_dir / ".tmp"),
                         "NO_PROXY": "127.0.0.1,localhost",
                         "HTTP_PROXY": "",
                         "HTTPS_PROXY": "",
@@ -1357,6 +1777,11 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 deadline = time.monotonic() + timeout_s
                 artifact_state: tuple[int, int] | None = None
                 artifact_stable_since: float | None = None
+                watched_state: tuple[int, int] | None = None
+                watched_stable_since: float | None = None
+                last_validated_sha256: str | None = None
+                event_scan_offset = 0
+                event_scan_fragment = b""
                 while process.poll() is None:
                     now = time.monotonic()
                     if _OPENCODE_SHUTDOWN.is_set():
@@ -1372,6 +1797,77 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                             artifact_stable_since = now
                         if artifact_stable_since is not None and now - artifact_stable_since >= 0.75:
                             stopped_after_artifact = True
+                            stop_reason = "artifact"
+                            os.killpg(process.pid, signal.SIGTERM)
+                            break
+                    if (
+                        stop_watch_path is not None
+                        and stop_validator is not None
+                        and stop_watch_path.is_file()
+                    ):
+                        watched_stat = stop_watch_path.stat()
+                        current_watched_state = (
+                            watched_stat.st_size,
+                            watched_stat.st_mtime_ns,
+                        )
+                        if (
+                            watched_stat.st_size > 2
+                            and current_watched_state == watched_state
+                        ):
+                            watched_stable_since = watched_stable_since or now
+                        else:
+                            watched_state = current_watched_state
+                            watched_stable_since = now
+                        if (
+                            watched_stable_since is not None
+                            and now - watched_stable_since >= 0.75
+                        ):
+                            source = stop_watch_path.read_bytes()
+                            source_sha256 = hashlib.sha256(source).hexdigest()
+                            if source_sha256 != last_validated_sha256:
+                                last_validated_sha256 = source_sha256
+                                try:
+                                    validator_passed = stop_validator(source)
+                                except Exception:  # fail open; the stage timeout remains authoritative
+                                    validator_passed = False
+                                if validator_passed:
+                                    stopped_after_artifact = True
+                                    stop_reason = "validated_watch"
+                                    os.killpg(process.pid, signal.SIGTERM)
+                                    break
+                    if max_steps is not None or max_unmodified_steps is not None:
+                        (
+                            new_steps,
+                            event_scan_offset,
+                            event_scan_fragment,
+                        ) = read_new_opencode_step_finishes(
+                            raw_stdout,
+                            offset=event_scan_offset,
+                            fragment=event_scan_fragment,
+                        )
+                        observed_steps += new_steps
+                        if (
+                            new_steps > 0
+                            and max_unmodified_steps is not None
+                            and observed_steps >= int(max_unmodified_steps)
+                            and stop_watch_path is not None
+                            and stop_watch_path.is_file()
+                        ):
+                            with contextlib.suppress(OSError):
+                                current_sha256 = hashlib.sha256(
+                                    stop_watch_path.read_bytes()
+                                ).hexdigest()
+                                if (
+                                    initial_watch_sha256 is not None
+                                    and current_sha256 == initial_watch_sha256
+                                ):
+                                    stopped_after_unmodified_step_cap = True
+                                    stop_reason = "unmodified_step_cap"
+                                    os.killpg(process.pid, signal.SIGTERM)
+                                    break
+                        if max_steps is not None and observed_steps >= int(max_steps):
+                            stopped_after_step_cap = True
+                            stop_reason = "step_cap"
                             os.killpg(process.pid, signal.SIGTERM)
                             break
                     if now >= deadline:
@@ -1411,7 +1907,11 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     stage_error = None
     if timed_out:
         stage_error = f"opencode timed out after {timeout_s}s"
-    elif returncode != 0 and not stopped_after_artifact:
+    elif returncode != 0 and not (
+        stopped_after_artifact
+        or stopped_after_step_cap
+        or stopped_after_unmodified_step_cap
+    ):
         stage_error = stderr[-4000:] or f"opencode exited with status {returncode}"
     return (
         {
@@ -1431,9 +1931,30 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 else True
             ),
             "stopped_after_artifact": stopped_after_artifact,
+            "stopped_after_step_cap": stopped_after_step_cap,
+            "stopped_after_unmodified_step_cap": stopped_after_unmodified_step_cap,
+            "stop_reason": stop_reason,
+            "max_steps": int(max_steps) if max_steps is not None else None,
+            "max_unmodified_steps": (
+                int(max_unmodified_steps)
+                if max_unmodified_steps is not None
+                else None
+            ),
+            "unmodified_watch_sha256": initial_watch_sha256,
+            "observed_steps_at_stop": observed_steps,
             "timed_out": timed_out,
             "event_log": str(event_log),
             "stderr_log": str(stderr_log),
+            "context_compaction": {
+                "enabled": bool(context_compaction_threshold_chars),
+                "threshold_chars": int(context_compaction_threshold_chars),
+                "tail_chars": int(context_compaction_tail_chars),
+                "log": (
+                    str(context_compaction_log)
+                    if context_compaction_threshold_chars
+                    else None
+                ),
+            },
             "usage": usage,
             "error": stage_error,
         },

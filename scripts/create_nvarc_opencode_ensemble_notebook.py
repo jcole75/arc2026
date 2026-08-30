@@ -88,7 +88,19 @@ ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"
 ## "single" is the strongest broadly tested protocol: one deep precommit+code
 ## rollout per atomic task. The optional "progressive2" and "adaptive2" modes
 ## trade depth for geometric-view breadth, but are not the submission default.
+## "adaptive_two_pass" is an opt-in coverage experiment: medium/tool-first
+## first, then xhigh code-only only for structurally unusable or failed-training
+## requested slots (a valid primary attempt_1 is retained).
+## Its two 900-second stage ceilings keep the per-task adaptive budget <=1800s.
 ENSEMBLE_OPENCODE_AIRV_MODE = "single"
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "medium"
+ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT = "xhigh"
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT = 900
+ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT = 900
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 12
+ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MAX_AGENT_STEPS = 0
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET = 4096
+ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS = 60
 ENSEMBLE_OPENCODE_CONTEXT_SIZE = 65536
 ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768
 # Exact-compatible GH200 evidence found valuable solver commits well beyond
@@ -604,7 +616,11 @@ for gpu in range(server_count):
     command = [
         str(llama_server), "--model", str(gguf), "--host", "127.0.0.1", "--port", str(port),
         "--alias", model_id, "--ctx-size",
-        str(getattr(CFG, "ENSEMBLE_OPENCODE_CONTEXT_SIZE", 65536)),
+        str(getattr(
+            CFG,
+            "ENSEMBLE_OPENCODE_SERVER_CONTEXT_SIZE",
+            getattr(CFG, "ENSEMBLE_OPENCODE_CONTEXT_SIZE", 65536),
+        )),
         "--n-gpu-layers", "999", "--flash-attn", "on", "--cache-type-k",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_KV_CACHE_TYPE", "q8_0")),
         "--cache-type-v", str(getattr(CFG, "ENSEMBLE_OPENCODE_KV_CACHE_TYPE", "q8_0")),
@@ -615,7 +631,12 @@ for gpu in range(server_count):
         "--cont-batching", "--spec-type", "draft-mtp", "--spec-draft-n-max", "2",
         "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0",
         "--repeat-penalty", "1.0", "--presence-penalty", "0.0", "--offline", "--jinja",
-        "--reasoning", "on", "--reasoning-format", "deepseek", "--reasoning-effort", "xhigh",
+        "--reasoning", "on", "--reasoning-format", "deepseek", "--reasoning-effort",
+        str(getattr(
+            CFG,
+            "ENSEMBLE_OPENCODE_SERVER_REASONING_EFFORT",
+            getattr(CFG, "ENSEMBLE_OPENCODE_VARIANT", "xhigh"),
+        )),
         "--reasoning-budget",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET", 8192)),
         "--no-reasoning-preserve",
@@ -1072,6 +1093,38 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         "--scratch-root", str(working / "opencode-workspaces"),
         "--base-urls", ",".join(server_state["endpoints"]),
         "--model-id", str(server_state["model_id"]),
+        "--opencode-variant",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_VARIANT", "xhigh")),
+        "--adaptive-first-variant",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT", "medium")),
+        "--adaptive-second-variant",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT", "xhigh")),
+        "--adaptive-first-stage-timeout",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT", 900)),
+        "--adaptive-second-stage-timeout",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT", 900)),
+        "--adaptive-first-max-agent-steps",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS", 12)),
+        "--adaptive-second-max-agent-steps",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MAX_AGENT_STEPS", 0)),
+        "--adaptive-first-reasoning-budget",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET", 4096)),
+        "--adaptive-second-min-remaining-seconds",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS", 60)),
+        *(
+            [
+                "--progressive-repair-opencode-variant",
+                str(CFG.ENSEMBLE_OPENCODE_PROGRESSIVE_REPAIR_VARIANT),
+            ]
+            if str(
+                getattr(
+                    CFG,
+                    "ENSEMBLE_OPENCODE_PROGRESSIVE_REPAIR_VARIANT",
+                    "",
+                )
+            ).strip()
+            else []
+        ),
         "--context-size", str(getattr(CFG, "ENSEMBLE_OPENCODE_CONTEXT_SIZE", 65536)),
         "--output-limit", str(getattr(CFG, "ENSEMBLE_OPENCODE_OUTPUT_LIMIT", 32768)),
         "--stage-timeout", str(getattr(CFG, "ENSEMBLE_OPENCODE_STAGE_TIMEOUT", 3600)),
@@ -1096,7 +1149,9 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         "--final-candidate-reasoning-budget",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET", 2048)),
         "--concurrency", str(min(
-            len(server_state["endpoints"]),
+            len(server_state["endpoints"]) * max(
+                1, int(getattr(CFG, "ENSEMBLE_OPENCODE_SERVER_PARALLEL", 1))
+            ),
             int(getattr(CFG, "ENSEMBLE_OPENCODE_CONCURRENCY", 4)),
         )),
         "--airv-mode", str(getattr(CFG, "ENSEMBLE_OPENCODE_AIRV_MODE", "single")),
@@ -1131,6 +1186,8 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         command.append("--reconcile-after-failed-runtime-recovery")
     if bool(getattr(CFG, "ENSEMBLE_OPENCODE_SOLVER_TOOL_FIRST", False)):
         command.append("--solver-tool-first")
+    if bool(getattr(CFG, "ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS", False)):
+        command.append("--stop-on-training-pass")
     if bool(
         getattr(CFG, "ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING", False)
     ):
@@ -1141,6 +1198,14 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         command.append("--precommit-unrestricted-reasoning")
     if not bool(getattr(CFG, "ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR", True)):
         command.append("--no-precommit-format-repair")
+    if bool(getattr(CFG, "ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY", False)):
+        command.append("--single-code-only")
+    if bool(getattr(CFG, "ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT", False)):
+        command.append("--code-only-phase2-prompt")
+    if bool(getattr(CFG, "ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS", False)):
+        command.append("--prompt-only-test-inputs")
+    if bool(getattr(CFG, "ENSEMBLE_OPENCODE_PROGRESSIVE_MULTIPLEX_ENDPOINTS", False)):
+        command.append("--progressive-multiplex-endpoints")
     print("Starting label-free OpenCode fallback:", command)
     process = None
     try:

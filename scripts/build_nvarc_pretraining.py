@@ -37,7 +37,13 @@ def _run(cmd: list[str]) -> str:
 
 def _list_dataset_files(dataset: str) -> list[dict[str, str]]:
     stdout = _run(["kaggle", "datasets", "files", dataset, "--page-size", "200", "--csv"])
-    lines = [line for line in stdout.splitlines() if not line.startswith("Next Page Token = ")]
+    lines = [
+        line
+        for line in stdout.splitlines()
+        if line.strip()
+        and not line.startswith("Next Page Token = ")
+        and not line.startswith("Warning:")
+    ]
     return list(csv.DictReader(lines))
 
 

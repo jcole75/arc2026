@@ -25,10 +25,13 @@ if str(SCRIPTS) not in sys.path:
 import eval_opencode_precommit_reconcile_arc2 as protocol  # noqa: E402
 from src.modules.nvarc_opencode_ensemble import (  # noqa: E402
     aggregate_airv_view_records,
+    as_arc_grid,
     atomic_write_json,
     build_opencode_jobs,
     build_progressive_view_plan,
     classify_nvarc_slots,
+    grids_equal,
+    is_placeholder_grid,
     load_nvarc_occurrence_counts,
     merge_nvarc_with_opencode,
     reconstruct_airv_view_records,
@@ -117,7 +120,10 @@ def load_task_panel(
     manifest = json.loads(raw_manifest)
     if not isinstance(manifest, dict):
         raise SystemExit("task panel manifest must be a JSON object")
-    if manifest.get("protocol") != "arc2-label-free-paired-panels-v1":
+    if manifest.get("protocol") not in {
+        "arc2-label-free-paired-panels-v1",
+        "arc2-label-free-paired-panels-v2",
+    }:
         raise SystemExit("unsupported task panel manifest protocol")
     source = manifest.get("source") or {}
     challenge_sha256 = hashlib.sha256(challenges_path.read_bytes()).hexdigest()
@@ -161,7 +167,17 @@ def _evaluate_job(
         set(spec.get("empty_slots") or []) == {"attempt_1", "attempt_2"}
         for spec in query_specs
     )
-    views = route_airv_views(job, args.airv_mode)
+    if args.airv_mode == "adaptive_two_pass":
+        worker_args = copy.copy(args)
+        worker_args.base_url = endpoint
+        records = protocol.evaluate_adaptive_two_pass_task(
+            task_id,
+            challenges[task_id],
+            query_specs,
+            args=worker_args,
+        )
+    else:
+        views = route_airv_views(job, args.airv_mode)
     if args.airv_mode == "single":
         worker_args = copy.copy(args)
         worker_args.base_url = endpoint
@@ -196,7 +212,7 @@ def _evaluate_job(
                 }
                 for spec in query_specs
             ]
-    else:
+    elif args.airv_mode != "adaptive_two_pass":
         # Each transformed view receives an independent workspace and agent
         # rollout. Views run sequentially on this endpoint because Kaggle's
         # production llama.cpp servers use one decoding slot each; task-level
@@ -261,6 +277,12 @@ def _evaluate_progressive_view(
     view_args = copy.copy(args)
     view_args.base_url = endpoint
     view_args.scratch_root = args.scratch_root / "airv_views" / task_id / view
+    repair_variant = getattr(args, "progressive_repair_opencode_variant", None)
+    view_args.opencode_variant = (
+        repair_variant
+        if view == "rot90" and repair_variant
+        else args.opencode_variant
+    )
     transformed_task = transform_task_for_view(challenges[task_id], view)
     rows = protocol.evaluate_code_only_task(
         task_id, transformed_task, query_specs, args=view_args
@@ -270,6 +292,7 @@ def _evaluate_progressive_view(
             continue
         row["endpoint"] = endpoint
         row["airv_view"] = view
+        row["progressive_opencode_variant"] = view_args.opencode_variant
         row["progressive_phase"] = plan_item["phase"]
         row["fallback_priority"] = int(job["priority"])
         row["nvarc_empty_slots"] = next(
@@ -394,6 +417,7 @@ def _update_progressive_completion_metadata(
     metadata: dict[str, Any],
     records: list[dict[str, Any]],
     jobs: list[dict[str, Any]],
+    challenges: dict[str, Any],
     *,
     last_event: dict[str, Any] | None,
 ) -> None:
@@ -407,6 +431,10 @@ def _update_progressive_completion_metadata(
         if "rot90" in completed:
             rot90_tasks.append(task_id)
     attempts = list(metadata.get("progressive_view_attempts") or [])
+    useful = _progressive_useful_identity_coverage(records, jobs, challenges)
+    published_useful = _progressive_useful_published_coverage(
+        records, jobs, challenges
+    )
     metadata["progressive_completion"] = {
         "identity_completed_task_count": len(identity_tasks),
         "identity_completed_task_ids": identity_tasks,
@@ -416,7 +444,166 @@ def _update_progressive_completion_metadata(
         "failed_or_unclean_attempt_count": sum(
             not bool(row.get("clean")) for row in attempts
         ),
+        **useful,
+        **published_useful,
         "last_event": last_event,
+    }
+
+
+def _progressive_useful_identity_coverage(
+    records: list[dict[str, Any]],
+    jobs: list[dict[str, Any]],
+    challenges: dict[str, Any],
+) -> dict[str, Any]:
+    """Count label-safe, non-placeholder identity candidates.
+
+    A structurally clean checkpoint can still contain no candidate, a ``[[0]]``
+    placeholder, or a fallback copy of the visible test input.  Those rows are
+    useful for audit/resume but do not satisfy the production first-pass
+    coverage gate.
+    """
+    useful_task_ids: list[str] = []
+    useful_query_count = 0
+    expected_query_count = 0
+    unusable_queries: list[dict[str, Any]] = []
+    for job in jobs:
+        task_id = str(job["task_id"])
+        query_specs = list(job.get("queries") or [])
+        expected_query_count += len(query_specs)
+        raw_rows, reconstruction_errors = reconstruct_airv_view_records(
+            task_id, query_specs, _task_rows(records, task_id), "identity"
+        )
+        raw_by_index = {
+            int(row["test_index"]): row
+            for row in raw_rows
+            if isinstance(row, dict) and isinstance(row.get("test_index"), int)
+        }
+        task_is_useful = bool(query_specs) and not reconstruction_errors
+        for spec in query_specs:
+            test_index = int(spec["test_index"])
+            row = raw_by_index.get(test_index)
+            visible_input = (
+                challenges.get(task_id, {}).get("test", [{}])[test_index].get("input")
+                if test_index
+                < len(challenges.get(task_id, {}).get("test", []))
+                else None
+            )
+            candidates: list[list[list[int]]] = []
+            if row is not None:
+                for attempt in ("attempt_1", "attempt_2"):
+                    grid = as_arc_grid(row.get(attempt))
+                    source = str(row.get(f"{attempt}_source") or "").lower()
+                    if (
+                        grid is not None
+                        and not is_placeholder_grid(grid)
+                        and not grids_equal(grid, visible_input)
+                        and "copy_input" not in source
+                        and "input_copy" not in source
+                    ):
+                        candidates.append(grid)
+            if candidates:
+                useful_query_count += 1
+                continue
+            task_is_useful = False
+            unusable_queries.append(
+                {
+                    "task_id": task_id,
+                    "test_index": test_index,
+                    "reason": (
+                        "identity_reconstruction_failed"
+                        if reconstruction_errors
+                        else "no_nonplaceholder_noncopy_candidate"
+                    ),
+                }
+            )
+        if task_is_useful:
+            useful_task_ids.append(task_id)
+    return {
+        "identity_useful_task_count": len(useful_task_ids),
+        "identity_useful_task_ids": useful_task_ids,
+        "identity_expected_task_count": len(jobs),
+        "identity_useful_query_count": useful_query_count,
+        "identity_expected_query_count": expected_query_count,
+        "identity_unusable_queries": unusable_queries,
+        "identity_useful_barrier_complete": (
+            len(useful_task_ids) == len(jobs)
+            and useful_query_count == expected_query_count
+        ),
+    }
+
+
+def _progressive_useful_published_coverage(
+    records: list[dict[str, Any]],
+    jobs: list[dict[str, Any]],
+    challenges: dict[str, Any],
+) -> dict[str, Any]:
+    """Count useful candidates in the currently published aggregate.
+
+    This includes a rotated candidate generated specifically to repair an
+    unusable identity result. It measures final breadth; it does not authorize
+    broad second passes before the identity-only gate.
+    """
+    useful_task_ids: list[str] = []
+    useful_query_count = 0
+    expected_query_count = 0
+    unusable_queries: list[dict[str, Any]] = []
+    for job in jobs:
+        task_id = str(job["task_id"])
+        query_specs = list(job.get("queries") or [])
+        expected_query_count += len(query_specs)
+        outer_by_index, validation_errors = validate_airv_view_records(
+            task_id, query_specs, _task_rows(records, task_id)
+        )
+        task_is_useful = bool(query_specs) and not validation_errors
+        for spec in query_specs:
+            test_index = int(spec["test_index"])
+            row = outer_by_index.get(test_index)
+            visible_input = (
+                challenges.get(task_id, {}).get("test", [{}])[test_index].get("input")
+                if test_index < len(challenges.get(task_id, {}).get("test", []))
+                else None
+            )
+            candidates: list[list[list[int]]] = []
+            if row is not None:
+                for attempt in ("attempt_1", "attempt_2"):
+                    grid = as_arc_grid(row.get(attempt))
+                    source = str(row.get(f"{attempt}_source") or "").lower()
+                    if (
+                        grid is not None
+                        and not is_placeholder_grid(grid)
+                        and not grids_equal(grid, visible_input)
+                        and "copy_input" not in source
+                        and "input_copy" not in source
+                    ):
+                        candidates.append(grid)
+            if candidates:
+                useful_query_count += 1
+                continue
+            task_is_useful = False
+            unusable_queries.append(
+                {
+                    "task_id": task_id,
+                    "test_index": test_index,
+                    "reason": (
+                        "published_aggregate_validation_failed"
+                        if validation_errors
+                        else "no_nonplaceholder_noncopy_candidate"
+                    ),
+                }
+            )
+        if task_is_useful:
+            useful_task_ids.append(task_id)
+    return {
+        "coverage_useful_task_count": len(useful_task_ids),
+        "coverage_useful_task_ids": useful_task_ids,
+        "coverage_expected_task_count": len(jobs),
+        "coverage_useful_query_count": useful_query_count,
+        "coverage_expected_query_count": expected_query_count,
+        "coverage_unusable_queries": unusable_queries,
+        "coverage_barrier_complete": (
+            len(useful_task_ids) == len(jobs)
+            and useful_query_count == expected_query_count
+        ),
     }
 
 
@@ -473,7 +660,11 @@ def _resume_manifest(
 
     return {
         "format_version": 3,
-        "protocol": "nvarc-opencode-progressive-airv-v3",
+        "protocol": (
+            "nvarc-opencode-adaptive-two-pass-v1"
+            if args.airv_mode == "adaptive_two_pass"
+            else "nvarc-opencode-progressive-airv-v3"
+        ),
         "challenges_sha256": _canonical_sha256(
             _label_free_challenge_projection(challenges)
         ),
@@ -484,6 +675,33 @@ def _resume_manifest(
         "settings": {
             "model_id": args.model_id,
             "opencode_variant": args.opencode_variant,
+            "progressive_repair_opencode_variant": (
+                getattr(args, "progressive_repair_opencode_variant", None)
+            ),
+            "adaptive_first_variant": str(
+                getattr(args, "adaptive_first_variant", "medium") or "medium"
+            ),
+            "adaptive_second_variant": str(
+                getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"
+            ),
+            "adaptive_first_stage_timeout": float(
+                getattr(args, "adaptive_first_stage_timeout", 900)
+            ),
+            "adaptive_second_stage_timeout": float(
+                getattr(args, "adaptive_second_stage_timeout", 900)
+            ),
+            "adaptive_first_max_agent_steps": int(
+                getattr(args, "adaptive_first_max_agent_steps", 12)
+            ),
+            "adaptive_second_max_agent_steps": int(
+                getattr(args, "adaptive_second_max_agent_steps", 0)
+            ),
+            "adaptive_first_reasoning_budget": int(
+                getattr(args, "adaptive_first_reasoning_budget", 4096)
+            ),
+            "adaptive_second_min_remaining_seconds": float(
+                getattr(args, "adaptive_second_min_remaining_seconds", 60)
+            ),
             "airv_mode": args.airv_mode,
             "job_order": getattr(args, "job_order", "challenge"),
             "airv_two_empty_views": ["identity", "rot90"],
@@ -496,6 +714,10 @@ def _resume_manifest(
             "context_size": args.context_size,
             "output_limit": args.output_limit,
             "stage_timeout": args.stage_timeout,
+            "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
+            "max_unmodified_solver_steps": int(
+                getattr(args, "max_unmodified_solver_steps", 0)
+            ),
             "recovery_timeout": args.recovery_timeout,
             "final_candidate_timeout": args.final_candidate_timeout,
             "direct_output_limit": args.direct_output_limit,
@@ -506,12 +728,55 @@ def _resume_manifest(
             ),
             "precommit_format_repair": bool(args.precommit_format_repair),
             "solver_tool_first": bool(args.solver_tool_first),
+            "structured_synthesis_prompt": bool(
+                getattr(args, "structured_synthesis_prompt", False)
+            ),
+            "arc2_agent_skill_version": (
+                protocol.ARC2_AGENT_SKILL_VERSION
+                if bool(getattr(args, "structured_synthesis_prompt", False))
+                else None
+            ),
+            "arc2_agent_skill_sha256": (
+                protocol.ARC2_AGENT_SKILL_SHA256
+                if bool(getattr(args, "structured_synthesis_prompt", False))
+                else None
+            ),
+            "wikiskill_process_addendum_sha256": getattr(
+                args, "wikiskill_process_addendum_sha256", None
+            ),
+            "detailed_training_feedback": bool(
+                getattr(args, "detailed_training_feedback", False)
+            ),
+            "no_write_rescue_timeout": float(
+                getattr(args, "no_write_rescue_timeout", 0) or 0
+            ),
+            "no_write_rescue_variant": str(
+                getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"
+            ),
+            "no_write_rescue_max_steps": int(
+                getattr(args, "no_write_rescue_max_steps", 8) or 0
+            ),
+            "stop_on_training_pass": bool(
+                getattr(args, "stop_on_training_pass", False)
+            ),
             "single_code_only": bool(getattr(args, "single_code_only", False)),
+            "code_only_phase2_prompt": bool(
+                getattr(args, "code_only_phase2_prompt", False)
+            ),
+            "prompt_only_test_inputs": bool(
+                getattr(args, "prompt_only_test_inputs", False)
+            ),
             "solver_use_precommit_reasoning": bool(
                 args.solver_use_precommit_reasoning
             ),
             "opencode_sandbox": bool(args.opencode_sandbox),
             "sandbox_network_mode": args.sandbox_network_mode,
+            "context_compaction_threshold_chars": int(
+                getattr(args, "context_compaction_threshold_chars", 0) or 0
+            ),
+            "context_compaction_tail_chars": int(
+                getattr(args, "context_compaction_tail_chars", 0) or 0
+            ),
             "proot_allow_bash": bool(args.proot_allow_bash),
             "opencode_bin": path_setting("opencode_bin"),
             "bwrap_bin": path_setting("bwrap_bin"),
@@ -668,13 +933,33 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
         stop_at if stop_at != float("inf") else None
     )
     _update_progressive_completion_metadata(
-        metadata, records, jobs, last_event=None
+        metadata, records, jobs, challenges, last_event=None
     )
     merge_stats: dict[str, Any] = {}
 
     for phase, view, _purpose in PROGRESSIVE_PHASES:
         if time.time() >= stop_at:
             break
+        repair_task_ids: set[str] = set()
+        if view == "rot90":
+            coverage = _progressive_useful_identity_coverage(
+                records, jobs, challenges
+            )
+            if not coverage["identity_useful_barrier_complete"]:
+                metadata["progressive_rotation_blocked_by_useful_identity_barrier"] = (
+                    True
+                )
+                metadata["progressive_rotation_blocked_identity_coverage"] = coverage
+                useful_task_ids = set(coverage["identity_useful_task_ids"])
+                repair_task_ids = {
+                    str(job["task_id"])
+                    for job in jobs
+                    if str(job["task_id"]) not in useful_task_ids
+                }
+                metadata["progressive_identity_gap_repair_task_ids"] = sorted(
+                    repair_task_ids
+                )
+                metadata["progressive_rotation_restricted_to_identity_gaps"] = True
         phase_items = [item for item in plan if item["phase"] == phase]
         runnable: list[dict[str, Any]] = []
         for item in phase_items:
@@ -685,6 +970,12 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                 continue
             # A rotation can only upgrade a clean, already committed identity.
             if view == "rot90" and "identity" not in completed:
+                continue
+            if (
+                view == "rot90"
+                and repair_task_ids
+                and item["task_id"] not in repair_task_ids
+            ):
                 continue
             runnable.append(item)
         pending = iter(runnable)
@@ -725,6 +1016,12 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                         "task_id": task_id,
                         "phase": phase,
                         "view": view,
+                        "opencode_variant": (
+                            args.progressive_repair_opencode_variant
+                            if view == "rot90"
+                            and args.progressive_repair_opencode_variant
+                            else args.opencode_variant
+                        ),
                         "phase_order": item["phase_order"],
                         "endpoint": endpoint,
                         "visible_cell_count": item["visible_cell_count"],
@@ -794,6 +1091,7 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                         metadata,
                         records,
                         jobs,
+                        challenges,
                         last_event={
                             "task_id": task_id,
                             "phase": phase,
@@ -859,9 +1157,80 @@ def parse_args() -> argparse.Namespace:
         default="xhigh",
         help="Provider-specific OpenCode reasoning variant (for example high or xhigh).",
     )
+    parser.add_argument(
+        "--progressive-repair-opencode-variant",
+        help=(
+            "Optional higher-effort variant for progressive2 rot90 gap repair. "
+            "Identity coverage always uses --opencode-variant."
+        ),
+    )
+    parser.add_argument(
+        "--adaptive-first-variant",
+        default="medium",
+        help="Reasoning variant for the bounded first pass of adaptive_two_pass.",
+    )
+    parser.add_argument(
+        "--adaptive-second-variant",
+        default="xhigh",
+        help="Reasoning variant for structural-hole escalation in adaptive_two_pass.",
+    )
+    parser.add_argument(
+        "--adaptive-first-stage-timeout",
+        type=float,
+        default=900,
+        help="Per-stage wall ceiling for the medium first pass (900s by default).",
+    )
+    parser.add_argument(
+        "--adaptive-second-stage-timeout",
+        type=float,
+        default=900,
+        help="Per-stage wall ceiling for the conditional xhigh pass (900s by default).",
+    )
+    parser.add_argument(
+        "--adaptive-first-max-agent-steps",
+        type=int,
+        default=12,
+        help="Maximum first-pass executable turns; zero disables the cap.",
+    )
+    parser.add_argument(
+        "--adaptive-second-max-agent-steps",
+        type=int,
+        default=0,
+        help="Maximum second-pass executable turns; zero disables the cap.",
+    )
+    parser.add_argument(
+        "--adaptive-first-reasoning-budget",
+        type=int,
+        default=4096,
+        help="Bounded first-pass direct reasoning budget in tokens.",
+    )
+    parser.add_argument(
+        "--adaptive-second-min-remaining-seconds",
+        type=float,
+        default=60,
+        help="Skip escalation when less than this global deadline remains.",
+    )
     parser.add_argument("--context-size", type=int, default=65536)
     parser.add_argument("--output-limit", type=int, default=32768)
     parser.add_argument("--stage-timeout", type=float, default=3600)
+    parser.add_argument(
+        "--max-agent-steps",
+        type=int,
+        default=0,
+        help=(
+            "Stop each executable OpenCode stage after this many completed model/tool "
+            "turns while preserving the current solver for host validation; zero disables."
+        ),
+    )
+    parser.add_argument(
+        "--max-unmodified-solver-steps",
+        type=int,
+        default=0,
+        help=(
+            "Stop an executable OpenCode stage when this many completed turns "
+            "have elapsed and solver.py is still the seeded stub; zero disables."
+        ),
+    )
     parser.add_argument("--precommit-timeout", type=float, default=600)
     parser.add_argument("--recovery-timeout", type=float, default=600)
     parser.add_argument("--final-candidate-timeout", type=float, default=600)
@@ -882,6 +1251,32 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Require the solver agent to write and train-test a rough executable "
             "candidate immediately after its initial workspace reads."
+        ),
+    )
+    parser.add_argument(
+        "--structured-synthesis-prompt",
+        "--arc2-agent-skill",
+        dest="structured_synthesis_prompt",
+        action="store_true",
+    )
+    parser.add_argument(
+        "--wikiskill-process-addendum-file",
+        type=Path,
+        help=(
+            "Append one frozen, hash-recorded procedural skill layer derived "
+            "only from anonymized public-training traces."
+        ),
+    )
+    parser.add_argument("--detailed-training-feedback", action="store_true")
+    parser.add_argument("--no-write-rescue-timeout", type=float, default=0)
+    parser.add_argument("--no-write-rescue-variant", default="xhigh")
+    parser.add_argument("--no-write-rescue-max-steps", type=int, default=8)
+    parser.add_argument(
+        "--stop-on-training-pass",
+        action="store_true",
+        help=(
+            "Stop each code agent when a stable solver snapshot passes the "
+            "immutable training-only verifier."
         ),
     )
     parser.add_argument(
@@ -924,13 +1319,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--airv-mode",
-        choices=("single", "adaptive2", "progressive2"),
+        choices=("single", "adaptive2", "progressive2", "adaptive_two_pass"),
         default="single",
         help=(
             "single preserves the existing precommit+code behavior; adaptive2 "
             "uses independent identity+rot90 code rollouts only for tasks with "
             "both NVARC slots empty and identity only for one-slot holes; "
-            "progressive2 checkpoints SJF identity results before optional rot90 upgrades"
+            "progressive2 checkpoints SJF identity results before optional rot90 upgrades; "
+            "adaptive_two_pass runs bounded medium/tool-first then xhigh only for "
+            "structural candidate holes"
         ),
     )
     parser.add_argument(
@@ -948,6 +1345,22 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Experimental: in single mode, skip the precommit branch and run "
             "one executable code-only rollout even when both candidate slots are empty."
+        ),
+    )
+    parser.add_argument(
+        "--code-only-phase2-prompt",
+        action="store_true",
+        help=(
+            "With --single-code-only, use the exact independent Phase-2 solver "
+            "prompt from the precommit+code protocol while skipping precommit."
+        ),
+    )
+    parser.add_argument(
+        "--prompt-only-test-inputs",
+        action="store_true",
+        help=(
+            "Keep test grids out of executable workspace files, deliver them only "
+            "in the solver model prompt, and apply the final solver host-side."
         ),
     )
     parser.add_argument("--max-items", type=int, default=0)
@@ -993,16 +1406,82 @@ def parse_args() -> argparse.Namespace:
         choices=("isolated", "host", "landlock", "proot"),
         default="isolated",
     )
+    parser.add_argument(
+        "--context-compaction-threshold-chars",
+        type=int,
+        default=0,
+        help=(
+            "Opt-in isolated-relay gate: compact chat messages only above this "
+            "deterministic serialized character count."
+        ),
+    )
+    parser.add_argument(
+        "--context-compaction-tail-chars",
+        type=int,
+        default=0,
+        help="Minimum contiguous recent assistant/tool-round character budget to retain.",
+    )
     return parser.parse_args()
 
 
 def main() -> int:  # noqa: PLR0912, PLR0915
     args = parse_args()
+    protocol.configure_wikiskill_process_addendum(args)
     args.opencode_variant = str(args.opencode_variant).strip()
     if not args.opencode_variant:
         raise SystemExit("--opencode-variant must be non-empty")
+    for option in ("adaptive_first_variant", "adaptive_second_variant"):
+        value = str(getattr(args, option) or "").strip()
+        if not value:
+            raise SystemExit(f"--{option.replace('_', '-')} must be non-empty")
+        setattr(args, option, value)
+    for option in (
+        "adaptive_first_stage_timeout",
+        "adaptive_second_stage_timeout",
+        "adaptive_second_min_remaining_seconds",
+    ):
+        if float(getattr(args, option)) < 0:
+            raise SystemExit(f"--{option.replace('_', '-')} must be non-negative")
+    for option in (
+        "adaptive_first_max_agent_steps",
+        "adaptive_second_max_agent_steps",
+        "adaptive_first_reasoning_budget",
+    ):
+        if int(getattr(args, option)) < 0:
+            raise SystemExit(f"--{option.replace('_', '-')} must be non-negative")
+    if args.max_agent_steps < 0:
+        raise SystemExit("--max-agent-steps must be non-negative")
+    if args.max_unmodified_solver_steps < 0:
+        raise SystemExit("--max-unmodified-solver-steps must be non-negative")
+    if args.context_compaction_threshold_chars < 0 or args.context_compaction_tail_chars < 0:
+        raise SystemExit("context compaction budgets must be non-negative")
+    if bool(args.context_compaction_threshold_chars) != bool(args.context_compaction_tail_chars):
+        raise SystemExit("context compaction threshold and tail must be enabled together")
+    if (
+        args.context_compaction_threshold_chars
+        and args.context_compaction_tail_chars >= args.context_compaction_threshold_chars
+    ):
+        raise SystemExit("context compaction tail must be smaller than the threshold")
+    if args.context_compaction_threshold_chars and (
+        not args.opencode_sandbox or args.sandbox_network_mode != "isolated"
+    ):
+        raise SystemExit("context compaction requires --opencode-sandbox and isolated mode")
+    if args.no_write_rescue_timeout < 0:
+        raise SystemExit("--no-write-rescue-timeout must be non-negative")
+    if args.no_write_rescue_max_steps < 0:
+        raise SystemExit("--no-write-rescue-max-steps must be non-negative")
+    if args.progressive_repair_opencode_variant is not None:
+        args.progressive_repair_opencode_variant = str(
+            args.progressive_repair_opencode_variant
+        ).strip()
+        if not args.progressive_repair_opencode_variant:
+            raise SystemExit(
+                "--progressive-repair-opencode-variant must be non-empty"
+            )
     if args.single_code_only and args.airv_mode != "single":
         raise SystemExit("--single-code-only requires --airv-mode single")
+    if args.code_only_phase2_prompt and not args.single_code_only:
+        raise SystemExit("--code-only-phase2-prompt requires --single-code-only")
     previous_sigterm = signal.getsignal(signal.SIGTERM)
 
     def _hard_stop(signum: int, _frame: Any) -> None:
@@ -1122,7 +1601,17 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                 audit.get("task_grouped")
                 and audit.get("shared_solver_across_test_inputs")
             )
-            if grouped_or_single and (not args.retry_errors or not record.get("error")):
+            adaptive_state = record.get("adaptive_two_pass") or {}
+            adaptive_needs_resume = bool(
+                args.airv_mode == "adaptive_two_pass"
+                and adaptive_state.get("unresolved_slots")
+                and not adaptive_state.get("second_pass_ran")
+            )
+            if (
+                grouped_or_single
+                and not adaptive_needs_resume
+                and (not args.retry_errors or not record.get("error"))
+            ):
                 done.add(key)
         pending_jobs = [
             job
@@ -1152,10 +1641,39 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     metadata = {
         "model_id": args.model_id,
         "opencode_variant": args.opencode_variant,
+        "progressive_repair_opencode_variant": (
+            args.progressive_repair_opencode_variant
+        ),
+        "adaptive_first_variant": str(
+            getattr(args, "adaptive_first_variant", "medium") or "medium"
+        ),
+        "adaptive_second_variant": str(
+            getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"
+        ),
+        "adaptive_first_stage_timeout": float(
+            getattr(args, "adaptive_first_stage_timeout", 900)
+        ),
+        "adaptive_second_stage_timeout": float(
+            getattr(args, "adaptive_second_stage_timeout", 900)
+        ),
+        "adaptive_first_max_agent_steps": int(
+            getattr(args, "adaptive_first_max_agent_steps", 12)
+        ),
+        "adaptive_second_max_agent_steps": int(
+            getattr(args, "adaptive_second_max_agent_steps", 0)
+        ),
+        "adaptive_first_reasoning_budget": int(
+            getattr(args, "adaptive_first_reasoning_budget", 4096)
+        ),
+        "adaptive_second_min_remaining_seconds": float(
+            getattr(args, "adaptive_second_min_remaining_seconds", 60)
+        ),
         "base_urls": endpoints,
         "context_size": args.context_size,
         "output_limit": args.output_limit,
         "stage_timeout": args.stage_timeout,
+        "max_agent_steps": int(args.max_agent_steps),
+        "max_unmodified_solver_steps": int(args.max_unmodified_solver_steps),
         "precommit_timeout": args.precommit_timeout,
         "recovery_timeout": args.recovery_timeout,
         "final_candidate_timeout": args.final_candidate_timeout,
@@ -1168,7 +1686,34 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             args.reconcile_after_failed_runtime_recovery
         ),
         "solver_tool_first": bool(args.solver_tool_first),
+        "structured_synthesis_prompt": bool(args.structured_synthesis_prompt),
+        "arc2_agent_skill_version": (
+            protocol.ARC2_AGENT_SKILL_VERSION
+            if args.structured_synthesis_prompt
+            else None
+        ),
+        "arc2_agent_skill_sha256": (
+            protocol.ARC2_AGENT_SKILL_SHA256
+            if args.structured_synthesis_prompt
+            else None
+        ),
+        "wikiskill_process_addendum_sha256": getattr(
+            args, "wikiskill_process_addendum_sha256", None
+        ),
+        "detailed_training_feedback": bool(args.detailed_training_feedback),
+        "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
+        "no_write_rescue_variant": str(args.no_write_rescue_variant),
+        "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
+        "stop_on_training_pass": bool(
+            getattr(args, "stop_on_training_pass", False)
+        ),
         "single_code_only": bool(getattr(args, "single_code_only", False)),
+        "code_only_phase2_prompt": bool(
+            getattr(args, "code_only_phase2_prompt", False)
+        ),
+        "prompt_only_test_inputs": bool(
+            getattr(args, "prompt_only_test_inputs", False)
+        ),
         "solver_use_precommit_reasoning": bool(
             args.solver_use_precommit_reasoning
         ),
@@ -1183,6 +1728,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "final_candidate_reasoning_budget": args.final_candidate_reasoning_budget,
         "sandboxed": bool(args.opencode_sandbox),
         "sandbox_network_mode": args.sandbox_network_mode,
+        "context_compaction_threshold_chars": int(
+            args.context_compaction_threshold_chars
+        ),
+        "context_compaction_tail_chars": int(args.context_compaction_tail_chars),
         "proot_allow_bash": bool(args.proot_allow_bash),
         "sandbox_python_bin": str(args.sandbox_python_bin.resolve())
         if args.sandbox_python_bin is not None

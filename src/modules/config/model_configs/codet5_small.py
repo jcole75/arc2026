@@ -93,7 +93,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "ttt_enabled": True,
         "prompt_format": _env_str("CODET5_PROMPT_FORMAT", "legacy"),
         "use_notebook_runner": _env_bool("CODET5_USE_NOTEBOOK_RUNNER", False),
-        "max_input_length": 3200,
+        "max_input_length": _env_int("CODET5_MAX_INPUT_LENGTH", 3200),
         "max_target_length": 800,
         "max_generation_length": 800,
         "tie_word_embeddings": False,
@@ -116,6 +116,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "deduplicate_ttt_keys": [True, False],
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
+        "group_itemized_test_items": _env_bool(
+            "CODET5_GROUP_ITEMIZED_TEST_ITEMS", False
+        ),
         "model_averaging": False,  # Disabled because TTT is disabled (nothing to average)
         "learning_rate": 5e-5,
         "weight_decay": 0.01,
@@ -164,6 +167,7 @@ MODEL_CONFIG: dict[str, Any] = {
         "logging_steps": 10,
         "warmup_ratio": 0.1,
         "dataloader_num_workers": 0,
+        "group_by_length": _env_bool("CODET5_GROUP_BY_LENGTH", False),
         "use_torch_compile": False,
         # Loss settings
         # Available loss_variant options: "standard", "focal", "poly_focal"
@@ -371,6 +375,9 @@ MODEL_CONFIG: dict[str, Any] = {
         "target_total_inference_items": env_mod.TEST_MODE_INFERENCE_ITEMS
         if env_mod.TEST_MODE
         else env_mod.GLOBAL_INF_SAMPLES,
+        "target_inference_items_per_test_item": _env_optional_positive_int(
+            "CODET5_INFERENCE_ITEMS_PER_TEST_ITEM"
+        ),
         "max_support_pairs": _env_optional_positive_int("CODET5_INFERENCE_MAX_SUPPORT_PAIRS")
         or _CODET5_MAX_SUPPORT_PAIRS,
         "eval_batch_size": _env_int("CODET5_EVAL_BATCH_SIZE", 100), # 25 if not using TRM  -> can do higher with unsloth
@@ -573,6 +580,10 @@ MODEL_CONFIG: dict[str, Any] = {
         "enable_model_ensemble": True,
         "enable_run_tracking": True,
         "iterative_ensemble_mode": False,  # False: all at once; True: iterative until convergence
+        "reuse_finetuned_base_between_groups": _env_bool(
+            "CODET5_REUSE_FINETUNED_BETWEEN_GROUPS",
+            True,
+        ),
         "airv_last_cycle_only": False,
         # Distinct-data mode: pre-generate enough TTT + inference items once,
         # then split without replacement across ensemble runs.

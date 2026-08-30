@@ -87,6 +87,21 @@ def test_code_only_prediction_is_reported_as_no_submission():
     assert item["cell_correct"] == 0
 
 
+def test_nvidia_boxed_grid_is_reported_as_explicit_grid():
+    item = enrich_item(
+        {
+            "task_id": "task_boxed",
+            "content": "\\boxed{\n12\n34\n}",
+            "usage": {},
+        },
+        task=None,
+        gold=[[1, 2], [3, 4]],
+    )
+    assert item["submission_status"] == "explicit_grid"
+    assert item["pred"] == [[1, 2], [3, 4]]
+    assert item["correct"] is True
+
+
 def test_summary_recomputes_task_exact_and_no_submission():
     summary = summarize_items(
         [

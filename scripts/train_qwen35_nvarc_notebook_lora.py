@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Train a Qwen 3.5 LoRA adapter on NVARC notebook-format JSONL rows."""
+# ruff: noqa: I001
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 from contextlib import suppress
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import gzip
 import json
 import math
@@ -13,15 +15,17 @@ from pathlib import Path
 import random
 import sys
 import time
-from typing import Any, Iterable, TextIO
+from typing import Any, TextIO
 
-import unsloth  # isort: skip  # Must import before torch/transformers patch targets.
-from unsloth import FastLanguageModel  # isort: skip
+try:
+    import unsloth  # noqa: F401  # isort: skip  # Must import before torch/transformers patch targets.
+    from unsloth import FastLanguageModel  # isort: skip
+except ModuleNotFoundError:
+    FastLanguageModel = None  # type: ignore[assignment,misc]
 
 import torch
 from torch.utils.data import DataLoader
-from transformers import AutoProcessor, get_scheduler
-from datasets import Dataset
+from transformers import AutoModelForCausalLM, AutoProcessor, get_scheduler
 from safetensors.torch import load_file as load_safetensors_file
 
 
@@ -91,22 +95,57 @@ def _count_parameters(model: Any) -> tuple[int, int]:
 
 
 def _load_initial_adapter_weights(model: Any, adapter_path: Path) -> None:
-    from peft import set_peft_model_state_dict  # noqa: PLC0415
+    from peft import set_peft_model_state_dict
 
     weights_path = adapter_path / "adapter_model.safetensors"
     if not weights_path.exists():
         raise FileNotFoundError(f"Adapter weights not found: {weights_path}")
+    adapter_state = load_safetensors_file(str(weights_path))
+    model_keys = set(model.state_dict())
+    unsloth_prefix = "base_model.model.model.language_model."
+    transformers_prefix = "base_model.model.model."
+    source_uses_unsloth_prefix = any(key.startswith(unsloth_prefix) for key in adapter_state)
+    target_uses_unsloth_prefix = any(key.startswith(unsloth_prefix) for key in model_keys)
+    if source_uses_unsloth_prefix and not target_uses_unsloth_prefix:
+        adapter_state = {
+            key.replace(unsloth_prefix, transformers_prefix, 1): value
+            for key, value in adapter_state.items()
+        }
+        print(
+            f"[train] remapped {len(adapter_state)} initial adapter tensors "
+            "from Unsloth to Transformers Qwen3.5 prefixes",
+            flush=True,
+        )
+    elif target_uses_unsloth_prefix and not source_uses_unsloth_prefix:
+        adapter_state = {
+            (
+                key.replace(transformers_prefix, unsloth_prefix, 1)
+                if key.startswith(transformers_prefix)
+                else key
+            ): value
+            for key, value in adapter_state.items()
+        }
+        print(
+            f"[train] remapped {len(adapter_state)} initial adapter tensors "
+            "from Transformers to Unsloth Qwen3.5 prefixes",
+            flush=True,
+        )
     load_result = set_peft_model_state_dict(
         model,
-        load_safetensors_file(str(weights_path)),
+        adapter_state,
         adapter_name="default",
     )
     missing = list(getattr(load_result, "missing_keys", []) or [])
     unexpected = list(getattr(load_result, "unexpected_keys", []) or [])
-    if missing or unexpected:
+    if unexpected:
+        sample = ", ".join(unexpected[:4])
+        raise RuntimeError(
+            f"Initial adapter load left {len(unexpected)} unexpected keys; sample: {sample}"
+        )
+    if missing:
         print(
             "[train] initial adapter load warnings: "
-            f"missing_keys={len(missing)} unexpected_keys={len(unexpected)}",
+            f"missing_keys={len(missing)} unexpected_keys=0",
             flush=True,
         )
 
@@ -280,10 +319,12 @@ def _load_tokenizer(args: argparse.Namespace) -> Any:
     return tokenizer
 
 
-def _prepare_examples(args: argparse.Namespace, tokenizer: Any) -> tuple[list[PreparedExample], dict[str, Any]]:
+def _prepare_examples(  # noqa: PLR0912
+    args: argparse.Namespace, tokenizer: Any
+) -> tuple[list[PreparedExample], dict[str, Any]]:
     sample_count = max(
         int(args.train_items),
-        int(math.ceil(int(args.train_items) * float(args.oversample_ratio))) + int(args.oversample_extra),
+        math.ceil(int(args.train_items) * float(args.oversample_ratio)) + int(args.oversample_extra),
     )
     if args.sample_mode == "sequential":
         candidate_rows, source_rows_seen = _sequential_rows(
@@ -314,7 +355,9 @@ def _prepare_examples(args: argparse.Namespace, tokenizer: Any) -> tuple[list[Pr
             max_train_tokens=args.max_train_tokens,
         )
         if example is None:
-            if not isinstance(row.get("prompt"), str) or not isinstance(row.get("correct_answer", row.get("answer")), str):
+            if not isinstance(row.get("prompt"), str) or not isinstance(
+                row.get("correct_answer", row.get("answer")), str
+            ):
                 rejected["missing_fields"] += 1
             else:
                 rejected["over_length_or_no_labels"] += 1
@@ -362,6 +405,7 @@ def _prepare_examples(args: argparse.Namespace, tokenizer: Any) -> tuple[list[Pr
         "max_train_tokens": int(args.max_train_tokens or args.max_length),
         "row_indices_min": min(item.row_index for item in examples),
         "row_indices_max": max(item.row_index for item in examples),
+        "row_indices": sorted(item.row_index for item in examples),
         "rejected": rejected,
         "token_count_min": min(token_counts),
         "token_count_max": max(token_counts),
@@ -416,7 +460,7 @@ def _cleanup_model(model: Any | None) -> None:
         torch.cuda.ipc_collect()
 
 
-def train(args: argparse.Namespace) -> dict[str, Any]:
+def train(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR0912, PLR0915
     started = time.perf_counter()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.initial_adapter_path is not None and not args.initial_adapter_path.is_dir():
@@ -437,6 +481,8 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         return summary
 
     if args.trainer == "unsloth":
+        if FastLanguageModel is None:
+            raise RuntimeError("--trainer=unsloth requires the unsloth package")
         return _train_with_unsloth_trainer(
             args=args,
             examples=examples,
@@ -446,26 +492,57 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
 
     model = None
     try:
-        model, _ = FastLanguageModel.from_pretrained(
-            model_name=str(args.model_path),
-            max_seq_length=args.max_length,
-            dtype=None,
-            load_in_4bit=True,
-            trust_remote_code=True,
-            local_files_only=not args.allow_remote_model_files,
-            use_gradient_checkpointing="unsloth",
-        )
-        model = FastLanguageModel.get_peft_model(
-            model,
-            r=args.lora_r,
-            lora_alpha=args.lora_alpha,
-            lora_dropout=args.lora_dropout,
-            bias="none",
-            target_modules=_target_modules(),
-            use_gradient_checkpointing="unsloth",
-            max_seq_length=args.max_length,
-            use_rslora=True,
-        )
+        if args.model_backend == "unsloth":
+            if FastLanguageModel is None:
+                raise RuntimeError("--model-backend=unsloth requires the unsloth package")
+            model, _ = FastLanguageModel.from_pretrained(
+                model_name=str(args.model_path),
+                max_seq_length=args.max_length,
+                dtype=None,
+                load_in_4bit=True,
+                trust_remote_code=True,
+                local_files_only=not args.allow_remote_model_files,
+                use_gradient_checkpointing="unsloth",
+            )
+            model = FastLanguageModel.get_peft_model(
+                model,
+                r=args.lora_r,
+                lora_alpha=args.lora_alpha,
+                lora_dropout=args.lora_dropout,
+                bias="none",
+                target_modules=_target_modules(),
+                use_gradient_checkpointing="unsloth",
+                max_seq_length=args.max_length,
+                use_rslora=True,
+            )
+        else:
+            from peft import LoraConfig, get_peft_model
+
+            model = AutoModelForCausalLM.from_pretrained(
+                str(args.model_path),
+                dtype=torch.bfloat16,
+                device_map={"": 0},
+                trust_remote_code=True,
+                local_files_only=not args.allow_remote_model_files,
+                attn_implementation="eager",
+            )
+            model.config.use_cache = False
+            model.gradient_checkpointing_enable(
+                gradient_checkpointing_kwargs={"use_reentrant": False}
+            )
+            model.enable_input_require_grads()
+            model = get_peft_model(
+                model,
+                LoraConfig(
+                    r=args.lora_r,
+                    lora_alpha=args.lora_alpha,
+                    lora_dropout=args.lora_dropout,
+                    bias="none",
+                    target_modules=_target_modules(),
+                    task_type="CAUSAL_LM",
+                    use_rslora=True,
+                ),
+            )
         if args.initial_adapter_path is not None:
             _load_initial_adapter_weights(model, args.initial_adapter_path)
         if hasattr(model, "config") and hasattr(model.config, "use_cache"):
@@ -485,7 +562,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         optimizer_steps = math.ceil(total_batches / max(1, args.gradient_accumulation_steps))
         warmup_steps = int(args.warmup_steps)
         if warmup_steps <= 0 and args.warmup_ratio > 0:
-            warmup_steps = int(math.ceil(optimizer_steps * args.warmup_ratio))
+            warmup_steps = math.ceil(optimizer_steps * args.warmup_ratio)
         scheduler = get_scheduler(
             args.lr_scheduler_type,
             optimizer=optimizer,
@@ -612,7 +689,8 @@ def _train_with_unsloth_trainer(
     data_stats: dict[str, Any],
     started: float,
 ) -> dict[str, Any]:
-    from src.modules.nvarc_notebook_runner import (  # noqa: PLC0415
+    from datasets import Dataset
+    from src.modules.nvarc_notebook_runner import (
         _build_causal_notebook_loss_trainer_class,
         _configure_arc_solver_token_ids,
         _import_external_modules,
@@ -717,7 +795,12 @@ def _train_with_unsloth_trainer(
         if training_loss is None and isinstance(metrics, dict):
             training_loss = metrics.get("train_loss")
         optimizer_step = int(getattr(train_stats, "global_step", 0) or metrics.get("global_step", 0) or 0)
-        trained_examples = min(len(examples), optimizer_step * max(1, args.batch_size) * max(1, args.gradient_accumulation_steps))
+        trained_examples = min(
+            len(examples),
+            optimizer_step
+            * max(1, args.batch_size)
+            * max(1, args.gradient_accumulation_steps),
+        )
         if trained_examples <= 0:
             trained_examples = len(examples)
         token_count = sum(item.token_count for item in examples[:trained_examples])
@@ -786,6 +869,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--log-every-items", type=int, default=50)
     parser.add_argument("--finite-check-every-steps", type=int, default=100)
     parser.add_argument("--trainer", choices=["manual", "unsloth"], default="manual")
+    parser.add_argument("--model-backend", choices=["unsloth", "transformers"], default="unsloth")
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--loss-mode", choices=["selective", "model"], default="selective")
     parser.add_argument("--unsloth-temp", type=Path, default=Path("/tmp/unsloth_offload"))

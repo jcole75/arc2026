@@ -4571,7 +4571,7 @@ def _build_train_args(
         k: mc.get(k, "training")
         for k in [
             "learning_rate", "weight_decay", "num_train_epochs", "gradient_accumulation_steps",
-            "logging_steps", "dataloader_num_workers", "trainable_layer_patterns", "label_smoothing",
+            "logging_steps", "dataloader_num_workers", "group_by_length", "trainable_layer_patterns", "label_smoothing",
             "loss_variant", "optimizer", "lr_scheduler_type", "focal_gamma", "focal_alpha",
             "focal_gamma_scaling_enabled", "focal_gamma_start", "focal_gamma_end", "focal_dice_weight",
             "tversky_alpha", "tversky_beta", "tversky_gamma", "ghm_bins", "ghm_momentum", "cb_beta",

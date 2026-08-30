@@ -15,7 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.modules.tempo_arc_parse import parse_explicit_grid_attempts  # noqa: E402
+try:
+    from src.modules.tempo_arc_parse import (  # noqa: E402
+        parse_explicit_grid_attempts,
+        parse_grid_from_text,
+    )
+except (ImportError, AttributeError):  # Standalone GH200 evaluation bundle.
+    from arc_eval_parse import (  # type: ignore[no-redef]  # noqa: E402
+        parse_explicit_grid_attempts,
+        parse_grid_from_text,
+    )
 
 DEFAULT_CHALLENGES = ROOT / "data" / "arc-agi-1-5_eval_set_100_hard_challenges.json"
 DEFAULT_SOLUTIONS = ROOT / "data" / "arc-agi-1-5_eval_set_100_hard_solutions.json"
@@ -102,9 +111,16 @@ def submission_status(record: dict[str, Any]) -> str:
             return "committed_candidate"
     if parse_explicit_grid_attempts(record.get("content"))[0] is not None:
         return "explicit_json"
+    content = str(record.get("content") or "").lstrip()
+    if content.startswith("\\boxed{") and parse_grid_from_text(content) is not None:
+        return "explicit_grid"
     for view in record.get("airv_views") or []:
         if isinstance(view, dict) and submission_status(view) != "no_submission":
             return "aggregate_valid"
+    if not content:
+        for name in ("pred", "attempt_1", "canonical_att1", "raw_att1"):
+            if grid_shape(record.get(name)) is not None:
+                return "aggregate_valid"
     return "no_submission"
 
 
@@ -116,12 +132,15 @@ def enrich_item(
 ) -> dict[str, Any]:
     status = submission_status(record)
     explicit_attempt_1, explicit_attempt_2 = parse_explicit_grid_attempts(record.get("content"))
+    if explicit_attempt_1 is None and status == "explicit_grid":
+        explicit_attempt_1 = parse_grid_from_text(record.get("content"))
+        explicit_attempt_2 = explicit_attempt_1
     explicit_top1 = bool(explicit_attempt_1 is not None and cell_stats(explicit_attempt_1, gold)["exact"])
     explicit_top2 = bool(
         explicit_top1
         or (explicit_attempt_2 is not None and cell_stats(explicit_attempt_2, gold)["exact"])
     )
-    if status == "explicit_json":
+    if status in {"explicit_json", "explicit_grid"}:
         pred = explicit_attempt_1 if explicit_top1 else (
             explicit_attempt_2 if explicit_top2 else explicit_attempt_1
         )
@@ -180,16 +199,16 @@ def enrich_item(
         "test_input": test_input,
         "pred": pred,
         "gold": gold,
-        "attempt_1": explicit_attempt_1 if status == "explicit_json" else (
+        "attempt_1": explicit_attempt_1 if status in {"explicit_json", "explicit_grid"} else (
             None if status == "no_submission" else record.get("attempt_1")
         ),
-        "attempt_2": explicit_attempt_2 if status == "explicit_json" else (
+        "attempt_2": explicit_attempt_2 if status in {"explicit_json", "explicit_grid"} else (
             None if status == "no_submission" else record.get("attempt_2")
         ),
-        "top1_correct": explicit_top1 if status == "explicit_json" else bool(
+        "top1_correct": explicit_top1 if status in {"explicit_json", "explicit_grid"} else bool(
             status != "no_submission" and record.get("top1_correct")
         ),
-        "top2_correct": explicit_top2 if status == "explicit_json" else bool(
+        "top2_correct": explicit_top2 if status in {"explicit_json", "explicit_grid"} else bool(
             status != "no_submission" and (record.get("top2_correct") or stats["exact"])
         ),
         "airv_views": record.get("airv_views"),

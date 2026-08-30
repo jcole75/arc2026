@@ -1,0 +1,41 @@
+--- a/src/path/path.c
++++ b/src/path/path.c
+@@
+ #include <stddef.h>    /* ptrdiff_t, */
++#include <stdlib.h>    /* strtol(3), */
++#include <limits.h>    /* INT_MAX, */
+@@
+ #include "extension/extension.h"
++#include "tracee/tracee.h"
+@@
+ #include "compat.h"
++
++/* Deny procfs paths for processes outside this PRoot instance.  Without
++ * this guard, /proc/<foreign-pid>/fd can bypass the translated root. */
++static bool is_foreign_proc_path(const Tracee *tracee, const char *path)
++{
++	const char *cursor;
++	char *end;
++	long pid;
++
++	if (tracee == NULL || strncmp(path, "/proc/", 6) != 0)
++		return false;
++	cursor = path + 6;
++	if (*cursor < '0' || *cursor > '9')
++		return false;
++	errno = 0;
++	pid = strtol(cursor, &end, 10);
++	if (errno != 0 || end == cursor || (*end != '\0' && *end != '/'))
++		return false;
++	if (pid <= 0 || pid > INT_MAX)
++		return true;
++	return get_tracee(tracee, (pid_t) pid, false) == NULL;
++}
+@@
+ 	status = canonicalize(tracee, guest_path, deref_final, result, 0);
+ 	if (status < 0)
+ 		return status;
++	if (is_foreign_proc_path(tracee, result))
++		return -EACCES;
+ 
+ 	/* Final binding substitution to convert "result" into a host

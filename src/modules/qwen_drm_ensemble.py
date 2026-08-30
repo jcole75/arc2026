@@ -9,12 +9,12 @@ promoted into those holes.
 from __future__ import annotations
 
 import bz2
+from collections.abc import Mapping, Sequence
 import json
 import math
-import pickle
-from collections.abc import Mapping, Sequence
 from numbers import Integral
 from pathlib import Path
+import pickle
 from typing import Any
 
 
@@ -202,10 +202,7 @@ def classify_qwen_slots(
                 decoded_placeholder = is_placeholder_grid(grid) and occurrences == 0
                 copy_input = key is not None and grids_equal(grid, query_input)
                 keep = (
-                    key is not None
-                    and not decoded_placeholder
-                    and not copy_input
-                    and occurrences >= floors[attempt]
+                    key is not None and not decoded_placeholder and not copy_input and occurrences >= floors[attempt]
                     if have_counts
                     else key is not None and not is_placeholder_grid(grid) and not copy_input
                 )
@@ -225,11 +222,33 @@ def classify_qwen_slots(
 
 
 def remaining_task_ids(slot_report: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[str]:
-    return [
-        task_id
-        for task_id, rows in slot_report.items()
-        if any(row.get("empty") for row in rows)
-    ]
+    return [task_id for task_id, rows in slot_report.items() if any(row.get("empty") for row in rows)]
+
+
+def prioritize_drm_task_ids(
+    slot_report: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> dict[str, list[str]]:
+    """Return disjoint DRM queues in top-2 recovery order.
+
+    A parent enters ``both_missing`` when at least one of its query rows has
+    neither Qwen attempt.  Only after those parents are exhausted do we spend
+    compute on ``missing_second`` parents, where attempt 1 is present but a
+    second candidate is genuinely absent.  Parents with only attempt 1 missing
+    are intentionally not scheduled by this bounded fallback policy.
+    """
+    both_missing: list[str] = []
+    missing_second: list[str] = []
+    for task_id, rows in slot_report.items():
+        empty_sets = [set(row.get("empty") or []) for row in rows]
+        if any(empty == set(ATTEMPTS) for empty in empty_sets):
+            both_missing.append(task_id)
+        elif any("attempt_2" in empty and "attempt_1" not in empty for empty in empty_sets):
+            missing_second.append(task_id)
+    return {
+        "both_missing": both_missing,
+        "missing_second": missing_second,
+        "ordered": [*both_missing, *missing_second],
+    }
 
 
 def limit_task_ids(task_ids: Sequence[str], allowed: Sequence[str] | None) -> list[str]:
@@ -395,8 +414,7 @@ def select_drm_adaptation_ids(
 def empty_submission(challenges: Mapping[str, Any]) -> dict[str, list[dict[str, list[list[int]]]]]:
     return {
         task_id: [
-            {"attempt_1": clone_grid(PLACEHOLDER_GRID), "attempt_2": clone_grid(PLACEHOLDER_GRID)}
-            for _ in task["test"]
+            {"attempt_1": clone_grid(PLACEHOLDER_GRID), "attempt_2": clone_grid(PLACEHOLDER_GRID)} for _ in task["test"]
         ]
         for task_id, task in challenges.items()
     }
@@ -500,6 +518,33 @@ def load_drm_replica_submissions(output_dir: str | Path) -> list[dict[str, Any]]
     return loaded
 
 
+def load_drm_progress_submissions(output_dir: str | Path) -> list[dict[str, Any]]:
+    """Load atomic per-priority submissions written by the DRM runner."""
+    root = Path(output_dir)
+    loaded: list[dict[str, Any]] = []
+    for path in sorted(root.glob("priority_*/submission.json")):
+        try:
+            payload = load_json(path)
+        except Exception:
+            continue
+        if isinstance(payload, dict) and payload:
+            loaded.append(payload)
+    return loaded
+
+
+def combine_disjoint_drm_submissions(
+    submissions: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Combine disjoint priority phases without changing DRM candidate order."""
+    combined: dict[str, Any] = {}
+    for submission in submissions:
+        for task_id, rows in submission.items():
+            if task_id in combined and combined[task_id] != rows:
+                raise ValueError(f"DRM priority phases overlap for task {task_id}")
+            combined[task_id] = rows
+    return combined
+
+
 def _usable_drm_grid(grid: Any, query_input: Any) -> list[list[int]] | None:
     if not is_valid_arc_grid(grid):
         return None
@@ -538,7 +583,9 @@ def merge_qwen_with_drm(
         for query_index, query in enumerate(task["test"]):
             qwen_attempts = _row_attempts(qwen_rows[query_index] if query_index < len(qwen_rows) else None)
             drm_attempts = _row_attempts(drm_rows[query_index] if query_index < len(drm_rows) else None)
-            status = report_rows[query_index] if query_index < len(report_rows) else {"kept": [], "empty": list(ATTEMPTS)}
+            status = (
+                report_rows[query_index] if query_index < len(report_rows) else {"kept": [], "empty": list(ATTEMPTS)}
+            )
             query_input = query["input"]
             row: dict[str, list[list[int]]] = {}
             for attempt in ATTEMPTS:
@@ -560,12 +607,20 @@ def merge_qwen_with_drm(
 
             filled_this_query = False
             for attempt in ATTEMPTS:
-                if attempt in status.get("kept", []) and is_valid_arc_grid(row[attempt]) and not is_placeholder_grid(row[attempt]):
+                if (
+                    attempt in status.get("kept", [])
+                    and is_valid_arc_grid(row[attempt])
+                    and not is_placeholder_grid(row[attempt])
+                ):
                     continue
                 chosen = None
                 while drm_candidates:
                     candidate = drm_candidates.pop(0)
-                    if any(grids_equal(candidate, row[other]) and other != attempt for other in ATTEMPTS if is_valid_arc_grid(row.get(other))):
+                    if any(
+                        grids_equal(candidate, row[other]) and other != attempt
+                        for other in ATTEMPTS
+                        if is_valid_arc_grid(row.get(other))
+                    ):
                         skipped_duplicate += 1
                         continue
                     chosen = candidate

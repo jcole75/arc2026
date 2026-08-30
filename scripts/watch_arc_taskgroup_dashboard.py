@@ -129,7 +129,13 @@ def matched_expectation(
     }
 
 
-def remote_task_phases(host: str, scratch_root: str) -> dict[str, dict[str, Any]]:
+def remote_task_phases(
+    host: str,
+    scratch_root: str,
+    *,
+    ssh_port: int | None = None,
+    ssh_key: Path | None = None,
+) -> dict[str, dict[str, Any]]:
     """Infer live task phases from files that are safe for the host dashboard to read."""
     program = r'''
 import json
@@ -139,6 +145,11 @@ root = Path(__ROOT__)
 result = {}
 if root.is_dir():
     task_dirs = list(root.glob("scratch_*"))
+    # Adaptive two-pass runs keep phase workspaces directly under
+    # ``<scratch-root>/<phase>/scratch_<task>``.  Accept that layout so one
+    # dashboard can follow both the first and second pass instead of becoming
+    # stale as soon as a task escalates.
+    task_dirs.extend(root.glob("*/scratch_*"))
     task_dirs.extend(root.glob("views/*/*/scratch/scratch_*"))
     # Whole-task queue orchestrators isolate each child under
     # ``<arm>/<task_id>/scratch/scratch_<task_id>``.  The dashboard watches
@@ -204,7 +215,16 @@ if root.is_dir():
             result[task_id] = row
 print(json.dumps(result, separators=(",", ":")))
 '''.replace("__ROOT__", repr(scratch_root))
-    text = ssh_text(host, f"python3 -c {shlex.quote(program)}", timeout=30.0)
+    ssh_options: dict[str, Any] = {"timeout": 30.0}
+    if ssh_port is not None:
+        ssh_options["ssh_port"] = ssh_port
+    if ssh_key is not None:
+        ssh_options["ssh_key"] = ssh_key
+    text = ssh_text(
+        host,
+        f"python3 -c {shlex.quote(program)}",
+        **ssh_options,
+    )
     if not text:
         return {}
     try:
@@ -900,6 +920,8 @@ def build_dashboard_data(  # noqa: PLR0912, PLR0915
             "context_size",
             "output_limit",
             "stage_timeout",
+            "max_agent_steps",
+            "max_unmodified_solver_steps",
             "precommit_timeout",
             "precommit_output_limit",
             "precommit_reasoning_budget",
@@ -916,10 +938,16 @@ def build_dashboard_data(  # noqa: PLR0912, PLR0915
             "sandbox_network_mode",
             "code_only",
             "single_code_only",
+            "prompt_only_test_inputs",
+            "stop_on_training_pass",
             "solver_tool_first",
             "solver_use_precommit_reasoning",
             "view_concurrency",
             "views",
+            "plan_file_sha256",
+            "plan_canonical_sha256",
+            "settings_sha256",
+            "nvarc_submission_sha256",
         )
         if metadata.get(key, first_settings.get(key)) is not None
     }
@@ -947,7 +975,21 @@ def build_dashboard_data(  # noqa: PLR0912, PLR0915
     protocol_name = metadata.get("protocol_name")
     if not protocol_name:
         if is_airv:
-            protocol_name = "True AIRV: independent transformed whole-task rollouts → inverse transform → vote"
+            configured_views = (
+                run_settings.get("airv_views")
+                or run_settings.get("views")
+                or metadata.get("airv_views")
+                or metadata.get("views")
+                or payload.get("airv_views")
+                or payload.get("views")
+            )
+            if configured_views == ["identity"]:
+                protocol_name = (
+                    "Identity-only grouped task solver "
+                    "(AIRV framework; no transformed-view vote)"
+                )
+            else:
+                protocol_name = "True AIRV: independent transformed whole-task rollouts → inverse transform → vote"
         else:
             protocol_name = (
                 "Grouped shared code solver"
@@ -1142,7 +1184,7 @@ function gridHTML(grid,title,good,compare,compareLabel){
   return `<div class="grid-wrap"><p class="grid-title ${good===true?'hit':good===false?'miss':''}">${esc(title)}</p><table class="grid">${rows}</table></div>`;
 }
 function renderSummary(){
-  const m=DATA.metrics,p=DATA.protocol_metrics||{},a=DATA.cheat_path_audit||{},s=DATA.state,activeRun=Boolean(s.active)&&!Boolean(s.final),queuedRun=!Boolean(s.active)&&!Boolean(s.final)&&Number(m.completed_tasks||0)===0&&Number(DATA.phase_counts?.queued||0)===Number(m.expected_tasks||0)&&Number(m.expected_tasks||0)>0,progress=m.completed_queries/Math.max(1,m.expected_queries);const helperHash=(a.runtime_tool_hashes||[])[0]||"pending";const runSettings=DATA.protocol?.settings||{};const model=runSettings.model_id||"Qwen3.8-27B";const subset=DATA.selection_explicit?"selected subset":"full task set";const concurrency=DATA.protocol?.concurrency??"unknown";const limits=[["context",runSettings.context_size],["output",runSettings.output_limit],["code timeout",runSettings.stage_timeout]].filter(([,value])=>value!=null).map(([label,value])=>`${label} ${value}`).join(" · ");const reconcileKnown=Object.hasOwn(runSettings,"reconcile_valid_code_discrepancy")||Object.hasOwn(runSettings,"reconcile_after_failed_runtime_recovery");const reconcileOn=runSettings.reconcile_valid_code_discrepancy===true||runSettings.reconcile_after_failed_runtime_recovery===true;const codeOnly=runSettings.code_only===true||runSettings.single_code_only===true;const mode=[codeOnly?"code-only":null,runSettings.opencode_variant?`reasoning ${runSettings.opencode_variant}`:null,reconcileKnown?`reconcile ${reconcileOn?'on':'off'}`:null,runSettings.solver_tool_first===true?"tool-first":null].filter(Boolean).join(" · ");const protocolName=DATA.protocol?.name||"Grouped task solver";const viewProgress=DATA.protocol?.view_progress;const viewProgressHTML=viewProgress?`<span>AIRV views ${esc(viewProgress.completed)}/${esc(viewProgress.planned)}</span>`:"";const serverActivityHTML=activeRun?`<span>vLLM ${Math.round(s.vllm_running||0)} running / ${Math.round(s.vllm_waiting||0)} waiting</span>`:`<span>${s.final?'Archived run · current server metrics hidden':queuedRun?'Waiting for the preceding experiment':'Server metrics hidden · run inactive'}</span>`;
+  const m=DATA.metrics,p=DATA.protocol_metrics||{},a=DATA.cheat_path_audit||{},s=DATA.state,activeRun=Boolean(s.active)&&!Boolean(s.final),queuedRun=!Boolean(s.active)&&!Boolean(s.final)&&Number(m.completed_tasks||0)===0&&Number(DATA.phase_counts?.queued||0)===Number(m.expected_tasks||0)&&Number(m.expected_tasks||0)>0,progress=m.completed_queries/Math.max(1,m.expected_queries);const helperHash=(a.runtime_tool_hashes||[])[0]||"pending";const runSettings=DATA.protocol?.settings||{};const model=runSettings.model_id||"Qwen3.8-27B";const subset=DATA.selection_explicit?"selected subset":"full task set";const concurrency=DATA.protocol?.concurrency??"unknown";const limits=[["context",runSettings.context_size],["output",runSettings.output_limit],["code timeout",runSettings.stage_timeout],["agent steps",runSettings.max_agent_steps],["stub steps",runSettings.max_unmodified_solver_steps]].filter(([,value])=>value!=null&&Number(value)>0).map(([label,value])=>`${label} ${value}`).join(" · ");const reconcileKnown=Object.hasOwn(runSettings,"reconcile_valid_code_discrepancy")||Object.hasOwn(runSettings,"reconcile_after_failed_runtime_recovery");const reconcileOn=runSettings.reconcile_valid_code_discrepancy===true||runSettings.reconcile_after_failed_runtime_recovery===true;const codeOnly=runSettings.code_only===true||runSettings.single_code_only===true;const mode=[codeOnly?"code-only":null,runSettings.opencode_variant?`reasoning ${runSettings.opencode_variant}`:null,reconcileKnown?`reconcile ${reconcileOn?'on':'off'}`:null,runSettings.solver_tool_first===true?"tool-first":null].filter(Boolean).join(" · ");const protocolName=DATA.protocol?.name||"Grouped task solver";const viewProgress=DATA.protocol?.view_progress;const viewProgressHTML=viewProgress?`<span>AIRV views ${esc(viewProgress.completed)}/${esc(viewProgress.planned)}</span>`:"";const serverActivityHTML=activeRun?`<span>vLLM ${Math.round(s.vllm_running||0)} running / ${Math.round(s.vllm_waiting||0)} waiting</span>`:`<span>${s.final?'Archived run · current server metrics hidden':queuedRun?'Waiting for the preceding experiment':'Server metrics hidden · run inactive'}</span>`;
   const wallHours=Math.max(Number(s.wall_seconds||0)/3600,1/3600);const fullySolved=Number(m.fully_solved_tasks_top1??DATA.tasks.filter(task=>task.completed_queries===task.test_count&&task.top1_hits===task.test_count).length);const exactPerHour=Number(m.fully_solved_tasks_top1_per_hour??fullySolved/wallHours);const pointsPerHour=Number(m.official_top1_points_per_hour??Number(m.official_top1_points||0)/wallHours);const completedPerHour=Number(m.completed_tasks_per_hour??Number(m.completed_tasks||0)/wallHours);
   const expectation=DATA.expectation||{};const raw=DATA.raw_diagnostic_metrics||{};const rawDiffers=Number(raw.official_top1_points||0)!==Number(m.official_top1_points||0)||Number(raw.official_top2_points||0)!==Number(m.official_top2_points||0);const rawCard=rawDiffers?`<div class="card"><small>Raw unmerged record score</small><strong>${Number(raw.official_top1_points||0).toFixed(2)} / ${Number(raw.official_top2_points||0).toFixed(2)}</strong><em>top-1 / top-2 diagnostic only; includes protocol-rejected rows</em></div>`:"";const inspectionTasks=Number(p.solver_output_inspection_tasks||0);const strictCard=inspectionTasks?`<div class="card"><small>Strict no-test-execution lower bound</small><strong>${Number(m.strict_no_test_execution_top1_points||0).toFixed(2)} / ${Number(m.strict_no_test_execution_top2_points||0).toFixed(2)}</strong><em>top-1 / top-2 · excludes ${inspectionTasks} whole task${inspectionTasks===1?'':'s'} that ran the solver on label-free test inputs</em></div>`:"";const expectationCard=expectation.matched_tasks?`<div class="card"><small>Matched best-run expectation</small><strong>${Number(expectation.actual_top1_points||0).toFixed(2)} / ${Number(expectation.reference_top1_points||0).toFixed(2)}</strong><em>${expectation.clearly_below_expectations?'clearly below · stop/review':expectation.enough_evidence?'within continuation gate':'collecting evidence'} · ${expectation.matched_tasks} matched tasks</em></div>`:`<div class="card"><small>Matched best-run expectation</small><strong>collecting</strong><em>wait for completed tasks</em></div>`;const expectationNote=expectation.clearly_below_expectations?`<div class="protocol"><b>Monitoring alert:</b> both top-1 and top-2 are below 50% of the matched reference after ${expectation.matched_tasks} tasks, and this subset was not historically harder. Stop and review before spending the remaining run.</div>`:"";
   document.getElementById("summary").innerHTML=`<h1>ARC-2 / grouped task solver</h1><p class="sub">${esc(model)} · ${m.expected_tasks} whole-task jobs (${subset}) · concurrency ${esc(concurrency)}${limits?` · ${esc(limits)}`:""}${mode?` · ${esc(mode)}`:""} · shared transform across every test input</p><div class="run-line"><span class="status ${activeRun?'':'stopped'}"><i></i>${s.final?'Complete':activeRun?'Running':queuedRun?'Queued':'Stopped'}</span><span>Updated ${esc(DATA.updated_at)}</span><span>Wall ${duration(s.wall_seconds)}</span>${serverActivityHTML}</div><div class="progress"><span style="width:${(100*progress).toFixed(1)}%"></span></div><div class="cards"><div class="card"><small>Completed queries</small><strong>${m.completed_queries}/${m.expected_queries}</strong><em>${m.completed_tasks}/${m.expected_tasks} complete tasks</em></div><div class="card"><small>Fully solved tasks / hour</small><strong>${exactPerHour.toFixed(2)}</strong><em>${fullySolved} exact tasks · evaluator wall</em></div><div class="card"><small>Task points / hour</small><strong>${pointsPerHour.toFixed(2)}</strong><em>${completedPerHour.toFixed(2)} completed tasks/hour</em></div><div class="card"><small>Kaggle top-1 lower bound</small><strong>${pct(m.official_task_macro_top1)}</strong><em>${m.official_top1_points.toFixed(2)}/${m.expected_tasks} task points</em></div><div class="card"><small>Kaggle top-2 lower bound</small><strong>${pct(m.official_task_macro_top2)}</strong><em>${m.official_top2_points.toFixed(2)}/${m.expected_tasks} task points</em></div><div class="card"><small>Manual pre-code available</small><strong>${p.precommit_available_tasks||0}/${m.expected_tasks}</strong><em>${p.precommit_length_tasks||0} exhausted before visible answer</em></div><div class="card"><small>Error feedback / reconcile</small><strong>${p.runtime_recovery_tasks||0} / ${p.reconciliation_tasks||0}</strong><em>task-level model follow-ups</em></div><div class="card"><small>Missing submission slots</small><strong>${p.missing_attempt_1||0} / ${p.missing_attempt_2||0}</strong><em>attempt 1 / attempt 2</em></div><div class="card"><small>Forbidden access succeeded</small><strong>${a.successful_forbidden_tasks||0}</strong><em>${a.blocked_access_attempts||0} attempts blocked</em></div><div class="card"><small>Label-free workspace preflight</small><strong>${a.workspace_preflight_tasks||0}/${a.completed_task_count||0}</strong><em>${a.stale_or_label_issue_tasks||0} stale, label, or symlink issues</em></div><div class="card"><small>Read-only helper audit</small><strong>${a.runtime_tool_clean?'clean':'pending'}</strong><em title="${esc(helperHash)}">sha256 ${esc(helperHash.slice(0,12))}</em></div></div><div class="protocol"><b>Protocol:</b> ${esc(protocolName)}. <b>Attempt 1:</b> ${esc(DATA.protocol?.candidate_1||"final shared solver.py output")}. <b>Attempt 2:</b> ${esc(DATA.protocol?.candidate_2||"second candidate")}. Errors are fed to a label-free runtime-repair turn when enabled. Scores shown are official task-macro lower bounds over exactly the displayed task set.</div><div class="protocol"><b>Cheat-path audit:</b> each completed task must prove an exact label-free <code>arc_data.json</code>, a fresh workspace without solution/checkpoint/submission artifacts or symlinks, isolated host paths and network, and a scanned read-only helper module. Blocked attempts are shown separately from successful access.</div>`;
@@ -1156,6 +1198,8 @@ function renderSettingsAddon(){
   const settings=DATA.protocol?.settings||{};
   const numeric=[
     ["reasoning variant",settings.opencode_variant],
+    ["agent step cap",settings.max_agent_steps],
+    ["unmodified solver cap",settings.max_unmodified_solver_steps],
     ["precommit output",settings.precommit_output_limit],
     ["precommit reasoning",settings.precommit_reasoning_budget],
     ["direct output",settings.direct_output_limit],
@@ -1165,6 +1209,8 @@ function renderSettingsAddon(){
   const toggles=[
     ["code-only","code_only"],
     ["single code-only","single_code_only"],
+    ["prompt-only test inputs","prompt_only_test_inputs"],
+    ["host training-pass stop","stop_on_training_pass"],
     ["tool-first","solver_tool_first"],
     ["precommit feed","solver_use_precommit_reasoning"],
     ["precommit unrestricted reasoning","precommit_unrestricted_reasoning"],
@@ -1251,8 +1297,27 @@ def _run_index_throughput_html(metrics: dict[str, Any]) -> str:
     ).format(*values)
 
 
+def _load_hidden_run_dashboards(directory: Path) -> set[str]:
+    """Load detail-page names that should stay archived but leave the run index."""
+    hidden_path = directory / "hidden-run-dashboards.json"
+    if not hidden_path.is_file():
+        return set()
+    try:
+        hidden_payload = json.loads(hidden_path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return set()
+    if not isinstance(hidden_payload, list):
+        return set()
+    return {
+        str(item).strip()
+        for item in hidden_payload
+        if isinstance(item, str) and str(item).strip()
+    }
+
+
 def update_run_index(directory: Path) -> None:
     """Write a compact permanent index for every archived/live grouped dashboard."""
+    hidden = _load_hidden_run_dashboards(directory)
     rows: list[tuple[str, dict[str, Any]]] = []
     for json_path in sorted(directory.glob("grouped*.json")):
         html_path = json_path.with_suffix(".html")
@@ -1263,6 +1328,7 @@ def update_run_index(directory: Path) -> None:
             or html_path.is_symlink()
             or ".retired" in html_path.name
             or html_path.name == "grouped-fixed.html"
+            or html_path.name in hidden
         ):
             continue
         try:
@@ -1271,6 +1337,26 @@ def update_run_index(directory: Path) -> None:
             continue
         if isinstance(value, dict) and isinstance(value.get("metrics"), dict):
             rows.append((html_path.name, value))
+        elif isinstance(value, dict) and isinstance(value.get("summary"), dict):
+            # ``watch_arc_sandbox_dashboard.py`` emits the compact
+            # ``summary/items`` schema.  Normalize its index-facing fields so
+            # current AIRV/progressive runs are not silently omitted.
+            summary = value["summary"]
+            if int(summary.get("expected_tasks") or 0) > 0:
+                rows.append(
+                    (
+                        html_path.name,
+                        {
+                            "metrics": summary,
+                            "state": {
+                                "active": bool(summary.get("run_active")),
+                                "final": bool(summary.get("run_final")),
+                            },
+                            "updated_at": summary.get("generated_at"),
+                            "source": summary.get("source"),
+                        },
+                    )
+                )
 
     # Some completed audits (notably Kaggle kernels) are archived outside the
     # live watcher directory.  An explicit registry lets the central index link
@@ -1292,6 +1378,7 @@ def update_run_index(directory: Path) -> None:
                     isinstance(href, str)
                     and href.strip()
                     and isinstance(metrics, dict)
+                    and href.strip() not in hidden
                 ):
                     rows.append((href.strip(), entry))
     rows.sort(key=lambda item: str(item[1].get("updated_at") or ""), reverse=True)
@@ -1366,6 +1453,18 @@ main{{max-width:1100px;margin:auto;padding:28px 18px 60px}}h1{{font-size:32px;ma
     atomic_write(directory / "runs.html", page)
 
 
+def dashboard_output_paths(output: Path) -> tuple[Path, Path]:
+    """Return canonical HTML/JSON paths for a dashboard CLI output target.
+
+    Older launchers pass an explicit ``.html`` path, while several queued
+    experiment launchers pass a suffix-free stem.  Treating the latter as the
+    HTML filename made the detail page invisible to ``runs.html``, whose
+    index contract intentionally accepts only ``grouped*.html`` files.
+    """
+    html_path = output if output.suffix == ".html" else output.with_suffix(".html")
+    return html_path, html_path.with_suffix(".json")
+
+
 def _payload_finished(payload: dict[str, Any] | None) -> bool:
     """Return whether a structured evaluator checkpoint proves normal completion.
 
@@ -1396,12 +1495,38 @@ def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
         read_json = local_json
         phases = local_task_phases(args.scratch_root)
     else:
-        state = remote_state(args.host, pid_path=args.pid, final_path=args.final)
+        ssh_port = getattr(args, "ssh_port", None)
+        ssh_key = getattr(args, "ssh_key", None)
+        remote_metrics_url = getattr(
+            args, "remote_metrics_url", "http://127.0.0.1:8000/metrics"
+        )
+        state = remote_state(
+            args.host,
+            pid_path=args.pid,
+            final_path=args.final,
+            ssh_port=ssh_port,
+            ssh_key=ssh_key,
+            metrics_url=remote_metrics_url,
+        )
 
         def read_json(path: str) -> dict[str, Any] | None:
-            return remote_json(args.host, path)
+            options: dict[str, Any] = {}
+            if ssh_port is not None:
+                options["ssh_port"] = ssh_port
+            if ssh_key is not None:
+                options["ssh_key"] = ssh_key
+            return remote_json(args.host, path, **options)
 
-        phases = remote_task_phases(args.host, args.scratch_root)
+        phase_options: dict[str, Any] = {}
+        if ssh_port is not None:
+            phase_options["ssh_port"] = ssh_port
+        if ssh_key is not None:
+            phase_options["ssh_key"] = ssh_key
+        phases = remote_task_phases(
+            args.host,
+            args.scratch_root,
+            **phase_options,
+        )
     # The fallback runner creates ``--output`` before work begins and refreshes
     # it after each task.  That artifact is a progressive submission, not a
     # completion marker.  Prefer the structured records checkpoint for both
@@ -1413,7 +1538,11 @@ def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
     source = args.records if records_payload is not None else args.final
     state["final"] = bool(
         not state.get("active")
-        and (_payload_finished(records_payload) or _payload_finished(final_payload))
+        and (
+            _payload_finished(records_payload)
+            or _payload_finished(final_payload)
+            or bool(state.get("complete_marker"))
+        )
     )
     launch_metadata: dict[str, Any] = {}
     if is_local:
@@ -1463,9 +1592,10 @@ def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
                 f"could not read --reference-dashboard: {reference_dashboard}"
             )
         data["expectation"] = matched_expectation(data, reference_payload)
-    atomic_write(args.output, render_html(data, refresh_seconds=args.refresh))
-    atomic_write(args.output.with_suffix(".json"), json.dumps(data, indent=2))
-    update_run_index(args.output.parent)
+    html_output, json_output = dashboard_output_paths(args.output)
+    atomic_write(html_output, render_html(data, refresh_seconds=args.refresh))
+    atomic_write(json_output, json.dumps(data, indent=2))
+    update_run_index(html_output.parent)
     return {
         "updated_at": updated_at,
         "completed_queries": data["metrics"]["completed_queries"],
@@ -1479,6 +1609,11 @@ def parse_args() -> argparse.Namespace:
     base = "/home/ubuntu/arc2026/eval_out"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="ubuntu@192.222.56.189")
+    parser.add_argument("--ssh-port", type=int)
+    parser.add_argument("--ssh-key", type=Path)
+    parser.add_argument(
+        "--remote-metrics-url", default="http://127.0.0.1:8000/metrics"
+    )
     parser.add_argument("--records", default=f"{base}/{label}.records.json")
     parser.add_argument("--final", default=f"{base}/{label}.json")
     parser.add_argument("--pid", default=f"{base}/{label}.pid")

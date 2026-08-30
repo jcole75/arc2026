@@ -305,6 +305,7 @@ def chat_completion(
         payload["tool_choice"] = "auto"
     if reasoning_budget != -1:
         payload["reasoning_budget"] = reasoning_budget
+        payload["reasoning_budget_tokens"] = reasoning_budget
     elif reasoning_effort:
         payload["reasoning_effort"] = reasoning_effort
     return http_json(url, payload, timeout_s=timeout_s)

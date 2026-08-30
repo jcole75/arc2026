@@ -29,6 +29,9 @@ def test_notebook_is_nvarc_then_opencode_without_drm_runtime():
     assert "--base-urls" in source
     assert "--concurrency" in source
     assert "--airv-mode" in source
+    assert '"--adaptive-first-variant"' in source
+    assert '"--adaptive-second-variant"' in source
+    assert '"--adaptive-first-max-agent-steps"' in source
     assert "--job-order" in source
     assert '"--reconcile-output-limit"' in source
     assert '"--reconcile-timeout"' in source
@@ -55,6 +58,10 @@ def test_notebook_has_four_independent_q4_server_slots_and_progressive_output():
     assert 'ENSEMBLE_OPENCODE_SERVER_COUNT = 4' in source
     assert 'ENSEMBLE_OPENCODE_CONCURRENCY = 4' in source
     assert 'ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True' in source
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "medium"' in source
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT = "xhigh"' in source
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 12' in source
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS = 60' in source
     assert 'ENSEMBLE_OPENCODE_REQUIRE_L4X4 requires four configured OpenCode servers' in source
     assert 'server_count = min(int(getattr(CFG, "ENSEMBLE_OPENCODE_SERVER_COUNT", 4)), gpu_count)' in source
     assert 'Qwen server ready:' in source
@@ -158,6 +165,14 @@ def test_notebook_settings_are_single_source_of_truth():
         "SELECTION_ALGORITHM",
         "ENSEMBLE_OPENCODE_CONTEXT_SIZE",
         "ENSEMBLE_OPENCODE_AIRV_MODE",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MAX_AGENT_STEPS",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET",
+        "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS",
         "ENSEMBLE_OPENCODE_JOB_ORDER",
         "ENSEMBLE_OPENCODE_REQUIRE_L4X4",
         "ENSEMBLE_OPENCODE_OUTPUT_LIMIT",
@@ -192,6 +207,14 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "# With the defaults: 8 * 16 = 128" not in settings
     assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768" in settings
     assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in settings
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "medium"' in settings
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT = "xhigh"' in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT = 900" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT = 900" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 12" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MAX_AGENT_STEPS = 0" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET = 4096" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS = 60" in settings
     assert 'ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"' in settings
     assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096" in settings

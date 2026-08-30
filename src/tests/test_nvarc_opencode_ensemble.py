@@ -9,6 +9,7 @@ from src.modules.nvarc_opencode_ensemble import (
     build_opencode_jobs,
     build_progressive_view_plan,
     classify_nvarc_slots,
+    combine_independent_opencode_records,
     load_nvarc_occurrence_counts,
     merge_nvarc_with_opencode,
     rank_airv_candidates,
@@ -294,6 +295,7 @@ def test_adaptive_airv_routing_is_slot_only_and_task_atomic():
     assert route_airv_views(both_job, "adaptive2") == ["identity", "rot90"]
     assert route_airv_views(one_job, "adaptive2") == ["identity"]
     assert route_airv_views(both_job, "single") == ["identity"]
+    assert route_airv_views(both_job, "adaptive_two_pass") == ["identity"]
 
 
 def test_progressive_plan_is_phase_ordered_label_free_sjf():
@@ -328,6 +330,28 @@ def test_progressive_plan_is_phase_ordered_label_free_sjf():
     assert visible_task_cost(tasks["small"]) == visible_task_cost(
         {**tasks["small"], "test": [{"input": [[3]], "output": [[7]]}]}
     )
+
+
+def test_progressive_plan_places_all_120_identity_attempts_before_any_rotation():
+    tasks = {
+        f"task_{index:03d}": {
+            "train": [{"input": [[index % 10]], "output": [[(index + 1) % 10]]}],
+            "test": [{"input": [[(index + 2) % 10]]}],
+        }
+        for index in range(120)
+    }
+    submission = {
+        task_id: [{"attempt_1": [[0]], "attempt_2": [[0]]}]
+        for task_id in tasks
+    }
+    jobs = build_opencode_jobs(classify_nvarc_slots(submission, tasks), tasks)
+    plan = build_progressive_view_plan(jobs, tasks)
+
+    assert len(jobs) == 120
+    assert len(plan) == 240
+    assert all(item["view"] == "identity" for item in plan[:120])
+    assert all(item["view"] == "rot90" for item in plan[120:])
+    assert {item["task_id"] for item in plan[:120]} == set(tasks)
 
 
 def test_progressive_reconstruct_rejects_partial_or_unclean_nested_view():
@@ -617,3 +641,134 @@ def test_adaptive_airv_merge_never_overwrites_retained_nvarc_attempt():
         submission, records, task_subset, slots
     )
     assert merged["second"][0] == {"attempt_1": [[6]], "attempt_2": [[8]]}
+
+
+def _independent_record(task_id, test_index, attempt_1, attempt_2=None, *, clean=True):
+    return {
+        "task_id": task_id,
+        "task_group_id": task_id,
+        "test_index": test_index,
+        "attempt_1": attempt_1,
+        "attempt_2": attempt_2,
+        "seconds": 10 + test_index,
+        "training_ok_final": True,
+        "tool_trace": [{"tool": "write", "path": "solver.py"}],
+        "audit": {
+            "protocol_clean": clean,
+            "task_grouped": True,
+            "shared_solver_across_test_inputs": True,
+        },
+    }
+
+
+def test_independent_replicas_fill_two_slots_with_atomic_task_bundles():
+    task_subset = {
+        "multi": {
+            "train": [{"input": [[8]], "output": [[9]]}],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(submission, task_subset)
+    first = [
+        _independent_record("multi", 0, [[3]]),
+        _independent_record("multi", 1, [[4]]),
+    ]
+    second = [
+        _independent_record("multi", 0, [[5]]),
+        _independent_record("multi", 1, [[6]]),
+    ]
+    combined, pair_stats = combine_independent_opencode_records(
+        [first, second], task_subset, slots
+    )
+    assert [(row["attempt_1"], row["attempt_2"]) for row in combined] == [
+        ([[3]], [[5]]),
+        ([[4]], [[6]]),
+    ]
+    assert pair_stats["tasks_with_two_bundles"] == 1
+    assert pair_stats["valid_source_task_groups"] == 2
+    assert all(row["audit"]["independent_task_bundles"] for row in combined)
+    assert {call["independent_source_index"] for call in combined[0]["tool_trace"]} == {
+        0,
+        1,
+    }
+
+    merged, merge_stats = merge_nvarc_with_opencode(
+        submission, combined, task_subset, slots
+    )
+    assert merged["multi"] == [
+        {"attempt_1": [[3]], "attempt_2": [[5]]},
+        {"attempt_1": [[4]], "attempt_2": [[6]]},
+    ]
+    assert merge_stats["remaining_empty_slots"] == 0
+
+
+def test_independent_replica_partial_group_is_rejected_without_query_mixing():
+    task_subset = {
+        "multi": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(submission, task_subset)
+    complete = [
+        _independent_record("multi", 0, [[3]]),
+        _independent_record("multi", 1, [[4]]),
+    ]
+    partial = [_independent_record("multi", 0, [[5]])]
+    combined, stats = combine_independent_opencode_records(
+        [complete, partial], task_subset, slots
+    )
+    assert [row["attempt_1"] for row in combined] == [[[3]], [[4]]]
+    assert [row["attempt_2"] for row in combined] == [None, None]
+    assert stats["rejected_source_task_groups"] == 1
+    assert stats["tasks_with_one_bundle"] == 1
+
+
+def test_independent_replica_uses_only_complete_distinct_bundle_fields():
+    task_subset = {
+        "multi": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(submission, task_subset)
+    first = [
+        _independent_record("multi", 0, [[3]]),
+        _independent_record("multi", 1, [[4]]),
+    ]
+    # This replica's attempt_1 is invalid as one atomic bundle because its
+    # second row merely copies the visible query input.  Its complete attempt_2
+    # bundle is valid and must be used as a unit instead.
+    second = [
+        _independent_record("multi", 0, [[5]], [[7]]),
+        _independent_record("multi", 1, [[2]], [[8]]),
+    ]
+    combined, stats = combine_independent_opencode_records(
+        [first, second], task_subset, slots
+    )
+    assert [(row["attempt_1"], row["attempt_2"]) for row in combined] == [
+        ([[3]], [[7]]),
+        ([[4]], [[8]]),
+    ]
+    assert stats["tasks_with_two_bundles"] == 1
+    assert [
+        bundle["field"] for bundle in combined[0]["independent_candidate_bundles"]
+    ] == ["attempt_1", "attempt_2"]

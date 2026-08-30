@@ -34,12 +34,12 @@ INTRO_MARKDOWN = """# ARC Prize 2026 — Qwen 93k + DRM W1280 safe ensemble
 
 Sequential L4x4 ensemble. The 93k Qwen3-4B notebook (29.03) runs first with
 its original LoRA 64/128, no embed/lm_head, train-aug 4 / eval-aug 2, and
-`score_kgmon` recipe. On a hidden rerun, width-1280 DRM (11.53) jointly
-adapts only Qwen-empty tasks in clean 15-30 parent groups at 3500
-steps/cohort; AIRV and merge cover those empty slots. Already-answered
-tasks are not padded into TTT. Interactive/editor runs jointly adapt the
-whole `EVAL_ONLY_KEYS` group (four public tasks) with a scaled-down TTT
-budget and one seed replica per GPU. wandb is not installed or upgraded.
+`score_kgmon` recipe. Width-1280 DRM then uses the executed 5.5/30 recipe:
+clean three-parent cohorts, 1750 optimizer steps, batch 12, 3500 materialized
+parent epochs, Adam-Atan2/cosine 6e-5 with 1/7 warmup, EMA 0.999, and AIRV-8.
+The four L4s process independent cohorts concurrently. Cohorts with a query
+missing both Qwen attempts are queued first; only afterward are tasks with a
+real attempt_1 but no attempt_2 queued. Already-answered tasks are excluded.
 
 NVARC_REQUIRE_UNSLOTH_UTILITY_SOURCE and `pip-install-unsloth-flash-patch`
 are required so this kernel stays on the Unsloth L4 runtime.
@@ -47,8 +47,10 @@ are required so this kernel stays on the Unsloth L4 runtime.
 Qwen already abstains when DFS cannot decode a valid grid under
 `MAX_SCORE = -log(0.2)`. The ensemble keeps every real Qwen attempt_1,
 treats a Qwen copy of the query input as empty, and optionally vacates
-singleton attempt_2 grids so DRM can fill those holes. DRM copy-input
-fallbacks are never written into those holes.
+only genuinely absent attempt_2 grids; singleton Qwen seconds are preserved.
+After every completed three-task DRM cohort, a supervisor atomically merges
+the new candidates into `submission.json`. DRM copy-input fallbacks are never
+written into those holes.
 """
 
 
@@ -66,16 +68,18 @@ SETTINGS_FILTER_BLOCK = """
 # Extra label-free Qwen slot filter applied after decoding.
 # attempt_1 stays at 1 so every decoded first grid is kept, except copy-input.
 # A Qwen grid that equals the query input is vacated for DRM.
-# attempt_2 at 2 vacates singleton seconds when decode sidecars exist.
+# attempt_2 at 1 preserves singleton seconds; only genuinely missing, invalid,
+# placeholder, or copy-input candidates are vacated.
 ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_1 = 1
-ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2 = 2
-# Interactive leftover TTT is scaled against this reference group size.
-ENSEMBLE_INTERACTIVE_TTT_REFERENCE_GROUP = 30
-ENSEMBLE_INTERACTIVE_TTT_MIN_EPOCHS = 50
-# Hidden leftover TTT: clean groups, no pad. Cap 30, prefer 15-25.
-ENSEMBLE_HIDDEN_TTT_TASKS_PER_GPU = 30
-ENSEMBLE_HIDDEN_TTT_PREFERRED_GROUP = 25
-ENSEMBLE_HIDDEN_TTT_MIN_SPLIT = 15
+ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2 = 1
+# Executed W1280 step-1.6M g3/s1750 top-2 recipe (5.5/30 holdout points).
+ENSEMBLE_DRM_GROUP_SIZE = 3
+ENSEMBLE_DRM_TTT_MAX_STEPS = 1750
+ENSEMBLE_DRM_TTT_EPOCHS_PER_PARENT = 3500
+ENSEMBLE_DRM_TTT_BATCH_SIZE = 12
+ENSEMBLE_DRM_AIRV = 8
+ENSEMBLE_DRM_EVAL_BATCH_SIZE = 32
+ENSEMBLE_DRM_PROGRESS_POLL_SECONDS = 1.0
 """
 
 
@@ -116,12 +120,12 @@ def _patch_settings(source: str) -> str:
     insert_at = last + len(marker)
     source = source[:insert_at] + SETTINGS_FILTER_BLOCK + source[insert_at:]
 
-    old_apply = '''def apply_runtime_environment() -> None:
+    old_apply = """def apply_runtime_environment() -> None:
     for key, value in RUNTIME_ENV.items():
         if value is not None:
             os.environ.setdefault(key, str(value))
-'''
-    new_apply = '''def persist_ensemble_clock() -> dict:
+"""
+    new_apply = """def persist_ensemble_clock() -> dict:
     payload = {
         "start": time.time(),
         "total_seconds": int(ENSEMBLE_TOTAL_SECONDS),
@@ -149,7 +153,7 @@ def apply_runtime_environment() -> None:
         if value is not None:
             os.environ.setdefault(key, str(value))
     persist_ensemble_clock()
-'''
+"""
     if old_apply not in source:
         raise RuntimeError("Could not find apply_runtime_environment() to patch")
     if "import json" not in source.split("def ", 1)[0]:
@@ -172,7 +176,7 @@ def _module_writefile_cell() -> dict:
 
 
 def _drm_preflight_cell() -> dict:
-    source = r'''import os
+    source = r"""import os
 from pathlib import Path
 import zipfile
 
@@ -233,7 +237,7 @@ except Exception as exc:
         print("Hidden rerun will still run Qwen and keep that submission if DRM cannot start.")
     else:
         raise
-'''
+"""
     return {
         "cell_type": "code",
         "execution_count": None,
@@ -244,7 +248,7 @@ except Exception as exc:
 
 
 def _run_qwen_cell() -> dict:
-    source = '''import json
+    source = """import json
 import time
 from pathlib import Path
 import subprocess
@@ -263,7 +267,7 @@ if not clock_path.exists():
 print("Starting Qwen 93k primary solver...")
 result = subprocess.run([sys.executable, "run_all.py"], check=False)
 print("run_all.py return code:", result.returncode)
-'''
+"""
     return {
         "cell_type": "code",
         "execution_count": None,
@@ -274,9 +278,8 @@ print("run_all.py return code:", result.returncode)
 
 
 def _handoff_cell() -> dict:
-    source = r'''import json
+    source = r"""import json
 import os
-import shutil
 import time
 from pathlib import Path
 
@@ -286,13 +289,10 @@ from qwen_drm_ensemble import (
     atomic_write_json,
     classify_qwen_slots,
     empty_submission,
+    limit_task_ids,
     load_json,
     load_qwen_occurrence_counts,
-    interactive_drm_replica_count,
-    interactive_ttt_budget,
-    plan_hidden_drm_tasks,
-    remaining_task_ids,
-    select_drm_adaptation_ids,
+    prioritize_drm_task_ids,
     summarize_slot_report,
     write_remaining_challenges,
 )
@@ -302,6 +302,7 @@ QWEN_SUBMISSION = WORKING / "qwen_submission.json"
 FINAL_SUBMISSION = WORKING / "submission.json"
 REMAINING_DIR = WORKING / "drm-remaining"
 DRM_OUTPUT = WORKING / "drm-output"
+PLAN_PATH = WORKING / "drm_priority_plan.json"
 CLOCK_PATH = Path(getattr(CFG, "ENSEMBLE_CLOCK_PATH", WORKING / "ensemble_clock.json"))
 
 challenges = load_json(CFG.challenges_path())
@@ -320,49 +321,57 @@ slot_report = classify_qwen_slots(
     challenges,
     occurrence_counts=occurrence_counts,
     min_occurrences_attempt_1=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_1", 1)),
-    min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2", 2)),
+    min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2", 1)),
 )
 summary = summarize_slot_report(slot_report)
+priority = prioritize_drm_task_ids(slot_report)
 print("Qwen slot summary:", json.dumps(summary, indent=2))
+print("DRM priority queues:", json.dumps(priority, indent=2))
 atomic_write_json(WORKING / "qwen_slot_report.json", {"summary": summary, "slots": slot_report})
 
+# This is a complete, valid fallback before DRM starts. It preserves every
+# genuine Qwen second candidate because the occurrence floor is one.
 filtered_qwen = apply_qwen_slot_filter(qwen_submission, challenges, slot_report)
 atomic_write_json(WORKING / "qwen_filtered_submission.json", filtered_qwen)
 atomic_write_json(FINAL_SUBMISSION, filtered_qwen)
 
-remaining_ids = remaining_task_ids(slot_report)
-gpu_count = 1
-try:
-    import torch
-    gpu_count = max(1, int(torch.cuda.device_count()) or 1)
-except Exception:
-    gpu_count = 1
-if CFG.is_rerun():
-    hidden_plan = plan_hidden_drm_tasks(
-        all_task_ids=list(challenges),
-        remaining_ids=remaining_ids,
-        gpu_count=gpu_count,
-        tasks_per_gpu=int(getattr(CFG, "ENSEMBLE_HIDDEN_TTT_TASKS_PER_GPU", 30)),
-        preferred_group=int(getattr(CFG, "ENSEMBLE_HIDDEN_TTT_PREFERRED_GROUP", 25)),
-        min_split=int(getattr(CFG, "ENSEMBLE_HIDDEN_TTT_MIN_SPLIT", 15)),
+allowed = None if CFG.is_rerun() else getattr(CFG, "EVAL_ONLY_KEYS", None)
+priority_queues = {
+    "both_missing": limit_task_ids(priority["both_missing"], allowed),
+    "missing_second": limit_task_ids(priority["missing_second"], allowed),
+}
+solutions = None
+if not CFG.is_rerun() and os.path.exists(CFG.solutions_path()):
+    solutions = load_json(CFG.solutions_path())
+
+REMAINING_DIR.mkdir(parents=True, exist_ok=True)
+phases = []
+for index, name in enumerate(("both_missing", "missing_second")):
+    task_ids = priority_queues[name]
+    if not task_ids:
+        continue
+    phase_root = REMAINING_DIR / f"priority_{index}_{name}"
+    filename = "arc-agi_test_challenges.json" if CFG.is_rerun() else "arc-agi_evaluation_challenges.json"
+    challenge_path = phase_root / filename
+    write_remaining_challenges(challenges, task_ids, challenge_path)
+    if solutions is not None:
+        selected_solutions = {task_id: solutions[task_id] for task_id in task_ids if task_id in solutions}
+        if selected_solutions:
+            atomic_write_json(
+                challenge_path.with_name("arc-agi_evaluation_solutions.json"),
+                selected_solutions,
+            )
+    phases.append(
+        {
+            "index": index,
+            "name": name,
+            "task_ids": task_ids,
+            "task_count": len(task_ids),
+            "challenge_path": str(challenge_path),
+            "output_dir": str(DRM_OUTPUT / f"priority_{index}_{name}"),
+        }
     )
-    drm_ids = hidden_plan["ttt_ids"]
-    airv_ids = hidden_plan["airv_ids"]
-    print(
-        "Hidden rerun: DRM TTT leftovers only;",
-        f"{len(airv_ids)} Qwen-empty AIRV/TTT tasks,",
-        f"{len(hidden_plan['groups'])} groups x up to {hidden_plan['group_size']},",
-        f"{hidden_plan['wave_count']} wave(s)",
-    )
-else:
-    drm_ids = select_drm_adaptation_ids(
-        all_task_ids=list(challenges),
-        remaining_ids=remaining_ids,
-        interactive=True,
-        eval_only_keys=getattr(CFG, "EVAL_ONLY_KEYS", None),
-    )
-    airv_ids = list(drm_ids)
-    print("Interactive DRM adapts on the full EVAL_ONLY group:", drm_ids)
+
 clock = {}
 if CLOCK_PATH.is_file():
     try:
@@ -370,11 +379,22 @@ if CLOCK_PATH.is_file():
     except Exception:
         clock = {}
 hard_stop = float(clock.get("hard_stop") or (time.time() + 3.5 * 3600))
-remaining_seconds = max(0, int(hard_stop - time.time() - int(getattr(CFG, "ENSEMBLE_FINAL_BUFFER_SECONDS", 600))))
-print(f"Remaining DRM wall seconds: {remaining_seconds}")
-print(f"Qwen-empty task ids ({len(remaining_ids)}): {remaining_ids}")
-print(f"DRM adaptation task ids ({len(drm_ids)}): {drm_ids}")
-print(f"DRM AIRV task ids ({len(airv_ids)}): {airv_ids}")
+final_buffer = int(getattr(CFG, "ENSEMBLE_FINAL_BUFFER_SECONDS", 600))
+remaining_seconds = max(0, int(hard_stop - time.time() - final_buffer))
+group_size = int(getattr(CFG, "ENSEMBLE_DRM_GROUP_SIZE", 3))
+plan = {
+    "format_version": 1,
+    "status": "ready" if phases and remaining_seconds > 90 else "skipped",
+    "priority_order": ["both_missing", "missing_second"],
+    "phases": phases,
+    "group_size": group_size,
+    "gpu_count": 4,
+    "hard_stop": hard_stop,
+    "final_buffer_seconds": final_buffer,
+    "remaining_seconds_after_qwen": remaining_seconds,
+}
+atomic_write_json(PLAN_PATH, plan)
+print("DRM progressive plan:", json.dumps(plan, indent=2))
 
 for key in (
     "DRM_CHALLENGES_PATH",
@@ -386,73 +406,63 @@ for key in (
     "DRM_TTT_TASK_EPOCHS_PER_PARENT",
     "DRM_TTT_MAX_STEPS",
     "DRM_TTT_AUGMENTATION_POOL_PER_PARENT",
+    "DRM_TTT_BATCH_SIZE",
     "DRM_MAX_GROUP_SIZE",
     "DRM_TASK_GROUP_SIZE",
     "DRM_AIRV_TASK_IDS",
+    "DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM",
+    "DRM_EVAL_BATCH_SIZE",
     "DRM_BALANCE_COHORT_COSTS",
     "DRM_CODE_DATASET_SLUG",
+    "DRM_HYDRA_OVERRIDES",
 ):
     os.environ.pop(key, None)
 
-if drm_ids and remaining_seconds > 90:
-    if CFG.is_rerun():
-        REMAINING_DIR.mkdir(parents=True, exist_ok=True)
-        drm_challenges_path = REMAINING_DIR / "arc-agi_test_challenges.json"
-        write_remaining_challenges(challenges, drm_ids, drm_challenges_path)
-        os.environ["DRM_TASK_GROUP_SIZE"] = str(hidden_plan["group_size"])
-        os.environ["DRM_MAX_GROUP_SIZE"] = str(hidden_plan["group_size"])
-        os.environ["DRM_AIRV_TASK_IDS"] = ",".join(airv_ids)
-        os.environ["DRM_BALANCE_COHORT_COSTS"] = "false"
-        print(
-            "DRM will TTT leftover-only groups of",
-            hidden_plan["group_size"],
-            "and AIRV only Qwen-empty tasks:",
-            drm_challenges_path,
-        )
-    else:
-        REMAINING_DIR.mkdir(parents=True, exist_ok=True)
-        drm_challenges_path = REMAINING_DIR / "arc-agi_evaluation_challenges.json"
-        write_remaining_challenges(challenges, drm_ids, drm_challenges_path)
-        if os.path.exists(CFG.solutions_path()):
-            solutions = load_json(CFG.solutions_path())
-            remaining_solutions = {task_id: solutions[task_id] for task_id in drm_ids if task_id in solutions}
-            if remaining_solutions:
-                atomic_write_json(
-                    drm_challenges_path.with_name("arc-agi_evaluation_solutions.json"),
-                    remaining_solutions,
-                )
-        budget = interactive_ttt_budget(
-            len(drm_ids),
-            reference_group_size=int(getattr(CFG, "ENSEMBLE_INTERACTIVE_TTT_REFERENCE_GROUP", 30)),
-            min_epochs=int(getattr(CFG, "ENSEMBLE_INTERACTIVE_TTT_MIN_EPOCHS", 50)),
-        )
-        os.environ["DRM_TTT_TASK_EPOCHS_PER_PARENT"] = str(budget["epochs"])
-        os.environ["DRM_TTT_MAX_STEPS"] = str(budget["max_steps"])
-        os.environ["DRM_TTT_AUGMENTATION_POOL_PER_PARENT"] = str(budget["aug_pool"])
-        gpu_count = 1
-        try:
-            import torch
-            gpu_count = max(1, int(torch.cuda.device_count()) or 1)
-        except Exception:
-            gpu_count = 1
-        replica_count = interactive_drm_replica_count(len(drm_ids), gpu_count)
-        os.environ["DRM_ENSEMBLE_REPLICAS"] = str(replica_count)
-        os.environ["DRM_TASK_GROUP_SIZE"] = "all"
-        print(
-            "DRM interactive group TTT budget:",
-            f"epochs={budget['epochs']} max_steps={budget['max_steps']} aug_pool={budget['aug_pool']}",
-        )
-        print(f"DRM interactive replicas: {replica_count} x joint group of {len(drm_ids)} on {gpu_count} GPUs")
-        print("DRM will jointly adapt on the interactive EVAL_ONLY group at", drm_challenges_path)
+if phases and remaining_seconds > 90:
     DRM_OUTPUT.mkdir(parents=True, exist_ok=True)
-    os.environ["DRM_CHALLENGES_PATH"] = str(drm_challenges_path)
-    os.environ["DRM_DEADLINE_SECONDS"] = str(remaining_seconds)
-    os.environ["DRM_DEADLINE_BUFFER_SECONDS"] = "90"
-    os.environ["DRM_SUBMISSION_PATH"] = str(DRM_OUTPUT / "submission.json")
+    os.environ["DRM_PRIORITY_PLAN_PATH"] = str(PLAN_PATH)
+    os.environ["DRM_CHALLENGES_PATH"] = phases[0]["challenge_path"]
     os.environ["DRM_OUTPUT_DIR"] = str(DRM_OUTPUT)
-    os.environ["DRM_SCORE_REPORT_PATH"] = str(DRM_OUTPUT / "score_report.json")
+    os.environ["DRM_TASK_GROUP_SIZE"] = str(group_size)
+    os.environ["DRM_MAX_GROUP_SIZE"] = str(group_size)
+    os.environ["DRM_NUM_GPUS"] = "auto"
+    os.environ["DRM_BALANCE_COHORT_COSTS"] = "false"
     os.environ["DRM_PUBLIC_MAX_TASKS"] = "0"
+    os.environ["DRM_TTT_TASK_EPOCHS_PER_PARENT"] = str(
+        int(getattr(CFG, "ENSEMBLE_DRM_TTT_EPOCHS_PER_PARENT", 3500))
+    )
+    os.environ["DRM_TTT_MAX_STEPS"] = str(
+        int(getattr(CFG, "ENSEMBLE_DRM_TTT_MAX_STEPS", 1750))
+    )
+    os.environ["DRM_TTT_SAMPLING_MODE"] = "materialized_epochs"
+    os.environ["DRM_TTT_BUDGET_MODE"] = "per-cohort"
+    os.environ["DRM_TTT_BATCH_SIZE"] = str(
+        int(getattr(CFG, "ENSEMBLE_DRM_TTT_BATCH_SIZE", 12))
+    )
+    os.environ["DRM_TTT_AUGMENTATION_POOL_PER_PARENT"] = "0"
+    os.environ["DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM"] = str(
+        int(getattr(CFG, "ENSEMBLE_DRM_AIRV", 8))
+    )
+    os.environ["DRM_EVAL_BATCH_SIZE"] = str(
+        int(getattr(CFG, "ENSEMBLE_DRM_EVAL_BATCH_SIZE", 32))
+    )
+    os.environ["DRM_TTT_EMA_RATE"] = "0.999"
+    os.environ["DRM_LR_WARMUP_FRACTION"] = "0.14285714285714285"
+    os.environ["DRM_HYDRA_OVERRIDES"] = (
+        "augment_train=true augment_dihedral=true augment_color=true "
+        "augment_translate=true optimizer=adam_atan2 lr=6e-5 "
+        "lr_min_ratio=0.1 +lr_schedule=cosine"
+    )
+    os.environ["DRM_SEED"] = "20260817"
+    os.environ["DRM_EVAL_SEED"] = "20260817"
+    os.environ["DRM_TTT_SNAPSHOT_EVERY"] = "0"
+    os.environ["DRM_TTT_DETERMINISTIC"] = "true"
+    os.environ["DRM_TTT_DETERMINISTIC_SDPA_BACKEND"] = "flash"
+    os.environ["DRM_OOM_RETRIES"] = "3"
+    os.environ["DRM_COMPILE"] = "false"
     os.environ["DRM_RESUME"] = "true"
+    os.environ["DRM_DEADLINE_BUFFER_SECONDS"] = "90"
+    os.environ["DRM_PROGRESS_INTERVAL_SECONDS"] = "60"
     os.environ["DRM_WHEELHOUSE_EXTRA_SLUGS"] = "arc2026-drm-wheelhouse-cp311"
     os.environ["DRM_CODE_DATASET_SLUG"] = "arc2026-drm-w1280-code-20260817"
     os.environ["WANDB_MODE"] = "disabled"
@@ -460,8 +470,9 @@ if drm_ids and remaining_seconds > 90:
     os.environ["WANDB_SILENT"] = "true"
     os.environ["WANDB_ANONYMOUS"] = "never"
 else:
-    print("Skipping DRM: no empty Qwen slots or insufficient remaining time.")
-'''
+    os.environ.pop("DRM_PRIORITY_PLAN_PATH", None)
+    print("Skipping DRM: no prioritized Qwen holes or insufficient remaining time.")
+"""
     return {
         "cell_type": "code",
         "execution_count": None,
@@ -475,58 +486,173 @@ def _drm_cell() -> dict:
     drm_code = build_drm_code()
     if 'if __name__ == "__main__":' not in drm_code:
         raise RuntimeError("Expected DRM notebook entrypoint")
-    drm_code = drm_code.replace(
-        'if __name__ == "__main__":\n'
-        "    # Raising SystemExit(0) marks a Kaggle notebook cell as failed even though\n"
-        "    # the runner succeeded, so invoke the pipeline directly in notebook form.\n"
-        "    main()\n",
-        "def ensemble_drm_main() -> int:\n"
-        "    drm_root = copy_code_dataset()\n"
-        "    ensure_dependencies()\n"
-        "    checkpoint = resolve_checkpoint()\n"
-        "    os.environ['DRM_CHECKPOINT_PATH'] = str(checkpoint)\n"
-        "    runner = drm_root / 'kaggle_drm_runner.py'\n"
-        "    if not runner.is_file():\n"
-        "        raise FileNotFoundError(runner)\n"
-        "    replica_count = max(1, int(os.getenv('DRM_ENSEMBLE_REPLICAS', '1') or '1'))\n"
-        "    print('Starting width-1280 DRM adaptation; replicas=', replica_count)\n"
-        "    if replica_count <= 1:\n"
-        "        subprocess.check_call([sys.executable, '-u', str(runner)], cwd=str(drm_root), env=os.environ.copy())\n"
-        "        return 0\n"
-        "    base_output = Path(os.environ['DRM_OUTPUT_DIR'])\n"
-        "    base_seed = int(os.getenv('DRM_SEED', '0') or '0')\n"
-        "    eval_seed = int(os.getenv('DRM_EVAL_SEED', '20260803') or '20260803')\n"
-        "    procs = []\n"
-        "    for replica in range(replica_count):\n"
-        "        env = os.environ.copy()\n"
-        "        env['CUDA_VISIBLE_DEVICES'] = str(replica)\n"
-        "        env['DRM_NUM_GPUS'] = '1'\n"
-        "        env['DRM_TASK_GROUP_SIZE'] = 'all'\n"
-        "        env['DRM_SEED'] = str(base_seed + replica)\n"
-        "        env['DRM_EVAL_SEED'] = str(eval_seed + replica)\n"
-        "        replica_dir = base_output / f'replica_{replica}'\n"
-        "        replica_dir.mkdir(parents=True, exist_ok=True)\n"
-        "        env['DRM_OUTPUT_DIR'] = str(replica_dir)\n"
-        "        env['DRM_SUBMISSION_PATH'] = str(replica_dir / 'submission.json')\n"
-        "        env['DRM_SCORE_REPORT_PATH'] = str(replica_dir / 'score_report.json')\n"
-        "        print(f'Launching DRM replica {replica} on GPU {replica}', flush=True)\n"
-        "        procs.append(subprocess.Popen([sys.executable, '-u', str(runner)], cwd=str(drm_root), env=env))\n"
-        "    codes = [proc.wait() for proc in procs]\n"
-        "    if all(code != 0 for code in codes):\n"
-        "        raise RuntimeError(f'Every DRM replica failed: {codes}')\n"
-        "    print('DRM replica exit codes:', codes, flush=True)\n"
-        "    return 0\n"
-        "\n"
-        "if os.getenv('DRM_CHALLENGES_PATH') and Path(os.environ['DRM_CHALLENGES_PATH']).is_file():\n"
-        "    try:\n"
-        "        ensemble_drm_main()\n"
-        "    except Exception as exc:\n"
-        "        import traceback\n"
-        "        print('DRM failed; keeping the Qwen submission.', exc)\n"
-        "        traceback.print_exc()\n"
-        "else:\n"
-        "    print('DRM skipped; Qwen submission remains in place.')\n",
+    old_entrypoint = """if __name__ == "__main__":
+    # Raising SystemExit(0) marks a Kaggle notebook cell as failed even though
+    # the runner succeeded, so invoke the pipeline directly in notebook form.
+    main()
+"""
+    new_entrypoint = r"""def ensemble_drm_main() -> int:
+    from qwen_drm_ensemble import (
+        atomic_write_json,
+        combine_disjoint_drm_submissions,
+        load_drm_progress_submissions,
+        load_json,
+        merge_qwen_with_drm,
     )
+    import settings as CFG
+    import time as ensemble_time
+
+    working = Path("/kaggle/working")
+    final_submission = working / "submission.json"
+    filtered_path = working / "qwen_filtered_submission.json"
+    slot_report_path = working / "qwen_slot_report.json"
+    output_root = working / "drm-output"
+    progress_path = working / "ensemble_merge_stats.json"
+    plan_path = Path(os.environ["DRM_PRIORITY_PLAN_PATH"])
+
+    plan = load_json(plan_path)
+    challenges = load_json(CFG.challenges_path())
+    filtered_qwen = load_json(filtered_path)
+    saved_report = load_json(slot_report_path)
+    slot_report = saved_report["slots"]
+    output_root.mkdir(parents=True, exist_ok=True)
+
+    revision = 0
+
+    def publish_progress(trigger: str, phase_name: str | None) -> dict:
+        nonlocal revision
+        phase_submissions = load_drm_progress_submissions(output_root)
+        combined_drm = combine_disjoint_drm_submissions(phase_submissions)
+        merged, stats = merge_qwen_with_drm(
+            filtered_qwen,
+            combined_drm,
+            challenges,
+            slot_report,
+        )
+        revision += 1
+        stats.update(
+            {
+                "progress_revision": revision,
+                "trigger": trigger,
+                "phase": phase_name,
+                "drm_priority_submission_count": len(phase_submissions),
+                "drm_task_count_observed": len(combined_drm),
+                "published_unix": ensemble_time.time(),
+            }
+        )
+        # submission.json is the Kaggle-scored artifact. Both writes are atomic,
+        # so a hard timeout can only leave the previous complete revision.
+        atomic_write_json(final_submission, merged)
+        atomic_write_json(progress_path, stats)
+        print(
+            "Published progressive ensemble:",
+            f"revision={revision}",
+            f"trigger={trigger}",
+            f"phase={phase_name}",
+            f"DRM_tasks={len(combined_drm)}",
+            flush=True,
+        )
+        return stats
+
+    publish_progress("before_drm", None)
+    drm_root = copy_code_dataset()
+    ensure_dependencies()
+    checkpoint = resolve_checkpoint()
+    runner = drm_root / "kaggle_drm_runner.py"
+    if not runner.is_file():
+        raise FileNotFoundError(runner)
+
+    hard_stop = float(plan["hard_stop"])
+    final_buffer = int(plan.get("final_buffer_seconds", 600))
+    poll_seconds = float(getattr(CFG, "ENSEMBLE_DRM_PROGRESS_POLL_SECONDS", 1.0))
+    last_phase = None
+    for phase in plan.get("phases", []):
+        phase_name = str(phase["name"])
+        last_phase = phase_name
+        remaining_seconds = max(
+            0,
+            int(hard_stop - ensemble_time.time() - final_buffer),
+        )
+        if remaining_seconds <= 180:
+            print("Stopping before next DRM phase: insufficient wall time", flush=True)
+            break
+
+        phase_output = Path(phase["output_dir"])
+        phase_output.mkdir(parents=True, exist_ok=True)
+        phase_submission = phase_output / "submission.json"
+        env = os.environ.copy()
+        env.update(
+            {
+                "DRM_CHECKPOINT_PATH": str(checkpoint),
+                "DRM_CHALLENGES_PATH": str(phase["challenge_path"]),
+                "DRM_OUTPUT_DIR": str(phase_output),
+                "DRM_SUBMISSION_PATH": str(phase_submission),
+                "DRM_SCORE_REPORT_PATH": str(phase_output / "score_report.json"),
+                "DRM_AIRV_TASK_IDS": ",".join(phase["task_ids"]),
+                "DRM_DEADLINE_SECONDS": str(remaining_seconds),
+                "DRM_DEADLINE_BUFFER_SECONDS": "90",
+                "DRM_NUM_GPUS": "auto",
+            }
+        )
+        print(
+            "Starting DRM priority phase:",
+            phase_name,
+            f"tasks={phase['task_count']}",
+            "group_size=3",
+            "GPUs=auto",
+            f"deadline_seconds={remaining_seconds}",
+            flush=True,
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-u", str(runner)],
+            cwd=str(drm_root),
+            env=env,
+        )
+        last_signature = None
+        try:
+            while process.poll() is None:
+                if phase_submission.is_file():
+                    stat = phase_submission.stat()
+                    signature = (stat.st_mtime_ns, stat.st_size)
+                    if signature != last_signature:
+                        publish_progress("cohort_commit", phase_name)
+                        last_signature = signature
+                ensemble_time.sleep(max(0.25, poll_seconds))
+        finally:
+            if phase_submission.is_file():
+                publish_progress("phase_final", phase_name)
+
+        code = process.wait()
+        report_path = phase_output / "run_report.json"
+        report = load_json(report_path) if report_path.is_file() else {}
+        print(
+            "DRM priority phase finished:",
+            phase_name,
+            f"return_code={code}",
+            f"status={report.get('status', 'unknown')}",
+            f"completed={len(report.get('completed_cohorts', []))}",
+            flush=True,
+        )
+        if code != 0 or report.get("status") == "partial":
+            print("Stopping lower-priority DRM work; preserved completed cohorts.", flush=True)
+            break
+
+    publish_progress("drm_finished", last_phase)
+    return 0
+
+
+if os.getenv("DRM_PRIORITY_PLAN_PATH") and Path(os.environ["DRM_PRIORITY_PLAN_PATH"]).is_file():
+    try:
+        ensemble_drm_main()
+    except Exception as exc:
+        import traceback
+
+        print("DRM failed; keeping the latest progressive submission.", exc)
+        traceback.print_exc()
+else:
+    print("DRM skipped; Qwen submission remains in place.")
+"""
+    drm_code = drm_code.replace(old_entrypoint, new_entrypoint, 1)
     if "def ensemble_drm_main()" not in drm_code:
         raise RuntimeError("Failed to wrap DRM notebook entrypoint for ensemble use")
     return {
@@ -539,7 +665,7 @@ def _drm_cell() -> dict:
 
 
 def _merge_cell() -> dict:
-    source = r'''import json
+    source = r"""import json
 import os
 from pathlib import Path
 
@@ -547,12 +673,12 @@ import settings as CFG
 from qwen_drm_ensemble import (
     atomic_write_json,
     classify_qwen_slots,
+    combine_disjoint_drm_submissions,
     empty_submission,
-    load_drm_replica_submissions,
+    load_drm_progress_submissions,
     load_json,
     load_qwen_occurrence_counts,
     merge_qwen_with_drm,
-    pool_drm_submissions,
 )
 
 WORKING = Path("/kaggle/working")
@@ -560,7 +686,6 @@ QWEN_FILTERED = WORKING / "qwen_filtered_submission.json"
 QWEN_BACKUP = WORKING / "qwen_submission.json"
 SLOT_REPORT_PATH = WORKING / "qwen_slot_report.json"
 DRM_OUTPUT = WORKING / "drm-output"
-DRM_SUBMISSION = DRM_OUTPUT / "submission.json"
 FINAL_SUBMISSION = WORKING / "submission.json"
 
 challenges = load_json(CFG.challenges_path())
@@ -582,18 +707,14 @@ if not slot_report:
         challenges,
         occurrence_counts=occurrence_counts,
         min_occurrences_attempt_1=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_1", 1)),
-        min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2", 2)),
+        min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2", 1)),
     )
-replica_submissions = load_drm_replica_submissions(DRM_OUTPUT)
-if replica_submissions:
-    drm_submission = pool_drm_submissions(replica_submissions, challenges)
-    print(f"Pooled {len(replica_submissions)} DRM replica submissions")
-elif DRM_SUBMISSION.is_file():
-    drm_submission = load_json(DRM_SUBMISSION)
-else:
-    drm_submission = {}
+phase_submissions = load_drm_progress_submissions(DRM_OUTPUT)
+drm_submission = combine_disjoint_drm_submissions(phase_submissions)
 merged, stats = merge_qwen_with_drm(qwen_submission, drm_submission, challenges, slot_report)
-stats["drm_replica_count"] = len(replica_submissions)
+stats["drm_priority_submission_count"] = len(phase_submissions)
+stats["drm_task_count_observed"] = len(drm_submission)
+stats["trigger"] = "final_notebook_cell"
 atomic_write_json(FINAL_SUBMISSION, merged)
 atomic_write_json(WORKING / "ensemble_merge_stats.json", stats)
 print("Wrote final submission:", FINAL_SUBMISSION)
@@ -603,7 +724,7 @@ if not CFG.is_rerun() and os.path.exists(CFG.solutions_path()):
     from arc_loader import ArcDataset
     data = ArcDataset.from_file(CFG.challenges_path()).load_replies(CFG.solutions_path())
     print("Visible ensemble score:", data.validate_submission(merged))
-'''
+"""
     return {
         "cell_type": "code",
         "execution_count": None,

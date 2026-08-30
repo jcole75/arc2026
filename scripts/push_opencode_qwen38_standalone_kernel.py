@@ -15,6 +15,10 @@ DEFAULT_GENERATOR = ROOT / "scripts/create_opencode_qwen38_standalone_notebook.p
 DEFAULT_KERNEL_ID = "jcole75/opencode-qwen3-8-l4x4-standalone"
 DEFAULT_TITLE = "OpenCode Qwen3.8 L4x4 Standalone"
 COMPETITION = "arc-prize-2026-arc-agi-2"
+KAGGLE_DOCKER_IMAGE = (
+    "gcr.io/kaggle-private-byod/python@sha256:"
+    "37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
+)
 DATASETS = (
     "jcole75/arc2026-qwen38-opencode-runtime",
     # Exact filename and 17,923,394,624-byte Unsloth UD-Q4_K_XL asset.
@@ -50,6 +54,8 @@ def main() -> int:
         "--competition-source", COMPETITION,
         "--machine-shape", "NvidiaL4",
         "--accelerator", "NvidiaL4",
+        "--docker-image", KAGGLE_DOCKER_IMAGE,
+        "--docker-image-pinning-type", "original",
         "--no-default-datasets",
         "--no-default-models",
         "--offline",

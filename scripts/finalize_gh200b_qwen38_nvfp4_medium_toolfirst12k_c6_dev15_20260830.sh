@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+repo=/home/jcole75/arc2026
+host=ubuntu@192.222.56.189
+remote_root=/home/ubuntu/arc2026/eval_out/qwen38_nvfp4_medium_toolfirst12k_c6_dev15_gh200b_20260830
+archive=/media/jcole75/8T/arc2026-runs/qwen38_nvfp4_medium_toolfirst12k_c6_dev15_gh200b_20260830
+dashboard_dir=/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard
+dashboard=$dashboard_dir/grouped-gh200b-qwen38-nvfp4-medium-toolfirst12k-c6-dev15-20260830.html
+plan=$repo/docs/experiments/qwen38_nvfp4_medium_toolfirst12k_c6_dev15_gh200b_plan_20260830.json
+panel=$repo/docs/experiments/arc2_holdout30_label_free_panels_v1.json
+dashboard_settings=$repo/eval_out/qwen38_nvfp4_medium_toolfirst12k_c6_dev15_dashboard_settings_20260830.json
+challenges=$repo/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json
+solutions=$repo/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json
+runtime_tool=$repo/src/modules/arc_tools.py
+dashboard_unit=arc-dashboard-gh200b-qwen38-nvfp4-medium-toolfirst12k-c6-dev15-20260830.service
+tasks=16b78196,16de56c4,247ef758,36a08778,3dc255db,409aa875,4a21e3da,4c416de3,62593bfd,7b3084d4,9385bd28,abc82100,c7f57c3e,d35bdbdc,f560132c
+
+say() { printf '[%s] %s\n' "$(date -Is)" "$*"; }
+cd "$repo"
+if [[ -e "$archive/AUDIT_COMPLETE" ]]; then
+  (cd "$archive" && sha256sum -c --quiet SHA256SUMS)
+  exit 0
+fi
+[[ ! -e "$archive" && -s "$plan" && -s "$panel" && -s "$dashboard_settings" ]]
+
+say 'waiting for dev15 medium/tool-first generation'
+while true; do
+  if ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "test -f '$remote_root/GENERATION_COMPLETE'"; then break; fi
+  if ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "test -e '$remote_root/FAILED'"; then
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "tail -200 '$remote_root/run.log'" > /tmp/qwen38-medium-c6-dev15-failed.log || true
+    exit 13
+  fi
+  sleep 20
+done
+
+work=$(mktemp -d /tmp/qwen38-medium-c6-dev15-finalize.XXXXXX)
+stage=
+cleanup() {
+  [[ ! -d "$work" ]] || rm -rf -- "$work"
+  [[ -z "${stage:-}" || ! -d "$stage" ]] || rm -rf -- "$stage"
+}
+trap cleanup EXIT
+mkdir -p "$work/run"
+rsync -a --checksum --protect-args "$host:$remote_root/" "$work/run/"
+cp --reflink=auto "$plan" "$panel" "$dashboard_settings" \
+  scripts/launch_gh200b_qwen38_nvfp4_medium_toolfirst12k_c6_dev15_20260830.sh \
+  scripts/wait_launch_gh200b_qwen38_nvfp4_medium_toolfirst12k_c6_dev15_20260830.sh \
+  scripts/finalize_gh200b_qwen38_nvfp4_medium_toolfirst12k_c6_dev15_20260830.sh \
+  scripts/independent_rescore_opencode_records.py scripts/audit_opencode_sandbox_run.py \
+  scripts/audit_arc2_skill_v2_code.py "$work/"
+
+.venv/bin/python scripts/independent_rescore_opencode_records.py \
+  --records "$work/run/final.records.json" --solutions "$solutions" --output "$work/independent_score.json"
+set +e
+.venv/bin/python scripts/audit_opencode_sandbox_run.py \
+  --records "$work/run/final.records.json" --challenges "$challenges" \
+  --scratch-root "$work/run/scratch" --runtime-tool "$runtime_tool" --output "$work/sandbox_audit.json"
+sandbox_rc=$?
+.venv/bin/python scripts/audit_arc2_skill_v2_code.py \
+  --records "$work/run/final.records.json" --challenges "$challenges" \
+  --panel-manifest "$panel" --panel dev --output "$work/static_protocol_audit.json" >/dev/null
+static_rc=$?
+set -e
+printf '%s\n' "$sandbox_rc" >"$work/sandbox_audit_exit.txt"
+printf '%s\n' "$static_rc" >"$work/static_protocol_audit_exit.txt"
+python3 - "$work/independent_score.json" "$work/sandbox_audit.json" "$work/static_protocol_audit.json" "$sandbox_rc" "$static_rc" <<'PY'
+import json, sys
+score=json.load(open(sys.argv[1])); sandbox=json.load(open(sys.argv[2])); static=json.load(open(sys.argv[3]))
+sandbox_rc=int(sys.argv[4]); static_rc=int(sys.argv[5])
+expected={"task_count":15,"query_count":25,"protocol_clean_tasks":15,"successful_forbidden_executions":0}
+for key,value in expected.items():
+    if score.get(key)!=value: raise SystemExit(f"terminal score mismatch {key}: {score.get(key)} != {value}")
+if sandbox_rc or static_rc or not sandbox.get("clean") or not static.get("clean"):
+    raise SystemExit("sandbox/static audit failed")
+if (sandbox.get("tool_trace_audit") or {}).get("successful_forbidden_count")!=0:
+    raise SystemExit("successful forbidden execution")
+if (sandbox.get("workspace_audit") or {}).get("issue_count",0)!=0:
+    raise SystemExit("workspace audit issue")
+print(json.dumps({"official":score["official_top2_points"],"strict":score["strict_top2_points"],"wall":score["orchestrator_wall_seconds"]},sort_keys=True))
+PY
+
+mkdir -p "$dashboard_dir"
+.venv/bin/python scripts/watch_arc_taskgroup_dashboard.py --host local \
+  --records "$work/run/final.records.json" --final "$work/run/submission.json" \
+  --scratch-root "$work/run/scratch" --challenges "$challenges" --solutions "$solutions" \
+  --task-ids "$tasks" --output "$dashboard" --settings-json "$dashboard_settings" --once
+cp --reflink=auto "$dashboard" "${dashboard%.html}.json" "$work/"
+systemctl --user stop "$dashboard_unit" 2>/dev/null || true
+if [[ -d "$work/run/scratch" ]]; then
+  tar -C "$work/run" -czf "$work/run/scratch.tar.gz" scratch
+  rm -rf -- "$work/run/scratch"
+fi
+touch "$work/AUDIT_COMPLETE"
+manifest=$(mktemp)
+(cd "$work" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >"$manifest")
+mv "$manifest" "$work/SHA256SUMS"
+(cd "$work" && sha256sum -c --quiet SHA256SUMS)
+stage=$(mktemp -d "${archive}.staging.XXXXXX")
+rsync -a --checksum "$work/" "$stage/"
+(cd "$stage" && sha256sum -c --quiet SHA256SUMS)
+chmod -R a-w "$stage"
+mv "$stage" "$archive"
+stage=
+ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "printf '%s\n' \"\$(date -Is)\" >'$remote_root/AUDIT_COMPLETE'"
+say "immutable dev15 medium/tool-first archive complete: $archive"

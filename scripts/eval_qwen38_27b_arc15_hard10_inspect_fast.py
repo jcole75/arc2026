@@ -454,29 +454,153 @@ def chat_completion(
     timeout_s: float = 1800,
     reasoning_effort: str = "xhigh",
     reasoning_budget: int = 16384,
+    temperature: float = 0.0,
+    top_p: float = 1.0,
+    top_k: int = -1,
+    min_p: float = 0.0,
+    presence_penalty: float = 0.0,
+    repetition_penalty: float = 1.0,
+    seed: int | None = None,
     tools: list[dict[str, Any]] | None = None,
+    model: str | None = None,
+    tool_choice: Any = "auto",
 ) -> dict[str, Any]:
     url = base_url.rstrip("/") + "/v1/chat/completions"
     payload: dict[str, Any] = {
         "messages": messages,
         "max_tokens": max_tokens,
-        "temperature": 0.0,
+        "temperature": temperature,
+        "top_p": top_p,
+        "top_k": top_k,
+        "min_p": min_p,
+        "presence_penalty": presence_penalty,
+        "repetition_penalty": repetition_penalty,
     }
+    model_id = model or os.environ.get("QWEN_CHAT_MODEL")
+    if model_id:
+        payload["model"] = model_id
+    if seed is not None:
+        payload["seed"] = seed
     if tools:
         payload["tools"] = tools
-        payload["tool_choice"] = "auto"
+        payload["tool_choice"] = tool_choice if tool_choice is not None else "auto"
     if reasoning_budget != -1:
         payload["reasoning_budget"] = reasoning_budget
+        payload["reasoning_budget_tokens"] = reasoning_budget
     elif reasoning_effort:
         payload["reasoning_effort"] = reasoning_effort
     return http_json(url, payload, timeout_s=timeout_s)
 
 
-def sanitize_messages_for_next_turn(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+DEFAULT_EMPTY_TURN_PROMPT = (
+    "You used the reasoning budget without calling a tool. "
+    "Call a tool now. If you already know the rule, write transform() in solver.py "
+    "and run python3 tests.py. Do not only think."
+)
+
+
+def should_retry_empty_tool_turn(
+    *,
+    enabled: bool,
+    finish_reason: Any,
+    tool_calls: list[Any],
+    completion_tokens: int,
+    intermediate_budget: int,
+    content: str,
+    reasoning: str,
+    has_later_round: bool,
+) -> bool:
+    if not enabled or tool_calls or not has_later_round:
+        return False
+    reason = str(finish_reason or "")
+    if reason in {"length", "max_tokens"}:
+        return True
+    if intermediate_budget > 0 and completion_tokens >= int(0.9 * intermediate_budget):
+        return True
+    return bool(reasoning.strip() and len(content.strip()) < 400)
+
+
+def format_round_tool_names(tool_calls: list[Any]) -> str:
+    names = [
+        str((call.get("function") or {}).get("name") or "tool")
+        for call in tool_calls
+    ]
+    return ", ".join(names) if names else "tool"
+
+
+def write_file_only_tools(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    """Restrict the tool list to write_file so servers that ignore named tool_choice still write."""
+    if not tools:
+        return tools
+    write_only = [
+        tool
+        for tool in tools
+        if (tool.get("function") or {}).get("name") == "write_file"
+    ]
+    return write_only or tools
+
+
+WRITE_FILE_TOOL_CHOICE = {"type": "function", "function": {"name": "write_file"}}
+
+
+def solver_file_unimplemented(scratch_dir: Path) -> bool:
+    path = scratch_dir / "solver.py"
+    if not path.is_file():
+        return True
+    text = path.read_text()
+    return "NotImplementedError" in text or "def transform" not in text
+
+
+def output_reports_candidate_ok(output: str) -> bool:
+    """True only for a machine status line, not Python source that prints it."""
+    for line in (output or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("print"):
+            continue
+        if stripped.startswith("CANDIDATE_BASE_OK=true"):
+            return True
+    return False
+
+
+def output_shows_training_fail(output: str) -> bool:
+    """True for a failed tests.py / verify_rule report, not for tests.py source."""
+    for line in (output or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("print") or stripped.startswith("raise"):
+            continue
+        if stripped.startswith("CANDIDATE_BASE_OK=false"):
+            return True
+        if stripped.startswith("FAILED on base training pairs"):
+            return True
+    return False
+
+
+def output_shows_training_match(output: str) -> bool:
+    text = output or ""
+    if output_reports_candidate_ok(text):
+        return True
+    if "training pairs: PASSED" in text or "Base training pairs: PASSED" in text:
+        return True
+    match_n = text.count(": MATCH")
+    if match_n >= 2 and "MISMATCH" not in text and ": FAIL" not in text:
+        return True
+    return False
+
+
+def sanitize_messages_for_next_turn(
+    messages: list[dict[str, Any]],
+    *,
+    keep_last_reasoning: bool = False,
+) -> list[dict[str, Any]]:
+    last_assistant = -1
+    if keep_last_reasoning:
+        for idx, item in enumerate(messages):
+            if item.get("role") == "assistant":
+                last_assistant = idx
     clean = []
-    for m in messages:
-        msg = dict(m)
-        if msg.get("role") == "assistant":
+    for idx, item in enumerate(messages):
+        msg = dict(item)
+        if msg.get("role") == "assistant" and idx != last_assistant:
             msg.pop("reasoning_content", None)
             msg.pop("reasoning", None)
         clean.append(msg)
@@ -495,9 +619,22 @@ def run_chat_with_tools(
     reasoning_effort: str = "xhigh",
     intermediate_budget: int = 4096,
     final_budget: int = 16384,
+    temperature: float = 0.0,
+    top_p: float = 1.0,
+    top_k: int = -1,
+    min_p: float = 0.0,
+    presence_penalty: float = 0.0,
+    repetition_penalty: float = 1.0,
+    seed: int | None = None,
     tools: list[dict[str, Any]] | None = None,
     max_tool_rounds: int = 6,
     session: PersistentPythonSession | None = None,
+    force_tool_on_empty_turn: bool = False,
+    empty_turn_prompt: str | None = None,
+    match_nudge_prompt: str | None = None,
+    inspect_nudge_prompt: str | None = None,
+    fail_nudge_prompt: str | None = None,
+    pass_nudge_prompt: str | None = None,
 ) -> tuple[dict[str, Any], str, str, dict[str, Any], list[dict[str, Any]]]:
     messages = list(messages)
     trace: list[dict[str, Any]] = []
@@ -506,20 +643,45 @@ def run_chat_with_tools(
     content = ""
     reasoning = ""
     t_start = time.time()
+    keep_last_reasoning = force_tool_on_empty_turn
+    act_after_empty_turn = False
+    match_nudged = False
+    inspect_nudged = False
+    fail_nudged = False
+    pass_nudged = False
+    inspect_rounds = 0
+    empty_retries = 0
+    force_write_file = False
 
     for round_idx in range(max_tool_rounds):
-        payload_messages = sanitize_messages_for_next_turn(messages)
-        # Use intermediate budget for tool-calling exploration turns
-        cur_budget = intermediate_budget
+        payload_messages = sanitize_messages_for_next_turn(
+            messages, keep_last_reasoning=keep_last_reasoning
+        )
+        cur_budget = min(4096, intermediate_budget) if act_after_empty_turn else intermediate_budget
+        cur_max_tokens = (
+            min(max_tokens, max(cur_budget + 2048, 2048))
+            if act_after_empty_turn
+            else max_tokens
+        )
+        cur_tools = write_file_only_tools(tools) if force_write_file else tools
+        cur_tool_choice: Any = WRITE_FILE_TOOL_CHOICE if force_write_file else "auto"
         try:
             last = chat_completion(
                 base_url,
                 payload_messages,
-                max_tokens=max_tokens,
+                max_tokens=cur_max_tokens,
                 timeout_s=timeout_s,
                 reasoning_effort=reasoning_effort,
                 reasoning_budget=cur_budget,
-                tools=tools,
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                min_p=min_p,
+                presence_penalty=presence_penalty,
+                repetition_penalty=repetition_penalty,
+                seed=seed,
+                tools=cur_tools,
+                tool_choice=cur_tool_choice,
             )
         except RuntimeError as exc:
             err_msg = str(exc)
@@ -537,12 +699,22 @@ def run_chat_with_tools(
                 try:
                     last = chat_completion(
                         base_url,
-                        sanitize_messages_for_next_turn(messages),
-                        max_tokens=max_tokens,
+                        sanitize_messages_for_next_turn(
+                            messages, keep_last_reasoning=keep_last_reasoning
+                        ),
+                        max_tokens=cur_max_tokens,
                         timeout_s=timeout_s,
                         reasoning_effort=reasoning_effort,
                         reasoning_budget=cur_budget,
-                        tools=tools,
+                        temperature=temperature,
+                        top_p=top_p,
+                        top_k=top_k,
+                        min_p=min_p,
+                        presence_penalty=presence_penalty,
+                        repetition_penalty=repetition_penalty,
+                        seed=seed,
+                        tools=cur_tools,
+                        tool_choice=cur_tool_choice,
                     )
                 except Exception:
                     raise
@@ -563,6 +735,57 @@ def run_chat_with_tools(
         tool_calls = message.get("tool_calls") or []
 
         if finish_reason != "tool_calls" or not tool_calls:
+            if should_retry_empty_tool_turn(
+                enabled=force_tool_on_empty_turn,
+                finish_reason=finish_reason,
+                tool_calls=tool_calls,
+                completion_tokens=this_comp,
+                intermediate_budget=cur_budget,
+                content=content,
+                reasoning=reasoning,
+                has_later_round=round_idx < max_tool_rounds - 1,
+            ):
+                empty_retries += 1
+                if empty_retries > 2:
+                    elapsed_s = time.time() - t_start
+                    tag = f"[{task_id_info} round #{round_idx+1}]" if task_id_info else f"[round #{round_idx+1}]"
+                    print(
+                        f"    {tag} {empty_retries} consecutive empty/budget turns; stopping tool loop | "
+                        f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                        flush=True,
+                    )
+                    break
+                assistant_msg: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": content or "(no visible reply; reasoning budget exhausted)",
+                }
+                if reasoning:
+                    assistant_msg["reasoning_content"] = reasoning
+                messages.append(assistant_msg)
+                retry_prompt = empty_turn_prompt or DEFAULT_EMPTY_TURN_PROMPT
+                if (
+                    inspect_nudge_prompt
+                    and not inspect_nudged
+                    and solver_file_unimplemented(scratch_dir)
+                ):
+                    retry_prompt = f"{retry_prompt}\n{inspect_nudge_prompt}"
+                    inspect_nudged = True
+                    force_write_file = True
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": retry_prompt,
+                    }
+                )
+                act_after_empty_turn = True
+                elapsed_s = time.time() - t_start
+                tag = f"[{task_id_info} round #{round_idx+1}]" if task_id_info else f"[round #{round_idx+1}]"
+                print(
+                    f"    {tag} empty/budget turn ({finish_reason or 'stop'}, {this_comp} gen tok); forcing tool retry | "
+                    f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                    flush=True,
+                )
+                continue
             break
 
         messages.append(message)
@@ -587,18 +810,105 @@ def run_chat_with_tools(
                 }
             )
 
-            if "CANDIDATE_BASE_OK=true" in output:
+            if name in {"bash", "run_python", "auto_submit_solver"} and output_reports_candidate_ok(
+                output
+            ):
                 candidate_committed = True
 
+        empty_retries = 0
         elapsed_s = time.time() - t_start
         tag = f"[{task_id_info} round #{round_idx+1}]" if task_id_info else f"[round #{round_idx+1}]"
+        round_names = [
+            str((call.get("function") or {}).get("name") or "")
+            for call in tool_calls
+        ]
         print(
-            f"    {tag} called `run_python` ({len(tool_calls)} calls) | "
+            f"    {tag} called `{format_round_tool_names(tool_calls)}` ({len(tool_calls)} calls) | "
             f"this_turn: {this_comp} gen tok | total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
             flush=True,
         )
+        if force_write_file and any(name == "write_file" for name in round_names):
+            force_write_file = False
 
         if candidate_committed:
+            if (
+                pass_nudge_prompt
+                and not pass_nudged
+                and round_idx < max_tool_rounds - 1
+            ):
+                messages.append({"role": "user", "content": pass_nudge_prompt})
+                pass_nudged = True
+                act_after_empty_turn = True
+                print(
+                    f"    {tag} training passed; asking for one simpler alternative | "
+                    f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                    flush=True,
+                )
+                continue
+            break
+        if (
+            match_nudge_prompt
+            and not match_nudged
+            and round_idx < max_tool_rounds - 1
+            and solver_file_unimplemented(scratch_dir)
+            and any(output_shows_training_match(str(item.get("output") or "")) for item in trace[-len(tool_calls) :])
+        ):
+            messages.append({"role": "user", "content": match_nudge_prompt})
+            match_nudged = True
+            act_after_empty_turn = True
+            force_write_file = True
+            print(
+                f"    {tag} training match in REPL with stub solver.py; forcing file write | "
+                f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                flush=True,
+            )
+            continue
+        if (
+            fail_nudge_prompt
+            and not fail_nudged
+            and round_idx < max_tool_rounds - 1
+            and not solver_file_unimplemented(scratch_dir)
+            and any(
+                output_shows_training_fail(str(item.get("output") or ""))
+                for item in trace[-len(tool_calls) :]
+            )
+        ):
+            messages.append({"role": "user", "content": fail_nudge_prompt})
+            fail_nudged = True
+            act_after_empty_turn = True
+            print(
+                f"    {tag} tests.py failed with implemented solver.py; forcing file repair | "
+                f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                flush=True,
+            )
+            continue
+        if round_names and all(name == "run_python" for name in round_names):
+            inspect_rounds += 1
+        else:
+            inspect_rounds = 0
+        if (
+            inspect_nudge_prompt
+            and not inspect_nudged
+            and inspect_rounds >= 3
+            and round_idx < max_tool_rounds - 1
+            and solver_file_unimplemented(scratch_dir)
+        ):
+            messages.append({"role": "user", "content": inspect_nudge_prompt})
+            inspect_nudged = True
+            act_after_empty_turn = True
+            force_write_file = True
+            print(
+                f"    {tag} {inspect_rounds} inspect-only rounds with stub solver.py; forcing file write | "
+                f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                flush=True,
+            )
+            continue
+        if inspect_rounds >= 6 and solver_file_unimplemented(scratch_dir):
+            print(
+                f"    {tag} {inspect_rounds} inspect-only rounds with stub solver.py; stopping tool loop | "
+                f"total_gen: {usage_total['completion_tokens']} tok | elapsed: {elapsed_s:.1f}s",
+                flush=True,
+            )
             break
 
     # Final prediction synthesis turn (given full final reasoning budget)
@@ -620,6 +930,13 @@ def run_chat_with_tools(
                 timeout_s=timeout_s,
                 reasoning_effort=reasoning_effort,
                 reasoning_budget=final_budget,
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                min_p=min_p,
+                presence_penalty=presence_penalty,
+                repetition_penalty=repetition_penalty,
+                seed=seed,
                 tools=None,
             )
             usage = last.get("usage") or {}
@@ -764,6 +1081,13 @@ def evaluate_query(
             reasoning_effort=args.reasoning_effort,
             intermediate_budget=args.intermediate_budget,
             final_budget=args.final_budget,
+            temperature=args.temperature,
+            top_p=args.top_p,
+            top_k=args.top_k,
+            min_p=args.min_p,
+            presence_penalty=args.presence_penalty,
+            repetition_penalty=args.repetition_penalty,
+            seed=args.seed,
             tools=[RUN_PYTHON_TOOL],
             max_tool_rounds=args.max_tool_rounds,
             session=session,
@@ -822,6 +1146,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8085")
     parser.add_argument(
+        "--model-label",
+        default="unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
+        help="Checkpoint/runtime label recorded in the result summary.",
+    )
+    parser.add_argument(
         "--challenges",
         default=str(ROOT / "data" / "arc-agi-1-5_eval_set_100_hard_challenges.json"),
     )
@@ -841,6 +1170,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout-s", type=float, default=1800)
     parser.add_argument("--wait-s", type=float, default=180)
     parser.add_argument("--reasoning-effort", default="xhigh")
+    parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument("--top-p", type=float, default=1.0)
+    parser.add_argument("--top-k", type=int, default=-1)
+    parser.add_argument("--min-p", type=float, default=0.0)
+    parser.add_argument("--presence-penalty", type=float, default=0.0)
+    parser.add_argument("--repetition-penalty", type=float, default=1.0)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional per-request sampling seed recorded in the result summary.",
+    )
     parser.add_argument(
         "--intermediate-budget",
         type=int,
@@ -887,6 +1228,12 @@ def main() -> int:
     print(f"Starting Fast-Budget Active Inspection & ARC Tools on {len(task_ids)} tasks")
     print(f"AIRV views: {airv_views}")
     print(f"Intermediate budget: {args.intermediate_budget} | Final budget: {args.final_budget} | Max tool rounds: {args.max_tool_rounds}")
+    print(
+        "Sampling: "
+        f"temperature={args.temperature} top_p={args.top_p} top_k={args.top_k} "
+        f"min_p={args.min_p} presence_penalty={args.presence_penalty} "
+        f"repetition_penalty={args.repetition_penalty} seed={args.seed}"
+    )
     print(f"Parallel workers: {args.parallel_workers} | Scratch root: {args.scratch_root}")
 
     records = []
@@ -955,7 +1302,7 @@ def main() -> int:
     query_correct_top2 = sum(1 for r in records if r.get("top2_correct"))
 
     summary_dict = {
-        "model": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
+        "model": args.model_label,
         "split": "arc15_hard10",
         "mode": "fast_budget_inspection_and_arc_tools",
         "task_ids": task_ids,
@@ -971,6 +1318,15 @@ def main() -> int:
         "query_accuracy_top1": query_correct_top1 / max(len(records), 1),
         "elapsed_s": round(time.time() - started, 2),
         "reasoning_effort": args.reasoning_effort,
+        "sampling": {
+            "temperature": args.temperature,
+            "top_p": args.top_p,
+            "top_k": args.top_k,
+            "min_p": args.min_p,
+            "presence_penalty": args.presence_penalty,
+            "repetition_penalty": args.repetition_penalty,
+            "seed": args.seed,
+        },
         "intermediate_budget": args.intermediate_budget,
         "final_budget": args.final_budget,
         "max_tokens": args.max_tokens,

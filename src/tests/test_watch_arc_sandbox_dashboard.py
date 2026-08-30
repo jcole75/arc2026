@@ -8,8 +8,28 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from watch_arc_sandbox_dashboard import (  # noqa: E402
     inject_live_summary,
     score_checkpoint,
+    ssh_text,
     visible_agent_narrative,
 )
+
+
+def test_ssh_text_places_nonstandard_port_before_host(monkeypatch):
+    import watch_arc_sandbox_dashboard as dashboard
+
+    captured = {}
+
+    class Completed:
+        returncode = 0
+        stdout = "ok"
+
+    def fake_run(argv, **kwargs):
+        captured["argv"] = argv
+        captured["kwargs"] = kwargs
+        return Completed()
+
+    monkeypatch.setattr(dashboard.subprocess, "run", fake_run)
+    assert ssh_text("root@vast", "true", ssh_port=30186) == "ok"
+    assert captured["argv"][-4:] == ["-p", "30186", "root@vast", "true"]
 
 
 def test_score_checkpoint_uses_task_macro_and_top2():

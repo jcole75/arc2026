@@ -4,8 +4,10 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -17,18 +19,270 @@ from src.modules.opencode_arc_runner import (
     PROOT_NETWORK_POLICY,
     PROOT_TOOL_NOTICE,
     PROOT_TRUSTED_PYTHON_GUEST_BIN,
+    LocalModelRelay,
     build_landlock_sandbox_command,
     build_opencode_sandbox_command,
     build_proot_python_runtime_probe_command,
     build_proot_sandbox_command,
+    build_task_user_prompt,
+    compact_chat_messages,
     enforce_proot_agent_permissions,
     landlock_abi_version,
     proot_tool_notice,
+    rewrite_chat_completions_http_request,
     run_opencode_agent,
     seed_code_workspace,
     seed_task_code_workspace,
     solver_source_is_stub,
 )
+
+
+def _tool_round(call_id: str, *, payload: str) -> list[dict]:
+    return [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": call_id,
+                    "type": "function",
+                    "function": {"name": "edit", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "tool", "tool_call_id": call_id, "content": payload},
+    ]
+
+
+def test_context_compaction_preserves_instructions_users_and_complete_recent_rounds():
+    messages = [
+        {"role": "system", "content": "tools and policy"},
+        {"role": "user", "content": "ARC task"},
+        *_tool_round("old", payload="x" * 600),
+        {"role": "assistant", "content": "stale analysis" * 60},
+        {"role": "user", "content": "commit the strongest solver"},
+        *_tool_round("new", payload="y" * 300),
+        {"role": "assistant", "content": "latest state"},
+    ]
+
+    compacted, event = compact_chat_messages(
+        messages,
+        threshold_chars=900,
+        tail_chars=450,
+    )
+
+    assert event["compacted"] is True
+    assert [message["role"] for message in compacted[:2]] == ["system", "user"]
+    assert any(message.get("content") == "commit the strongest solver" for message in compacted)
+    assert not any(message.get("tool_call_id") == "old" for message in compacted)
+    assert any(message.get("tool_call_id") == "new" for message in compacted)
+    retained_calls = {
+        call["id"]
+        for message in compacted
+        for call in (message.get("tool_calls") or [])
+    }
+    retained_results = {
+        message["tool_call_id"] for message in compacted if message["role"] == "tool"
+    }
+    assert retained_calls == retained_results
+
+
+def test_context_compaction_fails_open_on_orphaned_tool_result():
+    messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "u"},
+        {"role": "tool", "tool_call_id": "missing", "content": "x" * 1000},
+    ]
+
+    compacted, event = compact_chat_messages(
+        messages,
+        threshold_chars=100,
+        tail_chars=50,
+    )
+
+    assert compacted is messages
+    assert event["compacted"] is False
+    assert event["reason"] == "orphan_tool_message"
+    assert event["original_message_count"] == 3
+    assert event["original_message_chars"] > 0
+
+
+def test_context_compaction_fails_open_on_duplicate_tool_result():
+    messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "u"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "duplicate",
+                    "type": "function",
+                    "function": {"name": "edit", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "tool", "tool_call_id": "duplicate", "content": "first"},
+        {"role": "tool", "tool_call_id": "duplicate", "content": "second"},
+        {"role": "assistant", "content": "x" * 1000},
+    ]
+
+    compacted, event = compact_chat_messages(
+        messages,
+        threshold_chars=100,
+        tail_chars=50,
+    )
+
+    assert compacted is messages
+    assert event["reason"] == "duplicate_tool_result"
+
+
+def test_context_compaction_is_noop_below_threshold():
+    messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "u"},
+        {"role": "assistant", "content": "a"},
+    ]
+
+    compacted, event = compact_chat_messages(
+        messages,
+        threshold_chars=10_000,
+        tail_chars=5_000,
+    )
+
+    assert compacted is messages
+    assert event["reason"] == "below_threshold"
+    assert event["dropped_indices"] == []
+
+
+def test_http_rewriter_updates_length_for_compacted_chat_request():
+    payload = {
+        "model": "qwen",
+        "stream": True,
+        "tools": [{"type": "function", "function": {"name": "edit"}}],
+        "messages": [
+            {"role": "system", "content": "policy"},
+            {"role": "user", "content": "task"},
+            *_tool_round("old", payload="x" * 1000),
+            *_tool_round("new", payload="y" * 200),
+        ],
+    }
+    body = json.dumps(payload).encode()
+    request = (
+        b"POST /v1/chat/completions HTTP/1.1\r\n"
+        b"Host: 127.0.0.1\r\n"
+        b"Connection: keep-alive\r\n"
+        + f"Content-Length: {len(body)}\r\n\r\n".encode()
+        + body
+    )
+
+    rewritten, event = rewrite_chat_completions_http_request(
+        request,
+        threshold_chars=500,
+        tail_chars=300,
+    )
+    headers, rewritten_body = rewritten.split(b"\r\n\r\n", 1)
+    decoded = json.loads(rewritten_body)
+
+    assert event is not None and event["compacted"] is True
+    assert b"Connection: close" in headers
+    assert f"Content-Length: {len(rewritten_body)}".encode() in headers
+    assert decoded["tools"] == payload["tools"]
+    assert not any(message.get("tool_call_id") == "old" for message in decoded["messages"])
+    assert any(message.get("tool_call_id") == "new" for message in decoded["messages"])
+
+
+def test_agent_rejects_context_compaction_without_isolated_relay(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text("#!/bin/sh\nexit 0\n")
+    fake_opencode.chmod(0o755)
+
+    with pytest.raises(ValueError, match="requires the isolated model relay"):
+        run_opencode_agent(
+            tmp_path,
+            base_url="http://127.0.0.1:8085",
+            model="llama.cpp/test",
+            timeout_s=10,
+            opencode_bin=str(fake_opencode),
+            sandbox=False,
+            bwrap_bin="/usr/bin/bwrap",
+            prompt="no-op",
+            context_compaction_threshold_chars=1000,
+            context_compaction_tail_chars=500,
+        )
+
+
+def test_local_model_relay_compacts_one_real_http_request_and_writes_audit(tmp_path):
+    upstream_listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    upstream_listener.bind(("127.0.0.1", 0))
+    upstream_listener.listen(1)
+    upstream_port = upstream_listener.getsockname()[1]
+    observed: list[bytes] = []
+
+    def upstream() -> None:
+        connection, _ = upstream_listener.accept()
+        try:
+            request, complete = LocalModelRelay._read_initial_http_request(connection)
+            assert complete is True
+            observed.append(request)
+            connection.sendall(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"
+            )
+        finally:
+            connection.close()
+            upstream_listener.close()
+
+    upstream_thread = threading.Thread(target=upstream, daemon=True)
+    upstream_thread.start()
+    log_path = tmp_path / "compaction.jsonl"
+    payload = {
+        "model": "qwen",
+        "messages": [
+            {"role": "system", "content": "policy"},
+            {"role": "user", "content": "task"},
+            *_tool_round("old", payload="x" * 1000),
+            *_tool_round("new", payload="y" * 200),
+        ],
+    }
+    body = json.dumps(payload).encode()
+    request = (
+        b"POST /v1/chat/completions HTTP/1.1\r\nHost: local\r\n"
+        + f"Content-Length: {len(body)}\r\n\r\n".encode()
+        + body
+    )
+
+    with LocalModelRelay(
+        f"http://127.0.0.1:{upstream_port}",
+        context_compaction_threshold_chars=500,
+        context_compaction_tail_chars=300,
+        context_compaction_log=log_path,
+    ) as relay:
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        assert relay.socket_path is not None
+        client.connect(str(relay.socket_path))
+        client.sendall(request)
+        response = bytearray()
+        while True:
+            chunk = client.recv(4096)
+            if not chunk:
+                break
+            response.extend(chunk)
+        client.close()
+
+    upstream_thread.join(timeout=5)
+    assert bytes(response).endswith(b"OK")
+    assert len(observed) == 1
+    _headers, observed_body = observed[0].split(b"\r\n\r\n", 1)
+    forwarded = json.loads(observed_body)
+    assert not any(
+        message.get("tool_call_id") == "old" for message in forwarded["messages"]
+    )
+    assert any(
+        message.get("tool_call_id") == "new" for message in forwarded["messages"]
+    )
+    audit = json.loads(log_path.read_text())
+    assert audit["compacted"] is True
+    assert audit["retained_message_count"] < audit["original_message_count"]
 
 
 def test_seed_workspace_contains_only_support_outputs_and_test_input(tmp_path):
@@ -70,6 +324,33 @@ def test_seed_task_workspace_keeps_all_test_inputs_together(tmp_path):
     assert "Test input 0" in readme
     assert "Test input 1" in readme
     assert "same function" in readme
+
+
+def test_seed_task_workspace_can_keep_test_inputs_prompt_only(tmp_path):
+    task = {
+        "train": [{"input": [[1]], "output": [[2]]}],
+        "test": [{"input": [[3]]}, {"input": [[4]]}],
+    }
+    seed_task_code_workspace(
+        task,
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        include_test_inputs=False,
+    )
+
+    data = json.loads((tmp_path / "arc_data.json").read_text())
+    assert data == {"train": task["train"]}
+    readme = (tmp_path / "README.md").read_text()
+    assert "Test input 0" not in readme
+    assert "[[3]]" not in readme
+    assert "[[4]]" not in readme
+    assert "initial model message" in readme
+    prompt = build_task_user_prompt(task)
+    assert "Test input 0" in prompt
+    assert "3" in prompt
+    assert "Test input 1" in prompt
+    assert "4" in prompt
 
 
 def test_training_checker_is_stdlib_only_and_never_needs_host_runtime(tmp_path):
@@ -611,6 +892,47 @@ def test_landlock_sandbox_denies_other_process_command_lines(tmp_path):
     assert "Permission denied" in completed.stderr
 
 
+def test_landlock_agent_uses_workspace_local_temp_directory(tmp_path):
+    if landlock_abi_version() < 1:
+        return
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os\n"
+        "from pathlib import Path\n"
+        "tmp = Path(os.environ['TMPDIR'])\n"
+        "tmp.mkdir(parents=True, exist_ok=True)\n"
+        "(tmp / 'probe').write_text('ok')\n"
+        "Path('temp-env.json').write_text(json.dumps({\n"
+        "    'TMPDIR': os.environ['TMPDIR'],\n"
+        "    'TMP': os.environ['TMP'],\n"
+        "    'TEMP': os.environ['TEMP'],\n"
+        "}))\n"
+    )
+    fake_opencode.chmod(0o755)
+
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=True,
+        bwrap_bin="/usr/bin/bwrap",
+        sandbox_network_mode="landlock",
+        prompt="no-op",
+    )
+    env = json.loads((tmp_path / "temp-env.json").read_text())
+
+    assert result["returncode"] == 0
+    assert env == {
+        "TMPDIR": str(tmp_path / ".tmp"),
+        "TMP": str(tmp_path / ".tmp"),
+        "TEMP": str(tmp_path / ".tmp"),
+    }
+    assert (tmp_path / ".tmp" / "probe").read_text() == "ok"
+
+
 def test_agent_stops_as_soon_as_requested_artifact_is_stable(tmp_path):
     fake_opencode = tmp_path / "fake-opencode"
     fake_opencode.write_text(
@@ -636,6 +958,151 @@ def test_agent_stops_as_soon_as_requested_artifact_is_stable(tmp_path):
     assert time.monotonic() - started < 5
     assert result["stopped_after_artifact"] is True
     assert result["timed_out"] is False
+
+
+def test_agent_stops_when_stable_watched_source_passes_validator(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "from pathlib import Path\n"
+        "import time\n"
+        "Path('solver.py').write_text('def transform(grid): return grid\\n')\n"
+        "time.sleep(30)\n"
+    )
+    fake_opencode.chmod(0o755)
+    observed = []
+    started = time.monotonic()
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="write the solver",
+        stop_watch_path=tmp_path / "solver.py",
+        stop_validator=lambda source: observed.append(source) is None
+        and b"return grid" in source,
+    )
+
+    assert time.monotonic() - started < 5
+    assert observed == [b"def transform(grid): return grid\n"]
+    assert result["stopped_after_artifact"] is True
+    assert result["stop_reason"] == "validated_watch"
+    assert result["timed_out"] is False
+
+
+def test_agent_stops_after_label_free_step_cap_and_preserves_workspace(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, time\n"
+        "from pathlib import Path\n"
+        "Path('solver.py').write_text('def transform(grid): return grid\\n')\n"
+        "for step in range(20):\n"
+        "    print(json.dumps({'type': 'step_finish', 'part': {"
+        "'tokens': {'input': 1, 'output': 2}}}), flush=True)\n"
+        "    time.sleep(0.12)\n"
+        "time.sleep(30)\n"
+    )
+    fake_opencode.chmod(0o755)
+
+    started = time.monotonic()
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="write the solver",
+        max_steps=3,
+    )
+
+    assert time.monotonic() - started < 5
+    assert result["stopped_after_step_cap"] is True
+    assert result["stop_reason"] == "step_cap"
+    assert result["timed_out"] is False
+    assert result["error"] is None
+    assert result["usage"]["steps"] >= 3
+    assert result["observed_steps_at_stop"] >= 3
+    assert (tmp_path / "solver.py").read_text() == "def transform(grid): return grid\n"
+
+
+def test_agent_stops_when_solver_is_still_stub_at_adaptive_step_cap(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, time\n"
+        "for _step in range(20):\n"
+        "    print(json.dumps({'type': 'step_finish', 'part': {"
+        "'tokens': {'input': 1, 'output': 2}}}), flush=True)\n"
+        "    time.sleep(0.12)\n"
+        "time.sleep(30)\n"
+    )
+    fake_opencode.chmod(0o755)
+    (tmp_path / "solver.py").write_text(
+        "def transform(grid):\n    raise NotImplementedError('stub')\n"
+    )
+
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="write the solver",
+        stop_watch_path=tmp_path / "solver.py",
+        max_unmodified_steps=3,
+    )
+
+    assert result["stopped_after_unmodified_step_cap"] is True
+    assert result["stop_reason"] == "unmodified_step_cap"
+    assert result["timed_out"] is False
+    assert result["error"] is None
+    assert result["observed_steps_at_stop"] >= 3
+
+
+def test_adaptive_step_cap_allows_a_solver_that_changed_from_its_seed(tmp_path):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, time\n"
+        "from pathlib import Path\n"
+        "for step in range(5):\n"
+        "    if step == 1:\n"
+        "        Path('solver.py').write_text('def transform(grid): return grid\\n')\n"
+        "    print(json.dumps({'type': 'step_finish', 'part': {"
+        "'tokens': {'input': 1, 'output': 2}}}), flush=True)\n"
+        "    time.sleep(0.12)\n"
+    )
+    fake_opencode.chmod(0o755)
+    (tmp_path / "solver.py").write_text(
+        "def transform(grid):\n    raise NotImplementedError('stub')\n"
+    )
+
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="write the solver",
+        stop_watch_path=tmp_path / "solver.py",
+        max_unmodified_steps=3,
+    )
+
+    assert result["stopped_after_unmodified_step_cap"] is False
+    assert result["stop_reason"] is None
+    assert result["error"] is None
+    assert result["usage"]["steps"] == 5
+    assert (tmp_path / "solver.py").read_text() == "def transform(grid): return grid\n"
 
 
 def test_agent_api_forwards_high_opencode_variant(tmp_path):

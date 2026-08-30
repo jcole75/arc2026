@@ -83,6 +83,11 @@ def route_airv_views(job: Mapping[str, Any], mode: str) -> list[str]:
     """Route one whole task without consulting candidates, labels, or scores."""
     if mode == "single":
         return ["identity"]
+    if mode == "adaptive_two_pass":
+        # The two-pass policy itself lives in the evaluator: both passes use
+        # the untransformed whole task.  Returning identity keeps this helper
+        # total for callers that only need a label-free route description.
+        return ["identity"]
     if mode not in {"adaptive2", "progressive2"}:
         raise ValueError(f"unknown OpenCode AIRV mode: {mode}")
     both_empty = any(
@@ -895,6 +900,299 @@ def _record_candidates(record: Mapping[str, Any], query_input: Any) -> list[list
             continue
         candidates.append(normalized)
     return candidates
+
+
+def _independent_task_group(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    task_id: str,
+    expected_indices: set[int],
+    require_clean_protocol: bool,
+) -> tuple[dict[int, Mapping[str, Any]], list[str]]:
+    """Validate one independent rollout as an atomic saved task group."""
+    task_records = [
+        record
+        for record in records
+        if isinstance(record, Mapping) and str(record.get("task_id")) == task_id
+    ]
+    errors: list[str] = []
+    if len(task_records) != len(expected_indices):
+        errors.append(
+            f"record_count_{len(task_records)}_expected_{len(expected_indices)}"
+        )
+    by_index: dict[int, Mapping[str, Any]] = {}
+    for position, record in enumerate(task_records):
+        test_index = record.get("test_index")
+        if (
+            isinstance(test_index, bool)
+            or not isinstance(test_index, Integral)
+            or int(test_index) not in expected_indices
+        ):
+            errors.append(f"record_{position}_invalid_test_index")
+            continue
+        test_index = int(test_index)
+        if test_index in by_index:
+            errors.append(f"duplicate_test_index_{test_index}")
+            continue
+        audit = record.get("audit")
+        if not isinstance(audit, Mapping):
+            errors.append(f"record_{position}_missing_audit")
+        else:
+            if require_clean_protocol and not audit.get("protocol_clean"):
+                errors.append(f"record_{position}_unclean_protocol")
+            if not audit.get("task_grouped") or not audit.get(
+                "shared_solver_across_test_inputs"
+            ):
+                errors.append(f"record_{position}_not_task_grouped")
+        by_index[test_index] = record
+    missing = sorted(expected_indices.difference(by_index))
+    if missing:
+        errors.append(f"missing_test_indices_{','.join(map(str, missing))}")
+    return ({} if errors else by_index), sorted(set(errors))
+
+
+def _independent_candidate_bundles(
+    group: Mapping[int, Mapping[str, Any]],
+    *,
+    task: Mapping[str, Any],
+    test_indices: Sequence[int],
+) -> list[dict[str, Any]]:
+    """Build coherent task candidates without mixing fields or replicas.
+
+    A source may have a clean task-wide solver but fail host execution on one
+    test row.  Retain its valid rows and represent only the failed row as
+    missing.  The source and field remain fixed across the task; coverage is a
+    structural, label-free ranking signal and never depends on correctness.
+    """
+    bundles: list[dict[str, Any]] = []
+    seen: set[tuple[tuple[tuple[int, ...], ...] | None, ...]] = set()
+    field_order = (
+        "code_candidate_final",
+        "attempt_1",
+        "precommit_answer",
+        "attempt_2",
+    )
+    for field_rank, field in enumerate(field_order):
+        grids: list[list[list[int]] | None] = []
+        for test_index in test_indices:
+            record = group[test_index]
+            candidate = as_arc_grid(record.get(field))
+            test_rows = task.get("test") or []
+            query_input = (
+                test_rows[test_index].get("input")
+                if test_index < len(test_rows)
+                and isinstance(test_rows[test_index], Mapping)
+                else None
+            )
+            if (
+                candidate is None
+                or is_placeholder_grid(candidate)
+                or grids_equal(candidate, query_input)
+            ):
+                grids.append(None)
+            else:
+                grids.append(candidate)
+        coverage = sum(grid is not None for grid in grids)
+        if coverage == 0:
+            continue
+        key = tuple(grid_key(grid) if grid is not None else None for grid in grids)
+        if key in seen:
+            continue
+        seen.add(key)
+        bundles.append(
+            {
+                "field": field,
+                "field_rank": field_rank,
+                "grids": grids,
+                "key": key,
+                "coverage": coverage,
+            }
+        )
+    return sorted(
+        bundles,
+        key=lambda row: (-int(row["coverage"]), int(row["field_rank"])),
+    )
+
+
+def combine_independent_opencode_records(  # noqa: PLR0912
+    independent_record_sets: Sequence[Sequence[Mapping[str, Any]]],
+    challenges: Mapping[str, Any],
+    slot_report: Mapping[str, Sequence[Mapping[str, Any]]],
+    *,
+    require_clean_protocol: bool = True,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Pair coherent candidates from independent runs for empty Kaggle slots.
+
+    Source order is frozen before scoring: the highest-coverage valid task
+    bundle from replica 0 is attempt 1 and the first distinct bundle from
+    replica 1 is attempt 2.  Candidate coverage and field rank are structural,
+    label-free tie breakers.  Source and field stay fixed across every queried
+    row; a failed row remains empty rather than borrowing a grid from a
+    different replica or candidate field.
+    """
+    stats: dict[str, Any] = {
+        "source_count": len(independent_record_sets),
+        "planned_task_groups": 0,
+        "valid_source_task_groups": 0,
+        "rejected_source_task_groups": 0,
+        "tasks_with_one_bundle": 0,
+        "tasks_with_two_bundles": 0,
+        "records_emitted": 0,
+    }
+    combined: list[dict[str, Any]] = []
+    for task_id, task in challenges.items():
+        status_rows = slot_report.get(task_id, [])
+        expected_indices = {
+            test_index
+            for test_index, _query in enumerate(task.get("test", []))
+            if test_index < len(status_rows)
+            and bool(status_rows[test_index].get("empty"))
+        }
+        if not expected_indices:
+            continue
+        stats["planned_task_groups"] += 1
+        test_indices = sorted(expected_indices)
+        valid_sources: list[dict[str, Any]] = []
+        for source_index, source_records in enumerate(independent_record_sets):
+            group, errors = _independent_task_group(
+                source_records,
+                task_id=task_id,
+                expected_indices=expected_indices,
+                require_clean_protocol=require_clean_protocol,
+            )
+            if errors:
+                stats["rejected_source_task_groups"] += 1
+                continue
+            bundles = _independent_candidate_bundles(
+                group,
+                task=task,
+                test_indices=test_indices,
+            )
+            if not bundles:
+                stats["rejected_source_task_groups"] += 1
+                continue
+            stats["valid_source_task_groups"] += 1
+            valid_sources.append(
+                {
+                    "source_index": source_index,
+                    "group": group,
+                    "bundles": bundles,
+                }
+            )
+
+        # Prefer one primary bundle per independent replica before considering
+        # a replica's lower-ranked internal alternatives.
+        ordered_bundles: list[dict[str, Any]] = []
+        max_candidates = max(
+            (len(source["bundles"]) for source in valid_sources), default=0
+        )
+        for candidate_rank in range(max_candidates):
+            for source in valid_sources:
+                if candidate_rank >= len(source["bundles"]):
+                    continue
+                ordered_bundles.append(
+                    {
+                        **source["bundles"][candidate_rank],
+                        "source_index": source["source_index"],
+                        "candidate_rank": candidate_rank,
+                        "group": source["group"],
+                    }
+                )
+        selected: list[dict[str, Any]] = []
+        for bundle in ordered_bundles:
+            if any(bundle["key"] == existing["key"] for existing in selected):
+                continue
+            selected.append(bundle)
+            if len(selected) == len(ATTEMPTS):
+                break
+        if not selected:
+            continue
+        stats[
+            "tasks_with_two_bundles" if len(selected) == 2 else "tasks_with_one_bundle"
+        ] += 1
+
+        for bundle_index, test_index in enumerate(test_indices):
+            source_rows = [source["group"][test_index] for source in valid_sources]
+            tool_trace = [
+                {**dict(call), "independent_source_index": source["source_index"]}
+                for source in valid_sources
+                for call in source["group"][test_index].get("tool_trace") or []
+                if isinstance(call, Mapping)
+            ]
+            stages = [
+                {**dict(stage), "independent_source_index": source["source_index"]}
+                for source in valid_sources
+                for stage in source["group"][test_index].get("stages") or []
+                if isinstance(stage, Mapping)
+            ]
+            per_source_seconds = [
+                float(row.get("seconds") or 0.0) for row in source_rows
+            ]
+            attempts = [
+                selected[index]["grids"][bundle_index]
+                if index < len(selected)
+                else None
+                for index in range(len(ATTEMPTS))
+            ]
+            combined.append(
+                {
+                    "task_id": task_id,
+                    "task_group_id": task_id,
+                    "test_index": test_index,
+                    "attempt_1": attempts[0],
+                    "attempt_2": attempts[1],
+                    "attempt_1_source": (
+                        f"independent_{selected[0]['source_index']}:"
+                        f"{selected[0]['field']}"
+                    ),
+                    "attempt_2_source": (
+                        f"independent_{selected[1]['source_index']}:"
+                        f"{selected[1]['field']}"
+                        if len(selected) > 1
+                        else None
+                    ),
+                    "independent_candidate_bundles": [
+                        {
+                            "source_index": row["source_index"],
+                            "candidate_rank": row["candidate_rank"],
+                            "field": row["field"],
+                            "coverage": row["coverage"],
+                        }
+                        for row in selected
+                    ],
+                    "seconds": max(per_source_seconds, default=0.0),
+                    "independent_compute_seconds": sum(per_source_seconds),
+                    "error": None,
+                    "training_ok_final": all(
+                        bool(source["group"][test_index].get("training_ok_final"))
+                        for source in valid_sources
+                    ),
+                    "stages": stages,
+                    "tool_trace": tool_trace,
+                    "audit": {
+                        "protocol_clean": True,
+                        "task_grouped": True,
+                        "shared_solver_across_test_inputs": True,
+                        "independent_task_bundles": True,
+                        "independent_source_count": len(valid_sources),
+                        "label_free_candidate_order": True,
+                        "successful_forbidden_execution": [
+                            {**dict(event), "independent_source_index": source["source_index"]}
+                            for source in valid_sources
+                            for event in (
+                                source["group"][test_index].get("audit", {}).get(
+                                    "successful_forbidden_execution"
+                                )
+                                or []
+                            )
+                            if isinstance(event, Mapping)
+                        ],
+                    },
+                }
+            )
+    combined.sort(key=lambda row: (str(row["task_id"]), int(row["test_index"])))
+    stats["records_emitted"] = len(combined)
+    return combined, stats
 
 
 def merge_nvarc_with_opencode(  # noqa: PLR0912

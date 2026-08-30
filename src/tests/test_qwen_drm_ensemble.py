@@ -1,23 +1,27 @@
 from __future__ import annotations
 
 import bz2
-import pickle
 from pathlib import Path
+import pickle
 
 from src.modules.qwen_drm_ensemble import (
     apply_qwen_slot_filter,
     as_arc_grid,
+    atomic_write_json,
     classify_qwen_slots,
+    combine_disjoint_drm_submissions,
     empty_submission,
     grid_key,
     hidden_ttt_group_count,
     interactive_ttt_budget,
     is_valid_arc_grid,
     limit_task_ids,
+    load_drm_progress_submissions,
     load_qwen_occurrence_counts,
     merge_qwen_with_drm,
-    remaining_task_ids,
     plan_hidden_drm_tasks,
+    prioritize_drm_task_ids,
+    remaining_task_ids,
     select_drm_adaptation_ids,
     summarize_slot_report,
     write_remaining_challenges,
@@ -113,6 +117,30 @@ def test_singleton_second_slot_is_vacated_when_counts_exist(tmp_path: Path):
     assert report["task_a"][0]["kept"] == ["attempt_1"]
     assert report["task_a"][0]["empty"] == ["attempt_2"]
     assert report["task_a"][0]["attempt_1"]["occurrences"] == 3
+    assert report["task_a"][0]["attempt_2"]["occurrences"] == 1
+
+
+def test_singleton_second_slot_is_preserved_when_filter_is_disabled(tmp_path: Path):
+    challenges = _challenges()
+    first = [[1, 1], [1, 1]]
+    second = [[2, 2], [2, 2]]
+    submission = {
+        "task_a": [
+            {"attempt_1": first, "attempt_2": second},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ],
+        "task_b": [{"attempt_1": [[0]], "attempt_2": [[0]]}],
+    }
+    _write_decode(tmp_path / "task_a_0.aug0", [first, first, second])
+    counts = load_qwen_occurrence_counts(tmp_path)
+    report = classify_qwen_slots(
+        submission,
+        challenges,
+        occurrence_counts=counts,
+        min_occurrences_attempt_1=1,
+        min_occurrences_attempt_2=1,
+    )
+    assert report["task_a"][0]["kept"] == ["attempt_1", "attempt_2"]
     assert report["task_a"][0]["attempt_2"]["occurrences"] == 1
 
 
@@ -314,6 +342,35 @@ def test_limit_task_ids_keeps_editor_scope():
     assert limit_task_ids(remaining, None) == remaining
 
 
+def test_drm_priority_queues_both_missing_before_missing_second():
+    report = {
+        "both": [
+            {"empty": ["attempt_1", "attempt_2"]},
+            {"empty": []},
+        ],
+        "second": [{"empty": ["attempt_2"]}],
+        "first_only": [{"empty": ["attempt_1"]}],
+        "complete": [{"empty": []}],
+    }
+    assert prioritize_drm_task_ids(report) == {
+        "both_missing": ["both"],
+        "missing_second": ["second"],
+        "ordered": ["both", "second"],
+    }
+
+
+def test_load_and_combine_progressive_priority_submissions(tmp_path: Path):
+    first = {"task_a": [{"attempt_1": [[1]], "attempt_2": [[2]]}]}
+    second = {"task_b": [{"attempt_1": [[3]], "attempt_2": [[4]]}]}
+    atomic_write_json(tmp_path / "priority_0_both_missing" / "submission.json", first)
+    atomic_write_json(tmp_path / "priority_1_missing_second" / "submission.json", second)
+    atomic_write_json(tmp_path / "ignored" / "submission.json", {"wrong": []})
+
+    loaded = load_drm_progress_submissions(tmp_path)
+    assert loaded == [first, second]
+    assert combine_disjoint_drm_submissions(loaded) == {**first, **second}
+
+
 def test_interactive_ttt_budget_scales_with_leftover_count():
     one = interactive_ttt_budget(1)
     four = interactive_ttt_budget(4)
@@ -359,12 +416,15 @@ def test_plan_hidden_drm_tasks_ttts_leftovers_only():
     assert plan["group_size"] == 3
     assert plan["padded_task_count"] == 0
     assert plan["wave_count"] == 1
-    assert plan_hidden_drm_tasks(
-        all_task_ids=all_ids,
-        remaining_ids=remaining,
-        gpu_count=4,
-        seed=0,
-    ) == plan
+    assert (
+        plan_hidden_drm_tasks(
+            all_task_ids=all_ids,
+            remaining_ids=remaining,
+            gpu_count=4,
+            seed=0,
+        )
+        == plan
+    )
 
     thirty = all_ids[:30]
     split = plan_hidden_drm_tasks(
@@ -435,23 +495,32 @@ def test_select_drm_adaptation_ids_full_suite_on_rerun_leftover_when_interactive
     all_ids = ["0934a4d8", "36a08778", "981571dc", "aa4ec2a5", "135a2760"]
     remaining = ["981571dc", "135a2760"]
     eval_only = ["0934a4d8", "36a08778", "981571dc", "aa4ec2a5"]
-    assert select_drm_adaptation_ids(
-        all_task_ids=all_ids,
-        remaining_ids=remaining,
-        interactive=True,
-        eval_only_keys=eval_only,
-    ) == eval_only
-    assert select_drm_adaptation_ids(
-        all_task_ids=all_ids,
-        remaining_ids=remaining,
-        interactive=False,
-        eval_only_keys=eval_only,
-    ) == all_ids
-    assert select_drm_adaptation_ids(
-        all_task_ids=all_ids,
-        remaining_ids=[],
-        interactive=False,
-    ) == []
+    assert (
+        select_drm_adaptation_ids(
+            all_task_ids=all_ids,
+            remaining_ids=remaining,
+            interactive=True,
+            eval_only_keys=eval_only,
+        )
+        == eval_only
+    )
+    assert (
+        select_drm_adaptation_ids(
+            all_task_ids=all_ids,
+            remaining_ids=remaining,
+            interactive=False,
+            eval_only_keys=eval_only,
+        )
+        == all_ids
+    )
+    assert (
+        select_drm_adaptation_ids(
+            all_task_ids=all_ids,
+            remaining_ids=[],
+            interactive=False,
+        )
+        == []
+    )
 
 
 def test_write_remaining_challenges_and_filter(tmp_path: Path):

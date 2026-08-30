@@ -639,6 +639,17 @@ def build_ttt_trainer_class():
         "        if ttt_mode in {\"none\", \"off\", \"disabled\", \"no_ttt\", \"no-ttt\"}:\n",
         1,
     )
+    text = text.replace(
+        "                    if len(decoded_result):\n"
+        "                        with bz2.BZ2File(os.path.join(dir_outputs, subkey), \"w\") as f:\n"
+        "                            pickle.dump(decoded_result, f)\n",
+        "                    if decoded_result:\n"
+        "                        with bz2.BZ2File(os.path.join(dir_outputs, subkey), \"w\") as f:\n"
+        "                            pickle.dump(decoded_result, f)\n"
+        "                    else:\n"
+        "                        _write_failed_decode_debug(dir_outputs, subkey, bk, tokenizer, scored_beams)\n",
+        1,
+    )
     arc_solver_path.write_text(text)
 
 

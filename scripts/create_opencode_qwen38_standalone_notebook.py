@@ -15,26 +15,30 @@ OUTPUT_NOTEBOOK = ROOT / "notebooks/arc2026-opencode-qwen38-l4x4-standalone-kagg
 INTRO = """# ARC Prize 2026 — standalone OpenCode Qwen3.8
 
 Offline L4x4 submission. Four independent Qwen3.8-27B UD-Q4_K_XL llama.cpp
-servers process complete ARC tasks in parallel. A task with multiple test inputs
+servers expose four 16K worker slots each, so up to sixteen complete ARC tasks
+run in parallel. A task with multiple test inputs
 always uses one workspace and one shared transform(grid).
 
-For each task, the model first freezes direct answers without tools. OpenCode
-then independently implements and verifies executable transformation code using
-training pairs only. The host executes that code on all test inputs after the
-agent stops. A failed host execution receives one ordinary label-free runtime
-repair; the additional reconcile/edit turn after a failed repair is an opt-in
-and is off by default.
-The final code output is attempt_1; the frozen direct answer is attempt_2. A
-disagreement alone never permits valid training-verified code to be edited;
-reconciliation is reserved for missing or invalid executable output. The notebook
+For each task, OpenCode implements and verifies executable transformation code
+using training pairs only. Test inputs are visible in the model message but are
+not written to executable workspace files. The host executes the frozen code
+on all test inputs only after the agent stops. A separate host sandbox also
+watches stable solver snapshots and stops the agent immediately when the
+immutable training-only verifier passes, returning saved time to the unfinished
+identity queue. If code remains missing, a bounded direct task-level fallback
+fills attempt_1; it never replaces a valid executable candidate. The notebook
 atomically rewrites submission.json after every completed task.
 
-The standalone default intentionally remains a single-view protocol: running
-identity+rot90 for every one of 120 tasks would exceed the 12-hour budget.  Its
-reasoning and timeout controls reproduce the strongest audit-clean GH200
-holdout30 protocol: an unrestricted 32K no-tools precommit followed by one
-long-lived xhigh executable-solver turn.  This favors a smaller number of
-high-quality solves over shallow coverage of every task.
+The standalone default is a coverage-first progressive code pass. The previous
+65K/single-slot configuration scored 5.00 after twelve hours because it could
+not admit all hidden tasks even once. This version keeps the proven executable
+xhigh protocol but removes the duplicate no-tools precommit, bounds each task
+to a 16K context and one hour, and raises task concurrency from four to sixteen.
+With 120 hidden tasks, even eight worst-case one-hour waves fit inside the
+submission budget after startup and finalization. Only after the identity pass
+has checkpointed every task may the scheduler use rotations: first only to
+repair missing/placeholder candidates, and then broadly only if every identity
+candidate was already useful.
 """
 
 SETTINGS = r'''%%writefile settings.py
@@ -72,22 +76,28 @@ OPENCODE_CLOCK_PATH = "/kaggle/working/opencode_clock.json"
 # -----------------------------------------------------------------------------
 ENSEMBLE_OPENCODE_MODEL_ID = "qwen3.8-27b-ud-q4-k-xl"
 ENSEMBLE_OPENCODE_SERVER_COUNT = 4
-ENSEMBLE_OPENCODE_CONCURRENCY = 4
+ENSEMBLE_OPENCODE_CONCURRENCY = 16
 ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True
 ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"
-# Full-120 adaptive AIRV2 is not budget-safe; keep the proven single-view
-# precommit+code protocol unless running a deliberately bounded experiment.
-ENSEMBLE_OPENCODE_AIRV_MODE = "single"
-ENSEMBLE_OPENCODE_CONTEXT_SIZE = 65536
-ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768
-# The reproduced best GH200 holdout30 protocol scored 13.333/30 (44.44%) with
-# unrestricted 32K precommit reasoning and a 14,400-second solver allowance.
-# On Kaggle each L4 endpoint admits one task, so this intentionally spends the
-# full notebook budget on a small number of deep, independent solve attempts.
-ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400
-ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400
+# Progressive2 has a hard phase barrier: every identity/code task is admitted
+# before any rot90 upgrade. It therefore cannot sacrifice first-pass coverage
+# for ensemble width.
+ENSEMBLE_OPENCODE_AIRV_MODE = "progressive2"
+ENSEMBLE_OPENCODE_CONTEXT_SIZE = 16384
+ENSEMBLE_OPENCODE_SERVER_CONTEXT_SIZE = 65536
+ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 12288
+# Four 16K slots per GPU give sixteen task workers. A one-hour task cap gives
+# 120 tasks at most eight admission waves, leaving more than three hours for
+# model startup, skew between workers, finalization, and the Kaggle cutoff.
+ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 3600
+ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 1
 ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1
-ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1
+# If the executable pass times out or leaves a hole, allow one bounded direct
+# task-level guess to populate the otherwise-empty slot.  This never replaces
+# a valid code candidate.  Even if every task consumes two full five-minute
+# fallback/formatting requests, eight 70-minute admission waves take 9h20m and
+# remain inside the twelve-hour competition window.
+ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 5 * 60
 ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT = 12288
 ENSEMBLE_OPENCODE_RECONCILE_TIMEOUT = 900
 ENSEMBLE_OPENCODE_RECONCILE_VALID_CODE_DISCREPANCY = False
@@ -97,12 +107,30 @@ ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING = False
 ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 8192
 ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True
 ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False
-ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768
+ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 1
 ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192
 ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT = 12288
 ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET = 2048
 ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = 8192
-ENSEMBLE_OPENCODE_SERVER_PARALLEL = 1
+ENSEMBLE_OPENCODE_VARIANT = "xhigh"
+# A matched 16K/c8 first-eight gate tied at one fully solved task but xhigh
+# produced useful code for 3 tasks/5 queries versus medium's 1 task/1 query.
+# Keep xhigh for identity and for the later unresolved-task repair path.
+ENSEMBLE_OPENCODE_PROGRESSIVE_REPAIR_VARIANT = "xhigh"
+# Keep the llama.cpp default aligned with the request-level OpenCode variant.
+# This is explicit so a promoted medium/low coverage configuration cannot leave
+# an undocumented xhigh server default behind.
+ENSEMBLE_OPENCODE_SERVER_REASONING_EFFORT = ENSEMBLE_OPENCODE_VARIANT
+ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY = False
+ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT = False
+# Keep visible test grids in the model message but out of executable workspace
+# files. The host applies the frozen solver only after the agent exits.
+ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS = True
+ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS = True
+ENSEMBLE_OPENCODE_SERVER_PARALLEL = 4
+ENSEMBLE_OPENCODE_PROGRESSIVE_MULTIPLEX_ENDPOINTS = True
+# Matched L4 fixed-prompt tests retained q8 KV, batch 2048, ubatch 512, and two
+# MTP draft tokens as the fastest output-equivalent production configuration.
 ENSEMBLE_OPENCODE_SERVER_BATCH_SIZE = 2048
 ENSEMBLE_OPENCODE_SERVER_UBATCH_SIZE = 512
 ENSEMBLE_OPENCODE_KV_CACHE_TYPE = "q8_0"
@@ -264,10 +292,77 @@ if not CFG.is_rerun():
 '''
 
 
+def _label_free_coverage_source() -> str:
+    """Report hidden-safe useful breadth before any visible-only scoring."""
+    return r'''
+# --- Label-free first-pass coverage report ---
+# This reads only generation/checkpoint metadata. It is safe on hidden reruns
+# and deliberately distinguishes completed timeouts from useful candidates.
+records_path = working / "opencode_fallback_records.json"
+records_payload = {}
+if records_path.is_file():
+    loaded_records = json.loads(records_path.read_text())
+    if isinstance(loaded_records, dict):
+        records_payload = loaded_records
+records_metadata = records_payload.get("metadata") or {}
+progressive_completion = records_metadata.get("progressive_completion") or {}
+planned_tasks = int(records_metadata.get("planned_task_count") or len(jobs))
+identity_completed_tasks = int(
+    progressive_completion.get("identity_completed_task_count") or 0
+)
+identity_useful_tasks = int(
+    progressive_completion.get("identity_useful_task_count") or 0
+)
+coverage_useful_tasks = int(
+    progressive_completion.get("coverage_useful_task_count")
+    or identity_useful_tasks
+)
+coverage_useful_queries = int(
+    progressive_completion.get("coverage_useful_query_count") or 0
+)
+coverage_expected_queries = int(
+    progressive_completion.get("coverage_expected_query_count")
+    or sum(len(job.get("queries") or []) for job in jobs)
+)
+coverage_elapsed_seconds = max(
+    0.001,
+    time.time() - float(CFG.persist_clock()["start"]),
+)
+coverage_elapsed_hours = coverage_elapsed_seconds / 3600.0
+useful_tasks_per_hour = coverage_useful_tasks / coverage_elapsed_hours
+coverage_report = {
+    "protocol": "standalone-opencode-label-free-coverage-v1",
+    "elapsed_seconds_including_server_startup": coverage_elapsed_seconds,
+    "planned_tasks": planned_tasks,
+    "identity_completed_tasks": identity_completed_tasks,
+    "identity_useful_tasks": identity_useful_tasks,
+    "coverage_useful_tasks": coverage_useful_tasks,
+    "coverage_useful_queries": coverage_useful_queries,
+    "coverage_expected_queries": coverage_expected_queries,
+    "identity_useful_barrier_complete": bool(
+        progressive_completion.get("identity_useful_barrier_complete")
+    ),
+    "coverage_barrier_complete": bool(
+        progressive_completion.get("coverage_barrier_complete")
+    ),
+    "useful_tasks_per_hour": useful_tasks_per_hour,
+    "projected_useful_tasks_at_12h": min(120.0, useful_tasks_per_hour * 12.0),
+    "projected_hours_for_120_useful_tasks": (
+        120.0 / useful_tasks_per_hour if useful_tasks_per_hour > 0 else None
+    ),
+}
+coverage_path = working / "opencode_coverage_report.json"
+coverage_path.write_text(json.dumps(coverage_report, indent=2) + "\n")
+print("OpenCode label-free coverage:", json.dumps(coverage_report, sort_keys=True))
+'''
+
+
 def build_notebook() -> dict:
     runtime = ensemble_builder._runtime_cell()
     runtime["source"] = ensemble_builder._lines(
         ensemble_builder._text(runtime["source"]).rstrip()
+        + "\n"
+        + _label_free_coverage_source().strip()
         + "\n"
         + _visible_throughput_source().strip()
         + "\n"

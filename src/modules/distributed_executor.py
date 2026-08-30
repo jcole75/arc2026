@@ -1120,6 +1120,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         "ttt_grouped_batching",
         "ttt_group_chunks_adjacent",
         "ttt_cohort_batching",
+        "group_by_length",
         "is_causal_lm",
         "add_gradient_noise",
         "latent_mixup_enabled",

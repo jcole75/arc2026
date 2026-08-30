@@ -1,0 +1,17 @@
+[Unit]
+Description=Qwen3.8 ARC-2 confirm15 doubled-Luna goal evaluation
+After=default.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/arc2026
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-double-luna-confirm15-20260830/scripts/queue_gh200a_qwen38_double_luna_confirm15_20260830.sh
+TimeoutStartSec=infinity
+KillMode=control-group
+Restart=no
+StandardOutput=append:/home/ubuntu/arc2026/eval_out/qwen38_double_luna_confirm15_20260830.service.log
+StandardError=append:/home/ubuntu/arc2026/eval_out/qwen38_double_luna_confirm15_20260830.service.log
+
+[Install]
+WantedBy=default.target

@@ -208,6 +208,10 @@ test_reports
 llama*
 mixup_combine_decoder_voting_test
 
+# Generated evaluator and deployment staging outputs
+/eval_out/
+/staging/
+
 # Private / non-open-source model config variants
 src/modules/config/model_configs/arc_lt5_xl_mod_b200.py
 src/modules/config/model_configs/arc_lt5_xl_mod.py

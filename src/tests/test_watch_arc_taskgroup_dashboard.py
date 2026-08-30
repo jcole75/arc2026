@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from watch_arc_taskgroup_dashboard import (  # noqa: E402
     build_dashboard_data,
+    dashboard_output_paths,
     local_state,
     local_task_phases,
     matched_expectation,
@@ -19,6 +20,19 @@ from watch_arc_taskgroup_dashboard import (  # noqa: E402
     update_dashboard,
     update_run_index,
 )
+
+
+def test_dashboard_output_paths_normalizes_suffix_free_stems():
+    stem = Path("/tmp/grouped-live-run")
+    assert dashboard_output_paths(stem) == (
+        Path("/tmp/grouped-live-run.html"),
+        Path("/tmp/grouped-live-run.json"),
+    )
+    html = Path("/tmp/grouped-live-run.html")
+    assert dashboard_output_paths(html) == (
+        html,
+        Path("/tmp/grouped-live-run.json"),
+    )
 
 
 def test_matched_expectation_flags_only_sufficient_nonhard_deficit():
@@ -54,12 +68,14 @@ def test_remote_phase_requires_explicit_reconcile_evidence(monkeypatch):
 
     captured = {}
 
-    def fake_ssh(_host, command, *, timeout):
+    def fake_ssh(_host, command, *, timeout, ssh_port=None):
         captured["command"] = command
+        captured["ssh_port"] = ssh_port
         return "{}"
 
     monkeypatch.setattr(dashboard, "ssh_text", fake_ssh)
     assert remote_task_phases("example", "/scratch") == {}
+    assert captured["ssh_port"] is None
     program = captured["command"]
     assert "reconcile_started = (task_dir / \"reconcile_started.json\").is_file()" in program
     assert "legacy_reconcile_active = bool(" in program
@@ -72,6 +88,21 @@ def test_remote_phase_requires_explicit_reconcile_evidence(monkeypatch):
     assert 'root.glob("views/*/*/scratch/scratch_*")' in program
     assert 'root.glob("*/scratch/scratch_*")' in program
     assert "elif generated or reconcile_events.is_file():" not in program
+
+
+def test_remote_phase_forwards_nonstandard_ssh_port(monkeypatch):
+    import watch_arc_taskgroup_dashboard as dashboard
+
+    captured = {}
+
+    def fake_ssh(_host, _command, *, timeout, ssh_port=None):
+        captured["timeout"] = timeout
+        captured["ssh_port"] = ssh_port
+        return "{}"
+
+    monkeypatch.setattr(dashboard, "ssh_text", fake_ssh)
+    assert remote_task_phases("root@vast", "/scratch", ssh_port=30186) == {}
+    assert captured == {"timeout": 30.0, "ssh_port": 30186}
 
 
 def test_local_state_and_phases_read_evaluator_scratch_without_ssh(tmp_path, monkeypatch):
@@ -197,6 +228,8 @@ def test_local_dashboard_renders_summary_records_code_only_payload(tmp_path):
                 "context_size": 65536,
                 "output_limit": 32768,
                 "stage_timeout": 1800,
+                "max_agent_steps": 40,
+                "max_unmodified_solver_steps": 34,
                 "precommit_output_limit": 8192,
                 "precommit_reasoning_budget": 4096,
                 "precommit_unrestricted_reasoning": True,
@@ -205,6 +238,12 @@ def test_local_dashboard_renders_summary_records_code_only_payload(tmp_path):
                 "direct_candidate_output_limit": 8192,
                 "final_candidate_reasoning_budget": 2048,
                 "code_only": True,
+                "prompt_only_test_inputs": True,
+                "stop_on_training_pass": True,
+                "plan_file_sha256": "plan-file-sha",
+                "plan_canonical_sha256": "plan-canonical-sha",
+                "settings_sha256": "settings-sha",
+                "nvarc_submission_sha256": "nvarc-sha",
                 "solver_tool_first": False,
                 "reconcile_valid_code_discrepancy": False,
                 "reconcile_after_failed_runtime_recovery": False,
@@ -238,6 +277,8 @@ def test_local_dashboard_renders_summary_records_code_only_payload(tmp_path):
     assert rendered["protocol"]["settings"]["model_id"] == "local-sidecar-qwen"
     assert rendered["protocol"]["settings"]["output_limit"] == 32768
     assert rendered["protocol"]["settings"]["stage_timeout"] == 1800
+    assert rendered["protocol"]["settings"]["max_agent_steps"] == 40
+    assert rendered["protocol"]["settings"]["max_unmodified_solver_steps"] == 34
     assert rendered["protocol"]["settings"]["precommit_output_limit"] == 8192
     assert rendered["protocol"]["settings"]["precommit_reasoning_budget"] == 4096
     assert rendered["protocol"]["settings"]["precommit_unrestricted_reasoning"] is True
@@ -246,6 +287,12 @@ def test_local_dashboard_renders_summary_records_code_only_payload(tmp_path):
     assert rendered["protocol"]["settings"]["direct_candidate_output_limit"] == 8192
     assert rendered["protocol"]["settings"]["final_candidate_reasoning_budget"] == 2048
     assert rendered["protocol"]["settings"]["code_only"] is True
+    assert rendered["protocol"]["settings"]["prompt_only_test_inputs"] is True
+    assert rendered["protocol"]["settings"]["stop_on_training_pass"] is True
+    assert rendered["protocol"]["settings"]["plan_file_sha256"] == "plan-file-sha"
+    assert rendered["protocol"]["settings"]["plan_canonical_sha256"] == "plan-canonical-sha"
+    assert rendered["protocol"]["settings"]["settings_sha256"] == "settings-sha"
+    assert rendered["protocol"]["settings"]["nvarc_submission_sha256"] == "nvarc-sha"
     assert rendered["protocol"]["name"] == "Grouped shared code solver"
     assert rendered["protocol"]["candidate_1"] == "Final shared solver.py output"
     assert rendered["tasks"][0]["queries"][0]["attempt_1_source"] == "final_code"
@@ -256,6 +303,10 @@ def test_local_dashboard_renders_summary_records_code_only_payload(tmp_path):
     assert "Run settings:" in html
     assert "precommit output" in html
     assert "precommit reasoning" in html
+    assert "agent step cap" in html
+    assert '[["context",runSettings.context_size],["output",runSettings.output_limit],["code timeout",runSettings.stage_timeout],["agent steps",runSettings.max_agent_steps],["stub steps",runSettings.max_unmodified_solver_steps]]' in html
+    assert '["prompt-only test inputs","prompt_only_test_inputs"]' in html
+    assert '["host training-pass stop","stop_on_training_pass"]' in html
     assert "direct candidate output" in html
     assert "precommit feed" in html
     assert "precommit unrestricted reasoning" in html
@@ -696,6 +747,29 @@ def test_run_index_lists_live_and_archived_dashboards(tmp_path):
     assert "Protocol audit: not reported in this artifact" in page
 
 
+def test_run_index_omits_explicitly_hidden_failed_dashboards(tmp_path):
+    (tmp_path / "grouped-live.html").write_text("live")
+    (tmp_path / "grouped-live.json").write_text(
+        '{"updated_at":"2026-08-27 21:00:00Z","source":"live",'
+        '"state":{"active":1},"metrics":{"completed_tasks":0,"expected_tasks":15}}'
+    )
+    (tmp_path / "grouped-failed.html").write_text("failed detail retained")
+    (tmp_path / "grouped-failed.json").write_text(
+        '{"updated_at":"2026-08-27 20:00:00Z","source":"failed",'
+        '"state":{"final":1},"metrics":{"completed_tasks":15,"expected_tasks":15}}'
+    )
+    (tmp_path / "hidden-run-dashboards.json").write_text(
+        '["grouped-failed.html"]\n'
+    )
+
+    update_run_index(tmp_path)
+
+    page = (tmp_path / "runs.html").read_text()
+    assert 'href="grouped-live.html"' in page
+    assert 'href="grouped-failed.html"' not in page
+    assert (tmp_path / "grouped-failed.html").read_text() == "failed detail retained"
+
+
 def test_grouped_dashboard_counts_post_reconcile_repair_and_fails_closed_on_fixture_mutation():
     challenges = {
         "a": {
@@ -1012,6 +1086,30 @@ def test_remote_airv_launch_metadata_labels_pending_dashboard(tmp_path, monkeypa
     assert rendered["protocol"]["candidate_2"] == "AIRV-voted second candidate"
     assert rendered["protocol"]["view_progress"] == {"completed": 1, "planned": 6}
     assert "AIRV views" in output.read_text()
+
+
+def test_identity_only_airv_is_not_labeled_as_transformed_vote():
+    import watch_arc_taskgroup_dashboard as dashboard
+
+    rendered = dashboard.build_dashboard_data(
+        payload={
+            "protocol": "opencode-true-task-airv-v1",
+            "metadata": {"views": ["identity"]},
+            "records": [],
+        },
+        challenges={"a": {"train": [], "test": [{"input": [[1]]}]}},
+        solutions={"a": [[[2]]]},
+        phases={},
+        state={"active": 0, "final": 1},
+        source="test",
+        updated_at="2026-08-28T00:00:00Z",
+        task_ids=["a"],
+    )
+
+    assert rendered["protocol"]["name"] == (
+        "Identity-only grouped task solver "
+        "(AIRV framework; no transformed-view vote)"
+    )
 
 
 def test_airv_ranked_candidates_are_retained_for_vote_visualization():

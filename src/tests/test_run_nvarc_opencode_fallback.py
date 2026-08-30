@@ -173,6 +173,7 @@ def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
     assert args.job_order == "challenge"
     assert args.task_panel_manifest is None
     assert args.task_panel is None
+    assert args.wikiskill_process_addendum_file is None
 
 
 def test_visible_sjf_orders_within_priority_without_test_labels():
@@ -315,14 +316,103 @@ def test_adaptive_airv_runs_two_label_free_whole_task_views_and_inverts(
     assert records[0]["nvarc_empty_slots"] == ["attempt_1", "attempt_2"]
 
 
+def test_adaptive_two_pass_worker_keeps_one_atomic_task_and_endpoint(
+    tmp_path, monkeypatch
+):
+    task = {
+        "train": [{"input": [[1]], "output": [[2]]}],
+        "test": [{"input": [[3]]}],
+    }
+    job = {
+        "task_id": "t",
+        "queries": [{"test_index": 0, "empty_slots": ["attempt_1"]}],
+        "priority": 1,
+    }
+    captured = {}
+
+    def fake_adaptive(task_id, passed_task, query_specs, *, args):
+        captured.update(
+            {
+                "task_id": task_id,
+                "task": passed_task,
+                "query_specs": query_specs,
+                "base_url": args.base_url,
+            }
+        )
+        return [
+            {
+                "task_id": task_id,
+                "test_index": 0,
+                "attempt_1": [[9]],
+                "attempt_2": None,
+                "audit": {
+                    "protocol_clean": True,
+                    "task_grouped": True,
+                    "shared_solver_across_test_inputs": True,
+                },
+            }
+        ]
+
+    monkeypatch.setattr(
+        runner.protocol,
+        "evaluate_adaptive_two_pass_task",
+        fake_adaptive,
+    )
+    args = SimpleNamespace(
+        airv_mode="adaptive_two_pass",
+        scratch_root=tmp_path,
+        base_url="http://original",
+    )
+    records = runner._evaluate_job(job, {"t": task}, args, "http://worker")
+    assert captured == {
+        "task_id": "t",
+        "task": task,
+        "query_specs": job["queries"],
+        "base_url": "http://worker",
+    }
+    assert records[0]["fallback_priority"] == 1
+    assert records[0]["endpoint"] == "http://worker"
+    assert records[0]["nvarc_empty_slots"] == ["attempt_1"]
+
+
+def test_adaptive_two_pass_cli_defaults_are_explicit(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nvarc_opencode_fallback.py",
+            "--challenges",
+            str(tmp_path / "challenges.json"),
+            "--nvarc-submission",
+            str(tmp_path / "nvarc.json"),
+            "--output",
+            str(tmp_path / "submission.json"),
+            "--scratch-root",
+            str(tmp_path / "scratch"),
+            "--airv-mode",
+            "adaptive_two_pass",
+        ],
+    )
+    args = runner.parse_args()
+    assert args.airv_mode == "adaptive_two_pass"
+    assert args.adaptive_first_variant == "medium"
+    assert args.adaptive_second_variant == "xhigh"
+    assert args.adaptive_first_stage_timeout == 900
+    assert args.adaptive_second_stage_timeout == 900
+    assert args.adaptive_first_max_agent_steps == 12
+    assert args.adaptive_second_min_remaining_seconds == 60
+
+
 def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
     args = SimpleNamespace(
         model_id="model-a",
         opencode_variant="xhigh",
+        progressive_repair_opencode_variant="xhigh",
         airv_mode="adaptive2",
         context_size=65536,
         output_limit=32768,
         stage_timeout=1800,
+        max_agent_steps=0,
         recovery_timeout=600,
         final_candidate_timeout=600,
         direct_output_limit=16384,
@@ -331,7 +421,10 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
         precommit_unrestricted_reasoning=False,
         precommit_format_repair=True,
         solver_tool_first=False,
+        stop_on_training_pass=False,
         single_code_only=False,
+        code_only_phase2_prompt=False,
+        prompt_only_test_inputs=False,
         solver_use_precommit_reasoning=False,
         opencode_sandbox=True,
         sandbox_network_mode="proot",
@@ -377,9 +470,14 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
     assert manifest["settings"]["airv_two_empty_views"] == ["identity", "rot90"]
     assert manifest["settings"]["model_id"] == "model-a"
     assert manifest["settings"]["opencode_variant"] == "xhigh"
+    assert manifest["settings"]["progressive_repair_opencode_variant"] == "xhigh"
     assert manifest["settings"]["precommit_unrestricted_reasoning"] is False
     assert manifest["settings"]["precommit_format_repair"] is True
     assert manifest["settings"]["single_code_only"] is False
+    assert manifest["settings"]["code_only_phase2_prompt"] is False
+    assert manifest["settings"]["prompt_only_test_inputs"] is False
+    assert manifest["settings"]["stop_on_training_pass"] is False
+    assert manifest["settings"]["max_agent_steps"] == 0
     assert manifest["settings"]["opencode_sandbox"] is True
     assert manifest["selected_jobs"][0]["task_id"] == "t"
     assert manifest == changed_hidden_label
@@ -408,10 +506,64 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
         **kwargs,
     ) != manifest
 
+    changed_code_only_prompt = SimpleNamespace(**vars(args))
+    changed_code_only_prompt.code_only_phase2_prompt = True
+    assert runner._resume_manifest(
+        changed_code_only_prompt,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
+    changed_prompt_delivery = SimpleNamespace(**vars(args))
+    changed_prompt_delivery.prompt_only_test_inputs = True
+    assert runner._resume_manifest(
+        changed_prompt_delivery,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
+    changed_training_stop = SimpleNamespace(**vars(args))
+    changed_training_stop.stop_on_training_pass = True
+    assert runner._resume_manifest(
+        changed_training_stop,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
+    changed_step_cap = SimpleNamespace(**vars(args))
+    changed_step_cap.max_agent_steps = 36
+    assert runner._resume_manifest(
+        changed_step_cap,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
+    changed_unmodified_cap = SimpleNamespace(**vars(args))
+    changed_unmodified_cap.max_unmodified_solver_steps = 34
+    assert runner._resume_manifest(
+        changed_unmodified_cap,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
     changed_variant = SimpleNamespace(**vars(args))
     changed_variant.opencode_variant = "high"
     assert runner._resume_manifest(
         changed_variant,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
+    changed_repair_variant = SimpleNamespace(**vars(args))
+    changed_repair_variant.progressive_repair_opencode_variant = "medium"
+    assert runner._resume_manifest(
+        changed_repair_variant,
         challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
         selected_jobs=manifest["selected_jobs"],
         **kwargs,
@@ -709,7 +861,7 @@ def test_progressive2_checkpoints_sjf_identity_then_upgrades_and_resumes(
 
     def fake_code_only(task_id, _task, query_specs, *, args):
         view = args.scratch_root.name
-        calls.append((task_id, view))
+        calls.append((task_id, view, args.opencode_variant))
         if view == "rot90":
             saved = json.loads(records_path.read_text())
             saved_rows = [
@@ -735,15 +887,17 @@ def test_progressive2_checkpoints_sjf_identity_then_upgrades_and_resumes(
         "--base-url", "http://server-a:8000",
         "--concurrency", "1",
         "--airv-mode", "progressive2",
+        "--opencode-variant", "medium",
+        "--progressive-repair-opencode-variant", "xhigh",
     ]
     monkeypatch.setattr(sys, "argv", argv)
     assert runner.main() == 0
     assert calls == [
-        ("small", "identity"),
-        ("large", "identity"),
-        ("one", "identity"),
-        ("small", "rot90"),
-        ("large", "rot90"),
+        ("small", "identity", "medium"),
+        ("large", "identity", "medium"),
+        ("one", "identity", "medium"),
+        ("small", "rot90", "xhigh"),
+        ("large", "rot90", "xhigh"),
     ]
     payload = json.loads(records_path.read_text())
     by_task = {row["task_id"]: row for row in payload["records"]}
@@ -776,6 +930,9 @@ def test_progressive2_checkpoints_sjf_identity_then_upgrades_and_resumes(
     assert payload["metadata"]["progressive_planned_rot90_view_count"] == 2
     completion = payload["metadata"]["progressive_completion"]
     assert completion["identity_completed_task_count"] == 3
+    assert completion["identity_useful_task_count"] == 3
+    assert completion["identity_useful_query_count"] == 3
+    assert completion["identity_useful_barrier_complete"] is True
     assert completion["rot90_completed_task_ids"] == ["small"]
     assert completion["failed_or_unclean_attempt_count"] == 1
     assert completion["last_event"] == {
@@ -801,7 +958,7 @@ def test_progressive2_checkpoints_sjf_identity_then_upgrades_and_resumes(
     fail_large_rotation["enabled"] = False
     monkeypatch.setattr(sys, "argv", argv)
     assert runner.main() == 0
-    assert calls == [("large", "rot90")]
+    assert calls == [("large", "rot90", "xhigh")]
     resumed = json.loads(records_path.read_text())
     by_task = {row["task_id"]: row for row in resumed["records"]}
     assert all(
@@ -830,6 +987,106 @@ def test_progressive_worker_endpoints_require_explicit_multiplex_opt_in():
     assert runner.progressive_worker_endpoints(
         endpoints, concurrency=30, multiplex=True
     ) == endpoints
+
+
+def test_progressive2_uses_rotations_only_to_repair_unusable_identity_candidates(
+    tmp_path, monkeypatch
+):
+    challenges = {
+        "useful": {"train": [], "test": [{"input": [[1]]}]},
+        "placeholder": {"train": [], "test": [{"input": [[2]]}]},
+    }
+    nvarc = {
+        task_id: [{"attempt_1": [[0]], "attempt_2": [[0]]}]
+        for task_id in challenges
+    }
+    challenges_path = tmp_path / "challenges.json"
+    nvarc_path = tmp_path / "nvarc.json"
+    output_path = tmp_path / "submission.json"
+    records_path = tmp_path / "records.json"
+    challenges_path.write_text(json.dumps(challenges))
+    nvarc_path.write_text(json.dumps(nvarc))
+    calls = []
+
+    def fake_code_only(task_id, _task, query_specs, *, args):
+        view = args.scratch_root.name
+        calls.append((task_id, view))
+        value = 3 if task_id == "useful" else 4 if view == "rot90" else 0
+        return [
+            {
+                "task_id": task_id,
+                "test_index": int(spec["test_index"]),
+                "attempt_1": [[value]],
+                "attempt_2": None,
+                "attempt_1_source": (
+                    "post_code_direct_top_guess"
+                    if task_id == "useful" or view == "rot90"
+                    else "fallback_input_copy"
+                ),
+                "audit": {
+                    "protocol_clean": True,
+                    "task_grouped": True,
+                    "shared_solver_across_test_inputs": True,
+                },
+            }
+            for spec in query_specs
+        ]
+
+    monkeypatch.setattr(runner.protocol, "evaluate_code_only_task", fake_code_only)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nvarc_opencode_fallback.py",
+            "--challenges",
+            str(challenges_path),
+            "--nvarc-submission",
+            str(nvarc_path),
+            "--output",
+            str(output_path),
+            "--records-output",
+            str(records_path),
+            "--scratch-root",
+            str(tmp_path / "scratch"),
+            "--airv-mode",
+            "progressive2",
+        ],
+    )
+    assert runner.main() == 0
+    assert calls == [
+        ("useful", "identity"),
+        ("placeholder", "identity"),
+        ("placeholder", "rot90"),
+    ]
+    payload = json.loads(records_path.read_text())
+    completion = payload["metadata"]["progressive_completion"]
+    assert completion["identity_completed_task_count"] == 2
+    assert completion["identity_useful_task_count"] == 1
+    assert completion["identity_useful_query_count"] == 1
+    assert completion["identity_useful_barrier_complete"] is False
+    assert completion["identity_unusable_queries"] == [
+        {
+            "task_id": "placeholder",
+            "test_index": 0,
+            "reason": "no_nonplaceholder_noncopy_candidate",
+        }
+    ]
+    assert (
+        payload["metadata"][
+            "progressive_rotation_blocked_by_useful_identity_barrier"
+        ]
+        is True
+    )
+    assert payload["metadata"]["progressive_rotation_restricted_to_identity_gaps"] is True
+    assert payload["metadata"]["progressive_identity_gap_repair_task_ids"] == [
+        "placeholder"
+    ]
+    assert completion["coverage_useful_task_count"] == 2
+    assert completion["coverage_useful_query_count"] == 2
+    assert completion["coverage_barrier_complete"] is True
+    by_task = {row["task_id"]: row for row in payload["records"]}
+    assert by_task["useful"]["airv_views"] == ["identity"]
+    assert by_task["placeholder"]["airv_views"] == ["identity", "rot90"]
 
 
 def test_progressive2_cutoff_and_unclean_duplicate_fail_closed(tmp_path, monkeypatch):

@@ -7,6 +7,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import select
 import subprocess
 import sys
@@ -24,10 +25,16 @@ _scripts_dir = str(ROOT / "scripts")
 if _scripts_dir not in sys.path:
     sys.path.insert(0, _scripts_dir)
 
-from src.modules.tempo_arc_parse import (  # noqa: E402
-    parse_explicit_grid_attempts,
-    parse_grid_from_text,
-)
+try:
+    from src.modules.tempo_arc_parse import (  # noqa: E402
+        parse_explicit_grid_attempts,
+        parse_grid_from_text,
+    )
+except (ImportError, AttributeError):  # Standalone GH200 evaluation bundle.
+    from arc_eval_parse import (  # type: ignore[no-redef]  # noqa: E402
+        parse_explicit_grid_attempts,
+        parse_grid_from_text,
+    )
 from src.modules.arc_tools import (  # noqa: E402
     GEOM_TRANSFORMS,
     airv_predict,
@@ -98,6 +105,22 @@ Recommended solving pattern:
    ```
 Do not wrap the final JSON in unnecessary prose."""
 
+NEMOTRON_SFT_SYSTEM_PROMPT = """You are an expert at solving ARC-AGI (Abstraction and Reasoning Corpus) puzzles.
+Your goal is to analyze the training examples, identify the transformation rule, and generate the correct output for the test input.
+
+**Response Format:**
+Before your tool call, provide your reasoning in approximately 3 sentences.
+You MUST call one of the available tools. Pure reasoning without a tool call will be rejected.
+
+**Strategy:**
+1. Analyze the training examples to understand the transformation pattern
+2. Use arc_python_executor to generate your solution
+"""
+
+DIRECT_SYSTEM_PROMPT = """Find the common rule that maps every ARC-AGI training input grid to its output grid, then apply that rule to the test input.
+
+After reasoning, provide only the output grid and nothing else. Use this format: \\boxed{solution}, with one row per line and values separated by spaces."""
+
 RUN_PYTHON_TOOL = {
     "type": "function",
     "function": {
@@ -117,6 +140,38 @@ RUN_PYTHON_TOOL = {
                 "code": {
                     "type": "string",
                     "description": "Python source code to execute. Print results to stdout.",
+                }
+            },
+            "required": ["code"],
+        },
+    },
+}
+
+ARC_PYTHON_EXECUTOR_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "arc_python_executor",
+        "description": (
+            "Executes Python code to transform grids. Code is tested on all training examples, then "
+            "applied to test input. Use this for algorithmic solutions involving rotations, reflections, "
+            "color mappings, pattern detection, or complex transformations.\n\n"
+            "AVAILABLE LIBRARIES: numpy, scipy, torch\n\n"
+            "CRITICAL - Avoid Overfitting:\n"
+            "Find the SIMPLEST general pattern - avoid memorizing training-specific details.\n"
+            "Do NOT use case-by-case logic for each example (switch-case on shapes/patterns).\n"
+            "Do NOT hardcode specific grid dimensions or values from training.\n"
+            "Prefer concise, general transformations over complex conditional logic.\n\n"
+            "Returns pass/fail for each training example with detailed metrics and error tracebacks if failed."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "description": (
+                        "Python code with transform(grid) function. The grid parameter is a 2D list of "
+                        "integers (0-9). Can use numpy, scipy, and torch."
+                    ),
                 }
             },
             "required": ["code"],
@@ -180,9 +235,9 @@ except Exception:
 def get_pair(idx): return train_pairs[idx]
 def get_np_pair(idx): return np_train_pairs[idx]
 
-def commit_candidate(transform, name="candidate"):
+def commit_candidate(transform, name="candidate", check_geom=True):
     try:
-        ok, report = verify_rule(transform, TRAIN, check_geom=True)
+        ok, report = verify_rule(transform, TRAIN, check_geom=check_geom)
         if not ok:
             print("CANDIDATE_BASE_OK=false")
             print("CANDIDATE_REPORT=" + report.replace("\\n", " | "))
@@ -210,6 +265,10 @@ def format_grid(grid: list[list[int]]) -> str:
     return "\n".join("".join(str(int(cell)) for cell in row) for row in grid)
 
 
+def format_grid_spaced(grid: list[list[int]]) -> str:
+    return "\n".join(" ".join(str(int(cell)) for cell in row) for row in grid)
+
+
 def build_user_prompt(task: dict[str, Any], test_index: int) -> str:
     parts = ["Training examples:"]
     for idx, pair in enumerate(task["train"], start=1):
@@ -227,6 +286,46 @@ def build_user_prompt(task: dict[str, Any], test_index: int) -> str:
     parts.append(format_grid(test_input))
     parts.append("\nTest output:")
     return "\n".join(parts)
+
+
+def build_direct_user_prompt(task: dict[str, Any], test_index: int) -> str:
+    """Match the public NVIDIA Nemotron ARC SFT/RL prompt distribution."""
+    parts = ["Please solve this ARC-AGI problem:"]
+    for idx, pair in enumerate(task["train"], start=1):
+        parts.extend(
+            [
+                f"Train Example {idx}:",
+                f"Input:\n{format_grid(pair['input'])}",
+                f"Output:\n{format_grid(pair['output'])}",
+            ]
+        )
+    parts.extend(
+        [
+            "Test Input:",
+            format_grid(task["test"][test_index]["input"]),
+        ]
+    )
+    return "\n\n".join(parts) + "\n\n"
+
+
+def build_nemotron_sft_user_prompt(task: dict[str, Any], test_index: int) -> str:
+    """Match the public Nemotron SFT tools prompt and spaced-grid format."""
+    parts = ["Please solve this ARC-AGI problem:", "**Allowed Tools:** ['arc_python_executor']"]
+    for idx, pair in enumerate(task["train"], start=1):
+        parts.extend(
+            [
+                f"Train Example {idx}:",
+                f"Input:\n{format_grid_spaced(pair['input'])}",
+                f"Output:\n{format_grid_spaced(pair['output'])}",
+            ]
+        )
+    parts.extend(
+        [
+            "Test Input:",
+            format_grid_spaced(task["test"][test_index]["input"]),
+        ]
+    )
+    return "\n\n".join(parts) + "\n\n"
 
 
 def transform_task(
@@ -301,12 +400,98 @@ def _cap_tool_output(text: str, limit: int = 14000) -> str:
 class PersistentPythonSession:
     """One isolated, stateful Python namespace per task and outer view."""
 
-    def __init__(self, scratch_dir: Path, root_path: Path):
+    def __init__(
+        self,
+        scratch_dir: Path,
+        root_path: Path,
+        *,
+        bwrap_bin: str | None = None,
+    ):
         scratch_dir.mkdir(parents=True, exist_ok=True)
-        worker_source = get_python_preamble(root_path) + "\n" + _PYTHON_WORKER_LOOP
+        preamble_root = Path("/safe") if bwrap_bin else root_path
+        worker_source = get_python_preamble(preamble_root) + "\n" + _PYTHON_WORKER_LOOP
+        command = [sys.executable, "-u", "-c", worker_source]
+        cwd = str(scratch_dir)
+        if bwrap_bin:
+            bwrap_path = Path(bwrap_bin)
+            if not bwrap_path.is_file():
+                raise FileNotFoundError(f"bubblewrap not found: {bwrap_bin}")
+            arc_tools_path = root_path / "src/modules/arc_tools.py"
+            if not arc_tools_path.is_file():
+                raise FileNotFoundError(f"ARC runtime helper not found: {arc_tools_path}")
+            command = [
+                str(bwrap_path),
+                "--die-with-parent",
+                "--new-session",
+                "--unshare-user",
+                "--unshare-net",
+                "--unshare-pid",
+                "--unshare-ipc",
+                "--unshare-uts",
+                "--cap-drop",
+                "ALL",
+                "--ro-bind",
+                "/usr",
+                "/usr",
+                "--symlink",
+                "usr/bin",
+                "/bin",
+                "--symlink",
+                "usr/lib",
+                "/lib",
+                "--symlink",
+                "usr/lib64",
+                "/lib64",
+                "--symlink",
+                "usr/sbin",
+                "/sbin",
+                "--ro-bind",
+                "/etc",
+                "/etc",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--tmpfs",
+                "/tmp",
+                "--dir",
+                "/safe",
+                "--dir",
+                "/safe/src",
+                "--dir",
+                "/safe/src/modules",
+                "--ro-bind",
+                str(arc_tools_path.resolve()),
+                "/safe/src/modules/arc_tools.py",
+                "--dir",
+                "/workspace",
+                "--bind",
+                str(scratch_dir.resolve()),
+                "/workspace",
+                "--clearenv",
+                "--setenv",
+                "HOME",
+                "/workspace",
+                "--setenv",
+                "PATH",
+                "/usr/bin:/bin",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
+                "--setenv",
+                "PYTHONNOUSERSITE",
+                "1",
+                "--chdir",
+                "/workspace",
+                "/usr/bin/python3",
+                "-u",
+                "-c",
+                worker_source,
+            ]
+            cwd = None
         self.proc = subprocess.Popen(
-            [sys.executable, "-u", "-c", worker_source],
-            cwd=str(scratch_dir),
+            command,
+            cwd=cwd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -387,7 +572,7 @@ def execute_tool_call(
     func = call.get("function") or {}
     name = func.get("name")
     args_str = func.get("arguments") or "{}"
-    if name != "run_python":
+    if name not in {"run_python", "arc_python_executor"}:
         return f"Unknown tool '{name}'"
     try:
         args = json.loads(args_str) if isinstance(args_str, str) else args_str
@@ -396,6 +581,15 @@ def execute_tool_call(
     code = args.get("code")
     if not isinstance(code, str) or not code.strip():
         return "Missing 'code' argument"
+    code = code.strip()
+    if code.startswith("```python"):
+        code = code[len("```python"):].lstrip()
+    elif code.startswith("```"):
+        code = code[3:].lstrip()
+    if code.endswith("```"):
+        code = code[:-3].rstrip()
+    if name == "arc_python_executor":
+        code += "\n\ncommit_candidate(transform, name='arc_python_executor', check_geom=False)\n"
     if session is None:
         session = PersistentPythonSession(scratch_dir, root_path)
         try:
@@ -443,30 +637,128 @@ def http_json(
     raise last_error or RuntimeError(f"Request failed to {url}")
 
 
+_CONTEXT_LIMIT_RE = re.compile(
+    r"maximum context length is (?P<context>\d+) tokens.*?"
+    r"requested (?P<requested>\d+) output tokens.*?"
+    r"prompt contains at least (?P<input>\d+) input tokens",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def is_context_limit_error(value: Any) -> bool:
+    text = str(value or "")
+    return bool(
+        "Context-limited completion retries exhausted" in text
+        or _CONTEXT_LIMIT_RE.search(text)
+    )
+
+
 def chat_completion(
     base_url: str,
     messages: list[dict[str, Any]],
     *,
+    model_name: str = "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
     max_tokens: int = 24576,
     timeout_s: float = 1800,
+    temperature: float = 0.0,
+    top_p: float | None = None,
+    top_k: int | None = None,
+    min_p: float | None = None,
+    presence_penalty: float | None = None,
+    repetition_penalty: float | None = None,
+    request_seed: int | None = None,
     reasoning_effort: str = "xhigh",
     reasoning_budget: int = 16384,
+    thinking_token_budget: int | None = None,
+    reasoning_control: str = "legacy",
+    chat_template_thinking: str = "omit",
+    force_nonempty_content: bool = False,
     tools: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     url = base_url.rstrip("/") + "/v1/chat/completions"
     payload: dict[str, Any] = {
+        "model": model_name,
         "messages": messages,
         "max_tokens": max_tokens,
-        "temperature": 0.0,
+        "temperature": temperature,
     }
+    if top_p is not None:
+        payload["top_p"] = top_p
+    if top_k is not None:
+        payload["top_k"] = top_k
+    if min_p is not None:
+        payload["min_p"] = min_p
+    if presence_penalty is not None:
+        payload["presence_penalty"] = presence_penalty
+    if repetition_penalty is not None:
+        payload["repetition_penalty"] = repetition_penalty
+    if request_seed is not None:
+        payload["seed"] = request_seed
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
-    if reasoning_budget != -1:
-        payload["reasoning_budget"] = reasoning_budget
-    elif reasoning_effort:
-        payload["reasoning_effort"] = reasoning_effort
-    return http_json(url, payload, timeout_s=timeout_s)
+    if reasoning_control == "legacy":
+        if reasoning_budget != -1:
+            payload["reasoning_budget"] = reasoning_budget
+            payload["reasoning_budget_tokens"] = reasoning_budget
+        elif reasoning_effort:
+            payload["reasoning_effort"] = reasoning_effort
+    if thinking_token_budget is not None:
+        payload["thinking_token_budget"] = int(thinking_token_budget)
+    chat_template_kwargs: dict[str, Any] = {}
+    if chat_template_thinking != "omit":
+        chat_template_kwargs["enable_thinking"] = chat_template_thinking == "on"
+    if force_nonempty_content:
+        chat_template_kwargs["force_nonempty_content"] = True
+    if chat_template_kwargs:
+        payload["chat_template_kwargs"] = chat_template_kwargs
+    working_payload = dict(payload)
+    context_caps: list[dict[str, int]] = []
+    for _ in range(5):
+        try:
+            result = http_json(url, working_payload, timeout_s=timeout_s)
+            if context_caps:
+                result["_airv_context_caps"] = context_caps
+            return result
+        except RuntimeError as exc:
+            match = _CONTEXT_LIMIT_RE.search(str(exc))
+            if match is None:
+                raise
+            context_limit = int(match.group("context"))
+            reported_input_tokens = int(match.group("input"))
+            # Once the serialized conversation itself fills the window, no
+            # output-budget reduction can make the request schedulable.  Fail
+            # immediately so callers can preserve an earlier verified tool
+            # candidate instead of spending several doomed HTTP retries.
+            available_output_tokens = context_limit - reported_input_tokens - 16
+            if available_output_tokens < 256:
+                raise RuntimeError(
+                    "Context-limited completion retries exhausted: "
+                    f"prompt contains at least {reported_input_tokens} input tokens "
+                    f"for context {context_limit}"
+                ) from exc
+            current_max = int(working_payload["max_tokens"])
+            if current_max <= 256:
+                raise
+            reduced_max = max(256, min(current_max // 2, available_output_tokens))
+            if reduced_max >= current_max:
+                raise
+            event = {
+                "context_limit": context_limit,
+                "reported_input_tokens_at_least": reported_input_tokens,
+                "requested_max_tokens": current_max,
+                "retry_max_tokens": reduced_max,
+            }
+            context_caps.append(event)
+            working_payload = dict(working_payload)
+            working_payload["max_tokens"] = reduced_max
+            print(
+                f"    [context-cap] retrying max_tokens={current_max} as {reduced_max} "
+                f"for context={event['context_limit']}",
+                flush=True,
+            )
+
+    raise RuntimeError("Context-limited completion retries exhausted")
 
 
 def run_chat_with_tools(
@@ -476,10 +768,22 @@ def run_chat_with_tools(
     root_path: Path,
     *,
     task_id_info: str = "",
+    model_name: str = "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
     max_tokens: int = 24576,
     timeout_s: float = 1800,
+    temperature: float = 0.0,
+    top_p: float | None = None,
+    top_k: int | None = None,
+    min_p: float | None = None,
+    presence_penalty: float | None = None,
+    repetition_penalty: float | None = None,
+    request_seed: int | None = None,
     reasoning_effort: str = "xhigh",
     reasoning_budget: int = 16384,
+    thinking_token_budget: int | None = None,
+    reasoning_control: str = "legacy",
+    chat_template_thinking: str = "omit",
+    force_nonempty_content: bool = False,
     tools: list[dict[str, Any]] | None = None,
     max_tool_rounds: int = 12,
     forced_verification_retries: int = 0,
@@ -533,14 +837,41 @@ def run_chat_with_tools(
             last = chat_completion(
                 base_url,
                 messages,
+                model_name=model_name,
                 max_tokens=max_tokens,
                 timeout_s=timeout_s,
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                min_p=min_p,
+                presence_penalty=presence_penalty,
+                repetition_penalty=repetition_penalty,
+                request_seed=request_seed,
                 reasoning_effort=reasoning_effort,
                 reasoning_budget=reasoning_budget,
+                thinking_token_budget=thinking_token_budget,
+                reasoning_control=reasoning_control,
+                chat_template_thinking=chat_template_thinking,
+                force_nonempty_content=force_nonempty_content,
                 tools=tools,
             )
         except RuntimeError as exc:
             err_msg = str(exc)
+            if (
+                "Context-limited completion retries exhausted" in err_msg
+                and any(item.get("name") for item in trace)
+            ):
+                # A later repair/final turn can exceed the context window after
+                # an earlier tool call already committed a verified candidate.
+                # Keep that evidence instead of turning the entire rollout into
+                # a transport error and discarding the tool trace.
+                trace.append(
+                    {
+                        "event": "context_exhausted_after_tools",
+                        "error": err_msg,
+                    }
+                )
+                break
             if "500" in err_msg or "tool call arguments" in err_msg.lower():
                 messages.append(
                     {
@@ -556,10 +887,22 @@ def run_chat_with_tools(
                     last = chat_completion(
                         base_url,
                         messages,
+                        model_name=model_name,
                         max_tokens=max_tokens,
                         timeout_s=timeout_s,
+                        temperature=temperature,
+                        top_p=top_p,
+                        top_k=top_k,
+                        min_p=min_p,
+                        presence_penalty=presence_penalty,
+                        repetition_penalty=repetition_penalty,
+                        request_seed=request_seed,
                         reasoning_effort=reasoning_effort,
                         reasoning_budget=reasoning_budget,
+                        thinking_token_budget=thinking_token_budget,
+                        reasoning_control=reasoning_control,
+                        chat_template_thinking=chat_template_thinking,
+                        force_nonempty_content=force_nonempty_content,
                         tools=tools,
                     )
                 except Exception:
@@ -568,6 +911,8 @@ def run_chat_with_tools(
                 raise
 
         usage = last.get("usage") or {}
+        for event in last.get("_airv_context_caps") or []:
+            trace.append({"event": "context_cap_retry", **event})
         for key in usage_total:
             try:
                 usage_total[key] += int(usage.get(key) or 0)
@@ -648,13 +993,27 @@ def run_chat_with_tools(
             last = chat_completion(
                 base_url,
                 messages,
+                model_name=model_name,
                 max_tokens=max_tokens,
                 timeout_s=timeout_s,
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                min_p=min_p,
+                presence_penalty=presence_penalty,
+                repetition_penalty=repetition_penalty,
+                request_seed=request_seed,
                 reasoning_effort=reasoning_effort,
                 reasoning_budget=reasoning_budget,
+                thinking_token_budget=thinking_token_budget,
+                reasoning_control=reasoning_control,
+                chat_template_thinking=chat_template_thinking,
+                force_nonempty_content=force_nonempty_content,
                 tools=None,
             )
             usage = last.get("usage") or {}
+            for event in last.get("_airv_context_caps") or []:
+                trace.append({"event": "context_cap_retry", **event})
             for key in usage_total:
                 try:
                     usage_total[key] += int(usage.get(key) or 0)
@@ -686,8 +1045,33 @@ def _balanced_chunks(text: str, open_ch: str = "{", close_ch: str = "}") -> list
 
 def parse_attempts_from_text(
     text: Any,
+    *,
+    allow_grid_fallback: bool = False,
 ) -> tuple[list[list[int]] | None, list[list[int]] | None]:
-    return parse_explicit_grid_attempts(text)
+    first, second = parse_explicit_grid_attempts(text)
+    if first is None and allow_grid_fallback:
+        first = parse_grid_from_text(text)
+        second = first
+
+    def valid_arc_grid(grid: Any) -> bool:
+        return bool(
+            is_valid_grid(grid)
+            and 1 <= len(grid) <= 30
+            and 1 <= len(grid[0]) <= 30
+            and all(
+                isinstance(cell, int) and 0 <= cell <= 9
+                for row in grid
+                for cell in row
+            )
+        )
+
+    first = first if valid_arc_grid(first) else None
+    second = second if valid_arc_grid(second) else None
+    if first is not None:
+        return first, second or first
+    if second is not None:
+        return second, second
+    return None, None
 
 
 def parse_committed_candidates(
@@ -818,8 +1202,23 @@ def evaluate_single_view_rollout(
     fwd_fn, inv_fn = GEOM_TRANSFORMS[view_name]
     aug_task = transform_task(task, fwd_fn)
     setup_tool_environment(aug_task, test_index, scratch_dir)
-    session = PersistentPythonSession(scratch_dir, root_path)
-    prompt = build_user_prompt(aug_task, test_index)
+    session = PersistentPythonSession(
+        scratch_dir,
+        root_path,
+        bwrap_bin=args.bwrap_bin,
+    )
+    if args.no_tools:
+        prompt = build_direct_user_prompt(aug_task, test_index)
+        system_prompt = DIRECT_SYSTEM_PROMPT
+        tools = None
+    elif args.tool_profile == "nemotron_sft":
+        prompt = build_nemotron_sft_user_prompt(aug_task, test_index)
+        system_prompt = NEMOTRON_SFT_SYSTEM_PROMPT
+        tools = [ARC_PYTHON_EXECUTOR_TOOL]
+    else:
+        prompt = build_user_prompt(aug_task, test_index)
+        system_prompt = SYSTEM_PROMPT
+        tools = [RUN_PYTHON_TOOL]
     t0 = time.time()
     view_error = None
     content = ""
@@ -835,26 +1234,44 @@ def evaluate_single_view_rollout(
         _result, content, reasoning, usage, tool_trace = run_chat_with_tools(
             args.base_url,
             [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "system",
+                    "content": system_prompt,
+                },
                 {"role": "user", "content": prompt},
             ],
             scratch_dir,
             root_path,
             task_id_info=f"{task_id}:{test_index}:{view_name}",
+            model_name=args.model_name,
             max_tokens=args.max_tokens,
             timeout_s=args.timeout_s,
+            temperature=args.temperature,
+            top_p=args.top_p,
+            top_k=args.top_k,
+            min_p=args.min_p,
+            presence_penalty=args.presence_penalty,
+            repetition_penalty=args.repetition_penalty,
+            request_seed=args.request_seed,
             reasoning_effort=args.reasoning_effort,
             reasoning_budget=args.reasoning_budget,
-            tools=None if args.no_tools else [RUN_PYTHON_TOOL],
+            thinking_token_budget=args.thinking_token_budget,
+            reasoning_control=args.reasoning_control,
+            chat_template_thinking=args.chat_template_thinking,
+            force_nonempty_content=args.force_nonempty_content,
+            tools=tools,
             max_tool_rounds=1 if args.no_tools else args.max_tool_rounds,
             forced_verification_retries=0 if args.no_tools else args.forced_verification_retries,
             session=session,
         )
         att1_raw, att2_raw = parse_committed_candidates(tool_trace)
         if att1_raw is None:
-            att1_raw, att2_raw = parse_attempts_from_text(content)
+            att1_raw, att2_raw = parse_attempts_from_text(
+                content,
+                allow_grid_fallback=args.no_tools,
+            )
         if att1_raw is None:
-            view_error = "no committed candidate or explicit final JSON grid"
+            view_error = "no valid committed candidate or final ARC grid"
 
         if att1_raw is not None:
             try:
@@ -874,14 +1291,27 @@ def evaluate_single_view_rollout(
         session.close()
 
     elapsed = time.time() - t0
-    view_hit = grids_equal(att1_can, gold) or grids_equal(att2_can, gold)
+    # A label-safe generation run may deliberately defer opening the solution
+    # file until every rollout has checkpointed.  In that mode the per-view
+    # record is left unscored and only the terminal aggregate sees ``gold``.
+    view_hit = (
+        None
+        if gold is None
+        else grids_equal(att1_can, gold) or grids_equal(att2_can, gold)
+    )
+    tool_call_count = sum(1 for item in tool_trace if item.get("name"))
+    context_cap_retries = sum(
+        1 for item in tool_trace if item.get("event") == "context_cap_retry"
+    )
     p_tok = usage.get("prompt_tokens", 0)
     c_tok = usage.get("completion_tokens", 0)
     t_tok = usage.get("total_tokens", 0)
     pct = (t_tok / max(args.max_tokens, 1)) * 100
     print(
-        f"  [{task_id}:{test_index} - outer:{view_name}] {'HIT' if view_hit else 'MISS'} "
-        f"{elapsed:.1f}s can_shape={grid_shape(att1_can)} tools={len(tool_trace)} | "
+        f"  [{task_id}:{test_index} - outer:{view_name}] "
+        f"{('UNSCORED' if view_hit is None else ('HIT' if view_hit else 'MISS'))} "
+        f"{elapsed:.1f}s can_shape={grid_shape(att1_can)} tools={tool_call_count} "
+        f"context_caps={context_cap_retries} | "
         f"tokens: prompt={p_tok} comp={c_tok} total={t_tok}/{args.max_tokens} ({pct:.1f}%)",
         flush=True,
     )
@@ -903,9 +1333,12 @@ def evaluate_single_view_rollout(
         "reasoning": reasoning,
         "prompt": prompt,
         "tool_trace": tool_trace,
+        "tool_call_count": tool_call_count,
+        "context_cap_retries": context_cap_retries,
         "forced_verification_retries": sum(
             1 for item in tool_trace if item.get("event") == "forced_verification_retry"
         ),
+        "filesystem_sandboxed": bool(args.bwrap_bin),
     }
 
 
@@ -914,6 +1347,7 @@ def aggregate_query_views(
     test_index: int,
     gold: Any,
     view_results: list[dict[str, Any]],
+    consensus_min_votes: int = 0,
 ) -> dict[str, Any]:
     canonical_candidates = []
     aggregated_usage = {
@@ -937,6 +1371,12 @@ def aggregate_query_views(
                 pass
 
     attempt_1, attempt_2, voting_info = vote_top2_predictions(canonical_candidates)
+    consensus_min_votes = max(0, int(consensus_min_votes))
+    consensus_votes = int(voting_info.get("attempt_1_votes") or 0)
+    consensus_accepted = bool(
+        consensus_min_votes > 0
+        and consensus_votes >= consensus_min_votes
+    )
     hit_top1 = grids_equal(attempt_1, gold)
     hit_top2 = hit_top1 or grids_equal(attempt_2, gold)
     best_pred = attempt_1 if hit_top1 else (attempt_2 if grids_equal(attempt_2, gold) else attempt_1)
@@ -975,6 +1415,9 @@ def aggregate_query_views(
         "tool_trace": best_view.get("tool_trace", []),
         "airv_views": view_results,
         "voting_info": voting_info,
+        "consensus_min_votes": consensus_min_votes,
+        "consensus_votes": consensus_votes,
+        "consensus_accepted": consensus_accepted,
     }
 
 
@@ -982,12 +1425,22 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8085")
     parser.add_argument(
+        "--model-name",
+        default="unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
+        help="Model identifier sent to the OpenAI-compatible server and recorded in results.",
+    )
+    parser.add_argument(
         "--challenges",
         default=str(ROOT / "dist" / "kaggle-datasets" / "arc2-holdout30-drm-test" / "arc-agi-2_evaluation_holdout30_challenges.json"),
     )
     parser.add_argument(
         "--solutions",
         default=str(ROOT / "dist" / "kaggle-datasets" / "arc2-holdout30-drm-test" / "arc-agi-2_evaluation_holdout30_solutions.json"),
+    )
+    parser.add_argument(
+        "--split-label",
+        default="arc2_holdout30",
+        help="Dataset split label recorded in the result summary.",
     )
     parser.add_argument("--task-ids", default="all", help="Comma-separated task IDs or 'all'.")
     parser.add_argument(
@@ -999,12 +1452,49 @@ def parse_args() -> argparse.Namespace:
         default="identity,rot90,rot180",
         help="Comma-separated outer geometric augmentations (default: identity,rot90,rot180).",
     )
+    parser.add_argument(
+        "--consensus-min-votes",
+        type=int,
+        default=0,
+        help=(
+            "Record whether the canonical attempt_1 vote reaches this threshold. "
+            "Use 3 with four no-tools AIRV views for a 3-of-4 candidate gate."
+        ),
+    )
+    parser.add_argument(
+        "--defer-solutions-until-scoring",
+        action="store_true",
+        help=(
+            "Do not open or pass the solution file during generation; load it only "
+            "after every pending view rollout has checkpointed."
+        ),
+    )
     parser.add_argument("--parallel-workers", type=int, default=8, help="Number of concurrent worker threads.")
+    parser.add_argument(
+        "--elapsed-offset-s",
+        type=float,
+        default=0.0,
+        help="Wall seconds from an interrupted checkpoint segment to include in the final summary.",
+    )
     parser.add_argument("--scratch-root", default="/home/ubuntu/tool-scratch", help="Root directory for tool execution scratch.")
     parser.add_argument("--root-path", default=str(ROOT), help="Project root directory for imports.")
+    parser.add_argument(
+        "--bwrap-bin",
+        help=(
+            "Run each persistent Python tool worker inside bubblewrap with no network "
+            "and no repository visibility beyond src/modules/arc_tools.py."
+        ),
+    )
     parser.add_argument("--max-tokens", type=int, default=24576)
     parser.add_argument("--timeout-s", type=float, default=1800)
     parser.add_argument("--wait-s", type=float, default=180)
+    parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument("--top-p", type=float)
+    parser.add_argument("--top-k", type=int)
+    parser.add_argument("--min-p", type=float)
+    parser.add_argument("--presence-penalty", type=float)
+    parser.add_argument("--repetition-penalty", type=float)
+    parser.add_argument("--request-seed", type=int)
     parser.add_argument("--reasoning-effort", default="xhigh")
     parser.add_argument(
         "--reasoning-budget",
@@ -1012,7 +1502,38 @@ def parse_args() -> argparse.Namespace:
         default=16384,
         help="Force end-of-thinking after this many tokens. -1 disables.",
     )
+    parser.add_argument(
+        "--thinking-token-budget",
+        type=int,
+        help=(
+            "vLLM per-request reasoning cap. This is the current supported "
+            "sampling field; legacy reasoning-budget fields may be ignored."
+        ),
+    )
+    parser.add_argument(
+        "--reasoning-control",
+        choices=("legacy", "none"),
+        default="legacy",
+        help="Use llama.cpp/Qwen reasoning fields or omit backend-specific reasoning fields.",
+    )
+    parser.add_argument(
+        "--chat-template-thinking",
+        choices=("omit", "on", "off"),
+        default="omit",
+        help="Optional vLLM chat-template enable_thinking setting.",
+    )
+    parser.add_argument(
+        "--force-nonempty-content",
+        action="store_true",
+        help="Request non-empty assistant content alongside coding-agent tool calls.",
+    )
     parser.add_argument("--no-tools", action="store_true", help="Disable tool calling.")
+    parser.add_argument(
+        "--tool-profile",
+        choices=("stateful_python", "nemotron_sft"),
+        default="stateful_python",
+        help="Choose the Qwen-style stateful REPL or public Nemotron SFT one-shot executor contract.",
+    )
     parser.add_argument("--max-tool-rounds", type=int, default=12)
     parser.add_argument(
         "--forced-verification-retries",
@@ -1026,7 +1547,11 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     challenges = json.loads(Path(args.challenges).read_text())
-    solutions = json.loads(Path(args.solutions).read_text())
+    solutions = (
+        None
+        if args.defer_solutions_until_scoring
+        else json.loads(Path(args.solutions).read_text())
+    )
     wait_for_server(args.base_url, args.wait_s)
 
     if args.task_ids.strip().lower() == "all":
@@ -1056,6 +1581,12 @@ def main() -> int:
         try:
             ckpt_data = json.loads(ckpt_path.read_text())
             for item in ckpt_data.get("rollouts", []):
+                if is_context_limit_error(item.get("error")):
+                    print(
+                        f"  [{item['task_id']}:{item['test_index']} - outer:{item['view']}] "
+                        "context-limited checkpoint entry will be retried"
+                    )
+                    continue
                 k = (item["task_id"], item["test_index"])
                 raw_view_results.setdefault(k, []).append(item)
                 completed_rollouts.add((item["task_id"], item["test_index"], item["view"]))
@@ -1080,7 +1611,8 @@ def main() -> int:
     query_golds = {}
     for task_id in task_ids:
         task = challenges[task_id]
-        gold_list = solutions[task_id]
+        query_count = len(task.get("test") or [])
+        gold_list = solutions[task_id] if solutions is not None else [None] * query_count
         for test_index, gold in enumerate(gold_list):
             q_key = (task_id, test_index)
             query_keys.append(q_key)
@@ -1124,13 +1656,25 @@ def main() -> int:
                 )
                 save_checkpoint_item(res)
 
+    # Open labels only after generation has fully checkpointed when requested.
+    if solutions is None:
+        solutions = json.loads(Path(args.solutions).read_text())
+        for task_id, test_index in query_keys:
+            query_golds[(task_id, test_index)] = solutions[task_id][test_index]
+
     # Aggregate per query
     records = []
     for q_key in query_keys:
         task_id, test_index = q_key
         gold = query_golds[q_key]
         view_res = raw_view_results.get(q_key, [])
-        rec = aggregate_query_views(task_id, test_index, gold, view_res)
+        rec = aggregate_query_views(
+            task_id,
+            test_index,
+            gold,
+            view_res,
+            consensus_min_votes=args.consensus_min_votes,
+        )
         records.append(rec)
 
     # Task level scoring
@@ -1144,10 +1688,16 @@ def main() -> int:
     query_correct_top2 = sum(1 for r in records if r.get("top2_correct"))
 
     summary = {
-        "model": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
-        "split": "arc2_holdout30",
+        "model": args.model_name,
+        "split": args.split_label,
         "mode": "nested_airv",
         "outer_views": outer_views,
+        "consensus_min_votes": args.consensus_min_votes,
+        "consensus_queries_accepted": sum(
+            1 for record in records if record.get("consensus_accepted")
+        ),
+        "defer_solutions_until_scoring": args.defer_solutions_until_scoring,
+        "filesystem_sandboxed": bool(args.bwrap_bin),
         "task_ids": task_ids,
         "tasks": len(task_ids),
         "task_exact": task_correct_top2,
@@ -1159,13 +1709,26 @@ def main() -> int:
         "query_accuracy": query_correct_top2 / max(len(query_keys), 1),
         "query_exact_top1": query_correct_top1,
         "query_accuracy_top1": query_correct_top1 / max(len(query_keys), 1),
-        "elapsed_s": round(time.time() - started, 2),
+        "elapsed_s": round(args.elapsed_offset_s + time.time() - started, 2),
+        "elapsed_offset_s": args.elapsed_offset_s,
         "parallel_workers": args.parallel_workers,
         "reasoning_effort": args.reasoning_effort,
         "reasoning_budget": args.reasoning_budget,
+        "thinking_token_budget": args.thinking_token_budget,
+        "reasoning_control": args.reasoning_control,
+        "chat_template_thinking": args.chat_template_thinking,
+        "force_nonempty_content": args.force_nonempty_content,
+        "temperature": args.temperature,
+        "top_p": args.top_p,
+        "top_k": args.top_k,
+        "min_p": args.min_p,
+        "presence_penalty": args.presence_penalty,
+        "repetition_penalty": args.repetition_penalty,
+        "request_seed": args.request_seed,
         "max_tokens": args.max_tokens,
         "base_url": args.base_url,
         "tools_enabled": not args.no_tools,
+        "tool_profile": "none" if args.no_tools else args.tool_profile,
         "max_tool_rounds": 0 if args.no_tools else args.max_tool_rounds,
         "forced_verification_retries": 0 if args.no_tools else args.forced_verification_retries,
     }

@@ -17,6 +17,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -137,9 +138,22 @@ def score_checkpoint(
     return scored_payload, metrics
 
 
-def ssh_text(host: str, command: str, *, timeout: float = 20.0) -> str | None:
+def ssh_text(
+    host: str,
+    command: str,
+    *,
+    timeout: float = 20.0,
+    ssh_port: int | None = None,
+    ssh_key: Path | None = None,
+) -> str | None:
+    argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
+    if ssh_port is not None:
+        argv.extend(["-p", str(ssh_port)])
+    if ssh_key is not None:
+        argv.extend(["-i", str(ssh_key)])
+    argv.extend([host, command])
     completed = subprocess.run(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, command],
+        argv,
         check=False,
         capture_output=True,
         text=True,
@@ -148,10 +162,23 @@ def ssh_text(host: str, command: str, *, timeout: float = 20.0) -> str | None:
     return completed.stdout if completed.returncode == 0 else None
 
 
-def remote_json(host: str, path: str, *, timeout: float = 90.0) -> dict[str, Any] | None:
+def remote_json(
+    host: str,
+    path: str,
+    *,
+    timeout: float = 90.0,
+    ssh_port: int | None = None,
+    ssh_key: Path | None = None,
+) -> dict[str, Any] | None:
     # Trace-rich grouped records routinely exceed 10 MiB while the GH200 is
     # saturated. A short control-plane timeout made the dashboard silently stale.
-    text = ssh_text(host, f"cat -- {shlex.quote(path)}", timeout=timeout)
+    text = ssh_text(
+        host,
+        f"cat -- {shlex.quote(path)}",
+        timeout=timeout,
+        ssh_port=ssh_port,
+        ssh_key=ssh_key,
+    )
     if not text:
         return None
     try:
@@ -161,7 +188,22 @@ def remote_json(host: str, path: str, *, timeout: float = 90.0) -> dict[str, Any
     return value if isinstance(value, dict) else None
 
 
-def remote_state(host: str, *, pid_path: str, final_path: str) -> dict[str, Any]:
+def remote_state(
+    host: str,
+    *,
+    pid_path: str,
+    final_path: str,
+    ssh_port: int | None = None,
+    ssh_key: Path | None = None,
+    metrics_url: str = "http://127.0.0.1:8000/metrics",
+) -> dict[str, Any]:
+    # A scoped early-stop finalizer writes a sibling COMPLETE marker after
+    # copying the last progressive records checkpoint. That marker is an
+    # explicit terminal signal for a deliberately partial run; the records
+    # themselves correctly do not contain ``finished_unix`` because the
+    # evaluator did not drain naturally.
+    complete_marker = str(Path(final_path).parent / "COMPLETE")
+    queued_marker = str(Path(final_path).parent / "QUEUED")
     command = f"""
 pid=$(cat -- {shlex.quote(pid_path)} 2>/dev/null || true)
 if test -n "$pid" && kill -0 "$pid" 2>/dev/null; then
@@ -171,10 +213,14 @@ else
   echo active=0
 fi
 test -s {shlex.quote(final_path)} && echo final=1 || echo final=0
-curl -fsS --max-time 5 http://127.0.0.1:8000/metrics 2>/dev/null |
+test -e {shlex.quote(complete_marker)} && echo complete_marker=1 || echo complete_marker=0
+test -e {shlex.quote(queued_marker)} && echo queued=1 || echo queued=0
+curl -fsS --max-time 5 {shlex.quote(metrics_url)} 2>/dev/null |
   awk '/vllm:num_requests_running{{/ {{print "vllm_running=" $2}} /vllm:num_requests_waiting{{/ {{print "vllm_waiting=" $2}} /vllm:num_preemptions_total{{/ {{print "vllm_preemptions=" $2}}'
 """
-    text = ssh_text(host, command) or ""
+    text = ssh_text(
+        host, command, ssh_port=ssh_port, ssh_key=ssh_key
+    ) or ""
     state: dict[str, Any] = {}
     for line in text.splitlines():
         if "=" not in line:
@@ -208,8 +254,9 @@ def inject_live_summary(
 ) -> str:
     active = bool(state.get("active"))
     final = bool(state.get("final"))
-    status = "Complete" if final else ("Running" if active else "Stopped")
-    status_class = "live" if active and not final else ("done" if final else "stopped")
+    queued = bool(state.get("queued")) and not active and not final
+    status = "Complete" if final else ("Running" if active else ("Queued" if queued else "Stopped"))
+    status_class = "live" if active and not final else ("done" if final else ("queued" if queued else "stopped"))
     progress = metrics["completed_queries"] / max(metrics["expected_queries"], 1)
     live_html = f"""
     <section class="live-summary">
@@ -243,6 +290,7 @@ def inject_live_summary(
     .run-status i { width:9px; height:9px; border-radius:50%; background:#8a94a3; }
     .run-status.live i { background:var(--hit); box-shadow:0 0 0 5px rgba(61,214,140,.12); }
     .run-status.done i { background:var(--accent); }
+    .run-status.queued i { background:#f2bf5e; box-shadow:0 0 0 5px rgba(242,191,94,.12); }
     .run-status.stopped i { background:var(--miss); }
     .progress { height:6px; background:#0d131b; border-radius:999px; margin:12px 0; overflow:hidden; }
     .progress span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#5f9dff,#3dd68c); }
@@ -324,17 +372,50 @@ def inject_live_summary(
 
 def atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text)
-    os.replace(temporary, path)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            handle.write(text)
+            temporary_path = Path(handle.name)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
 
 
 def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
-    state = remote_state(args.host, pid_path=args.pid, final_path=args.final)
-    payload = remote_json(args.host, args.final) if state.get("final") else None
+    ssh_port = getattr(args, "ssh_port", None)
+    ssh_key = getattr(args, "ssh_key", None)
+    remote_metrics_url = getattr(
+        args, "remote_metrics_url", "http://127.0.0.1:8000/metrics"
+    )
+    state = remote_state(
+        args.host,
+        pid_path=args.pid,
+        final_path=args.final,
+        ssh_port=ssh_port,
+        ssh_key=ssh_key,
+        metrics_url=remote_metrics_url,
+    )
+    def read_json(path: str) -> dict[str, Any] | None:
+        return remote_json(
+            args.host,
+            path,
+            ssh_port=ssh_port,
+            ssh_key=ssh_key,
+        )
+
+    payload = read_json(args.final) if state.get("final") else None
     source = args.final
     if payload is None:
-        payload = remote_json(args.host, args.checkpoint)
+        payload = read_json(args.checkpoint)
         source = args.checkpoint
     if payload is None:
         raise RuntimeError("remote checkpoint is unavailable or invalid")
@@ -375,6 +456,11 @@ def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="ubuntu@192.222.50.245")
+    parser.add_argument("--ssh-port", type=int)
+    parser.add_argument("--ssh-key", type=Path)
+    parser.add_argument(
+        "--remote-metrics-url", default="http://127.0.0.1:8000/metrics"
+    )
     parser.add_argument(
         "--checkpoint",
         default="/home/ubuntu/arc2026/eval_out/arc_holdout30_opencode_nvfp4_sandbox_c30_20260825.checkpoint.json",

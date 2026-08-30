@@ -1,0 +1,16 @@
+[Unit]
+Description=Live dashboard collector for GH200A adaptive two-pass OpenCode ARC-2 canary
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/jcole75/arc2026
+ExecStart=/home/jcole75/arc2026/scripts/watch_gh200a_opencode_adaptive_two_pass_holdout8_20260829.sh
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=10
+TimeoutStartSec=infinity
+KillMode=process
+
+[Install]
+WantedBy=default.target
