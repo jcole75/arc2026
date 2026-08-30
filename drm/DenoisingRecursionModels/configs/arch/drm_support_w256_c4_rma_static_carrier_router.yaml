@@ -1,0 +1,13 @@
+# Frozen-value ARC router screen.  The support prefix is always hidden from
+# recurrence so all train-time task conditioning must pass through c0.  The
+# runner exposes only the code initializer and final support projection to the
+# optimizer; atom transforms, carrier decoder, and read gate remain frozen.
+defaults:
+  - drm_support_w256_c4_rma_static_carrier_gentle
+  - _self_
+
+refinement_memory_support_prefix_dropout: 1.0
+refinement_memory_support_prefix_dropout_warmup_steps: 0
+refinement_memory_alignment_duplicate_wrong_stream: false
+refinement_memory_alignment_weight: 0.0
+

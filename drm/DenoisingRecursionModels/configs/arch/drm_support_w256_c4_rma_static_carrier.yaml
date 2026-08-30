@@ -1,0 +1,12 @@
+# Carrier-forced M0: compile the atom code from intact support context, then
+# hide the recurrent support prefix on most training examples.  The auxiliary
+# decoder reconstructs the support/query-input task vector through c0 alone.
+defaults:
+  - drm_support_w256_c4_rma_static
+  - _self_
+
+refinement_memory_support_prefix_dropout: 0.8
+refinement_memory_support_prefix_dropout_warmup_steps: 200
+refinement_memory_support_prefix_dropout_seed: 20260808
+refinement_memory_carrier_aux_weight: 0.05
+

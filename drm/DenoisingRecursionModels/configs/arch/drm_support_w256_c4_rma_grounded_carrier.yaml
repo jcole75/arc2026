@@ -1,0 +1,15 @@
+# M2: carrier-forced atoms with an inference-time code step that must reduce a
+# support-only demonstration reconstruction energy.  No query labels are
+# available to either the probe or the inner optimizer.
+defaults:
+  - drm_support_w256_c4_rma_static_carrier
+  - _self_
+
+refinement_memory_update_mode: grounded
+refinement_memory_support_probe: true
+refinement_memory_support_probe_width: 64
+refinement_memory_support_probe_layers: 2
+refinement_memory_support_probe_heads: 4
+refinement_memory_support_probe_aux_weight: 0.1
+refinement_memory_grounded_step_scale: 0.05
+

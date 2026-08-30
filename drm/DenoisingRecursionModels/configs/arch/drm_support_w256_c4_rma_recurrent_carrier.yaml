@@ -1,0 +1,12 @@
+# Carrier-forced M1: the same c0 bottleneck as carrier M0 plus macrocycle code
+# consolidation.  This is meaningful only when full execution beats its own
+# frozen-update intervention.
+defaults:
+  - drm_support_w256_c4_rma_recurrent
+  - _self_
+
+refinement_memory_support_prefix_dropout: 0.8
+refinement_memory_support_prefix_dropout_warmup_steps: 200
+refinement_memory_support_prefix_dropout_seed: 20260808
+refinement_memory_carrier_aux_weight: 0.05
+

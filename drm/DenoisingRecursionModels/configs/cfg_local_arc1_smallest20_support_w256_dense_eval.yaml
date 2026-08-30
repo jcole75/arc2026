@@ -1,0 +1,11 @@
+# Matched laptop control for the active-token screen.
+defaults:
+  - cfg_local_arc1_smallest20_xs_support_eval
+  - override arch: drm_support_w256_c4_h8
+  - _self_
+
+disable_compile: true
+global_batch_size: 8
+max_steps: null
+checkpoint_interval_steps: null
+checkpoint_every_eval: false

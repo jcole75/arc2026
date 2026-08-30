@@ -24,7 +24,10 @@ from models.grid_features.arc_features import extract_features
 @njit
 def _crop(grid: np.ndarray):
     """Find maximum-sized rectangle without any EOS token inside. """
-    grid = grid.reshape(30, 30)
+    grid_side = int(math.sqrt(grid.size))
+    if grid_side * grid_side != grid.size:
+        raise ValueError("ARC token canvas must be square")
+    grid = grid.reshape(grid_side, grid_side)
 
     max_area = 0
     max_size = (0, 0)

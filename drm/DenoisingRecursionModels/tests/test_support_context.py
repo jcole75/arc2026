@@ -707,6 +707,25 @@ def test_train_support_context_is_leave_one_out_and_task_local() -> None:
         assert set(seen.tolist()) == ({0, 1, 2} - {row})
 
 
+def test_train_eval_support_uses_full_pool_and_excludes_current_row() -> None:
+    dataset = _dataset_shell(max_examples=3)
+    pool = {
+        "inputs": np.repeat(np.arange(5, dtype=np.uint8)[:, None], 9, axis=1),
+        "labels": np.repeat(np.arange(5, dtype=np.uint8)[:, None], 9, axis=1) + 5,
+        "puzzle_indices": np.asarray([0, 3, 5], dtype=np.int32),
+    }
+
+    context = dataset._support_context_for_training_rows(
+        pool,
+        np.asarray([1, 3], dtype=np.int64),
+        np.asarray([0, 1], dtype=np.int32),
+    )
+
+    assert context["support_mask"].sum(axis=1).tolist() == [2, 1]
+    assert context["support_inputs"][0, :2, 0].tolist() == [0, 2]
+    assert context["support_inputs"][1, :1, 0].tolist() == [4]
+
+
 def test_support_encoder_uses_demonstration_outputs_and_backpropagates() -> None:
     torch.manual_seed(0)
     encoder = SupportSetEncoder(vocab_size=13, hidden_size=32, channels=16)

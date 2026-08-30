@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pathlib
 import re
 import shutil
 import time
@@ -97,6 +98,14 @@ DEFAULT_SOURCES = (
         weight=0.05,
         row_parser="messages",
         sampling_strategy="sharded_parquet",
+    ),
+    SourceSpec(
+        name="concept_forge",
+        dataset_name="jcole75/arc-concept-forge-validated-20260802",
+        revision="main",
+        weight=0.00,
+        row_parser="concept_forge_jsonl",
+        sampling_strategy="concept_forge_local_jsonl",
     ),
 )
 
@@ -191,6 +200,7 @@ ROW_PARSERS: dict[
 ] = {
     "messages": parse_messages_row,
     "arc_json": parse_arc_json_row,
+    "concept_forge_jsonl": parse_arc_json_row,
 }
 
 
@@ -739,11 +749,95 @@ def collect_hf_source_families(
         return _collect_mega_source_families(
             source, requested, seed=seed, min_examples=min_examples
         )
+    if source.sampling_strategy == "concept_forge_local_jsonl":
+        return _collect_concept_forge_local_families(
+            source, requested, seed=seed, min_examples=min_examples
+        )
     raise ValueError(
         f"source {source.name} has unsupported sampling strategy "
         f"{source.sampling_strategy!r}"
     )
 
+
+def _collect_concept_forge_local_families(
+    source: SourceSpec,
+    requested: int,
+    *,
+    seed: int,
+    min_examples: int = 2,
+) -> tuple[list[tuple[str, list[tuple[np.ndarray, np.ndarray]]]], dict[str, Any]]:
+    """Collect from local Kaggle concept-forge JSONL (validated train_safe)."""
+    import gzip
+    import pathlib
+    # Prefer the downloaded Kaggle snapshot at /tmp/cf if present, else fallback to HF path
+    candidates = [
+        pathlib.Path("/tmp/cf/train_safe_tasks.jsonl"),
+        pathlib.Path("/tmp/cf/train_safe_tasks.jsonl.gz"),
+        pathlib.Path("data/concept_forge_train_safe_tasks.jsonl"),
+        pathlib.Path("../../data/concept_forge_train_safe_tasks.jsonl"),
+        pathlib.Path("C:/Users/jcole/Documents/arc2026/data/concept_forge_train_safe_tasks.jsonl"),
+        pathlib.Path("C:/Users/jcole/Documents/arc2026/data/train_safe_tasks.jsonl"),
+    ]
+    local_path = next((p for p in candidates if p.exists()), None)
+    if local_path is None:
+        # Fallback: try HF hub download if dataset was mirrored
+        from huggingface_hub import hf_hub_download
+        local_path = pathlib.Path(hf_hub_download(source.dataset_name, "train_safe_tasks.jsonl", repo_type="dataset", revision=source.revision))
+    # Load holdout IDs to filter (if present)
+    holdout_ids = set()
+    for holdout_path in [pathlib.Path("data/holdout30_ids.txt"), pathlib.Path("/tmp/cf/../holdout30_ids.txt")]:
+        if holdout_path.exists():
+            holdout_ids.update(line.strip() for line in holdout_path.read_text().splitlines() if line.strip())
+    # Deterministic sampling: read all valid rows, shuffle with seed, take requested
+    families = []
+    skipped = 0
+    seen = set()
+    # Stream file
+    opener = gzip.open if str(local_path).endswith(".gz") else open
+    all_rows = []
+    with opener(local_path, "rt", encoding="utf-8") as f:
+        for idx, line in enumerate(f):
+            line=line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except Exception:
+                skipped += 1
+                continue
+            # row has {"task": {"train": [...], "test": [...]}, "task_id": "..."}
+            pairs = ROW_PARSERS[source.row_parser](row.get("task", row))
+            if len(pairs) < min_examples:
+                skipped += 1
+                continue
+            identifier = _row_identifier(source, row, idx)
+            # Holdout filter
+            raw_id = row.get("task_id") or row.get("puzzle_name") or identifier
+            if raw_id in holdout_ids or identifier.split(":")[-1] in holdout_ids:
+                skipped += 1
+                continue
+            if identifier in seen:
+                skipped += 1
+                continue
+            seen.add(identifier)
+            all_rows.append((identifier, pairs))
+    # Deterministic shuffle via seed and source name
+    rng = _stable_rng(seed, source.name, "concept-forge-shuffle")
+    perm = rng.permutation(len(all_rows))
+    selected = [all_rows[i] for i in perm[:requested]]
+    # Deduplicate by identifier already, but keep order shuffled
+    plan = {"source": source.name, "requested": requested, "seed": seed, "strategy": source.sampling_strategy, "local_path": str(local_path)}
+    return selected, {
+        "strategy": source.sampling_strategy,
+        "sampled_shards": [str(local_path)],
+        "rows_scanned": len(all_rows) + skipped,
+        "valid_rows_scanned": len(all_rows),
+        "skipped_rows": skipped,
+        "component_counts": {source.name: len(selected)},
+        "plan_sha256": _plan_hash(plan),
+        "component_quotas": {source.name: requested},
+        "files_available": 1,
+    }
 
 def collect_source_families(
     source: SourceSpec,

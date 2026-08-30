@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Run a fresh full-weight DRM ARC fine-tuning stage from a source checkpoint.
+"""Run a fresh DRM ARC fine-tuning stage from a source checkpoint.
 
 This stage intentionally stops after writing the EMA-adapted checkpoint.  Run
 ``evaluate_checkpoint.py`` (or the checkpoint-ensemble evaluator) separately
 so AIRV aggregation remains reproducible and restartable.
+
+Full-weight adaptation remains the default.  A repeatable
+``--trainable-parameter-substring`` option supports mechanism-only warm-up
+stages while preserving the same checkpoint, EMA, timing, and reporting path.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ except ImportError:  # Windows does not provide the Unix resource module.
 from hydra import compose, initialize, initialize_config_dir
 from models.ema import EMAHelper
 import numpy as np
+from drm_optimizers import make_dense_optimizer
 from pretrain import (
     TrainState,
     _get_base_model,
@@ -325,6 +330,15 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Explicit resumable training-state checkpoint.",
     )
     parser.add_argument(
+        "--trainable-parameter-substring",
+        action="append",
+        default=[],
+        help=(
+            "Train only parameters whose names contain this text; may be "
+            "repeated. By default every model parameter is trainable."
+        ),
+    )
+    parser.add_argument(
         "--wandb-mode",
         choices=("online", "offline", "disabled"),
         default="disabled",
@@ -344,6 +358,39 @@ def _compose_config(args: argparse.Namespace):
             return compose(config_name=args.config_name, overrides=args.hydra_overrides)
     with initialize(config_path=args.config_path, version_base=None):
         return compose(config_name=args.config_name, overrides=args.hydra_overrides)
+
+
+def _restrict_trainable_parameters(
+    model: torch.nn.Module,
+    substrings: Sequence[str],
+) -> list[str]:
+    """Freeze all parameters except names matching at least one substring."""
+
+    if not substrings:
+        return [name for name, _parameter in model.named_parameters()]
+    if any(not substring for substring in substrings):
+        raise ValueError("trainable parameter substrings cannot be empty")
+
+    matched = {substring: False for substring in substrings}
+    selected: list[str] = []
+    for name, parameter in model.named_parameters():
+        trainable = False
+        for substring in substrings:
+            if substring in name:
+                matched[substring] = True
+                trainable = True
+        parameter.requires_grad_(trainable)
+        if trainable:
+            selected.append(name)
+    missing = [substring for substring, found in matched.items() if not found]
+    if missing:
+        raise ValueError(
+            "trainable parameter substring(s) matched no parameters: "
+            + ", ".join(missing)
+        )
+    if not selected:
+        raise ValueError("selective fine-tuning selected no parameters")
+    return selected
 
 
 def _jsonable(value: Any) -> Any:
@@ -866,6 +913,17 @@ def _ema_model_state_dict(
     }
 
 
+def _complete_ema_shadow(
+    model: torch.nn.Module,
+    ema_helper: EMAHelper,
+) -> None:
+    """Include frozen parameters as immutable entries in an EMA checkpoint."""
+
+    for name, parameter in model.named_parameters():
+        if name not in ema_helper.shadow:
+            ema_helper.shadow[name] = parameter.detach().clone()
+
+
 def _is_interval_boundary(completed_epochs: int, eval_interval: int | None) -> bool:
     return bool(
         eval_interval is not None
@@ -1003,6 +1061,32 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         rank=0,
         world_size=1,
     )
+    trainable_parameter_names = _restrict_trainable_parameters(
+        model,
+        args.trainable_parameter_substring,
+    )
+    selective_stage = bool(args.trainable_parameter_substring)
+    if selective_stage:
+        if int(getattr(config.arch, "puzzle_emb_ndim", 0)) != 0:
+            raise ValueError(
+                "selective fine-tuning currently requires puzzle_emb_ndim=0"
+            )
+        # ``create_model`` constructs the ordinary full-model optimizer.  The
+        # requires-grad mask must be applied after checkpoint loading, so
+        # rebuild the dense optimizer over only the selected parameters.
+        del optimizers, optimizer_lrs
+        optimizers = [
+            make_dense_optimizer(
+                model,
+                optimizer_name=config.optimizer,
+                lr=config.lr,
+                betas=(config.beta1, config.beta2),
+                weight_decay=config.weight_decay,
+                muon_lr=config.muon_lr,
+                muon_momentum=config.muon_momentum,
+            )
+        ]
+        optimizer_lrs = [config.lr]
     optimizer_description = [
         {
             "class": type(optimizer).__name__,
@@ -1065,7 +1149,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             for name in frozen_parameter_names
         )
     )
-    if frozen_parameter_names and not allowed_frozen_codet5:
+    if frozen_parameter_names and not allowed_frozen_codet5 and not selective_stage:
         raise RuntimeError(
             "Full-weight adaptation found frozen model parameters: "
             + ", ".join(frozen_parameter_names[:5])
@@ -1089,6 +1173,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     ema_helper = EMAHelper(mu=config.ema_rate)
     ema_helper.register(train_state.model)
+    _complete_ema_shadow(train_state.model, ema_helper)
     resumed_from_step = 0
     resume_dataloader_batches = 0
     resume_dataloader_position_source: str | None = None
@@ -1140,7 +1225,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
 
     print(
         "[finetune] "
-        f"{'resumed' if resume_checkpoint is not None else 'fresh'} full-weight stage "
+        f"{'resumed' if resume_checkpoint is not None else 'fresh'} "
+        f"{'selective' if selective_stage else 'full-weight'} stage "
         f"source_step={source_step} fresh_step={train_state.step} target_steps={total_steps} "
         f"dataloader_skip={resume_dataloader_batches} "
         f"epochs={config.epochs} online_steps={getattr(config, 'online_train_steps', None)} "
@@ -1585,7 +1671,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     }
     report = {
         "format_version": REPORT_FORMAT_VERSION,
-        "stage": "full_weight_ttt",
+        "stage": (
+            "selective_weight_ttt" if selective_stage else "full_weight_ttt"
+        ),
         "deterministic_cuda": deterministic_cuda,
         "source": {
             "checkpoint": str(source_checkpoint),
@@ -1620,7 +1708,13 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "trainable_parameter_count": sum(
                 parameter.numel() for parameter in train_state.model.parameters() if parameter.requires_grad
             ),
-            "all_model_parameters_trainable": True,
+            "trainable_parameter_substrings": list(
+                args.trainable_parameter_substring
+            ),
+            "trainable_parameter_names": (
+                trainable_parameter_names if selective_stage else None
+            ),
+            "all_model_parameters_trainable": not frozen_parameter_names,
             "ema": {
                 "enabled": True,
                 "rate": config.ema_rate,

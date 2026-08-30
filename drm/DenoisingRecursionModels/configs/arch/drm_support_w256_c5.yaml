@@ -1,0 +1,7 @@
+# B1: conservative recurrence control.  It spends more compute than C4 on a
+# fifth THINK call in every macrocycle and is wall-clock matched by the screen.
+defaults:
+  - drm_support_w256_c4
+  - _self_
+
+L_cycles: 5

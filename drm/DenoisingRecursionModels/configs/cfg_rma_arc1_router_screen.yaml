@@ -1,0 +1,32 @@
+# Held-out ARC-1 support-to-memory routing screen.  Both arms compute the same
+# two auxiliary support views; the runner sets support_aux_weight to zero for
+# the compute control and to the calibrated value for the regularized arm.
+defaults:
+  - cfg_rma_arc1_short_screen
+  - override arch: drm_support_w256_c4_rma_static_carrier_router
+  - _self_
+
+support_aux_loss: vicreg
+support_aux_weight: 0.02
+support_aux_warmup_steps: 25
+support_aux_temperature: 0.1
+support_aux_invariance_weight: 1.0
+support_aux_variance_weight: 1.0
+support_aux_covariance_weight: 0.01
+support_aux_max_examples: 4
+support_aux_representation: refinement_memory_code
+
+# top-k=4 has maximum entropy log(4).  log(3) requires at least three
+# effectively used atoms without forcing a perfectly uniform read.
+support_aux_router_entropy_floor: 1.0986122886681098
+support_aux_router_entropy_weight: 0.5
+support_aux_router_load_balance_weight: 0.1
+support_aux_full_code_whitening_weight: 0.0
+support_aux_full_code_covariance_weight: 0.01
+support_aux_full_code_spectral_weight: 0.0
+support_aux_full_code_spectral_unique_tasks: false
+support_aux_full_code_spectral_prototype_bank: false
+support_aux_full_code_spectral_prototype_decay: 0.9
+support_aux_gradient_agreement: false
+support_aux_bloop_rho: 0.0
+support_aux_full_router_spectral_weight: 0.0

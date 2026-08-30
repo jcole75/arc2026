@@ -1,0 +1,16 @@
+defaults:
+  - cfg_local_arc1_compiler_terminal_halt_eval
+  - _self_
+
+arch:
+  support_role_terminal_prior: true
+  support_role_terminal_synthetic_checkpoint: ???
+  support_role_terminal_binder_checkpoint: ???
+  support_role_terminal_force_zero: false
+  support_role_terminal_mask_mode: dense
+
+disable_compile: true
+global_batch_size: 8
+max_steps: null
+checkpoint_interval_steps: null
+checkpoint_every_eval: false

@@ -1,0 +1,11 @@
+defaults:
+  - cfg_local_arc1_support_role_halt_eval
+  - _self_
+
+evaluators:
+  - name: arc@ARC
+    aggregated_voting: true
+    pass_Ks: [1, 2, 4, 8, 16, 32]
+    submission_K: 2
+    task_group_prefixes:
+      compiler_validation: "compiler_validation::"

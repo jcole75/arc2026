@@ -1,0 +1,34 @@
+# Laptop-scale Active-Token Recurrent Router (ATRR-DRM).
+#
+# The support encoder initializes four typed token payloads.  Across two
+# controller microsteps they point into the ARC grid and choose among
+# READ/COMPARE/WRITE/HALT.  The cell write projection is zero initialized, so
+# loading a dense width-256 checkpoint is functionally exact at step zero.
+defaults:
+  - drm_support_w256_c4_h8
+  - _self_
+
+routed_loop_controller_mode: option_critic
+routed_loop_controller_num_options: 4
+routed_loop_controller_rank: 64
+routed_loop_controller_microsteps: 2
+routed_loop_controller_option_dwell: 2
+routed_loop_controller_temperature: 1.0
+routed_loop_controller_budget_target: 1.0
+routed_loop_controller_balance_weight: 0.01
+routed_loop_controller_z_weight: 0.001
+routed_loop_controller_budget_weight: 0.0
+routed_loop_controller_policy_loss_weight: 0.0
+routed_loop_controller_value_loss_weight: 0.0
+routed_loop_controller_entropy_loss_weight: 0.0
+routed_loop_controller_stochastic_policy: false
+routed_loop_controller_forced_route: -1
+
+routed_loop_controller_active_tokens: 4
+routed_loop_controller_active_token_rank: 32
+routed_loop_controller_active_token_temperature: 1.0
+routed_loop_controller_active_token_balance_weight: 0.01
+routed_loop_controller_active_token_forced_opcode: -1
+routed_loop_controller_active_token_oracle_write_token: -1
+routed_loop_controller_active_token_oracle_write_call: -1
+routed_loop_controller_active_token_oracle_write_microstep: -1

@@ -444,6 +444,114 @@ def padding_reconstruction_loss(
     return (token_loss / divisor.unsqueeze(-1)).sum(dim=-1)
 
 
+def refinement_memory_wrong_code_indices(
+    puzzle_identifiers: torch.Tensor,
+) -> torch.Tensor:
+    """Assign every row a deterministic code from a different ARC task.
+
+    Reuse is allowed when a minibatch is imbalanced; the causal requirement is
+    that no row receives a code compiled from the same task.  This makes the
+    alignment screen robust to repeated augmented views without relying on
+    dataloader ordering or consuming RNG state.
+    """
+
+    if puzzle_identifiers.ndim != 1:
+        raise ValueError("puzzle identifiers must have shape (batch_size,)")
+    batch_size = int(puzzle_identifiers.shape[0])
+    if batch_size < 2:
+        raise ValueError("wrong-code alignment requires at least two examples")
+    identifiers = puzzle_identifiers.to(torch.long)
+    if torch.unique(identifiers).numel() < 2:
+        raise ValueError(
+            "wrong-code alignment requires at least two distinct tasks"
+        )
+
+    rows = torch.arange(batch_size, device=identifiers.device)
+    wrong = torch.full_like(rows, -1)
+    for offset in range(1, batch_size):
+        candidates = (rows + offset) % batch_size
+        usable = (wrong < 0) & (
+            identifiers.index_select(0, candidates) != identifiers
+        )
+        wrong = torch.where(usable, candidates, wrong)
+    if bool((wrong < 0).any().item()):
+        raise RuntimeError("failed to construct a cross-task code assignment")
+    return wrong
+
+
+def refinement_memory_alignment_auxiliary(
+    correct_loss: torch.Tensor,
+    wrong_loss: torch.Tensor,
+    valid_examples: torch.Tensor,
+    *,
+    weight: float,
+    margin: float,
+) -> tuple[torch.Tensor, Dict[str, torch.Tensor]]:
+    """Bound correct-code query loss below a matched wrong-code replay."""
+
+    if correct_loss.ndim != 1 or wrong_loss.shape != correct_loss.shape:
+        raise ValueError("alignment losses must have matching batch vectors")
+    if valid_examples.shape != correct_loss.shape:
+        raise ValueError("alignment validity must match the loss vectors")
+    if not math.isfinite(weight) or weight < 0:
+        raise ValueError("alignment weight must be finite and nonnegative")
+    if not math.isfinite(margin) or margin < 0:
+        raise ValueError("alignment margin must be finite and nonnegative")
+
+    valid = valid_examples.to(torch.bool)
+    correct = correct_loss.to(torch.float32)
+    wrong = wrong_loss.to(torch.float32)
+    hinge = F.relu(margin + correct - wrong)
+    raw_loss = hinge[valid].sum()
+    # At weight zero raw_loss still retains the wrong stream in the autograd
+    # graph.  The compute control therefore executes the same backward graph
+    # while applying no margin gradient.
+    weighted_loss = raw_loss * weight
+    valid_count = valid.sum().to(torch.float32)
+    return weighted_loss, {
+        "refinement_memory_alignment_loss": raw_loss.detach(),
+        "refinement_memory_alignment_weighted_loss": weighted_loss.detach(),
+        "refinement_memory_alignment_correct_lm_loss": (
+            correct[valid].sum().detach()
+        ),
+        "refinement_memory_alignment_wrong_lm_loss": (
+            wrong[valid].sum().detach()
+        ),
+        "refinement_memory_alignment_gap": (
+            (wrong - correct)[valid].sum().detach()
+        ),
+        "refinement_memory_alignment_active_fraction": (
+            (hinge[valid] > 0).to(torch.float32).sum().detach()
+        ),
+        "refinement_memory_alignment_weight": (
+            correct.new_tensor(weight) * valid_count
+        ),
+        "refinement_memory_alignment_margin": (
+            correct.new_tensor(margin) * valid_count
+        ),
+    }
+
+
+def _rng_snapshot(*, include_cuda: bool) -> tuple[torch.Tensor, list[torch.Tensor]]:
+    return (
+        torch.random.get_rng_state().clone(),
+        (
+            [state.clone() for state in torch.cuda.get_rng_state_all()]
+            if include_cuda
+            else []
+        ),
+    )
+
+
+def _restore_rng_snapshot(
+    snapshot: tuple[torch.Tensor, list[torch.Tensor]],
+) -> None:
+    cpu_state, cuda_states = snapshot
+    torch.random.set_rng_state(cpu_state)
+    if cuda_states:
+        torch.cuda.set_rng_state_all(cuda_states)
+
+
 def elastic_ilsd_ramp_fraction(
     optimizer_step: int,
     ramp_steps: int,
@@ -826,6 +934,186 @@ def loop_residual_auxiliary(
     return total_loss, metrics
 
 
+def refinement_memory_diagnostics(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+) -> Dict[str, torch.Tensor]:
+    """Return batch-weighted RMA-DRM mechanism diagnostics."""
+
+    reads = outputs.get("refinement_memory_reads")
+    if reads is None:
+        return {}
+    labels = active_batch.get("labels")
+    if labels is None:
+        inputs = active_batch.get("inputs")
+        if inputs is None:
+            raise ValueError(
+                "refinement memory metrics require labels or inputs"
+            )
+        valid_examples = torch.ones(
+            inputs.shape[0],
+            device=inputs.device,
+            dtype=torch.bool,
+        )
+    else:
+        valid_examples = (labels != IGNORE_LABEL_ID).reshape(
+            labels.shape[0],
+            -1,
+        ).any(dim=-1)
+    metric_count = valid_examples.sum().to(
+        device=reads.device,
+        dtype=torch.float32,
+    )
+    scalar_names = (
+        "code_rms",
+        "read_gate",
+        "read_gate_abs",
+        "residual_rms",
+        "atom_entropy",
+        "effective_atoms",
+        "top_weight",
+        "reads",
+        "updates",
+        "update_gate",
+        "code_delta_rms",
+        "candidate_delta_rms",
+        "updated_code_rms",
+        "support_prefix_keep_fraction",
+        "support_prefix_drop_fraction",
+        "support_prefix_dropout_probability",
+        "grounded_support_loss_before",
+        "grounded_support_loss_after",
+        "grounded_support_improvement",
+        "grounded_gradient_rms",
+        "grounded_accepted_fraction",
+    )
+    metrics = {
+        f"refinement_memory_{name}": outputs[
+            f"refinement_memory_{name}"
+        ].detach()
+        * metric_count
+        for name in scalar_names
+    }
+    for name in (
+        "carrier_c0_loss",
+        "carrier_c0_cosine",
+        "carrier_c0_prediction_rms",
+        "carrier_final_loss",
+        "carrier_final_cosine",
+        "carrier_final_prediction_rms",
+        "support_probe_c0_loss",
+        "support_probe_c0_accuracy",
+        "support_probe_c0_valid_tokens",
+        "support_probe_final_loss",
+        "support_probe_final_accuracy",
+        "support_probe_final_valid_tokens",
+    ):
+        value = outputs.get(f"refinement_memory_{name}")
+        if value is not None:
+            metrics[f"refinement_memory_{name}"] = (
+                value.detach() * metric_count
+            )
+    for atom_index, load in enumerate(
+        outputs["refinement_memory_atom_load"]
+    ):
+        metrics[f"refinement_memory_atom_{atom_index}_load"] = (
+            load.detach() * metric_count
+        )
+    return metrics
+
+
+def refinement_memory_carrier_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+    config: Any,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Apply the support-derived, code-only c0 carrier objective."""
+
+    per_example = outputs.get(
+        "refinement_memory_carrier_c0_loss_per_example"
+    )
+    weight = float(
+        getattr(config, "refinement_memory_carrier_aux_weight", 0.0)
+    )
+    if per_example is None:
+        if weight > 0:
+            raise RuntimeError(
+                "carrier auxiliary weight is active but the model emitted no "
+                "carrier loss"
+            )
+        return 0, {}
+    if weight <= 0:
+        raise RuntimeError(
+            "the model emitted a carrier loss with a nonpositive weight"
+        )
+    labels = active_batch.get("labels")
+    if labels is None:
+        raise ValueError("carrier auxiliary loss requires labels for validity")
+    valid_examples = (labels != IGNORE_LABEL_ID).reshape(
+        labels.shape[0],
+        -1,
+    ).any(dim=-1)
+    if per_example.shape != (labels.shape[0],):
+        raise ValueError(
+            "carrier auxiliary loss must have shape (batch_size,)"
+        )
+    raw_loss = per_example.to(torch.float32)[valid_examples].sum()
+    weighted_loss = weight * raw_loss
+    valid_count = valid_examples.sum().to(torch.float32)
+    return weighted_loss, {
+        "refinement_memory_carrier_aux_loss": raw_loss.detach(),
+        "refinement_memory_carrier_aux_loss_weighted": (
+            weighted_loss.detach()
+        ),
+        "refinement_memory_carrier_aux_weight": (
+            per_example.new_tensor(weight, dtype=torch.float32) * valid_count
+        ),
+    }
+
+
+def refinement_memory_support_probe_auxiliary(
+    outputs: Dict[str, torch.Tensor],
+    active_batch: Dict[str, torch.Tensor],
+    config: Any,
+) -> tuple[torch.Tensor | int, Dict[str, torch.Tensor]]:
+    """Train the support-only energy used by grounded code updates."""
+
+    per_example = outputs.get(
+        "refinement_memory_support_probe_c0_loss_per_example"
+    )
+    weight = float(
+        getattr(config, "refinement_memory_support_probe_aux_weight", 0.0)
+    )
+    if per_example is None:
+        if weight > 0:
+            raise RuntimeError(
+                "support-probe weight is active but no probe loss was emitted"
+            )
+        return 0, {}
+    if weight <= 0:
+        raise RuntimeError(
+            "the model emitted a support-probe loss with nonpositive weight"
+        )
+    labels = active_batch.get("labels")
+    if labels is None or per_example.shape != (labels.shape[0],):
+        raise ValueError(
+            "support-probe auxiliary loss must match the active batch"
+        )
+    valid_examples = active_batch["support_mask"].to(torch.bool).any(dim=1)
+    raw_loss = per_example.to(torch.float32)[valid_examples].sum()
+    weighted_loss = weight * raw_loss
+    valid_count = valid_examples.sum().to(torch.float32)
+    return weighted_loss, {
+        "refinement_memory_support_probe_aux_loss": raw_loss.detach(),
+        "refinement_memory_support_probe_aux_loss_weighted": (
+            weighted_loss.detach()
+        ),
+        "refinement_memory_support_probe_aux_weight": (
+            per_example.new_tensor(weight, dtype=torch.float32) * valid_count
+        ),
+    }
+
+
 def observed_innovation_auxiliary(
     outputs: Dict[str, torch.Tensor],
     active_batch: Dict[str, torch.Tensor],
@@ -894,6 +1182,12 @@ def dense_prior_diagnostics(
         "dense_edit_prior_seen_row_fraction",
         "dense_edit_prior_query_seen_transition_fraction",
         "dense_edit_prior_query_copy_fallback_fraction",
+        "support_role_terminal_effective_gain",
+        "support_role_terminal_prior_rms",
+        "support_role_terminal_seen_transition_fraction",
+        "support_role_terminal_change_probability",
+        "support_role_terminal_mask_density",
+        "support_role_terminal_selected_component_density",
         "dense_local_contrast_gate",
         "dense_local_contrast_gate_abs",
         "dense_local_contrast_contrast_rms",
@@ -1060,6 +1354,21 @@ def routed_loop_controller_auxiliary(
         * metric_count
         for name in metric_names
     }
+    for name in (
+        "active_token_balance_loss",
+        "active_token_opcode_entropy",
+        "active_token_pointer_entropy",
+        "active_token_write_rate",
+        "active_token_halt_rate",
+        "active_token_oracle_write_rate",
+        "active_token_update_rms",
+        "active_token_residual_rms",
+    ):
+        value = outputs.get(f"routed_loop_controller_{name}")
+        if value is not None:
+            metrics[f"routed_loop_controller_{name}"] = (
+                value.detach() * metric_count
+            )
     for option_index, load in enumerate(
         outputs["routed_loop_controller_option_load"]
     ):
@@ -1072,6 +1381,15 @@ def routed_loop_controller_auxiliary(
         metrics[
             f"routed_loop_controller_argmax_option_{option_index}_load"
         ] = load.detach() * metric_count
+    active_token_load = outputs.get(
+        "routed_loop_controller_active_token_opcode_load"
+    )
+    if active_token_load is not None:
+        for opcode_index, load in enumerate(active_token_load):
+            metrics[
+                "routed_loop_controller_active_token_opcode_"
+                f"{opcode_index}_load"
+            ] = load.detach() * metric_count
 
     auxiliary_loss = outputs.get("routed_loop_controller_aux_loss")
     total_loss: torch.Tensor | int = 0
@@ -1478,6 +1796,28 @@ class ACTLossHead(nn.Module):
             )
         )
         metrics.update(loop_residual_metrics)
+        metrics.update(
+            refinement_memory_diagnostics(
+                outputs,
+                new_carry.current_data,
+            )
+        )
+        carrier_loss_sum, carrier_metrics = (
+            refinement_memory_carrier_auxiliary(
+                outputs,
+                new_carry.current_data,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(carrier_metrics)
+        support_probe_loss_sum, support_probe_metrics = (
+            refinement_memory_support_probe_auxiliary(
+                outputs,
+                new_carry.current_data,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(support_probe_metrics)
         observed_innovation_loss_sum, observed_innovation_metrics = (
             observed_innovation_auxiliary(
                 outputs,
@@ -1520,7 +1860,26 @@ class ACTLossHead(nn.Module):
                 raise ValueError("_training_logits is an internal training-only output")
             detached_outputs["_training_logits"] = outputs["logits"]
 
-        return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + elastic_aux_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum + controller_loss_sum + loop_residual_loss_sum + observed_innovation_loss_sum + input_denoising_loss_sum + support_context_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+        return (
+            new_carry,
+            lm_loss
+            + pad_lm_loss
+            + 0.5 * (q_halt_loss + q_continue_loss)
+            + intermediate_lm_loss_sum
+            + elastic_aux_loss_sum
+            + router_aux_loss_sum
+            + route_loop_aux_loss_sum
+            + controller_loss_sum
+            + loop_residual_loss_sum
+            + carrier_loss_sum
+            + support_probe_loss_sum
+            + observed_innovation_loss_sum
+            + input_denoising_loss_sum
+            + support_context_loss_sum,
+            metrics,
+            detached_outputs,
+            new_carry.halted.all(),
+        )
 
 
 class CandidateInputVerifierLossHead(nn.Module):
@@ -1742,7 +2101,56 @@ class ACTLossHeadV2(nn.Module):
         # Model args
         **model_kwargs,
     ) -> Tuple[Any, torch.Tensor, Dict[str, torch.Tensor], Optional[Dict[str, torch.Tensor]], torch.Tensor]:
+        duplicate_wrong_stream = bool(
+            self.training
+            and getattr(
+                self.model.config,  # type: ignore[attr-defined]
+                "refinement_memory_alignment_duplicate_wrong_stream",
+                False,
+            )
+        )
+        wrong_outputs: Optional[Dict[str, torch.Tensor]] = None
+        rng_before = None
+        batch = model_kwargs.get("batch")
+        if duplicate_wrong_stream:
+            if not isinstance(batch, dict):
+                raise TypeError(
+                    "refinement-memory alignment requires a tensor batch"
+                )
+            if "refinement_memory_wrong_code_indices" in batch:
+                raise ValueError(
+                    "the correct alignment stream cannot already contain a "
+                    "wrong-code assignment"
+                )
+            if "puzzle_identifiers" not in batch:
+                raise KeyError(
+                    "refinement-memory alignment requires puzzle identifiers"
+                )
+            rng_before = _rng_snapshot(
+                include_cuda=bool(batch["inputs"].is_cuda)
+            )
         new_carry, outputs = self.model(**model_kwargs)
+        if duplicate_wrong_stream:
+            if rng_before is None or not isinstance(batch, dict):
+                raise AssertionError("alignment RNG state was not captured")
+            rng_after = _rng_snapshot(
+                include_cuda=bool(batch["inputs"].is_cuda)
+            )
+            wrong_batch = dict(batch)
+            wrong_batch["refinement_memory_wrong_code_indices"] = (
+                refinement_memory_wrong_code_indices(
+                    batch["puzzle_identifiers"]
+                )
+            )
+            wrong_kwargs = dict(model_kwargs)
+            wrong_kwargs["batch"] = wrong_batch
+            _restore_rng_snapshot(rng_before)
+            try:
+                _wrong_carry, wrong_outputs = self.model(**wrong_kwargs)
+            finally:
+                # Make stream duplication RNG-neutral even if a future
+                # intervention changes random-number consumption.
+                _restore_rng_snapshot(rng_after)
         labels = new_carry.active_batch["labels"]
 
         with torch.no_grad():
@@ -1765,6 +2173,14 @@ class ACTLossHeadV2(nn.Module):
                 "q_halt_accuracy": (valid_metrics & ((outputs["q_halt_logits"] >= 0) == seq_is_correct)).sum(),
                 "steps":          torch.where(valid_metrics, new_carry.step_count, 0).sum(),
             }
+            per_example_cell_accuracy = torch.where(
+                loss_counts > 0,
+                (is_correct.to(torch.float32) / loss_divisor).sum(-1),
+                0,
+            )
+            outputs["per_example_cell_accuracy"] = (
+                per_example_cell_accuracy
+            )
 
         lm_valid_mask = mask
         learnability_mode = str(
@@ -1824,6 +2240,31 @@ class ACTLossHeadV2(nn.Module):
         )
         lm_loss = per_example_lm_loss.sum()
         outputs["per_example_lm_loss"] = per_example_lm_loss
+        alignment_loss_sum = 0
+        if wrong_outputs is not None:
+            wrong_per_example_lm_loss, _wrong_divisor = weighted_token_loss(
+                self.loss_fn,
+                wrong_outputs["logits"],
+                labels,
+                mask,
+                eos_loss_weight=float(
+                    self.model.config.eos_loss_weight  # type: ignore[attr-defined]
+                ),
+            )
+            alignment_loss_sum, alignment_metrics = (
+                refinement_memory_alignment_auxiliary(
+                    per_example_lm_loss,
+                    wrong_per_example_lm_loss,
+                    loss_counts > 0,
+                    weight=float(
+                        self.model.config.refinement_memory_alignment_weight  # type: ignore[attr-defined]
+                    ),
+                    margin=float(
+                        self.model.config.refinement_memory_alignment_margin  # type: ignore[attr-defined]
+                    ),
+                )
+            )
+            metrics.update(alignment_metrics)
         q_halt_loss = F.binary_cross_entropy_with_logits(outputs["q_halt_logits"], seq_is_correct.to(outputs["q_halt_logits"].dtype), reduction="sum")
         metrics.update({
             "lm_loss": lm_loss.detach(),
@@ -1999,6 +2440,28 @@ class ACTLossHeadV2(nn.Module):
             )
         )
         metrics.update(loop_residual_metrics)
+        metrics.update(
+            refinement_memory_diagnostics(
+                outputs,
+                new_carry.active_batch,
+            )
+        )
+        carrier_loss_sum, carrier_metrics = (
+            refinement_memory_carrier_auxiliary(
+                outputs,
+                new_carry.active_batch,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(carrier_metrics)
+        support_probe_loss_sum, support_probe_metrics = (
+            refinement_memory_support_probe_auxiliary(
+                outputs,
+                new_carry.active_batch,
+                self.model.config,  # type: ignore[attr-defined]
+            )
+        )
+        metrics.update(support_probe_metrics)
         observed_innovation_loss_sum, observed_innovation_metrics = (
             observed_innovation_auxiliary(
                 outputs,
@@ -2054,9 +2517,12 @@ class ACTLossHeadV2(nn.Module):
             + route_loop_aux_loss_sum
             + controller_loss_sum
             + loop_residual_loss_sum
+            + carrier_loss_sum
+            + support_probe_loss_sum
             + observed_innovation_loss_sum
             + input_denoising_loss_sum
-            + support_context_loss_sum,
+            + support_context_loss_sum
+            + alignment_loss_sum,
             metrics,
             detached_outputs,
             new_carry.is_halted.all(),

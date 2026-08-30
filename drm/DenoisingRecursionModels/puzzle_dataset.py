@@ -158,6 +158,30 @@ class PuzzleDatasetConfig(pydantic.BaseModel):
 ARC_GRID_SIZE = 30
 
 
+def build_base_task_identifier_mapping(
+    identifier_lists: Sequence[Sequence[str]],
+    identifier_offsets: Sequence[int],
+    total_identifiers: int,
+) -> np.ndarray:
+    """Map variant puzzle identifiers to dataset-local base task families."""
+
+    if len(identifier_lists) != len(identifier_offsets):
+        raise ValueError("identifier lists and offsets must have matching lengths")
+    mapping = np.zeros(total_identifiers, dtype=np.int32)
+    next_base_identifier = 1
+    for names, offset in zip(identifier_lists, identifier_offsets, strict=True):
+        local_base_identifiers: Dict[str, int] = {}
+        for local_identifier, name in enumerate(names):
+            if local_identifier == 0:
+                continue
+            base_name = str(name).split("|||", 1)[0]
+            if base_name not in local_base_identifiers:
+                local_base_identifiers[base_name] = next_base_identifier
+                next_base_identifier += 1
+            mapping[local_identifier + offset] = local_base_identifiers[base_name]
+    return mapping
+
+
 def _decode_arc_sequence(sequence: np.ndarray) -> np.ndarray:
     """Recover a variable-size color grid from DRM's padded token sequence."""
     canvas = np.asarray(sequence).reshape(ARC_GRID_SIZE, ARC_GRID_SIZE)
@@ -350,6 +374,32 @@ class PuzzleDataset(IterableDataset):
                 else 0.0
             )
         mean_puzzle_examples = mean_puzzle_examples / total_puzzles if total_puzzles > 0 else 0.0
+
+        # ARC builders may assign distinct identifiers to several augmented
+        # query variants of one base task (suffixes follow ``|||``). Keep a
+        # compact base-task mapping so objectives can group true task families
+        # rather than individual puzzle variants.
+        identifier_lists = []
+        for dataset_path in config.dataset_paths:
+            identifiers_path = os.path.join(dataset_path, "identifiers.json")
+            if os.path.isfile(identifiers_path):
+                with open(identifiers_path, "r", encoding="utf-8") as handle:
+                    identifier_lists.append(json.load(handle))
+            else:
+                identifier_count = self._load_metadata(
+                    dataset_path
+                ).num_puzzle_identifiers
+                identifier_lists.append(
+                    ["<blank>"]
+                    + [f"identifier:{index}" for index in range(1, identifier_count)]
+                )
+        self._base_task_identifier_by_identifier = (
+            build_base_task_identifier_mapping(
+                identifier_lists,
+                self._identifier_offsets,
+                num_identifiers,
+            )
+        )
 
         self.metadata = PuzzleDatasetMetadata(
             seq_len=prev_seq_len,
@@ -622,6 +672,41 @@ class PuzzleDataset(IterableDataset):
         raw_batch["support_text_input_ids"] = input_ids
         raw_batch["support_text_attention_mask"] = attention_mask
 
+    def _support_context_for_training_rows(
+        self,
+        dataset: Dict[str, np.ndarray],
+        row_indices: np.ndarray,
+        puzzle_indices: np.ndarray,
+    ) -> Dict[str, np.ndarray]:
+        """Build deterministic full-pool leave-one-out support for train eval."""
+        max_examples = self.config.support_max_examples
+        batch_size = row_indices.size
+        seq_len = dataset["inputs"].shape[1]
+        support_inputs = np.zeros(
+            (batch_size, max_examples, seq_len), dtype=dataset["inputs"].dtype
+        )
+        support_labels = np.zeros(
+            (batch_size, max_examples, seq_len), dtype=dataset["labels"].dtype
+        )
+        support_mask = np.zeros((batch_size, max_examples), dtype=np.bool_)
+        for output_row, (row_index, puzzle_index) in enumerate(
+            zip(row_indices, puzzle_indices)
+        ):
+            start = int(dataset["puzzle_indices"][puzzle_index])
+            end = int(dataset["puzzle_indices"][puzzle_index + 1])
+            peers = np.arange(start, end, dtype=np.int64)
+            peers = peers[peers != row_index][:max_examples]
+            count = peers.size
+            if count:
+                support_inputs[output_row, :count] = dataset["inputs"][peers]
+                support_labels[output_row, :count] = dataset["labels"][peers]
+                support_mask[output_row, :count] = True
+        return {
+            "support_inputs": support_inputs,
+            "support_labels": support_labels,
+            "support_mask": support_mask,
+        }
+
     def _collate_batch(self, batch):
         # Convert dtype
         batch = {k: v.astype(np.int32) for k, v in batch.items()}
@@ -716,11 +801,20 @@ class PuzzleDataset(IterableDataset):
                     "puzzle_identifiers": identifiers,
                 }
                 if self.config.support_context:
-                    raw_batch.update(
-                        self._support_context_for_identifiers(
-                            set_name, identifiers, dataset["inputs"].shape[1]
+                    if self.split == "train":
+                        raw_batch.update(
+                            self._support_context_for_training_rows(
+                                dataset,
+                                np.arange(local_start, local_end),
+                                np.asarray(puzzle_indices),
+                            )
                         )
-                    )
+                    else:
+                        raw_batch.update(
+                            self._support_context_for_identifiers(
+                                set_name, identifiers, dataset["inputs"].shape[1]
+                            )
+                        )
                     self._attach_support_text_context(raw_batch)
                 batch = self._collate_batch(raw_batch)
 
@@ -757,6 +851,9 @@ class PuzzleDataset(IterableDataset):
             "inputs": batch_inputs,
             "labels": batch_labels,
             "puzzle_identifiers": puzzle_identifiers,
+            "base_task_identifiers": (
+                self._base_task_identifier_by_identifier[puzzle_identifiers]
+            ),
         }
         if self.config.support_context:
             raw_batch.update(

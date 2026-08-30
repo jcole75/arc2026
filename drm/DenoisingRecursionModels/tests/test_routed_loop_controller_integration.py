@@ -554,6 +554,47 @@ def test_dense_checkpoint_conversion_preserves_exact_logits(mode: str) -> None:
     assert "routed_loop_controller_policy_loss" not in controller_metrics
 
 
+def test_active_token_dense_conversion_preserves_exact_logits() -> None:
+    dense = _loss_model(_config())
+    active_config = _config(mode="option_critic").model_copy(
+        update={
+            "routed_loop_controller_active_tokens": 4,
+            "routed_loop_controller_active_token_rank": 8,
+        }
+    )
+    active_model = _loss_model(active_config)
+    upgraded = _upgrade_dense_checkpoint_to_routed_loop_controller(
+        dense.state_dict(),
+        active_model,
+    )
+    active_model.load_state_dict(upgraded, strict=True)
+
+    dense.eval()
+    active_model.eval()
+    batch = _batch()
+    with torch.no_grad():
+        _, _, _, dense_outputs, _ = dense(
+            carry=dense.initial_carry(batch),
+            batch=batch,
+            return_keys=("logits",),
+        )
+        _, _, metrics, active_outputs, _ = active_model(
+            carry=active_model.initial_carry(batch),
+            batch=batch,
+            return_keys=("logits",),
+        )
+
+    assert dense_outputs is not None and active_outputs is not None
+    torch.testing.assert_close(
+        active_outputs["logits"],
+        dense_outputs["logits"],
+        rtol=0,
+        atol=0,
+    )
+    assert "routed_loop_controller_active_token_opcode_entropy" in metrics
+    assert "routed_loop_controller_active_token_write_rate" in metrics
+
+
 @pytest.mark.parametrize("mode", CONTROLLER_MODES)
 def test_controller_full_backward_and_metrics(mode: str) -> None:
     config = _config(mode=mode).model_copy(

@@ -1,0 +1,13 @@
+defaults:
+  - cfg_local_arc1_smallest20_support_w256_active_token_router_eval
+  - _self_
+
+arch:
+  routed_loop_controller_active_token_workspace_kind: factorized_aligned
+  routed_loop_controller_active_token_pretrained_checkpoint: ???
+
+disable_compile: true
+global_batch_size: 8
+max_steps: null
+checkpoint_interval_steps: null
+checkpoint_every_eval: false

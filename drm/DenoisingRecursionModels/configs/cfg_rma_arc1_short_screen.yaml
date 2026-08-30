@@ -1,0 +1,32 @@
+# Bounded RMA screen on the established query-solution-blind ARC-AGI-1
+# smallest-20 protocol.  Adapt on four generated views plus the original and
+# evaluate exact candidates on 32 generated views plus the original.
+defaults:
+  - cfg_local_arc1_smallest20_xs_support_eval
+  - override arch: drm_support_w256_c4
+  - _self_
+
+data_paths: ['data/arc1_smallest20_aug4']
+data_paths_test: ['data/arc1_smallest20_aug4']
+
+global_batch_size: 16
+epochs: 10000
+max_steps: null
+lr: 3.0e-4
+lr_min_ratio: 1.0
+lr_warmup_steps: 25
+weight_decay: 0.01
+optimizer: adamw
+
+seed: 42
+eval_seed: 4242
+support_context: true
+support_max_examples: 8
+eval_trajectory_mode: 'off'
+
+# The archived width-256 source checkpoint was trained with eight heads.  The
+# generic w256 config uses four, and both layouts have shape-compatible QKV
+# tensors, so an explicit override is required to avoid silently changing the
+# checkpoint's attention semantics.
+arch:
+  num_heads: 8

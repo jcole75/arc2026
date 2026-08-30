@@ -1,0 +1,13 @@
+# Frozen-backbone task-code alignment screen.  Every correct query stream is
+# replayed with identical RNG and a code compiled from a different ARC task.
+# The arm-specific margin weight is supplied by the experiment runner so a
+# zero-weight duplicated-stream control has the same computation.
+defaults:
+  - drm_support_w256_c4_rma_static_carrier_gentle
+  - _self_
+
+refinement_memory_support_prefix_dropout: 1.0
+refinement_memory_support_prefix_dropout_warmup_steps: 0
+refinement_memory_alignment_duplicate_wrong_stream: true
+refinement_memory_alignment_weight: 1.0
+refinement_memory_alignment_margin: 0.05

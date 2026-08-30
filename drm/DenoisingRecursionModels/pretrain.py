@@ -1,5 +1,5 @@
 from typing import Optional, Any, Sequence, List, Dict, Literal
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 import math
 import yaml
@@ -39,6 +39,12 @@ from utils.functions import load_model_class, get_model_source_path
 from models.sparse_embedding import CastedSparseEmbeddingSignSGD_Distributed
 from models.ema import EMAHelper
 from models.support_auxiliary import (
+    sparse_memory_router_regularization,
+    spectral_effective_rank_loss,
+    mean_representations_by_identifier,
+    task_prototype_bank_representations,
+    gradient_agreement_statistics,
+    orthogonal_project_gradient,
     supervised_contrastive_support_loss,
     vicreg_support_loss,
 )
@@ -277,6 +283,7 @@ class PretrainConfig(pydantic.BaseModel):
     support_aux_warmup_steps: int = 0
     support_aux_start_step: int = 0
     support_aux_temperature: float = 0.1
+    support_aux_invariance_weight: float = 1.0
     support_aux_variance_weight: float = 1.0
     support_aux_covariance_weight: float = 0.01
     support_aux_max_examples: int = 4
@@ -304,6 +311,23 @@ class PretrainConfig(pydantic.BaseModel):
     # the first progressive stage.  Interrupted progressive checkpoints still
     # carry and restore their buffer state.
     progressive_unmasking_initialize_from_ordinary_step: Optional[int] = None
+    # By default the two-view loss acts on the support encoder state.  The
+    # refinement-memory option projects both views through the compact code
+    # initializer so the objective trains addressing without changing atom
+    # values or the read path.
+    support_aux_representation: str = "task_state"
+    support_aux_router_entropy_floor: float = 0.0
+    support_aux_router_entropy_weight: float = 0.0
+    support_aux_router_load_balance_weight: float = 0.0
+    support_aux_full_code_whitening_weight: float = 0.0
+    support_aux_full_code_covariance_weight: float = 0.01
+    support_aux_full_code_spectral_weight: float = 0.0
+    support_aux_full_code_spectral_unique_tasks: bool = False
+    support_aux_full_code_spectral_prototype_bank: bool = False
+    support_aux_full_code_spectral_prototype_decay: float = 0.9
+    support_aux_gradient_agreement: bool = False
+    support_aux_bloop_rho: float = 0.0
+    support_aux_full_router_spectral_weight: float = 0.0
     routed_tournament_interval: int = 0
     routed_tournament_warmup_steps: int = 0
     routed_tournament_batch_size: int = 8
@@ -346,6 +370,12 @@ class TrainState:
     step: int
     total_steps: int
     progressive_unmasking_buffer: Optional[ProgressiveUnmaskingBuffer] = None
+    support_aux_task_prototypes: dict[int, torch.Tensor] = field(
+        default_factory=dict
+    )
+    support_aux_primary_gradient_ema: list[torch.Tensor | None] = field(
+        default_factory=list
+    )
 
 
 def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size: int, **kwargs):
@@ -1631,6 +1661,32 @@ def _upgrade_dense_checkpoint_to_routed_loop_controller(
     return upgraded
 
 
+def _upgrade_checkpoint_to_factorized_workspace(
+    state_dict: dict,
+    model: nn.Module,
+) -> dict:
+    """Replace only a coupled workspace with a registered factorized wrapper."""
+    model_state = model.state_dict()
+    marker = ".active_token_workspace.factorized_core."
+    target_keys = [key for key in model_state if marker in key]
+    if not target_keys or all(key in state_dict for key in target_keys):
+        return state_dict
+    workspace_marker = ".active_token_workspace."
+    upgraded = {
+        key: value
+        for key, value in state_dict.items()
+        if workspace_marker not in key
+    }
+    wrapper_keys = [key for key in model_state if workspace_marker in key]
+    for key in wrapper_keys:
+        upgraded[key] = model_state[key].clone()
+    print(
+        "Replaced coupled active-token workspace with frozen factorized core "
+        f"and zero-start ARC adapters: initialized_tensors={len(wrapper_keys)}"
+    )
+    return upgraded
+
+
 def _upgrade_checkpoint_to_loop_residuals(
     state_dict: dict,
     model: nn.Module,
@@ -1645,6 +1701,7 @@ def _upgrade_checkpoint_to_loop_residuals(
     model_state = model.state_dict()
     upgraded = state_dict
     families = (
+        ("refinement_memory_atoms.", "refinement-memory atoms"),
         ("loop_attention_residual.", "LoopAttnRes"),
         ("predictive_coding_residual.", "predictive-coding residual"),
     )
@@ -1686,6 +1743,7 @@ def _upgrade_checkpoint_to_dense_priors(
     upgraded = state_dict
     families = (
         ("support_edit_logit_prior.", "support edit-logit prior"),
+        ("support_role_terminal_prior.", "support role terminal prior"),
         ("dense_source_fusion.", "dense source-fusion residual"),
         ("dense_local_contrast.", "dense local-contrast residual"),
         ("dense_input_shape_prior.", "dense input-shape logit prior"),
@@ -1895,6 +1953,10 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig) -> Optional[Dict[s
         state_dict = _upgrade_dense_checkpoint_to_routed(state_dict, model)
         state_dict = _upgrade_dense_checkpoint_to_route_loop(state_dict, model)
         state_dict = _upgrade_dense_checkpoint_to_routed_loop_controller(
+            state_dict,
+            model,
+        )
+        state_dict = _upgrade_checkpoint_to_factorized_workspace(
             state_dict,
             model,
         )
@@ -3260,6 +3322,90 @@ def _attach_self_generated_error_controls(
     }, auxiliary_loss
 
 
+def refinement_memory_prefix_dropout_probability(
+    *,
+    target_probability: float,
+    warmup_steps: int,
+    optimizer_step: int,
+) -> float:
+    """Return the exact-resume linear carrier-forcing schedule."""
+
+    if not 0 <= target_probability <= 1:
+        raise ValueError("target_probability must be in [0, 1]")
+    if warmup_steps < 0:
+        raise ValueError("warmup_steps must be nonnegative")
+    if optimizer_step < 0:
+        raise ValueError("optimizer_step must be nonnegative")
+    if warmup_steps == 0:
+        return float(target_probability)
+    return float(target_probability) * min(
+        1.0,
+        float(optimizer_step) / warmup_steps,
+    )
+
+
+def _attach_refinement_memory_controls(
+    config: PretrainConfig,
+    train_state: TrainState,
+    batch: Dict[str, torch.Tensor],
+    *,
+    rank: int,
+) -> None:
+    """Attach deterministic post-c0 support-prefix dropout controls."""
+
+    target_probability = float(
+        getattr(
+            config.arch,
+            "refinement_memory_support_prefix_dropout",
+            0.0,
+        )
+    )
+    if target_probability <= 0:
+        return
+    if not bool(getattr(config.arch, "refinement_memory_atoms", False)):
+        raise ValueError(
+            "refinement-memory prefix dropout requires memory atoms"
+        )
+    probability = refinement_memory_prefix_dropout_probability(
+        target_probability=target_probability,
+        warmup_steps=int(
+            getattr(
+                config.arch,
+                "refinement_memory_support_prefix_dropout_warmup_steps",
+                0,
+            )
+        ),
+        optimizer_step=int(train_state.step),
+    )
+    modulus = (1 << 63) - 1
+    seed = (
+        int(config.seed)
+        + int(
+            getattr(
+                config.arch,
+                "refinement_memory_support_prefix_dropout_seed",
+                0,
+            )
+        )
+        + 0x510E527F * int(train_state.step)
+        + 0x9B05688C * int(rank)
+    ) % modulus
+    generator = torch.Generator(device=batch["inputs"].device)
+    generator.manual_seed(seed)
+    uniforms = torch.rand(
+        (batch["inputs"].shape[0],),
+        device=batch["inputs"].device,
+        dtype=torch.float32,
+        generator=generator,
+    )
+    batch["refinement_memory_support_prefix_keep"] = (
+        uniforms >= probability
+    )
+    batch["refinement_memory_support_prefix_dropout_probability"] = (
+        torch.full_like(uniforms, probability)
+    )
+
+
 def _attach_elastic_recurrence_controls(
     config: PretrainConfig,
     train_state: TrainState,
@@ -3460,6 +3606,12 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         batch,
         rank=rank,
     )
+    _attach_refinement_memory_controls(
+        config,
+        train_state,
+        batch,
+        rank=rank,
+    )
 
     # A leave-one-out loop ensemble uses a deterministic balanced mask cycle.
     # Pinning the omission in the batch keeps a fold fixed across ACT/DRM
@@ -3629,6 +3781,34 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
                 dim=0,
             ),
         )
+        auxiliary_representation = config.support_aux_representation.strip().lower()
+        if auxiliary_representation not in {
+            "task_state",
+            "refinement_memory_code",
+        }:
+            raise ValueError(
+                "support_aux_representation must be 'task_state' or "
+                "'refinement_memory_code'"
+            )
+        memory_router = None
+        if auxiliary_representation == "refinement_memory_code":
+            memory_router = getattr(core, "refinement_memory_atoms", None)
+            if memory_router is None:
+                raise ValueError(
+                    "refinement-memory support auxiliary loss requires the "
+                    "memory atom module"
+                )
+            auxiliary_states = memory_router.initialize_code(auxiliary_states)
+        elif (
+            config.support_aux_router_entropy_weight > 0
+            or config.support_aux_router_load_balance_weight > 0
+            or config.support_aux_router_entropy_floor > 0
+        ):
+            raise ValueError(
+                "memory-router regularization requires "
+                "support_aux_representation=refinement_memory_code"
+            )
+
         first_state, second_state = auxiliary_states.split(auxiliary_batch_size, dim=0)
         first_state = first_state[valid_auxiliary]
         second_state = second_state[valid_auxiliary]
@@ -3637,6 +3817,7 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             auxiliary_loss, diagnostics = vicreg_support_loss(
                 first_state,
                 second_state,
+                invariance_weight=config.support_aux_invariance_weight,
                 variance_weight=config.support_aux_variance_weight,
                 covariance_weight=config.support_aux_covariance_weight,
             )
@@ -3646,6 +3827,135 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
                 second_state,
                 batch["puzzle_identifiers"][valid_auxiliary],
                 temperature=config.support_aux_temperature,
+            )
+
+        if memory_router is not None:
+            router_loss, router_diagnostics = (
+                sparse_memory_router_regularization(
+                    first_state,
+                    second_state,
+                    active_atoms=int(memory_router.active_atoms),
+                    temperature=float(memory_router.temperature),
+                    entropy_floor=config.support_aux_router_entropy_floor,
+                    entropy_weight=config.support_aux_router_entropy_weight,
+                    load_balance_weight=(
+                        config.support_aux_router_load_balance_weight
+                    ),
+                )
+            )
+            auxiliary_loss = auxiliary_loss + router_loss
+            diagnostics.update(
+                {
+                    f"router_{name}": value
+                    for name, value in router_diagnostics.items()
+                }
+            )
+
+            # Apply an optional rank/whitening objective to the exact complete
+            # support code used by the model at inference.  Compute this path
+            # even at zero weight so a matched control has identical encoder
+            # and initializer work.
+            full_task_prefix = core.encode_task(batch)
+            if full_task_prefix is None or full_task_prefix.shape[1] == 0:
+                raise RuntimeError(
+                    "full-support code whitening requires a task prefix"
+                )
+            full_codes = memory_router.initialize_code(full_task_prefix[:, 0])
+            full_valid = batch["support_mask"].any(dim=1)
+            full_whitening_loss, full_whitening_diagnostics = (
+                vicreg_support_loss(
+                    full_codes[full_valid],
+                    full_codes[full_valid],
+                    invariance_weight=0.0,
+                    variance_weight=1.0,
+                    covariance_weight=(
+                        config.support_aux_full_code_covariance_weight
+                    ),
+                )
+            )
+            auxiliary_loss = auxiliary_loss + (
+                config.support_aux_full_code_whitening_weight
+                * full_whitening_loss
+            )
+            full_spectral_codes = full_codes[full_valid]
+            full_spectral_identifiers = batch["base_task_identifiers"][full_valid]
+            if config.support_aux_full_code_spectral_unique_tasks:
+                (
+                    full_spectral_codes,
+                    full_spectral_identifiers,
+                ) = mean_representations_by_identifier(
+                    full_spectral_codes,
+                    full_spectral_identifiers,
+                )
+            current_spectral_task_count = full_spectral_codes.shape[0]
+            if config.support_aux_full_code_spectral_prototype_bank:
+                if not config.support_aux_full_code_spectral_unique_tasks:
+                    raise ValueError(
+                        "the spectral prototype bank requires unique-task means"
+                    )
+                if world_size != 1:
+                    raise ValueError(
+                        "the spectral prototype bank currently requires one rank"
+                    )
+                (
+                    full_spectral_codes,
+                    full_spectral_identifiers,
+                ) = task_prototype_bank_representations(
+                    full_spectral_codes,
+                    full_spectral_identifiers,
+                    train_state.support_aux_task_prototypes,
+                    decay=(
+                        config.support_aux_full_code_spectral_prototype_decay
+                    ),
+                )
+            full_spectral_loss, full_spectral_diagnostics = (
+                spectral_effective_rank_loss(full_spectral_codes)
+            )
+            auxiliary_loss = auxiliary_loss + (
+                config.support_aux_full_code_spectral_weight
+                * full_spectral_loss
+            )
+            full_router_probabilities = torch.softmax(
+                full_spectral_codes.to(torch.float32)
+                / float(memory_router.temperature),
+                dim=-1,
+            )
+            full_router_spectral_loss, full_router_spectral_diagnostics = (
+                spectral_effective_rank_loss(full_router_probabilities)
+            )
+            auxiliary_loss = auxiliary_loss + (
+                config.support_aux_full_router_spectral_weight
+                * full_router_spectral_loss
+            )
+            diagnostics.update(
+                {
+                    f"full_code_{name}": value
+                    for name, value in full_whitening_diagnostics.items()
+                }
+            )
+            diagnostics.update(
+                {
+                    f"full_router_spectral_{name}": value
+                    for name, value in full_router_spectral_diagnostics.items()
+                }
+            )
+            diagnostics["full_code_spectral_unique_tasks"] = torch.as_tensor(
+                current_spectral_task_count,
+                device=full_codes.device,
+                dtype=torch.float32,
+            ).detach()
+            diagnostics["full_code_spectral_prototype_bank_tasks"] = (
+                torch.as_tensor(
+                    full_spectral_codes.shape[0],
+                    device=full_codes.device,
+                    dtype=torch.float32,
+                ).detach()
+            )
+            diagnostics.update(
+                {
+                    f"full_code_spectral_{name}": value
+                    for name, value in full_spectral_diagnostics.items()
+                }
             )
 
         warmup_fraction = support_aux_warmup_fraction(
@@ -3776,6 +4086,95 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
     if self_generated_error_auxiliary_loss is not None:
         loss = loss + self_generated_error_auxiliary_loss
 
+    use_bloop = config.support_aux_bloop_rho > 0
+    if config.support_aux_gradient_agreement or use_bloop:
+        if world_size != 1:
+            raise ValueError("gradient-agreement measurement requires one rank")
+        if auxiliary_loss_sum is None:
+            raise ValueError("gradient-agreement measurement requires an auxiliary loss")
+        measured_parameters = [
+            parameter
+            for parameter in train_state.model.parameters()
+            if parameter.requires_grad
+        ]
+        if any(parameter.grad is not None for parameter in measured_parameters):
+            raise RuntimeError("gradient measurement requires empty parameter gradients")
+        primary_gradients = torch.autograd.grad(
+            loss / global_batch_size,
+            measured_parameters,
+            retain_graph=True,
+            allow_unused=True,
+        )
+        auxiliary_gradients = torch.autograd.grad(
+            auxiliary_loss_sum / global_batch_size,
+            measured_parameters,
+            retain_graph=True,
+            allow_unused=True,
+        )
+        agreement = gradient_agreement_statistics(
+            primary_gradients, auxiliary_gradients
+        )
+        metrics.update(
+            {
+                f"support_aux_gradient_{name}": value * local_batch_size
+                for name, value in agreement.items()
+            }
+        )
+
+        if use_bloop:
+            rho = float(config.support_aux_bloop_rho)
+            if not 0 < rho <= 1:
+                raise ValueError("support_aux_bloop_rho must be in (0, 1]")
+            if train_state.support_aux_primary_gradient_ema:
+                projection_direction = train_state.support_aux_primary_gradient_ema
+            else:
+                projection_direction = [
+                    torch.zeros_like(gradient) if gradient is not None else None
+                    for gradient in primary_gradients
+                ]
+            projected_auxiliary = orthogonal_project_gradient(
+                auxiliary_gradients, projection_direction
+            )
+            projected_agreement = gradient_agreement_statistics(
+                projected_auxiliary, primary_gradients
+            )
+            metrics.update(
+                {
+                    f"support_aux_bloop_projected_{name}": (
+                        value * local_batch_size
+                    )
+                    for name, value in projected_agreement.items()
+                }
+            )
+            for parameter, primary_gradient, auxiliary_gradient in zip(
+                measured_parameters, primary_gradients, projected_auxiliary
+            ):
+                if primary_gradient is None and auxiliary_gradient is None:
+                    continue
+                parameter.grad = (
+                    (primary_gradient if primary_gradient is not None else 0)
+                    + (auxiliary_gradient if auxiliary_gradient is not None else 0)
+                ).detach()
+            if train_state.support_aux_primary_gradient_ema:
+                train_state.support_aux_primary_gradient_ema = [
+                    (
+                        (1 - rho) * previous + rho * current.detach()
+                        if previous is not None and current is not None
+                        else current.detach().clone() if current is not None else previous
+                    )
+                    for previous, current in zip(
+                        train_state.support_aux_primary_gradient_ema,
+                        primary_gradients,
+                    )
+                ]
+            else:
+                train_state.support_aux_primary_gradient_ema = [
+                    gradient.detach().mul(rho).clone()
+                    if gradient is not None
+                    else None
+                    for gradient in primary_gradients
+                ]
+
     if auxiliary_loss_sum is not None:
         loss = loss + auxiliary_loss_sum
         metrics.update(auxiliary_metrics)
@@ -3891,7 +4290,8 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             }
         )
 
-    ((1 / global_batch_size) * loss).backward()
+    if not use_bloop:
+        ((1 / global_batch_size) * loss).backward()
 
     # Allreduce
     if world_size > 1:

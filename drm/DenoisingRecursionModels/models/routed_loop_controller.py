@@ -18,6 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+from models.active_token_workspace import ActiveTokenWorkspace
+from models.aligned_factorized_workspace import AlignedFactorizedWorkspace
 from models.layers import CastedLinear, rms_norm
 import torch
 from torch import nn
@@ -243,6 +245,16 @@ class RoutedLoopController(nn.Module):
         z_weight: float = 0.001,
         budget_weight: float = 0.01,
         clock_film: bool = False,
+        active_tokens: int = 0,
+        active_token_rank: int = 64,
+        active_token_temperature: float = 1.0,
+        active_token_balance_weight: float = 0.01,
+        active_token_forced_opcode: int = -1,
+        active_token_oracle_write_token: int = -1,
+        active_token_oracle_write_call: int = -1,
+        active_token_oracle_write_microstep: int = -1,
+        active_token_workspace_kind: str = "coupled",
+        active_token_pretrained_checkpoint: str = "",
         norm_eps: float = 1e-5,
     ) -> None:
         super().__init__()
@@ -260,6 +272,44 @@ class RoutedLoopController(nn.Module):
             raise ValueError("controller budget_target must be in (0, 1]")
         if min(balance_weight, z_weight, budget_weight) < 0:
             raise ValueError("controller auxiliary weights must be nonnegative")
+        if active_tokens < 0:
+            raise ValueError("active_tokens must be nonnegative")
+        if active_tokens > 0 and active_token_rank <= 0:
+            raise ValueError("active_token_rank must be positive")
+        if active_token_temperature <= 0:
+            raise ValueError("active_token_temperature must be positive")
+        if active_token_balance_weight < 0:
+            raise ValueError("active_token_balance_weight must be nonnegative")
+        if active_token_workspace_kind not in {"coupled", "factorized_aligned"}:
+            raise ValueError("unknown active-token workspace kind")
+        if active_token_workspace_kind == "factorized_aligned" and not active_token_pretrained_checkpoint:
+            raise ValueError("factorized aligned workspace requires a checkpoint")
+        if not -1 <= active_token_forced_opcode < len(
+            ActiveTokenWorkspace.OPCODES
+        ):
+            raise ValueError("active_token_forced_opcode is out of range")
+        if active_tokens == 0 and active_token_forced_opcode != -1:
+            raise ValueError("a forced opcode requires active tokens")
+        oracle_fields = (
+            active_token_oracle_write_token,
+            active_token_oracle_write_call,
+            active_token_oracle_write_microstep,
+        )
+        oracle_enabled = any(value >= 0 for value in oracle_fields)
+        if oracle_enabled and not all(value >= 0 for value in oracle_fields):
+            raise ValueError(
+                "active-token oracle requires token, call, and microstep"
+            )
+        if oracle_enabled and active_tokens == 0:
+            raise ValueError("active-token oracle requires active tokens")
+        if oracle_enabled and active_token_forced_opcode != -1:
+            raise ValueError(
+                "active-token oracle cannot be combined with a forced opcode"
+            )
+        if active_token_oracle_write_token >= active_tokens and oracle_enabled:
+            raise ValueError("active-token oracle token is out of range")
+        if active_token_oracle_write_microstep >= microsteps and oracle_enabled:
+            raise ValueError("active-token oracle microstep is out of range")
         grid_side = math.isqrt(grid_tokens)
         if grid_side * grid_side != grid_tokens:
             raise ValueError("routed loop controller requires a square grid")
@@ -276,6 +326,16 @@ class RoutedLoopController(nn.Module):
         self.z_weight = z_weight
         self.budget_weight = budget_weight
         self.clock_film_enabled = clock_film
+        self.active_tokens = active_tokens
+        self.active_token_balance_weight = active_token_balance_weight
+        self.active_token_forced_opcode = active_token_forced_opcode
+        self.active_token_oracle_write_token = (
+            active_token_oracle_write_token
+        )
+        self.active_token_oracle_write_call = active_token_oracle_write_call
+        self.active_token_oracle_write_microstep = (
+            active_token_oracle_write_microstep
+        )
         self.norm_eps = norm_eps
         self.hidden_size = hidden_size
 
@@ -285,6 +345,26 @@ class RoutedLoopController(nn.Module):
             grid_side=grid_side,
             num_options=num_options,
         )
+        if active_tokens > 0:
+            if active_token_workspace_kind == "factorized_aligned":
+                self.active_token_workspace = AlignedFactorizedWorkspace(
+                    hidden_size=hidden_size,
+                    grid_tokens=grid_tokens,
+                    num_tokens=active_tokens,
+                    rank=active_token_rank,
+                    pretrained_checkpoint=active_token_pretrained_checkpoint,
+                    temperature=active_token_temperature,
+                    norm_eps=norm_eps,
+                )
+            else:
+                self.active_token_workspace = ActiveTokenWorkspace(
+                    hidden_size=hidden_size,
+                    grid_tokens=grid_tokens,
+                    num_tokens=active_tokens,
+                    rank=active_token_rank,
+                    temperature=active_token_temperature,
+                    norm_eps=norm_eps,
+                )
         policy_hidden = max(32, hidden_size // 2)
         policy_input = 3 * hidden_size + 9
         self.option_embeddings = nn.Parameter(
@@ -652,6 +732,13 @@ class RoutedLoopController(nn.Module):
         termination_probabilities: list[torch.Tensor] = []
         termination_actions: list[torch.Tensor] = []
         sticky_route: torch.Tensor | None = None
+        active_token_state: torch.Tensor | None = None
+        active_token_diagnostics: list[dict[str, torch.Tensor]] = []
+        if hasattr(self, "active_token_workspace"):
+            active_token_state = self.active_token_workspace.initialize(
+                state[:, self.prefix_tokens :],
+                context.task_vector.to(state.dtype),
+            )
 
         for microstep in range(self.microsteps):
             previous_cells = state[
@@ -929,6 +1016,46 @@ class RoutedLoopController(nn.Module):
                 values.append(self.value(features).squeeze(-1).to(torch.float32))
 
             state = self._apply_clock_film(state, features, active)
+            if hasattr(self, "active_token_workspace"):
+                if active_token_state is None:
+                    raise RuntimeError("active-token controller lost its state")
+                oracle_enabled = self.active_token_oracle_write_token >= 0
+                oracle_site = (
+                    oracle_enabled
+                    and context.route_call
+                    == self.active_token_oracle_write_call
+                    and microstep
+                    == self.active_token_oracle_write_microstep
+                )
+                active_token_state, active_residual, active_output = (
+                    self.active_token_workspace.step(
+                        state[:, self.prefix_tokens :],
+                        active_token_state,
+                        context.task_vector.to(state.dtype),
+                        microstep=microstep,
+                        active=active,
+                        forced_opcode=(
+                            self.active_token_workspace.HALT_OPCODE
+                            if oracle_enabled
+                            else None
+                            if self.active_token_forced_opcode < 0
+                            else self.active_token_forced_opcode
+                        ),
+                        forced_write_token=(
+                            self.active_token_oracle_write_token
+                            if oracle_site
+                            else None
+                        ),
+                    )
+                )
+                state = torch.cat(
+                    (
+                        state[:, : self.prefix_tokens],
+                        state[:, self.prefix_tokens :] + active_residual,
+                    ),
+                    dim=1,
+                )
+                active_token_diagnostics.append(active_output)
             depth = depth + active.to(depth.dtype)
             route_probabilities.append(probabilities)
             route_logits.append(effective_logits)
@@ -1020,6 +1147,20 @@ class RoutedLoopController(nn.Module):
                 else 0.0
             )
         )
+        if active_token_diagnostics:
+            active_token_balance_loss = torch.stack(
+                [item["balance_loss"] for item in active_token_diagnostics]
+            ).mean()
+            aux_loss = (
+                aux_loss
+                + self.active_token_balance_weight
+                * active_token_balance_loss
+            )
+        else:
+            active_token_balance_loss = hidden_states.new_zeros(
+                (),
+                dtype=torch.float32,
+            )
 
         route_indices = torch.stack(selected_routes, dim=1)
         stacked_execution_mask = torch.stack(
@@ -1079,7 +1220,66 @@ class RoutedLoopController(nn.Module):
             "value_term": stacked_values,
             "budget_term": budget_loss,
             "route_indices": route_indices,
+            "active_token_balance_loss": active_token_balance_loss.detach(),
         }
+        if active_token_diagnostics:
+            diagnostics.update(
+                {
+                    "active_token_opcode_entropy": torch.stack(
+                        [
+                            item["opcode_entropy"]
+                            for item in active_token_diagnostics
+                        ]
+                    ).mean(),
+                    "active_token_pointer_entropy": torch.stack(
+                        [
+                            item["pointer_entropy"]
+                            for item in active_token_diagnostics
+                        ]
+                    ).mean(),
+                    "active_token_write_rate": torch.stack(
+                        [item["write_rate"] for item in active_token_diagnostics]
+                    ).mean(),
+                    "active_token_halt_rate": torch.stack(
+                        [item["halt_rate"] for item in active_token_diagnostics]
+                    ).mean(),
+                    "active_token_oracle_write_rate": torch.stack(
+                        [
+                            item["oracle_write_rate"]
+                            for item in active_token_diagnostics
+                        ]
+                    ).mean(),
+                    "active_token_update_rms": torch.stack(
+                        [
+                            item["token_update_rms"]
+                            for item in active_token_diagnostics
+                        ]
+                    ).mean(),
+                    "active_token_residual_rms": torch.stack(
+                        [item["residual_rms"] for item in active_token_diagnostics]
+                    ).mean(),
+                    "active_token_opcode_load": torch.stack(
+                        [item["opcode_load"] for item in active_token_diagnostics]
+                    ).mean(dim=0),
+                }
+            )
+        else:
+            zero = hidden_states.new_zeros((), dtype=torch.float32)
+            diagnostics.update(
+                {
+                    "active_token_opcode_entropy": zero,
+                    "active_token_pointer_entropy": zero,
+                    "active_token_write_rate": zero,
+                    "active_token_halt_rate": zero,
+                    "active_token_oracle_write_rate": zero,
+                    "active_token_update_rms": zero,
+                    "active_token_residual_rms": zero,
+                    "active_token_opcode_load": hidden_states.new_zeros(
+                        len(ActiveTokenWorkspace.OPCODES),
+                        dtype=torch.float32,
+                    ),
+                }
+            )
         if depth_probabilities:
             action_probabilities = torch.stack(depth_probabilities, dim=1)
             actions = torch.stack(depth_actions, dim=1)

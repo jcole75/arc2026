@@ -1,0 +1,13 @@
+# Same macro controller, optimizer, data, and compute schedule as the active-
+# token arm, but without active tokens.  This isolates workspace value from the
+# already-established value of OptionLoop routing.
+defaults:
+  - cfg_local_arc1_smallest20_xs_support_eval
+  - override arch: drm_support_w256_c4_option_critic
+  - _self_
+
+disable_compile: true
+global_batch_size: 8
+max_steps: null
+checkpoint_interval_steps: null
+checkpoint_every_eval: false

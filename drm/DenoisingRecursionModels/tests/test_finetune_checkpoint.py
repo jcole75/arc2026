@@ -126,6 +126,57 @@ def test_throughput_window_counts_examples_without_cuda_step_samples() -> None:
     )
 
 
+def test_cli_accepts_repeatable_selective_parameter_filters() -> None:
+    args = finetune_checkpoint._parse_args(
+        [
+            "--checkpoint",
+            "source.pt",
+            "--output-dir",
+            "adapted",
+            "--trainable-parameter-substring",
+            "refinement_memory_atoms",
+            "--trainable-parameter-substring",
+            "support_encoder.project.2",
+        ]
+    )
+    assert args.trainable_parameter_substring == [
+        "refinement_memory_atoms",
+        "support_encoder.project.2",
+    ]
+
+
+def test_selective_parameter_filter_freezes_everything_else() -> None:
+    model = torch.nn.ModuleDict(
+        {
+            "backbone": torch.nn.Linear(3, 3),
+            "refinement_memory_atoms": torch.nn.Linear(3, 2),
+        }
+    )
+    selected = finetune_checkpoint._restrict_trainable_parameters(
+        model,
+        ["refinement_memory_atoms"],
+    )
+
+    assert selected == [
+        "refinement_memory_atoms.weight",
+        "refinement_memory_atoms.bias",
+    ]
+    assert not any(
+        parameter.requires_grad
+        for parameter in model["backbone"].parameters()
+    )
+    assert all(
+        parameter.requires_grad
+        for parameter in model["refinement_memory_atoms"].parameters()
+    )
+
+
+def test_selective_parameter_filter_rejects_unmatched_text() -> None:
+    with pytest.raises(ValueError, match="matched no parameters"):
+        finetune_checkpoint._restrict_trainable_parameters(
+            torch.nn.Linear(2, 2),
+            ["missing_module"],
+        )
 def test_stage_overrides_force_fresh_full_weight_ema(tmp_path: Path) -> None:
     source = tmp_path / "step_123"
     source.touch()
@@ -534,6 +585,31 @@ def test_ema_state_dict_preserves_frozen_external_parameters() -> None:
 
     torch.testing.assert_close(state_dict["adapter"], torch.tensor([1.0]))
     torch.testing.assert_close(state_dict["encoder"], torch.tensor([7.0]))
+
+
+def test_selective_ema_carries_frozen_parameters_unchanged() -> None:
+    model = torch.nn.Sequential(
+        torch.nn.Linear(2, 2),
+        torch.nn.Linear(2, 1),
+    )
+    model[0].requires_grad_(False)
+    helper = finetune_checkpoint.EMAHelper(mu=0.9)
+    helper.register(model)
+    finetune_checkpoint._complete_ema_shadow(model, helper)
+    frozen_before = model[0].weight.detach().clone()
+
+    with torch.no_grad():
+        model[1].weight.add_(1.0)
+    helper.update(model)
+    state = finetune_checkpoint._ema_model_state_dict(model, helper)
+
+    torch.testing.assert_close(state["0.weight"], frozen_before)
+    assert set(helper.shadow) == {
+        "0.weight",
+        "0.bias",
+        "1.weight",
+        "1.bias",
+    }
 
 
 def test_eval_interval_boundary_detection() -> None:

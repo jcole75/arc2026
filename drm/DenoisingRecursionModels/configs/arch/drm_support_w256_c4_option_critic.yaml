@@ -1,0 +1,20 @@
+# Parameter- and schedule-matched macro-routing control for ATRR-DRM.
+defaults:
+  - drm_support_w256_c4_h8
+  - _self_
+
+routed_loop_controller_mode: option_critic
+routed_loop_controller_num_options: 4
+routed_loop_controller_rank: 64
+routed_loop_controller_microsteps: 2
+routed_loop_controller_option_dwell: 2
+routed_loop_controller_temperature: 1.0
+routed_loop_controller_budget_target: 1.0
+routed_loop_controller_balance_weight: 0.01
+routed_loop_controller_z_weight: 0.001
+routed_loop_controller_budget_weight: 0.0
+routed_loop_controller_policy_loss_weight: 0.0
+routed_loop_controller_value_loss_weight: 0.0
+routed_loop_controller_entropy_loss_weight: 0.0
+routed_loop_controller_stochastic_policy: false
+routed_loop_controller_forced_route: -1

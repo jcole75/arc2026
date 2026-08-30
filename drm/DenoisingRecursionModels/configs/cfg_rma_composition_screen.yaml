@@ -1,0 +1,39 @@
+# Local RMA-DRM compositional-memory screen.  The runner replaces the arch arm,
+# train/eval paths, step count, and batch sizes while keeping all other
+# mechanics identical.
+defaults:
+  - cfg_local_arc1_smallest20_xs_support_eval
+  - override arch: drm_support_w256_c4
+  - _self_
+
+data_paths: ['data/rma_composition_train']
+data_paths_test: ['data/rma_composition_eval']
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 1
+    pass_Ks: [1]
+    aggregated_voting: true
+    task_group_prefixes:
+      id: 'rma_id::'
+      ood_pair: 'rma_ood_pair::'
+      ood_triple: 'rma_ood_triple::'
+
+global_batch_size: 16
+epochs: 10000
+max_steps: null
+lr: 3.0e-4
+lr_min_ratio: 1.0
+lr_warmup_steps: 25
+weight_decay: 0.01
+optimizer: adamw
+seed: 42
+eval_seed: 4242
+
+augment_train: false
+augment_dihedral: false
+augment_color: false
+augment_translate: false
+support_context: true
+support_max_examples: 3
+eval_trajectory_mode: 'off'

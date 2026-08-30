@@ -1,0 +1,8 @@
+# Width-256 support DRM matching the existing local w256_r4 checkpoints.
+# Attention head count changes no parameter shapes, so an accidental h4 load
+# would succeed while silently changing the function; keep h8 explicit.
+defaults:
+  - drm_support_w256_c4
+  - _self_
+
+num_heads: 8

@@ -1,0 +1,6 @@
+# M1: M0's atom dictionary plus one gated code update per DRM macrocycle.
+defaults:
+  - drm_support_w256_c4_rma_static
+  - _self_
+
+refinement_memory_update_mode: recurrent

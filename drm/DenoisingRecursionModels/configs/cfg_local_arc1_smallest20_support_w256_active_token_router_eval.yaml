@@ -1,0 +1,13 @@
+# Laptop active-token arm on the deterministic, query-solution-blind 20-task
+# ARC-AGI-1 subset.  All training/evaluation settings inherit from the matched
+# dense control; only the architecture changes.
+defaults:
+  - cfg_local_arc1_smallest20_xs_support_eval
+  - override arch: drm_support_w256_c4_active_token_router
+  - _self_
+
+disable_compile: true
+global_batch_size: 8
+max_steps: null
+checkpoint_interval_steps: null
+checkpoint_every_eval: false

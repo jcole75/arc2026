@@ -1,0 +1,10 @@
+# ARC exact-match continuation variant.  A short memory-only stage establishes
+# the carrier, then joint training can preserve the checkpoint's existing ARC
+# solver while the support prefix is removed on half (rather than 80%) of
+# training examples.
+defaults:
+  - drm_support_w256_c4_rma_static_carrier
+  - _self_
+
+refinement_memory_support_prefix_dropout: 0.5
+refinement_memory_support_prefix_dropout_warmup_steps: 100

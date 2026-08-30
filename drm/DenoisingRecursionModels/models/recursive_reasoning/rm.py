@@ -29,12 +29,17 @@ from models.loop_residual_memory import (
     LoopResidualContext,
     PredictiveCodingResidual,
 )
+from models.refinement_memory_atoms import (
+    RefinementMemoryAtoms,
+    RefinementMemoryUpdateContext,
+)
 from models.dense_priors import (
     DenseInputShapeLogitPrior,
     DenseLocalContrastResidual,
     RoleSeparatedDenseFusion,
     SupportEditLogitPrior,
 )
+from models.support_role_terminal_prior import SupportRoleTerminalPrior
 from models.adversarial_assistant import (
     AdversarialAssistantRecurrence,
 )
@@ -67,6 +72,9 @@ class RecurrentState:
     # during both training and iterative evaluation.
     outer_timestep: torch.Tensor | None = None
     mask_fraction: torch.Tensor | None = None
+    # RMA-DRM's fixed-size task/session state.  It persists across eval
+    # remasking steps but is detached at the same boundary as Y and Z.
+    memory_code: torch.Tensor | None = None
 
 
 @dataclass
@@ -234,6 +242,66 @@ class RecursiveReasoningConfig(BaseModel):
     dense_grid_rope_fixed_amplitude_power: float = 1.0
     support_prefix_memory: bool = False
     recurrent_conditioning: bool = False
+    # Refinement Memory Atom DRM (RMA-DRM).  The atom bank is a slow learned
+    # functional dictionary; a small support-initialized code is either static
+    # (M0) or consolidated once per macrocycle (M1).
+    refinement_memory_atoms: bool = False
+    refinement_memory_num_atoms: int = 32
+    refinement_memory_atom_rank: int = 8
+    refinement_memory_active_atoms: int = 4
+    refinement_memory_update_mode: str = "recurrent"
+    refinement_memory_update_rank: int = 128
+    refinement_memory_temperature: float = 1.0
+    refinement_memory_update_scale: float = 0.1
+    # Causal eval ablation: retain the compiled c0 while using the same M1
+    # parameters and checkpoint.
+    refinement_memory_freeze_updates_at_eval: bool = False
+    # Causal carrier test: after c0 is compiled, replace the recurrent support
+    # prefix and updater task-vector reread with zeros.  The support encoder is
+    # still executed exactly once to initialize the memory code.
+    refinement_memory_suppress_support_prefix: bool = False
+    # Carrier forcing: during training, compile c0 from the intact task prefix
+    # and then hide that prefix from a deterministic fraction of examples.
+    # The probability can ramp linearly from zero over the configured number
+    # of optimizer steps.  Evaluation always keeps the prefix unless the
+    # explicit suppression ablation above is enabled.
+    refinement_memory_support_prefix_dropout: float = 0.0
+    refinement_memory_support_prefix_dropout_warmup_steps: int = 0
+    refinement_memory_support_prefix_dropout_seed: int = 0
+    # Reconstruct the support-derived task representation through c0 alone.
+    # This target does not use query labels.
+    refinement_memory_carrier_aux_weight: float = 0.0
+    # M2 support-grounded code refinement.  A compact transformer predicts
+    # demonstration outputs from their inputs plus c; inference-time updates
+    # take an accepted gradient step on this support-only energy.
+    refinement_memory_support_probe: bool = False
+    refinement_memory_support_probe_width: int = 64
+    refinement_memory_support_probe_layers: int = 2
+    refinement_memory_support_probe_heads: int = 4
+    refinement_memory_support_probe_aux_weight: float = 0.0
+    refinement_memory_grounded_step_scale: float = 0.05
+    # Causal evaluation intervention: permute compact codes across examples
+    # while leaving model weights and (unless separately suppressed) prefixes
+    # unchanged.
+    refinement_memory_shuffle_code_at_eval: bool = False
+    # Stronger causal control: keep the memory module and checkpoint layout
+    # intact but set its THINK-path read gate to exactly zero at evaluation.
+    refinement_memory_disable_read_at_eval: bool = False
+    # Task-code alignment screen.  The loss head can replay the same stochastic
+    # query stream with a cross-task c0 assignment, then train a bounded margin
+    # between correct-code and wrong-code query losses.  Keeping duplication
+    # separate from its weight permits an equal-compute zero-margin control.
+    refinement_memory_alignment_duplicate_wrong_stream: bool = False
+    refinement_memory_alignment_weight: float = 0.0
+    refinement_memory_alignment_margin: float = 0.05
+    # Parameter-matched generic-adapter control: replace every compiled c0 with
+    # the same all-zero atom logits at evaluation.  The atom bank and read gate
+    # remain active, but no task information can pass through the code.
+    refinement_memory_constant_code_at_eval: bool = False
+    # Natural incomplete-memory intervention: compile c0 from only the first
+    # N valid demonstrations while grounded updates retain access to the full
+    # support-derived target.  Zero uses all demonstrations.
+    refinement_memory_c0_support_limit_at_eval: int = 0
     # Share the semantic token basis between clean inputs, noisy target
     # inputs, and optionally the vocabulary output projection.
     token_weight_sharing: str = "none"
@@ -450,6 +518,22 @@ class RecursiveReasoningConfig(BaseModel):
     routed_loop_controller_entropy_loss_weight: float = 0.0
     routed_loop_controller_stochastic_policy: bool = False
     routed_loop_controller_clock_film: bool = False
+    # Optional typed active-token workspace inside each controller call.  The
+    # tokens persist across controller microsteps, point into grid cells, choose
+    # READ/COMPARE/WRITE/HALT opcodes, and write through a zero-start adapter.
+    routed_loop_controller_active_tokens: int = 0
+    routed_loop_controller_active_token_rank: int = 64
+    routed_loop_controller_active_token_temperature: float = 1.0
+    routed_loop_controller_active_token_balance_weight: float = 0.01
+    routed_loop_controller_active_token_forced_opcode: int = -1
+    # Conservative causal oracle. When all three values are nonnegative, all
+    # active tokens HALT except the selected token, which WRITEs at one routed
+    # controller call and microstep.
+    routed_loop_controller_active_token_oracle_write_token: int = -1
+    routed_loop_controller_active_token_oracle_write_call: int = -1
+    routed_loop_controller_active_token_oracle_write_microstep: int = -1
+    routed_loop_controller_active_token_workspace_kind: str = "coupled"
+    routed_loop_controller_active_token_pretrained_checkpoint: str = ""
     # Nonnegative values force one option at every controller site for
     # counterfactual evaluation. The default -1 uses learned routing.
     routed_loop_controller_forced_route: int = -1
@@ -474,6 +558,11 @@ class RecursiveReasoningConfig(BaseModel):
     # pre-sum role identity helps beyond a parameter-matched summed adapter.
     dense_edit_logit_prior: bool = False
     dense_edit_logit_prior_mode: str = "support_with_copy_fallback"
+    support_role_terminal_prior: bool = False
+    support_role_terminal_synthetic_checkpoint: str = ""
+    support_role_terminal_binder_checkpoint: str = ""
+    support_role_terminal_force_zero: bool = False
+    support_role_terminal_mask_mode: str = "dense"
     dense_source_fusion_mode: str = "none"
     dense_source_fusion_rank: int = 32
     # A zero-gated signed residual over fixed local neighbor contrast. The
@@ -1316,7 +1405,92 @@ class RecursiveReasoningCore(nn.Module):
             if getattr(self.config, field_name) <= 0:
                 raise ValueError(f"{field_name} must be positive")
         if self.config.routed_loop_controller_temperature <= 0:
-            raise ValueError("routed_loop_controller_temperature must be positive")
+            raise ValueError(
+                "routed_loop_controller_temperature must be positive"
+            )
+        if self.config.routed_loop_controller_active_tokens < 0:
+            raise ValueError(
+                "routed_loop_controller_active_tokens must be nonnegative"
+            )
+        if (
+            self.config.routed_loop_controller_active_tokens > 0
+            and self.config.routed_loop_controller_active_token_rank <= 0
+        ):
+            raise ValueError(
+                "routed_loop_controller_active_token_rank must be positive"
+            )
+        if self.config.routed_loop_controller_active_token_temperature <= 0:
+            raise ValueError(
+                "routed_loop_controller_active_token_temperature must be "
+                "positive"
+            )
+        if self.config.routed_loop_controller_active_token_workspace_kind not in {
+            "coupled",
+            "factorized_aligned",
+        }:
+            raise ValueError("unknown active-token workspace kind")
+        if (
+            self.config.routed_loop_controller_active_token_workspace_kind
+            == "factorized_aligned"
+            and not self.config
+            .routed_loop_controller_active_token_pretrained_checkpoint
+        ):
+            raise ValueError(
+                "factorized aligned workspace requires a pretrained checkpoint"
+            )
+        if not -1 <= (
+            self.config.routed_loop_controller_active_token_forced_opcode
+        ) < 4:
+            raise ValueError(
+                "routed_loop_controller_active_token_forced_opcode must be "
+                "-1 or an opcode index"
+            )
+        if (
+            self.config.routed_loop_controller_active_tokens == 0
+            and self.config
+            .routed_loop_controller_active_token_forced_opcode != -1
+        ):
+            raise ValueError("a forced opcode requires active tokens")
+        oracle_fields = (
+            self.config
+            .routed_loop_controller_active_token_oracle_write_token,
+            self.config
+            .routed_loop_controller_active_token_oracle_write_call,
+            self.config
+            .routed_loop_controller_active_token_oracle_write_microstep,
+        )
+        oracle_enabled = any(value >= 0 for value in oracle_fields)
+        if oracle_enabled and not all(value >= 0 for value in oracle_fields):
+            raise ValueError(
+                "active-token oracle requires token, call, and microstep"
+            )
+        if (
+            oracle_enabled
+            and self.config.routed_loop_controller_active_tokens == 0
+        ):
+            raise ValueError("active-token oracle requires active tokens")
+        if (
+            oracle_enabled
+            and self.config
+            .routed_loop_controller_active_token_forced_opcode != -1
+        ):
+            raise ValueError(
+                "active-token oracle cannot be combined with a forced opcode"
+            )
+        if (
+            oracle_enabled
+            and self.config
+            .routed_loop_controller_active_token_oracle_write_token
+            >= self.config.routed_loop_controller_active_tokens
+        ):
+            raise ValueError("active-token oracle token is out of range")
+        if (
+            oracle_enabled
+            and self.config
+            .routed_loop_controller_active_token_oracle_write_microstep
+            >= self.config.routed_loop_controller_microsteps
+        ):
+            raise ValueError("active-token oracle microstep is out of range")
         if not 0 < self.config.routed_loop_controller_budget_target <= 1:
             raise ValueError("routed_loop_controller_budget_target must be in (0, 1]")
         for field_name in (
@@ -1326,6 +1500,7 @@ class RecursiveReasoningCore(nn.Module):
             "routed_loop_controller_policy_loss_weight",
             "routed_loop_controller_value_loss_weight",
             "routed_loop_controller_entropy_loss_weight",
+            "routed_loop_controller_active_token_balance_weight",
         ):
             if getattr(self.config, field_name) < 0:
                 raise ValueError(f"{field_name} must be nonnegative")
@@ -1333,11 +1508,31 @@ class RecursiveReasoningCore(nn.Module):
             self.config.routed_loop_controller_policy_loss_weight > 0
             and not self.config.routed_loop_controller_stochastic_policy
         ):
-            raise ValueError("routed loop controller policy loss requires sampled categorical actions")
-        if self.config.routed_loop_controller_stochastic_policy and self.config.routed_loop_controller_mode == "none":
-            raise ValueError("routed loop stochastic policy requires an active controller")
-        if self.config.routed_loop_controller_clock_film and self.config.routed_loop_controller_mode == "none":
-            raise ValueError("routed loop clock FiLM requires an active controller")
+            raise ValueError(
+                "routed loop controller policy loss requires sampled "
+                "categorical actions"
+            )
+        if (
+            self.config.routed_loop_controller_stochastic_policy
+            and self.config.routed_loop_controller_mode == "none"
+        ):
+            raise ValueError(
+                "routed loop stochastic policy requires an active controller"
+            )
+        if (
+            self.config.routed_loop_controller_clock_film
+            and self.config.routed_loop_controller_mode == "none"
+        ):
+            raise ValueError(
+                "routed loop clock FiLM requires an active controller"
+            )
+        if (
+            self.config.routed_loop_controller_active_tokens > 0
+            and self.config.routed_loop_controller_mode == "none"
+        ):
+            raise ValueError(
+                "active tokens require an active routed loop controller"
+            )
         if self.config.routed_loop_controller_forced_route < -1:
             raise ValueError("routed_loop_controller_forced_route must be -1 or an option index")
         if self.config.routed_loop_controller_forced_route >= self.config.routed_loop_controller_num_options:
@@ -1348,7 +1543,187 @@ class RecursiveReasoningCore(nn.Module):
             self.config.routed_loop_controller_forced_route >= 0
             and self.config.routed_loop_controller_policy_loss_weight > 0
         ):
-            raise ValueError("forced controller routes cannot train a sampled policy loss")
+            raise ValueError(
+                "forced controller routes cannot train a sampled policy loss"
+            )
+        if self.config.refinement_memory_update_mode not in {
+            "static",
+            "recurrent",
+            "grounded",
+            "carrier_grounded",
+        }:
+            raise ValueError(
+                "refinement_memory_update_mode must be 'static', 'recurrent', "
+                "'grounded', or 'carrier_grounded'"
+            )
+        for field_name in (
+            "refinement_memory_num_atoms",
+            "refinement_memory_atom_rank",
+            "refinement_memory_active_atoms",
+            "refinement_memory_update_rank",
+        ):
+            if getattr(self.config, field_name) <= 0:
+                raise ValueError(f"{field_name} must be positive")
+        if (
+            self.config.refinement_memory_active_atoms
+            > self.config.refinement_memory_num_atoms
+        ):
+            raise ValueError(
+                "refinement_memory_active_atoms cannot exceed num_atoms"
+            )
+        for field_name in (
+            "refinement_memory_temperature",
+            "refinement_memory_update_scale",
+        ):
+            value = float(getattr(self.config, field_name))
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{field_name} must be finite and positive")
+        if self.config.refinement_memory_atoms and not self.config.support_context:
+            raise ValueError(
+                "refinement memory atoms require support_context=true"
+            )
+        if (
+            self.config.refinement_memory_suppress_support_prefix
+            and not self.config.refinement_memory_atoms
+        ):
+            raise ValueError(
+                "support-prefix suppression requires refinement memory atoms"
+            )
+        prefix_dropout = float(
+            self.config.refinement_memory_support_prefix_dropout
+        )
+        if not math.isfinite(prefix_dropout) or not 0 <= prefix_dropout <= 1:
+            raise ValueError(
+                "refinement_memory_support_prefix_dropout must be finite and "
+                "in [0, 1]"
+            )
+        if (
+            self.config.refinement_memory_support_prefix_dropout_warmup_steps
+            < 0
+        ):
+            raise ValueError(
+                "refinement memory prefix-dropout warmup must be nonnegative"
+            )
+        carrier_weight = float(
+            self.config.refinement_memory_carrier_aux_weight
+        )
+        if not math.isfinite(carrier_weight) or carrier_weight < 0:
+            raise ValueError(
+                "refinement_memory_carrier_aux_weight must be finite and "
+                "nonnegative"
+            )
+        alignment_weight = float(
+            self.config.refinement_memory_alignment_weight
+        )
+        if not math.isfinite(alignment_weight) or alignment_weight < 0:
+            raise ValueError(
+                "refinement_memory_alignment_weight must be finite and "
+                "nonnegative"
+            )
+        alignment_margin = float(
+            self.config.refinement_memory_alignment_margin
+        )
+        if not math.isfinite(alignment_margin) or alignment_margin < 0:
+            raise ValueError(
+                "refinement_memory_alignment_margin must be finite and "
+                "nonnegative"
+            )
+        if (
+            alignment_weight > 0
+            and not self.config.refinement_memory_alignment_duplicate_wrong_stream
+        ):
+            raise ValueError(
+                "positive refinement-memory alignment weight requires the "
+                "duplicated wrong-code stream"
+            )
+        support_probe_weight = float(
+            self.config.refinement_memory_support_probe_aux_weight
+        )
+        if not math.isfinite(support_probe_weight) or support_probe_weight < 0:
+            raise ValueError(
+                "refinement_memory_support_probe_aux_weight must be finite "
+                "and nonnegative"
+            )
+        grounded_step_scale = float(
+            self.config.refinement_memory_grounded_step_scale
+        )
+        if not math.isfinite(grounded_step_scale) or grounded_step_scale <= 0:
+            raise ValueError(
+                "refinement_memory_grounded_step_scale must be finite and "
+                "positive"
+            )
+        if self.config.refinement_memory_support_probe:
+            for field_name in (
+                "refinement_memory_support_probe_width",
+                "refinement_memory_support_probe_layers",
+                "refinement_memory_support_probe_heads",
+            ):
+                if getattr(self.config, field_name) <= 0:
+                    raise ValueError(f"{field_name} must be positive")
+            if (
+                self.config.refinement_memory_support_probe_width
+                % self.config.refinement_memory_support_probe_heads
+                != 0
+            ):
+                raise ValueError(
+                    "refinement memory support-probe width must be divisible "
+                    "by its head count"
+                )
+        if (
+            support_probe_weight > 0
+            and not self.config.refinement_memory_support_probe
+        ):
+            raise ValueError(
+                "support-probe auxiliary loss requires the support probe"
+            )
+        if (
+            self.config.refinement_memory_update_mode == "grounded"
+            and not self.config.refinement_memory_support_probe
+        ):
+            raise ValueError(
+                "grounded refinement memory requires the support probe"
+            )
+        if (
+            (
+                prefix_dropout > 0
+                or carrier_weight > 0
+                or support_probe_weight > 0
+                or self.config.refinement_memory_support_probe
+                or self.config.refinement_memory_shuffle_code_at_eval
+                or self.config.refinement_memory_disable_read_at_eval
+                or self.config.refinement_memory_constant_code_at_eval
+                or self.config.refinement_memory_alignment_duplicate_wrong_stream
+                or alignment_weight > 0
+                or self.config.refinement_memory_c0_support_limit_at_eval > 0
+            )
+            and not self.config.refinement_memory_atoms
+        ):
+            raise ValueError(
+                "refinement-memory carrier controls require refinement "
+                "memory atoms"
+            )
+        if (
+            self.config.refinement_memory_constant_code_at_eval
+            and self.config.refinement_memory_shuffle_code_at_eval
+        ):
+            raise ValueError(
+                "constant-code and shuffled-code evaluation controls are "
+                "mutually exclusive"
+            )
+        if self.config.refinement_memory_c0_support_limit_at_eval < 0:
+            raise ValueError(
+                "refinement_memory_c0_support_limit_at_eval must be "
+                "nonnegative"
+            )
+        if (
+            self.config.refinement_memory_atoms
+            and self.config.refinement_memory_update_mode
+            in {"recurrent", "grounded", "carrier_grounded"}
+            and self.config.H_cycles < 2
+        ):
+            raise ValueError(
+                "recurrent refinement memory requires at least two H cycles"
+            )
         if self.config.loop_attention_key_dim < 0:
             raise ValueError("loop_attention_key_dim must be nonnegative")
         if self.config.loop_attention_key_dim > self.config.hidden_size:
@@ -1571,7 +1946,26 @@ class RecursiveReasoningCore(nn.Module):
         if self.config.recurrent_layer_schedule != "all" and self.config.recurrent_interlayer_bias:
             raise ValueError("scheduled dense recurrence is incompatible with recurrent interlayer bias")
         if self.config.dense_edit_logit_prior and not self.config.support_context:
-            raise ValueError("dense edit-logit prior requires support_context")
+            raise ValueError(
+                "dense edit-logit prior requires support_context"
+            )
+        if self.config.support_role_terminal_prior and not self.config.support_context:
+            raise ValueError("support role terminal prior requires support_context")
+        if self.config.support_role_terminal_prior and self.config.dense_edit_logit_prior:
+            raise ValueError(
+                "support role terminal prior and dense edit prior are mutually exclusive"
+            )
+        if self.config.support_role_terminal_prior and (
+            not self.config.support_role_terminal_synthetic_checkpoint
+            or not self.config.support_role_terminal_binder_checkpoint
+        ):
+            raise ValueError(
+                "support role terminal prior requires synthetic and binder checkpoints"
+            )
+        if self.config.support_role_terminal_force_zero and not self.config.support_role_terminal_prior:
+            raise ValueError(
+                "support_role_terminal_force_zero requires support_role_terminal_prior"
+            )
         if self.config.dense_edit_logit_prior_mode not in {
             "support_with_copy_fallback",
             "observed_only_neutral",
@@ -2021,6 +2415,42 @@ class RecursiveReasoningCore(nn.Module):
                 z_weight=self.config.routed_loop_controller_z_weight,
                 budget_weight=self.config.routed_loop_controller_budget_weight,
                 clock_film=self.config.routed_loop_controller_clock_film,
+                active_tokens=(
+                    self.config.routed_loop_controller_active_tokens
+                ),
+                active_token_rank=(
+                    self.config.routed_loop_controller_active_token_rank
+                ),
+                active_token_temperature=(
+                    self.config.routed_loop_controller_active_token_temperature
+                ),
+                active_token_balance_weight=(
+                    self.config
+                    .routed_loop_controller_active_token_balance_weight
+                ),
+                active_token_forced_opcode=(
+                    self.config
+                    .routed_loop_controller_active_token_forced_opcode
+                ),
+                active_token_oracle_write_token=(
+                    self.config
+                    .routed_loop_controller_active_token_oracle_write_token
+                ),
+                active_token_oracle_write_call=(
+                    self.config
+                    .routed_loop_controller_active_token_oracle_write_call
+                ),
+                active_token_oracle_write_microstep=(
+                    self.config
+                    .routed_loop_controller_active_token_oracle_write_microstep
+                ),
+                active_token_workspace_kind=(
+                    self.config.routed_loop_controller_active_token_workspace_kind
+                ),
+                active_token_pretrained_checkpoint=(
+                    self.config
+                    .routed_loop_controller_active_token_pretrained_checkpoint
+                ),
                 norm_eps=self.config.rms_norm_eps,
             )
         if self.config.recurrent_conditioning:
@@ -2048,9 +2478,11 @@ class RecursiveReasoningCore(nn.Module):
         # augmentation identical across source-matched experiment arms.
         total_loop_calls = self.config.H_cycles * (self.config.grad_cycles + 1)
         if (
-            self.config.loop_attention_residual
+            self.config.refinement_memory_atoms
+            or self.config.loop_attention_residual
             or self.config.predictive_coding_residual
             or self.config.dense_edit_logit_prior
+            or self.config.support_role_terminal_prior
             or self.config.dense_source_fusion_mode != "none"
             or self.config.dense_local_contrast_mode != "none"
             or self.config.dense_input_shape_prior_mode != "none"
@@ -2063,6 +2495,36 @@ class RecursiveReasoningCore(nn.Module):
             if module_device.type == "cuda":
                 rng_devices.append(torch.cuda.current_device() if module_device.index is None else module_device.index)
             with torch.random.fork_rng(devices=rng_devices):
+                if self.config.refinement_memory_atoms:
+                    self.refinement_memory_atoms = RefinementMemoryAtoms(
+                        hidden_size=self.config.hidden_size,
+                        prefix_tokens=self.puzzle_emb_len,
+                        num_atoms=self.config.refinement_memory_num_atoms,
+                        atom_rank=self.config.refinement_memory_atom_rank,
+                        active_atoms=self.config.refinement_memory_active_atoms,
+                        update_mode=self.config.refinement_memory_update_mode,
+                        update_rank=self.config.refinement_memory_update_rank,
+                        temperature=self.config.refinement_memory_temperature,
+                        update_scale=self.config.refinement_memory_update_scale,
+                        grid_tokens=self.config.seq_len,
+                        vocab_size=self.config.vocab_size,
+                        support_probe=(
+                            self.config.refinement_memory_support_probe
+                        ),
+                        support_probe_width=(
+                            self.config.refinement_memory_support_probe_width
+                        ),
+                        support_probe_layers=(
+                            self.config.refinement_memory_support_probe_layers
+                        ),
+                        support_probe_heads=(
+                            self.config.refinement_memory_support_probe_heads
+                        ),
+                        grounded_step_scale=(
+                            self.config.refinement_memory_grounded_step_scale
+                        ),
+                        norm_eps=self.config.rms_norm_eps,
+                    )
                 if self.config.loop_attention_residual:
                     self.loop_attention_residual = LoopAttentionResidual(
                         hidden_size=self.config.hidden_size,
@@ -2090,6 +2552,20 @@ class RecursiveReasoningCore(nn.Module):
                         vocab_size=self.config.vocab_size,
                         mask_token_id=self.config.mask_token_id,
                         mode=self.config.dense_edit_logit_prior_mode,
+                    )
+                if self.config.support_role_terminal_prior:
+                    self.support_role_terminal_prior = SupportRoleTerminalPrior(
+                        hidden_size=self.config.hidden_size,
+                        vocab_size=self.config.vocab_size,
+                        mask_token_id=self.config.mask_token_id,
+                        synthetic_checkpoint=(
+                            self.config.support_role_terminal_synthetic_checkpoint
+                        ),
+                        binder_checkpoint=(
+                            self.config.support_role_terminal_binder_checkpoint
+                        ),
+                        force_zero=self.config.support_role_terminal_force_zero,
+                        mask_mode=self.config.support_role_terminal_mask_mode,
                     )
                 if self.config.dense_source_fusion_mode != "none":
                     self.dense_source_fusion = RoleSeparatedDenseFusion(
@@ -2734,6 +3210,134 @@ class RecursiveReasoningCore(nn.Module):
             emb = torch.cat([emb, torch.zeros_like(emb[:, :1])], dim=-1)
         return emb
 
+    def _initial_memory_code(
+        self,
+        task_prefix: torch.Tensor | None,
+        batch: Dict[str, torch.Tensor] | None = None,
+    ) -> torch.Tensor | None:
+        if not hasattr(self, "refinement_memory_atoms"):
+            return None
+        if task_prefix is None or task_prefix.shape[1] == 0:
+            raise RuntimeError(
+                "refinement memory requires a support-derived task prefix"
+            )
+        initial_task_prefix = task_prefix
+        support_limit = int(
+            self.config.refinement_memory_c0_support_limit_at_eval
+        )
+        if not self.training and support_limit > 0:
+            if batch is None:
+                raise ValueError(
+                    "limited-support c0 compilation requires the active batch"
+                )
+            support_mask = batch.get("support_mask")
+            if support_mask is None:
+                raise KeyError(
+                    "limited-support c0 compilation requires support_mask"
+                )
+            valid = support_mask.to(torch.bool)
+            limited_mask = valid & (valid.to(torch.int64).cumsum(dim=1) <= support_limit)
+            limited_batch = dict(batch)
+            limited_batch["support_mask"] = limited_mask
+            initial_task_prefix = self.encode_task(limited_batch)
+            if initial_task_prefix is None:
+                raise RuntimeError(
+                    "limited-support c0 compilation produced no task prefix"
+                )
+        code = self.refinement_memory_atoms.initialize_code(
+            initial_task_prefix[:, 0]
+        )
+        if batch is not None and "refinement_memory_wrong_code_indices" in batch:
+            wrong_indices = batch["refinement_memory_wrong_code_indices"]
+            if not self.training:
+                raise ValueError(
+                    "wrong-code assignment is a training-only intervention"
+                )
+            if wrong_indices.shape != (code.shape[0],):
+                raise ValueError(
+                    "refinement-memory wrong-code indices must have shape "
+                    "(batch_size,)"
+                )
+            if wrong_indices.dtype != torch.long:
+                raise TypeError(
+                    "refinement-memory wrong-code indices must use torch.long"
+                )
+            if bool(
+                ((wrong_indices < 0) | (wrong_indices >= code.shape[0]))
+                .any()
+                .item()
+            ):
+                raise ValueError(
+                    "refinement-memory wrong-code indices are out of range"
+                )
+            code = code.index_select(0, wrong_indices)
+        if (
+            not self.training
+            and self.config.refinement_memory_constant_code_at_eval
+        ):
+            code = torch.zeros_like(code)
+        if (
+            not self.training
+            and self.config.refinement_memory_shuffle_code_at_eval
+            and code.shape[0] > 1
+        ):
+            code = code.roll(shifts=1, dims=0)
+        return code
+
+    def _refinement_memory_prefix_keep_mask(
+        self,
+        task_prefix: torch.Tensor | None,
+        batch: Dict[str, torch.Tensor] | None = None,
+    ) -> torch.Tensor | None:
+        """Resolve the task-coherent post-c0 carrier-forcing mask."""
+
+        if task_prefix is None:
+            return None
+        batch_size = task_prefix.shape[0]
+        if self.config.refinement_memory_suppress_support_prefix:
+            return torch.zeros(
+                batch_size,
+                device=task_prefix.device,
+                dtype=torch.bool,
+            )
+        if (
+            self.training
+            and self.config.refinement_memory_support_prefix_dropout > 0
+        ):
+            if batch is None:
+                raise ValueError(
+                    "carrier-forcing prefix dropout requires batch controls"
+                )
+            keep = batch.get("refinement_memory_support_prefix_keep")
+            if keep is None:
+                raise KeyError(
+                    "carrier-forcing prefix dropout requires deterministic "
+                    "keep controls"
+                )
+            if keep.shape != (batch_size,):
+                raise ValueError(
+                    "refinement-memory prefix keep controls must have shape "
+                    "(batch_size,)"
+                )
+            return keep.to(device=task_prefix.device, dtype=torch.bool)
+        return torch.ones(
+            batch_size,
+            device=task_prefix.device,
+            dtype=torch.bool,
+        )
+
+    def _recurrent_task_prefix(
+        self,
+        task_prefix: torch.Tensor | None,
+        batch: Dict[str, torch.Tensor] | None = None,
+    ) -> torch.Tensor | None:
+        """Return the prefix visible after optional c0-only compilation."""
+
+        keep = self._refinement_memory_prefix_keep_mask(task_prefix, batch)
+        if task_prefix is None or keep is None:
+            return task_prefix
+        return task_prefix * keep[:, None, None].to(task_prefix.dtype)
+
     def empty_state(self, batch_size: int):
         return RecurrentState(
             decode_latent=torch.empty(
@@ -2748,6 +3352,15 @@ class RecursiveReasoningCore(nn.Module):
                 self.config.hidden_size,
                 dtype=self.forward_dtype,
             ),
+            memory_code=(
+                torch.empty(
+                    batch_size,
+                    self.config.refinement_memory_num_atoms,
+                    dtype=self.forward_dtype,
+                )
+                if hasattr(self, "refinement_memory_atoms")
+                else None
+            ),
         )
 
     def reset_state(self, reset_flag: torch.Tensor, carry: RecurrentState):
@@ -2756,11 +3369,24 @@ class RecursiveReasoningCore(nn.Module):
             scratchpad_latent=torch.where(reset_flag.view(-1, 1, 1), self.scratchpad_init, carry.scratchpad_latent),
             outer_timestep=carry.outer_timestep,
             mask_fraction=carry.mask_fraction,
+            memory_code=carry.memory_code,
         )
 
     def diffusion_state(self, batch, task_prefix: torch.Tensor | None):
         batch_size = batch["labels"].shape[0]
         device = batch["labels"].device
+        memory_code = self._initial_memory_code(task_prefix, batch)
+        if "refinement_memory_code_override" in batch:
+            override = batch["refinement_memory_code_override"]
+            expected = (
+                batch_size,
+                self.config.refinement_memory_num_atoms,
+            )
+            if override.shape != expected:
+                raise ValueError(
+                    "refinement_memory_code_override has the wrong shape"
+                )
+            memory_code = override
         if "routed_decode_latent_override" in batch:
             decode_latent = batch["routed_decode_latent_override"]
             scratchpad_latent = batch["routed_scratchpad_latent_override"]
@@ -2776,8 +3402,13 @@ class RecursiveReasoningCore(nn.Module):
             return RecurrentState(
                 decode_latent=decode_latent,
                 scratchpad_latent=scratchpad_latent,
-                outer_timestep=torch.zeros(batch_size, device=device, dtype=torch.float32),
-                mask_fraction=torch.zeros(batch_size, device=device, dtype=torch.float32),
+                outer_timestep=torch.zeros(
+                    batch_size, device=device, dtype=torch.float32
+                ),
+                mask_fraction=torch.zeros(
+                    batch_size, device=device, dtype=torch.float32
+                ),
+                memory_code=memory_code,
             )
         safe_labels = batch["labels"].clone()
 
@@ -2855,7 +3486,10 @@ class RecursiveReasoningCore(nn.Module):
             self.masking_scheduler.get_mask_ratios(timesteps).detach().to(torch.float32)
         )
 
-        total_embedding = self._embed_labels(safe_labels, task_prefix)
+        total_embedding = self._embed_labels(
+            safe_labels,
+            self._recurrent_task_prefix(task_prefix, batch),
+        )
 
         return RecurrentState(
             decode_latent=total_embedding,
@@ -2864,11 +3498,24 @@ class RecursiveReasoningCore(nn.Module):
             ),
             outer_timestep=(timesteps.to(torch.float32) / max(self.masking_scheduler.num_train_timesteps - 1, 1)),
             mask_fraction=mask.to(torch.float32).mean(dim=-1),
+            memory_code=memory_code,
         )
 
     def inference_state(self, batch, task_prefix: torch.Tensor | None):
         batch_size = batch["labels"].shape[0]
         device = batch["labels"].device
+        memory_code = self._initial_memory_code(task_prefix, batch)
+        if "refinement_memory_code_override" in batch:
+            override = batch["refinement_memory_code_override"]
+            expected = (
+                batch_size,
+                self.config.refinement_memory_num_atoms,
+            )
+            if override.shape != expected:
+                raise ValueError(
+                    "refinement_memory_code_override has the wrong shape"
+                )
+            memory_code = override
 
         masked_tensor = torch.full_like(
             input=batch["labels"],
@@ -2876,7 +3523,10 @@ class RecursiveReasoningCore(nn.Module):
             dtype=torch.long,
         )
 
-        final_embed = self._embed_labels(masked_tensor, task_prefix)
+        final_embed = self._embed_labels(
+            masked_tensor,
+            self._recurrent_task_prefix(task_prefix, batch),
+        )
 
         return RecurrentState(
             decode_latent=final_embed,
@@ -2885,8 +3535,13 @@ class RecursiveReasoningCore(nn.Module):
                 .expand(batch_size, self.config.seq_len + self.puzzle_emb_len, -1)
                 .clone()
             ),
-            outer_timestep=torch.ones(batch_size, device=device, dtype=torch.float32),
-            mask_fraction=torch.ones(batch_size, device=device, dtype=torch.float32),
+            outer_timestep=torch.ones(
+                batch_size, device=device, dtype=torch.float32
+            ),
+            mask_fraction=torch.ones(
+                batch_size, device=device, dtype=torch.float32
+            ),
+            memory_code=memory_code,
         )
 
     @torch.no_grad
@@ -2976,7 +3631,17 @@ class RecursiveReasoningCore(nn.Module):
             cos_sin=self.rotary_emb() if hasattr(self, "rotary_emb") else None,
         )
 
-        input_embeddings = self._embed_inputs(batch["inputs"], task_prefix)
+        prefix_keep_mask = self._refinement_memory_prefix_keep_mask(
+            task_prefix,
+            batch,
+        )
+        recurrent_task_prefix = self._recurrent_task_prefix(
+            task_prefix,
+            batch,
+        )
+        input_embeddings = self._embed_inputs(
+            batch["inputs"], recurrent_task_prefix
+        )
         (
             grad_cycles,
             elastic_optimizer_step,
@@ -2986,6 +3651,56 @@ class RecursiveReasoningCore(nn.Module):
             input_embeddings.shape[0],
         )
         decode_latent, scratchpad_latent = carry.decode_latent, carry.scratchpad_latent
+        memory_code = carry.memory_code
+        carrier_c0_loss: torch.Tensor | None = None
+        carrier_c0_diagnostics: dict[str, torch.Tensor] | None = None
+        support_probe_c0_loss: torch.Tensor | None = None
+        support_probe_c0_diagnostics: dict[str, torch.Tensor] | None = None
+        if hasattr(self, "refinement_memory_atoms"):
+            if memory_code is None:
+                raise RuntimeError("refinement memory carry has no memory code")
+            expected_code_shape = (
+                input_embeddings.shape[0],
+                self.config.refinement_memory_num_atoms,
+            )
+            if memory_code.shape != expected_code_shape:
+                raise ValueError(
+                    "refinement memory code has an unexpected shape"
+                )
+            if (
+                self.config.refinement_memory_carrier_aux_weight > 0
+                or self.config.refinement_memory_support_probe_aux_weight > 0
+            ):
+                if task_prefix is None:
+                    raise RuntimeError(
+                        "carrier reconstruction requires the intact task prefix"
+                    )
+                carrier_c0 = self._initial_memory_code(task_prefix, batch)
+                if carrier_c0 is None:
+                    raise RuntimeError(
+                        "carrier reconstruction could not compile c0"
+                    )
+                if self.config.refinement_memory_carrier_aux_weight > 0:
+                    (
+                        carrier_c0_loss,
+                        carrier_c0_diagnostics,
+                    ) = self.refinement_memory_atoms.reconstruct_task(
+                        carrier_c0,
+                        task_prefix[:, 0],
+                    )
+                if (
+                    self.config.refinement_memory_support_probe_aux_weight
+                    > 0
+                ):
+                    (
+                        support_probe_c0_loss,
+                        support_probe_c0_diagnostics,
+                    ) = self.refinement_memory_atoms.support_probe_loss(
+                        carrier_c0,
+                        support_inputs=batch["support_inputs"],
+                        support_labels=batch["support_labels"],
+                        support_mask=batch["support_mask"],
+                    )
         routing_outputs = None
         route_indices = None
         route_gains = None
@@ -3014,7 +3729,15 @@ class RecursiveReasoningCore(nn.Module):
         input_denoising_bundle: dict[str, torch.Tensor] | None = None
         if not isinstance(bypass_training_only_input_denoising, bool):
             raise TypeError("input-denoising replay bypass must be boolean")
-        effective_prefix_tokens = input_embeddings.shape[1] - batch["inputs"].shape[1]
+        refinement_memory_read_diagnostics: list[
+            dict[str, torch.Tensor]
+        ] = []
+        refinement_memory_update_diagnostics: list[
+            dict[str, torch.Tensor]
+        ] = []
+        effective_prefix_tokens = (
+            input_embeddings.shape[1] - batch["inputs"].shape[1]
+        )
         if effective_prefix_tokens not in {0, self.puzzle_emb_len}:
             raise RuntimeError("input embeddings have an unexpected prefix length")
         # CJ-DRM-lite: reconstruct masked query inputs before the target
@@ -3228,7 +3951,7 @@ class RecursiveReasoningCore(nn.Module):
                 raise ValueError("adversarial-assistant attack controls are training-only")
         controller_diagnostics: list[dict[str, torch.Tensor]] = []
         controller_optimization: list[dict[str, torch.Tensor]] = []
-        if task_prefix is None:
+        if recurrent_task_prefix is None:
             route_loop_task_vector = torch.zeros(
                 input_embeddings.shape[0],
                 self.config.hidden_size,
@@ -3236,7 +3959,7 @@ class RecursiveReasoningCore(nn.Module):
                 dtype=input_embeddings.dtype,
             )
         else:
-            route_loop_task_vector = task_prefix[:, 0]
+            route_loop_task_vector = recurrent_task_prefix[:, 0]
         route_loop_outer_timestep = carry.outer_timestep
         if route_loop_outer_timestep is None:
             route_loop_outer_timestep = torch.zeros(
@@ -3251,7 +3974,7 @@ class RecursiveReasoningCore(nn.Module):
             route_indices, router_logits, route_gains = self._select_routed_layers(
                 batch,
                 input_embeddings,
-                task_prefix,
+                recurrent_task_prefix,
             )
             routing_outputs = {
                 "router_logits": router_logits,
@@ -3286,6 +4009,7 @@ class RecursiveReasoningCore(nn.Module):
             nonlocal route_call_index
             nonlocal controller_call_index
             nonlocal loop_residual_call_index
+            nonlocal memory_code
             local_route_indices = route_indices
             local_route_gains = route_gains
             local_route_weights = route_weights
@@ -3311,7 +4035,7 @@ class RecursiveReasoningCore(nn.Module):
                 ) = self._select_routed_layers(
                     batch,
                     input_embeddings,
-                    task_prefix,
+                    recurrent_task_prefix,
                     hidden_states=hidden_states,
                     route_step=route_call_index,
                     route_mode=mode,
@@ -3388,6 +4112,33 @@ class RecursiveReasoningCore(nn.Module):
                     predictive_coding_optimization.append(predictive_output["nll_per_example"])
             attention_input_states = hidden_states
             block_input_injection = input_injection
+            if (
+                hasattr(self, "refinement_memory_atoms")
+                and mode == RecurrentConditioning.THINK_MODE
+            ):
+                if memory_code is None:
+                    raise RuntimeError(
+                        "refinement memory code vanished during recurrence"
+                    )
+                memory_residual, memory_output = (
+                    self.refinement_memory_atoms.read(
+                        hidden_states,
+                        memory_code,
+                        disable=(
+                            not self.training
+                            and self.config.refinement_memory_disable_read_at_eval
+                        ),
+                    )
+                )
+                block_input_injection = (
+                    block_input_injection + memory_residual
+                )
+                refinement_memory_read_diagnostics.append(
+                    {
+                        key: value.detach()
+                        for key, value in memory_output.items()
+                    }
+                )
             if hasattr(self, "dense_source_fusion"):
                 if loop_residual_context is None:
                     raise RuntimeError("dense source fusion is missing loop context")
@@ -3518,6 +4269,15 @@ class RecursiveReasoningCore(nn.Module):
                     "depth_entropy",
                     "option_termination_rate",
                     "option_termination_entropy",
+                    "active_token_balance_loss",
+                    "active_token_opcode_entropy",
+                    "active_token_pointer_entropy",
+                    "active_token_write_rate",
+                    "active_token_halt_rate",
+                    "active_token_oracle_write_rate",
+                    "active_token_update_rms",
+                    "active_token_residual_rms",
+                    "active_token_opcode_load",
                 )
                 controller_diagnostics.append({key: controller_output[key].detach() for key in diagnostic_keys})
                 if torch.is_grad_enabled():
@@ -3556,9 +4316,75 @@ class RecursiveReasoningCore(nn.Module):
                 loop_residual_call_index += 1
             return block_output
 
-        # Warm-up recurrences (no grad). These advance the recursion state before the gradient window.
+        memory_updates_enabled = bool(
+            hasattr(self, "refinement_memory_atoms")
+            and self.config.refinement_memory_update_mode
+            in {"recurrent", "grounded", "carrier_grounded"}
+            and not (
+                not self.training
+                and self.config.refinement_memory_freeze_updates_at_eval
+            )
+        )
+
+        def consolidate_memory(
+            *,
+            scratch_before: torch.Tensor,
+            scratch_after: torch.Tensor,
+            decode_before: torch.Tensor,
+            decode_after: torch.Tensor,
+            macrocycle: int,
+        ) -> None:
+            nonlocal memory_code
+            if not memory_updates_enabled:
+                return
+            if memory_code is None:
+                raise RuntimeError(
+                    "refinement memory code vanished before consolidation"
+                )
+            memory_code, update_output = (
+                self.refinement_memory_atoms.consolidate(
+                    memory_code,
+                    scratch_before=scratch_before,
+                    scratch_after=scratch_after,
+                    decode_before=decode_before,
+                    decode_after=decode_after,
+                    context=RefinementMemoryUpdateContext(
+                        task_vector=(
+                            task_prefix[:, 0]
+                            if (
+                                task_prefix is not None
+                                and self.config.refinement_memory_update_mode
+                                in {"grounded", "carrier_grounded"}
+                            )
+                            else route_loop_task_vector
+                        ),
+                        outer_timestep=route_loop_outer_timestep,
+                        mask_fraction=route_loop_mask_fraction,
+                        macrocycle=macrocycle,
+                        total_macrocycles=self.config.H_cycles,
+                        support_inputs=batch.get("support_inputs"),
+                        support_labels=batch.get("support_labels"),
+                        support_mask=batch.get("support_mask"),
+                    ),
+                )
+            )
+            refinement_memory_update_diagnostics.append(
+                {
+                    key: value.detach()
+                    for key, value in update_output.items()
+                }
+            )
+
+        # Warm-up recurrences (no grad). These advance the recursion state
+        # before the gradient window.  The last warm-up consolidation is
+        # deferred until gradients are enabled, allowing the shared updater to
+        # learn under the existing truncated-gradient contract.
+        deferred_memory_update = None
+        memory_gradient_anchor = memory_code
         with torch.no_grad():
             for _warmup_step in range(self.config.warmup_cycles):
+                scratch_before = scratchpad_latent
+                decode_before = decode_latent
                 for _grad_step in range(grad_cycles):
                     scratchpad_latent = recurrent_update(
                         scratchpad_latent,
@@ -3580,8 +4406,46 @@ class RecursiveReasoningCore(nn.Module):
                     step=grad_cycles,
                     mode=RecurrentConditioning.WRITE_MODE,
                 )
+                if memory_updates_enabled:
+                    memory_observation = (
+                        scratch_before.detach(),
+                        scratchpad_latent.detach(),
+                        decode_before.detach(),
+                        decode_latent.detach(),
+                        _warmup_step,
+                    )
+                    if _warmup_step == self.config.warmup_cycles - 1:
+                        deferred_memory_update = memory_observation
+                    else:
+                        consolidate_memory(
+                            scratch_before=memory_observation[0],
+                            scratch_after=memory_observation[1],
+                            decode_before=memory_observation[2],
+                            decode_after=memory_observation[3],
+                            macrocycle=memory_observation[4],
+                        )
+
+        if memory_updates_enabled and memory_gradient_anchor is not None:
+            if memory_code is None:
+                raise RuntimeError("refinement memory warm-up lost its code")
+            # Preserve the warm-up value while giving c0 an identity
+            # straight-through path to the final gradient window.  Earlier
+            # updater applications remain deliberately truncated.
+            memory_code = memory_gradient_anchor + (
+                memory_code - memory_gradient_anchor
+            ).detach()
+        if deferred_memory_update is not None:
+            consolidate_memory(
+                scratch_before=deferred_memory_update[0],
+                scratch_after=deferred_memory_update[1],
+                decode_before=deferred_memory_update[2],
+                decode_after=deferred_memory_update[3],
+                macrocycle=deferred_memory_update[4],
+            )
 
         # Gradient window recurrences (with grad).
+        final_scratch_before = scratchpad_latent
+        final_decode_before = decode_latent
         for _grad_step in range(grad_cycles):
             scratchpad_latent = recurrent_update(
                 scratchpad_latent,
@@ -3609,6 +4473,18 @@ class RecursiveReasoningCore(nn.Module):
             step=grad_cycles,
             mode=RecurrentConditioning.WRITE_MODE,
         )
+        if memory_updates_enabled:
+            # The final update is carried into the next outer DRM denoising
+            # step.  It is outside the current output loss by construction and
+            # is therefore stored without a graph, matching Y/Z carry state.
+            with torch.no_grad():
+                consolidate_memory(
+                    scratch_before=final_scratch_before,
+                    scratch_after=scratchpad_latent,
+                    decode_before=final_decode_before,
+                    decode_after=decode_latent,
+                    macrocycle=self.config.H_cycles - 1,
+                )
 
         if self.config.routed_step_routing:
             expected_route_calls = self.config.H_cycles * (grad_cycles + 1)
@@ -3668,6 +4544,14 @@ class RecursiveReasoningCore(nn.Module):
                 "depth_entropy",
                 "option_termination_rate",
                 "option_termination_entropy",
+                "active_token_balance_loss",
+                "active_token_opcode_entropy",
+                "active_token_pointer_entropy",
+                "active_token_write_rate",
+                "active_token_halt_rate",
+                "active_token_oracle_write_rate",
+                "active_token_update_rms",
+                "active_token_residual_rms",
             )
             routing_outputs.update(
                 {
@@ -3683,6 +4567,14 @@ class RecursiveReasoningCore(nn.Module):
                     "routed_loop_controller_argmax_option_load": torch.stack(
                         [item["argmax_load"] for item in controller_diagnostics]
                     ).mean(dim=0),
+                    "routed_loop_controller_active_token_opcode_load": (
+                        torch.stack(
+                            [
+                                item["active_token_opcode_load"]
+                                for item in controller_diagnostics
+                            ]
+                        ).mean(dim=0)
+                    ),
                     "routed_loop_controller_calls": torch.tensor(
                         controller_call_index,
                         device=input_embeddings.device,
@@ -3718,6 +4610,154 @@ class RecursiveReasoningCore(nn.Module):
                         "routed_loop_controller_value": value_terms.mean(dim=1),
                         "routed_loop_controller_policy_entropy": (policy_entropy_terms.sum(dim=1)),
                     }
+                )
+
+        if hasattr(self, "refinement_memory_atoms"):
+            expected_reads = self.config.H_cycles * grad_cycles
+            if len(refinement_memory_read_diagnostics) != expected_reads:
+                raise RuntimeError(
+                    f"expected {expected_reads} refinement-memory reads, got "
+                    f"{len(refinement_memory_read_diagnostics)}"
+                )
+            if memory_updates_enabled and (
+                len(refinement_memory_update_diagnostics)
+                != self.config.H_cycles
+            ):
+                raise RuntimeError(
+                    f"expected {self.config.H_cycles} refinement-memory "
+                    "updates, got "
+                    f"{len(refinement_memory_update_diagnostics)}"
+                )
+            if routing_outputs is None:
+                routing_outputs = {}
+            if prefix_keep_mask is None:
+                raise RuntimeError(
+                    "refinement memory is missing its prefix keep mask"
+                )
+            routing_outputs[
+                "refinement_memory_support_prefix_keep_fraction"
+            ] = prefix_keep_mask.to(torch.float32).mean()
+            routing_outputs[
+                "refinement_memory_support_prefix_drop_fraction"
+            ] = 1.0 - prefix_keep_mask.to(torch.float32).mean()
+            configured_probability = batch.get(
+                "refinement_memory_support_prefix_dropout_probability"
+            )
+            routing_outputs[
+                "refinement_memory_support_prefix_dropout_probability"
+            ] = (
+                configured_probability.to(torch.float32).mean()
+                if configured_probability is not None
+                else input_embeddings.new_zeros((), dtype=torch.float32)
+            )
+            if carrier_c0_loss is not None:
+                if carrier_c0_diagnostics is None or task_prefix is None:
+                    raise RuntimeError(
+                        "carrier reconstruction diagnostics are incomplete"
+                    )
+                routing_outputs[
+                    "refinement_memory_carrier_c0_loss_per_example"
+                ] = carrier_c0_loss
+                for name, value in carrier_c0_diagnostics.items():
+                    routing_outputs[
+                        f"refinement_memory_carrier_c0_{name}"
+                    ] = value
+                if memory_code is None:
+                    raise RuntimeError(
+                        "carrier reconstruction lost the final code"
+                    )
+                with torch.no_grad():
+                    _, final_carrier_diagnostics = (
+                        self.refinement_memory_atoms.reconstruct_task(
+                            memory_code,
+                            task_prefix[:, 0],
+                        )
+                    )
+                for name, value in final_carrier_diagnostics.items():
+                    routing_outputs[
+                        f"refinement_memory_carrier_final_{name}"
+                    ] = value
+            if support_probe_c0_loss is not None:
+                if support_probe_c0_diagnostics is None:
+                    raise RuntimeError(
+                        "support-probe diagnostics are incomplete"
+                    )
+                routing_outputs[
+                    "refinement_memory_support_probe_c0_loss_per_example"
+                ] = support_probe_c0_loss
+                for name, value in support_probe_c0_diagnostics.items():
+                    routing_outputs[
+                        f"refinement_memory_support_probe_c0_{name}"
+                    ] = value
+                if memory_code is None:
+                    raise RuntimeError("support probe lost the final code")
+                with torch.no_grad():
+                    _, final_probe_diagnostics = (
+                        self.refinement_memory_atoms.support_probe_loss(
+                            memory_code,
+                            support_inputs=batch["support_inputs"],
+                            support_labels=batch["support_labels"],
+                            support_mask=batch["support_mask"],
+                        )
+                    )
+                for name, value in final_probe_diagnostics.items():
+                    routing_outputs[
+                        f"refinement_memory_support_probe_final_{name}"
+                    ] = value
+            read_names = (
+                "code_rms",
+                "read_gate",
+                "read_gate_abs",
+                "residual_rms",
+                "atom_entropy",
+                "effective_atoms",
+                "top_weight",
+            )
+            for name in read_names:
+                routing_outputs[f"refinement_memory_{name}"] = torch.stack(
+                    [
+                        item[name]
+                        for item in refinement_memory_read_diagnostics
+                    ]
+                ).mean()
+            routing_outputs["refinement_memory_atom_load"] = torch.stack(
+                [
+                    item["atom_load"]
+                    for item in refinement_memory_read_diagnostics
+                ]
+            ).mean(dim=0)
+            routing_outputs["refinement_memory_reads"] = torch.tensor(
+                len(refinement_memory_read_diagnostics),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            routing_outputs["refinement_memory_updates"] = torch.tensor(
+                len(refinement_memory_update_diagnostics),
+                device=input_embeddings.device,
+                dtype=torch.float32,
+            )
+            update_names = (
+                "update_gate",
+                "code_delta_rms",
+                "candidate_delta_rms",
+                "updated_code_rms",
+                "grounded_support_loss_before",
+                "grounded_support_loss_after",
+                "grounded_support_improvement",
+                "grounded_gradient_rms",
+                "grounded_accepted_fraction",
+            )
+            zero = input_embeddings.new_zeros((), dtype=torch.float32)
+            for name in update_names:
+                routing_outputs[f"refinement_memory_{name}"] = (
+                    torch.stack(
+                        [
+                            item[name]
+                            for item in refinement_memory_update_diagnostics
+                        ]
+                    ).mean()
+                    if refinement_memory_update_diagnostics
+                    else zero
                 )
 
         if (
@@ -3961,7 +5001,33 @@ class RecursiveReasoningCore(nn.Module):
                 "query_seen_transition_fraction",
                 "query_copy_fallback_fraction",
             ):
-                routing_outputs[f"dense_edit_prior_{name}"] = edit_diagnostics[name]
+                routing_outputs[f"dense_edit_prior_{name}"] = (
+                    edit_diagnostics[name]
+                )
+        if hasattr(self, "support_role_terminal_prior"):
+            role_delta, role_diagnostics = (
+                self.support_role_terminal_prior.logit_delta(
+                    decode_latent[:, self.puzzle_emb_len :],
+                    batch["inputs"],
+                    batch["support_inputs"],
+                    batch["support_labels"],
+                    batch["support_mask"],
+                )
+            )
+            output = output + role_delta.to(output.dtype)
+            if routing_outputs is None:
+                routing_outputs = {}
+            for name in (
+                "effective_gain",
+                "prior_rms",
+                "seen_transition_fraction",
+                "change_probability",
+                "mask_density",
+                "selected_component_density",
+            ):
+                routing_outputs[f"support_role_terminal_{name}"] = (
+                    role_diagnostics[name]
+                )
         if elastic_optimizer_step is not None:
             if routing_outputs is None:
                 routing_outputs = {}
@@ -3997,6 +5063,19 @@ class RecursiveReasoningCore(nn.Module):
                         batch["support_mask"],
                     )
                     student_output = student_output + student_edit_delta.to(student_output.dtype)
+                if hasattr(self, "support_role_terminal_prior"):
+                    student_role_delta, _ = (
+                        self.support_role_terminal_prior.logit_delta(
+                            elastic_student_latent[:, self.puzzle_emb_len :],
+                            batch["inputs"],
+                            batch["support_inputs"],
+                            batch["support_labels"],
+                            batch["support_mask"],
+                        )
+                    )
+                    student_output = student_output + student_role_delta.to(
+                        student_output.dtype
+                    )
                 routing_outputs["elastic_intermediate_logits"] = student_output
                 routing_outputs["elastic_intermediate_cycle"] = torch.tensor(
                     elastic_student_cycle,
@@ -4016,6 +5095,9 @@ class RecursiveReasoningCore(nn.Module):
             scratchpad_latent=scratchpad_latent.detach(),
             outer_timestep=route_loop_outer_timestep,
             mask_fraction=route_loop_mask_fraction,
+            memory_code=(
+                None if memory_code is None else memory_code.detach()
+            ),
         )
         return (
             new_state,
@@ -5062,7 +6144,10 @@ class RecursiveReasoningModel(nn.Module):
                 device=decode_latent.device,
                 dtype=torch.float32,
             ),
-            mask_fraction=(grid_predictions == mask_token_id).to(torch.float32).mean(dim=-1),
+            mask_fraction=(
+                grid_predictions == mask_token_id
+            ).to(torch.float32).mean(dim=-1),
+            memory_code=carry.recurrent_state.memory_code,
         )
         updated_carry = ACTLoopState(
             recurrent_state=new_state,
@@ -5125,6 +6210,7 @@ class RecursiveReasoningModel(nn.Module):
             ),
             outer_timestep=recurrent_state.outer_timestep,
             mask_fraction=recurrent_state.mask_fraction,
+            memory_code=recurrent_state.memory_code,
         )
 
     def _merge_active_batch(self, carry: ACTLoopState, new_batch: Dict[str, torch.Tensor]) -> Dict[str, torch.Tensor]:

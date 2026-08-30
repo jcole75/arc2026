@@ -1,0 +1,32 @@
+# M0: support-compiled functional atoms with a fixed task-memory code.
+defaults:
+  - drm_support_w256_c4
+  - _self_
+
+refinement_memory_atoms: true
+refinement_memory_num_atoms: 32
+refinement_memory_atom_rank: 8
+refinement_memory_active_atoms: 4
+refinement_memory_update_mode: static
+refinement_memory_update_rank: 128
+refinement_memory_temperature: 1.0
+refinement_memory_update_scale: 0.1
+refinement_memory_freeze_updates_at_eval: false
+refinement_memory_suppress_support_prefix: false
+refinement_memory_support_prefix_dropout: 0.0
+refinement_memory_support_prefix_dropout_warmup_steps: 0
+refinement_memory_support_prefix_dropout_seed: 0
+refinement_memory_carrier_aux_weight: 0.0
+refinement_memory_support_probe: false
+refinement_memory_support_probe_width: 64
+refinement_memory_support_probe_layers: 2
+refinement_memory_support_probe_heads: 4
+refinement_memory_support_probe_aux_weight: 0.0
+refinement_memory_grounded_step_scale: 0.05
+refinement_memory_shuffle_code_at_eval: false
+refinement_memory_disable_read_at_eval: false
+refinement_memory_alignment_duplicate_wrong_stream: false
+refinement_memory_alignment_weight: 0.0
+refinement_memory_alignment_margin: 0.05
+refinement_memory_constant_code_at_eval: false
+refinement_memory_c0_support_limit_at_eval: 0
