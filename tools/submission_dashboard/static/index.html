@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ARC Submission Observatory</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">ARC-AGI-2 · LOCAL ARCHIVE</span><h1>Submission Observatory</h1></div>
+    <button id="refresh">Refresh from Kaggle + monitors</button>
+  </header>
+  <main>
+    <section id="metrics" class="metrics"></section>
+    <section class="panel controls">
+      <input id="search" placeholder="Search description or reference…">
+      <select id="status"><option value="">All statuses</option><option>COMPLETE</option><option>PENDING</option><option>FAILED</option></select>
+      <label><input id="monitored" type="checkbox"> Monitor evidence only</label>
+      <select id="sort"><option value="date">Newest first</option><option value="score">Highest score</option><option value="runtime">Shortest runtime</option><option value="ref">Reference</option></select>
+    </section>
+    <section class="panel table-panel">
+      <div class="panel-title"><h2>Submissions</h2><span id="count"></span></div>
+      <div class="table-wrap"><table><thead><tr><th>Submitted</th><th>Ref</th><th>Description</th><th>Status</th><th>Score</th><th>Runtime bound</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </section>
+    <section class="panel query-panel">
+      <div class="panel-title"><div><span class="eyebrow">READ-ONLY SQLITE</span><h2>Query console</h2></div><button id="run-query">Run query</button></div>
+      <textarea id="sql" spellcheck="false">SELECT ref, submitted_at_utc, public_score, description,
+       runtime_lower_seconds / 3600.0 AS min_hours,
+       runtime_upper_seconds / 3600.0 AS max_hours
+FROM submissions
+WHERE public_score IS NOT NULL
+ORDER BY public_score DESC, runtime_upper_seconds ASC;</textarea>
+      <div id="query-result" class="query-result muted">Up to 500 rows are returned.</div>
+    </section>
+  </main>
+  <dialog id="detail"><button class="close" aria-label="Close">×</button><div id="detail-content"></div></dialog>
+  <div id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
