@@ -1,0 +1,68 @@
+{
+  "protocol": "qwen38-light-ttt-airv4-jsonprefill-bf16-gh200b-v2",
+  "question": "Does a two-bracket assistant prefill turn no-thinking AIRV4 into parseable direct-grid generation, and does one grouped label-safe LoRA update add quality at competitive solves per hour?",
+  "predecessor_service": "arc-gh200b-qwen38-light-ttt-airv4-after-opsd-cap256-20260830.service",
+  "host": "ubuntu@192.222.56.189",
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "dtype": "bfloat16",
+    "snapshot_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962"
+  },
+  "panel": {
+    "task_ids": [
+      "4c416de3",
+      "581f7754",
+      "62593bfd",
+      "7666fa5d"
+    ],
+    "task_count": 4,
+    "query_count": 6,
+    "selection_used_solution_labels": false
+  },
+  "arms": [
+    "base_airv4",
+    "ttt1_airv4"
+  ],
+  "settings": {
+    "views": [
+      "identity",
+      "rot90",
+      "rot180",
+      "rot270"
+    ],
+    "thinking": false,
+    "assistant_prefill": "[[",
+    "temperature": 0.0,
+    "max_context_tokens": 8192,
+    "max_generated_tokens": 2048,
+    "max_inference_batch_size": 8,
+    "minimum_consensus_votes": 3,
+    "optimizer_updates": 1,
+    "learning_rate": 1e-05,
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_at_least_18_parseable_rows": true,
+    "requires_additive_official_top2_or_exact_task": true,
+    "allows_lost_base_exact_task": false,
+    "maximum_projected_seconds_for_15_tasks": 2700,
+    "minimum_points_per_hour_ratio": 1.1,
+    "next_step_if_promoted": "confirm on a frozen task-disjoint holdout15 panel before Kaggle integration"
+  },
+  "source_sha256": {
+    "runner": "01a577443bceac5a94e6aa09fd0bf41ee86e4bbe4e7708dd48d648f6e09bfce9",
+    "scorer": "1fadc8607b60b1661839d118d0f327a47b131d8dc62375055cee0d71b4c8234a",
+    "module": "69077397d2d09004e33dc179483a76e4ff08e58f70d805bf0b4a34713eb7270c",
+    "arc_tools": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3",
+    "challenges": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_offline_only": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "source": "qwen38_double_luna_confirm15_20260830 frozen primary attempt_1",
+  "tasks": [
+    {"task_id": "221dfab4", "top1_points": 1.0, "top2_points": 1.0},
+    {"task_id": "2d0172a1", "top1_points": 0.5, "top2_points": 0.5},
+    {"task_id": "332f06d7", "top1_points": 0.0, "top2_points": 0.0},
+    {"task_id": "446ef5d2", "top1_points": 1.0, "top2_points": 1.0},
+    {"task_id": "53fb4810", "top1_points": 0.0, "top2_points": 0.0},
+    {"task_id": "581f7754", "top1_points": 0.5, "top2_points": 0.5},
+    {"task_id": "7666fa5d", "top1_points": 1.0, "top2_points": 1.0},
+    {"task_id": "78332cb0", "top1_points": 0.0, "top2_points": 0.0},
+    {"task_id": "7b0280bc", "top1_points": 1.0, "top2_points": 1.0},
+    {"task_id": "88bcf3b4", "top1_points": 0.0, "top2_points": 0.0},
+    {"task_id": "8f215267", "top1_points": 1.0, "top2_points": 1.0},
+    {"task_id": "9bbf930d", "top1_points": 0.0, "top2_points": 0.0},
+    {"task_id": "b6f77b65", "top1_points": 0.3333333333333333, "top2_points": 0.3333333333333333},
+    {"task_id": "dd6b8c4b", "top1_points": 1.0, "top2_points": 1.0},
+    {"task_id": "e12f9a14", "top1_points": 0.0, "top2_points": 0.0}
+  ]
+}

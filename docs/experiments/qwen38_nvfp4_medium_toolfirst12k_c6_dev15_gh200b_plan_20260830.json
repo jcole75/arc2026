@@ -1,0 +1,55 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-nvfp4-medium-toolfirst12k-c6-dev15-gh200b-v1",
+  "question": "Does the exact medium/tool-first 12K policy used by the 0.83 Kaggle submission reproduce its 4/15 confirm proxy on the disjoint label-free dev15 panel?",
+  "selection_role": "Causal transfer audit for Kaggle submission 55868045; separates policy generalization from hidden runtime speculation.",
+  "predecessor": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_c6_confirm15_gh200b_20260830/AUDIT_COMPLETE",
+  "references": {
+    "confirm15_proxy": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_medium_toolfirst12k_c6_holdout15_production_proxy_gh200b_20260829",
+    "kaggle_submission_ref": 55868045,
+    "kaggle_public_score": 0.83,
+    "paired_panels": "docs/experiments/arc2_holdout30_label_free_panels_v1.json"
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "panel_name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "family": "Qwen3.8-27B",
+    "served_model_id": "qwen38-nvfp4",
+    "runtime": "vLLM",
+    "server_context": 65536,
+    "concurrency": 6
+  },
+  "agent": {
+    "variant": "medium",
+    "context_size": 32768,
+    "output_limit": 12288,
+    "stage_timeout_seconds": 1800,
+    "solver_tool_first": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "deadline_seconds": 7200,
+    "prompt_only_test_inputs": true,
+    "stop_on_training_pass": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "terminal_requirements": {
+    "full_panel_required": true,
+    "independent_official_and_strict_rescore": true,
+    "sandbox_and_static_source_audits": true,
+    "successful_forbidden_executions": 0,
+    "immutable_dashboard_and_sha256sums": true,
+    "compare_to_confirm15_and_kaggle_only_after_terminal": true
+  },
+  "interpretation_gate": {
+    "policy_nongeneralization": "At most 1.0 official and strict points on dev15 supports policy non-generalization as a sufficient explanation for the 0.83 hidden score.",
+    "runtime_or_coverage_investigation": "At least 3.0 official and strict points with zero protocol failures keeps hidden runtime or submission coverage as the leading unresolved cause.",
+    "ambiguous_band": "A score strictly between 1.0 and 3.0 requires a full holdout30 audit before any Kaggle change."
+  }
+}

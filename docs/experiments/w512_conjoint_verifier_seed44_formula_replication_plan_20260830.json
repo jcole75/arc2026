@@ -1,0 +1,39 @@
+{
+  "format_version": 1,
+  "protocol": "w512-conjoint-verifier-seed44-formula-replication-v1",
+  "question": "Does input-mask accuracy, frozen from seed-42 and seed-43 evidence, clear the preregistered seed-44 production-safe hybrid gate?",
+  "frozen_formula_before_seed44_training": "input_accuracy_mean",
+  "seed44_labels_used_for_formula_selection": false,
+  "ranking_input": {
+    "checkpoint_step": 1000,
+    "checkpoint_sha256": "2363df863ec40a83c3e636e426f2132112a53945a4f2db82c3a2db8896649ea8",
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "ranking_details_sha256": "cfe353cb94354469d799756b94b6d35a5fcdbe9c9c0d17e69a9f1e858976b70d",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "formulas": [
+    {"name": "joint_loss_mean", "kind": "loss_mean", "field": "joint_loss", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_loss_mean", "kind": "loss_mean", "field": "input_loss", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_loss_high_mask", "kind": "loss_mean", "field": "input_loss", "rates": [0.75, 1.0]},
+    {"name": "input_accuracy_mean", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_accuracy_high_mask", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.75, 1.0]},
+    {"name": "input75_output25_loss", "kind": "weighted_loss_mean", "input_weight": 0.75, "output_weight": 0.25, "rates": [0.25, 0.5, 0.75, 1.0]}
+  ],
+  "selection": {
+    "panel": "seed42_and_seed43_evidence",
+    "metric": "production_safe_hybrid_top2",
+    "confirmation_panel": "seed44_full30",
+    "confirmation_labels_used_for_selection": false,
+    "primary_source": "gh200a_pre32k",
+    "primary_attempt_1_preserved": true
+  },
+  "promotion_gate": {
+    "selected_formula": "input_accuracy_mean",
+    "minimum_dev15_hybrid_points": 9.0,
+    "minimum_confirm15_hybrid_points": 9.0,
+    "minimum_full30_hybrid_points": 19.0,
+    "minimum_fully_solved_tasks": 17,
+    "no_primary_slot_1_regression": true
+  }
+}

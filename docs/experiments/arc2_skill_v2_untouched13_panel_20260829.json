@@ -1,0 +1,64 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "Frozen thirteen-task replication panel selected from the immutable holdout30 challenge order using only the challenge source, after excluding every previously used Qwen skill-v2, Luna skill-development/forward-validation, and prior panel task; no solution labels are used.",
+  "source": {
+    "path": "/home/ubuntu/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "excluded_task_sets": [
+    {
+      "name": "qwen_skill_v2_disjoint8",
+      "manifest_path": "docs/experiments/arc2_skill_v2_disjoint8_panel_20260829.json",
+      "manifest_sha256": "51b812e08e870c3ce4d956063d09981e539a4a6f6c2c09d02d1cb8f0c57390a6",
+      "task_ids": [
+        "16b78196",
+        "16de56c4",
+        "247ef758",
+        "36a08778",
+        "3dc255db",
+        "409aa875",
+        "446ef5d2",
+        "4a21e3da"
+      ]
+    },
+    {
+      "name": "luna_skill_development",
+      "source_path": "docs/experiments/luna_max_arc2_executable_induction_holdout8_20260829.md",
+      "task_ids": [
+        "2d0172a1",
+        "332f06d7",
+        "53fb4810",
+        "88bcf3b4",
+        "8f215267",
+        "b6f77b65",
+        "dd6b8c4b",
+        "e12f9a14"
+      ]
+    },
+    {
+      "name": "luna_forward_validation",
+      "source_path": "docs/experiments/luna_max_arc2_executable_induction_holdout8_20260829.md",
+      "task_ids": ["221dfab4"]
+    }
+  ],
+  "dev_task_ids": [
+    "4c416de3",
+    "581f7754",
+    "62593bfd",
+    "7666fa5d",
+    "78332cb0",
+    "7b0280bc",
+    "7b3084d4",
+    "9385bd28",
+    "9bbf930d",
+    "abc82100",
+    "c7f57c3e",
+    "d35bdbdc",
+    "f560132c"
+  ],
+  "task_count": 13,
+  "query_count": 21,
+  "selection_used_solution_labels": false
+}

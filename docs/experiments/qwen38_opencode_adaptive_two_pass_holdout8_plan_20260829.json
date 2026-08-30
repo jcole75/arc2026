@@ -1,0 +1,102 @@
+{
+  "plan_version": "qwen38-opencode-adaptive-two-pass-holdout8-v1",
+  "generated_at": "2026-08-29T21:11:31Z",
+  "objective": "Measure whether a bounded medium/tool-first pass plus conditional xhigh repair improves ARC-2 coverage and solves per hour without discarding valid primary candidates.",
+  "predecessor": {
+    "service": "arc-gh200a-opencode-edr-norescue-holdout8-20260829.service",
+    "root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_opencode_edr_richfeedback_norescue_holdout8_c8_gh200a_20260829",
+    "queue_policy": "Wait only on this exact predecessor unit; at handoff the launcher fails closed if another evaluator/trainer is already active. Do not wait on generic GPU idleness."
+  },
+  "panel": {
+    "task_ids": [
+      "2d0172a1",
+      "332f06d7",
+      "53fb4810",
+      "88bcf3b4",
+      "8f215267",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 8,
+    "query_count": 14,
+    "selection": "Exact matched EDR eight-task panel; no hidden labels enter routing."
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "architecture": "Qwen3.8-27B NVFP4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "endpoint": "http://127.0.0.1:8000",
+    "concurrency": 8
+  },
+  "protocol": {
+    "mode": "adaptive_two_pass",
+    "first_variant": "medium",
+    "second_variant": "xhigh",
+    "first_stage_timeout_seconds": 900,
+    "second_stage_timeout_seconds": 900,
+    "maximum_task_budget_seconds": 1800,
+    "first_max_agent_steps": 12,
+    "second_max_agent_steps": 0,
+    "first_reasoning_budget_tokens": 4096,
+    "second_min_remaining_seconds": 60,
+    "solver_tool_first": true,
+    "structured_synthesis_prompt": true,
+    "detailed_training_feedback": true,
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "empty_nvarc_only": true,
+    "task_grouped_shared_solver": true,
+    "training_failure_predicate": "training_ok_final is not True for any row in the atomic task group",
+    "escalation_predicate": "escalate if the first group is structurally unclean, the requested candidate is invalid/placeholder/copy-input/duplicate, or task-group training verification failed and attempt_2 is requested",
+    "preservation_policy": "Never replace a valid attempt_1; preserve a valid attempt_2 when an xhigh upgrade is unavailable."
+  },
+  "inputs": {
+    "challenges": "/home/ubuntu/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "nvarc_submission": "/home/ubuntu/arc2026/eval_out/arc_holdout30_opencode_nvfp4_full30_c8_empty_20260827.json",
+    "nvarc_submission_sha256": "50c6b3cf98a97d38ac5a826f0b01bd2eef9038af386975bac426f13071f5fb7e"
+  },
+  "source": {
+    "runner": "scripts/run_nvarc_opencode_fallback.py",
+    "runner_sha256": "ab9197d552c32936c766eee999a92960a8a1bdac5571e97dcb7663e4a69228bb",
+    "protocol": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "protocol_sha256": "0adc540e1eabd5c31e65477af1bbc586707b3700a566e3777b8176c02a255bb1",
+    "ensemble": "src/modules/nvarc_opencode_ensemble.py",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "harness": "src/modules/opencode_arc_runner.py",
+    "harness_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "parser": "scripts/arc_eval_parse.py",
+    "parser_sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "arc_tools": "src/modules/arc_tools.py",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "remote": {
+    "host": "ubuntu@192.222.50.245",
+    "repo": "/home/ubuntu/arc2026",
+    "bundle": "/home/ubuntu/arc2026-staged/qwen38-opencode-adaptive-two-pass-holdout8-20260829",
+    "root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_opencode_adaptive_two_pass_holdout8_c8_gh200a_20260829",
+    "queue_service": "arc-gh200a-opencode-adaptive-two-pass-holdout8-20260829.service",
+    "launcher_script": "/home/ubuntu/arc2026-staged/qwen38-opencode-adaptive-two-pass-holdout8-20260829/scripts/launch_gh200a_opencode_adaptive_two_pass_holdout8_20260829.sh",
+    "dashboard_output": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200a-opencode-adaptive-two-pass-holdout8-20260829.html",
+    "dashboard_service": "arc-dashboard-gh200a-opencode-adaptive-two-pass-holdout8-20260829.service",
+    "finalizer": "scripts/finalize_gh200a_opencode_adaptive_two_pass_holdout8_20260829.sh"
+  },
+  "audit": {
+    "required_task_count": 8,
+    "required_query_count": 14,
+    "official_and_strict_rescore": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_complete_prompt_only_workspaces": true,
+    "require_immutable_dashboard_and_sha256sums": true,
+    "compare_against": "Same-panel xhigh control with comparable 1800-second wall budget"
+  },
+  "promotion": {
+    "production_default": "Keep 27B c8/pre32K unchanged unless terminal evidence improves official score and solves per hour with clean audit.",
+    "broader_run_requires_user_authorization": true
+  }
+}

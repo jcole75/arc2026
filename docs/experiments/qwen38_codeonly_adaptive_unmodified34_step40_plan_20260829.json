@@ -1,0 +1,100 @@
+{
+  "protocol": "qwen38-codeonly-adaptive-unmodified-step-frontier-v1",
+  "created_at": "2026-08-29T18:32:00Z",
+  "status": "validated_locally_not_queued_cap40_arms_remain_frozen",
+  "hypothesis": "A label-free 34-turn cutoff only while solver.py remains byte-identical to its seeded source, combined with the existing global 40-turn cap after any solver mutation, saves additional unsuccessful analysis turns without reducing the observed positive-task frontier.",
+  "frozen_panel": {
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25
+  },
+  "prospective_settings": {
+    "model": "Qwen3.8-27B-NVFP4",
+    "phase": "phase2_code_only",
+    "reasoning_effort": "xhigh",
+    "context_size": 65536,
+    "planning_budget": 8192,
+    "output_limit_candidates": [
+      30000,
+      32768
+    ],
+    "stage_timeout_seconds": 3600,
+    "max_agent_steps": 40,
+    "max_unmodified_solver_steps": 34,
+    "unmodified_definition": "solver.py SHA256 remains byte-identical to the source captured before the OpenCode stage",
+    "concurrency": 8,
+    "job_order": "visible-sjf",
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "label_access": "none"
+  },
+  "retrospective_evidence": {
+    "code30k_records_sha256": "a223f9c19072a48f917f02b8ef56f4d3a847bf330f588b494568be3bee460c96",
+    "code30k_score_sha256": "82468008c48d1eacb05024ab5ee6084f57ac85fe9da4362d601d589ee08cf36c",
+    "code32k_records_sha256": "e19a550cc95b3d09b86aeb723495550bf41a98f971cf98d88d8bc23ad7ad67ed",
+    "code32k_score_sha256": "d6e56944f28042e4a3b4e96f7253f509b8dfca3451d0d19cdcca296ac98d8c35",
+    "positive_task_count_across_runs": 13,
+    "maximum_first_solver_mutation_turn_on_positive_task": 32,
+    "maximum_last_solver_mutation_turn_on_positive_task": 35,
+    "maximum_terminal_turn_on_positive_task": 36,
+    "unmodified_misses_beyond_turn_40": [
+      {
+        "arm": "code30k",
+        "task_id": "e12f9a14",
+        "terminal_turn": 49
+      },
+      {
+        "arm": "code32k",
+        "task_id": "2d0172a1",
+        "terminal_turn": 63
+      }
+    ],
+    "additional_turns_saved_vs_global_step40_on_these_traces": 12,
+    "caveat": "This is retrospective trace evidence. Stochastic reruns can discover useful solver mutations later than turn 34, so a matched prospective arm is required before promotion."
+  },
+  "source_sha256": {
+    "src/modules/opencode_arc_runner.py": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py": "7b7e9687c6f084670d4bcc43457e1758aef104e4016c130d97a93e0affa8ada8",
+    "scripts/run_nvarc_opencode_fallback.py": "2e4823242325997fd32301b610f253625a8cfb4436128913c6fef8a6b5cff3d5",
+    "scripts/watch_arc_taskgroup_dashboard.py": "9a1019ae4218d7c7a97f3cd720ae033dfdc94d3dafcf6d6688b23f4c3bbfddd4"
+  },
+  "validation": {
+    "python_compile": "passed",
+    "ruff": "passed",
+    "focused_pytest": "104 passed, 1 skipped",
+    "dashboard_pytest": "24 passed",
+    "changed_solver_bypass_test": "passed; a solver that diverges from its seed is not stopped by the adaptive cap",
+    "git_diff_check": "passed"
+  },
+  "queue_gate": "Do not deploy or queue this adaptive arm before the already-frozen cap40 arms complete and are independently audited. Compare it prospectively only if cap40 retains the preregistered quality floor or if a clean cap40 miss specifically motivates the safer mutation-aware policy.",
+  "promotion_gate": {
+    "required_task_count": 15,
+    "required_query_count": 25,
+    "required_protocol_clean_tasks": 15,
+    "required_successful_forbidden_executions": 0,
+    "maximum_official_point_loss_vs_matching_uncapped_arm": 1.0,
+    "selection_order": [
+      "official_top2_points_per_wall_hour",
+      "official_top2_points",
+      "strict_top2_points",
+      "fully_solved_tasks_top2"
+    ]
+  }
+}

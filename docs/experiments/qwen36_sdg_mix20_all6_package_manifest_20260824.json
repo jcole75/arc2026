@@ -1,0 +1,586 @@
+{
+  "records": 6,
+  "accepted_records": 5,
+  "raw_pairs": 150,
+  "canonical_unique_pairs": 106,
+  "canonical_duplicates_removed": 44,
+  "duplicates": [
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 1,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 2,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 3,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 4,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 5,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 6,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 7,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 8,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 9,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 10,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 11,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 12,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 13,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 14,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 15,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 16,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 17,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 18,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 19,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 20,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 21,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 22,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 23,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 24,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 25,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 26,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 27,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 28,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "a7f01cd6b87ed17b6012cf0a1c40982783d02c184bd36979fdea71a09fc879e4",
+      "source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 29,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_00576224_070dd51e_d542f9cd04",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_00576224_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "e220d0fd3cc6207201f24b5546fbfa323cc02a73d971919862308c171d2b0ecd",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 8,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 3,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "f2442ba2af66c2bceb89662d5def93edb38de7ed9367a0101585ec8c91f9b0f2",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 9,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 7,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "e220d0fd3cc6207201f24b5546fbfa323cc02a73d971919862308c171d2b0ecd",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 11,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 3,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "6158ca824cce521e764e0c886360e5070e07de6dd940f61dc40780cde93b9cae",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 12,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "e220d0fd3cc6207201f24b5546fbfa323cc02a73d971919862308c171d2b0ecd",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 13,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 3,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "f2442ba2af66c2bceb89662d5def93edb38de7ed9367a0101585ec8c91f9b0f2",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 15,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 7,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "e220d0fd3cc6207201f24b5546fbfa323cc02a73d971919862308c171d2b0ecd",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 16,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 3,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "6158ca824cce521e764e0c886360e5070e07de6dd940f61dc40780cde93b9cae",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 17,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "6158ca824cce521e764e0c886360e5070e07de6dd940f61dc40780cde93b9cae",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 18,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "fcc8417ab6ebc4328c532956e9d73980b54b796180c7a429e9a8411fd7c14e44",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 20,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 10,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "f2442ba2af66c2bceb89662d5def93edb38de7ed9367a0101585ec8c91f9b0f2",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 21,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 7,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "587f19e36a962ed02d53dab12aa0583310201d9cc9523433f477eb8ace0aaaf7",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 23,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 22,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "e220d0fd3cc6207201f24b5546fbfa323cc02a73d971919862308c171d2b0ecd",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 25,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 3,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "526bb8a6135e7e07a97f56a425c1dc55fe9114200d58a70aca2b65cd223d74c8",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 27,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 14,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    },
+    {
+      "canonical_sha256": "6158ca824cce521e764e0c886360e5070e07de6dd940f61dc40780cde93b9cae",
+      "source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 28,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      },
+      "kept_source": {
+        "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+        "pair_index": 0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/qwen36_mix20_007bbfb7_070dd51e_program_consensus.json"
+      }
+    }
+  ],
+  "canonicalization": "joint D4 transform plus first-occurrence color relabeling with color 0 preserved",
+  "input_glob": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix20_all6/*_program_consensus.json",
+  "output_jsonl": "/media/jcole75/8T/arc2026-datasets/sdg/qwen36_mix20_all6_20260824/pairs.canonical_unique.jsonl",
+  "output_bytes": 85781,
+  "output_sha256": "673980f836d51b1ce18d6efa68c377235e99602f96c4ddf2565158e99da4a8eb"
+}

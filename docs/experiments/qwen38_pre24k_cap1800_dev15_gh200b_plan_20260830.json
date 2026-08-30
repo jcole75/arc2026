@@ -1,0 +1,74 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-pre24k-cap1800-dev15-gh200b-v1",
+  "question": "Does the complementary 24K precommit source retain useful top-2 coverage on the disjoint development panel when every task is capped at 1,800 seconds?",
+  "selection_role": "Development-panel counterpart to the concurrently frozen confirmation-panel runtime truncation test. Generation receives no solution labels; scoring occurs only after generation freezes.",
+  "evidence": {
+    "source_frontier_plan": "docs/experiments/w512_candidate_verifier_source_budget_frontier_plan_20260830.json",
+    "confirm15_counterpart_plan": "docs/experiments/qwen38_pre24k_cap1800_confirm15_gh200a_plan_20260830.json",
+    "uncapped_pre24k_archive": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1800Z-gh200b-full30-pre24k-c8-complete",
+    "uncapped_pre24k_full30_standalone_official_points": 13.833333333333334,
+    "primary_plus_uncapped_pre24k_w512_full30_official_points": 19.166666666666668,
+    "primary_plus_uncapped_pre24k_w512_full30_fully_solved_tasks": 17,
+    "uncapped_pre24k_orchestrator_wall_seconds": 23402.146
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "manifest_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8
+  },
+  "agent": {
+    "variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "precommit_timeout_seconds": 1800,
+    "precommit_reasoning_budget": 8192,
+    "precommit_unrestricted_reasoning": true,
+    "precommit_format_repair": false,
+    "precommit_output_limit": 24576,
+    "reconcile_output_limit": 12288,
+    "reconcile_timeout_seconds": 900,
+    "recovery_timeout_seconds": 1,
+    "final_candidate_timeout_seconds": 1,
+    "direct_output_limit": 8192,
+    "direct_candidate_output_limit": 12288,
+    "final_candidate_reasoning_budget": 2048,
+    "airv_mode": "single",
+    "job_order": "visible_sjf",
+    "deadline_seconds": 3900,
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "source_contract": {
+    "empty_nvarc_sha256": "50c6b3cf98a97d38ac5a826f0b01bd2eef9038af386975bac426f13071f5fb7e",
+    "runner_sha256": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "protocol_sha256": "92a92f41edca245f0f2d815bfda3cc0a8f02cf0e734808fe958b7c0f4c7f5c49",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "opencode_runner_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f"
+  },
+  "terminal_requirements": {
+    "full_panel_required": true,
+    "task_count": 15,
+    "query_count": 25,
+    "independent_official_and_strict_rescore": true,
+    "successful_forbidden_executions": 0,
+    "solution_file_available_only_after_generation_freeze": true,
+    "immutable_dashboard_and_sha256sums": true,
+    "preserve_vllm": true
+  },
+  "post_generation_gate": {
+    "first": "Independently score and audit the capped source alone.",
+    "second": "Join the frozen dev15 and confirm15 capped sources, build a primary-plus-capped-source bank without solutions, freeze W512 rankings, then score the full30 hybrid.",
+    "promotion": "Promote toward Kaggle only if the capped source adds at least 1.0 point on each paired panel or at least 2.0 points full30 and its extrapolated L4 generation cost fits the 12-hour submission budget."
+  }
+}

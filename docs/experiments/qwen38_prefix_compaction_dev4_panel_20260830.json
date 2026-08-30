@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "Frozen four-task systems-development panel selected without reading test outputs or solution files. Selection uses only prior generation runtime and no-write or late-write behavior from protocol-clean runs; no test output or solution file is read. The panel is deliberately biased for transcript-growth diagnosis and is not an ARC score estimate.",
+  "source": {
+    "path": "/home/ubuntu/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "dev_task_ids": [
+    "332f06d7",
+    "446ef5d2",
+    "581f7754",
+    "dd6b8c4b"
+  ],
+  "task_count": 4,
+  "query_count": 7,
+  "selection_used_solution_labels": false,
+  "selection_used_generation_runtime": true,
+  "role": "systems_development_gate_not_score_estimate"
+}

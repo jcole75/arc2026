@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "experiment": "w512_candidate_verifier_expanded_seed43_rankings_v1_20260830",
+  "frozen_before_solution_scoring": true,
+  "ranking_input": {
+    "ranking_details_sha256": "0bc7fb8eaae3fd72b57c15cfde6f46fc75fb5375eedfc46dda5a472f470f764c",
+    "checkpoint_sha256": "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "formulas": [
+    {"name": "seed43_input_accuracy_mean", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "seed43_joint_loss_mean", "kind": "loss_mean", "field": "joint_loss", "rates": [0.25, 0.5, 0.75, 1.0]}
+  ]
+}

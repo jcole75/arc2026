@@ -16400,3 +16400,180 @@ Authoritative artifacts:
   `scripts/plot_w1280_ttt_group_horizon.py`
 
 These are local labeled holdout results, not Kaggle public or private scores.
+
+### 77. W1280 g1/g3 LR-schedule frontier and native CodeT5 repair (2026-08-22)
+
+The next holdout30 screen moved below g5 and also varied the short-run LR
+schedule. Every completed W1280 arm below starts independently from the same
+step-1.6M checkpoint, uses batch 12, online D4/color/translation augmentation,
+AIRV-8 plus identity, and scores all 30 parents (50 test outputs). `constant` means a flat
+`6e-5` LR with no warmup. `cosine` starts at `6e-5`, has either no warmup or
+the named `1/7` warmup, and decays to `6e-6`.
+
+| Group | Steps/cohort | LR schedule | Warmup | Official /30 | Exact outputs /50 |
+|---:|---:|---|---:|---:|---:|
+| 1 | 467 | constant | 0 | 4.000 | 6 |
+| 1 | 467 | cosine | 0 | 4.500 | 6 |
+| 1 | 600 | constant | 0 | 5.000 | 7 |
+| 1 | 600 | cosine | 0 | 4.333 | 6 |
+| 1 | 600 | cosine | 1/7 | 3.833 | 6 |
+| **1** | **800** | **constant** | **0** | **5.333** | **8** |
+| 1 | 800 | cosine | 0 | 5.000 | 7 |
+| 1 | 1,000 | constant | 0 | 3.833 | 6 |
+| 3 | 1,400 | constant | 0 | 4.500 | 8 |
+| 3 | 1,400 | cosine | 0 | 4.667 | 8 |
+| **3** | **1,750** | **cosine** | **1/7** | **5.500** | **10** |
+
+The full g1 cosine/no-warmup 1,000-step arm was stopped after a prespecified
+early score because its first 15 parents reached only `2.833/15` official and
+`5/25` exact outputs. It is not mixed into the full-30 table or chart. On this
+single selected holdout, g1 constant peaks at 800 steps and declines sharply by
+1,000. No warmup is clearly better than the inherited 1/7 warmup at g1x600.
+Cosine is better at the very short 467-step horizon, but constant is better at
+600 and 800. The g3x1,750 winner retained the inherited cosine schedule and
+1/7 warmup, so it is not evidence that constant/no-warmup is best at that
+horizon. These differences remain selection evidence on one holdout, not a
+general deployment result.
+
+![W1280 g1/g3 LR-schedule frontier](figures/w1280_g1_g3_schedule_frontier.png)
+
+A new g1x700 constant/no-warmup arm was launched on GH200B to fill the gap
+between 600 and 800. Its launcher enforces automatic epoch sizing and verifies
+that every one-task cohort actually performs 700 optimizer updates; incomplete
+or mismatched output is not scoreable. It writes into:
+
+`/lambda/nfs/east-3/arc2026-drm/runs/drm_w1280_step1600k_g1_g3_schedule_frontier_20260822_v3_parallel`
+
+#### Native CodeT5-small group-size protocol
+
+The first native CodeT5 queue produced no model result. Its GPU waiter returned
+the status of a false shell test when the GPU became idle; under `set -e`, that
+terminated the launcher at exactly the handoff point. The repaired waiter now
+returns success explicitly and writes a durable `FAILED` marker on every
+abnormal exit.
+
+The first repaired launch then exposed a separate grouping error before one
+group completed. Fifteen ARC parent tasks expand to 24 test-item keys. The old
+configuration formed 24 item-level g1 groups but scheduled only 15 runs, which
+would have omitted nine outputs and would not have tested parent-task group
+size. That invalid arm was stopped. The corrected native run enables
+parent-itemized grouping: it now reports exactly 15 parent groups spanning all
+24 test outputs and schedules all 15 groups.
+
+The next preflight also showed that Transformers 5.5 had renamed the old
+`group_by_length` argument to
+`train_sampling_strategy="group_by_length"`; the compatibility filter was
+silently dropping the old name. The worker now maps the requested option to the
+installed API and logs the resolved sampling strategy. The final active root
+was launched only after that log reported `train_sampling_strategy=group_by_length`.
+
+The corrected CodeT5 experiments use the unmodified full
+`T5ForConditionalGeneration` weights from `/kaggle/input/codet5_small`, full
+fine-tuning (no DRM, edit prior, LoRA, or architectural patch), a 4,096-token
+input cap, eager attention, length grouping, physical batch 3, gradient
+accumulation 16, LR `5e-5`, and warmup ratio `0.1`. The first valid screen used
+AIRV-32 and compared
+g1/g3/g5/g15 on the same first 15 holdout parents at 6,000 generated TTT
+examples across all groups, then repeated the four group sizes at 9,000 total
+examples. All eight arms scored `0/15` official and `0/24` selected outputs;
+top-2 cell accuracy ranged from 75.61% to 85.12%.
+
+The full holdout30 follow-up increased inference to AIRV-400 per test output
+and tested compute-matched and over-budget TTT. All ten completed arms below
+have valid `COMPLETE` markers and no OOM/failure marker.
+
+| Group | TTT / cohort | Cohorts | Total TTT examples | Official /30 | Selected outputs /50 | Top-2 cell accuracy | Runtime |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 30 | 20,000 | 1 | 20,000 | 1.333 | 2 | **81.97%** | 0h59m |
+| 30 | 100,000 | 1 | 100,000 | 1.500 | 2 | 81.23% | 1h43m |
+| 15 | 10,000 | 2 | 20,000 | 1.333 | 2 | 81.78% | 0h59m |
+| 5 | 3,333 | 6 | 19,998 | 1.000 | 1 | 76.48% | 1h13m |
+| 5 | 5,000 | 6 | 30,000 | 0.333 | 1 | 79.04% | 1h32m |
+| 3 | 2,000 | 10 | 20,000 | 1.000 | 1 | 80.79% | 1h39m |
+| 3 | 3,000 | 10 | 30,000 | 1.333 | 2 | 77.01% | 1h31m |
+| **3** | **10,000** | **10** | **100,000** | **1.833** | **3** | 76.96% | 1h42m |
+| 3 | 20,000 | 10 | 200,000 | 1.500 | 2 | 76.69% | 2h26m |
+| 1 | 667 | 30 | 20,010 | 1.000 | 1 | 69.02% | 1h37m |
+| 1 | 800 | 30 | 24,000 | 1.000 | 1 | 70.80% | 1h46m |
+
+The best selected CodeT5 result is g3x10,000 at `1.833/30` and `3/50`.
+At the same 100,000-total-example budget, g30x100,000 reached only `1.500/30`
+and `2/50`; it had higher cell accuracy (81.23% versus 76.96%) but worse exact
+selection. Doubling the g3 horizon to 200,000 total examples also regressed to
+`1.500/30` and `2/50`. Thus native CodeT5 shows some benefit from over-budget
+g3 adaptation and a real group-size effect at matched total TTT, but it does
+not reproduce the W1280 DRM small-group frontier.
+
+The completed g30x100,000 arm used the same full30, AIRV-400 protocol and
+writes to
+`/media/jcole75/8T/arc2026-runs/codet5_small_native_full30_g30_ttt100000_total100000_airv400_20260824`.
+The active local run root is recorded by
+`/tmp/codet5_native_current_run_root`; every arm and overall queue receive
+explicit `COMPLETE` or `FAILED` evidence.
+
+These CodeT5 runs are local labeled screens, not Kaggle scores.
+
+### 78. LongT5-W1280 and W2048 group-transfer evaluation (2026-08-23)
+
+The stopped LongT5-conditioned W1280 step-1.800M checkpoint and the
+full-mask-selected W2048 step-1.700M checkpoint were first compared with one
+clean 30-task cohort, 3,500 TTT updates, batch 12, Adam-Atan2, LR `6e-5`
+cosining to `6e-6`, 500 warmup updates, EMA 0.999, online
+D4/color/translation augmentation, and AIRV-8. Both used the same frozen ARC-2
+holdout30 partition and seed 20260817.
+
+| Model | Group / TTT updates | AIRV | Official top-2 /30 | Exact outputs /50 | Fully solved tasks /30 |
+|---|---:|---:|---:|---:|---:|
+| LongT5-conditioned W1280 step 1.800M | 30 x 3,500 | 8 | **3.833 (12.78%)** | **7** | **3** |
+| W2048 full-mask step 1.700M | 30 x 3,500 | 8 | 2.833 (9.44%) | 5 | 2 |
+
+The LongT5-conditioned model therefore led by exactly one task-equivalent
+official point in this matched screen. The later small-group transfer results
+are:
+
+| Model | Group / TTT updates | LR schedule | AIRV | Official top-2 /30 | Selected outputs /50 | Fully solved tasks /30 | Runtime |
+|---|---:|---|---:|---:|---:|---:|---:|
+| LongT5-conditioned W1280 step 1.800M | 3 x 1,750 | constant, no warmup | 8 | 4.000 | 6 | 3 | 1h34m |
+| W2048 full-mask step 1.700M | 3 x 1,750 | constant, no warmup | 8 | **4.167** | **7** | **3** | 1h17m |
+| LongT5-conditioned W1280 step 1.800M | 1 x 800 | constant, no warmup | 8 | 3.833 | 6 | 3 | 3h05m |
+| W2048 full-mask step 1.700M | 1 x 800 | constant, no warmup | 8 | 3.167 | 6 | 2 | 1h53m |
+
+The original step-1.6M W1280 comparators were `5.500/30` and `10/50` for
+g3x1,750, and `5.333/30` and `8/50` for g1x800. The g1 comparison uses the
+same constant/no-warmup, AIRV-8 recipe. The g3 comparison does not: the
+original 5.5 winner used cosine decay to `6e-6` with 1/7 warmup, while the
+checkpoint-transfer runs used constant `6e-5` with no warmup. The g3 transfer
+scores therefore cannot be interpreted as checkpoint-only regressions.
+
+For W2048, g3x1,750 remains the strongest transferred group geometry:
+`4.167/30` and `7/50`, versus `3.167/30` and `6/50` for g1x800 and
+`2.833/30` and `5/50` for g30x3,500. Taskwise adaptation improved modestly
+over the joint group, but did not match the three-task cohorts.
+
+AIRV-64 was then run from the saved LongT5 g30/3,500 EMA checkpoint without
+additional TTT. Its independently sampled official top-2 score was
+`3.500/30` (11.67%). Candidate coverage reached `5.500/30` at pass@10 and
+`6.500/30` at pass@32/pass@64. The AIRV-64 top two are not a literal superset
+of the earlier AIRV-8 top two because this was a separate stochastic decoding
+job; the result shows additional deep-rank coverage, not an automatic top-two
+gain.
+
+Authoritative run roots:
+
+- matched g30/3,500 models:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_longt51800k_w2048fullmask_latest_g30s3500_holdout30_20260823`;
+- LongT5 saved-checkpoint AIRV-64:
+  `/lambda/nfs/east-3/arc2026-drm/runs/drm_longt51800k_w2048fullmask_latest_g30s3500_holdout30_20260823/longt5_w1280_step1800000/airv64`.
+
+The registered transfer queue applies g3 x 1,750 first, then g1 x 800. It pins
+the same LongT5 step-1.800M and W2048 step-1.700M weights, uses constant
+`6e-5` with no warmup, batch 12, EMA 0.999, AIRV-8, and the frozen partitions.
+Its launcher deliberately overprovisions materialized epochs,
+uses the hard max-step cap as the experimental horizon, and refuses to score
+unless every cohort's run report and final checkpoint prove the exact requested
+optimizer-step count. This guard was added after the metadata-based automatic
+epoch estimator overpredicted realized loader length on small cohorts. The
+queue is implemented by
+`drm/DenoisingRecursionModels/scripts/run_gh200_longt5_w2048_best_groups_eval.sh`.
+
+These are local labeled holdout results, not Kaggle scores.

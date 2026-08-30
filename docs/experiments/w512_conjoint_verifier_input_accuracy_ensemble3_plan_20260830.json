@@ -1,0 +1,43 @@
+{
+  "format_version": 1,
+  "protocol": "w512-conjoint-verifier-input-accuracy-ensemble3-v1",
+  "question": "Does averaging input-mask reconstruction accuracy across three independently trained 1000-step verifiers stabilize the production-safe second candidate enough to clear the solve and official-point gates?",
+  "frozen_before_ensemble_scoring": true,
+  "selection_used_solution_labels": false,
+  "ranking_input": {
+    "checkpoint_steps": [1000, 1000, 1000],
+    "training_seeds": [42, 43, 44],
+    "checkpoint_sha256": [
+      "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50",
+      "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+      "2363df863ec40a83c3e636e426f2132112a53945a4f2db82c3a2db8896649ea8"
+    ],
+    "ranking_details_sha256": [
+      "37d12c62be46ef772f166f518076e2eb8ee34b021d7c65c08150bfcee85389fd",
+      "f03e9d2632b51703767ba75cad859f9926e4a787d35be9a9c4382a8ced2a2c9b",
+      "cfe353cb94354469d799756b94b6d35a5fcdbe9c9c0d17e69a9f1e858976b70d"
+    ],
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "formula": {
+    "name": "input_accuracy_ensemble3",
+    "field": "input_masked_accuracy",
+    "aggregation": "unweighted_mean_over_seeds_and_mask_rates",
+    "sort": "descending_accuracy_then_candidate_sha256"
+  },
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "primary_attempt_1_preserved": true,
+    "candidate_slot": 2,
+    "candidate_must_differ_from_primary": true
+  },
+  "promotion_gate": {
+    "minimum_dev15_hybrid_points": 9.0,
+    "minimum_confirm15_hybrid_points": 9.0,
+    "minimum_full30_hybrid_points": 19.0,
+    "minimum_fully_solved_tasks": 17,
+    "no_primary_slot_1_regression": true
+  }
+}

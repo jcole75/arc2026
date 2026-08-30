@@ -1,0 +1,137 @@
+{
+  "experiment_protocol": "qwen38-opsd-step5-independent8-bf16-c8-v1",
+  "status": "dependency_queued_before_execution",
+  "frozen_at": "2026-08-30T02:30:00Z",
+  "objective": "Validate the already selected seed-20260830 OPSD step-5 LoRA on an independent eight-task holdout panel, with a matched BF16 base control using the same OpenCode executable-induction prompt and c8 serving topology.",
+  "question": "Does the selected OPSD step-5 LoRA improve independent label-safe OpenCode ARC-2 task-macro top-1/top-2 accuracy, strict score, or solves per hour over its matched BF16 base control?",
+  "panel": {
+    "manifest_path": "docs/experiments/qwen38_opsd_step5_independent8_panel_20260830.json",
+    "manifest_sha256": "440ebe4a7a234afad3cc362aec3ab6e07db4df3ee2d84f690ad9352df6a9ae4b",
+    "source_challenges": "/home/ubuntu/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "source_challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_ids": [
+      "4c416de3",
+      "581f7754",
+      "62593bfd",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b3084d4",
+      "9385bd28"
+    ],
+    "task_count": 8,
+    "query_count": 12,
+    "selection_source": "first eight challenge-only tasks from untouched13 panel",
+    "selection_used_solution_labels": false,
+    "selection_used_opsd_dev8_labels": false,
+    "overlap_with_opsd_dev8_tasks": []
+  },
+  "selected_adapter": {
+    "source_host": "ubuntu@192.222.56.189",
+    "source_root": "/home/ubuntu/arc2026/eval_out/qwen38_bf16_opsd_curve_seed20260830_dev8_5_15_50_gh200b_20260829/step_5",
+    "source_root_audit_marker": "/home/ubuntu/arc2026/eval_out/qwen38_bf16_opsd_curve_seed20260830_dev8_5_15_50_gh200b_20260829/AUDIT_COMPLETE",
+    "source_adapter_sha256": "faac1d17509a13df218773d5beb792397c09b48d35f011c5f14c6df7911d3f3e",
+    "source_config_sha256": "4bccf0f95637ce15e6cf3089907251ff4d39765ec019dee9c13ad6c3ac49b30f",
+    "source_readme_sha256": "82dcd40675d07c95d1a2471032197d6bd062127feb827392ee72f784a85c653e",
+    "staged_on_a": "/home/ubuntu/arc2026/eval_out/qwen38_opsd_selected_adapter_seed20260830_20260830/step_5",
+    "decision_sha256": "c411dac2d3899cd5f00b4913813576c210fea3de15d0452208c02ef7fba57dee",
+    "selection_plan_sha256": "7ad7db111b72eff02f32abb224eca2720db55184d6c07f0a68a0d058870bea4e",
+    "selected_checkpoint": 5,
+    "selection_evidence": "Independent selected-LoRA gate on eight public dev tasks: 4.5/8 official=strict top-1, 4 fully solved tasks, 7/11 exact queries, 806.27 seconds wall. This new panel is holdout-only and not a re-score of the selection panel."
+  },
+  "matched_runtime": {
+    "host": "gh200a",
+    "base_model": "Qwen3.8-27B",
+    "base_revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "base_model_path": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "dtype": "bfloat16",
+    "vllm_image": "vllm/vllm-openai:v0.27.1",
+    "endpoint": "http://127.0.0.1:8000",
+    "max_model_len": 65536,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "lora_max_rank": 16,
+    "max_loras": 1,
+    "arm_execution": "serial_control_then_lora",
+    "settings_path": "docs/experiments/qwen38_opsd_step5_independent8_settings_20260830.json",
+    "settings_sha256": "1f7e9b5dc04191cd171b6ab7077f72e3fbb3c20c833b39a15733741887a88166"
+  },
+  "arms": {
+    "control": {
+      "root": "/home/ubuntu/arc2026/eval_out/qwen38_opsd_step5_independent8_control_bf16_c8_gh200a_20260830",
+      "model_id": "qwen38-opsd-independent8-control",
+      "served_model_name": "qwen38-opsd-independent8-control",
+      "adapter": false,
+      "structured_synthesis_prompt": true
+    },
+    "lora_step5": {
+      "root": "/home/ubuntu/arc2026/eval_out/qwen38_opsd_step5_independent8_lora_step5_bf16_c8_gh200a_20260830",
+      "model_id": "opsd",
+      "served_model_name": "qwen38-opsd-step5-independent8",
+      "adapter": true,
+      "adapter_path": "/home/ubuntu/arc2026/eval_out/qwen38_opsd_selected_adapter_seed20260830_20260830/step_5",
+      "structured_synthesis_prompt": true
+    }
+  },
+  "execution_protocol": {
+    "solutions_loaded_by_agent": false,
+    "solutions_read_only_by_independent_scorer": true,
+    "test_inputs_executed_by_agent": false,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "opencode_variant": "xhigh",
+    "airv_mode": "single",
+    "concurrency": 8,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 7200,
+    "max_unmodified_solver_steps": 10,
+    "stop_on_training_pass": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "static_code_audit": true,
+    "sandbox_audit": true
+  },
+  "metrics_in_order": [
+    "official task-macro top-1 points",
+    "official task-macro top-2 points",
+    "strict no-test-execution top-1 points",
+    "strict no-test-execution top-2 points",
+    "fully solved tasks",
+    "exact queries",
+    "solves per hour",
+    "total model tokens and tokens per completed task",
+    "arm wall seconds"
+  ],
+  "queue": {
+    "service": "arc-gh200a-qwen38-opsd-step5-independent8-after-untouched13-20260830.service",
+    "predecessor_service": "arc-gh200a-qwen38-arc2-skill-v2-untouched13-ab-20260829.service",
+    "predecessor_complete_marker": "/home/ubuntu/arc2026/eval_out/qwen38_arc2_skill_v2_untouched13_ab.COMPLETE",
+    "predecessor_archive_audit_marker": "/home/ubuntu/arc2026/eval_out/qwen38_arc2_skill_v2_untouched13_ab_archive_gh200a_20260829/AUDIT_COMPLETE",
+    "ordering": "systemd After= predecessor plus explicit marker gate for inline finalizer/archive; no generic idle wait",
+    "handoff": "Fail closed if predecessor is active, its complete/audit markers are absent, any evaluator/trainer remains, or the selected adapter hash differs.",
+    "launch_state": "queued_waiting_for_predecessor"
+  },
+  "artifacts": {
+    "remote_archive": "/home/ubuntu/arc2026/eval_out/qwen38_opsd_step5_independent8_ab_archive_gh200a_20260830",
+    "local_archive": "/media/jcole75/8T/arc2026-runs/qwen38_opsd_step5_independent8_ab_gh200a_20260830",
+    "control_dashboard": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200a-opsd-step5-independent8-control-bf16-c8-20260830.html",
+    "lora_dashboard": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200a-opsd-step5-independent8-lora-step5-bf16-c8-20260830.html",
+    "dashboard_source_contract": "Each grouped dashboard is bound to the exact remote records, panel, challenge/solution files, and remote PID; final dashboards are copied into the immutable archive before SHA256SUMS is frozen."
+  },
+  "promotion_rule": {
+    "valid_evidence_requires": [
+      "both arms complete all 8 tasks and 12 queries",
+      "independent official top-1/top-2 and strict scores",
+      "clean static code and sandbox audits",
+      "exact panel and source hashes",
+      "no forbidden execution or solution access",
+      "token and wall-time accounting"
+    ],
+    "interpretation": "Report LoRA delta against matched control; do not promote from this eight-task panel alone. A positive score is directional confirmation only and does not change the Kaggle default without a larger confirmation.",
+    "invalid_protocol": "Any task overlap, label use, incomplete arm, hash drift, solution access, test execution, or audit failure invalidates the corresponding arm."
+  }
+}

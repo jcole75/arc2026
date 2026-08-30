@@ -1,0 +1,38 @@
+{
+  "experiment": "qwen38_native_dflash2_k4_l4_gate_gh200b_20260830",
+  "purpose": "Test whether the pinned native DFlash2 draft model is faster and more stable with a four-token block than the preregistered seven-token block.",
+  "predecessor": "qwen38_native_mtp1_l4_gate_gh200b_20260830",
+  "control_source": "qwen38_native_dflash2_l4_gate_gh200b_20260830/mtp2.json",
+  "base_model_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+  "draft_model_sha256": "1a25c56858e1ebe93f2718ac1d49d1151f9323325c1bbfd6209370f4db131ebd",
+  "runtime_commit": "0b5be7e4a25862bc2777d0c47eae18788a8c963a",
+  "runtime_server_sha256": "d3a1cffb6ad764ed3a3e513de43eff7af064de7ae4a393b2fa2d657a48fdce76",
+  "server_contract": {
+    "parallel": 1,
+    "context_size": 65536,
+    "kv_cache": "q8_0",
+    "draft_kv_cache": "q8_0",
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "spec_type": "draft-dflash",
+    "draft_n_max": 4
+  },
+  "benchmark_contract": {
+    "concurrency": 1,
+    "rounds": 3,
+    "repetitions": 2,
+    "max_tokens": 1024,
+    "thinking_budget": 512,
+    "temperature": 0.0,
+    "seed": 260830
+  },
+  "promotion_gates": {
+    "maximum_process_memory_mib": 23000,
+    "minimum_wall_speedup": 1.1,
+    "minimum_throughput_speedup": 1.1,
+    "contract_equal": true,
+    "responses_equal": true,
+    "token_accounting_equal": true
+  },
+  "resource_contract": "Wait for MTP1 collection, stop only qwen38-nvfp4-opencode-taskgroup-c30, and restore it on every terminal path."
+}

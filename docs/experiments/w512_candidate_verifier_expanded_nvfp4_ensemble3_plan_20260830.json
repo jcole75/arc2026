@@ -1,0 +1,68 @@
+{
+  "format_version": 1,
+  "experiment": "w512_candidate_verifier_expanded_nvfp4_ensemble3_v1_20260830",
+  "purpose": "Measure whether a label-safe W512 verifier can recover the complementary ARC-2 solutions already present in completed 27B NVFP4 runs without another expensive generator pass.",
+  "frozen_before_expanded_bank_solution_scoring": true,
+  "candidate_bank": {
+    "path": "docs/experiments/w512_candidate_verifier_expanded_nvfp4_full30_bank_v1_20260830.json",
+    "sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "task_count": 30,
+    "query_count": 50,
+    "unique_candidate_count": 177,
+    "source_count": 14,
+    "primary_source": "gh200a_pre32k"
+  },
+  "source_selection_contract": {
+    "rule": "Include the three frozen production-control roots plus every completed archived Qwen3.8-27B NVFP4 Aug-29/30 bounded-inference arm in the selected speed/protocol family that used isolated sandboxing, prompt-only test inputs, and explicit active attempt provenance. Exclude incomplete roots without finished_unix, Q4/L4-emulation arms, OPSD/LoRA arms, and infrastructure-invalid runs.",
+    "used_query_solution_labels": false,
+    "untouched_submission_fillers_admitted": false,
+    "active_attempt_source_required": true,
+    "deduplicate_identical_grids": true
+  },
+  "panel": {
+    "path": "docs/experiments/w512_candidate_verifier_full30_panel_20260830.json",
+    "sha256": "f67a6c9928cb136cfd739c21215de40fac8533b2d0a79fdca88c1fdb2583e704",
+    "selection_used_solution_labels": false
+  },
+  "verifier": {
+    "architecture": "W512-C4 conjoint whole-input-and-output-board denoiser with frozen generator/support backbone",
+    "checkpoint_step": 1000,
+    "mask_rates": [0.25, 0.5, 0.75, 1.0],
+    "checkpoints": [
+      {
+        "seed": 42,
+        "training_root": "/home/ubuntu/arc2026/eval_out/w512_conjoint_verifier5k_v2_gh200a_20260830",
+        "sha256": "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50"
+      },
+      {
+        "seed": 43,
+        "training_root": "/home/ubuntu/arc2026/eval_out/w512_conjoint_verifier_seed43_step1000_gh200a_20260830",
+        "sha256": "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36"
+      },
+      {
+        "seed": 44,
+        "training_root": "/home/ubuntu/arc2026/eval_out/w512_conjoint_verifier_seed44_step1000_gh200a_20260830",
+        "sha256": "2363df863ec40a83c3e636e426f2132112a53945a4f2db82c3a2db8896649ea8"
+      }
+    ]
+  },
+  "preregistered_ranking_policies": [
+    "each seed independently by mean input-masked accuracy",
+    "three-seed mean input-masked accuracy",
+    "task-consistent source-attempt channel by three-seed input accuracy",
+    "joint-reconstruction-loss control"
+  ],
+  "selection": {
+    "choose_policy_on": "dev15 official hybrid top-2 points, then fully solved tasks, then query hits",
+    "confirmation_labels_used_for_selection": false,
+    "preserve_primary_attempt_1": true,
+    "primary_source": "gh200a_pre32k"
+  },
+  "promotion_gate": {
+    "minimum_confirm15_hybrid_points": 10.0,
+    "minimum_full30_hybrid_points": 19.5,
+    "minimum_full30_fully_solved_tasks": 17,
+    "no_primary_slot_1_regression": true
+  },
+  "label_safety": "The GH200 ranking bundle contains challenges, the frozen candidate bank, model checkpoints, and no solutions. Ranking receipts and hashes are frozen before the controller-only scorer may open the local solution file."
+}

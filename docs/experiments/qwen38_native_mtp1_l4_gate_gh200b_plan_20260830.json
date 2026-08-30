@@ -1,0 +1,37 @@
+{
+  "experiment": "qwen38_native_mtp1_l4_gate_gh200b_20260830",
+  "purpose": "Resolve MTP K=1 versus K=2 on the exact native Q4_K_XL, 65K, q8-KV, one-L4-shaped multi-turn workload.",
+  "predecessor": "qwen38_native_dflash2_l4_gate_gh200b_20260830",
+  "base_model_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+  "runtime_commit": "0b5be7e4a25862bc2777d0c47eae18788a8c963a",
+  "runtime_server_sha256": "d3a1cffb6ad764ed3a3e513de43eff7af064de7ae4a393b2fa2d657a48fdce76",
+  "server_contract": {
+    "parallel": 1,
+    "context_size": 65536,
+    "kv_cache": "q8_0",
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "control_spec_type": "draft-mtp",
+    "control_draft_n_max": 2,
+    "challenger_spec_type": "draft-mtp",
+    "challenger_draft_n_max": 1
+  },
+  "benchmark_contract": {
+    "concurrency": 1,
+    "rounds": 3,
+    "repetitions": 2,
+    "max_tokens": 1024,
+    "thinking_budget": 512,
+    "temperature": 0.0,
+    "seed": 260830
+  },
+  "promotion_gates": {
+    "maximum_process_memory_mib": 23000,
+    "minimum_wall_speedup": 1.1,
+    "minimum_throughput_speedup": 1.1,
+    "contract_equal": true,
+    "responses_equal": true,
+    "token_accounting_equal": true
+  },
+  "resource_contract": "Wait for the DFlash2 archive, stop only qwen38-nvfp4-opencode-taskgroup-c30, and restore it on every terminal path."
+}

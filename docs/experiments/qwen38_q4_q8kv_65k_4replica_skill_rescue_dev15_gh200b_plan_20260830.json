@@ -1,0 +1,85 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-q8kv-65k-4replica-skill-rescue-dev15-gh200b-v1",
+  "question": "Can the versioned executable-induction prompt, an early anti-stub checkpoint, and a bounded same-session rescue turn the exact four-L4 Q4 topology into useful ARC-2 coverage without reducing solves per hour?",
+  "selection_role": "Prompt/protocol translation gate on the same frozen dev15 panel and exact four-independent-L4 topology as the terminal baseline. This arm is not a new model or a second unrestricted rollout.",
+  "queue_predecessor": "/media/jcole75/8T/arc2026-runs/qwen38_native_specdecode_easy4_quality_gate_gh200b_20260830/AUDIT_COMPLETE",
+  "references": {
+    "exact_four_replica_control": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_4replica_c4_dev15_gh200b_20260830",
+    "matched_shared_server_control": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_c4_dev15_gh200a_20260830",
+    "positive_skill_disjoint8": "/media/jcole75/8T/arc2026-runs/qwen38_arc2_skill_v2_disjoint8_ab_archive_gh200a_20260829",
+    "null_skill_untouched13": "/media/jcole75/8T/arc2026-runs/qwen38_arc2_skill_v2_untouched13_ab_archive_gh200a_20260829",
+    "positive_rich_feedback_rescue8": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_opencode_edr_richfeedback_rescue_holdout8_c8_gh200a_20260829",
+    "paired_panels": "docs/experiments/arc2_holdout30_label_free_panels_v1.json"
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "manifest_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "panel_name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false,
+    "reuse_reason": "The task set was frozen before the exact-topology baseline. Reuse isolates the prompt protocol and avoids selecting tasks from baseline outcomes."
+  },
+  "model": {
+    "family": "Qwen3.8-27B",
+    "gguf": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "replica_count": 4,
+    "replica_ports": [8001, 8002, 8003, 8004],
+    "parallel_per_replica": 1,
+    "context_per_replica": 65536,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "mtp_draft_tokens": 2
+  },
+  "agent": {
+    "variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "structured_synthesis_prompt": true,
+    "arc2_agent_skill_version": "arc2-executable-induction-v1",
+    "arc2_agent_skill_sha256": "1882495ccff818371b0bf5af1b8e6d7243a47de4f7bc33f6675b2a27f1c2110b",
+    "solver_tool_first": true,
+    "detailed_training_feedback": true,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "ordinary_runtime_recovery_timeout_seconds": 1,
+    "final_candidate_timeout_seconds": 1,
+    "stop_on_training_pass": true,
+    "job_order": "visible-sjf",
+    "concurrency": 4,
+    "deadline_seconds": 10800,
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "source_contract": {
+    "runner_sha256": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "protocol_sha256": "92a92f41edca245f0f2d815bfda3cc0a8f02cf0e734808fe958b7c0f4c7f5c49",
+    "opencode_runner_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f"
+  },
+  "terminal_requirements": {
+    "full_panel_required": true,
+    "all_four_replicas_healthy_at_start_and_terminal": true,
+    "each_replica_exactly_one_65536_token_slot": true,
+    "independent_official_and_strict_rescore": true,
+    "sandbox_and_static_source_audits": true,
+    "successful_forbidden_executions": 0,
+    "solution_file_available_only_to_controller_after_generation_freeze": true,
+    "immutable_dashboard_and_sha256sums": true
+  },
+  "promotion_gate": {
+    "official_rule": "Official top-2 points must exceed the exact four-replica baseline by at least 1.0 point.",
+    "strict_rule": "Strict top-2 must equal official top-2 and must exceed the baseline strict score by at least 1.0 point.",
+    "anti_stub_rule": "Untouched-stub task count must fall by at least 50 percent relative to the exact four-replica baseline.",
+    "speed_rule": "Official points per wall hour must be at least 1.10 times the exact four-replica baseline; a zero-point baseline cannot promote on speed alone.",
+    "additive_rule": "A Kaggle promotion still requires at least one additional exact task over the frozen primary without replacing any valid primary attempt."
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-wikiskill-public-validation8-ab-v1",
+  "question": "Does a procedural skill layer evolved from anonymized, protocol-clean public ARC-2 traces improve exact solves or speed over the frozen executable-induction skill on disjoint public tasks?",
+  "selection_role": "Public-training development validation only. The treatment cannot be called a holdout improvement; it may earn one separately frozen holdout15 confirmation.",
+  "wikiskill_layers": {
+    "raw": {
+      "path": "eval_out/arc2_wikiskill_public_process_v1_20260830/raw_traces.jsonl",
+      "sha256": "2748e31c1ced5fec198c1b790c163c55655462a4a3ab765c86165d5ed878c242",
+      "excluded_content": [
+        "task_ids",
+        "grids",
+        "prompts",
+        "reasoning",
+        "generated_code",
+        "predictions"
+      ]
+    },
+    "wiki": {
+      "path": "eval_out/arc2_wikiskill_public_process_v1_20260830/process_wiki.json",
+      "sha256": "7e6f364b9d6f820d32af817c1940546a593f1e76cded06628409bc406cc0325a",
+      "source_trace_count": 8,
+      "public_exact_top2_tasks": 4,
+      "public_untouched_stub_failures": 3
+    },
+    "skill": {
+      "path": "eval_out/arc2_wikiskill_public_process_v1_20260830/skill_addendum.md",
+      "sha256": "9dab91cc65ee4bf730fbecd1a4d3582131fe527b00a79a870e570c1f38336990"
+    },
+    "provenance": {
+      "path": "eval_out/arc2_wikiskill_public_process_v1_20260830/provenance.json",
+      "sha256": "834c100c46de794c41c4e71b104014bdad0863f67a7b2ddf08eb02a1d25d2e1f",
+      "source_records_sha256": "36a8b99b2d2cfa7173d590cbbbb18b3a88c796db37b4a407eaf9ac28089a08bd",
+      "selection_used_holdout_solutions": false
+    }
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_wikiskill_public_validation8_panel_20260830.json",
+    "manifest_sha256": "71cd4b4e79f5308e2c8c2ccd98a1b770a08ad8b14f5ed151893d4a21129ba75a",
+    "name": "dev",
+    "task_count": 8,
+    "query_count": 8,
+    "selection_used_solution_labels": false,
+    "disjoint_from_wiki_source_tasks": true
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "total_concurrency": 8,
+    "concurrency_per_arm": 4
+  },
+  "arms": {
+    "control": {
+      "structured_synthesis_prompt": true,
+      "arc2_agent_skill_version": "arc2-executable-induction-v1",
+      "arc2_agent_skill_sha256": "1882495ccff818371b0bf5af1b8e6d7243a47de4f7bc33f6675b2a27f1c2110b",
+      "wikiskill_process_addendum_sha256": null
+    },
+    "treatment": {
+      "structured_synthesis_prompt": true,
+      "arc2_agent_skill_version": "arc2-executable-induction-v1",
+      "arc2_agent_skill_sha256": "1882495ccff818371b0bf5af1b8e6d7243a47de4f7bc33f6675b2a27f1c2110b",
+      "wikiskill_process_addendum_sha256": "9dab91cc65ee4bf730fbecd1a4d3582131fe527b00a79a870e570c1f38336990"
+    }
+  },
+  "shared_protocol": {
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "job_order": "visible_sjf",
+    "deadline_seconds_per_arm": 4800,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "solutions_available_only_after_both_generation_arms_freeze": true
+  },
+  "source_contract": {
+    "public_challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "public_solutions_sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
+    "empty_submission_sha256": "42664007348d5402515266ac87bb605206568e4258b8eaf054a609536230c0e2",
+    "runner_sha256": "134f1960560aa7936c35a361e0f1d792f19016bd7fbd73023b19c8aac1d75914",
+    "protocol_sha256": "fb6680277dedc3fd890a51d79324a778c39887e3ee0712738416b5f98ec1445a",
+    "opencode_runner_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"
+  },
+  "terminal_requirements": {
+    "both_arms_full_panel_required": true,
+    "task_count_per_arm": 8,
+    "query_count_per_arm": 8,
+    "independent_public_solution_rescore_after_generation": true,
+    "successful_forbidden_executions": 0,
+    "static_no_test_specific_code_audit": true,
+    "immutable_dashboard_and_sha256sums": true,
+    "preserve_vllm": true
+  },
+  "promotion_gate": {
+    "accuracy": "Treatment has no lost exact top-2 control task and at least one additive exact top-2 task; or treatment preserves every exact task and every top-2 point while reducing task-worker seconds by at least 20 percent.",
+    "process": "Treatment reduces untouched-stub tasks and records the exact public-trace addendum SHA on all eight tasks.",
+    "reliability": "Both arms cover 8 tasks and 8 queries with clean sandbox/static audits and zero successful forbidden executions.",
+    "next_step": "A pass earns one separately frozen label-free holdout15 confirmation; a fail closes the branch."
+  }
+}

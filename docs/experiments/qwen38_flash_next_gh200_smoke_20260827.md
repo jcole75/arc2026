@@ -2,10 +2,11 @@
 
 ## Status
 
-Prepared only. Do not build, download, replace a server, or launch this arm
-while either GH200 is running the matched rolling-c15 experiments. The first
-execution must use a newly idle host and must preserve the existing
-Qwen3.8-27B NVFP4 service and artifacts.
+Execution admitted on GH200A only after both of that host's full30 arms
+finished 30/30 with zero failed orchestrator jobs.  GH200B remains occupied
+and is untouched.  The existing Qwen3.8-27B NVFP4 container, launch command,
+model, and experiment artifacts are preserved; it is stopped only after the
+Flash runtime, model hashes, and idle-host checks pass.
 
 ## Why this is worth a bounded test
 
@@ -27,8 +28,12 @@ Authoritative upstream references:
 Use an isolated checkout and port. Do not modify the installed llama.cpp,
 vLLM environment, or port 8000.
 
-- llama.cpp PR 27742 head:
-  `035e22731a7fd70b9854b3a2d64ec68e9b1a45d3`
+- llama.cpp runtime: Unsloth prebuilt release tag
+  `b10639-mix-f6f92fe`, source commit
+  `2a36554fc89e1fdbbd0de8cb382afbc1677b1b65`.  This release was published
+  after the original PR-head contract and is built locally for GH200's ARM64
+  host with CUDA 12.8 / SM90; the downloaded x86-64 prebuilt was rejected by
+  an architecture probe before model load.
 - Preferred first quant: `UD-Q2_K_XL` (78,869,128,864 bytes across three
   shards, about 73.46 GiB).
 - Fallback only if Q2 cannot satisfy the memory/context gate: `UD-IQ1_M`
@@ -47,8 +52,8 @@ Q2 shard contracts from the Hugging Face repository on 2026-08-27:
 | `Qwen3.8-Flash-Next-UD-Q2_K_XL-00003-of-00003.gguf` | 28,878,402,944 | `ec8c106759fdf4f463039c34c0707718d7d8908d53d892bd4f002e71620803f9` |
 
 The PR was open and reported an unstable merge state when this contract was
-written. Build the pinned head itself; do not silently substitute the current
-llama.cpp main branch.
+first written.  The execution uses the explicitly recorded newer Unsloth
+release above rather than silently substituting current llama.cpp main.
 
 ## Admission and safety gates
 
@@ -87,7 +92,46 @@ The server gate passes only if all of the following are recorded:
 If Q2 fails only the memory gate, repeat Stage 1 once with pinned `UD-IQ1_M`.
 Do not weaken the 65K context or sandbox to make a quant pass.
 
+### Stage 1 execution result
+
+`UD-Q2_K_XL` passed Stage 1 on GH200A.  All three shards matched the frozen
+byte counts and SHA-256 values above.  Native `llama-server` reports build
+10639 / commit `2a36554fc`; its binary SHA-256 is
+`f0bb66f564ad966140cd41cec897466a485363e8ce65b57c6b181e71ff1e8f16`.
+The exact idle 27B container was inspected and its launch command archived,
+then stopped without deleting the container or model.  Flash started on
+127.0.0.1:8001 with one slot, 65,536 context, `--n-gpu-layers 99`, Flash
+Attention, and q8_0 K/V cache.  The observed residency below is authoritative;
+the layer flag must not be paraphrased as proof that every architecture-specific
+table resides in HBM.
+
+The ready server used 49,597 MiB of 97,871 MiB HBM, leaving 47,172 MiB free.
+Its OpenAI-compatible model metadata reports 65,536 active context and
+262,144 trained context.  A thinking request returned separate
+`reasoning_content` and final `content` correctly in 1.83 seconds: 82 prompt
+tokens at 311.45 tokens/s and 115 generated tokens at 72.97 tokens/s.  The
+isolated bubblewrap OpenCode tool gate then read the seeded workspace file and
+wrote the exact `FLASH_TOOL_OK\n` artifact in three agent steps (7,236 input,
+240 output tokens), with rc0, no timeout, and no stderr.  Q2 therefore passes
+the load, memory, health, models, reasoning/final, throughput, and sandboxed
+file-tool gates; the IQ1 fallback is not needed.
+
 ## Stage 2: matched ARC smoke
+
+The exact orchestrator plan is frozen at
+`docs/experiments/qwen38_flash_next_gh200_smoke_plan_20260827.json`.
+Its file SHA-256 is
+`bc7155a05ed5a9bec110c490521129e02b6dae5c78a917afe47e8703ef8d2d49`;
+the orchestrator canonical plan and common settings SHA-256 values are
+`9cce205c11ca5bdbed75ce5e0cb8371010c94b001a7a9a2237c12e0e4c2f780a`
+and `45d937742fdfd0d583af1bf89a6a0eeafed89a5a7560a9bbb50589ff8a5cb29f`.
+The Stage 2 root is
+`/home/ubuntu/arc2026/eval_out/qwen38_flash_next_q2_stage2_c1_20260827`.
+Launch validation found exactly one active whole-task job (`221dfab4`), three
+pending, zero completed/failed, and peak/target concurrency one.  The live
+dashboard is
+`grouped-gh200a-qwen38-flash-next-q2-stage2-c1-20260827.html` in the shared
+dashboard directory and initially showed one precommit / three queued tasks.
 
 Use the first four IDs in the frozen confirm15 order, without inspecting their
 solutions inside the model runtime:
@@ -140,3 +184,33 @@ This model is not a candidate for the current L4x4 notebook. Even the smallest
 published GGUF is roughly 72.5 GB, and this experimental architecture requires
 the special llama.cpp implementation. Keep the existing 27B L4x4 notebook
 unchanged unless a separately verified L4 deployment becomes practical.
+
+## Current bounded c4 recovery evidence
+
+The initial c4 server accidentally divided a 65,536 aggregate context into
+four 16,384-token slots, so its truncations are diagnostic only. A corrected
+c15 server with 15 full 65,536-token slots and a corrected c8 server with eight
+full slots both later aborted in the CUDA fused RMSNorm path. A fusion-off c8
+attempt crossed that boundary but failed in CUDA PDL. None of those roots is
+model-quality evidence.
+
+The current recovery disables both fusion and PDL and keeps four independent
+65,536-token slots (`--parallel 4 --ctx-size 262144`, q8 K/V). It runs the exact
+frozen confirm15 task list with unchanged OpenCode settings and strict isolated
+sandboxing. At the first three completed tasks it had zero runtime/protocol
+errors and no forbidden-access success:
+
+| Task | Flash points | Flash seconds | 27B A points | 27B A seconds | 27B B points | 27B B seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `221dfab4` | 0.0 | 3,336.23 | 0.0 | 1,857.61 | 0.5 | 825.08 |
+| `332f06d7` | 1.0 | 4,863.19 | 1.0 | 2,172.45 | 1.0 | 1,557.14 |
+| `446ef5d2` | 0.5 | 4,770.58 | 0.0 | 2,869.91 | 1.0 | 5,327.04 |
+| `53fb4810` | 1.0 | 3,003.11 | 1.0 | 909.36 | 1.0 | 1,142.63 |
+
+On this small matched prefix Flash has 2.5 official=strict points versus
+2.0 for both the original A control and the live B replicate. Its summed task
+time is 15,973.11 seconds, 2.05 times A's 7,809.33 and 1.80 times B's
+8,851.89. That remains inside the preregistered 2.5x runtime gate, but four
+tasks are far too few for promotion. Continue the frozen 15-task run unchanged
+and decide only from the terminal matched official score, strict score, and
+wall/task time.

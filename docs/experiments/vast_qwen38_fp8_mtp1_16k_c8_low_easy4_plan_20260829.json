@@ -1,0 +1,84 @@
+{
+  "format_version": 1,
+  "status": "prepared_not_launched_insufficient_credit",
+  "purpose": "Correct the mislabeled 32K/c4 arm and quality-gate the proven-fast TP2 MTP-1 16K/c8 L4 serving shape on a bounded strict ARC-2 panel.",
+  "launcher": "scripts/bootstrap_monitor_vast_mtp1_easy4_quality_20260829.sh",
+  "launcher_sha256": "309d20e009f7421c5baf3207206f6cf88e74efaa687fa730bab77d090c9acc3f",
+  "tasks": [
+    "332f06d7",
+    "8f215267",
+    "53fb4810",
+    "7666fa5d"
+  ],
+  "queries": 4,
+  "server": {
+    "model": "Qwen/Qwen3.8-27B-FP8",
+    "revision": "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a",
+    "tensor_parallel_size": 2,
+    "disable_custom_all_reduce": true,
+    "context_size": 16384,
+    "max_num_sequences": 8,
+    "max_num_batched_tokens": 16384,
+    "kv_cache_dtype": "auto",
+    "prefix_caching": false,
+    "speculative_method": "mtp",
+    "speculative_tokens": 1
+  },
+  "evaluator": {
+    "opencode_variant": "low",
+    "primary_output_limit": 8192,
+    "primary_timeout_seconds": 900,
+    "recovery_timeout_seconds": 300,
+    "final_candidate_timeout_seconds": 300,
+    "context_size": 16384,
+    "concurrency": 8,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "solver_tool_first": true,
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap_landlock_network_isolated",
+    "stop_on_training_pass": true
+  },
+  "matched_gh200_control": {
+    "root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage1800_holdout15_c8_gh200a_20260829",
+    "official_top1_points": 2.0,
+    "official_top2_points": 2.0,
+    "exact_tasks": [
+      "332f06d7",
+      "53fb4810"
+    ],
+    "failed_tasks": [
+      "8f215267",
+      "7666fa5d"
+    ]
+  },
+  "promotion_gate": {
+    "minimum_official_top1_points": 2.0,
+    "minimum_official_top2_points": 2.0,
+    "required_exact_tasks": [
+      "332f06d7",
+      "53fb4810"
+    ],
+    "minimum_aggregate_generated_tokens_per_second": 120.0,
+    "maximum_evaluation_wall_seconds": 1200,
+    "minimum_mtp_acceptance": 0.75,
+    "require_all_four_terminal": true,
+    "require_protocol_clean": true,
+    "require_runtime_contract_assertion": true
+  },
+  "budget_gate": {
+    "daily_limit_dollars": 5.0,
+    "minimum_reserved_credit_dollars": 1.0,
+    "require_no_active_instances": true,
+    "latest_credit_dollars": 0.402286,
+    "latest_local_day_charges_dollars": 2.221,
+    "launch_allowed_at_latest_check": false
+  },
+  "bootstrap_correction": {
+    "date": "2026-08-29",
+    "reason": "Prior quality-gate rentals terminated before ARC evaluation because the image bootstrap did not prove evaluator imports: one attempt omitted arc_eval_parse.py and another could not import numpy after uv installation.",
+    "fix": "The launcher now installs numpy/scipy into the exact evaluator interpreter with --reinstall --no-cache and verifies both imports before model setup; the current launcher also copies arc_eval_parse.py.",
+    "verified_shell_syntax": true
+  },
+  "next_action": "After a Vast refill, pass vast_daily_budget_guard.py with a one-dollar reserve and no active instances, then run this launcher exactly once. Do not broaden to holdout15 unless every quality, throughput, protocol, and runtime-contract gate passes."
+}

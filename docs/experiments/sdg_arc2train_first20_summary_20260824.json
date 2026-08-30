@@ -1,0 +1,46 @@
+{
+  "source_manifest": "docs/experiments/sdg_arc2train_first20_20260824.txt",
+  "source_split": "arc-agi-2_training",
+  "task_count": 20,
+  "artifact_root": "/media/jcole75/8T/arc2026-runs/sdg_summaries_first20_20260823",
+  "artifact_count": 40,
+  "artifact_total_bytes": 179251,
+  "prompt_policy": "identical five-section summary prompt for both teachers; thinking disabled",
+  "teachers": {
+    "nemotron35": {
+      "served_model": "nemotron-lightning-arc",
+      "rows": 20,
+      "schema_valid": 14,
+      "schema_valid_rate": 0.7,
+      "total_completion_tokens": 10351,
+      "mean_completion_tokens": 517.55,
+      "total_request_seconds": 34.30160093307495,
+      "mean_request_seconds": 1.7150800466537475,
+      "missing_tag_counts": {
+        "input_generation": 1,
+        "key_insight": 1,
+        "puzzle_concepts": 6,
+        "solution_steps": 1
+      }
+    },
+    "qwen36": {
+      "served_model": "qwen36-35b-a3b-arc",
+      "rows": 20,
+      "schema_valid": 19,
+      "schema_valid_rate": 0.95,
+      "total_completion_tokens": 35361,
+      "mean_completion_tokens": 1768.05,
+      "total_request_seconds": 157.7110514640808,
+      "mean_request_seconds": 7.88555257320404,
+      "missing_tag_counts": {
+        "solution_steps": 1
+      }
+    }
+  },
+  "manual_semantic_spot_check": {
+    "task_id": "00576224",
+    "nemotron35": "schema valid but incorrect 2x2-to-4x4 rule; gold targets are 6x6",
+    "qwen36": "correct 6x6 tile, horizontal-mirror, tile construction"
+  },
+  "evidence_boundary": "Schema validity is not semantic correctness. Generated programs, execution against demonstrations, and cross-program consensus are required before a summary can seed a synthetic puzzle."
+}

@@ -1,0 +1,49 @@
+{
+  "format_version": 1,
+  "experiment": "w512_candidate_verifier_expanded_policy_gate_v1_20260830",
+  "frozen_before_solution_scoring": true,
+  "ranking_input": {
+    "ranking_details_sha256": [
+      "4fa39cdcacd89bae0756e9b7e63ff2e001bb77218bfe9fabeea8bed9aa36c313",
+      "0bc7fb8eaae3fd72b57c15cfde6f46fc75fb5375eedfc46dda5a472f470f764c",
+      "c108f3cc324076b5581982f3f7f36b1d4eb62954fa14f33b3d96758574800506"
+    ],
+    "checkpoint_sha256": [
+      "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50",
+      "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+      "2363df863ec40a83c3e636e426f2132112a53945a4f2db82c3a2db8896649ea8"
+    ],
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "choose_formula_on": "dev15 official hybrid top-2 points, then fully solved tasks, then query hits",
+    "confirmation_labels_used_for_selection": false,
+    "preserve_primary_attempt_1": true
+  },
+  "expected_formula_order": [
+    "seed42_input_accuracy_mean",
+    "seed42_joint_loss_mean",
+    "seed43_input_accuracy_mean",
+    "seed43_joint_loss_mean",
+    "seed44_input_accuracy_mean",
+    "seed44_joint_loss_mean",
+    "ensemble3_input_accuracy_mean",
+    "channel_task_mean_input_accuracy_all",
+    "channel_task_worst_input_accuracy_all",
+    "channel_task_mean_input_accuracy_high",
+    "channel_task_worst_input_accuracy_high",
+    "channel_task_mean_input_loss_all",
+    "channel_task_worst_input_loss_all",
+    "channel_seed_vote_input_accuracy_all"
+  ],
+  "promotion_gate": {
+    "minimum_confirm15_hybrid_points": 10.0,
+    "minimum_full30_hybrid_points": 19.5,
+    "minimum_full30_fully_solved_tasks": 17,
+    "no_primary_slot_1_regression": true
+  },
+  "label_safety": "All input ranking policies and their merge receipts are frozen without a solution argument before the separate scorer may open solutions."
+}

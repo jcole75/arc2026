@@ -1,0 +1,125 @@
+{
+  "protocol": "qwen38-codeonly-label-free-step-frontier-v1",
+  "created_at": "2026-08-29T17:35:00Z",
+  "status": "isolated_remote_baseline_bundle_validated_waiting_for_queued_predecessors",
+  "hypothesis": "A label-free cap of 40 completed OpenCode turns preserves every observed positive task in the matched Phase-2 30K and 32K traces with a four-turn safety margin while terminating long unsuccessful tool loops earlier, improving official task points per wall hour.",
+  "evidence": {
+    "code30k_reference_root": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_bounded8k_code30k_holdout15_c8_gh200b_20260829",
+    "code32k_reference_root": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_holdout15_c8_gh200a_20260829",
+    "code30k_phase2_live_root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code30k_holdout15_c8_gh200b_20260829",
+    "code30k_phase2_max_positive_steps_at_freeze": 36,
+    "code30k_phase2_unsolved_tail_steps_at_freeze": 44,
+    "code30k_phase2_tail_step40_elapsed_seconds": 2974,
+    "code30k_phase2_projected_tail_seconds_saved_vs_3600_cap": 626,
+    "code30k_reference_max_positive_steps": 35,
+    "code32k_max_positive_steps": 23,
+    "code30k_unsolved_tasks_above_cap": {
+      "2d0172a1": 56,
+      "7b0280bc": 58,
+      "e12f9a14": 72
+    },
+    "code32k_unsolved_tasks_above_cap": {
+      "2d0172a1": 63,
+      "7b0280bc": 43,
+      "e12f9a14": 52
+    },
+    "caveat": "This is a prospective matched test. Historical step counts show retention potential but do not prove a rerun will solve the same stochastic tasks."
+  },
+  "frozen_panel": {
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25
+  },
+  "shared_settings": {
+    "model": "Qwen3.8-27B-NVFP4",
+    "phase": "phase2_code_only",
+    "reasoning_effort": "xhigh",
+    "context_size": 65536,
+    "planning_budget": 8192,
+    "stage_timeout_seconds": 3600,
+    "max_agent_steps": 40,
+    "concurrency": 8,
+    "job_order": "visible-sjf",
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "label_access": "none"
+  },
+  "arms": [
+    {
+      "name": "code30k_step40",
+      "output_limit": 30000,
+      "preferred_host": "gh200b",
+      "root_slug": "qwen38_27b_nvfp4_codeonly_phase2_stepcap40_code30k_holdout15_c8_gh200b_20260829",
+      "queue_unit": "arc-gh200b-codeonly-phase2-stepcap40-code30k-after-holdout15b-20260829.service",
+      "predecessor_unit": "arc-gh200b-codeonly-phase2-code30k-stage3000-holdout15b-after-stage2100-20260829.service",
+      "dashboard_unit": "arc-dashboard-gh200b-codeonly-phase2-stepcap40-code30k-holdout15-retry1-20260829.service"
+    },
+    {
+      "name": "code32k_step40",
+      "output_limit": 32768,
+      "preferred_host": "gh200a",
+      "root_slug": "qwen38_27b_nvfp4_codeonly_phase2_stepcap40_code32k_holdout15_c8_gh200a_20260829",
+      "queue_unit": "arc-gh200a-codeonly-phase2-stepcap40-code32k-after-holdout15b-20260829.service",
+      "predecessor_unit": "arc-gh200a-codeonly-phase2-code32k-stage3000-holdout15b-after-stage1800-20260829.service",
+      "dashboard_unit": "arc-dashboard-gh200a-codeonly-phase2-stepcap40-code32k-holdout15-retry1-20260829.service"
+    }
+  ],
+  "isolated_bundle": {
+    "remote_path": "/home/ubuntu/arc2026-staged/qwen38-stepcap40-20260829",
+    "sha256sums_sha256": "095672994094b15efab9a497ae3bdda2a7038447832c152aaa92063e97d127e7",
+    "launcher_sha256": "5700fdbdc4f71a679adf7c1dc03b576631112ab293ad97d3c9856c4a4409b4b1",
+    "deployed_and_verified_hosts": [
+      "gh200a",
+      "gh200b"
+    ]
+  },
+  "source_sha256": {
+    "src/modules/opencode_arc_runner.py": "4f40f6d5e75b0184a996d1393d1f4457b0a114624f333063f24973fd495e6b20",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py": "3ebcca5ab786e0a780136ccf78b0f1186e4fdb8fd34c9e77945e8dcee7ad1dbf",
+    "scripts/run_nvarc_opencode_fallback.py": "636a954f1051be707c1417e4dd0dcf48ee7389feebcb9eb30742e319f9771180",
+    "scripts/watch_arc_taskgroup_dashboard.py": "6c8d10c03ec16a04bff119abc31fd9d323c73ac5e871844548c3bf7efeefb2de",
+    "remote_baseline_src/modules/opencode_arc_runner.py": "7e5503ad2f9cf88c274182d02ddffe5685b966c0bd2ab3cd9cfb1901e58ab59e",
+    "remote_baseline_scripts/eval_opencode_precommit_reconcile_arc2.py": "ae3f20e23f4b132aa19e1ab1a183438d2b73f26d9afb5075b3b1fe22e4e4e932",
+    "remote_baseline_scripts/run_nvarc_opencode_fallback.py": "4ce16b8a07f39b9ba57a7288f71543bcdaa460f395f517122e2ca2dcbf7afd1b"
+  },
+  "validation": {
+    "python_compile": "passed",
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "focused_pytest": "101 passed, 1 skipped on the isolated patched trio with current compatible support modules; exact frozen remote support bundle passes all 99 applicable tests plus 1 skip, with two newer unrelated nvarc API tests excluded because that API is absent from the frozen remote baseline",
+    "archived_event_stream_parity": "13 step_finish events by final extraction and 13 by incremental reader"
+  },
+  "remote_safety_gate": "Do not replace the standard remote runner, protocol, or harness while existing queued launchers still require their previous exact hashes. Deploy an isolated source bundle or wait until those queues are terminal.",
+  "promotion_gate": {
+    "required_task_count": 15,
+    "required_query_count": 25,
+    "required_protocol_clean_tasks": 15,
+    "required_successful_forbidden_executions": 0,
+    "maximum_official_point_loss_vs_matching_uncapped_arm": 1.0,
+    "selection_order": [
+      "official_top2_points_per_wall_hour",
+      "official_top2_points",
+      "strict_top2_points",
+      "fully_solved_tasks_top2",
+      "smaller_output_limit"
+    ],
+    "full30_followup": "Only after a clean matched-15 arm passes the promotion gate."
+  }
+}

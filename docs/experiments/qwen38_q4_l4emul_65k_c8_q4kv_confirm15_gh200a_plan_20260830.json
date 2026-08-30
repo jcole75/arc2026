@@ -1,0 +1,91 @@
+{
+  "protocol": "qwen38-q4-l4emul-65k-c8-q4kv-confirm15-gh200a-v1",
+  "question": "Does the exact Q4 model retain ARC-2 quality with two full 65K slots per L4 when only the KV cache changes from q8_0 to q4_0?",
+  "selection_role": "Highest-upside L4 topology gate: double global concurrency from four to eight while preserving the model quantization and 65K context.",
+  "predecessor": {
+    "local_archive": "/media/jcole75/8T/arc2026-runs/qwen38_q4_l4emul_65k_c4_confirm15_gh200a_20260830",
+    "required_marker": "AUDIT_COMPLETE"
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "name": "dev",
+    "task_ids": [
+      "221dfab4", "2d0172a1", "332f06d7", "446ef5d2", "53fb4810",
+      "581f7754", "7666fa5d", "78332cb0", "7b0280bc", "88bcf3b4",
+      "8f215267", "9bbf930d", "b6f77b65", "dd6b8c4b", "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "qwen38-q4-l4emul-65k-c8-q4kv",
+    "gguf": "/home/ubuntu/models/qwen38/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "llama_server_sha256": "4a629d7bf8318be98bd31d90624e70ceb68bac9f1059a9856a5e547fd20eb4f0",
+    "endpoint": "http://127.0.0.1:8001",
+    "server_total_context": 524288,
+    "server_parallel": 8,
+    "context_per_slot": 65536,
+    "kv_cache": "q4_0",
+    "mtp_draft_tokens": 2
+  },
+  "l4_memory_preflight": {
+    "server_total_context": 131072,
+    "server_parallel": 2,
+    "context_per_slot": 65536,
+    "kv_cache": "q4_0",
+    "maximum_hbm_mib": 23000,
+    "archived_l4_replication_hbm_mib": 21148,
+    "must_pass_before_quality_gate": true
+  },
+  "prior_l4_evidence": {
+    "archive": "/media/jcole75/8T/arc2026-runs/qwen38-l4-runtime-concurrency-20260827-gcp-r2",
+    "sha256sums_sha256": "953f94a2a2a601c5002928344d33361492a52ab1b942e76620add63adf4a41a8",
+    "matched_serial_q8_completion_tokens_per_second": 21.488,
+    "q4_kv_two_slot_completion_tokens_per_second": 26.173,
+    "aggregate_gain_fraction": 0.218,
+    "quality_status_before_this_gate": "unmeasured"
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "request_context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 4800,
+    "concurrency": 8,
+    "airv_mode": "single",
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "job_order": "visible_sjf",
+    "sandbox_network_mode": "isolated"
+  },
+  "production_mapping": {
+    "kaggle_gpu_count": 4,
+    "servers_per_l4": 1,
+    "slots_per_l4": 2,
+    "context_per_slot": 65536,
+    "aggregate_concurrency": 8,
+    "maximum_generation_hours_for_120_tasks": 7.5,
+    "same_model_quantization": true,
+    "same_context_per_request": true,
+    "quality_server_on_gh200_is_single_process": true,
+    "throughput_transfer_is_directional": true
+  },
+  "stop_gate": {
+    "minimum_completed_tasks": 8,
+    "reference": "matched Q4 q8-KV 65K/c4 completed-task IDs",
+    "minimum_reference_official_points": 2.0,
+    "stop_only_if_official_and_strict_ratios_are_both_strictly_below": 0.5
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_exact_server_slot_count_context_and_kv": true,
+    "restore_preserved_vllm_container_after_terminal": true
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "format_version": 1,
+  "experiment": "w512_conjoint_verifier_task_consistent_source_ensemble3_v1_20260830",
+  "purpose": "Test whether one label-free alternative generation source chosen for every query in a task converts the stable W512 input-reconstruction gain into more fully solved tasks.",
+  "frozen_before_solution_scoring": true,
+  "ranking_input": {
+    "ranking_details_sha256": [
+      "37d12c62be46ef772f166f518076e2eb8ee34b021d7c65c08150bfcee85389fd",
+      "f03e9d2632b51703767ba75cad859f9926e4a787d35be9a9c4382a8ced2a2c9b",
+      "cfe353cb94354469d799756b94b6d35a5fcdbe9c9c0d17e69a9f1e858976b70d"
+    ],
+    "checkpoint_sha256": [
+      "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50",
+      "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+      "2363df863ec40a83c3e636e426f2132112a53945a4f2db82c3a2db8896649ea8"
+    ],
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "high_mask_threshold": 0.75,
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "alternative_sources": ["gh200b_pre32k", "gh200b_pre24k"],
+    "choose_formula_on": "dev15 official points, fully solved tasks, then query hits",
+    "confirmation_labels_used_for_selection": false,
+    "preserve_primary_attempt_1": true,
+    "selected_source_may_equal_primary_grid_for_a_query": true
+  },
+  "formulas": [
+    {"name": "source_task_mean_input_accuracy_all", "metric": "accuracy_all", "aggregation": "task_mean", "direction": "maximize"},
+    {"name": "source_task_worst_input_accuracy_all", "metric": "accuracy_all", "aggregation": "task_worst", "direction": "maximize"},
+    {"name": "source_task_mean_input_accuracy_high", "metric": "accuracy_high", "aggregation": "task_mean", "direction": "maximize"},
+    {"name": "source_task_worst_input_accuracy_high", "metric": "accuracy_high", "aggregation": "task_worst", "direction": "maximize"},
+    {"name": "source_task_mean_input_loss_all", "metric": "loss_all", "aggregation": "task_mean", "direction": "minimize"},
+    {"name": "source_task_worst_input_loss_all", "metric": "loss_all", "aggregation": "task_worst", "direction": "minimize"},
+    {"name": "source_seed_vote_input_accuracy_all", "metric": "accuracy_all", "aggregation": "seed_vote_task_mean", "direction": "maximize"}
+  ],
+  "scoring": {
+    "solution_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "metric": "official task macro top-2 with production primary preserved",
+    "promotion_gate": "confirm15 official points >= 10.0, full30 official points >= 19.5, and full30 fully solved tasks >= 17"
+  },
+  "label_safety": "Ranker accepts only candidate bank plus verifier details and emits a receipt before the separate scorer is allowed to open solutions."
+}

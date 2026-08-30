@@ -1,0 +1,44 @@
+{
+  "protocol": "qwen38-nvfp4-65k-c4-confirm15-gh200b-v1",
+  "question": "Does reducing the proven 27B NVFP4 evaluator from c8 to the four-L4-shaped c4 topology preserve quality while the exact Q4 c4 arm runs on A?",
+  "selection_role": "Matched precision-versus-quantization diagnostic for the Q4 65K/c4 arm; stop-gated after at least eight matched tasks.",
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 4
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 8400,
+    "planning_budget": 8192,
+    "airv_mode": "single",
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "job_order": "visible_sjf",
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "stop_gate": {
+    "minimum_completed_tasks": 8,
+    "minimum_matched_reference_points": 2.0,
+    "stop_if_both_official_ratios_strictly_below": 0.5,
+    "reference": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage1800_holdout15_c8_gh200a_20260829/independent_score.json"
+  },
+  "input_sha256": {
+    "challenges": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "empty_submission": "50c6b3cf98a97d38ac5a826f0b01bd2eef9038af386975bac426f13071f5fb7e"
+  }
+}

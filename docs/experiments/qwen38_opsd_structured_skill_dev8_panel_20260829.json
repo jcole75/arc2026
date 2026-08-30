@@ -1,0 +1,23 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "Reuse the frozen OPSD public development panel; select only from the challenge projection and never from solution labels.",
+  "source": {
+    "path": "/home/ubuntu/arc2026/data/arc-agi-2_training_challenges.json",
+    "sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "task_count": 1000
+  },
+  "dev_task_ids": [
+    "ff72ca3e",
+    "12422b43",
+    "31adaf00",
+    "88207623",
+    "dae9d2b5",
+    "3428a4f5",
+    "9110e3c5",
+    "1cf80156"
+  ],
+  "task_count": 8,
+  "query_count": 11,
+  "selection_used_solution_labels": false
+}

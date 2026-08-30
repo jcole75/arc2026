@@ -1,0 +1,37 @@
+{
+  "input_jsonl": "/media/jcole75/8T/arc2026-datasets/sdg/qwen36_mix20_all6_20260824/pairs.canonical_unique.jsonl",
+  "input_bytes": 85781,
+  "input_sha256": "673980f836d51b1ce18d6efa68c377235e99602f96c4ddf2565158e99da4a8eb",
+  "input_pairs": 106,
+  "source_tasks": [
+    "mix_00576224_05269061_df2695ddeb",
+    "mix_00576224_070dd51e_d542f9cd04",
+    "mix_007bbfb7_05269061_620f9c450d",
+    "mix_007bbfb7_070dd51e_9c749820a6",
+    "mix_05269061_070dd51e_3b92f65f1b"
+  ],
+  "pairs_per_source_task": {
+    "mix_00576224_05269061_df2695ddeb": 30,
+    "mix_00576224_070dd51e_d542f9cd04": 1,
+    "mix_007bbfb7_05269061_620f9c450d": 30,
+    "mix_007bbfb7_070dd51e_9c749820a6": 15,
+    "mix_05269061_070dd51e_3b92f65f1b": 30
+  },
+  "eligible_source_tasks": [
+    "mix_00576224_05269061_df2695ddeb",
+    "mix_007bbfb7_05269061_620f9c450d",
+    "mix_007bbfb7_070dd51e_9c749820a6",
+    "mix_05269061_070dd51e_3b92f65f1b"
+  ],
+  "excluded_source_tasks": [
+    "mix_00576224_070dd51e_d542f9cd04"
+  ],
+  "excluded_pairs": 1,
+  "demonstrations_per_record": 2,
+  "records": 105,
+  "output_jsonl": "/media/jcole75/8T/arc2026-datasets/sdg/qwen36_mix20_all6_20260824/qwen_nvarc_chat_demo2.jsonl.gz",
+  "output_bytes": 11366,
+  "output_sha256": "ac7ba9236c706480aa13939579fa765c35dae24ba1a1d22a2c27454d01fc6b7c",
+  "selection": "For target i, use the next N same-source pairs cyclically as demonstrations.",
+  "evaluation_boundary": "Training-only SDG pairs; fixed holdout30 solutions were used only by prior collision audits."
+}

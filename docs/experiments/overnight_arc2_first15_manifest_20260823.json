@@ -1,0 +1,17 @@
+{
+  "campaign": "overnight_arc2_nemotron_codet5_20260823",
+  "created_at": "2026-08-23T21:56:00-05:00",
+  "selection_rule": "First 15 keys in source challenge JSON insertion order; first3 and first5 are strict prefixes.",
+  "challenge_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+  "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+  "solutions_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json",
+  "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+  "first3": ["16b78196", "16de56c4", "221dfab4"],
+  "first5": ["16b78196", "16de56c4", "221dfab4", "247ef758", "2d0172a1"],
+  "first15": [
+    "16b78196", "16de56c4", "221dfab4", "247ef758", "2d0172a1",
+    "332f06d7", "36a08778", "3dc255db", "409aa875", "446ef5d2",
+    "4a21e3da", "4c416de3", "53fb4810", "581f7754", "62593bfd"
+  ],
+  "evaluation_boundary": "Solutions are used only for post-generation scoring; prompts receive challenges and demonstrations only."
+}

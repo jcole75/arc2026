@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "Frozen public-training validation panel: take the first eight task IDs in sorted ARC-AGI-2 public-training challenge order after excluding every public task used to derive the process wiki. Selection reads challenge keys only and does not read validation solutions.",
+  "source": {
+    "path": "/home/ubuntu/arc2026-staged/qwen38-wikiskill-public-validation8-20260830/data/arc-agi-2_training_challenges.json",
+    "sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "task_count": 1000
+  },
+  "dev_task_ids": [
+    "00576224",
+    "007bbfb7",
+    "009d5c81",
+    "00d62c1b",
+    "00dbd492",
+    "017c7c7b",
+    "025d127b",
+    "03560426"
+  ],
+  "task_count": 8,
+  "query_count": 8,
+  "selection_used_solution_labels": false,
+  "source_public_training_tasks_excluded": true,
+  "role": "public_training_disjoint_validation_before_any_holdout_confirmation"
+}

@@ -1,0 +1,35 @@
+{
+  "observed_at": "2026-08-24T01:51:09-05:00",
+  "kernel_event_at": "2026-08-24T01:45:38-05:00",
+  "device": "0000:01:00.0 NVIDIA GeForce RTX 3090",
+  "xid": 79,
+  "kernel_message": "GPU has fallen off the bus",
+  "nvidia_smi_error": "Unable to determine the device handle for GPU0000:01:00.0: Unknown Error",
+  "last_read_only_recheck": "2026-08-24T05:29:03-05:00",
+  "last_recheck_result": "after an abrupt workstation reboot, nvidia-smi failed because it could not communicate with the NVIDIA driver",
+  "workstation_reboot": {
+    "previous_boot_last_journal_entry": "2026-08-24T05:13:38-05:00",
+    "new_boot": "2026-08-24T05:14:54-05:00",
+    "clean_shutdown_evidence": false,
+    "new_boot_storage_warning": "FAT-fs (sdd1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.",
+    "cause_confirmed": false
+  },
+  "affected_run": "qwen35_4b_arc2_aug128plus512plus1536_6k_20260824",
+  "last_telemetry": {
+    "items": 128,
+    "planned_items": 1536,
+    "optimizer_steps": 128,
+    "loss": 0.1017,
+    "tokens_per_second": 302.7,
+    "peak_allocated_mib": 13504.1
+  },
+  "run_log": "/media/jcole75/8T/arc2026-runs/qwen35_4b_arc2_aug128plus512plus1536_6k_20260824/train.log",
+  "checkpoint_written": false,
+  "actions": [
+    "Canceled the dependent evaluator watcher",
+    "Sent SIGTERM and then SIGKILL only to the blocked training process",
+    "Preserved the failed log and the prior known-good 128+512 adapter",
+    "Did not initiate the later workstation reboot, reset PCIe, reset the driver, or touch unrelated processes",
+    "After the reboot, performed only read-only uptime, journal, and nvidia-smi checks; did not run fsck or restart local GPU work"
+  ]
+}

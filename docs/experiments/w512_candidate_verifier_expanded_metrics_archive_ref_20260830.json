@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "metrics_archive": "/media/jcole75/8T/arc2026-runs/w512_candidate_verifier_expanded_nvfp4_ensemble3_v1_gh200a_20260830",
+  "metrics_archive_sha256sums_sha256": "d0687f814fb7f7f26bd85bb6604e0f5dda28459f201510b1f3e75d586e155b0d",
+  "remote_rankings_contained_solutions": false,
+  "seed_count": 3,
+  "checkpoint_seeds": [42, 43, 44],
+  "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4"
+}

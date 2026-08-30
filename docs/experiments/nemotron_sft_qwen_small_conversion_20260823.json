@@ -1,0 +1,11 @@
+{
+  "input": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1/data/small_no_reasoning_no_tools/data.jsonl",
+  "input_sha256": "36afabc43cb44375cdd9f515582353cbd05cc57f985304fa2022a55d5e414fb8",
+  "output": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1/derived/qwen_small_no_reasoning_no_tools.jsonl",
+  "output_sha256": "08442f7853e0e049d9849e88f5ee84d27d50a207062d0eb5d3aebab39df5adff",
+  "rows_seen": 73,
+  "rows_written": 73,
+  "rows_rejected": 0,
+  "selection": "ordered single-turn system-user-assistant rows with no tools",
+  "label_policy": "only the assistant span is labeled by the downstream trainer"
+}

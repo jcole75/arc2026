@@ -1,0 +1,1488 @@
+{
+  "scope": {
+    "holdout_task_count": 30,
+    "holdout_task_ids": [
+      "16b78196",
+      "16de56c4",
+      "221dfab4",
+      "247ef758",
+      "2d0172a1",
+      "332f06d7",
+      "36a08778",
+      "3dc255db",
+      "409aa875",
+      "446ef5d2",
+      "4a21e3da",
+      "4c416de3",
+      "53fb4810",
+      "581f7754",
+      "62593bfd",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b3084d4",
+      "88bcf3b4",
+      "8f215267",
+      "9385bd28",
+      "9bbf930d",
+      "abc82100",
+      "b6f77b65",
+      "c7f57c3e",
+      "d35bdbdc",
+      "dd6b8c4b",
+      "e12f9a14",
+      "f560132c"
+    ],
+    "challenge_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "dataset_root": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-RL-ARC-AGI-v1",
+    "dataset_readme_sha256": "b1130db71d4a08964d29721e1eda5506ac11d579127ef03e52e31277fa5a6d8a"
+  },
+  "files": [
+    {
+      "variant": "python_inductive",
+      "split": "train",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-RL-ARC-AGI-v1/data/python_inductive/train.jsonl",
+      "sha256": "5c8a0f5e709f035810568db65fd46dc81d4d4246fb708e0bc4294da1b347f0a8",
+      "row_count": 10000,
+      "holdout_overlap_task_count": 0,
+      "holdout_overlap_task_ids": [],
+      "holdout_overlap_row_count": 0,
+      "direct_exact_row_count": 0,
+      "original_exact_row_count": 0,
+      "matched_rows": []
+    },
+    {
+      "variant": "python_inductive",
+      "split": "validation",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-RL-ARC-AGI-v1/data/python_inductive/validation.jsonl",
+      "sha256": "ee8d218e8fde4d95b05838c86abc4aa1c64feb1cd78d61bad0a541c8961b32ec",
+      "row_count": 514,
+      "holdout_overlap_task_count": 30,
+      "holdout_overlap_task_ids": [
+        "16b78196",
+        "16de56c4",
+        "221dfab4",
+        "247ef758",
+        "2d0172a1",
+        "332f06d7",
+        "36a08778",
+        "3dc255db",
+        "409aa875",
+        "446ef5d2",
+        "4a21e3da",
+        "4c416de3",
+        "53fb4810",
+        "581f7754",
+        "62593bfd",
+        "7666fa5d",
+        "78332cb0",
+        "7b0280bc",
+        "7b3084d4",
+        "88bcf3b4",
+        "8f215267",
+        "9385bd28",
+        "9bbf930d",
+        "abc82100",
+        "b6f77b65",
+        "c7f57c3e",
+        "d35bdbdc",
+        "dd6b8c4b",
+        "e12f9a14",
+        "f560132c"
+      ],
+      "holdout_overlap_row_count": 30,
+      "direct_exact_row_count": 16,
+      "original_exact_row_count": 16,
+      "matched_rows": [
+        {
+          "task_id": "b6f77b65",
+          "problem_id": "b6f77b65",
+          "direct_exact_query_indices": [
+            1
+          ],
+          "original_exact_query_indices": [
+            1
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "7b3084d4",
+          "problem_id": "7b3084d4",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "53fb4810",
+          "problem_id": "53fb4810",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 6}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://cpu-dm-0001:8000/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "8f215267",
+          "problem_id": "8f215267",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "581f7754",
+          "problem_id": "581f7754",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "7666fa5d",
+          "problem_id": "7666fa5d",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://cpu-dm-0001:8000/deepseek-ai/DeepSeek-V3.2?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "d35bdbdc",
+          "problem_id": "d35bdbdc",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 0}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [1, 2, 3, 0], \"has_output\": true}"
+          ],
+          "generator": "vllm-http://cpu-dm-0001:8000/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "36a08778",
+          "problem_id": "36a08778",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://10.109.27.133:8000/deepseek-ai/DeepSeek-V3.2?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "332f06d7",
+          "problem_id": "332f06d7",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 9, 1, 3, 2, 4, 7, 6, 5, 8], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [1, 2, 3, 4, 0], \"has_output\": true}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2, 3], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/deepseek-ai/DeepSeek-V3.2?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "3dc255db",
+          "problem_id": "3dc255db",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 1}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 7, 9, 2, 1, 5, 8, 4, 3, 6], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [3, 2, 0, 1], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "problem_id": "dd6b8c4b",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"smart_permute\", \"permutation\": [2, 5, 9, 3, 1, 8, 7, 0, 4, 6], \"preserve_background\": false}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "16de56c4",
+          "problem_id": "16de56c4",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 3, 4, 2, 9, 8, 7, 5, 6, 1], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [1, 0, 3, 2], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/Qwen/Qwen3-235B-A22B-Thinking-2507-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "247ef758",
+          "problem_id": "247ef758",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [5, 1, 3, 7, 9, 4, 8, 0, 6, 2], \"preserve_background\": false}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "e12f9a14",
+          "problem_id": "e12f9a14",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 4}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [4, 0, 2, 3, 1], \"has_output\": true}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "4a21e3da",
+          "problem_id": "4a21e3da",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 6}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "9385bd28",
+          "problem_id": "9385bd28",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 1}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "2d0172a1",
+          "problem_id": "2d0172a1",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 4}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 7, 8, 9, 3, 5, 6, 2, 1, 4], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [0, 1, 4, 3, 2], \"has_output\": true}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2, 3], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/Qwen/Qwen3-235B-A22B-Thinking-2507-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "78332cb0",
+          "problem_id": "78332cb0",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 0}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [2, 1, 3, 0], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/zai-org/GLM-4.7-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "221dfab4",
+          "problem_id": "221dfab4",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 3}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [8, 6, 2, 9, 5, 4, 3, 0, 1, 7], \"preserve_background\": false}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [2, 0, 1], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/zai-org/GLM-4.7-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "16b78196",
+          "problem_id": "16b78196",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "f560132c",
+          "problem_id": "f560132c",
+          "direct_exact_query_indices": [
+            1
+          ],
+          "original_exact_query_indices": [
+            1
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "62593bfd",
+          "problem_id": "62593bfd",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "409aa875",
+          "problem_id": "409aa875",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "4c416de3",
+          "problem_id": "4c416de3",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "7b0280bc",
+          "problem_id": "7b0280bc",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "c7f57c3e",
+          "problem_id": "c7f57c3e",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "88bcf3b4",
+          "problem_id": "88bcf3b4",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "9bbf930d",
+          "problem_id": "9bbf930d",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "abc82100",
+          "problem_id": "abc82100",
+          "direct_exact_query_indices": [
+            1
+          ],
+          "original_exact_query_indices": [
+            1
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "446ef5d2",
+          "problem_id": "446ef5d2",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "transductive",
+      "split": "train",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-RL-ARC-AGI-v1/data/transductive/train.jsonl",
+      "sha256": "faf429838a1f73f5a5bda44c254a11dd8a9fd26324da3cc23f525161cac64bcd",
+      "row_count": 10000,
+      "holdout_overlap_task_count": 0,
+      "holdout_overlap_task_ids": [],
+      "holdout_overlap_row_count": 0,
+      "direct_exact_row_count": 0,
+      "original_exact_row_count": 0,
+      "matched_rows": []
+    },
+    {
+      "variant": "transductive",
+      "split": "validation",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-RL-ARC-AGI-v1/data/transductive/validation.jsonl",
+      "sha256": "3e0d74f529bf63c354bef7fad69e85b8503cd5158bd2135686cf5a0057922f3f",
+      "row_count": 514,
+      "holdout_overlap_task_count": 30,
+      "holdout_overlap_task_ids": [
+        "16b78196",
+        "16de56c4",
+        "221dfab4",
+        "247ef758",
+        "2d0172a1",
+        "332f06d7",
+        "36a08778",
+        "3dc255db",
+        "409aa875",
+        "446ef5d2",
+        "4a21e3da",
+        "4c416de3",
+        "53fb4810",
+        "581f7754",
+        "62593bfd",
+        "7666fa5d",
+        "78332cb0",
+        "7b0280bc",
+        "7b3084d4",
+        "88bcf3b4",
+        "8f215267",
+        "9385bd28",
+        "9bbf930d",
+        "abc82100",
+        "b6f77b65",
+        "c7f57c3e",
+        "d35bdbdc",
+        "dd6b8c4b",
+        "e12f9a14",
+        "f560132c"
+      ],
+      "holdout_overlap_row_count": 30,
+      "direct_exact_row_count": 16,
+      "original_exact_row_count": 16,
+      "matched_rows": [
+        {
+          "task_id": "b6f77b65",
+          "problem_id": "b6f77b65",
+          "direct_exact_query_indices": [
+            1
+          ],
+          "original_exact_query_indices": [
+            1
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "7b3084d4",
+          "problem_id": "7b3084d4",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "53fb4810",
+          "problem_id": "53fb4810",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 6}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://cpu-dm-0001:8000/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "8f215267",
+          "problem_id": "8f215267",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "581f7754",
+          "problem_id": "581f7754",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://100.66.90.16:22097/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "7666fa5d",
+          "problem_id": "7666fa5d",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://cpu-dm-0001:8000/deepseek-ai/DeepSeek-V3.2?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "d35bdbdc",
+          "problem_id": "d35bdbdc",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 0}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [1, 2, 3, 0], \"has_output\": true}"
+          ],
+          "generator": "vllm-http://cpu-dm-0001:8000/moonshotai/Kimi-K2.5?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "36a08778",
+          "problem_id": "36a08778",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": "vllm-http://10.109.27.133:8000/deepseek-ai/DeepSeek-V3.2?enable_thinking=true&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "332f06d7",
+          "problem_id": "332f06d7",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 9, 1, 3, 2, 4, 7, 6, 5, 8], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [1, 2, 3, 4, 0], \"has_output\": true}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2, 3], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/deepseek-ai/DeepSeek-V3.2?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "3dc255db",
+          "problem_id": "3dc255db",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 1}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 7, 9, 2, 1, 5, 8, 4, 3, 6], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [3, 2, 0, 1], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "problem_id": "dd6b8c4b",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"smart_permute\", \"permutation\": [2, 5, 9, 3, 1, 8, 7, 0, 4, 6], \"preserve_background\": false}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "16de56c4",
+          "problem_id": "16de56c4",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 3, 4, 2, 9, 8, 7, 5, 6, 1], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [1, 0, 3, 2], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/Qwen/Qwen3-235B-A22B-Thinking-2507-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "247ef758",
+          "problem_id": "247ef758",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [5, 1, 3, 7, 9, 4, 8, 0, 6, 2], \"preserve_background\": false}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "e12f9a14",
+          "problem_id": "e12f9a14",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 4}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [4, 0, 2, 3, 1], \"has_output\": true}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "4a21e3da",
+          "problem_id": "4a21e3da",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 6}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "9385bd28",
+          "problem_id": "9385bd28",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 1}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}"
+          ],
+          "generator": "vllm-http://10.109.27.133:8000/moonshotai/Kimi-K2.5?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "2d0172a1",
+          "problem_id": "2d0172a1",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 4}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [0, 7, 8, 9, 3, 5, 6, 2, 1, 4], \"preserve_background\": true}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [0, 1, 4, 3, 2], \"has_output\": true}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2, 3], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/Qwen/Qwen3-235B-A22B-Thinking-2507-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "78332cb0",
+          "problem_id": "78332cb0",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 0}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [2, 1, 3, 0], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1, 2], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/zai-org/GLM-4.7-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "221dfab4",
+          "problem_id": "221dfab4",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [
+            "{\"name\": \"d4\", \"transformation_index\": 3}",
+            "{\"name\": \"scale\", \"scale_factor\": 2}",
+            "{\"name\": \"smart_permute\", \"permutation\": [8, 6, 2, 9, 5, 4, 3, 0, 1, 7], \"preserve_background\": false}",
+            "{\"name\": \"shuffle_boards\", \"permutation\": [2, 0, 1], \"has_output\": true}",
+            "{\"name\": \"pad\", \"top\": 0, \"bottom\": 0, \"left\": 0, \"right\": 0}",
+            "{\"name\": \"slice_train\", \"selected_indices\": [0, 1], \"max_examples\": 5}"
+          ],
+          "generator": "vllm-http://100.66.111.181:8000/zai-org/GLM-4.7-FP8?enable_thinking=true&max_tokens=65536&api_key=sk-serve",
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "16b78196",
+          "problem_id": "16b78196",
+          "direct_exact_query_indices": [],
+          "original_exact_query_indices": [],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "f560132c",
+          "problem_id": "f560132c",
+          "direct_exact_query_indices": [
+            1
+          ],
+          "original_exact_query_indices": [
+            1
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "62593bfd",
+          "problem_id": "62593bfd",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "409aa875",
+          "problem_id": "409aa875",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "4c416de3",
+          "problem_id": "4c416de3",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "7b0280bc",
+          "problem_id": "7b0280bc",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "c7f57c3e",
+          "problem_id": "c7f57c3e",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "88bcf3b4",
+          "problem_id": "88bcf3b4",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "9bbf930d",
+          "problem_id": "9bbf930d",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "abc82100",
+          "problem_id": "abc82100",
+          "direct_exact_query_indices": [
+            1
+          ],
+          "original_exact_query_indices": [
+            1
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        },
+        {
+          "task_id": "446ef5d2",
+          "problem_id": "446ef5d2",
+          "direct_exact_query_indices": [
+            0
+          ],
+          "original_exact_query_indices": [
+            0
+          ],
+          "augmentation": {
+            "augmentation_index": 0,
+            "is_augmented": false,
+            "d4_index": null,
+            "color_permutation": null,
+            "train_shuffle": null
+          },
+          "metadata_applied_augmentations": [],
+          "generator": null,
+          "used_in": [
+            "ultra_v3"
+          ]
+        }
+      ]
+    }
+  ],
+  "interpretation_boundary": "Task-ID presence in validation is expected evaluation overlap, not evidence of training leakage. Training overlap is reported separately. Exact signatures check the published row and original_problem fields against each holdout query; transformed validation rows can share a task ID without byte-identical grids."
+}

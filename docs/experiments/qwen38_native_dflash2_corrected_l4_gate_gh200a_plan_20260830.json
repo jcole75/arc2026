@@ -1,0 +1,62 @@
+{
+  "format_version": 1,
+  "experiment": "qwen38_native_dflash2_corrected_l4_gate_retry2_gh200a_20260830",
+  "purpose": "Repeat the native DFlash2 speed gate after the first corrected gate exposed two harness defects: repetitions was omitted from the serialized contract, and random tool-call ids made semantically identical outputs compare unequal. Compare K=4 and K=7 against native MTP2 under a matched L4-fit server contract.",
+  "frozen_before_launch": true,
+  "host": "ubuntu@192.222.50.245",
+  "predecessor_archive": "/media/jcole75/8T/arc2026-runs/w512_conjoint_verifier_seed44_step1000_full30_eval_gh200a_20260830",
+  "base_model": {
+    "path": "/home/ubuntu/models/qwen38/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372"
+  },
+  "runtime": {
+    "commit": "0b5be7e4a25862bc2777d0c47eae18788a8c963a",
+    "server_sha256": "d3a1cffb6ad764ed3a3e513de43eff7af064de7ae4a393b2fa2d657a48fdce76"
+  },
+  "draft_model": {
+    "path": "/home/ubuntu/models/qwen38-dflash2/Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+    "sha256": "1a25c56858e1ebe93f2718ac1d49d1151f9323325c1bbfd6209370f4db131ebd"
+  },
+  "matched_server_contract": {
+    "parallel": 1,
+    "context_size": 65536,
+    "kv_cache": "q8_0",
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "port": 8001,
+    "temperature": 1.0,
+    "reasoning_effort": "xhigh",
+    "reasoning_budget": 8192
+  },
+  "arms": [
+    {"candidate_id": "mtp2", "spec_type": "draft-mtp", "draft_n_max": 2},
+    {"candidate_id": "dflash2_k4", "spec_type": "draft-dflash", "draft_n_max": 4},
+    {"candidate_id": "dflash2_k7", "spec_type": "draft-dflash", "draft_n_max": 7}
+  ],
+  "benchmark": {
+    "concurrency": 1,
+    "rounds": 3,
+    "repetitions": 2,
+    "max_tokens": 4096,
+    "thinking_budget": 512,
+    "temperature": 0.0,
+    "seed": 260831,
+    "allow_matched_length_limited_response_for_speed_only": true,
+    "explicitly_require_parsed_tool_call": true,
+    "explicitly_require_live_server_after_benchmark": true
+  },
+  "promotion_gates": {
+    "maximum_process_memory_mib": 23000,
+    "minimum_wall_speedup": 1.05,
+    "minimum_throughput_speedup": 1.05,
+    "contract_equal": true,
+    "semantic_responses_equal_excluding_random_tool_call_ids": true,
+    "finish_reason_and_per_request_token_profiles_equal": true,
+    "prompt_token_accounting_equal": true,
+    "completion_token_accounting_equal": true,
+    "zero_null_finish_reasons": true,
+    "at_least_one_parsed_tool_call": true
+  },
+  "resource_contract": "Wait for the seed-44 verifier archive and DFlash staging audit, require an idle GPU and no evaluator, use only port 8001, and restore qwen38-opencode-precommit-fixed-c30 on every terminal path.",
+  "quality_contract": "This label-free synthetic gate can nominate one speed candidate only. Any nominee must pass a later bounded ARC OpenCode quality arm before Kaggle integration."
+}

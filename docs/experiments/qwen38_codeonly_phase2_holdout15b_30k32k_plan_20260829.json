@@ -1,0 +1,96 @@
+{
+  "schema": "qwen38-codeonly-phase2-holdout15b-plan-v1",
+  "preregistered_at": "2026-08-29T12:12:14-05:00",
+  "objective": "Extend the matched Phase-2-only 30K/32K protocol from the repeatedly tested first 15 tasks to the complementary 15 tasks, preserving a 15-task execution unit while producing a full holdout30 comparison and keeping both GH200s occupied after the timeout-frontier queue.",
+  "status": "queued_after_timeout_frontier_short_caps",
+  "tasks": [
+    "16b78196",
+    "16de56c4",
+    "247ef758",
+    "36a08778",
+    "3dc255db",
+    "409aa875",
+    "4a21e3da",
+    "4c416de3",
+    "62593bfd",
+    "7b3084d4",
+    "9385bd28",
+    "abc82100",
+    "c7f57c3e",
+    "d35bdbdc",
+    "f560132c"
+  ],
+  "query_count": 25,
+  "frozen_settings": {
+    "model": "qwen38-nvfp4",
+    "context_size": 65536,
+    "reasoning_variant": "xhigh",
+    "reasoning_budget": 8192,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stage_timeout": 3000,
+    "concurrency": 8,
+    "job_order": "visible-sjf",
+    "deadline_seconds": 10800,
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "stop_on_training_pass": true
+  },
+  "rationale": {
+    "historical_holdout15b_reference": {
+      "protocol": "older code-only xhigh 32K precommit path",
+      "official_top1_points": 6.0,
+      "official_top2_points": 6.0,
+      "fully_solved_tasks": 5,
+      "wall_seconds": 6330.826,
+      "dashboard_sha256": "3f573cbad9f65e7b274d81bdb6f7ec5a92ad5fb912d0a3948eba55e03aea4c22"
+    },
+    "reason": "First-15 repeats alone cannot establish holdout30 generalization. A matched complementary panel also tests whether the Phase-2-only prompt retains the historical second-panel quality while reducing wall time. The common 3000-second cap is conservative enough to preserve quality while making 30K versus 32K directly comparable."
+  },
+  "arms": [
+    {
+      "host": "gh200a",
+      "output_limit": 32768,
+      "stage_timeout": 3000,
+      "root_slug": "qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage3000_holdout15b_c8_gh200a_20260829",
+      "queue_unit": "arc-gh200a-codeonly-phase2-code32k-stage3000-holdout15b-after-stage1800-20260829.service",
+      "predecessor_unit": "arc-gh200a-codeonly-phase2-code32k-stage1800-after-stage3000-20260829.service",
+      "dashboard_stem": "grouped-gh200a-codeonly-phase2-bounded8k-code32k-stage3000-holdout15b-20260829"
+    },
+    {
+      "host": "gh200b",
+      "output_limit": 30000,
+      "stage_timeout": 3000,
+      "root_slug": "qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code30k_stage3000_holdout15b_c8_gh200b_20260829",
+      "queue_unit": "arc-gh200b-codeonly-phase2-code30k-stage3000-holdout15b-after-stage2100-20260829.service",
+      "predecessor_unit": "arc-gh200b-codeonly-phase2-code30k-stage2100-after-stage3000-20260829.service",
+      "dashboard_stem": "grouped-gh200b-codeonly-phase2-bounded8k-code30k-stage3000-holdout15b-20260829"
+    }
+  ],
+  "selection_rule": {
+    "primary": "official task-macro top2 points per observed wall hour over the combined first and complementary panels",
+    "secondary": [
+      "combined official task-macro top1 points",
+      "combined strict task-macro top2 points",
+      "fully solved tasks",
+      "additive task coverage",
+      "host-matched task seconds"
+    ],
+    "required_integrity": [
+      "15 tasks and 25 queries per arm",
+      "15 protocol-clean tasks per arm",
+      "zero successful forbidden executions",
+      "zero workspace audit issues",
+      "clean runtime tool audit",
+      "immutable archive with SHA256SUMS"
+    ]
+  },
+  "script_sha256": {
+    "launcher": "6d798c1b427912162b0946a16250e7df7ace8dca15978917540dfa95535636fc",
+    "queue": "7224b972f0eaccea6966f83a063329a42d9b5db6a5e5daf56136b53eb8c583c8",
+    "finalizer": "6f1ee2ca53fe022a9433cc86238d6e24a94bbb5e6be568b4077df142d4678a5b",
+    "full30_comparator": "649e4f3e049e12442dbca7feb866d07c4e436eec929c39519293677494f0e77a",
+    "full30_comparison_finalizer": "8fc50e998208b66d093a1ff2054317c9cd3239ec665c8d83f227a0c54f7fb0e9",
+    "full30_comparator_tests": "5a02d5164af3c00e771431553e10778503193db34a6cb4b240f80e28697b656e"
+  }
+}

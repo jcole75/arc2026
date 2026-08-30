@@ -1,0 +1,23 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "Frozen eight-task panel selected from the immutable holdout30 challenge order using only the challenge source; no solution labels are used.",
+  "source": {
+    "path": "/home/ubuntu/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "dev_task_ids": [
+    "16b78196",
+    "16de56c4",
+    "247ef758",
+    "36a08778",
+    "3dc255db",
+    "409aa875",
+    "446ef5d2",
+    "4a21e3da"
+  ],
+  "task_count": 8,
+  "query_count": 13,
+  "selection_used_solution_labels": false
+}

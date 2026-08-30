@@ -808,11 +808,180 @@ no evaluator or model server was signaled.  Exact procedure, hashes, and
 race-abort gates are in
 `docs/experiments/full30_c12_pre32k_one_factor_contract_20260827.md`.
 
-### Full30 c8/32K launch-readiness audit (not launched)
+A32 subsequently terminated naturally with all 15 tasks / 25 queries and no
+runner or query error.  Independent official top-1/top-2 scoring is
+7.3333333333/15 at both ranks (12/25 query hits), with no top-2-only lift.
+Wall is 12,927.056 seconds; high-precision task time sums to 69,718.675
+seconds and has a 3,229.683-second median.  `332f06d7` made one prohibited
+execution of its own solver on the label-free test input but scored zero, so
+the strict no-test-execution score and hits remain numerically identical to
+official.  No other task inspected solver output.
 
-The underlying 32K contract is ready on either GH200, but a full30 launch is
-intentionally blocked on the mirrored rolling decision.  Both hosts currently
-match the same frozen hashes: checkpoint-fixed fallback runner
+The complete archive is
+`/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T0439Z-gh200a-rolling-confirm15-pre32k-complete`.
+Its audit covers 25 records, 15/15 workspaces, and 513 unique calls with zero
+successful forbidden access.  The scanner's five attempted-but-blocked
+network flags on `446ef5d2` are independently adjudicated false positives:
+all are local Python heredocs, and the regular expression mistakes a
+line-initial variable `nc = Counter(...)` for the netcat command.  There are
+zero genuine network attempts.  The 459-entry `SHA256SUMS` hashes to
+`a04aa459a6ab88da1199611f137f11b58338f79a7f0a006dcae5221672858a60`
+and verifies cleanly.  A's rolling queue remains active only for the two A24
+tasks, so its c8 full30 supervisor correctly remains pending.
+
+Dashboard commit `7203c24` fixes the corresponding presentation ambiguity:
+an unadmitted arm now renders as `Queued` / `Waiting for preceding
+experiment` in both its page and the central index instead of looking like a
+stopped or active zero-result run.  Nineteen focused tests, Ruff, and
+`py_compile` passed.  Only the 11 read-only dashboard collectors were
+restarted; evaluators and vLLMs were untouched.  The waiting B c12 dashboard
+now correctly reports 30 queued tasks, 0/50 completed queries,
+`active=false`, and `final=false`, while still showing the live B server's
+request metrics.  This is a dashboard-state correction, not evaluator or
+score evidence.
+
+B32 subsequently terminated naturally, completing the B rolling queue at
+30/30 jobs with no orchestrator failure.  Independent scoring of all 15 tasks
+/ 25 queries gives **5.0/15** at both official ranks and **5.0/15** at both
+strict no-test-execution ranks (7/25 query hits at either rank).  There is no
+top-2-only lift and no solver-output-inspection attempt.  All three query
+errors belong to zero-point `b6f77b65`; the other 22 records have no error.
+Wall is 18,781.115 seconds, high-precision task time sums to 79,397.117
+seconds, and the median task time is 3,718.966 seconds.
+
+The terminal B32 archive is
+`/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T0540Z-gh200b-rolling-confirm15-pre32k-complete`.
+Its audit is clean across 25 records, 15/15 workspaces, and 787 unique model
+tool calls, with zero successful forbidden access.  Three scanner flags on
+`332f06d7` are false-positive network classifications of a local Python
+neighbor-column variable named `nc`; review found no external host, network
+command, forbidden path, or successful access.  The 465-entry `SHA256SUMS`
+hashes to `a9937a7f42a70f7a6ef60039e4cf0aa9720ef9df01715a6dd71ffd906a55489b`
+and verifies cleanly; archived records SHA-256 is
+`6ddf067e97d0f8fd752e865533fea9e16f5a6fb2226c441249e54b12066e65c0`.
+
+The terminal same-host B comparison therefore favors 24K narrowly under the
+predeclared official-first rule: 5.5 versus 5.0 points, with three 24K task
+wins, two 32K task wins, and ten ties.  Summed task time is also lower at
+73,499.874 versus 79,397.117 seconds (`32K/24K=1.08023`).  This conclusion
+must retain its compliance caveat: the entire 0.5 official advantage depends
+on three inspection-flagged 24K successes, while the strict score reverses
+decisively to 2.5 versus 5.0 in favor of 32K.  The mirrored cap decision stays
+open until A24 terminates and the two-host official/strict evidence is
+combined.
+
+A24 subsequently terminated naturally with all 15 tasks / 25 queries and no
+orchestrator failure.  Independent scoring gives **7.5/15** at both official
+ranks (10/25 query hits) and **6.5/15** at both strict no-test-execution ranks
+(8/25 hits), with no top-2-only lift.  `88bcf3b4` contributes one exact
+official point from both queries, but its trace contains two executions of the
+generated solver on label-free test inputs followed by output-structure/color
+inspection; it is the only inspection-flagged A24 task and is excluded from
+strict scoring.  `446ef5d2` has two query errors and `b6f77b65` has three; both
+score zero.  Wall is 18,887.321 seconds and high-precision task time sums to
+81,896.867 seconds, with a 3,711.892-second median.
+
+The complete A24 archive is
+`/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T0636Z-gh200a-rolling-confirm15-pre24k-complete`.
+Its audit is clean across 25 records, 15/15 workspaces, and 779 unique model
+tool calls.  Two `446ef5d2` attempts to read
+`/home/david54/workspace{,/README.md}` were structurally outside the isolated
+sandbox and failed; there are zero successful forbidden accesses, external
+network attempts, stale/symlink/label issues, or failed workspace preflights.
+The 479-entry `SHA256SUMS` hashes to
+`63c3e835342a938a9603550d4ad0ab80ef017dffe442251afcd900916dea7c20`
+and verifies cleanly; records/audit/summary SHA-256 values are
+`0ab00fbd…ba05`, `24a5b63f…059e`, and `58bd16ca…4b39`.
+
+All four mirrored arms are therefore terminal and independently scored.  The
+frozen official-first selection rule chooses **24K** by 13.0/30 versus
+12.333333/30 combined task-macro points (+0.666667), despite 18 versus 19 raw
+query hits.  The compliance diagnostic points the other way: strict
+no-test-execution is 9.0/30 for 24K versus 12.333333/30 for 32K.  Summed task
+time also favors 32K: 155,396.741 seconds for 24K versus 149,115.792 seconds
+for 32K (`24K/32K=1.04212`).  Same-host task outcomes are noisy rather than a
+uniform cap effect: on A, 24K wins three tasks, 32K wins four, and eight tie;
+on B, 24K wins three, 32K wins two, and ten tie.  Production scheduling follows
+the preregistered official score and therefore keeps 24K as the selected
+second full30 arm, while reporting the strict/time evidence separately.  The
+already running pre32K c8/c12 full30 experiments provide the next whole-panel
+quality/throughput evidence; neither retroactively changes this frozen cap
+selection.
+
+The pre-armed B c12/pre32K full30 arm then started automatically only after
+the exact rolling PID exited and the host passed the supervisor's stable-idle
+gate.  Its root is
+`/home/ubuntu/arc2026/eval_out/arc_holdout30_opencode_nvfp4_full30_pre32k_compat_xhigh_c12_20260827`,
+with orchestrator PID `1081145` under supervisor PID `922807`.  Launch
+validation found 12 distinct active whole-task children, 18 pending, zero
+completed/failed, peak and target concurrency 12, settings SHA-256
+`9a6feb90…bf45`, plan file SHA-256 `8748fe72…6b15`, and canonical plan SHA-256
+`04703c80…94b5b`.  The exact first 12 challenge-order tasks are `16b78196`,
+`16de56c4`, `221dfab4`, `247ef758`, `2d0172a1`, `332f06d7`, `36a08778`,
+`3dc255db`, `409aa875`, `446ef5d2`, `4a21e3da`, and `4c416de3`.  vLLM reported
+12 running / 0 waiting requests and retained 224 cumulative preemptions; no
+old c8 evaluator or rolling child overlapped the handoff.
+
+The first c12 dashboard refresh incorrectly left all 30 tasks in `queued`
+even though the orchestrator had admitted 12.  This was a collector-only
+binding defect: the service watched a nonexistent synthetic
+`dashboard_scratch`, while whole-task jobs store workspaces at
+`<arm>/<task>/scratch/scratch_<task>`.  Dashboard commit `6645b46` makes the
+watcher discover that
+orchestrated layout locally and remotely; 20 focused tests, Ruff, and
+`py_compile` pass.  Only the B c12 collector was restarted, rebound to the
+real arm root; evaluator and vLLM PIDs were untouched.  The live dashboard
+then showed the correct 12 precommit / 18 queued split and subsequently seven
+code / five precommit / 18 queued as solver writes began.  All twelve first
+jobs had entered code by wall 670 seconds.  `221dfab4` made the first actual
+solver write at +1,168.292 seconds and completed cleanly in 1,184.331 seconds
+with both queries exact at top-1 and top-2.  The orchestrator immediately
+backfilled a thirteenth task, retaining 12 active / 17 pending / zero failed;
+the formal matched stop gate is ineligible with only one scored task.  The
+same task was also exact in the terminal c8 reference but took 1,739.09
+seconds there, so this first matched c12/c8 time ratio is 0.6810; one task is
+far too little for a concurrency conclusion.
+
+The second c12 completion, `247ef758`, was also cleanly exact on both queries
+in 1,462.671 seconds.  Cumulative c12 is 2.0/2 official=strict points and 4/4
+query hits with zero failure.  The same two tasks are 2.0/2 in c8; summed task
+time is 2,647.002 versus 2,699.20 seconds (`c12/c8=0.98066`).  The apparent
+time advantage has nearly vanished after only two matched tasks, reinforcing
+that neither score nor throughput should be selected this early.
+
+`446ef5d2` was the third c12 completion in 1,716.977 seconds, with one of two
+queries exact for 0.5 official=strict point.  Its audit is protocol-clean, but
+the task phase is `error`: test 0 raises `RuntimeError: no tiling solution
+found`, and that task-level failure is repeated on both query records.  The
+fourth result, `3dc255db`, likewise returned runner rc0 but is a zero-point
+task error (`IndexError: list assignment index out of range`) after 1,875.191
+seconds.  Cumulative c12 is therefore 2.5/4 points versus 3.0/4 in c8, for a
+0.8333 score ratio and three error-bearing records.  The formal gate remains
+ineligible before eight matched completions.
+
+The c12 arm then reached the formal gate without triggering a stop.  Its
+eighth completion was clean `36a08778=0.5` in 2,765.575 seconds, producing
+4.0 actual versus 4.5 c8 reference points over the first eight tasks.  Both
+top-1 and top-2 ratios are 0.8889; the historical-ease and reference-point
+requirements are satisfied, but neither ratio is below 0.5.  The ninth result,
+`16de56c4`, was a clean miss in 2,929.934 seconds versus one c8 point; current
+c12/reference is 4.0/5.5, ratio 0.7273, with historical-ease 1.3415.  Thus the
+agreed `clearly_below_expectations` gate remains false and the natural c12 run
+should continue.
+
+At the next material snapshot c12 had 13 terminal tasks / 21 recorded queries,
+5.0 official=strict points, four error-bearing query records, 12 active jobs,
+and zero orchestrator failures.  The dashboard's authoritative matched
+expectation now gives 5.0 actual versus 8.0 c8 reference points over the same
+13 task IDs, a 0.625 ratio at both ranks with historical ease 1.3508.  This is
+above the strict `<0.5` stop boundary, so the evidence still supports natural
+continuation.  vLLM remained at 12 running / 0 waiting with 224 cumulative
+preemptions.
+
+### Full30 launch provenance and active one-factor runs
+
+Before the mirrored decision, the underlying 32K contract was frozen for
+either GH200.  Both hosts matched the same hashes: checkpoint-fixed fallback runner
 `1a63400c…31ab1`, evaluator
 `79c9e43a…0b354`, OpenCode runner `ea8c2ce2…a4f95`, read-only runtime helper
 `59e1a4d3…001a3`, parser `95ffd37d…e3f0`, and label-free challenges
@@ -850,15 +1019,28 @@ strict no-test-execution lower bound by removing points from any task with a
 recorded solver-output inspection; that diagnostic does not rewrite the
 label-safe official score.
 
-The two plans and dashboard settings are tracked and diff-clean, with unique
-cap-specific planned roots and dashboard names; both candidate roots are
-currently absent on both hosts.  Launch remains intentionally blocked until
-the rolling winner is terminal and the selected host has completed its entire
-queue.  At that point the remaining work is operational only: deploy the
-already frozen selected plan/settings, copy and hash-check the empty NVARC,
-verify no evaluator/OpenCode overlap plus source hashes and `py_compile`, then
-launch without restarting vLLM.  No model, challenge, or runtime-code sync is
-presently needed.
+The two plans and dashboard settings were tracked and diff-clean, with unique
+cap-specific roots and dashboard names.  After each rolling queue naturally
+terminated, its waiting supervisor enforced the exact PID/start-time and
+stable-idle gates, rechecked hashes/no-overlap, preserved vLLM, and admitted
+the frozen first arm.  GH200B launched the c12/pre32K one-factor arm described
+above.  GH200A launched c8/pre32K at
+`/home/ubuntu/arc2026/eval_out/arc_holdout30_opencode_nvfp4_full30_pre32k_compat_xhigh_c8_20260827`
+under orchestrator PID `3848176`: exactly eight distinct first tasks were
+admitted, 22 remained pending, zero jobs failed, plan file/canonical SHA-256
+were `cc53d947…2c21` / `f99770a3…adf9`, and vLLM reported 8 running / 0 waiting
+with 160 retained preemptions.  Its live dashboard then advanced from eight
+precommit tasks to eight code tasks.
+
+The A c8 collector initially displayed all 30 tasks as queued for the same
+binding reason fixed on B: it watched the arm's unused `dashboard_scratch`
+instead of the orchestrator's per-task directories.  Only that read-only
+collector was rebound to the real arm root; evaluator, supervisor, workers,
+and vLLM were untouched.  The live dashboard now resolves eight active phases
+and 22 queued tasks.  Both hosts retain the frozen selected 24K/c8 plan as the
+second supervisor arm.  It must not start until its host's current pre32K
+full30 arm terminates and the supervisor again passes the no-overlap/idle
+checks.
 
 The overnight sequential supervisor was hardened in commit `ba3887f`.  The
 deployed `scripts/run_opencode_plans_sequentially.py` SHA-256 is
@@ -917,15 +1099,46 @@ change after the selected full30, not a reason to alter any live rolling arm.
 
 The separate Flash-Next smoke contract is frozen at
 `docs/experiments/qwen38_flash_next_gh200_smoke_20260827.md`.  It is deliberately
-not admitted while either rolling30 queue owns a GH200.  After both mirrored
-confirmation arms complete, select the 24K/32K winner from matched official
-points and task-seconds, then deploy its already frozen full-holdout30 c8 plan.
-Flash-Next remains behind that 27B full30 evidence queue unless a host is later
-explicitly reserved; only then may an isolated pinned llama.cpp PR-head/Q2
-server on port 8001 run Stage 1, followed by the four-task c1 smoke if every
-server/API gate passes.  This scheduling constraint protects the existing
-vLLM service and prevents a speculative model download or build from competing
-with either the matched experiment or its production-scale confirmation.
+not admitted while either rolling30 queue owns a GH200.  That condition is now
+satisfied on GH200A: both of its sequential full30 arms are terminal, no
+evaluator or OpenCode worker remains, and the preserved 27B vLLM container is
+idle.  GH200B remains occupied by the tail of its c8/pre24K arm and is untouched.
+The Flash execution is therefore admitted only on A as a reversible screen.
+Its exact `UD-Q2_K_XL` shards are staged under a unique model root, and Unsloth
+llama.cpp release `b10639-mix-f6f92fe` / source commit `2a36554f...` was built
+locally for ARM64, CUDA 12.8, and SM90.  The existing 27B container is retained
+until all model hashes and the native binary pass; it will then be stopped, not
+deleted, and can be restored from its captured command.  Flash must pass the
+isolated port-8001 health, API, 1,024-token, and tool-use gates before the
+four-task c1 smoke is allowed to start.
+
+### Terminal full30 results and production choice
+
+The production-scale experiments materially revise the earlier cap-selection
+signal.  The strongest result is GH200A c8/pre32K: 30/30 tasks and 50/50
+queries in 15,101.359 seconds (4.195 hours), official top-1=top-2
+15.1666667/30 (50.56%), 24 query hits, and 13 fully exact tasks.  Its strict
+no-test-execution lower bound is 13.1666667/30; two official points came from
+three tasks that executed their solver on label-free test inputs.  It has two
+task errors, all 30 workspaces are protocol-clean, and there are zero successful
+forbidden accesses.  Throughput is 3.616 official task-macro points/hour or
+3.099 fully exact tasks/hour.
+
+The matched A c8/pre24K arm is substantially worse: 8.3333333/30 official,
+8.0/30 strict, 14 query hits, six fully exact tasks, five errors, and
+19,861.529 seconds (5.517 hours).  Pre32K therefore adds 6.8333334 official
+points while reducing wall time by 23.96%; the full30 result overrides the
+earlier noisy 15-task official-first preference for 24K.
+
+The concurrency experiment also resolves against c12.  GH200B c12/pre32K
+finished 30/30 in 21,001.138 seconds (5.834 hours) at 8.1666667/30
+official=strict, 14 query hits, six fully exact tasks, and ten errors.  Relative
+to A c8/pre32K, c12 loses 7.0 official points and takes 39.07% longer despite
+the higher admission count.  Host/order stochasticity prevents attributing
+every difference solely to concurrency, but the direction and magnitude are
+large enough that **c8/pre32K is the production default** and c12 should not be
+promoted.  GH200B's final c8/pre24K arm remains active at 27/30 tasks and is
+allowed to terminate naturally for the remaining matched host evidence.
 
 ## Strict AIRV diagnostics
 
@@ -1230,12 +1443,16 @@ audit verifies preserve-valid primary handling, holes-only routing, visible
 SJF, the 5-hour-45-minute OpenCode reserve expression, 14,400-second solver
 and precommit limits, unrestricted 32K precommit with no format repair,
 server budget `-1`, and the journal recovery / output-first checkpoint
-protocol.  Version 10 is currently running, not scored.  Its automation is
-fail-closed: never push version 11, wait for and verify only version 10, and
-submit only the verified v10 artifact.  The ephemeral pull-audit workspace was
-`/tmp/kaggle-v10-pull-amfvD8`.  Any later score claim must still verify the
-finished remote kernel, output artifact, submission action, and returned
-competition score; running status is not score evidence.
+protocol.  At 2026-08-27T05:54Z the read-only kernel status was
+`KernelWorkerStatus.COMPLETE`.  Root then pulled and verified the v10 output
+and submitted it exactly once; Kaggle submission reference `55811080` is
+terminal at `SubmissionStatus.COMPLETE` with public score **25.69** and no
+returned private score.  No automation or operator should submit it again.  The
+ephemeral pull-audit workspace was `/tmp/kaggle-v10-pull-amfvD8`.  A completed
+kernel was not score evidence, whereas 25.69 is the returned hidden-rerun
+competition result tied to this exact reference.  It is below v7's 27.36 and
+well below the prior 29.03 NVARC-only outcome, so the visible preserve-valid /
+holes-only rationale did not transfer into a better hidden score.
 
 Local Git history also identifies the specific handoff regression risk that
 predated the current notebook.  In
@@ -1268,8 +1485,10 @@ The checkpoint-fixed fallback SHA-256 `1a63400c…31ab1` was synchronized and
 and every rolling job was already admitted, so the queued full30 runs inherit
 the fix without altering live rolling behavior.  The stale version-10
 automation was replaced with the exact-hash contract described above; after
-v9 completed, v10 was pushed and is now running under that contract.  This is
-verified remote/runtime readiness, not evidence that v10 finished or scored.
+v9 completed, v10 was pushed, completed, pulled, verified, and submitted once
+under that contract.  Reference `55811080` subsequently returned complete at
+25.69 public score with no private score.  This is now scored-rerun evidence;
+it must not be resubmitted.
 
 ## Scheduling recommendation
 
@@ -1308,3 +1527,52 @@ verified remote/runtime readiness, not evidence that v10 finished or scored.
    demonstrates that a higher per-endpoint setting improves completed,
    non-copy candidates per wall-clock minute.  Keep tool-first disabled by
    default; single-code-only did not rescue the c30 arm.
+
+## Terminal xhigh-code-only versus medium first-15 comparison (2026-08-28)
+
+The exact matched first-15 comparison is now terminal and independently
+rescored.  Host A's single-code-only `xhigh` arm completed 15 tasks / 25
+queries in 15,694.589 wall-seconds at 9.0/15 official top-1=top-2 and 5.5/15
+strict, with 13 query hits, seven fully solved tasks, and three error queries.
+Host B's ordinary precommit+solver `medium` arm completed the same manifest in
+16,913.991 seconds at 7.5/15 official and 6.5/15 strict, with ten query hits,
+seven fully solved tasks, and four error queries.  The official advantage of
+`xhigh` is therefore not a strict advantage: 3.5 of its points, versus 1.0 for
+`medium`, came from tasks that inspected solver output on label-free test
+inputs during the agent turn.
+
+The first-candidate comparison has eight queries correct in both runs, five
+correct only under `xhigh`, and two correct only under `medium`.  A fixed
+`xhigh`-then-`medium` candidate ordering reaches 10.0/15 official and 8.5/15
+strict top-2, but consumes 29.502 saved accelerator-hours versus 15.663 for
+`xhigh` or 13.839 for `medium` alone.  Under the analyzer's intentionally
+simple 48-accelerator-hour cap, two full passes cover only 24.4/120 tasks and
+project 13.56% official top-2, below either single-lineage projection.  This
+rejects a broad double pass while preserving the observed complementarity as
+evidence for a future label-free selective escalation rule.
+
+Both immutable archives passed their independent sandbox audits.  The auditor
+checked 15 workspaces per arm, the exact hardened runtime-tool hash
+`59e1a4d3...001a3`, and 802 / 710 unique tool calls.  It found two / three
+attempted-but-blocked accesses and zero successful forbidden access.  Archive
+paths and `SHA256SUMS` hashes are:
+
+- `/media/jcole75/8T/arc2026-runs/opencode-holdout15-terminal-20260828/hostA-codeonly-xhigh-pre32k-first15`,
+  `b9c6bc4346c3139e06e201edeb4d585fb335740b1dc156971b9710076e5fc15b`;
+- `/media/jcole75/8T/arc2026-runs/opencode-holdout15-terminal-20260828/hostB-medium-pre32k-first15`,
+  `92394ee885a805764c615783ef3d0df3eeeb0ee46bde24cdfb7a26db1d6d0841`.
+
+The initially queued 16K crossover produced no model-quality evidence.  Both
+arms terminated in about eight seconds because a root-owned transition guard
+launched the orchestrator as root; bubblewrap's user namespace then could not
+traverse `/home/ubuntu` (mode 0750) to bind the scratch source.  All 25 query
+rows in each root contain that same infrastructure error.  The two transition
+launchers now explicitly use `runuser -u ubuntu` when invoked by a root-owned
+service; Bash syntax, ShellCheck, and `/usr/sbin/runuser` availability pass on
+both hosts.  The failed roots must remain excluded from score comparisons.
+
+At 2026-08-28T11:05Z, the two hosts were automatically continuing on disjoint
+second-15 pre32K arms: A runs code-only `xhigh` and B runs ordinary `medium`,
+each at eight active / seven pending tasks with 96% / 94% GPU utilization.
+Their terminal union will provide the full holdout30 comparison before either
+lineage is considered for the Kaggle default.

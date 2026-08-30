@@ -1,0 +1,44 @@
+{
+  "format_version": 1,
+  "protocol": "w512-source-budget-frontier-dev-select-confirm-audit-v1",
+  "question": "How much of the expanded 14-source W512 top-2 gain survives when Kaggle can afford only zero to three additional generation sources?",
+  "inputs": {
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "rankings_sha256": "8595f5aaffdc13c53b1dd5ef5cc9234d8d02d2aa99f618709690ef4f10ed14fd",
+    "receipt_sha256": "baf6c5664d7504f74814b992cd4b89893cdd2b224f58827349c81b197f8c6d30",
+    "split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad"
+  },
+  "selection": {
+    "formula": "seed43_input_accuracy_mean",
+    "primary_source": "gh200a_pre32k",
+    "eligible_extra_sources": [
+      "a_phase2_32k",
+      "a_phase2_32k_stage1800",
+      "a_phase2_32k_stage3000",
+      "a_primary_second_confirm",
+      "b_medium_toolfirst",
+      "b_phase2_30k",
+      "b_phase2_30k_stage3000",
+      "b_phase2_30k_stepcap40",
+      "b_primary_second_dev",
+      "b_std30k",
+      "b_std32k",
+      "gh200b_pre24k",
+      "gh200b_pre32k"
+    ],
+    "max_extra_sources": 3,
+    "panel": "dev15",
+    "objective": [
+      "official_points",
+      "fully_solved_tasks",
+      "query_hits",
+      "lexical_source_order"
+    ],
+    "confirmation_labels_used_for_selection": false
+  },
+  "reporting": {
+    "panels": ["dev15", "confirm15", "full30"],
+    "top_rows_per_budget": 10,
+    "warning": "Source count is a first deployment-cost proxy. Actual generation wall time and L4 feasibility must be attached before notebook promotion."
+  }
+}

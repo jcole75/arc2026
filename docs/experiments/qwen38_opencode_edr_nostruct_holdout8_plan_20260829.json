@@ -1,0 +1,72 @@
+{
+  "plan_version": "qwen38-opencode-edr-nostruct-holdout8-v1",
+  "generated_at": "2026-08-29T20:26:00Z",
+  "objective": "Attribute the terminal EDR8 tie by removing only the structured explorer-definer-refiner prompt while retaining bounded training-only mismatch feedback and the causal no-write rescue.",
+  "decision_basis": {
+    "predecessor": "qwen38-opencode-edr-richfeedback-rescue-holdout8-v1",
+    "predecessor_official_top2_points": 3.0,
+    "predecessor_strict_top2_points": 3.0,
+    "predecessor_exact_tasks": 3,
+    "predecessor_orchestrator_wall_seconds": 1833.26,
+    "matched_stage1800_control_official_points": 3.0,
+    "interpretation": "The combined EDR arm tied the control in coverage, gained 8f215267, lost 53fb4810, and produced no successful rescue. A one-factor prompt ablation is required before any 15-task confirmation."
+  },
+  "panel": {
+    "task_ids": [
+      "2d0172a1",
+      "332f06d7",
+      "53fb4810",
+      "88bcf3b4",
+      "8f215267",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 8,
+    "query_count": 14,
+    "selection": "Exact same matched panel as the predecessor and stage1800 control."
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "concurrency": 8
+  },
+  "protocol": {
+    "task_grouped_shared_solver": true,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "structured_synthesis_prompt": false,
+    "detailed_training_feedback": true,
+    "stage_timeout_seconds": 1800,
+    "max_unmodified_solver_steps": 10,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "runtime_recovery_timeout_seconds": 1,
+    "stop_on_training_pass": true,
+    "sandbox_network_mode": "isolated",
+    "audit_admission": "fail_closed_complete_workspace_and_tool_trace"
+  },
+  "single_changed_factor": {
+    "field": "structured_synthesis_prompt",
+    "predecessor": true,
+    "candidate": false
+  },
+  "primary_metrics_in_order": [
+    "official task-macro top2 points",
+    "fully solved tasks",
+    "official points per matched batch-span hour",
+    "additive task coverage",
+    "causally attributed no-write rescues"
+  ],
+  "promotion_gate": {
+    "minimum_official_points": 3.5,
+    "minimum_fully_solved_tasks": 3,
+    "minimum_successful_immediate_rescues": 1,
+    "maximum_untouched_solver_tasks": 1,
+    "required_clean_audit": true
+  },
+  "next_decision": "Only a terminal gate pass can authorize a 15-task confirmation. Otherwise return to the best proven Phase-2 configuration or test one additional isolated factor."
+}

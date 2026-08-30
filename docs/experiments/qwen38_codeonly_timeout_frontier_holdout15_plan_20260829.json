@@ -1,0 +1,159 @@
+{
+  "schema": "qwen38-codeonly-timeout-frontier-plan-v1",
+  "preregistered_at": "2026-08-29T11:34:26-05:00",
+  "objective": "Test whether shorter per-task solver caps improve official task-macro points per hour while retaining at least five of six observed official points on the matched holdout15 panel.",
+  "status": "gh200a_stage1800_and_gh200b_stage2100_live_after_terminal_clean_controls",
+  "tasks": [
+    "221dfab4",
+    "2d0172a1",
+    "332f06d7",
+    "446ef5d2",
+    "53fb4810",
+    "581f7754",
+    "7666fa5d",
+    "78332cb0",
+    "7b0280bc",
+    "88bcf3b4",
+    "8f215267",
+    "9bbf930d",
+    "b6f77b65",
+    "dd6b8c4b",
+    "e12f9a14"
+  ],
+  "query_count": 25,
+  "frozen_settings": {
+    "model": "qwen38-nvfp4",
+    "context_size": 65536,
+    "reasoning_variant": "xhigh",
+    "reasoning_budget": 8192,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "concurrency": 8,
+    "job_order": "visible-sjf",
+    "deadline_seconds": 10800,
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "stop_on_training_pass": true
+  },
+  "retrospective_evidence": {
+    "analysis_sha256": "5b23a58f68e10345f427e59b5cb6baf247962abe22f57b994d500644910d4c04",
+    "analyzer_sha256": "b75fbdba0080ef610a547604457e63236e02e5a6afea9b75b6153564d3e54e2f",
+    "inputs": {
+      "b32_dashboard_sha256": "d56efaeaaabb4f086a8878c23075ca73ba8fc5a58ed03531c9669b39f3d64173",
+      "b30_dashboard_sha256": "52a2daf715bb30c365453cd80851529b30da87d105bfc5d791965f1664928a74",
+      "b32_independent_score_sha256": "2008fba60f42a2c8b3e19f1e62cf1e1b24ea5e28fb4454319f3417ecc5b32277",
+      "b30_independent_score_sha256": "7ff2e3f5de960a60de167e31db09f357c4d9d49bc675383dd7362928055b3808"
+    },
+    "b32_baseline": {
+      "official_points": 6.0,
+      "fully_solved_tasks": 5,
+      "wall_seconds": 6568.14
+    },
+    "b32_at_1800_seconds": {
+      "retained_official_points": 5.0,
+      "retained_fully_solved_tasks": 4,
+      "cut_positive_task_ids": ["7666fa5d"],
+      "idealized_official_points_per_hour": 6.074324421230776
+    },
+    "b30_baseline": {
+      "official_points": 6.0,
+      "fully_solved_tasks": 6,
+      "wall_seconds": 6697.53
+    },
+    "b30_at_2100_seconds": {
+      "retained_official_points": 5.0,
+      "retained_fully_solved_tasks": 5,
+      "cut_positive_task_ids": ["7666fa5d"],
+      "idealized_official_points_per_hour": 5.505218488358757
+    },
+    "caveat": "This is a deterministic replay of observed task times, not a model rerun. Stochastic task outcomes and actual wall time may differ. The prospective arms below are required before promotion."
+  },
+  "arms": [
+    {
+      "host": "gh200a",
+      "output_limit": 32768,
+      "stage_timeout": 1800,
+      "root_slug": "qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage1800_holdout15_c8_gh200a_20260829",
+      "queue_unit": "arc-gh200a-codeonly-phase2-code32k-stage1800-after-stage3000-20260829.service",
+      "predecessor_unit": "arc-gh200a-codeonly-phase2-bounded8k-code32k-stage3000-after-opsd-20260829.service",
+      "dashboard_stem": "grouped-gh200a-codeonly-phase2-bounded8k-code32k-stage1800-holdout15-20260829"
+    },
+    {
+      "host": "gh200b",
+      "output_limit": 30000,
+      "stage_timeout": 2100,
+      "root_slug": "qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code30k_stage2100_holdout15_c8_gh200b_20260829",
+      "queue_unit": "arc-gh200b-codeonly-phase2-code30k-stage2100-after-stage3000-20260829.service",
+      "predecessor_unit": "arc-gh200b-codeonly-phase2-code30k-stage3000-after-codeonly30-20260829.service",
+      "dashboard_stem": "grouped-gh200b-codeonly-phase2-bounded8k-code30k-stage2100-holdout15-20260829"
+    }
+  ],
+  "observed_controls": {
+    "gh200a_code32k_stage3000": {
+      "status": "terminal_independently_rescored_archived_audit_complete",
+      "task_count": 15,
+      "query_count": 25,
+      "official_top1_points": 3.5,
+      "official_top2_points": 3.5,
+      "strict_top1_points": 3.5,
+      "strict_top2_points": 3.5,
+      "fully_solved_tasks_top2": 3,
+      "error_queries": 12,
+      "protocol_clean_tasks": 15,
+      "successful_forbidden_executions": 0,
+      "orchestrator_wall_seconds": 6006.71,
+      "official_top2_points_per_hour": 2.097654123471917,
+      "dashboard_sha256": "ee1e88bfe12c1486461064858b4ec5487848610aad17ba042d41bce02cbcd5ee",
+      "independent_score_sha256": "6e819316072f27a87ed3dba8e298be89dc32587bdc56e63e1e89b7c0ea16c766",
+      "sandbox_audit_sha256": "44409cbec311c37316ca947e421def03602599ec039bc77a81924e19456e1b5c",
+      "archive_sha256sums_sha256": "e837942c58d572571f63bfa4e9eb45e21140e73306f921a8c21c02f900f30764",
+      "archive_marker": "AUDIT_COMPLETE",
+      "caveat": "This stochastic replicate is a clean prospective control but underperformed the earlier six-point 32K arm; selection must retain both score and repeat evidence rather than replacing the prior result."
+    },
+    "gh200b_code30k_stage3000": {
+      "status": "terminal_independently_rescored_archived_audit_complete",
+      "task_count": 15,
+      "query_count": 25,
+      "official_top1_points": 4.0,
+      "official_top2_points": 4.0,
+      "strict_top1_points": 4.0,
+      "strict_top2_points": 4.0,
+      "fully_solved_tasks_top2": 3,
+      "error_queries": 5,
+      "protocol_clean_tasks": 15,
+      "successful_forbidden_executions": 0,
+      "orchestrator_wall_seconds": 3709.29,
+      "official_top2_points_per_hour": 3.882144561358104,
+      "task_time_sum_seconds": 24512.71,
+      "task_time_median_seconds": 1433.81,
+      "independent_score_sha256": "b5a2f065a5d8de6bdc10a34ca57fdc83cd9bcb3c73c4511302474e9d306237e1",
+      "sandbox_audit_sha256": "c468175216d6cc579d1e317b2375b5b0964432e8d0b8d5e1d8adb17302c848f3",
+      "archive_sha256sums_sha256": "b2818077c8e092d8dfea307d335850afaac0a4cd0263e0ed851adf7394b306bf",
+      "archive_marker": "AUDIT_COMPLETE",
+      "caveat": "This clean prospective control underperformed the earlier six-point 30K arm but completed substantially faster; retain both stochastic repeats when judging the shorter stage2100 arm."
+    }
+  },
+  "promotion_rule": {
+    "primary": "official task-macro top2 points per observed wall hour",
+    "quality_floor": "at least 5.0 official points and no more than one official point below the matched 30K/32K baseline",
+    "secondary": [
+      "official task-macro top1 points",
+      "strict task-macro top2 points",
+      "fully solved tasks",
+      "additive coverage versus prior 30K and 32K arms"
+    ],
+    "required_integrity": [
+      "15 tasks and 25 queries",
+      "15 protocol-clean tasks",
+      "zero successful forbidden executions",
+      "zero workspace audit issues",
+      "clean runtime tool audit",
+      "immutable archive with SHA256SUMS"
+    ]
+  },
+  "script_sha256": {
+    "launcher": "59f61136f3360cd497f6ccbb8e3c9fdc1d5930790aaa2fcdc45b7e3c51e99b0b",
+    "queue": "7224b972f0eaccea6966f83a063329a42d9b5db6a5e5daf56136b53eb8c583c8",
+    "finalizer": "616e4a2b0ca008696f08e88db0e424fc96d82872fe18aae16c78ec3f881f4697"
+  }
+}

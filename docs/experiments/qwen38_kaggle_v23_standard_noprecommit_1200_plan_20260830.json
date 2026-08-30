@@ -1,0 +1,72 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-kaggle-v23-standard-noprecommit-1200-v1",
+  "status": "prepared_not_pushed_pending_paired_gh200_gates",
+  "objective": "Complete at least one label-safe OpenCode pass over a 120-task Kaggle rerun while retaining the strongest executable-solver behavior measured on GH200.",
+  "baseline": {
+    "kernel": "jcole75/opencode-qwen3-8-l4x4-standalone-v20-recovery",
+    "remote_source_matches_local": true,
+    "source_sha256": "85d2e0c04c1fcd18f3ea36b1a82b08473a83e93e4eafdb23d6145d549d71d5e0",
+    "authoritative_hidden_score": 5.0,
+    "topology": "four independent L4 Q4_K_XL llama.cpp servers, one 65K slot per GPU",
+    "stage_timeout_seconds": 14400,
+    "precommit_timeout_seconds": 14400
+  },
+  "candidate": {
+    "topology": "unchanged four independent L4 Q4_K_XL llama.cpp servers, one 65K slot per GPU",
+    "context_size": 65536,
+    "concurrency": 4,
+    "solver_prompt": "unchanged standard executable OpenCode prompt",
+    "reasoning_effort": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "precommit_timeout_seconds": 1,
+    "precommit_reasoning_budget": 0,
+    "precommit_output_limit": 1,
+    "output_limit": 32768,
+    "retry_policy": "After the complete 1,200-second first pass, reclassify the atomically checkpointed submission and use the reserved final hour for 1,800-second xhigh retries only on objectively empty, placeholder, or query-input-copy slots.",
+    "retry_stage_timeout_seconds": 1800,
+    "retry_reserve_seconds": 3600,
+    "job_order": "visible-sjf",
+    "atomic_submission_checkpoint_after_every_task": true,
+    "sandbox_network_mode": "auto",
+    "internet": false
+  },
+  "capacity_projection": {
+    "total_run_seconds": 43200,
+    "final_buffer_seconds": 600,
+    "worker_seconds_before_final_buffer": 170400,
+    "retry_reserve_worker_seconds": 14400,
+    "first_pass_worker_seconds_before_setup_overhead": 156000,
+    "worst_case_task_seconds_before_small_setup_overhead": 1201,
+    "theoretical_worst_case_task_capacity": 128,
+    "target_hidden_task_count": 120,
+    "headroom_tasks_before_setup_overhead": 8,
+    "note": "The first pass alone retains theoretical capacity above 120 tasks. The runner stops first-pass admission one hour early; normal early finishes and label-free SJF reduce the worst-case arithmetic conservatism, while the reserved hour deepens only structurally unresolved slots. The flat 1,800-second alternative has theoretical capacity for only 94 tasks and cannot satisfy the one-pass objective."
+  },
+  "evidence": {
+    "direct_precommit_source_audit": "All eight complementary queries recovered by the historical pre24K source came from final_code; zero came from precommit_direct_task, and solver_use_precommit_reasoning was false.",
+    "direct_precommit_seconds_range": [238.07, 321.11],
+    "native_speculative_decoding": {
+      "retained_runtime": "llama.cpp MTP2 (--spec-type draft-mtp --spec-draft-n-max 2)",
+      "dflash2_k4_throughput_speedup": 1.0087673090037446,
+      "dflash2_k4_wall_speedup": 1.2042373431314681,
+      "dflash2_k7_throughput_speedup": 0.9272235765883856,
+      "dflash2_k7_wall_speedup": 1.1299292507538852,
+      "dflash2_promoted": false,
+      "reason": "Neither DFlash2 arm preserved matched response/token/tool-call accounting while clearing the 1.05x throughput gate; the downstream real-task quality gate therefore closed without launching a challenger.",
+      "synthetic_archive": "/media/jcole75/8T/arc2026-runs/qwen38_native_dflash2_corrected_l4_gate_retry2_gh200a_20260830",
+      "quality_gate_archive": "/media/jcole75/8T/arc2026-runs/qwen38_native_specdecode_easy4_quality_gate_gh200b_20260830"
+    },
+    "gh200_paired_confirm_1800": "/media/jcole75/8T/arc2026-runs/qwen38_standard_noprecommit_stage1800_confirm15_c8_gh200a_20260830",
+    "gh200_paired_dev_1200": "/media/jcole75/8T/arc2026-runs/qwen38_standard_noprecommit_stage1200_dev15_c8_gh200b_20260830"
+  },
+  "push_gate": {
+    "confirm_no_precommit": "No official or strict regression versus capped-pre24K confirm15 and a material task-time reduction.",
+    "maximum_confirm_task_worker_seconds_ratio": 0.85,
+    "dev_no_precommit": "At least the paired capped-pre24K dev15 official and strict points, or superior solves per hour with no more than 0.5 point loss.",
+    "maximum_dev_official_and_strict_point_loss_for_speed_path": 0.5,
+    "minimum_dev_fully_solved_tasks_per_hour_ratio_for_speed_path": 1.1,
+    "reliability": "Full panels, zero successful forbidden executions, no protocol or infrastructure failure.",
+    "remote_validation": "After push, pull the exact remote source and verify the concatenated cell-source hash and private/offline/NvidiaL4 metadata before any submission."
+  }
+}

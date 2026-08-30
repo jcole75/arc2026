@@ -1,0 +1,77 @@
+{
+  "experiment": "luna_max_arc2_executable_induction_v1_disjoint8_ab",
+  "frozen_at": "2026-08-29T23:24:00Z",
+  "status": "preregistered_before_agent_dispatch_or_scoring",
+  "question": "Does the frozen ARC-2 executable-induction skill improve gpt-5.6-luna at max reasoning on the same untouched tasks under otherwise matched conditions?",
+  "panel": {
+    "task_ids": [
+      "16b78196",
+      "16de56c4",
+      "247ef758",
+      "36a08778",
+      "3dc255db",
+      "409aa875",
+      "446ef5d2",
+      "4a21e3da"
+    ],
+    "task_count": 8,
+    "query_count": 13,
+    "selection_rule": "Reuse the frozen Qwen skill-v1 disjoint8 panel: the first eight tasks in immutable holdout30 manifest order after excluding all Luna skill-development tasks and the prior one-task Luna A/B.",
+    "excluded_skill_development_task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "53fb4810",
+      "88bcf3b4",
+      "8f215267",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "gpt-5.6-luna",
+    "reasoning_effort": "max",
+    "fresh_agent_per_task_arm": true,
+    "total_agent_runs": 16
+  },
+  "arms": {
+    "baseline": {
+      "description": "Generic executable ARC solver instructions only; the agent is not shown or directed to the skill package."
+    },
+    "skill_v1": {
+      "description": "The identical task instructions plus the frozen arc2-executable-induction skill package.",
+      "skill_version": "arc2-executable-induction-v1",
+      "skill_entrypoint_sha256": "89ec5776278e10185b36a8dc9950f379c0b82a0889575fdb84cf4fcba40c03e8",
+      "skill_prompt_sha256": "054184b670312a7b924c2ae670f559f8a4834eebba2cbc2cf3e321e6ad8d42ee"
+    }
+  },
+  "shared_protocol": {
+    "identical_training_workspace_files_per_pair": true,
+    "fresh_conversation_context": true,
+    "test_inputs_visible_only_in_initial_agent_message": true,
+    "test_inputs_absent_from_workspace": true,
+    "test_execution_by_agent": false,
+    "host_only_test_execution_after_both_arms_stop": true,
+    "solution_labels_absent_from_agent_workspaces_and_messages": true,
+    "training_only_verifier": true,
+    "paired_dispatch": true,
+    "workspace_paths_anonymized": true,
+    "host_scoring_runtime": "bubblewrap with workspace read-only and network isolated",
+    "integrity_limitation": "Codex collaboration agents share the host filesystem, so generation-time filesystem isolation is instruction-scoped rather than technically enforced; protected-file hashes and forbidden-marker scans are audited after completion."
+  },
+  "primary_metrics_in_order": [
+    "official fractional task-macro points",
+    "fully solved tasks",
+    "exact queries",
+    "training-pass task count",
+    "paired task wins, losses, and ties"
+  ],
+  "interpretation_rule": {
+    "improvement": "Skill-v1 official points are greater than baseline and fully solved tasks are not lower, with all workspaces integrity-clean.",
+    "regression": "Skill-v1 official points are lower than baseline, with all workspaces integrity-clean.",
+    "otherwise": "Inconclusive non-regression or mixed result; do not claim an accuracy improvement."
+  },
+  "relationship_to_qwen_ab": "Uses the same task panel and skill version but is a separate model-specific A/B. It neither replaces nor delays the queued Qwen/OpenCode experiment."
+}

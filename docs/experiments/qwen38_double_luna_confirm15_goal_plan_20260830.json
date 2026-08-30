@@ -1,0 +1,105 @@
+{
+  "format_version": 1,
+  "experiment": "qwen38-double-luna-confirm15-20260830",
+  "status": "preregistered_before_generation",
+  "objective": "Reach at least twice the conservative accumulated Luna-Max baseline on the established public ARC-2 holdout30 confirm15 panel with a label-safe Qwen3.8 OpenCode executable-induction run.",
+  "primary_metric": {
+    "name": "official_fractional_task_macro_top2_points",
+    "denominator_tasks": 15,
+    "luna_baseline_points": 5.5,
+    "multiplicative_target": 2.0,
+    "success_threshold_points": 11.0,
+    "success_rule": "final_hybrid_points >= 11.0 and all generation, sandbox, static-code, panel-provenance, and immutable-archive audits pass"
+  },
+  "luna_baseline_ledger": {
+    "policy": "Conservative union over the exact confirm15: use a directly measured baseline task result when available; all five unrun tasks count as zero. No result is selected using Qwen performance.",
+    "components": [
+      {
+        "tasks": ["2d0172a1", "332f06d7", "53fb4810", "88bcf3b4", "8f215267", "b6f77b65", "dd6b8c4b", "e12f9a14"],
+        "points": 4.0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/luna_max_arc2_skill_holdout8_20260829_01/score.json",
+        "sha256": "192be53126eaeac3e3ec786935c99e491e32996f11a8493bb9eb96eb02ceecdb"
+      },
+      {
+        "tasks": ["221dfab4"],
+        "points": 1.0,
+        "artifact": "/media/jcole75/8T/arc2026-runs/luna_max_arc2_skill_holdout8_20260829_01/forward_ab/score.json",
+        "sha256": "27f27ef260ba522781952a88da2252b201056cf170ddf39e737b74cc1aef2882",
+        "arm": "baseline"
+      },
+      {
+        "tasks": ["446ef5d2"],
+        "points": 0.5,
+        "artifact": "/media/jcole75/8T/arc2026-runs/luna_max_arc2_skill_v1_disjoint8_ab_20260829/score.json",
+        "sha256": "5457cf3ee356ecdffbe92fd61d4d770307d3b23de78835d7ee9a7f5e0fbf2533",
+        "arm": "baseline"
+      },
+      {
+        "tasks": ["581f7754", "7666fa5d", "78332cb0", "7b0280bc", "9bbf930d"],
+        "points": 0.0,
+        "artifact": null,
+        "reason": "not run by Luna-Max before preregistration"
+      }
+    ],
+    "total_points": 5.5
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "runner_panel_name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "frozen_primary": {
+    "description": "Preserve every valid attempt_1 from the completed pre32K Qwen3.8 confirm15 run; initialize only attempt_2 as missing. This makes the new run an additive second-attempt test.",
+    "aggregate_records": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T0439Z-gh200a-rolling-confirm15-pre32k-complete/confirm_pre32k/aggregate.records.json",
+    "aggregate_records_sha256": "7a145fed2c81613ccc1b0e7013d3cf510fe418a8bc3febff0ff46e691e1e433d",
+    "independently_documented_points": 7.333333333333333,
+    "query_hits": 12,
+    "query_count": 25,
+    "immutable_archive": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T0439Z-gh200a-rolling-confirm15-pre32k-complete",
+    "archive_sha256s_sha256": "a04aa459a6ab88da1199611f137f11b58338f79a7f0a006dcae5221672858a60"
+  },
+  "generation": {
+    "model": "qwen38-nvfp4",
+    "model_family": "Qwen3.8-27B",
+    "host": "GH200A",
+    "base_url": "http://127.0.0.1:8000",
+    "concurrency": 8,
+    "opencode_variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 7200,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "detailed_training_feedback": true,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "no_write_rescue": {"timeout_seconds": 600, "variant": "xhigh", "max_steps": 8},
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "job_order": "visible-sjf"
+  },
+  "label_safety": {
+    "agents_receive": "training input/output pairs and test inputs only",
+    "solutions_available_during_generation": false,
+    "solutions_first_read": "terminal independent scoring after submission and records are complete",
+    "solution_feedback_retries_on_panel": 0,
+    "answer_or_test_specific_branching_forbidden": true
+  },
+  "analysis_contract": {
+    "baseline_primary_must_be_byte_identical_in_final": true,
+    "score_baseline_primary_after_generation": true,
+    "score_final_hybrid_after_generation": true,
+    "sandbox_audit_required": true,
+    "static_solver_audit_required": true,
+    "protocol_clean_task_count_required": 15,
+    "successful_forbidden_executions_required": 0,
+    "target_labels_may_not_select_or_reorder_candidates": true
+  }
+}

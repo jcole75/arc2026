@@ -1,0 +1,74 @@
+{
+  "protocol": "qwen38-codeonly-phase2-stage1800-dev15-c8-gh200b-v1",
+  "question": "Does the proven 32K xhigh code-only 1800-second coverage policy retain useful solve rate on the disjoint dev15 panel?",
+  "selection_role": "Coverage-first development replication for a Kaggle L4 notebook; no second rollout is run in this arm.",
+  "predecessor_evidence": {
+    "confirm15_archive": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage1800_holdout15_c8_gh200a_20260829",
+    "independent_score_sha256": "50ed46d0e026c26e4c03ab6675fdae7b1d1db27e89ef5f261923a8626cfa4e36",
+    "official_top2_points": 5.0,
+    "strict_top2_points": 5.0,
+    "fully_solved_tasks": 5,
+    "wall_seconds": 3606.74,
+    "official_points_per_hour": 4.990656382217738
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "manifest_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "name": "dev",
+    "task_ids": [
+      "16b78196", "16de56c4", "247ef758", "36a08778", "3dc255db",
+      "409aa875", "4a21e3da", "4c416de3", "62593bfd", "7b3084d4",
+      "9385bd28", "abc82100", "c7f57c3e", "d35bdbdc", "f560132c"
+    ],
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 4800,
+    "planning_budget": 8192,
+    "airv_mode": "single",
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "job_order": "visible_sjf",
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "second_rollout": false
+  },
+  "input_sha256": {
+    "challenges": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "empty_submission": "50c6b3cf98a97d38ac5a826f0b01bd2eef9038af386975bac426f13071f5fb7e"
+  },
+  "source_sha256": {
+    "scripts/run_nvarc_opencode_fallback.py": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py": "92a92f41edca245f0f2d815bfda3cc0a8f02cf0e734808fe958b7c0f4c7f5c49",
+    "scripts/arc_eval_parse.py": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "src/modules/nvarc_opencode_ensemble.py": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "src/modules/opencode_arc_runner.py": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "src/modules/arc_tools.py": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "require_all_15_tasks_and_25_queries": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_complete_prompt_only_workspaces": true,
+    "require_immutable_dashboard_and_sha256sums": true,
+    "selection_order": [
+      "official_top2_points_per_wall_hour",
+      "official_top2_points",
+      "strict_top2_points",
+      "fully_solved_tasks_top2"
+    ]
+  }
+}

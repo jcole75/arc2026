@@ -1,0 +1,34 @@
+{
+  "format_version": 1,
+  "experiment": "w512_candidate_verifier_expanded_task_channel_rankings_v1_20260830",
+  "frozen_before_solution_scoring": true,
+  "ranking_input": {
+    "ranking_details_sha256": [
+      "4fa39cdcacd89bae0756e9b7e63ff2e001bb77218bfe9fabeea8bed9aa36c313",
+      "0bc7fb8eaae3fd72b57c15cfde6f46fc75fb5375eedfc46dda5a472f470f764c",
+      "c108f3cc324076b5581982f3f7f36b1d4eb62954fa14f33b3d96758574800506"
+    ],
+    "checkpoint_sha256": [
+      "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50",
+      "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+      "2363df863ec40a83c3e636e426f2132112a53945a4f2db82c3a2db8896649ea8"
+    ],
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "high_mask_threshold": 0.75,
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "source_key_mode": "source_attempt",
+    "preserve_primary_attempt_1": true
+  },
+  "formulas": [
+    {"name": "channel_task_mean_input_accuracy_all", "metric": "accuracy_all", "aggregation": "task_mean", "direction": "maximize"},
+    {"name": "channel_task_worst_input_accuracy_all", "metric": "accuracy_all", "aggregation": "task_worst", "direction": "maximize"},
+    {"name": "channel_task_mean_input_accuracy_high", "metric": "accuracy_high", "aggregation": "task_mean", "direction": "maximize"},
+    {"name": "channel_task_worst_input_accuracy_high", "metric": "accuracy_high", "aggregation": "task_worst", "direction": "maximize"},
+    {"name": "channel_task_mean_input_loss_all", "metric": "loss_all", "aggregation": "task_mean", "direction": "minimize"},
+    {"name": "channel_task_worst_input_loss_all", "metric": "loss_all", "aggregation": "task_worst", "direction": "minimize"},
+    {"name": "channel_seed_vote_input_accuracy_all", "metric": "accuracy_all", "aggregation": "seed_vote_task_mean", "direction": "maximize"}
+  ]
+}

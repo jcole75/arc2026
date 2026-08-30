@@ -1,0 +1,133 @@
+{
+  "plan_version": "qwen38-opsd-learning-curve-dev8-v1",
+  "generated_at": "2026-08-29T21:31:00Z",
+  "postprocessing_amended_at": "2026-08-29T22:28:39Z",
+  "preregistered_plan_sha256_before_postprocessing_amendment": "062289632be3c4e6e7121456c4f8cf0c150310ab75503c8312711a708bb433ce",
+  "postprocessing_amendment_scope": "Added only deterministic cross-seed decision handling: base participates in ranking, seed disagreement requires a third seed, and a consensus peak at the frozen step-50 endpoint requires an extended curve. Frozen model, split, seeds, checkpoints, training, evaluation, and selection metric order are unchanged.",
+  "status": "preregistered_queued_behind_active_gh200_arms",
+  "objective": "Measure whether the apparent OPSD step-10 dip is transient, seed-dependent, or part of a non-monotonic learning curve by comparing cumulative updates 5, 15, and 50 on two independent training seeds.",
+  "decision_question": "Do not declare one update count optimal from the earlier single-seed 0/1/3/10 screen. Select only after both seeds are terminal and compare quality first, then cumulative wall time and exact solves per hour.",
+  "frozen_panel": {
+    "role": "public_task_disjoint_development",
+    "task_ids": [
+      "ff72ca3e",
+      "12422b43",
+      "31adaf00",
+      "88207623",
+      "dae9d2b5",
+      "3428a4f5",
+      "9110e3c5",
+      "1cf80156"
+    ],
+    "task_count": 8,
+    "query_count": 11,
+    "view": "identity",
+    "selection_seed": 20260829,
+    "query_labels_used_for_training": false,
+    "development_labels_in_model_prompt": false
+  },
+  "training_split": {
+    "task_count": 128,
+    "split_seed": 20260829,
+    "train_views": 1,
+    "disjoint_from_dev": true
+  },
+  "independent_arms": [
+    {
+      "arm": "seed20260830",
+      "training_seed": 20260830,
+      "host": "gh200b",
+      "predecessor_root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_codeonly_phase2_stepcap40_code30k_holdout15_c8_gh200b_20260829",
+      "predecessor_condition": "exact step-cap40 evaluator PID is gone, records.json exists, and no evaluator/trainer process remains",
+      "preserved_inference_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+      "remote_root": "/home/ubuntu/arc2026/eval_out/qwen38_bf16_opsd_curve_seed20260830_dev8_5_15_50_gh200b_20260829",
+      "archive_root": "/media/jcole75/8T/arc2026-runs/qwen38_bf16_opsd_curve_seed20260830_dev8_5_15_50_gh200b_20260829",
+      "queue_unit": "arc-gh200b-qwen38-opsd-curve-seed20260830-20260829.service",
+      "dashboard_unit": "arc-dashboard-gh200b-qwen38-opsd-curve-seed20260830-20260829.service",
+      "finalizer_unit": "arc-finalize-gh200b-qwen38-opsd-curve-seed20260830-20260829.service"
+    },
+    {
+      "arm": "seed20260829",
+      "training_seed": 20260829,
+      "host": "gh200a",
+      "predecessor_service": "arc-gh200a-opencode-adaptive-two-pass-holdout8-20260829.service",
+      "predecessor_root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_opencode_adaptive_two_pass_holdout8_c8_gh200a_20260829",
+      "predecessor_condition": "exact adaptive canary service is terminal with records.json and no evaluator/trainer process remains",
+      "preserved_inference_container": "qwen38-opencode-precommit-fixed-c30",
+      "remote_root": "/home/ubuntu/arc2026/eval_out/qwen38_bf16_opsd_curve_seed20260829_dev8_5_15_50_gh200a_20260829",
+      "archive_root": "/media/jcole75/8T/arc2026-runs/qwen38_bf16_opsd_curve_seed20260829_dev8_5_15_50_gh200a_20260829",
+      "queue_unit": "arc-gh200a-qwen38-opsd-curve-seed20260829-20260829.service",
+      "dashboard_unit": "arc-dashboard-gh200a-qwen38-opsd-curve-seed20260829-20260829.service",
+      "finalizer_unit": "arc-finalize-gh200a-qwen38-opsd-curve-seed20260829-20260829.service"
+    }
+  ],
+  "frozen_settings": {
+    "base_model": "Qwen/Qwen3.8-27B",
+    "base_revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "dtype": "bfloat16",
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.0,
+    "learning_rate": 1e-05,
+    "rollout_max_new_tokens": 512,
+    "rollout_temperature": 0.7,
+    "rollout_top_p": 0.95,
+    "teacher_top_k": 32,
+    "distill_temperature": 1.0,
+    "max_length": 8192,
+    "eval_max_new_tokens": 2048,
+    "eval_generation": "greedy_do_sample_false",
+    "eval_batch_size_max": 2,
+    "eval_batch_memory_fraction": 0.98,
+    "cumulative_checkpoints": [5, 15, 50],
+    "base_checkpoint_included": true,
+    "adapter_evaluation": "merge_lora_for_each_checkpoint_then_restore_training_adapter",
+    "training_rng": "independent_arm_seed",
+    "eval_rng": "greedy_no_sampling"
+  },
+  "label_safety": {
+    "training_uses_only_training_task_answers": true,
+    "dev_answers_only_host_side_scorer": true,
+    "holdout30_loaded": false,
+    "test_execution": false
+  },
+  "audit": {
+    "required_steps": ["0", "5", "15", "50"],
+    "require_all_rows": 11,
+    "require_all_tasks": 8,
+    "require_trace_updates": 50,
+    "independent_audit": "scripts/audit_qwen38_opsd_dev8.py",
+    "immutable_artifacts": ["protocol.json", "run.json", "progress.json", "adapter_model.safetensors", "SHA256SUMS"],
+    "quality_rule": "Do not promote on loss alone; compare exact tasks and exact rows first, then selection wall and exact tasks/hour.",
+    "cross_seed_rule": "No checkpoint is called optimal until both independent arms are terminal and audited.",
+    "pair_comparator": "scripts/compare_qwen38_opsd_learning_curve.py",
+    "pair_output": "/media/jcole75/8T/arc2026-runs/qwen38_bf16_opsd_curve_pair_dev8_5_15_50_20260829/comparison.json",
+    "disagreement_rule": "If the independently seeded arms rank checkpoints differently, report inconclusive and require a third training seed instead of selecting from aggregate points.",
+    "base_rule": "If both arms rank the untuned base above steps 5, 15, and 50, reject the OPSD checkpoints instead of forcing a tuned selection.",
+    "endpoint_rule": "If both arms rank step 50 first, treat 50 as a rising boundary and extend the curve before making an optimum claim."
+  },
+  "safety": {
+    "preserve_active_evaluators": true,
+    "preserve_vllm": true,
+    "stop_scope": "Only the exact host-local preserved inference container after predecessor and GPU-process checks: gh200a=qwen38-opencode-precommit-fixed-c30; gh200b=qwen38-nvfp4-opencode-taskgroup-c30. Always restore the same container after training.",
+    "duplicate_guard": "Per-host flock plus fresh output root and explicit predecessor/process checks.",
+    "kaggle_push": false
+  },
+  "provenance": {
+    "script": "scripts/train_qwen35_arc_opsd_lora.py",
+    "helper": "scripts/train_qwen35_arc_text_lora.py",
+    "challenges": "data/arc-agi-2_training_challenges.json",
+    "solutions": "data/arc-agi-2_training_solutions.json",
+    "model_snapshot": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829/SNAPSHOT_COMPLETE.json",
+    "sha256": {
+      "scripts/train_qwen35_arc_opsd_lora.py": "3b655a74dbbaab7120da10f86187ffcf92148cef8288eeab51da0b1fef006efb",
+      "scripts/train_qwen35_arc_text_lora.py": "6faf5ae73ab61c6406c116631b05552787844d7f291c009f3f730d1d27a15e56",
+      "scripts/queue_gh200_opsd_curve_arm_20260829.sh": "578d61fe153d06a9a837d4fb1ba70e06c62e96cd73d01d117c99189b2f8467f0",
+      "scripts/compare_qwen38_opsd_learning_curve.py": "426644d64e6ec9050f6395f59ea8f481ccc3e08af439f718001e74632d6b121c",
+      "scripts/finalize_qwen38_opsd_learning_curve_pair_20260829.sh": "4d34928f60d7853b625636a8debef59dcb5520c1e35536b617a98816c07ac039",
+      "scripts/finalize_gh200_opsd_curve_arm_20260829.sh": "dc413bf6b4481b3ab93a382dc79a969617a237268f006f08310c94da7b8b02a1",
+      "data/arc-agi-2_training_challenges.json": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+      "data/arc-agi-2_training_solutions.json": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9"
+    }
+  }
+}

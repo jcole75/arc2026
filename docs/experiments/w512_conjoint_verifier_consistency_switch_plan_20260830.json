@@ -1,0 +1,39 @@
+{
+  "format_version": 1,
+  "experiment": "w512_conjoint_verifier_consistency_switch_v1_20260830",
+  "purpose": "Combine the stronger per-query input-accuracy points with the task-consistent selector's extra full solve using only label-free confidence switches.",
+  "frozen_before_solution_scoring": true,
+  "ranking_input": {
+    "per_query_rankings_sha256": "72683df43eb0b1c8a687b9b8ef149d1f9e4767aee8b37d3e95087ab31e2aab22",
+    "task_rankings_sha256": "8539eb40e6928d9df60e324898aade230d3deed95d8b3399f7ed8f349c678172",
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad"
+  },
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "per_query_formula": "input_accuracy_ensemble3",
+    "task_formula": "source_seed_vote_input_accuracy_all",
+    "choose_switch_on": "dev15 official points, fully solved tasks, then query hits",
+    "confirmation_labels_used_for_selection": false
+  },
+  "switches": [
+    {"name": "per_query_control", "mode": "per_query"},
+    {"name": "task_all", "mode": "task_all"},
+    {"name": "task_multi", "mode": "task_multi"},
+    {"name": "task_vote3_multi", "mode": "task_vote", "minimum_votes": 3, "minimum_queries": 2},
+    {"name": "task_vote2_multi", "mode": "task_vote", "minimum_votes": 2, "minimum_queries": 2},
+    {"name": "task_changed_vote3_multi", "mode": "task_vote", "minimum_votes": 3, "minimum_queries": 2, "require_change": true},
+    {"name": "task_changed_vote2_multi", "mode": "task_vote", "minimum_votes": 2, "minimum_queries": 2, "require_change": true},
+    {"name": "task_gap001_multi", "mode": "task_gap", "minimum_gap": 0.001, "minimum_queries": 2},
+    {"name": "task_gap003_multi", "mode": "task_gap", "minimum_gap": 0.003, "minimum_queries": 2},
+    {"name": "task_gap005_multi", "mode": "task_gap", "minimum_gap": 0.005, "minimum_queries": 2},
+    {"name": "task_gap010_multi", "mode": "task_gap", "minimum_gap": 0.01, "minimum_queries": 2},
+    {"name": "task_vote2_three_query", "mode": "task_vote", "minimum_votes": 2, "minimum_queries": 3}
+  ],
+  "scoring": {
+    "solution_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "metric": "official task-macro top-2 with production primary preserved",
+    "promotion_gate": "selected confirm15 >= 10.0 points, full30 >= 19.5 points, and >= 17 fully solved tasks"
+  },
+  "label_safety": "The switch ranker accepts no solutions. A separate scorer opens the frozen dev/confirm labels only after the receipt exists."
+}

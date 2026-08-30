@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "protocol": "w512-conjoint-verifier-seed43-formula-replication-v1",
+  "question": "Does the input-loss ranking selected on the seed-42 dev panel preserve its production-safe hybrid gain under independently trained seed 43?",
+  "frozen_before_solution_scoring": true,
+  "selection_source": {
+    "archive": "/media/jcole75/8T/arc2026-runs/w512_conjoint_verifier_formula_gate_v1_20260830",
+    "selected_formula": "input_loss_mean",
+    "seed43_labels_used_for_selection": false
+  },
+  "ranking_input": {
+    "checkpoint_step": 1000,
+    "checkpoint_sha256": "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "ranking_details_sha256": "f03e9d2632b51703767ba75cad859f9926e4a787d35be9a9c4382a8ced2a2c9b",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "formulas": [
+    {"name": "joint_loss_mean", "kind": "loss_mean", "field": "joint_loss", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_loss_mean", "kind": "loss_mean", "field": "input_loss", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_loss_high_mask", "kind": "loss_mean", "field": "input_loss", "rates": [0.75, 1.0]},
+    {"name": "input_accuracy_mean", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_accuracy_high_mask", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.75, 1.0]},
+    {"name": "input75_output25_loss", "kind": "weighted_loss_mean", "input_weight": 0.75, "output_weight": 0.25, "rates": [0.25, 0.5, 0.75, 1.0]}
+  ],
+  "selection": {
+    "panel": "seed42_dev15",
+    "metric": "production_safe_hybrid_top2",
+    "confirmation_panel": "seed43_full30",
+    "confirmation_labels_used_for_selection": false,
+    "primary_source": "gh200a_pre32k",
+    "primary_attempt_1_preserved": true
+  },
+  "promotion_gate": {
+    "selected_formula": "input_loss_mean",
+    "minimum_full30_hybrid_points": 18.166666666666668,
+    "no_primary_slot_1_regression": true
+  }
+}

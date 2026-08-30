@@ -1,0 +1,69 @@
+{
+  "protocol": "qwen38-primary-preserving-second-attempt-dev15-gh200b-v1",
+  "question": "Does the +2.0/15 confirm-panel lift from a label-safe xhigh executable-induction second attempt reproduce on the disjoint dev15 panel?",
+  "predecessor_evidence": {
+    "confirm15_baseline_points": 7.333333333333333,
+    "confirm15_hybrid_points": 9.333333333333334,
+    "confirm15_delta_points": 2.0,
+    "confirm15_added_fully_solved_tasks": 2,
+    "archive": "/media/jcole75/8T/arc2026-runs/qwen38_double_luna_confirm15_archive_gh200a_20260830"
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "manifest_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "frozen_primary": {
+    "source_records_sha256": "4eee2ff53fd536bb4a2e20eb2f9469f8f956806887e75e28955341393d779106",
+    "prepared_submission_sha256": "339d83930e65a014c80464efb8dd9474e813cafeda9f33865953c8841300bcb7",
+    "prepared_manifest_sha256": "c92a671da1b56b87fcf969b9bf56fb2efbc359467ba6b14e9f60976ff9a6e691",
+    "preserved_attempt_1_candidates": 24,
+    "missing_attempt_1_candidates": 1,
+    "missing_candidate": {"task_id": "f560132c", "test_index": 0},
+    "policy": "Preserve every valid attempt_1 byte-identically; fill attempt_2 only. The one query with no valid primary remains empty in both slots and may be repaired by the fallback."
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "endpoint": "http://127.0.0.1:8000",
+    "concurrency": 8
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 7200,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "detailed_training_feedback": true,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "job_order": "visible_sjf"
+  },
+  "source": {
+    "runner_sha256": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "protocol_sha256": "92a92f41edca245f0f2d815bfda3cc0a8f02cf0e734808fe958b7c0f4c7f5c49",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "harness_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "parser_sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "preserve_valid_primary_byte_identically": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_complete_prompt_only_workspaces": true,
+    "require_immutable_dashboard_and_sha256sums": true,
+    "promotion_metric": "official top2 point delta and newly fully solved tasks per generation hour"
+  }
+}

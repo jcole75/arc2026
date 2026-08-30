@@ -1,0 +1,74 @@
+{
+  "protocol": "qwen38-q4-q8kv-65k-c5-confirm15-gh200a-v1",
+  "question": "At the full 65,536-token context, does c5 improve solves per hour over c4 without the completion collapse observed at c8?",
+  "selection_role": "Single-variable concurrency interpolation between the productive q8-KV 65K/c4 arm and the timeout-starved q8-KV 49K/c8 arm.",
+  "dependencies": {
+    "q8kv_49k_c8_archive": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_49k_c8_confirm15_gh200a_20260830",
+    "q8kv_c4_quality_reference": "/media/jcole75/8T/arc2026-runs/qwen38_q4_l4emul_65k_c4_confirm15_gh200a_20260830",
+    "required_marker": "AUDIT_COMPLETE"
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "name": "dev",
+    "task_ids": [
+      "221dfab4", "2d0172a1", "332f06d7", "446ef5d2", "53fb4810",
+      "581f7754", "7666fa5d", "78332cb0", "7b0280bc", "88bcf3b4",
+      "8f215267", "9bbf930d", "b6f77b65", "dd6b8c4b", "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "qwen38-q4-q8kv-65k-c5",
+    "gguf": "/home/ubuntu/models/qwen38/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "llama_server_sha256": "c11bba686a29e1e265240e4c92a33a72a8d0f412760202ad18dc7e552e171e81",
+    "ggml_cuda_sha256": "02ae10a95cfad81ab1abf1c83ff9599f06edd9bd446f49689a8a60b75ceeb67a",
+    "endpoint": "http://127.0.0.1:8001",
+    "server_parallel": 5,
+    "context_per_slot": 65536,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "mtp_draft_tokens": 2,
+    "flash_attention_all_quants": true
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 6600,
+    "concurrency": 5,
+    "airv_mode": "single",
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "job_order": "visible-sjf",
+    "sandbox_network_mode": "isolated"
+  },
+  "production_mapping": {
+    "kaggle_gpu_count": 4,
+    "topology": "one Q4 service sharded across the four L4s",
+    "aggregate_concurrency": 5,
+    "maximum_generation_hours_for_120_tasks_at_stage_cap": 12.0,
+    "throughput_and_memory_transfer_are_directional": true
+  },
+  "registered_stop_gate": {
+    "minimum_matched_tasks": 8,
+    "minimum_reference_top1_points": 2,
+    "minimum_historical_ease_ratio": 0.8,
+    "stop_if_both_official_ratios_strictly_below": 0.5,
+    "reference": "q8kv_c4_quality_reference",
+    "scope": "Stop only this evaluator; preserve the server and artifacts for independent audit."
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_exact_runtime_model_slot_count_context_and_cache_types": true,
+    "compare_q8kv_65k_c5_q8kv_49k_c8_and_q8kv_65k_c4_separately": true,
+    "restore_preserved_vllm_container_after_terminal": true
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "plan_version": "qwen38-opencode-edr-richfeedback-norescue-holdout8-v1",
+  "generated_at": "2026-08-29T21:05:00Z",
+  "objective": "Measure the causal contribution and cost of the conditional no-write rescue by disabling only that rescue on the exact matched eight-task EDR panel.",
+  "decision_basis": {
+    "predecessor": "qwen38-opencode-edr-richfeedback-rescue-holdout8-v1",
+    "predecessor_official_top2_points": 3.0,
+    "predecessor_strict_top2_points": 3.0,
+    "predecessor_exact_tasks": 3,
+    "predecessor_orchestrator_wall_seconds": 1833.26,
+    "predecessor_successful_causal_rescues": 0,
+    "matched_stage1800_control_official_points": 3.0,
+    "interpretation": "The combined arm tied the control and had no causally successful rescue. Removing only the rescue tests whether its added generation changed trajectories or merely consumed wall time."
+  },
+  "panel": {
+    "task_ids": [
+      "2d0172a1",
+      "332f06d7",
+      "53fb4810",
+      "88bcf3b4",
+      "8f215267",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 8,
+    "query_count": 14,
+    "selection": "Exact same matched panel as the combined EDR arm, prompt-off arm, and stage1800 control."
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "concurrency": 8
+  },
+  "protocol": {
+    "task_grouped_shared_solver": true,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "structured_synthesis_prompt": true,
+    "detailed_training_feedback": true,
+    "stage_timeout_seconds": 1800,
+    "max_unmodified_solver_steps": 10,
+    "no_write_rescue_timeout_seconds": 0,
+    "runtime_recovery_timeout_seconds": 1,
+    "stop_on_training_pass": true,
+    "sandbox_network_mode": "isolated",
+    "audit_admission": "fail_closed_complete_workspace_and_tool_trace"
+  },
+  "single_changed_factor": {
+    "field": "no_write_rescue_timeout_seconds",
+    "predecessor": 600,
+    "candidate": 0
+  },
+  "primary_metrics_in_order": [
+    "official task-macro top2 points",
+    "fully solved tasks",
+    "official points per matched batch-span hour",
+    "untouched solver tasks",
+    "additive task coverage"
+  ],
+  "interpretation_gate": {
+    "required_clean_audit": true,
+    "rescue_helpful_if": "The rescue-on predecessor has higher official points or materially higher exact coverage at comparable protocol cleanliness.",
+    "rescue_harmful_if": "The rescue-off arm matches or exceeds official points with lower wall time.",
+    "otherwise": "Treat the rescue as unproven and keep it disabled in production."
+  },
+  "next_decision": "Do not promote EDR from this arm alone. Use it for factor attribution, then evaluate the bounded adaptive medium-to-xhigh policy once its label-free escalation tests pass."
+}

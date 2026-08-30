@@ -1,0 +1,47 @@
+{
+  "records": 4,
+  "accepted_records": 3,
+  "reference_pairs": 4308,
+  "generated_pairs": 77,
+  "collision_pairs": 0,
+  "tasks": [
+    {
+      "task_id": "mix_00576224_007bbfb7_7f92426289",
+      "accepted": false,
+      "pairs": 0,
+      "collision_pairs": 0,
+      "collisions": [],
+      "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix4/qwen36_mix_00576224_007bbfb7_program_consensus.json"
+    },
+    {
+      "task_id": "mix_00576224_05269061_df2695ddeb",
+      "accepted": true,
+      "pairs": 30,
+      "collision_pairs": 0,
+      "collisions": [],
+      "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix4/qwen36_mix_00576224_05269061_program_consensus.json"
+    },
+    {
+      "task_id": "mix_007bbfb7_070dd51e_9c749820a6",
+      "accepted": true,
+      "pairs": 30,
+      "collision_pairs": 0,
+      "collisions": [],
+      "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix4/qwen36_mix_007bbfb7_070dd51e_program_consensus.json"
+    },
+    {
+      "task_id": "mix_05269061_070dd51e_3b92f65f1b",
+      "accepted": true,
+      "pairs": 17,
+      "collision_pairs": 0,
+      "collisions": [],
+      "artifact": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix4/qwen36_mix_05269061_070dd51e_program_consensus.json"
+    }
+  ],
+  "canonicalization": "joint D4 transform plus first-occurrence color relabeling with color 0 preserved",
+  "evidence_boundary": "No collision under this hash excludes exact/D4/color identity only, not semantic similarity.",
+  "input_glob": "/media/jcole75/8T/arc2026-runs/sdg_programs_20260824/qwen36_mix4/*_program_consensus.json",
+  "reference_label": "arc2_training",
+  "reference_challenges": "data/arc-agi-2_training_challenges.json",
+  "reference_solutions": "data/arc-agi-2_training_solutions.json"
+}

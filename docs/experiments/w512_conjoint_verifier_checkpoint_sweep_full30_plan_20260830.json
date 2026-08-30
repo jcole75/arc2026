@@ -1,0 +1,56 @@
+{
+  "format_version": 1,
+  "protocol": "w512-conjoint-verifier-checkpoint-sweep-full30-v1",
+  "objective": "Choose the conjoint denoising checkpoint that best adds a label-free second attempt while preserving the strongest existing OpenCode candidate as attempt 1.",
+  "ranking_contract": {
+    "query_solution_labels_mounted": false,
+    "selection_used_solution_labels": false,
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "full30_panel_sha256": "f67a6c9928cb136cfd739c21215de40fac8533b2d0a79fdca88c1fdb2583e704",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "task_count": 30,
+    "query_count": 50,
+    "mask_rates": [0.25, 0.5, 0.75, 1.0],
+    "mask_seed": 20260830
+  },
+  "frozen_checkpoints": [
+    {
+      "step": 1000,
+      "sha256": "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50"
+    },
+    {
+      "step": 2000,
+      "sha256": "4443f51984bdc69036c8fb3ce5433e71bb9a72773c1b9497f0337684bdb358f3"
+    },
+    {
+      "step": 3000,
+      "sha256": "ccc18a9e565327b7b77daf5476d27eaa2b1c380719b856d0f4bb27b5592441c9"
+    },
+    {
+      "step": 4000,
+      "sha256": "225100adfcee89fb52ec451369e8e4dc1703526d9bb0ae84319557b35997b933"
+    },
+    {
+      "step": 5000,
+      "sha256": "606dedd4bb8c7b19e1679045c657ecab61e2cc4749cb24a07bfdca9e0c3158e1",
+      "status": "already_ranked_and_scored"
+    }
+  ],
+  "primary_source": "gh200a_pre32k",
+  "deployment_rule": "Keep the primary source candidate in attempt_1. Put the highest-ranked distinct verifier candidate in attempt_2; if the primary is absent, use the first two ranked candidates.",
+  "selection_rule": {
+    "selection_panel": "dev_task_ids from arc2_holdout30_label_free_panels_v1.json",
+    "primary_metric": "hybrid official task-macro top2 points",
+    "tie_breakers": [
+      "hybrid fully solved top2 tasks",
+      "hybrid top2 query hits",
+      "lower checkpoint step"
+    ],
+    "confirmation_panel": "confirm_task_ids from arc2_holdout30_label_free_panels_v1.json",
+    "confirmation_labels_not_used_for_selection": true
+  },
+  "source_code_sha256": {
+    "remote_runner": "f6a60f08890fb768fd60d91f8a846d4235a74977794e817f417184140a7daf2e",
+    "controller_waiter": "67fcf18143816aad654f530b32e2ff49136f3484ad00470f4b543b823b0f3210"
+  }
+}

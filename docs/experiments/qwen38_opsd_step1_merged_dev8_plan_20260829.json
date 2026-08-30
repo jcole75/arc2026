@@ -1,0 +1,84 @@
+{
+  "protocol": "qwen38-opsd-step1-merged-dev8-confirmation-v1",
+  "created_at": "2026-08-29T18:55:00Z",
+  "status": "priority_queued_immediately_after_live_stage1800_arm_with_later_inference_rechained_behind_opsd",
+  "objective": "Determine whether the one-step OPSD quality gain survives when the LoRA weights are fused into the base model and the PEFT adapter-forward overhead is removed.",
+  "source_run": {
+    "root": "qwen38_bf16_opsd_dev8_u1_3_10_gh200a_20260829",
+    "status": "terminal_audited",
+    "base_exact_tasks": 1,
+    "base_exact_queries": 2,
+    "step1_exact_tasks": 2,
+    "step1_exact_queries": 3,
+    "step1_evaluation_seconds": 1969.1943297814578,
+    "step1_generated_tokens": 22001,
+    "step1_adapter_model_sha256": "b2e88ede776505365c746c37f09024bdf02525efb288fe43356d107dacfbcf5d",
+    "step1_adapter_config_sha256": "d1b75ffeea2a44098063cb4e8e5deaaac6f5b1063dd9261ae3fba996b34b65e4",
+    "step1_reference_evaluation_sha256": "b7177722664427146b5fe35c226eec00a923d89d243751929f9fca182af057ea",
+    "protocol_sha256": "17be0ddb5dd188c511dfa0a70e6f36ab61346e2330fa99e31fb30b57a3702f49"
+  },
+  "frozen_panel": {
+    "role": "public_task_disjoint_development",
+    "task_ids": [
+      "ff72ca3e",
+      "12422b43",
+      "31adaf00",
+      "88207623",
+      "dae9d2b5",
+      "3428a4f5",
+      "9110e3c5",
+      "1cf80156"
+    ],
+    "task_count": 8,
+    "query_count": 11,
+    "view": "identity",
+    "query_labels_used_for_training": false,
+    "development_labels_in_model_prompt": false
+  },
+  "frozen_settings": {
+    "base_model": "Qwen/Qwen3.8-27B",
+    "base_revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "adapter_checkpoint": "step_1",
+    "merge": "PeftModel.merge_and_unload(safe_merge=True)",
+    "dtype": "bfloat16",
+    "generation": "greedy",
+    "max_new_tokens": 2048,
+    "maximum_inference_batch_size": 2,
+    "batch_memory_fraction": 0.98
+  },
+  "execution": {
+    "host": "gh200a",
+    "queue_after": "arc-gh200a-codeonly-phase2-code32k-stage1800-after-stage3000-20260829.service",
+    "queue_unit": "arc-gh200a-qwen38-opsd-step1-merged-dev8-after-stage1800-20260829.service",
+    "remote_root": "/home/ubuntu/arc2026/eval_out/qwen38_bf16_opsd_step1_merged_dev8_gh200a_20260829",
+    "dashboard_stem": "grouped-gh200a-qwen38-opsd-step1-merged-dev8-20260829",
+    "preserve_and_restore_container": "qwen38-opencode-precommit-fixed-c30",
+    "queue_verified_active": true,
+    "dashboard_unit": "arc-dashboard-gh200a-qwen38-opsd-step1-merged-dev8-priority-20260829.service",
+    "finalizer_unit": "arc-finalize-gh200a-qwen38-opsd-step1-merged-dev8-priority-20260829.service"
+  },
+  "promotion_gate": {
+    "required_task_count": 8,
+    "required_query_count": 11,
+    "minimum_exact_tasks": 2,
+    "minimum_exact_queries": 3,
+    "minimum_evaluation_speedup_vs_unmerged": 1.5,
+    "required_label_contract": "training labels excluded from dev; development labels scorer-only",
+    "next_step_if_passed": "serve the fused checkpoint and run a frozen label-safe OpenCode eight-task confirmation before considering quantization or Kaggle packaging"
+  },
+  "validation": {
+    "focused_pytest": "10 passed",
+    "python_compile": "passed",
+    "ruff": "passed",
+    "bash_syntax": "passed",
+    "git_diff_check": "passed"
+  },
+  "source_sha256": {
+    "scripts/eval_qwen38_opsd_merged_adapter_dev8.py": "07fc06cc4cf5b673fdba44d9fee0431822b9a1e3792dd6fc4f9545c185e45769",
+    "scripts/audit_qwen38_opsd_merged_dev8.py": "402d487313fd6d84fea7a471dcb8d294cf0a46031280b1033209f42f873b9fd5",
+    "scripts/watch_qwen38_opsd_merged_dashboard.py": "b3c17aeee49a170141b0eea56dd3bb4b17265550af5f778cadb3458d5bc9604e",
+    "scripts/queue_gh200a_qwen38_opsd_step1_merged_dev8_after_stepcap40_20260829.sh": "64d85f708f58bed21ba431976b01fe7450bd1619de923d64b8759b445b573bce",
+    "scripts/finalize_gh200a_qwen38_opsd_step1_merged_dev8_20260829.sh": "17e063fb23da2d0725df5b9cc753d86b9838c5c7d3d0e71c3d3c86f157e927e3",
+    "scripts/train_qwen35_arc_text_lora.py": "6faf5ae73ab61c6406c116631b05552787844d7f291c009f3f730d1d27a15e56"
+  }
+}

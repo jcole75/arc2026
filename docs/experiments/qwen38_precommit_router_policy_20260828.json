@@ -1,0 +1,113 @@
+{
+  "format_version": 1,
+  "created_utc": "2026-08-28T12:19:04Z",
+  "status": "preregistered_second_half_validation_pending",
+  "policy_name": "medium_precommit_complete_else_xhigh_codeonly",
+  "routing_uses_solution_labels": false,
+  "policy": {
+    "first_stage": "medium pre32K precommit_direct_task",
+    "accept_condition": "every test query has a parsed nonempty precommit_answer",
+    "accepted_path": "continue the medium pre32K task to its native final candidates",
+    "fallback_path": "stop medium after precommit and run xhigh pre32K code-only",
+    "candidate_order": "native candidates from the selected path",
+    "score_reporting": [
+      "official_task_macro_top1_top2",
+      "strict_no_test_execution_top1_top2"
+    ]
+  },
+  "fit_partition": {
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "tasks": 15,
+    "queries": 25,
+    "accepted_medium_tasks": ["78332cb0"],
+    "xhigh_native": {
+      "fully_solved_tasks_top1": 7,
+      "fully_solved_tasks_top2": 7,
+      "official_top1_points": 9.0,
+      "official_top2_points": 9.0,
+      "strict_top1_points": 5.5,
+      "strict_top2_points": 5.5,
+      "task_seconds": 56387.31
+    },
+    "routed": {
+      "fully_solved_tasks_top1": 8,
+      "fully_solved_tasks_top2": 8,
+      "official_top1_points": 10.0,
+      "official_top2_points": 10.0,
+      "strict_top1_points": 6.5,
+      "strict_top2_points": 6.5,
+      "task_seconds": 62417.09
+    }
+  },
+  "validation_partition": {
+    "task_ids": [
+      "16b78196",
+      "16de56c4",
+      "247ef758",
+      "36a08778",
+      "3dc255db",
+      "409aa875",
+      "4a21e3da",
+      "4c416de3",
+      "62593bfd",
+      "7b3084d4",
+      "9385bd28",
+      "abc82100",
+      "c7f57c3e",
+      "d35bdbdc",
+      "f560132c"
+    ],
+    "tasks": 15,
+    "status": "running_at_preregistration",
+    "promotion_gates": {
+      "accepted_medium_tasks_minimum": 1,
+      "fully_solved_tasks_top1_delta_vs_xhigh_minimum": 0,
+      "fully_solved_tasks_top2_delta_vs_xhigh_minimum": 0,
+      "official_top1_points_delta_vs_xhigh_minimum": 0.0,
+      "official_top2_points_delta_vs_xhigh_minimum": 0.0,
+      "strict_top1_points_delta_vs_xhigh_minimum": 0.0,
+      "strict_top2_points_delta_vs_xhigh_minimum": 0.0,
+      "wall_ratio_vs_xhigh_maximum": 1.15,
+      "all_scores_must_be_independently_recomputed": true
+    }
+  },
+  "fit_evidence": {
+    "xhigh_dashboard": {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200a-codeonly-xhigh-pre32k-c8-holdout15-20260828.json",
+      "sha256": "7558bdd244d6fa24e9ccd3bff19b53cd67df4a1cb61508db430b02b460366254"
+    },
+    "medium_dashboard": {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-gh200b-medium-pre32k-c8-holdout15-20260828.json",
+      "sha256": "021b1eea3a460605bf8902c7f558e257e0c9c047700365c472a4f49eeee391e9"
+    },
+    "analysis": {
+      "path": "/home/jcole75/arc2026/eval_out/xhigh_vs_medium_pre32k_first15_20260828.json",
+      "sha256": "22f43f88a620f467391527b8bc6ee3316a86a93990222ddf278de27b49d512b0"
+    },
+    "analyzer": {
+      "path": "/home/jcole75/arc2026/scripts/analyze_opencode_variant_ensemble.py",
+      "sha256": "bcd49a019e8ece74d6e839d498758c25b3db297b9d8621b44acef9f796e1ca00"
+    }
+  },
+  "caveats": [
+    "The fit partition selected only one medium task, so validation is mandatory.",
+    "The routed wall is reconstructed from serialized medium precommit and selected-path task times.",
+    "The policy is not a Kaggle promotion until the frozen second-half gates pass and L4 capacity is measured."
+  ]
+}

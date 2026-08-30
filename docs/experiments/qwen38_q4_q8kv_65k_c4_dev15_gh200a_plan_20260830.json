@@ -1,0 +1,58 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-q8kv-65k-c4-dev15-gh200a-v1",
+  "question": "Does the confirm15 Q4/Q8-KV 65K c4 leader retain its quality and solves-per-hour on the disjoint label-free dev15 panel?",
+  "selection_role": "Cross-panel validation of the current single-GH200 Q4 throughput leader; no further confirm15 promotion is allowed without this result.",
+  "predecessor": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_c5_confirm15_gh200a_20260830/AUDIT_COMPLETE",
+  "references": {
+    "confirm15_c4": "/media/jcole75/8T/arc2026-runs/qwen38_q4_l4emul_65k_c4_confirm15_gh200a_20260830",
+    "paired_panels": "docs/experiments/arc2_holdout30_label_free_panels_v1.json"
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "panel_name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "family": "Qwen3.8-27B",
+    "gguf": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "parallel": 4,
+    "context_per_slot": 65536,
+    "total_context": 262144,
+    "mtp_draft_tokens": 2
+  },
+  "agent": {
+    "variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "concurrency": 4,
+    "deadline_seconds": 8400,
+    "prompt_only_test_inputs": true,
+    "stop_on_training_pass": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "terminal_requirements": {
+    "full_panel_required": true,
+    "independent_official_and_strict_rescore": true,
+    "sandbox_and_static_source_audits": true,
+    "successful_forbidden_executions": 0,
+    "immutable_dashboard_and_sha256sums": true,
+    "compare_to_confirm15_only_after_terminal": true
+  },
+  "interpretation_gate": {
+    "cross_panel_quality_floor_points": 2.0,
+    "promotion_rule": "Retain c4 as the Q4 topology default only if dev15 reaches at least 2 official and strict points with zero protocol failures; otherwise treat the 3/15 confirm result as panel-sensitive.",
+    "speed_rule": "Report official points per orchestrator hour separately; speed cannot rescue a quality-floor failure."
+  }
+}

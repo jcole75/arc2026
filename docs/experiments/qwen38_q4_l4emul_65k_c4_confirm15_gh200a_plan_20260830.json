@@ -1,0 +1,65 @@
+{
+  "protocol": "qwen38-q4-l4emul-65k-c4-confirm15-gh200a-v1",
+  "question": "Does the exact Kaggle Q4 model retain more ARC-2 coverage with one full 65K slot per future L4 than with two 32K slots per L4?",
+  "selection_role": "Matched topology gate against the GH200B Q4 32K/c8 arm. One GH200 runs four 65K llama.cpp slots to emulate four L4s at one task each.",
+  "predecessor": {
+    "local_archive": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_codeonly_phase2_stage1200_dev15_c8_gh200a_20260830",
+    "required_marker": "AUDIT_COMPLETE"
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "name": "dev",
+    "task_ids": [
+      "221dfab4", "2d0172a1", "332f06d7", "446ef5d2", "53fb4810",
+      "581f7754", "7666fa5d", "78332cb0", "7b0280bc", "88bcf3b4",
+      "8f215267", "9bbf930d", "b6f77b65", "dd6b8c4b", "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "id": "qwen38-q4-l4emul-65k-c4",
+    "gguf": "/home/ubuntu/models/qwen38/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "llama_server_sha256": "4a629d7bf8318be98bd31d90624e70ceb68bac9f1059a9856a5e547fd20eb4f0",
+    "endpoint": "http://127.0.0.1:8001",
+    "server_total_context": 262144,
+    "server_parallel": 4,
+    "context_per_slot": 65536,
+    "kv_cache": "q8_0",
+    "mtp_draft_tokens": 2
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "request_context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 8400,
+    "concurrency": 4,
+    "airv_mode": "single",
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stop_on_training_pass": true,
+    "prompt_only_test_inputs": true,
+    "job_order": "visible_sjf",
+    "sandbox_network_mode": "isolated"
+  },
+  "production_mapping": {
+    "kaggle_gpu_count": 4,
+    "slots_per_l4": 1,
+    "aggregate_concurrency": 4,
+    "same_model_quantization": true,
+    "same_context_per_request": true,
+    "throughput_transfer_is_directional": true
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "require_all_15_tasks_and_25_queries": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_exact_server_slot_count_and_context": true,
+    "restore_preserved_vllm_container_after_terminal": true
+  }
+}

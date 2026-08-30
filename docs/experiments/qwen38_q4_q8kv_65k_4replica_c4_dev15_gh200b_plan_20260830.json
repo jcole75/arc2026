@@ -1,0 +1,63 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-q8kv-65k-4replica-c4-dev15-gh200b-v1",
+  "question": "Does Q4/Q8-KV retain useful additive ARC coverage and throughput when served by the exact Kaggle topology of four independent single-slot 65K L4 replicas?",
+  "selection_role": "Exact structural validation for the four-L4 deployment; compare against the matched single-server c4 dev15 arm and combine only as a preserved-primary second candidate.",
+  "predecessor": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_c6_confirm15_gh200b_20260830/AUDIT_COMPLETE",
+  "references": {
+    "matched_shared_server_dev15": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_c4_dev15_gh200a_20260830",
+    "confirm15_q4_c4": "/media/jcole75/8T/arc2026-runs/qwen38_q4_l4emul_65k_c4_confirm15_gh200a_20260830",
+    "frozen_primary_confirm15": "/media/jcole75/8T/arc2026-runs/qwen38_primary_preserving_second_attempt_confirm15_stage1200_c8_gh200a_20260830/baseline_primary_submission.json",
+    "paired_panels": "docs/experiments/arc2_holdout30_label_free_panels_v1.json"
+  },
+  "panel": {
+    "manifest": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "panel_name": "dev",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "model": {
+    "family": "Qwen3.8-27B",
+    "gguf": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "replica_count": 4,
+    "replica_ports": [8001, 8002, 8003, 8004],
+    "parallel_per_replica": 1,
+    "context_per_replica": 65536,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "mtp_draft_tokens": 2
+  },
+  "agent": {
+    "variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "concurrency": 4,
+    "deadline_seconds": 8400,
+    "prompt_only_test_inputs": true,
+    "stop_on_training_pass": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "terminal_requirements": {
+    "full_panel_required": true,
+    "all_four_replicas_healthy_at_start_and_terminal": true,
+    "each_replica_exactly_one_65536_token_slot": true,
+    "independent_official_and_strict_rescore": true,
+    "sandbox_and_static_source_audits": true,
+    "successful_forbidden_executions": 0,
+    "immutable_dashboard_and_sha256sums": true,
+    "preserve_primary_when_measuring_additive_score": true
+  },
+  "interpretation_gate": {
+    "standalone_quality_floor_points": 2.0,
+    "additive_promotion_rule": "Promote this as an L4 second-candidate stage only if it adds at least one exact task to a frozen primary without losing any primary solve and the combined solves-per-hour remains useful under a 12-hour projection.",
+    "speed_rule": "Compare task seconds, wall seconds, and official/additive solves per hour against the matched shared-server c4 arm; do not infer four-L4 wall time from GH200 token throughput alone."
+  }
+}

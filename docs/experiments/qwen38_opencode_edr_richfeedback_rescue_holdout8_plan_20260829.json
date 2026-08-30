@@ -1,0 +1,85 @@
+{
+  "plan_version": "qwen38-opencode-edr-richfeedback-rescue-holdout8-v1",
+  "generated_at": "2026-08-29T19:20:00Z",
+  "objective": "Test whether structured hypothesis generation, bounded train-only mismatch feedback, and a focused no-write rescue improve both official solves and solves per hour over the current Phase-2 OpenCode loop.",
+  "priority": "after_opsd_step1_merged_dev8",
+  "panel": {
+    "task_ids": [
+      "2d0172a1",
+      "332f06d7",
+      "53fb4810",
+      "88bcf3b4",
+      "8f215267",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 8,
+    "query_count": 14,
+    "selection_rationale": "Six recent 32K/3000 tasks that exhausted the budget with an untouched solver stub, plus two positive controls solved by that run. All eight have matched 30K/3000 and 32K/3000 evidence."
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "concurrency": 8
+  },
+  "protocol": {
+    "task_grouped_shared_solver": true,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "structured_synthesis_prompt": true,
+    "detailed_training_feedback": true,
+    "stage_timeout_seconds": 1800,
+    "max_unmodified_solver_steps": 10,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "runtime_recovery_timeout_seconds": 1,
+    "stop_on_training_pass": true,
+    "sandbox_network_mode": "isolated"
+  },
+  "controls": [
+    {
+      "root": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage3000_holdout15_c8_gh200a_20260829",
+      "matched_panel_official_points": 2.0,
+      "matched_panel_fully_solved_tasks": 2,
+      "matched_panel_no_write_tasks": 6
+    },
+    {
+      "root": "/media/jcole75/8T/arc2026-runs/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code30k_stage3000_holdout15_c8_gh200b_20260829",
+      "matched_panel_official_points": 3.5,
+      "matched_panel_fully_solved_tasks": 3,
+      "matched_panel_no_write_tasks": 2
+    },
+    {
+      "root": "/home/ubuntu/arc2026/eval_out/qwen38_27b_nvfp4_codeonly_phase2_bounded8k_code32k_stage1800_holdout15_c8_gh200a_20260829",
+      "role": "exact stage-time control",
+      "full_arm_official_points": 5.0,
+      "full_arm_fully_solved_tasks": 5,
+      "full_arm_orchestrator_wall_seconds": 3606.74,
+      "matched_panel_official_points": 3.0,
+      "matched_panel_fully_solved_tasks": 3,
+      "matched_panel_no_write_tasks": 5
+    }
+  ],
+  "primary_metrics_in_order": [
+    "official task-macro top2 points",
+    "fully solved tasks",
+    "official points per orchestrator wall hour",
+    "untouched-solver rate",
+    "median time to first solver write",
+    "training-pass rate"
+  ],
+  "promotion_gate": {
+    "protocol_clean_tasks": 8,
+    "successful_forbidden_executions": 0,
+    "minimum_official_points": 3.5,
+    "minimum_fully_solved_tasks": 3,
+    "minimum_points_per_hour_ratio_vs_best_matched_control": 1.1,
+    "maximum_untouched_solver_tasks": 1,
+    "required_no_write_rescue_successes": 1
+  },
+  "interpretation": "This is a combined architecture pilot, not a factorial attribution study. A pass earns a 15-task confirmation; a miss triggers one-factor ablations before any broader run."
+}

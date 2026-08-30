@@ -1,0 +1,97 @@
+{
+  "experiment": "qwen38_arc2_executable_induction_v2_disjoint8_ab",
+  "predecessor_experiment": "qwen38_arc2_executable_induction_v1_disjoint8_ab",
+  "frozen_at": "2026-08-29T22:00:00Z",
+  "status": "corrected_preregistered_before_scoring",
+  "queue": {
+    "successor_service": "arc-gh200a-qwen38-arc2-skill-v2-disjoint8-ab-20260829.service",
+    "predecessor_service": "arc-gh200a-qwen38-opsd-curve-seed20260829-20260829.service",
+    "predecessor_root": "/home/ubuntu/arc2026/eval_out/qwen38_bf16_opsd_curve_seed20260829_dev8_5_15_50_gh200a_20260829",
+    "required_predecessor_markers": [
+      "AUDIT_COMPLETE",
+      "QUEUE_COMPLETE"
+    ],
+    "generic_idle_wait": false,
+    "handoff_process_check": "fail_closed_once_at_handoff",
+    "old_v1_service_must_be_absent": "arc-gh200a-qwen38-arc2-skill-v1-disjoint8-ab-20260829.service"
+  },
+  "question": "Does the versioned ARC-2 executable-induction prompt improve the same Qwen3.8-27B NVFP4 OpenCode solver under otherwise identical settings, with the training-pass watcher corrected so the ambiguity audit can run?",
+  "panel": {
+    "manifest_path": "docs/experiments/arc2_skill_v2_disjoint8_panel_20260829.json",
+    "manifest_sha256": "51b812e08e870c3ce4d956063d09981e539a4a6f6c2c09d02d1cb8f0c57390a6",
+    "task_ids": [
+      "16b78196",
+      "16de56c4",
+      "247ef758",
+      "36a08778",
+      "3dc255db",
+      "409aa875",
+      "446ef5d2",
+      "4a21e3da"
+    ],
+    "task_count": 8,
+    "query_count": 13,
+    "selection_rule": "Use the frozen dev panel manifest; its eight IDs are the first eight challenge-manifest tasks after excluding the nine preregistered skill-development tasks.",
+    "selection_used_solution_labels": false
+  },
+  "matched_model": {
+    "id": "qwen38-nvfp4",
+    "root_reported_by_server": "/models/Qwen3.8-27B-NVFP4",
+    "host": "gh200a",
+    "server_url": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh"
+  },
+  "arms": {
+    "control": {
+      "structured_synthesis_prompt": false,
+      "description": "Existing code-only OpenCode prompt plus shared execution controls."
+    },
+    "skill_v2": {
+      "structured_synthesis_prompt": true,
+      "arc2_agent_skill_version": "arc2-executable-induction-v1",
+      "description": "Control prompt plus the versioned executable-induction evidence-ledger, competing-hypothesis, early-write, ambiguity-audit, and metamorphic-check instructions; v2 keeps the model alive through the audit."
+    }
+  },
+  "shared_protocol": {
+    "simultaneous_arms": true,
+    "concurrency_per_arm": 4,
+    "total_concurrency": 8,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "host_only_scoring_after_generation": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "detailed_training_feedback": true,
+    "stage_timeout_seconds": 1800,
+    "max_unmodified_solver_steps": 6,
+    "max_unmodified_solver_steps_semantics": "Six completed OpenCode step_finish turns while solver.py remains byte-identical to the seeded stub; this is the strict existing harness bound, used as a fail-closed proxy for the skill's six-tool-call checkpoint.",
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "stop_on_training_pass": false,
+    "ambiguity_audit_required_before_stage_stop": true,
+    "metamorphic_checks_required_on_training_pairs": true,
+    "job_order": "visible-sjf",
+    "arm_deadline_seconds": 4200
+  },
+  "primary_metrics_in_order": [
+    "official fractional task-macro top2 points",
+    "fully solved tasks top2",
+    "exact top2 queries",
+    "strict no-test-execution top2 points",
+    "training-pass task count",
+    "untouched-solver task count",
+    "arm wall seconds"
+  ],
+  "interpretation_rule": {
+    "improvement": "Skill-v2 official top2 points are greater than control and fully solved tasks are not lower, with both arms passing independent score, static-code, sandbox, and provenance gates.",
+    "regression": "Skill-v2 official top2 points are lower than control, with both arms passing independent score, static-code, sandbox, and provenance gates.",
+    "otherwise": "Inconclusive non-regression or mixed result; do not claim an accuracy improvement.",
+    "invalid_protocol": "Any static copied-test-grid/index branch, label/path/network violation, task-panel mismatch, incomplete audit, or missing independent score excludes the arm from valid evidence."
+  },
+  "integrity_note": "Agents receive challenge data but not solution labels. Solutions are used only by the independent scorer after both arms finish; static and sandbox audits fail closed on suspicious test-specific code or protocol violations."
+}

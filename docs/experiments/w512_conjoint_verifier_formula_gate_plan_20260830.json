@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "protocol": "w512-conjoint-verifier-preregistered-formula-gate-v1",
+  "question": "Which small, fixed label-free reconstruction score best ranks the frozen full30 candidate bank while preserving the production primary candidate in slot 1?",
+  "frozen_before_solution_scoring": true,
+  "ranking_input": {
+    "checkpoint_step": 1000,
+    "checkpoint_sha256": "91cc75f2feedf714bb68ba3f43124dba41e23d494a25141c2c80ad996fb82d50",
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "ranking_details_sha256": "37d12c62be46ef772f166f518076e2eb8ee34b021d7c65c08150bfcee85389fd",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "formulas": [
+    {"name": "joint_loss_mean", "kind": "loss_mean", "field": "joint_loss", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_loss_mean", "kind": "loss_mean", "field": "input_loss", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_loss_high_mask", "kind": "loss_mean", "field": "input_loss", "rates": [0.75, 1.0]},
+    {"name": "input_accuracy_mean", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.25, 0.5, 0.75, 1.0]},
+    {"name": "input_accuracy_high_mask", "kind": "accuracy_mean", "field": "input_masked_accuracy", "rates": [0.75, 1.0]},
+    {"name": "input75_output25_loss", "kind": "weighted_loss_mean", "input_weight": 0.75, "output_weight": 0.25, "rates": [0.25, 0.5, 0.75, 1.0]}
+  ],
+  "selection": {
+    "panel": "dev15",
+    "metric": "production_safe_hybrid_top2",
+    "tie_breakers": ["fully_solved_tasks", "query_hits", "earlier_formula_order"],
+    "confirmation_panel": "confirm15",
+    "confirmation_labels_used_for_selection": false,
+    "primary_source": "gh200a_pre32k",
+    "primary_attempt_1_preserved": true
+  }
+}

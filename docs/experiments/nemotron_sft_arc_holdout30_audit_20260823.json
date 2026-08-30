@@ -1,0 +1,155 @@
+{
+  "scope": {
+    "dataset_root": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1",
+    "dataset_readme_sha256": "c30c0ef340354a639397586f9b132a7e77f1cce4725b13b895e6b39aec76e878",
+    "challenge_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "holdout_tasks": 30,
+    "holdout_queries": 50
+  },
+  "configs": [
+    {
+      "config": "small_no_reasoning_no_tools",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1/data/small_no_reasoning_no_tools/data.jsonl",
+      "bytes": 2103797,
+      "sha256": "36afabc43cb44375cdd9f515582353cbd05cc57f985304fa2022a55d5e414fb8",
+      "rows": 73,
+      "unique_uuid_count": 73,
+      "malformed_json_rows": 0,
+      "prompt_parse_failures": 0,
+      "message_role_counts": {
+        "system": 73,
+        "user": 73,
+        "assistant": 73
+      },
+      "top_level_tool_schema_counts": {},
+      "assistant_tool_call_counts": {},
+      "used_in_counts": {
+        "ultra_v3": 73
+      },
+      "metadata_value_type_counts": {
+        "list": 73
+      },
+      "assistant_message_count": 73,
+      "mean_assistant_content_and_reasoning_chars": 25476.35616438356,
+      "exact_unaugmented_holdout_prompt_rows": 0,
+      "exact_unaugmented_holdout_prompt_matches": []
+    },
+    {
+      "config": "small_reasoning_and_tools",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1/data/small_reasoning_and_tools/data.jsonl",
+      "bytes": 2033474895,
+      "sha256": "48fcd32f37559dab9415d7807439d04954b489109b0405c53db6fb8640b6ca41",
+      "rows": 15729,
+      "unique_uuid_count": 15729,
+      "malformed_json_rows": 0,
+      "prompt_parse_failures": 0,
+      "message_role_counts": {
+        "user": 45740,
+        "assistant": 45740,
+        "tool": 30008,
+        "system": 15729
+      },
+      "top_level_tool_schema_counts": {
+        "arc_python_executor": 15665,
+        "commit_solution": 6012,
+        "explicit_solution_with_augmentations": 6007,
+        "explicit_solution": 64,
+        "arc_nlp_executor": 17
+      },
+      "assistant_tool_call_counts": {
+        "arc_python_executor": 38891,
+        "commit_solution": 6015,
+        "explicit_solution_with_augmentations": 577,
+        "explicit_solution": 22,
+        "think": 8,
+        "step": 2,
+        "CommitTool": 2,
+        "arc_pyter_executor": 1,
+        "call_for_examples": 1,
+        "arcgis": 1,
+        "translate_angle": 1,
+        "rc": 1,
+        "tool_answer_brief": 1
+      },
+      "used_in_counts": {
+        "ultra_v3": 15729
+      },
+      "metadata_value_type_counts": {
+        "list": 15729
+      },
+      "assistant_message_count": 45740,
+      "mean_assistant_content_and_reasoning_chars": 31655.249147354614,
+      "exact_unaugmented_holdout_prompt_rows": 0,
+      "exact_unaugmented_holdout_prompt_matches": []
+    },
+    {
+      "config": "small_reasoning_no_tools",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1/data/small_reasoning_no_tools/data.jsonl",
+      "bytes": 3802418698,
+      "sha256": "12f724f9c6638d946991fc32a2769889026bbf4c5f1a91248f8692a6d24865b3",
+      "rows": 43980,
+      "unique_uuid_count": 43980,
+      "malformed_json_rows": 0,
+      "prompt_parse_failures": 0,
+      "message_role_counts": {
+        "user": 44228,
+        "assistant": 44228,
+        "system": 43980,
+        "tool": 248
+      },
+      "top_level_tool_schema_counts": {},
+      "assistant_tool_call_counts": {},
+      "used_in_counts": {
+        "ultra_v3": 43980
+      },
+      "metadata_value_type_counts": {
+        "list": 43980
+      },
+      "assistant_message_count": 44228,
+      "mean_assistant_content_and_reasoning_chars": 67943.35407434205,
+      "exact_unaugmented_holdout_prompt_rows": 0,
+      "exact_unaugmented_holdout_prompt_matches": []
+    },
+    {
+      "config": "small_tools_no_reasoning",
+      "path": "/media/jcole75/8T/arc2026-datasets/nvidia/Nemotron-SFT-ARC-AGI-v1/data/small_tools_no_reasoning/data.jsonl",
+      "bytes": 2897949,
+      "sha256": "e040931952c92e25b771c6ab8c63830ac86e19e27103d2d39266b8325eaf6113",
+      "rows": 273,
+      "unique_uuid_count": 273,
+      "malformed_json_rows": 0,
+      "prompt_parse_failures": 0,
+      "message_role_counts": {
+        "system": 273,
+        "user": 273,
+        "assistant": 273
+      },
+      "top_level_tool_schema_counts": {
+        "arc_python_executor": 273,
+        "explicit_solution_with_augmentations": 5,
+        "commit_solution": 3
+      },
+      "assistant_tool_call_counts": {
+        "arc_python_executor": 273
+      },
+      "used_in_counts": {
+        "ultra_v3": 273
+      },
+      "metadata_value_type_counts": {
+        "list": 273
+      },
+      "assistant_message_count": 273,
+      "mean_assistant_content_and_reasoning_chars": 2.567765567765568,
+      "exact_unaugmented_holdout_prompt_rows": 0,
+      "exact_unaugmented_holdout_prompt_matches": []
+    }
+  ],
+  "totals": {
+    "files": 4,
+    "bytes": 5840895339,
+    "rows": 60055,
+    "exact_unaugmented_holdout_prompt_rows": 0
+  },
+  "interpretation_boundary": "The overlap check detects exact, unaugmented prompt grid sequences for the fixed holdout queries. It does not prove absence of semantic, transformed, generated, or description-level leakage. Dataset-card filtering claims are provenance claims and are not independently established by this structural audit."
+}

@@ -1,0 +1,30 @@
+{
+  "format_version": 1,
+  "protocol": "w512-conjoint-verifier-seed43-step1000-stability-v1",
+  "question": "Does the production-safe slot-2 gain from the W512 conjoint verifier reproduce after only 1000 updates under an independent training seed?",
+  "frozen_before_launch": true,
+  "training": {
+    "source_checkpoint_sha256": "64c547518207382500d4dde2ff4e3bc347596c44906b2a594d1b551872cfdb87",
+    "seed": 43,
+    "steps": 1000,
+    "global_batch_size": 128,
+    "trainable_parameter_fragments": ["input_denoiser"],
+    "generator_and_support_frozen": true,
+    "test_query_labels_used": false
+  },
+  "evaluation": {
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "selection_panel": "dev15",
+    "confirmation_panel": "confirm15",
+    "primary_attempt_1_preserved": true,
+    "selection_metric": "production_safe_hybrid_top2",
+    "confirmation_labels_used_for_selection": false
+  },
+  "promotion_gate": {
+    "minimum_dev15_hybrid_points": 8.833333333333334,
+    "minimum_confirm15_hybrid_points": 9.333333333333334,
+    "minimum_full30_hybrid_points": 18.166666666666668,
+    "no_primary_slot_1_regression": true
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "protocol": "qwen38-q4-mixedkv-l4-memory-preflight-gh200a-v1",
+  "question": "What is the largest two-slot context that fits one 24 GB L4 proxy when Qwen3.8-27B Q4_K_XL uses q8_0 keys and q4_0 values with GPU-resident all-quant FlashAttention?",
+  "label_safe": true,
+  "quality_claim": "none; this preflight measures only capacity, GPU residency, and synthetic throughput",
+  "model": {
+    "path": "/home/ubuntu/models/qwen38/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372"
+  },
+  "runtime": {
+    "source_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "build_architecture": "sm_90",
+    "ggml_cuda_fa_all_quants": true,
+    "llama_server_sha256": "c11bba686a29e1e265240e4c92a33a72a8d0f412760202ad18dc7e552e171e81",
+    "libggml_cuda_sha256": "02ae10a95cfad81ab1abf1c83ff9599f06edd9bd446f49689a8a60b75ceeb67a"
+  },
+  "candidate_contexts_per_slot": [65536, 61440, 57344],
+  "parallel_slots": 2,
+  "kv_cache": {"key": "q8_0", "value": "q4_0"},
+  "hbm_limit_mib": 23000,
+  "synthetic_gate": {
+    "minimum_completion_tokens": 16,
+    "minimum_peak_gpu_utilization_percent": 50,
+    "minimum_completion_tokens_per_second": 2.0
+  },
+  "selection": "choose the first descending context that passes all capacity and GPU-residency gates",
+  "predecessor": "/media/jcole75/8T/arc2026-runs/qwen38_q4_l4emul_65k_c8_q4kv_confirm15_gh200a_20260830/AUDIT_COMPLETE",
+  "successor": "qwen38_q3kxl_48k_c8_confirm15_gh200a_20260830"
+}

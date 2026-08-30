@@ -1,0 +1,109 @@
+{
+  "protocol": "qwen38-kaggle-c8-runtime-tuning-v1",
+  "created_date": "2026-08-29",
+  "decision_target": "Improve useful ARC tasks solved per hour on Kaggle L4x4 without reducing official task-macro top-1/top-2 quality or protocol cleanliness.",
+  "current_submission": {
+    "description": "Q38_FP8_TP2X2_C6_MEDIUM_TOOLFIRST_12K_PROD_20260829",
+    "submission_ref": "55868045",
+    "status_at_freeze": "SubmissionStatus.COMPLETE",
+    "public_score": 0.83,
+    "private_score": null,
+    "terminal_result_observed_at": "2026-08-29T20:34:00-05:00",
+    "competition_result_validity": "authoritative score for the exact submitted artifact",
+    "model_quality_validity": "unproven_and_likely_runtime_or_coverage_invalid",
+    "validity_reason": "The canceled public kernel provides no hidden-rerun task records, coverage, errors, or final submission contents. The 0.83 result sharply contradicts both the matched 4.0/15 GH200 proxy and the prior 5.00 standalone Kaggle submission, so it cannot be treated as a clean measurement of the intended c6 policy without a causal audit.",
+    "notebook": "notebooks/arc2026-opencode-qwen38-fp8-tp2x2-65k-c6-fp8kv-production-kaggle.ipynb",
+    "file_sha256": "f41280aec91118ecfb79f4704b072788f74d70056efde73ab3280bd520c9e621",
+    "semantic_sha256": "b2394f5e4701db86d161c46efcc5b6b3e9e4010f4f200c644c50afd45576d2bf",
+    "task_concurrency": 6,
+    "max_num_seqs_per_replica": 3
+  },
+  "prepared_c8": {
+    "notebook": "notebooks/arc2026-opencode-qwen38-fp8-tp2x2-65k-c8-bounded8-fp8kv-production-kaggle.ipynb",
+    "file_sha256": "78bb5ad1998b316c278948b39239d07d99755c7ff6eb93cd02c11fefefbea7f3",
+    "task_concurrency": 8,
+    "max_num_seqs_per_replica": 4,
+    "pushed": false,
+    "promotion_blocked": true,
+    "block_reason": "This notebook is a concurrency-only derivative of the c6 artifact whose scored hidden execution is not experimentally validated. Do not push or submit it as a presumed fix."
+  },
+  "shared_effective_runtime": {
+    "hardware": "NVIDIA L4 x4",
+    "model": "official Qwen3.8-27B-FP8",
+    "topology": "two independent TP=2 vLLM replicas",
+    "vllm_runtime": "0.26 / CUDA 13 pinned offline wheelhouse",
+    "server_context_tokens": 65536,
+    "agent_context_tokens": 32768,
+    "agent_output_tokens": 12288,
+    "max_num_batched_tokens": 8192,
+    "kv_cache_memory_bytes_per_replica": 3489660928,
+    "kv_cache_dtype": "fp8_e4m3",
+    "reasoning_variant": "medium",
+    "airv_mode": "single identity",
+    "stage_timeout_seconds": 1800,
+    "job_order": "visible-sjf",
+    "prefix_caching": false,
+    "speculative_decoding_mtp": false,
+    "custom_all_reduce": false,
+    "sandbox": "strict auto bwrap or hardened PRoot; no unsandboxed fallback"
+  },
+  "visible_gate_panel": [
+    "16b78196",
+    "16de56c4",
+    "247ef758",
+    "36a08778",
+    "3dc255db",
+    "409aa875",
+    "4a21e3da",
+    "4c416de3"
+  ],
+  "isolation_order": [
+    {
+      "arm": "cudagraph_cap4",
+      "change_only": {
+        "compilation_config": {
+          "cudagraph_capture_sizes": [1, 2, 4]
+        }
+      },
+      "rationale": "vLLM 0.26 otherwise derives a maximum graph size of twice max_num_seqs, so max_num_seqs=4 may capture an unused size-8 graph.",
+      "promotion_gate": "Three repeated bounded8 rounds; graph dispatch for batch sizes 1-4; zero eager fallback, CUDA/OOM, protocol, output-validity, or score regressions; retain only if startup or useful solves/hour improves materially."
+    },
+    {
+      "arm": "batch_tokens_12288",
+      "change_only": {
+        "max_num_batched_tokens": 12288
+      },
+      "rationale": "vLLM 0.26 recommends values above 8192 for throughput with chunked prefill, but this must be measured on the real 27B/L4 workload.",
+      "promotion_gate": "Same bounded8 panel versus 8192; at least 10 percent useful solves/hour improvement; no loss in official top-1/top-2, truncation, reliability, or protocol cleanliness."
+    },
+    {
+      "arm": "kv_cache_3p5gib",
+      "change_only": {
+        "kv_cache_memory_bytes_per_replica": 3758096384
+      },
+      "rationale": "The fixed 3.25 GiB cache may conservatively cap real concurrency; 3.5 GiB is the smallest worthwhile memory probe.",
+      "promotion_gate": "Same bounded8 panel; retain at least 0.8 GiB HBM headroom after warmup; zero allocation/OOM/preemption errors; at least 10 percent useful solves/hour improvement; unchanged score and output validity."
+    }
+  ],
+  "global_promotion_rule": {
+    "quality": "No decrease in official task-macro top-1 or top-2 on the frozen panel.",
+    "speed": "At least 10 percent improvement in useful solved tasks per hour after model startup.",
+    "reliability": "Zero new CUDA, OOM, truncation, protocol, sandbox, or checkpoint failures.",
+    "isolation": "Change exactly one runtime variable per arm; do not combine unpromoted changes."
+  },
+  "deferred_or_excluded": [
+    "Do not push or submit the prepared c8 clone while the c6 hidden-run validity contradiction is unresolved.",
+    "Do not rent while Vast credit is insufficient for the bounded gate.",
+    "Keep MTP, DFlash2, TP4 primary topology, prefix caching, custom all-reduce, and alternate quantization excluded until new matched evidence justifies reopening them."
+  ],
+  "known_notebook_contract_warnings": [
+    "settings.py contains legacy q8_0, batch 2048, and ubatch 512 constants that do not drive the hard-coded vLLM server command.",
+    "FINAL_BUFFER_SECONDS is 300 in settings.py, but the fallback runner currently reads the absent ENSEMBLE_FINAL_BUFFER_SECONDS and therefore uses its 600-second default.",
+    "The server-startup cell heading still says TP4 although the executable topology is TP2x2.",
+    "OpenCode-only mode writes one genuine candidate to attempt_1 while attempt_2 remains the empty fallback placeholder, so this is a top-1 coverage policy rather than a two-rollout top-2 ensemble."
+  ],
+  "primary_sources": [
+    "https://docs.vllm.ai/en/v0.26.0/api/vllm/config/vllm/",
+    "https://docs.vllm.ai/en/v0.26.0/configuration/optimization/"
+  ]
+}
