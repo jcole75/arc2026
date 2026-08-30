@@ -310,6 +310,7 @@ def _cohort_run_spec(
             "max_steps_budget_mode": args.ttt_budget_mode,
             "effective_max_steps": effective_max_steps,
             "ema_snapshot_every": args.ema_snapshot_every,
+            "ema_snapshot_steps": list(args.ema_snapshot_steps),
             "ema_rate": args.ema_rate,
             "initial_batch_size": args.ttt_batch_size,
             "support_aux": args.support_aux,
@@ -1635,6 +1636,12 @@ def run_cohort(
                     *args.hydra_override,
                 ]
             )
+            # This option uses nargs="*". Keep it last so argparse does not
+            # consume the trailing Hydra overrides as snapshot step values.
+            if args.ema_snapshot_steps:
+                command.extend(
+                    ["--ema-snapshot-steps", *map(str, args.ema_snapshot_steps)]
+                )
             return command
 
         effective_ttt_batch = _run_stage_with_oom_backoff(
@@ -2024,6 +2031,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=(
             "Save an EMA checkpoint every N optimizer steps and pool AIRV votes "
             "across all snapshots; 0 evaluates only the final EMA checkpoint."
+        ),
+    )
+    parser.add_argument(
+        "--ema-snapshot-steps",
+        type=_positive_int,
+        nargs="*",
+        default=[
+            int(value)
+            for value in _env("DRM_TTT_SNAPSHOT_STEPS", "").split(",")
+            if value.strip()
+        ],
+        help=(
+            "Preserve EMA inference checkpoints at these exact optimizer steps. "
+            "Unlike --ema-snapshot-every, these checkpoints are not pooled into "
+            "the runner AIRV result; callers may evaluate them separately."
         ),
     )
     parser.add_argument(

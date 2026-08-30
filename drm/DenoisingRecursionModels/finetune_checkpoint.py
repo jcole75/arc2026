@@ -1143,8 +1143,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         f"{'resumed' if resume_checkpoint is not None else 'fresh'} full-weight stage "
         f"source_step={source_step} fresh_step={train_state.step} target_steps={total_steps} "
         f"dataloader_skip={resume_dataloader_batches} "
-        f"epochs={config.epochs} online_steps={config.online_train_steps} "
-        f"complete_puzzles={config.support_complete_puzzles} "
+        f"epochs={config.epochs} online_steps={getattr(config, 'online_train_steps', None)} "
+        f"complete_puzzles={getattr(config, 'support_complete_puzzles', False)} "
         f"microbatch={config.global_batch_size} "
         f"gradient_accumulation={args.gradient_accumulation_steps} "
         f"optimizer_batch={config.global_batch_size * args.gradient_accumulation_steps} "
@@ -1602,8 +1602,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "invocation_optimizer_steps": train_state.step - resumed_from_step,
             "estimated_target_steps": total_steps,
             "adapt_epochs": config.epochs,
-            "online_train_steps": config.online_train_steps,
-            "support_complete_puzzles": config.support_complete_puzzles,
+            "online_train_steps": getattr(config, "online_train_steps", None),
+            "support_complete_puzzles": getattr(
+                config, "support_complete_puzzles", False
+            ),
             "started_epoch_chunks": started_chunks,
             "completed_epoch_chunks": completed_chunks,
             "completed_epoch_boundary": completed_epochs,

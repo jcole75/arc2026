@@ -1,0 +1,24 @@
+defaults:
+  - cfg_pretrain_80_15_5
+  - override arch: drm_support_w512_c4_candidate_conditioned_input_denoising
+  - _self_
+
+support_context: true
+support_max_examples: 8
+global_batch_size: 128
+max_steps: 5000
+stop_after_steps: 5000
+checkpoint_interval_steps: 1000
+checkpoint_keep: 6
+resume_checkpoint_state: false
+save_optimizer_state: true
+trainable_parameter_fragments: ["input_denoiser"]
+
+# Fresh verifier-only stage.  The inherited W512 generator and support encoder
+# remain bit-identical; only the shared candidate-conditioned conjoint
+# input/output reconstruction branch is optimized.
+lr: 3e-4
+lr_min_ratio: 0.1
+lr_warmup_steps: 250
+weight_decay: 0.01
+disable_compile: true

@@ -7,6 +7,7 @@ import math
 
 from models.grid_features.basic_structure_auxiliary import basic_structure_loss
 from models.grid_features.change_map_auxiliary import change_map_loss
+from models.input_denoising_adapter import same_shape_negative_candidates
 
 IGNORE_LABEL_ID = -100
 
@@ -51,6 +52,12 @@ def input_denoising_auxiliary(
         "anneal_scale",
         "effective_clean_probability",
         "feedback_rms",
+        "candidate_conditioning_enabled",
+        "input_reconstruction_loss",
+        "output_reconstruction_loss",
+        "candidate_negative_reconstruction_loss",
+        "candidate_contrastive_loss",
+        "candidate_contrastive_active_fraction",
     )
     metrics: Dict[str, torch.Tensor] = {}
     for name in metric_names:
@@ -1514,6 +1521,209 @@ class ACTLossHead(nn.Module):
             detached_outputs["_training_logits"] = outputs["logits"]
 
         return new_carry, lm_loss + pad_lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + intermediate_lm_loss_sum + elastic_aux_loss_sum + router_aux_loss_sum + route_loop_aux_loss_sum + controller_loss_sum + loop_residual_loss_sum + observed_innovation_loss_sum + input_denoising_loss_sum + support_context_loss_sum, metrics, detached_outputs, new_carry.halted.all()
+
+
+class CandidateInputVerifierLossHead(nn.Module):
+    """Train a conjoint input/output denoiser while bypassing output DRM."""
+
+    def __init__(self, model: nn.Module, loss_type: str):
+        super().__init__()
+        self.model = model
+        self.loss_fn = globals()[loss_type]
+
+    @property
+    def _base_model(self) -> nn.Module:
+        return getattr(self.model, "_orig_mod", self.model)
+
+    def initial_carry(self, *args, **kwargs):
+        return self.model.initial_carry(*args, **kwargs)  # type: ignore
+
+    def forward(
+        self,
+        return_keys: Sequence[str],
+        *,
+        carry: Any,
+        batch: Dict[str, torch.Tensor],
+    ) -> Tuple[Any, torch.Tensor, Dict[str, torch.Tensor], Optional[Dict[str, torch.Tensor]], torch.Tensor]:
+        del return_keys
+        if not self.training:
+            raise RuntimeError("CandidateInputVerifierLossHead is training-only")
+        base_model = self._base_model
+        core = getattr(base_model, "core", None)
+        if core is None or not hasattr(core, "input_denoiser"):
+            raise RuntimeError("candidate verifier head requires input_denoiser")
+        config = core.config
+        if not bool(config.input_denoising_candidate_conditioning):
+            raise RuntimeError("candidate verifier head requires candidate conditioning")
+        required = (
+            "clean_inputs",
+            "input_corruption_mask",
+            "input_timesteps",
+            "labels",
+            "candidate_clean_outputs",
+            "candidate_corrupted_outputs",
+            "candidate_corruption_mask",
+            "candidate_timesteps",
+        )
+        missing = [name for name in required if name not in batch]
+        if missing:
+            raise KeyError(
+                "candidate verifier training requires: " + ", ".join(missing)
+            )
+
+        task_prefix = core.encode_task(batch)
+        if task_prefix is None:
+            task_vector = torch.zeros(
+                batch["inputs"].shape[0],
+                config.hidden_size,
+                device=batch["inputs"].device,
+                dtype=core.forward_dtype,
+            )
+        else:
+            task_vector = task_prefix[:, 0]
+        positive_input = core.input_denoiser(
+            batch["inputs"],
+            clean_targets=batch["clean_inputs"],
+            corruption_mask=batch["input_corruption_mask"],
+            task_vector=task_vector,
+            timesteps=batch["input_timesteps"],
+            candidate_outputs=batch["candidate_corrupted_outputs"],
+        )
+        positive_output = core.input_denoiser(
+            batch["candidate_corrupted_outputs"],
+            clean_targets=batch["candidate_clean_outputs"],
+            corruption_mask=batch["candidate_corruption_mask"],
+            task_vector=task_vector,
+            timesteps=batch["candidate_timesteps"],
+            candidate_outputs=batch["inputs"],
+        )
+        scale = batch.get("input_denoising_aux_scale")
+        if scale is None:
+            scale = torch.ones(
+                batch["inputs"].shape[0],
+                device=batch["inputs"].device,
+                dtype=torch.float32,
+            )
+        if scale.shape != (batch["inputs"].shape[0],):
+            raise ValueError("input_denoising_aux_scale must have shape [batch]")
+        positive_joint_loss = 0.5 * (
+            positive_input.reconstruction_loss_per_example
+            + positive_output.reconstruction_loss_per_example
+        )
+        auxiliary_per_example = 0.5 * (
+            positive_input.auxiliary_loss_per_example
+            + positive_output.auxiliary_loss_per_example
+        ) * scale.to(positive_joint_loss.dtype)
+        outputs: Dict[str, torch.Tensor] = {
+            "input_denoising_auxiliary_loss_per_example": auxiliary_per_example,
+            "input_denoising_reconstruction_loss_per_example": positive_joint_loss,
+            "input_denoising_input_reconstruction_loss": (
+                positive_input.reconstruction_loss_per_example.mean()
+            ),
+            "input_denoising_output_reconstruction_loss": (
+                positive_output.reconstruction_loss_per_example.mean()
+            ),
+            **{
+                f"input_denoising_{name}": value
+                for name, value in positive_input.diagnostics.items()
+            },
+            **{
+                f"input_denoising_output_{name}": value
+                for name, value in positive_output.diagnostics.items()
+            },
+        }
+
+        contrastive_weight = float(
+            config.input_denoising_candidate_contrastive_weight
+        )
+        if contrastive_weight > 0:
+            negative_candidates = same_shape_negative_candidates(
+                batch["candidate_clean_outputs"],
+                mask_token_id=int(config.mask_token_id),
+            )
+            negative_corrupted = torch.where(
+                batch["candidate_corruption_mask"],
+                torch.full_like(negative_candidates, int(config.mask_token_id)),
+                negative_candidates,
+            )
+            negative_input = core.input_denoiser(
+                batch["inputs"],
+                clean_targets=batch["clean_inputs"],
+                corruption_mask=batch["input_corruption_mask"],
+                task_vector=task_vector,
+                timesteps=batch["input_timesteps"],
+                candidate_outputs=negative_corrupted,
+            )
+            negative_output = core.input_denoiser(
+                negative_corrupted,
+                clean_targets=negative_candidates,
+                corruption_mask=batch["candidate_corruption_mask"],
+                task_vector=task_vector,
+                timesteps=batch["candidate_timesteps"],
+                candidate_outputs=batch["inputs"],
+            )
+            negative_joint_loss = 0.5 * (
+                negative_input.reconstruction_loss_per_example
+                + negative_output.reconstruction_loss_per_example
+            )
+            contrastive = F.relu(
+                float(config.input_denoising_candidate_contrastive_margin)
+                + positive_joint_loss
+                - negative_joint_loss
+            ) * scale.to(torch.float32)
+            auxiliary_per_example = (
+                auxiliary_per_example
+                + contrastive_weight * contrastive
+            )
+            outputs.update(
+                {
+                    "input_denoising_auxiliary_loss_per_example": (
+                        auxiliary_per_example
+                    ),
+                    "input_denoising_candidate_negative_reconstruction_loss": (
+                        negative_joint_loss.mean()
+                    ),
+                    "input_denoising_candidate_contrastive_loss": (
+                        contrastive.mean()
+                    ),
+                    "input_denoising_candidate_contrastive_active_fraction": (
+                        (contrastive > 0).to(torch.float32).mean()
+                    ),
+                }
+            )
+
+        loss, denoising_metrics = input_denoising_auxiliary(outputs, batch)
+        if not isinstance(loss, torch.Tensor):
+            raise RuntimeError("candidate verifier produced no training loss")
+        valid = (batch["labels"] != IGNORE_LABEL_ID).any(dim=1)
+        count = valid.sum().to(torch.float32)
+        zero = torch.zeros((), device=batch["inputs"].device, dtype=torch.float32)
+        metrics: Dict[str, torch.Tensor] = {
+            "count": count,
+            "accuracy": zero,
+            "exact_accuracy": zero,
+            "shape_accuracy": zero,
+            "q_halt_accuracy": zero,
+            "steps": count,
+            "lm_loss": zero,
+            "pad_lm_loss": zero,
+            "q_halt_loss": zero,
+        }
+        metrics.update(denoising_metrics)
+        new_carry = type(carry)(
+            recurrent_state=carry.recurrent_state,
+            step_count=torch.ones_like(carry.step_count),
+            is_halted=torch.ones_like(carry.is_halted),
+            active_batch=batch,
+            task_prefix=task_prefix,
+        )
+        return (
+            new_carry,
+            loss,
+            metrics,
+            {},
+            torch.ones((), device=count.device, dtype=torch.bool),
+        )
 
 
 class ACTLossHeadV2(nn.Module):

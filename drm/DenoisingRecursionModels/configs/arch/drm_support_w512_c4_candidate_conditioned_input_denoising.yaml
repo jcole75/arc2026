@@ -1,0 +1,26 @@
+# Candidate-conditioned conjoint board denoising pilot.
+# The frozen ordinary DRM is bypassed.  One small shared branch reconstructs
+# masked cells on both the query-input and proposed-output boards while each
+# side sees only the corrupted other side plus support context.  A rotated
+# wrong-output contrastive term prevents the verifier from ignoring the pair.
+defaults:
+  - drm_support_w512_c4
+  - _self_
+
+loss:
+  name: losses@CandidateInputVerifierLossHead
+  loss_type: stablemax_cross_entropy
+
+input_denoising: true
+input_denoising_aux_weight: 0.03
+input_denoising_feedback: false
+input_denoising_clean_probability: 0.10
+input_denoising_mask_rates: [0.25, 0.50, 0.75, 1.00]
+input_denoising_channels: 64
+input_denoising_blocks: 2
+input_denoising_feedback_rank: 64
+input_denoising_candidate_conditioning: true
+input_denoising_candidate_fusion_blocks: 2
+input_denoising_candidate_contrastive_weight: 0.03
+input_denoising_candidate_contrastive_margin: 0.25
+input_denoising_context_consistency_weight: 0.0

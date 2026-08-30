@@ -329,6 +329,12 @@ class PretrainConfig(pydantic.BaseModel):
     ema: bool = False # use Exponential-Moving-Average
     ema_rate: float = 0.999 # EMA-rate
     freeze_weights: bool = False # If True, freeze weights and only learn the embeddings
+    # Optional fresh-stage parameter isolation.  Each non-empty fragment must
+    # match at least one named parameter; only matching parameters remain
+    # trainable.  This is intentionally incompatible with sparse puzzle
+    # embeddings and checkpoint-state resume so a verifier-only pilot cannot
+    # silently update the source generator or inherit a mismatched optimizer.
+    trainable_parameter_fragments: List[str] = []
 
 @dataclass
 class TrainState:
@@ -536,6 +542,8 @@ def create_model(config: PretrainConfig, train_metadata: PuzzleDatasetMetadata, 
                 for param in list(model.parameters()) + list(model.buffers()):
                     dist.broadcast(param, src=0)
 
+    _apply_trainable_parameter_filter(model, config, rank=rank)
+
     # Optimizers and lr
     if config.arch.puzzle_emb_ndim == 0:
         optimizers = [
@@ -588,6 +596,69 @@ def create_model(config: PretrainConfig, train_metadata: PuzzleDatasetMetadata, 
         ]
 
     return model, optimizers, optimizer_lrs, checkpoint_payload
+
+
+def _apply_trainable_parameter_filter(
+    model: nn.Module,
+    config: PretrainConfig,
+    *,
+    rank: int,
+) -> tuple[str, ...]:
+    """Freeze every parameter except an explicitly named fresh-stage subset."""
+
+    fragments = tuple(
+        fragment.strip()
+        for fragment in config.trainable_parameter_fragments
+        if fragment.strip()
+    )
+    if not fragments:
+        return ()
+    if len(fragments) != len(config.trainable_parameter_fragments):
+        raise ValueError("trainable_parameter_fragments cannot contain empty entries")
+    if config.resume_checkpoint_state:
+        raise ValueError(
+            "trainable_parameter_fragments requires resume_checkpoint_state=false"
+        )
+    if config.freeze_weights:
+        raise ValueError(
+            "trainable_parameter_fragments and freeze_weights are mutually exclusive"
+        )
+    if int(config.arch.puzzle_emb_ndim) != 0:
+        raise ValueError(
+            "trainable_parameter_fragments currently requires puzzle_emb_ndim=0"
+        )
+
+    matched_by_fragment = {fragment: 0 for fragment in fragments}
+    selected: list[str] = []
+    for name, parameter in model.named_parameters():
+        matching = tuple(fragment for fragment in fragments if fragment in name)
+        parameter.requires_grad_(bool(matching))
+        if matching:
+            selected.append(name)
+            for fragment in matching:
+                matched_by_fragment[fragment] += 1
+
+    missing = [
+        fragment for fragment, count in matched_by_fragment.items() if count == 0
+    ]
+    if missing:
+        raise ValueError(
+            "trainable_parameter_fragments matched no parameters: "
+            + ", ".join(missing)
+        )
+    if not selected:
+        raise ValueError("parameter filter selected no trainable parameters")
+    if rank == 0:
+        trainable_count = sum(
+            parameter.numel() for parameter in model.parameters() if parameter.requires_grad
+        )
+        total_count = sum(parameter.numel() for parameter in model.parameters())
+        print(
+            "Fresh-stage trainable parameter filter: "
+            f"fragments={fragments}, tensors={len(selected)}, "
+            f"parameters={trainable_count:,}/{total_count:,}"
+        )
+    return tuple(selected)
 
 def mix_weights_direct(device, alpha, net, nets):
     sd = []
@@ -907,6 +978,35 @@ def _get_results_experiment_name(config: PretrainConfig) -> str:
 
 def _get_results_root(config: PretrainConfig) -> str:
     return os.path.join("results", _get_results_experiment_name(config))
+
+
+def _append_training_metrics_jsonl(
+    metrics: Dict[str, Any],
+    *,
+    step: int,
+) -> None:
+    """Optionally persist rank-zero training metrics for detached dashboards."""
+
+    output_path = os.environ.get("DRM_TRAIN_METRICS_JSONL", "").strip()
+    if not output_path:
+        return
+    output = os.path.abspath(output_path)
+    os.makedirs(os.path.dirname(output), exist_ok=True)
+    payload: Dict[str, Any] = {"step": int(step)}
+    for name, value in metrics.items():
+        if isinstance(value, torch.Tensor):
+            value = value.detach().cpu()
+            if value.numel() != 1:
+                continue
+            value = value.item()
+        elif hasattr(value, "item"):
+            value = value.item()
+        if isinstance(value, (bool, int, float, str)) or value is None:
+            payload[name] = value
+    with open(output, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, sort_keys=True, allow_nan=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 def _get_step_results_dir(config: PretrainConfig, step: int) -> str:
@@ -2686,6 +2786,25 @@ def _attach_input_denoising_controls(
         dtype=torch.float32,
     )
     batch["inputs"] = corrupted_inputs
+    if bool(getattr(config.arch, "input_denoising_candidate_conditioning", False)):
+        if "labels" not in batch:
+            raise KeyError("candidate-conditioned conjoint denoising requires batch['labels']")
+        clean_outputs = batch["labels"].clone()
+        (
+            corrupted_outputs,
+            output_corruption_mask,
+            output_timesteps,
+        ) = sample_input_corruption(
+            clean_outputs,
+            mask_token_id=mask_token_id,
+            clean_probability=clean_probability,
+            mask_rates=mask_rates,
+            generator=generator,
+        )
+        batch["candidate_clean_outputs"] = clean_outputs
+        batch["candidate_corrupted_outputs"] = corrupted_outputs
+        batch["candidate_corruption_mask"] = output_corruption_mask
+        batch["candidate_timesteps"] = output_timesteps
 
 
 def _attach_support_context_consistency_controls(
@@ -5350,6 +5469,10 @@ def launch(hydra_config: DictConfig):
                     or train_state.step >= invocation_stop_step
                 ):
                     wandb.log(metrics, step=train_state.step)
+                    _append_training_metrics_jsonl(
+                        metrics,
+                        step=train_state.step,
+                    )
                 progress_bar.update(train_state.step - progress_bar.n)  # type: ignore
             if config.ema:
                 ema_helper.update(train_state.model)
