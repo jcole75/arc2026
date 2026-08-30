@@ -97,4 +97,3 @@ def test_ttpo_only_fills_unresolved_nonregressing_three_of_four() -> None:
         loo_exact_folds=3,
         ttpo_exact_folds=2,
     )
-

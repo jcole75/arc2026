@@ -16,4 +16,3 @@ exec /usr/bin/python3 -u scripts/orchestrate_opencode_experiment_queue.py \
   --state "$state" \
   --pid-file "$pid_file" \
   --poll-seconds 2
-

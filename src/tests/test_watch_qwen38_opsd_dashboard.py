@@ -51,4 +51,3 @@ def test_render_recovers_queued_cap_from_remote_root() -> None:
         )
     )
     assert "rollout cap 256" in rendered
-

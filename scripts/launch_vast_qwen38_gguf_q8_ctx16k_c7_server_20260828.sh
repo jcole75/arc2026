@@ -49,4 +49,3 @@ nohup "$runtime/llama-server" \
 pid=$!
 printf '%s\n' "$pid" >"$pid_file"
 printf 'launched pid=%s log=%s\n' "$pid" "$log"
-

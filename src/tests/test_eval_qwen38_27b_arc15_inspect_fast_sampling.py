@@ -46,4 +46,3 @@ def test_chat_completion_forwards_sampling_controls(monkeypatch):
     assert payload["reasoning_budget"] == 16384
     assert payload["reasoning_budget_tokens"] == 16384
     assert payload["tool_choice"] == "auto"
-

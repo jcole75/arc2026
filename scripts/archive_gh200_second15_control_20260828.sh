@@ -126,4 +126,3 @@ PY
 chmod -R a-w "$stage"
 mv "$stage" "$archive_dir"
 echo "[$(date -Is)] immutable audited control archive: $archive_dir"
-
