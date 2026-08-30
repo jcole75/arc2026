@@ -271,6 +271,8 @@ logs/
 # Large datasets and raw caches
 data/raw/
 nvarc_mutated_plus_mindsai/
+*.jsonl
+data/*.jsonl
 
 # Large/nested Git sub-repositories
 external/TEMPO/
@@ -284,6 +286,7 @@ model_codet5small_*
 *.sqlite
 refine_test_output.png
 /daemon.log
+
 
 # Ignore heavy directories under drm/ but keep the codebase
 drm/**/checkpoints/
