@@ -1,0 +1,695 @@
+## My conclusion
+
+The strongest direction is **not** a separate Memory Decoder bolted onto DRM, another bank of recurrent tokens, or a conventional post-hoc sparse autoencoder. I would build a **three-timescale memory system**:
+
+1. **Slow procedural memory:** a learned dictionary of reusable activation or low-rank adapter “atoms,” stored in ordinary model parameters.
+2. **Task/session memory:** a small support-conditioned coefficient vector that is refined once per DRM macrocycle.
+3. **Working memory:** the existing scratchpad, decoded-output state, prefix activations, and short loop-history buffer.
+
+The task memory would be initialized by your support encoder, consolidated from demonstration consistency and recurrent prediction errors, and then **reactivated by decoding it into an internal residual computation**. It would be fixed-size and could be saved and restored without retaining the support examples or their KV cache.
+
+I would call the main model **Refinement Memory Atom DRM**, or **RMA-DRM**.
+
+## What the recent literature contributes
+
+The paper you mentioned is currently titled *Memory Decoder at Scale: A Pretrained, Parametric Long-Term Memory*, posted July 30, 2026. Its important result is architectural rather than just numerical: memory capacity can be scaled separately from the reasoning model. A 6.9B memory paired with a 410M Pythia model slightly exceeded Pythia-12B on the authors’ benchmark average while using fewer total parameters. ([arXiv][1])
+
+The original Memory Decoder trains a separate decoder to imitate cached kNN-retriever output distributions using a mixture of KL alignment and language-modeling loss. At inference, it runs in parallel with the base model and interpolates their token distributions. Thus, it is a **pretrained domain-memory prior**, not an online episodic memory: it does not build a task-specific state during inference, refine that state, or alter the base model’s intermediate computation. ([arXiv][2])
+
+| Research family                          | Memory representation                                                           | Update timing               | Most useful lesson here                                                                                                                                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Memory Decoder and Memory Layers         | Separate decoder parameters or sparsely accessed trainable key-value parameters | Pretraining                 | Memory parameter count can scale independently of core reasoning compute. Memory Layers reached up to 128B sparsely accessed memory parameters. ([arXiv][1])                                                                       |
+| RMT, TransformerFAM, LM2                 | Recurrent tokens or latent slots                                                | During the forward sequence | Explicit recurrent states are useful, but can become an undifferentiated compression bottleneck or another form of token memory. ([arXiv][3])                                                                                      |
+| TTT, Titans, ATLAS, MIRAS                | A linear model or MLP whose parameters are updated during inference             | Every token or chunk        | Memory can itself be an online learner. The key design variables are its internal objective, retention rule, and update algorithm. ([arXiv][4])                                                                                    |
+| Nested Learning / Continuum Memory       | Several memory systems with different update frequencies                        | Multiple timescales         | A useful system need not choose between static weights and rapidly changing state; intermediate-rate memory is a distinct design axis. ([arXiv][5])                                                                                |
+| Doc-to-LoRA and Doc-to-Atom              | Context compiled into generated LoRA weights or selected micro-LoRA atoms       | Once per document/query     | Context can be transformed into a compact functional modification instead of being replayed through KV. Doc-to-Atom also provides evidence that composable adapter atoms can be preferable to one monolithic adapter. ([arXiv][6]) |
+| Function vectors and sparse autoencoders | Compact activation vectors or sparse dictionary coefficients                    | Usually extracted post hoc  | Compact activations can causally represent functions, but SAE reconstruction does not guarantee a stable, useful intervention. Recent reasoning-focused SAE results are particularly cautionary. ([arXiv][7])                      |
+
+The missing combination is approximately:
+
+> **A large, slowly learned dictionary of reusable computational memories, addressed by a tiny task-specific code that is iteratively consolidated during reasoning.**
+
+I did not find a paper in the reviewed set that directly combines that structure with a DRM/TRM-style output-refinement trajectory.
+
+## What your current DRM already has
+
+Your implementation already has substantial implicit working memory:
+
+* `SupportSetEncoder` encodes each demonstration pair with a shared 2D convolutional encoder, pools the pair representations, and projects them into one task vector. It supports mean, mean-max, and query-attention pooling.
+* `encode_task` then either turns that vector into static prefix registers or places it in the first prefix token and fills the remaining prefix positions with zeros.
+* Both `decode_latent` and `scratchpad_latent` include the prefix positions and are recurrently transformed. The query input and task prefix are repeatedly reinjected during THINK operations, followed by a WRITE update to the decoded state.
+* The recurrent states are carried between calls but detached at the boundary, matching your truncated-gradient design.
+* `LoopAttentionResidual` already provides a short-term history over raw recurrent updates, while `PredictiveCodingResidual` produces a precision-weighted innovation or surprise signal. Those are almost exactly the signals needed for memory consolidation.
+
+Therefore, simply adding eight more recurrent memory tokens may duplicate what the evolving prefix and scratchpad already do. The absent component is a **separate, slower, information-bottlenecked state** with an explicit write rule, retention mechanism, and causal read interface.
+
+The current w512-C4 support configuration is also a clean baseline: three high-level cycles, four low-level cycles, two recurrent layers, 16 prefix tokens, support conditioning enabled, and static prefix-memory/recurrent-conditioning features disabled.
+
+# Proposed architecture: RMA-DRM
+
+Let the existing states be:
+
+[
+Y_t=\text{decoded/output latent},\qquad
+Z_t=\text{scratchpad latent}.
+]
+
+Add a task-memory code:
+
+[
+c_t\in\mathbb{R}^{J}.
+]
+
+The full model then has three update rates:
+
+* Global atom parameters change during ordinary training.
+* (c_t) changes once per macrocycle or WRITE event.
+* (Y_t) and (Z_t) change on every recurrent call.
+
+## 1. Slow memory: reusable functional atoms
+
+Create (J) low-rank residual functions:
+
+[
+A_j\in\mathbb{R}^{d\times r},\qquad
+B_j\in\mathbb{R}^{r\times d},
+]
+
+[
+a_j(h)=\operatorname{SiLU}(\operatorname{Norm}(h)A_j)B_j.
+]
+
+The code selects a sparse mixture:
+
+[
+\pi_t=\operatorname{TopKSoftmax}(c_t,k),
+]
+
+[
+R(h,c_t)=
+\sum_{j\in \operatorname{TopK}(c_t)}
+\pi_{t,j}a_j(h).
+]
+
+During a THINK operation:
+
+[
+Z_{t+1}
+=======
+
+F_\theta\left(
+Z_t,,
+Y_t+X+\gamma_t R(Z_t,c_t)
+\right).
+]
+
+I would initially apply the memory residual only to the scratchpad during THINK. Applying it directly to the WRITE/output path creates a greater risk that the memory becomes a shortcut for output templates rather than a representation of the transformation.
+
+This resembles Doc-to-Atom, but the micro-adapter coefficients are not generated once and frozen. They are carried as recurrent state and refined.
+
+## 2. Initial memory from the support encoder
+
+The first version requires no redesign of `SupportSetEncoder`:
+
+[
+c_0=W_{\text{init}},v_{\text{support}},
+]
+
+where (v_{\text{support}}) is its current task vector.
+
+A later version should expose the pre-pooling pair vectors and initialize (c_0) from attention over individual demonstrations. That would preserve evidence about contradictory or complementary examples that is currently lost by mean pooling.
+
+## 3. Learned consolidation update
+
+At the end of each macrocycle, construct:
+
+[
+u_t =
+\operatorname{Pool}\left(
+\Delta Z_t,,
+\Delta Y_t,,
+e_t,,
+P_t,,
+v_{\text{support}},,
+\text{clock}_t
+\right),
+]
+
+where:
+
+* (e_t) is the existing predictive-coding error context;
+* (P_t) is the evolving prefix state;
+* (\Delta Z_t) and (\Delta Y_t) summarize the most recent changes.
+
+Then update:
+
+[
+g_t=\sigma(W_g[c_t,u_t]),
+]
+
+[
+\widehat c_{t+1}=W_u[c_t,u_t],
+]
+
+[
+c_{t+1}=(1-g_t)c_t+g_t\widehat c_{t+1}.
+]
+
+This is the inexpensive, fully amortized version. The prediction-error magnitude should influence the write gate, following the useful part of Titans’ surprise mechanism, but it should not be the only target: an incorrect hypothesis can repeatedly reinforce its own “surprise.”
+
+## 4. Grounded support-loss update
+
+For ARC, a stronger variant is possible because demonstration targets are available at test time. Define a memory consolidation loss by corrupting support outputs and asking a memory-conditioned decoder to recover them:
+
+[
+\mathcal L_{\text{sup}}(c_t)=
+\frac{1}{|S|}
+\sum_{(x_i,y_i)\in S}
+\operatorname{CE}\left(
+f_\theta(x_i,\widetilde y_i;c_t),y_i
+\right)
++
+\lambda_{\text{ret}}\lVert c_t-c_0\rVert^2.
+]
+
+Then perform one small inner update:
+
+[
+m_{t+1}=\mu_t m_t+\nabla_{c_t}\mathcal L_{\text{sup}}(c_t),
+]
+
+[
+c_{t+1}=\rho_t c_t-\eta_t m_{t+1}.
+]
+
+Only (c_t), not the backbone or the atom bank, changes at test time. This is a much smaller and safer fast-weight system than full-model TTT or task LoRA.
+
+The training outer objective must be the held-out query loss **after** the code update. This follows the central lesson of end-to-end TTT: the initialization and update process should be optimized for post-update performance, rather than assuming an independently sensible inner loss will automatically help the final task. ([arXiv][8])
+
+For a production version, the expensive gradient update can become a teacher. A small updater can be trained to imitate the resulting (c_t\rightarrow c_{t+1}) trajectories, analogous to Memory Decoder amortizing an expensive retrieval process into a forward model.
+
+## 5. Persistence boundary
+
+`memory_code` should be added to `RecurrentState` and:
+
+* persist across the DRM remasking/denoising trajectory;
+* update during no-gradient warm-up exactly as the other recurrent states do;
+* receive gradients during the final recurrent window;
+* be detached alongside `decode_latent` and `scratchpad_latent` at the existing state boundary.
+
+The current loop-attention history remains a short-lived buffer within one forward call. The code becomes the consolidated memory that survives into later outer denoising steps.
+
+# Experiment 1: the small decisive DRM test
+
+Use a dense, unrouted w256 analogue of the current w512-C4 model:
+
+| Component        |                    Setting |
+| ---------------- | -------------------------: |
+| Hidden width     |                        256 |
+| Recurrent layers |                          2 |
+| High/low cycles  |                (H=3,\ L=4) |
+| Prefix length    |                         16 |
+| Atom count       |                         32 |
+| Atom rank        |                          8 |
+| Active atoms     |                      top 4 |
+| Memory code      |                 32 scalars |
+| Memory updates   |        once per macrocycle |
+| Read location    | scratchpad THINK path only |
+
+The atom bank has only
+
+[
+2\times32\times256\times8=131{,}072
+]
+
+parameters. Including the initializer, updater, gates, and diagnostics should keep the complete memory addition below roughly 0.5M parameters.
+
+## Primary arms
+
+| Arm                            | Description                                                      | Question answered                                                     |
+| ------------------------------ | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **B0: Existing DRM**           | Current support vector and recurrent prefix/scratch states       | Anchor                                                                |
+| **B1: Equal-FLOP recurrence**  | No memory; spend the added compute on another THINK update       | Is any gain merely extra computation?                                 |
+| **M0: Static atoms**           | Support encoder produces (c_0); code never changes               | Does functional support compilation help?                             |
+| **M1: Recurrent atoms**        | Learned gated code update once per macrocycle                    | Does refinement itself help?                                          |
+| **M2: Support-gradient atoms** | One support-denoising gradient step in code space per macrocycle | Is a grounded online-learning rule stronger than an amortized update? |
+
+All new residuals should be zero-started so the five arms can begin from an identical checkpoint. Your existing optional modules already follow this function-preserving pattern.
+
+## Training data
+
+The decisive diagnostic should not be ordinary ARC accuracy alone. A memory-atom system can otherwise learn another opaque task embedding.
+
+Create a small generated rule-composition set with approximately:
+
+* 8–12 primitive transformations;
+* one- and two-operation compositions during training;
+* unseen primitive pairings and three-operation compositions at evaluation;
+* randomized colors, positions, object identities, canvas sizes, and support order;
+* three support examples and one held-out query per episode.
+
+Twenty thousand generated training episodes and roughly 2,000 paired ID and 2,000 paired compositional-OOD evaluation episodes should be sufficient for the small model. The same checkpoints can then be evaluated on your existing ARC task-level holdouts.
+
+The most informative question is not merely whether M1 or M2 has higher average cell accuracy. It is whether the same atoms recombine on unseen transformation compositions.
+
+## Training schedule
+
+A bounded continuation design would be:
+
+1. Initialize every arm from the same dense support-DRM checkpoint.
+2. Train only the new memory components and the last projection of the support encoder for 2,000 optimizer steps.
+3. Continue for 20,000–30,000 steps with the recurrent core unfrozen at one tenth of the memory-module learning rate.
+4. Use three fixed training seeds and identical episode streams across arms.
+5. Backpropagate through the complete code-update trajectory in the final gradient window. For M2, begin with one exact differentiable inner step; include a first-order/stop-gradient update only as an ablation.
+
+## Promotion criteria
+
+I would require all of the following before moving to a larger DRM:
+
+* M1 or M2 beats its static counterpart M0 by at least **2 absolute points of compositional-OOD exact accuracy**.
+* Paired task bootstrap (P(\Delta>0)\geq0.95).
+* ID exact accuracy declines by no more than **1 point**.
+* The selected memory arm beats B1, demonstrating that the result is not just additional recurrent compute.
+* Freezing (c_t=c_0) at evaluation removes at least half of the measured gain.
+* After constructing (c_0), suppressing repeated support-prefix injection preserves at least 80% of the gain. This is the clearest test that the code actually carries memory rather than merely assisting a model that continues rereading the supports.
+
+Useful diagnostics are support loss before and after each memory update, code-delta RMS, retention-gate values, atom utilization, effective number of active atoms, query loss after each macrocycle, and performance under memory swaps.
+
+For the synthetic tasks, the strongest causal test is to take the code from task A, apply it to a compatible input from task B, and evaluate against the expected result of applying **rule A** to B’s input. Mere performance degradation after a memory swap is weaker evidence than actual rule transfer.
+
+# Experiment 2: direct autoencoder/reactivation test
+
+A conventional SAE would optimize:
+
+[
+h\rightarrow z\rightarrow\widehat h,
+\qquad
+\min \lVert h-\widehat h\rVert^2+\lambda\lVert z\rVert_0.
+]
+
+I do not think that is the right primary objective. Large SAEs can recover sparse and interpretable activation features, but interpretability and activation reconstruction do not ensure that the decoded direction performs a stable computation. Recent work found many apparent SAE “reasoning features” were triggered by superficial lexical cues, while another July 2026 analysis found reusable one-dimensional causal effects to be uncommon. ([arXiv][9])
+
+Instead, train a **cross-loop temporal transcoder**.
+
+Let (u_t) be a compact summary of the evolving task state, such as:
+
+[
+u_t=
+W_p,\operatorname{mean}(P_t)
++
+W_z,\operatorname{mean}(Z_t)
++
+W_e,\operatorname{mean}(e_t).
+]
+
+Encode a top-k code:
+
+[
+z_t=\operatorname{TopK}(E(u_t)).
+]
+
+Decode either the useful next-loop change or the final task state:
+
+[
+D_{\Delta}(z_t,\text{clock}*t)
+\approx
+\operatorname{stopgrad}(u*{t+1}-u_t),
+]
+
+or
+
+[
+D_T(z_t,\text{clock}_t)
+\approx
+\operatorname{stopgrad}(u_T).
+]
+
+Then perform the causal test:
+
+[
+u_t' = u_t+\gamma D_{\Delta}(z_t),
+]
+
+and continue the frozen DRM from (u_t').
+
+Compare four decoders:
+
+| Decoder                | Objective                                               |
+| ---------------------- | ------------------------------------------------------- |
+| Same-state SAE         | Reconstruct (u_t)                                       |
+| Temporal transcoder    | Predict (u_{t+1}-u_t)                                   |
+| Final-state crosscoder | Predict (u_T) from an early state                       |
+| PCA/random dictionary  | Parameter- and dimensionality-matched negative controls |
+
+A successful autoencoder memory must improve next-loop loss, reduce required loops, or improve exact accuracy when its code is reactivated. Lower reconstruction error by itself is not evidence of memory.
+
+This experiment is particularly cheap because the base DRM can be frozen and the activations collected from existing runs. A 1,024-feature top-k-8 code over a 256-dimensional state summary is sufficient for a first test.
+
+# A small language-model confirmation
+
+To verify that the mechanism is not ARC-specific, the same design can be tested in a roughly 20–40M-parameter local-attention decoder:
+
+* A document phase presents key-value facts and compositional rules.
+* The memory code is initialized and refined using ordinary next-token loss on the document.
+* The document KV cache is then discarded.
+* A query phase asks direct, overwritten, and two-hop questions using only a short local KV window plus the memory code.
+
+The matched comparison would be local attention alone, eight RMT-style memory tokens, static atom memory, and refined atom memory. The important evaluations are length extrapolation, overwrite/forgetting, exact rare-fact recall, and held-out rule composition. Exact verbatim recall will probably still favor KV or retrieval; the expected advantage of atom memory is retention of abstractions and reusable operations. That suggests a hybrid system—short local KV plus fixed-size conceptual memory—rather than eliminating KV universally.
+
+## Expected interpretation
+
+* **M1 > M0 and B1:** learned consolidation is adding genuine memory.
+* **M2 > M1:** the learned updater is under-grounded; retain support-loss optimization as a teacher and distill it later.
+* **M1 ≈ M0, but both > B0:** support-to-functional-adapter compilation helps, but refinement does not.
+* **Vector reactivation beats atoms:** the model needs task-state replay more than reusable functional components.
+* **Atoms beat vectors primarily on held-out compositions:** strong evidence for reusable procedure or concept memory.
+* **SAE reconstruction is excellent but intervention is neutral:** the code describes the latent state without controlling its computation.
+* **B1 matches all memory arms:** extra effective depth, not memory, explains the result.
+* **Nothing beats the existing model:** the evolving prefix/scratchpad already supplies sufficient memory, and the next bottleneck is more likely hypothesis search, execution, or support representation.
+
+The first implementation I would build is therefore **M1, with M0 and B1 as mandatory controls**, while implementing M2 as the grounded upper-bound arm. The temporal autoencoder should follow as a causal diagnostic, not precede the end-to-end memory experiment.
+
+[1]: https://arxiv.org/abs/2607.27919 "https://arxiv.org/abs/2607.27919"
+[2]: https://arxiv.org/abs/2508.09874 "https://arxiv.org/abs/2508.09874"
+[3]: https://arxiv.org/abs/2207.06881 "https://arxiv.org/abs/2207.06881"
+[4]: https://arxiv.org/abs/2407.04620 "https://arxiv.org/abs/2407.04620"
+[5]: https://arxiv.org/abs/2512.24695 "https://arxiv.org/abs/2512.24695"
+[6]: https://arxiv.org/abs/2602.15902 "https://arxiv.org/abs/2602.15902"
+[7]: https://arxiv.org/abs/2310.15213 "https://arxiv.org/abs/2310.15213"
+[8]: https://arxiv.org/abs/2512.23675 "https://arxiv.org/abs/2512.23675"
+[9]: https://arxiv.org/abs/2406.04093 "https://arxiv.org/abs/2406.04093"
+
+## Local implementation status (2026-08-08)
+
+M1, M0, B0, and the B1 recurrence control are now implemented and locally
+screened on the RTX 4070. The current atoms improve held-out-composition
+foreground accuracy over M0, but freezing M1 updates is nearly neutral and a
+c0-only carrier ablation fails badly. The updater is therefore not promoted.
+See `experiments_to_do/refinement_memory_atoms_program.md` for the exact GPU
+results, causal interpretation, artifacts, and gated follow-up plan.
+
+## Continuation status: functional memory and repair (2026-08-08)
+
+Carrier forcing now makes the 32-scalar c0 code sufficient after the recurrent
+support prefix is removed. A strict code roll causes the model to apply the
+source task's rule to the receiving task's query: counterfactual target-grid
+and foreground accuracy improve by 0.1138 and 0.2351 versus the receiving
+task's correct code, with paired bootstrap probability 1.0 in every cohort.
+
+An eight-step carrier-energy update repairs the rolled state, recovers 98.0% of
+the lost mean OOD foreground signal, and reverses the transferred procedure
+back to the receiving task's rule. The learned M1 updater and support-probe M2
+remain causally neutral, and exact task accuracy remains zero. The current
+result is therefore strong bounded evidence for functional procedural memory
+and error correction, but not yet evidence for useful ordinary online updates
+or ARC promotion. Full protocol, controls, and next experiment are recorded in
+`experiments_to_do/refinement_memory_atoms_program.md`.
+
+## ARC-1 exact-match continuation (2026-08-08)
+
+The ARC-1 shortest-20 protocol now reproduces the historical eight-head
+source exactly before adaptation. A matched 1,000-step dense continuation and
+200-selective + 800-joint static carrier arm both solve 3/20 tasks at pass@32.
+The memory arm is better by one task at pass@2 and pass@4 but has lower cell
+accuracy and no net pass@32 gain. Strict c0-only execution retains all three
+solves in the ordinary task-major evaluation.
+
+A task-interleaved causal evaluation changes the conclusion. Correct and
+cross-task shuffled codes produce very different candidate sets (mean Jaccard
+0.324) but solve the same tasks at every pass@K. Disabling the atom read drops
+pass@32 from 2/20 to 1/20. Thus the atom path is causally useful for one exact
+solve and the code controls computation, but correct task addressing is not
+more useful than a wrong task code. On ARC the current mechanism is
+task-sensitive but not task-aligned; it behaves primarily as a generic learned
+residual. Do not promote M1 or scale width. The next gate is a compute-matched
+paired correct-code versus wrong-code query-loss margin objective, followed by
+the same interleaved shuffle and zero-read controls.
+
+## ARC-1 alignment-objective continuation (2026-08-09)
+
+The compute-matched paired correct-code versus wrong-code experiment is now
+complete. Two frozen-backbone arms each ran 400 GPU steps with identical
+duplicated streams; only the aligned arm received the margin gradient. The
+objective increased the final training wrong-minus-correct loss gap from
+0.0209 to 0.0299, but did not transfer to the strict interleaved evaluation.
+Correct and shuffled codes still solve the same 2/20 tasks at every pass@K,
+and the evaluation loss gap is actually smaller in the aligned arm. No-read
+and constant-code controls solve 1/20.
+
+Code geometry identifies routing collapse rather than task alignment: the
+aligned and compute-control models choose the same top atom for all 20 tasks,
+use only three top atoms in total, and have centered code effective rank near
+one. Alignment raises mean top weight from 0.798 to 0.921. Do not strengthen
+or extend this hinge. The next research gate is a held-out transformation
+router with frozen atom values, normalized keys, explicit entropy/load
+constraints, cross-view positives, and held-out correct-versus-shuffled
+validation. Exact protocol and artifacts are in
+`experiments_to_do/refinement_memory_atoms_program.md`.
+
+## ARC-1 held-out router continuation (2026-08-09)
+
+The anti-collapse router gate is complete. A SHA-256/rule-class split excluded
+8 of the shortest 20 ARC-1 tasks from 400 steps of router continuation. Both
+arms computed identical two-view support codes and trained only the final
+support projection plus the 32-logit initializer (41,248 parameters); the
+control used zero auxiliary weight, while the router used VICReg, a top-4
+entropy floor, and dense load balancing. Every other state tensor remained
+bit-identical to the source.
+
+On the eight continuation-held-out tasks, shuffled-minus-correct LM gap is
+0.00243 for the compute control and 0.03369 for the regularized router. The
+router gap is positive on 6/8 tasks, improves over control on 7/8, and has a
+task-bootstrap 95% interval [0.0034, 0.0643] with P(gap > 0)=0.987. Correct
+router code also beats no-read by 0.03036 LM, while shuffled code is slightly
+worse than no-read. This is the first ARC result in the program where useful
+correct-versus-wrong addressing transfers beyond the tasks used for the new
+objective.
+
+The result is partial. Correct and shuffled codes still solve the same 2/8
+tasks at every pass@K, cell accuracy does not improve, and the centered code
+rank remains near one. Regularization raises held-out effective top-4 use from
+1.60 to 3.45 and halves top weight, but seven tasks still choose atom 23 and
+one chooses atom 27. Carrier cosine falls to 0.957. Do not unfreeze atom values
+yet. Replicate a second query-blind split/seed, decompose VICReg versus
+entropy/load, and add a source-code/carrier anchor first. Full details and
+artifacts are in `experiments_to_do/refinement_memory_atoms_program.md`.
+
+## ARC-1 router replication and carrier-anchor continuation (2026-08-09)
+
+The positive held-out router loss result did not replicate on a predeclared
+second split (`hash_salt=replicate-1`) and training seed 43. The new 8-task
+cohort shared four tasks with split 1 and added four new tasks. Its regularized
+router shuffled-minus-correct loss gap was -0.02506, positive on only 3/8
+tasks, with task-bootstrap P(gap > 0)=0.046. The compute control gap was
+-0.01032. Exact accuracy remained 2/8 under every correct and shuffled branch.
+Soft routing diversity did replicate (effective atoms 1.99 to 3.64; top weight
+0.799 to 0.431), but task alignment did not. The split-1 result should
+therefore be treated as split/seed-sensitive, not as a replicated addressing
+result.
+
+A causal carrier-anchor ablation raised the carrier reconstruction weight from
+0.05 to 0.20 without changing trainable parameters. It restored training
+carrier cosine from 0.954 to 0.983 while retaining 3.04 effective atoms. On
+held-out evaluation it repaired the absolute loss gap to +0.00252 and retained
+2/8 exact under correct code versus 1/8 under shuffled code. Relative to the
+unanchored router, gap lift was +0.02758 and positive on 6/8 tasks. However,
+the anchored absolute gap was only positive on 5/8 tasks, with
+P(gap > 0)=0.599 and a confidence interval crossing zero; code rank and unique
+top-1 routes remained collapsed.
+
+Conclusion: anti-collapse regularization reliably broadens the mixture, and a
+carrier constraint prevents much of its destructive drift, but neither yet
+produces robust task-aligned memory. Do not unfreeze atom values. The next
+bounded experiment should isolate VICReg from entropy/load under the carrier
+anchor, using both fixed splits and requiring consistency on absolute
+correct-versus-shuffled loss plus a unique exact-task gain.
+
+## ARC-1 carrier-anchored factorial continuation (2026-08-09)
+
+The carrier-anchored objective was decomposed on both fixed splits into
+VICReg-only and entropy/load-only arms. Each arm independently reloaded M0,
+ran 400 steps, trained the same 41,248 router parameters, and kept the atom
+values and backbone bit-frozen.
+
+Training establishes a stable division of labor. VICReg-only preserves the
+carrier (cosine 0.998) but uses only about 1.9-2.1 effective atoms.
+Entropy/load-only and the full objective broaden the read to about 3.0 atoms
+with carrier cosine about 0.985-0.988. On held-out tasks, however, only
+VICReg-only has a positive shuffled-minus-correct mean on both splits:
++0.01137 on split 1 and +0.00602 on split 2. Balance-only changes sign
+(+0.00593, -0.01706), as does the full anchored objective (-0.00857,
++0.00252).
+
+The VICReg result is still not a promotion pass. Split-level task bootstraps
+give P(gap > 0)=0.928 and 0.610, both intervals cross zero, and only 4/8 tasks
+are positive in each split. Correct and shuffled VICReg codes solve the same
+2/8 tasks. Centered rank remains near one and only two top-1 atoms are used.
+VICReg is therefore the least unstable addressing component, while load
+balancing is a diversity mechanism rather than evidence of useful memory.
+Keep atom values frozen. A future continuation should target task-discriminative
+code rank or exact candidate ranking, not stronger uniform-load pressure.
+
+## ARC-1 contrastive task-code continuation (2026-08-09)
+
+A carrier-anchored supervised contrastive arm directly separated codes from
+different meta-train tasks without entropy/load pressure. At 400 steps its
+auxiliary positive-versus-negative cosine was 0.906/0.404 on split 1 and
+0.997/0.348 on split 2, while carrier cosine stayed 0.999. This strong
+training-objective result did not create transferable routing geometry.
+
+Full-support train code rank changes only from 1.083 to 1.094 and from 1.068
+to 1.075; held-out rank remains 1.046 and 1.112 with only two top-1 atoms.
+The correct-versus-shuffled LM gap is +0.00633 on split 1 but -0.00047 on
+split 2. Exact remains 2/8 under both conditions. The contrastive head is
+therefore exploiting augmentation/subview distinctions without creating new
+functional code directions. Retire generic task-ID contrastive separation in
+this form. Any next objective must measure geometry or candidate utility on
+the actual full-support code used at inference.
+
+## Deterministic full-support spectral continuation (2026-08-09)
+
+The next screen closed the sampled-view loophole by applying a scale-invariant
+participation-rank objective directly to the deterministic full-support code
+used at evaluation. For centered task codes `X`, the minimized loss is
+`||X X^T||_F^2 / ||X||_F^4`, the reciprocal of effective rank. A second
+variant first averages repeated rows by ARC task identifier. This matters:
+ordinary batches of 16 contain only about 4.7-5 unique tasks, so treating
+repeated augmentations as independent rank directions overstates geometry.
+
+The raw-row spectral arm produced positive shuffled-minus-correct loss gaps on
+both fixed query-blind splits (+0.01690, +0.00184). Unique-task averaging
+improved them to +0.02784 and +0.01816 while correct support also beat no-read
+by +0.02509 and +0.00717. Split-1 and split-2 paired replays favor correct
+support on 6/8 and 7/8 tasks; their bootstrap probabilities are 0.984 and
+0.965, with intervals [0.00270, 0.05530] and [-0.00125, 0.03869]. This is the
+strongest frozen-value result in the program.
+
+It is not fully robust to optimization seed. Repeating both cohorts with
+seeds 142/143 gives gaps +0.02062 and -0.00437; correct support beats no-read
+by +0.01837 and -0.02181. Across the resulting 2x2 matrix, shuffled and
+no-read signs are positive in 3/4 cells. Exact is non-inferior to shuffled in
+all four cells and strictly better once: in split 2 / seed 143, correct support
+solves 2/8 versus shuffled 1/8 and moves `e9afcf9a` to rank 3 versus rank 29
+under no-read. The aggregate shuffled gap is +0.01556 (sample SD 0.01391).
+
+Follow-up ablations do not remove the variance. A 50/50 soup of the two
+split-2 router updates restores a +0.00668 shuffled gap but remains -0.00459
+versus no-read; the update vectors are already highly aligned (cosine 0.963).
+Half spectral strength, 2.5x strength, larger task-diverse batches, spectral
+plus query-loss alignment, and routing-distribution rank all fail at least one
+causal control or reduce the effect. Training only `atom_up` is positive versus
+shuffled on both primary splits but weak (+0.00276, +0.00637) and loses to
+no-read on split 2.
+
+Selective adaptation of both atom value projections is more potent but less
+stable: primary gaps are +0.03229 and +0.01007, including a correct-only exact
+solve on split 2, while the alternate split-2 seed reverses to -0.00429 and
+loses exact accuracy. Keep atom values frozen in the promoted research
+baseline. The defensible result is a useful but optimizer-sensitive
+full-support memory-code objective, not solved ARC memory or a scaling signal.
+
+A final cross-batch prototype-bank experiment exposed that the dataset's raw
+`puzzle_identifiers` distinguish 60 augmented/query variants rather than the
+12 base training tasks. The loader now provides suffix-stripped
+`base_task_identifiers`; the corrected EMA bank contains exactly 12 task
+prototypes and leaves current task means differentiable. It rescues the known
+split-2/seed-143 failure (+0.00881 versus shuffled, +0.00223 versus no-read,
+2/8 exact versus shuffled 1/8), but becomes -0.00198 versus shuffled on primary
+split 1 and -0.00526 versus no-read on primary split 2. Persistent global task
+context reduces variance but shrinks the effect: over the 2x2 matrix,
+shuffled/no-read means fall to +0.01096/+0.00350 while both signs still pass
+only 3/4 cells. Retire the fixed-decay bank, retain the base-task mapping, and
+make the next gate candidate-rank calibrated or explicitly
+gradient-agreement/seed robust.
+
+The task-level seed check rules out a single-task explanation for the bank's
+failure. Split-2 seed effects are anti-ranked (Pearson -0.941, Spearman
+-0.833), and removing any one of the eight tasks leaves Pearson negative
+(-0.980 to -0.773). Thus the bank does not stabilize a common memory effect;
+it changes which tasks receive the benefit. Future screens must report
+cross-seed task correlations and leave-one-task-out leverage alongside cohort
+means.
+
+Literature triage changes the next diagnostic slightly. Measure both task-task
+gradient conflict and primary-query versus spectral-auxiliary conflict. The
+latter matches Bloop's bilevel/EMA gradient-surgery formulation more closely
+than ordinary PCGrad; choose an intervention only after a 50-step measurement
+replay passes the predeclared conflict-frequency gate. Associative test-time
+regression and Titans-style persistent memory remain promising architectural
+branches, but they should follow—not replace—the current causal-support and
+seed-stability gates.
+
+The 50-step split-2/seed-143 measurement then found primary-query versus
+weighted spectral-auxiliary conflict on 50/50 steps, with mean cosine -0.262.
+All four trainable tensors/all 41,248 elements were shared by both gradients;
+the weighted auxiliary norm was only 1.35% of the primary norm. This passes
+the predeclared conflict gate and makes a primary-preserving EMA projection
+(Bloop) the next bounded intervention. It does not yet establish that gradient
+surgery improves causal support utility; that still requires the full
+correct/shuffled/no-read and cross-seed gates.
+
+The Bloop intervention did not pass that causal gate. Its 50-step trace changed
+raw gradient alignment to +0.083 with no negative steps, but the 400-step
+split-2/seed-143 checkpoint gave shuffled-minus-correct -0.01176 and
+no-read-minus-correct -0.01407, with exact tied 2/8. Frozen tensors stayed
+bit-equal. Retire this fixed-rho branch: early gradient agreement was a
+mechanism diagnostic, not a useful selection surrogate, and enforcing it
+ultimately made correct support worse than both controls.
+
+Fixed query-blind leave-one-support-out reconstruction was then evaluated over
+41 matched 400-step checkpoints. It has only weak split-stratified rank
+association with causal utility and fails prospective selection in two key
+cohorts: seed43 selects atom-up-only despite a negative no-read gap, while
+seed143 selects value adaptation despite a negative shuffled gap and ranks
+failed Bloop ahead of the positive prototype bank. Retire reconstruction loss
+as a standalone checkpoint selector. The next support-only signal must target
+transferable edit/operator consistency rather than fit to the 12 familiar
+meta-train transformations.
+
+The subsequent support-only selector sequence closes three more loopholes.
+First, a frozen edit-signature score (EOS boundary, palette change, and color
+histogram) was screened on nine decisive seed142/143 checkpoints. It selected
+the seed143 spectral-bank variant with the worst no-read rank (6/6) and a
+negative no-read gap, so neither aggregate reconstruction nor output edit
+structure predicts transferable memory use.
+
+Second, matched train-pseudoquery interventions measured shuffled-minus-correct
+and no-read-minus-correct reconstruction gaps directly. The predeclared minimum
+of the two gaps again selected split2-seed143 spectral-0.5, whose held-out
+no-read gap is negative. Failed Bloop was more support-sensitive than the
+successful base-task bank under both interventions. Causal activity on familiar
+supports is therefore not evidence of causal generalization.
+
+Third, per-example losses were grouped by augmented identifier and base ARC
+family. Lower-quartile consistency still selected spectral-0.5 (pairwise
+concordance 0.50 shuffled, 0.33 no-read). Median task effects are near zero and
+the positive mass is highly concentrated. For no-read, the top three of twelve
+base families explain 84-93% of positive effect; bank-versus-Bloop task effects
+are nearly identical (Pearson 0.924, Spearman 0.867). Output expansion is the
+main confound: no-read gap correlates about 0.60-0.68 with output-area ratio
+across all four audited arms, led by vertical/horizontal mirror-concatenation
+tasks `8be77c9e` and `c9e6f938`. The read path is carrying strong output-shape
+or positional priors, while shuffled-code sensitivity is more arm-specific.
+
+Retire support reconstruction, edit signatures, aggregate support intervention
+gaps, and broad-task consistency as standalone selectors. The next credible
+protocol should create a genuine query-blind *family-level validation split*:
+adapt on a subset of ARC-1 training families, select on entirely excluded
+families, and only then evaluate the fixed held-out eight. Leave-one-example
+calibration within already-adapted families cannot distinguish memorization
+from transferable memory.
+
+Two rule-class-balanced 9/3 family folds were then run from M0 at seed 143 for
+plain task-spectral, prototype bank, spectral-0.5, and value-adapt. Fold A
+holds out `74dd1130`, `25d8a9c8`, and `fafffa47`; none of four arms has both
+positive shuffled and no-read gaps. Fold B holds out `6150a2bd`, `a9f96cdd`,
+and expansion task `c9e6f938`. Plain spectral passes fold B (+0.06832 shuffled,
++0.03156 no-read), but fails fold A no-read (-0.02739). Every other arm fails
+at least one control in both folds. The two-fold robust minima are -0.02739
+plain, -0.10258 bank, -0.07776 spectral-0.5, and -0.06508 value-adapt.
+
+No arm passes the predeclared all-fold/all-control gate, so held-out-eight
+evaluation is not authorized. This is the first selector protocol in the
+program that actually tests transfer without using the final outcome, and its
+negative result should be retained rather than bypassed. Future architecture
+screens should use these two folds before the historical eight-task outcome.
