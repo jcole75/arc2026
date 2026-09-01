@@ -1,0 +1,50 @@
+{
+  "status": "frozen_not_pushed",
+  "earliest_push_time": "2026-09-01T19:00:00-05:00",
+  "decision": "nvarc93k_only",
+  "decision_reason": "The LLaDA challenger has positive Qwen3.8-relative evidence but no valid NVARC93k-specific complementary-coverage gate. Three local NVARC attempts were infrastructure-invalid; the final attempt decoded only one of five required query outputs and was rejected fail-closed.",
+  "notebook": {
+    "path": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+    "sha256": "adf0ba845614ef5c830e7a8cdf0c7f4d6e28caa1aecc33cb2bc77ec8d5893b2f",
+    "bytes": 80280,
+    "extracted_python_compile_passed": true,
+    "effective_settings": {
+      "group_size": 1,
+      "train_aug_permute_n": 4,
+      "inference_aug_permute_n": 2,
+      "kgmon_rescoring_mode": "both"
+    },
+    "hidden_rerun_label_safety": "Evaluation solutions are loaded only when KAGGLE_IS_COMPETITION_RERUN is false."
+  },
+  "extracted_source_sha256": {
+    "arc_decoder.py": "126469f57927d6e645af2acf0550e46e22b1484682aa75033a9008e9a5237dbd",
+    "arc_loader.py": "8262504e4444084e5b3d864bb276d7f184d31db38e3c3611231eb241e645fac6",
+    "arc_solver.py": "b095238093c13e7f424d82bfb618549d526fa737807f91255aad427ec37923bc",
+    "make_submission.py": "52aed443b67e66d25984a8e5286687b002a854f53862876aa7810dad777a6",
+    "run_all.py": "ffc9f82fcf3174bb8be926f04109dbe488a35c25fffe1ca942755b42e2fca823",
+    "settings.py": "12d444a3135016e32a1e037a8e5286687b002a854f53862876aa7810dad777a6",
+    "starter.py": "f8acf3c2f2461d4e5b3d864bb276d7f184d31db38e3c3611231eb241e645fac6"
+  },
+  "push_helper": {
+    "path": "scripts/push_nvarc93k_only_kernel.py",
+    "sha256": "45643c282b496da3518ca12184c2b5e5db358d1a6eac887052ae9b847fd74293",
+    "dry_run_passed": true,
+    "kernel_id": "jcole75/nvarc93k-repeatable-n4-2-l4x4-20260901",
+    "machine_shape": "NvidiaL4",
+    "offline": true,
+    "docker_image": "gcr.io/kaggle-private-byod/python@sha256:320043e14c68293f1c946585b9257123385205a58af4b94b17d31868cae4e868",
+    "model_source": "jcole75/nvarc-qwen3-4b-step93000/Transformers/bfloat16/1",
+    "kernel_source": "sorokin/pip-install-unsloth-flash-patch"
+  },
+  "decision_document": {
+    "path": "docs/experiments/kaggle_next_submission_decision_20260901.md",
+    "sha256": "8b60fe5012e1c298d7ae446abfdf7ba0773bef644c914a236b7336d752d678e8"
+  },
+  "last_verified_quota": {
+    "total_gpu_hours": 60.0,
+    "used_gpu_hours": 49.0217969444,
+    "reserved_gpu_hours": 0.0,
+    "remaining_gpu_hours": 10.9782030556,
+    "refresh_time": "2026-09-05T00:00:00Z"
+  }
+}
