@@ -72,6 +72,34 @@ rejects the current successive prompt/controller, not every possible model
 trained specifically for incremental induction; do not broaden the unchanged
 mechanism or mix it into the separately defined counterexample-selected lane.
 
+### Unresolved stateful-continuation variant
+
+The v1 runner did **not** implement the conversational state described above.
+Each reveal round was a fresh chat-completions request containing the currently
+revealed pairs, so the model did not see its preceding prediction, explanation,
+or program.  The sealed v1 result therefore rejects stateless successive
+re-prompting, but it does not test the stronger protocol:
+
+1. show training pair 0 and input 1;
+2. retain the assistant's predicted output 1 and complete candidate program in
+   the conversation;
+3. privately verify that program across all training pairs and stop immediately
+   on an all-training pass;
+4. otherwise append only the true output 1 and input 2, then ask the assistant
+   to revise the same hypothesis and program;
+5. repeat in the frozen order without revealing hidden test outputs or verifier
+   details about any still-unrevealed training pair.
+
+This stateful/delta variant needs a new, separately hashed runner and audit.  Its
+first gate should be a tiny development panel with at least three training pairs
+per task and a nonzero but imperfect full-context control, because the v1 hard4
+panel's `0/4` control was not discriminative.  Compare official points, exact
+tasks, query hits, prompt/output tokens, model-server seconds, probe accuracy,
+and early stops.  Promotion still requires at least equal paired official score
+and better official points per GPU-hour.  Prefix-cache reuse may reduce repeated
+prefill work, but growing conversation history means this is an empirical speed
+claim, not an assumed saving.
+
 On the frozen holdout30 challenge file, tasks have a median of three training
 pairs (mean 3.13; range 2--6). Showing only the smallest first pair removes a
 weighted 70.3% of serialized training-pair payload from the initial request;
