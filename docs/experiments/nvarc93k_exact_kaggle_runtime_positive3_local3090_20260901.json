@@ -1,0 +1,77 @@
+{
+  "schema_version": "nvarc93k-exact-kaggle-runtime-positive3-v1",
+  "run_id": "nvarc93k_exact_kaggle_runtime_positive3_local3090_20260901",
+  "purpose": "Measure whether LLaDA step16 adds official top2 coverage only where the exact Kaggle NVARC93k source is hard-missing.",
+  "panel": {
+    "role": "development-only complementarity gate, not an unbiased holdout estimate",
+    "task_ids": [
+      "3dc255db",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "query_count": 5,
+    "selection_rule": "Tasks where archived LLaDA step16 had a positive query hit relative to the historical Qwen primary; exact NVARC93k outputs were unknown at selection time."
+  },
+  "prerequisite_smoke": {
+    "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_smoke_c7f57c3e_local3090_20260901",
+    "sha256sums_sha256": "0d555a67bf008f9ef6f419cbdf54f25f7525c4bc36ccb5d42dc15935a0764ce5",
+    "run_valid": true,
+    "runtime_errors": [],
+    "training_loss": 0.007792404852807522,
+    "elapsed_seconds": 426.3313789367676
+  },
+  "runtime": {
+    "python": "3.11.13",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.55.4",
+    "trl": "0.22.2",
+    "peft": "0.17.1",
+    "unsloth": "2025.9.7",
+    "unsloth_zoo": "2025.9.9",
+    "flash_attn": "2.8.2",
+    "triton": "3.4.0",
+    "runtime_root": "/home/jcole75/arc2026/work/runtime/nvarc93k-kaggle2025-py311",
+    "installed_requirements_sha256": "7cd739fccfd755840eff777f88bbb845312f87a385e1521bb236c98aafc4d420",
+    "qwen3_patch_sha256": "33ac957107cd7e4477163072ea6dff5cb2744f00067e8a7b3aea3c89c91d3ad6",
+    "patched_qwen3_source_sha256": "0c360b0a7c7ed47c05e113c300791a502c878f3087ab24dfd949855429fe0e30",
+    "verified_runtime_identity_sha256": "25e85d697ff81d5edc717ed69ba68a894e214818c2e66f3d3f04f4c34692ea3b"
+  },
+  "inputs": {
+    "notebook_sha256": "adf0ba845614ef5c830e7a8cdf0c7f4d6e28caa1aecc33cb2bc77ec8d5893b2f",
+    "runner_sha256": "3039925112136068d9f505d792f8321f6acb585e41ab10f3ed90e9c3d6cc6e57",
+    "audit_script_sha256": "85545def0314a8cd771d01ba9e9233a703ed5131ef0c5f5e513349700a53802a",
+    "model_root": "/media/jcole75/8T/arc2026-data/models/nvarc-qwen3-4b-step93000-kaggle",
+    "model_shard_1_sha256": "cc31de813e8b60b4171c679ae41ea2b5ad3540ebaff78709309e9b9db9f4dbab",
+    "model_shard_2_sha256": "fa7c9a84270bc2c620068842b534403770d5b4fca2a1101d4ccc005d1f157244",
+    "llada_archive": "/media/jcole75/8T/arc2026-runs/architects_llada_nvarc_v2_step16_ttt_hard8_dense_horizon_local3090_20260901",
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "execution": {
+    "gpu": "local RTX 3090",
+    "end_seconds": 4800,
+    "hard_timeout_seconds": 5400,
+    "notebook_settings_authoritative": true,
+    "train_aug_count_per_group": 32,
+    "label_policy": "Generation and adaptation receive challenge training pairs and query inputs only. Solutions are read only by the post-generation host scorer."
+  },
+  "source_gate": {
+    "training_group_count": 3,
+    "all_training_losses_finite": true,
+    "run_valid": true,
+    "runtime_errors": [],
+    "expected_result_keys": [
+      "3dc255db_0",
+      "c7f57c3e_0",
+      "d35bdbdc_0",
+      "d35bdbdc_1",
+      "d35bdbdc_2"
+    ]
+  },
+  "merge_promotion_gate": {
+    "official_top2_delta_strictly_positive": true,
+    "lost_nvarc_query_hits": 0,
+    "ineligible_primary_changes": 0,
+    "complete_error_free_nvarc_run": true
+  }
+}

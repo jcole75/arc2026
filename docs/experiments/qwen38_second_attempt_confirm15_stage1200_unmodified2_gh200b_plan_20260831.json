@@ -1,0 +1,81 @@
+{
+  "protocol": "qwen38-primary-preserving-second-attempt-confirm15-stage1200-unmodified2-gh200b-v1",
+  "question": "Can forcing the primary OpenCode stage to hand off after two unmodified solver steps retain the prior +2.0/15 complementary lift while reducing wall time or adding coverage?",
+  "interpretation": "This is a matched systems-optimization panel selected after prior confirm15 outcomes were known. It is not an unbiased estimate of hidden-board quality. Generation remains label-free.",
+  "predecessor_evidence": {
+    "panel": "confirm15",
+    "frozen_primary_points": 7.333333333333333,
+    "max_unmodified_solver_steps_6_attempt2_points": 4.0,
+    "max_unmodified_solver_steps_6_hybrid_points": 9.333333333333334,
+    "max_unmodified_solver_steps_6_delta_points": 2.0,
+    "max_unmodified_solver_steps_6_added_fully_solved_tasks": 2,
+    "max_unmodified_solver_steps_6_added_task_ids": [
+      "332f06d7",
+      "53fb4810"
+    ],
+    "max_unmodified_solver_steps_6_generation_wall_seconds": 2712.58,
+    "max_unmodified_solver_steps_6_added_points_per_generation_hour": 2.654299596693924,
+    "archive": "/media/jcole75/8T/arc2026-runs/qwen38_primary_preserving_second_attempt_confirm15_stage1200_c8_gh200a_20260830"
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "name": "dev",
+    "semantic_name": "confirm",
+    "task_count": 15,
+    "query_count": 25,
+    "selection_used_solution_labels": false
+  },
+  "frozen_primary": {
+    "submission_sha256": "5ba575db1fb877400e00ae4ee42ee4b71bc7b76a81e8fde9c31fe2b5175198a0",
+    "manifest_sha256": "7df6adba81c3bcb581844a9f749769c76a5ecbe282740fcafb034ce097418ea9",
+    "preserved_attempt_1_candidates": 25,
+    "empty_attempt_2_candidates": 25,
+    "policy": "Preserve every valid attempt_1 byte-identically and fill only attempt_2."
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "endpoint": "http://127.0.0.1:8000",
+    "concurrency": 8
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "deadline_seconds": 4800,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "detailed_training_feedback": true,
+    "max_unmodified_solver_steps": 2,
+    "stop_on_training_pass": false,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "job_order": "visible_sjf"
+  },
+  "matched_control": {
+    "only_changed_generation_setting": "max_unmodified_solver_steps: 6 -> 2",
+    "quality_gate": "Promote only if the hybrid retains at least +2.0 official top-2 points and both previously added fully solved tasks, with all provenance and protocol audits clean.",
+    "speed_gate": "If quality is retained, require generation wall time below 2712.58 seconds and added official points per generation hour above 2.654299596693924.",
+    "exploratory_upside": "A newly added fully solved task is useful evidence even if the speed gate narrowly misses."
+  },
+  "source": {
+    "runner_sha256": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "harness_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "parser_sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "preserve_valid_primary_byte_identically": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_complete_prompt_only_workspaces": true,
+    "require_immutable_dashboard_and_sha256sums": true
+  }
+}

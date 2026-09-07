@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "Eight historically observed early-to-mid completion tasks were selected to form a discriminative systems gate with mixed prior outcomes. Historical labels and runtimes were used to select this mechanism-test panel, so its score is not an unbiased holdout estimate. Test outputs are never included in generation inputs.",
+  "selection_used_solution_labels": true,
+  "selection_used_generation_runtime": true,
+  "generation_receives_solution_labels": false,
+  "source": {
+    "path": "/home/jcole75/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "dev_task_ids": [
+    "16de56c4",
+    "221dfab4",
+    "3dc255db",
+    "53fb4810",
+    "7666fa5d",
+    "78332cb0",
+    "d35bdbdc",
+    "f560132c"
+  ],
+  "task_count": 8,
+  "query_count": 14,
+  "historical_primary_reference": {
+    "source": "gh200a_pre32k_full30",
+    "official_top2_points": 3.833333333333333,
+    "fully_solved_tasks": 3,
+    "query_hits": 6,
+    "warning": "Reference is descriptive only; the matched A/B arms are the promotion comparison."
+  }
+}

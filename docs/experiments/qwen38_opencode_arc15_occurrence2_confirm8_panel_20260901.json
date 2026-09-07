@@ -1,0 +1,25 @@
+{
+  "confirm_task_ids": [
+    "task_81",
+    "task_82",
+    "task_83",
+    "task_84",
+    "task_85",
+    "task_93",
+    "task_97",
+    "task_100"
+  ],
+  "format_version": 1,
+  "protocol": "arc-label-free-fixed-panels-v1",
+  "query_count": 8,
+  "selection": "All hard81-100 tasks whose structurally valid NVARC attempt_2 has one or two decoded occurrences; placeholders and invalid grids excluded.",
+  "selection_used_solution_labels": false,
+  "selection_used_solution_labels_for_live_generation": false,
+  "source": {
+    "path": "data/arc-agi-1-5_eval_set_100_hard_challenges.json",
+    "sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "task_count": 100
+  },
+  "task_count": 8,
+  "unbiased_holdout_estimate": false
+}

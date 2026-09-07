@@ -1,0 +1,80 @@
+{
+  "format_version": "qwen38-opencode-two-pair-reveal-dev4-plan-v1",
+  "status": "frozen_queued_after_rank31_60_audit",
+  "question": "Can two complete training pairs establish a useful solver hypothesis quickly, with additional pairs revealed only after private all-training verification fails?",
+  "host": "ubuntu@192.222.56.189",
+  "predecessor_service": "arc-gh200b-qwen38-opencode-rank31-60-c8-20260901.service",
+  "panel_role": "difficulty-selected discriminative development gate; not an unbiased holdout estimate",
+  "task_ids": [
+    "2d0172a1",
+    "8f215267",
+    "4c416de3",
+    "581f7754"
+  ],
+  "historical_selection": {
+    "expected_full_context_exact": [
+      "2d0172a1",
+      "8f215267"
+    ],
+    "expected_full_context_unsolved": [
+      "4c416de3",
+      "581f7754"
+    ],
+    "selection_uses_historical_control_outcomes": true,
+    "selection_uses_query_labels_for_generation": false
+  },
+  "arms": [
+    "fresh_full_context",
+    "stateful_two_pair_reveal"
+  ],
+  "settings": {
+    "model": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "opencode_variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 4,
+    "total_timeout_seconds_per_task_arm": 1200,
+    "initial_reveal_pairs": 2,
+    "probe_prediction_enabled": false,
+    "steps_per_reveal": 6,
+    "control_step_cap": "training_pair_count * 6",
+    "initial_model_view": "two smallest complete training pairs plus every unlabeled test input; no part of the next training pair is shown before verifier failure",
+    "reveal_condition": "private host verifier does not pass every training pair",
+    "prompt_only_test_inputs": true,
+    "host_only_test_execution": true,
+    "network_isolated": true
+  },
+  "comparators": {
+    "fresh_full_context_required": true,
+    "historical_one_pair_stateful_reveal": "/media/jcole75/8T/arc2026-runs/qwen38_stateful_successive_reveal_dev4_k1_gh200b_20260901_retry1",
+    "historical_one_pair_result": "0/4, zero early stops, 60230 output tokens, 436.05 aggregate request seconds"
+  },
+  "promotion_gate": {
+    "two_pair_official_top2_points_gte_fresh_control": true,
+    "two_pair_points_per_task_hour_gt_fresh_control": true,
+    "at_least_one_early_stop_before_all_pairs_revealed": true,
+    "two_pair_output_tokens_lt_fresh_control": true,
+    "protocol_clean": true,
+    "zero_generation_label_access": true
+  },
+  "inputs": {
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "runtime": {
+    "runner_sha256": "e8575c97a373808fda7af8f24554154c0ee48ff1432f9c0903ca5676cfae3502",
+    "independent_auditor_sha256": "98c2a74659ff8fcd794e2f910d49b079cce84d36c5c75fb4dfc68765eb124699",
+    "reveal_primitives_sha256": "b41ec8cd22f0e621b5b99aa58d0e374135ba7a011e594360747163cf148fbdfe",
+    "protocol_sha256": "564e3884e092c6f4f236b0e2954d93aed6600366114e8a91ae5a3ce670d2b593",
+    "opencode_harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "focused_tests": "24 passed",
+    "import_preflight_required": true
+  },
+  "label_safety": {
+    "generation_opens_solutions": false,
+    "private_verifier_uses_training_outputs_only": true,
+    "test_outputs_opened_only_after_all_generation_and_host_test_execution": true,
+    "initial_pair_order_uses_visible_serialized_size_only": true
+  }
+}

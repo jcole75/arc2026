@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "protocol": "nvarc93k-exact-kaggle-runtime-arc15-hard51-80-v1",
+  "run_id": "nvarc93k_exact_kaggle_runtime_arc15_hard51_80_local3090_20260901",
+  "question": "What does the exact Kaggle NVARC93k notebook solve on the same ARC-1.5 Hard task_51-task_80 panel used to tune and confirm the LLaDA missing-only secondary?",
+  "panel": {
+    "source": "ARC-1.5 eval_set_100_hard",
+    "source_challenges_sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "source_solutions_sha256": "a6f5e5f24c874ce39644e7d4043d6d868cc419adf7313f52d1518f0e4b65ccb4",
+    "task_ids": [
+      "task_51", "task_52", "task_53", "task_54", "task_55",
+      "task_56", "task_57", "task_58", "task_59", "task_60",
+      "task_61", "task_62", "task_63", "task_64", "task_65",
+      "task_66", "task_67", "task_68", "task_69", "task_70",
+      "task_71", "task_72", "task_73", "task_74", "task_75",
+      "task_76", "task_77", "task_78", "task_79", "task_80"
+    ],
+    "task_count": 30,
+    "query_count": 30,
+    "historical_hard50_excluded": true,
+    "historical_hard10_excluded": true
+  },
+  "nvarc": {
+    "notebook": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+    "notebook_sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "runner": "scripts/run_nvarc_notebook_local.py",
+    "runner_sha256": "01f20aff6515af7e6188a169cac7519a7a54d4e4c6a76055ee9ce14d702c2e33",
+    "model": "/media/jcole75/8T/arc2026-data/models/nvarc-qwen3-4b-step93000-kaggle",
+    "model_shard_sha256": [
+      "cc31de813e8b60b4171c679ae41ea2b5ad3540ebaff78709309e9b9db9f4dbab",
+      "fa7c9a84270bc2c620068842b534403770d5b4fca2a1101d4ccc005d1f157244"
+    ],
+    "settings_contract": "notebook_authoritative",
+    "train_aug_count": 32,
+    "inference_aug_count": 16,
+    "rescore_aug_count": 8,
+    "max_seq_length": 8192,
+    "end_seconds": 8400,
+    "timeout_seconds": 9000
+  },
+  "label_safety": {
+    "generation_input": "challenge file only",
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "solution_file_loaded_only_after_generation_for_host-side decoding validation": true
+  },
+  "report": {
+    "official_task_macro_top1_top2": true,
+    "exact_tasks": true,
+    "query_hits": true,
+    "wall_seconds": true,
+    "missing_only_overlap_with_selected_llada": true
+  }
+}

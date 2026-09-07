@@ -1,0 +1,69 @@
+{
+  "schema": "opencode-pro-27b-compression-gate-v1",
+  "status": "preregistered_before_training",
+  "hypothesis": "Training compact, executable proposal-and-repair transitions improves score delivered per global budget while retaining the original OpenCode teacher for unresolved tasks.",
+  "learner_contract": {
+    "implementation": "scripts/opencode_compact_policy.py",
+    "inputs": ["training demonstrations", "previous program", "previous training-verifier result"],
+    "assistant_targets": ["compact rule", "demonstration evidence", "alternative or ambiguity", "repair reason", "complete revised transform program"],
+    "forbidden_prefix_fields": ["corrected target program", "new verifier result", "teacher explanation", "query outputs"],
+    "loss": "assistant-only, including compact explanation and revised program",
+    "teacher_explanations": "post-hoc; not claimed to reproduce original hidden reasoning"
+  },
+  "data_admission": {
+    "minimum_distinct_training_tasks": 12,
+    "minimum_non_stub_repair_transitions": 4,
+    "full_demonstration_pass_required_for_target": true,
+    "partial_programs": "retain as potential repair inputs, not successful final SFT targets",
+    "source_manifest_and_split_audit_required": true,
+    "input_immutability_recheck_required": true,
+    "tokenizer_prefix_and_loss_boundary_audit_required": true,
+    "policy": "Expand only through the original frozen training-pool order if admission is not met; never use reserved development or confirmation targets for training."
+  },
+  "training": {
+    "model_snapshot": "Qwen3.8-27B-1d4bf0f2-20260829",
+    "model_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962",
+    "dtype": "bfloat16",
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.05,
+    "learning_rate": 0.000005,
+    "epochs": 1,
+    "maximum_optimizer_updates": 32,
+    "gradient_accumulation_steps": 2,
+    "gradient_clip": 1.0,
+    "seed": 20260904,
+    "max_sequence_length": 16384,
+    "overlength_policy": "fail admission rather than truncate targets",
+    "checkpoint_rule": "halfway and final update, computed deterministically from admitted corpus size and frozen before launch",
+    "runtime_bound_seconds": 10800,
+    "gpu_admission": "fresh idle ownership check, longest-sequence forward/backward probe before optimizer updates"
+  },
+  "development": {
+    "panel": "16 development IDs from original split_manifest.json",
+    "replicates": 2,
+    "arms": [
+      "original unchanged NVFP4 OpenCode deployment champion",
+      "BF16 base with compact proposal/repair policy",
+      "same BF16 base plus compression adapter with identical compact policy",
+      "selected compact policy with bounded original OpenCode fallback"
+    ],
+    "compact_search": {"max_repairs": 2, "output_limit": 8192, "enable_thinking": false},
+    "teacher_fallback": "original xhigh policy, remaining global budget only",
+    "concurrency": 4,
+    "global_budget_seconds": 3600,
+    "accounting": "include startup, model loading/switching, all inference, verification, fallback and finalization",
+    "checkpoint_selection": "at most one adapter using development only; never validation cross-entropy",
+    "generation_feedback": "training demonstrations only; score query labels host-side after all compared arms freeze",
+    "publication_snapshots": "required from the beginning for conservative observed score-at-cutoff curves"
+  },
+  "advancement": {
+    "protocol_regressions_allowed": 0,
+    "per_replicate_quality_regression_allowed": false,
+    "win": "higher pooled task-macro score at the matched cutoff, or tied quality with at least 15 percent lower total wall time",
+    "compare_against": "both matched compact base and original OpenCode champion; BF16 versus NVFP4 is a separate runtime difference, never an adapter-only claim",
+    "confirmation": "freeze one candidate before running the 16 reserved confirmation tasks",
+    "deployment": "actual four-L4 gate remains required; GH200 alone cannot promote a submission",
+    "student": "one 4–8B implementation/repair student follows the 27B gate; no student sweep"
+  }
+}

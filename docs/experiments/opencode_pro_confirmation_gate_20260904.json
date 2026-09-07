@@ -1,0 +1,39 @@
+{
+  "schema": "opencode-pro-reserved-confirmation-v1",
+  "status": "preregistered_before_development_scores",
+  "master_split_sha256": "3650adbda07de7ddd9ab9d686fe9f5f5084b63d9e562e10585f7e74213e5a4f4",
+  "panel": "Exactly the original 16 confirmation_ids; do not resample or replace difficult tasks.",
+  "selection_prerequisites": [
+    "Completed paired 27B compact base, champion, and checkpoints 7/14 gate",
+    "Completed paired single 4B base, checkpoints 7/14, and fresh text handoff gate",
+    "Completed selected 4B standalone plus selective OpenCode escalation gate, or explicit unclean-protocol rejection",
+    "If a 27B compression checkpoint qualifies, evaluate that selected checkpoint with bounded original OpenCode fallback before final candidate selection"
+  ],
+  "candidate_selection": {
+    "eligibility": "Only candidates passing their preregistered paired development gate and all protocol audits may enter confirmation selection.",
+    "rule": "Choose at most one policy by highest pooled development task-macro correctness at 3600 seconds, then lowest mean observed completion time, then lexicographic policy identity as a deterministic final tie break.",
+    "freeze": "Record model, adapter, tokenizer, prompt, runtime bundle, routing, budgets, and development evidence hashes before starting any confirmation generation.",
+    "no_eligible_candidate": "Retain original champion and record research non-advancement; do not use confirmation to search for a winner.",
+    "text_handoff": "Only the measured fresh end-to-end handoff arm is eligible; cached teacher text is diagnostic only."
+  },
+  "confirmation": {
+    "replicates": 2,
+    "concurrency": 4,
+    "global_budget_seconds": 3600,
+    "arms": "Frozen selected policy, its matched base or standalone control, and original OpenCode champion; use identical task order and paired seeds.",
+    "accounting": "Original start precedes model loading; include all phase startup, switching, generation, verification, and publication.",
+    "feedback": "Demonstrations only. Query inputs are prompt-only or host-executed after model conversations end; no query execution feedback to the model.",
+    "labels": "Open confirmation query labels host-side only after every confirmation arm freezes. Do not change the policy after confirmation results.",
+    "advancement": "Zero protocol regressions, no per-replicate task-macro regression against either control, and higher pooled correctness or tied correctness with at least 15 percent lower mean observed total completion time against both controls.",
+    "failure": "Retain champion. Diagnose failures after freezing the outcome; any subsequent tuning needs a new disjoint research panel."
+  },
+  "four_l4": {
+    "required_before_promotion": true,
+    "hardware": "Record actual four NVIDIA L4 devices, model partitioning, memory use, and runtime versions. GH200 timing cannot substitute.",
+    "comparison": "Same frozen policy, controls, two replicates, query isolation, and startup-inclusive budget; no hardware-specific policy tuning from confirmation scores.",
+    "gate": "Apply the same paired quality/time criterion and independent protocol audit on actual hardware.",
+    "authorization": "Inventory existing available resources first. Do not rent new hardware or publish a competition submission through this plan."
+  },
+  "latent_bridge": "Only after an independently audited fresh text handoff demonstrates end-to-end benefit; preserve the separate 48-72 GH200-hour cap. It is not automatically launched by confirmation selection.",
+  "promoted": false
+}

@@ -1,0 +1,17 @@
+[Unit]
+Description=Matched Qwen3.8 OpenCode turn-4 commit rescue gate after audited DPO generation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-opencode-commit-rescue-gate8-20260902/scripts/launch_gh200b_qwen38_opencode_commit_rescue_gate8_20260902.sh
+TimeoutStartSec=28800
+KillMode=control-group
+SendSIGKILL=yes
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

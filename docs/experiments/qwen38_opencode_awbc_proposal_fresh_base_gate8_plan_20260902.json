@@ -1,0 +1,326 @@
+{
+  "schema_version": "qwen38-opencode-awbc-proposal-fresh-base-gate8-plan-v2",
+  "status": "preregistered_not_queued",
+  "launch_status": "NOT_LAUNCHED",
+  "purpose": "Measure whether a selected native-write AWBC proposal improves a frozen-base no-thinking proposal cascade, while routing proposal failures to the same saved fresh base-xhigh OpenCode trajectory and preserving the production xhigh policy for unresolved work.",
+  "design_boundary": "This is a label-safe public-training transfer gate. It is not an unbiased ARC-2 estimate and cannot authorize a Kaggle push or submission by itself.",
+  "dependencies": {
+    "panel": {
+      "path": "docs/experiments/qwen38_opencode_awbc_proposal_fresh_base_gate8_panel_20260902.json",
+      "sha256": "3e0d980283db9e49005a682b29140a4241f22d37547a6dafd64857b929c0e228"
+    },
+    "checkpoint_sweep_plan": {
+      "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_plan_v2_20260902.json",
+      "sha256": "ab4f9344a63a7e34871789d56097457b5c6ae18e6400517d15dd850ee09c1f49"
+    },
+    "checkpoint_selector": {
+      "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_selector_20260902.json",
+      "sha256": "ab144d16456256d5c3a7a333dab969f6afdb1ca20347005dc2df7fb8de664090",
+      "required_status": "complete_and_checksum_sealed_before_adapter_selection",
+      "maximum_selected_adapters": 1
+    },
+    "awbc_corpus_manifest": {
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/manifest.json",
+      "sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267"
+    },
+    "native_tool_schema_sha256": "a59cb12c421d388a7269339505f3ff47fa9e69df4766d8abf09365695ec29ef6",
+    "base_runner_reference": {
+      "path": "scripts/run_nvarc_opencode_fallback.py",
+      "sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8"
+    },
+    "public_training_challenges": {
+      "path": "data/arc-agi-2_training_challenges.json",
+      "sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5"
+    },
+    "public_training_solutions_host_only": {
+      "path": "data/arc-agi-2_training_solutions.json",
+      "sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9"
+    },
+    "nvarc_prediction_set": {
+      "path": "eval_out/qwen38_opencode_awbc_proposal_fresh_base_gate8_nvarc93k_prediction_set_20260902",
+      "manifest_path": "eval_out/qwen38_opencode_awbc_proposal_fresh_base_gate8_nvarc93k_prediction_set_20260902/SHA256SUMS",
+      "manifest_sha256": null,
+      "required_status": "frozen_before_any_opencode_generation",
+      "hash_must_be_bound_before_launch": true,
+      "task_ids_must_equal_frozen_panel": true,
+      "model": "NVARC93K Qwen3-4B step93000 exact Kaggle-runtime reconstruction",
+      "label_safety": "Generate NVARC predictions without query solutions; open solutions only in the controller after every NVARC and OpenCode generation artifact is immutable."
+    }
+  },
+  "model": {
+    "base": {
+      "name": "Qwen3.8-27B",
+      "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+      "precision": "BF16"
+    },
+    "proposal_adapter": {
+      "source": "one checkpoint selected only by the bound two-round AWBC checkpoint selector after the 3-LR x 4-checkpoint sweep is terminal",
+      "selection_limit": 1,
+      "adapter_model_sha256_required_before_launch": true,
+      "adapter_config_sha256_required_before_launch": true,
+      "candidate_checkpoint_identity_must_be_frozen_before_generation": true,
+      "training_or_selection_labels": "public-training demonstrations and host-owned training-verifier results only"
+    },
+    "serving": {
+      "base_model_id": "qwen38-sft-base",
+      "proposal_model_id": "bound_in_launch_receipt_per_base_or_selected_adapter",
+      "same_base_weights_for_control_and_candidate_fallback": true,
+      "real_c8_admission_required_before_generation": true,
+      "mixed_base_and_adapter_admission_required": true,
+      "base_trajectory_replay": "The controller may replay only the frozen base-B trajectory for a proposal failure; it may not send proposal diagnostics or state to the B model."
+    }
+  },
+  "panel": {
+    "path": "docs/experiments/qwen38_opencode_awbc_proposal_fresh_base_gate8_panel_20260902.json",
+    "task_ids": [
+      "a59b95c0",
+      "3391f8c0",
+      "82819916",
+      "2dd70a9a",
+      "12eac192",
+      "e7a25a18",
+      "8d510a79",
+      "642d658d"
+    ],
+    "tasks": 8,
+    "task_ids_sha256": "d91bb4c71eca9cb258626d670d8da4b3988cd2ea48fb4dfc898a4bd4c3c2fb25",
+    "selection_is_label_blind": true,
+    "selection_does_not_use_scores_shapes_or_runtimes": true,
+    "public_training_labels": "host-side scoring only after all model generations for the relevant comparison are durable"
+  },
+  "nvarc93k_pre_generation_freeze": {
+    "required": true,
+    "artifact_root": "eval_out/qwen38_opencode_awbc_proposal_fresh_base_gate8_nvarc93k_prediction_set_20260902",
+    "required_manifest": "eval_out/qwen38_opencode_awbc_proposal_fresh_base_gate8_nvarc93k_prediction_set_20260902/SHA256SUMS",
+    "manifest_sha256": null,
+    "status_before_launch": "must_be_frozen_and_hash_bound",
+    "task_ids": [
+      "a59b95c0",
+      "3391f8c0",
+      "82819916",
+      "2dd70a9a",
+      "12eac192",
+      "e7a25a18",
+      "8d510a79",
+      "642d658d"
+    ],
+    "task_ids_sha256": "d91bb4c71eca9cb258626d670d8da4b3988cd2ea48fb4dfc898a4bd4c3c2fb25",
+    "prediction_slots": "Freeze the exact NVARC top-1/top-2 candidate bytes and provenance for each test item; the controller may append later candidates only into explicitly empty slots.",
+    "selection": "The panel is already frozen by task ID only. NVARC generation must use the exact panel, no query solutions, and no proposal outputs.",
+    "quality_role": "Every B, P0_then_B, and PA_then_B score must report standalone OpenCode quality, NVARC-union quality, and candidate-only unique gains over the immutable NVARC set.",
+    "fail_closed": "If the prediction-set manifest is missing, mutable, task-mismatched, or not hash-bound before the first OpenCode request, do not launch any B, P0, or PA request."
+  },
+  "arms": {
+    "base_B": {
+      "id": "fresh_base_xhigh_opencode",
+      "description": "One fresh unchanged base xhigh OpenCode trajectory per task. Save its raw request, response, tool trace, final solver state, and hashes before any proposal scoring.",
+      "model": "frozen Qwen3.8-27B BF16 base",
+      "thinking": true,
+      "reasoning": "xhigh",
+      "proposal_stage": false,
+      "trajectory_is_shared_offline_fallback": true,
+      "proposal_diagnostics_in_context": false
+    },
+    "P0_then_B": {
+      "id": "frozen_base_nothink_4k_then_saved_B",
+      "description": "Run the frozen base no-thinking 4K native-write proposal. Use the byte-identical saved base-B trajectory only when P0 is rejected; do not issue a second B request.",
+      "model": "frozen Qwen3.8-27B BF16 base",
+      "thinking": false,
+      "proposal_stage": true,
+      "fallback": "saved_base_B_trajectory",
+      "proposal_failure_feedback_to_fallback": false,
+      "base_B_state_exposed_to_proposal": false
+    },
+    "PA_then_B": {
+      "id": "selected_awbc_nothink_4k_then_saved_B",
+      "description": "Run the selected Round-B AWBC no-thinking 4K native-write proposal. Use the same byte-identical saved base-B trajectory only when PA is rejected; do not issue a second B request.",
+      "model": "Qwen3.8-27B BF16 base with exactly one selected AWBC adapter",
+      "thinking": false,
+      "proposal_stage": true,
+      "fallback": "saved_base_B_trajectory",
+      "proposal_failure_feedback_to_fallback": false,
+      "base_B_state_exposed_to_proposal": false
+    }
+  },
+  "saved_base_trajectory": {
+    "required_before_proposal_generation": true,
+    "scope": "One complete fresh base-B OpenCode trajectory for every frozen panel task, captured independently of P0 and PA.",
+    "reuse": "P0_then_B and PA_then_B both reference the same frozen B artifact on proposal rejection; the controller must not regenerate B or alter its bytes.",
+    "privacy_boundary": "The proposal model receives no B response, solver source, tool trace, verifier diagnostic, score, label, or fallback flag. B is controller-owned replay state only.",
+    "hashes": "Raw request, raw response, normalized tool trace, final solver state, and per-task trajectory manifest must all be hash-bound before P0 or PA starts.",
+    "selection": "Fallback is selected solely by the proposal contract; no validation solution or test execution result may influence it."
+  },
+  "proposal_stage": {
+    "thinking": false,
+    "rollouts_per_task": 1,
+    "maximum_output_tokens": 4096,
+    "action_contract": "exact OpenCode 1.18.21 assistant write tool call to /workspace/solver.py with content and filePath arguments",
+    "tool_schema_sha256": "a59cb12c421d388a7269339505f3ff47fa9e69df4766d8abf09365695ec29ef6",
+    "visible_inputs": "supplied training demonstrations and training-only verifier state; no solution labels and no evaluation outputs",
+    "test_inputs_in_model_messages": false,
+    "acceptance_predicate": [
+      "exactly one deterministic transform(grid)",
+      "valid native write tool call and arguments",
+      "protocol clean",
+      "all supplied training demonstrations pass the host-owned training verifier"
+    ],
+    "accepted_artifact": "read-only host-owned verified solver escrow with source SHA256 and verifier receipt",
+    "rejection_routes_to": "saved_base_B_trajectory",
+    "rejection_reasons": [
+      "parse",
+      "tool serialization",
+      "argument",
+      "syntax",
+      "runtime",
+      "timeout",
+      "sandbox",
+      "training-verifier"
+    ],
+    "rejected_proposal_diagnostics_appended_to_fallback": false,
+    "P0_definition": "Frozen base model, no-thinking, 4,096-token cap, exact native write tool.",
+    "PA_definition": "The single adapter checkpoint selected by the two-round selector, no-thinking, 4,096-token cap, exact native write tool.",
+    "same_saved_B_for_both_cascades": true,
+    "proposal_requests_are_independent": "P0 and PA sessions do not see each other's responses, B trajectory, verifier diagnostics, labels, or test outputs."
+  },
+  "fallback_policy": {
+    "model": "unchanged Qwen3.8-27B BF16 base",
+    "reasoning": "xhigh",
+    "context_tokens": 65536,
+    "output_tokens": 32768,
+    "stage_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "prompt_only_test_inputs": true,
+    "sandbox": "isolated bubblewrap",
+    "scheduler": "visible-sjf",
+    "fresh_session_and_workspace": true,
+    "proposal_text_or_verifier_diagnostics_in_context": false,
+    "runtime_role": "This is the exact B policy used to create the saved base trajectory. A proposal rejection reuses that frozen trajectory offline for this gate; it does not start a second base session."
+  },
+  "replication": {
+    "replicates": 2,
+    "session_policy": "fresh model session and workspace for every arm and task",
+    "order": [
+      ["base_B", "P0_then_B", "PA_then_B"],
+      ["base_B", "PA_then_B", "P0_then_B"]
+    ],
+    "request_seed": "The fresh base-B trajectory is an independently captured session. If the serving harness exposes a request seed, bind one fixed seed per arm; otherwise record fresh session identities and do not claim seeded replay.",
+    "shared_settings": "same task, host, model base, context, output, reasoning, stage, rescue, verifier, sandbox, and scheduler settings for B fallback work; proposal settings are fixed by proposal_stage",
+    "saved_trajectory_control": "Both cascades consume the same byte-identical B trajectory offline on proposal failure, so differences are attributable to P0 versus PA proposal acceptance rather than a second stochastic B rollout."
+  },
+  "label_safety": {
+    "generation_inputs": "public training challenge demonstrations and prompt-only current task inputs according to the pinned production harness; P0 and PA never receive B trajectory state",
+    "query_solutions_to_generation_or_adaptation": false,
+    "test_execution": "host sandbox only after that task's complete model session freezes",
+    "execution_results_returned_to_model": false,
+    "solution_labels": "controller scorer only after all generation arms and replicates freeze",
+    "task_ids_as_model_features": false,
+    "nvarc_generation": "The required NVARC93K prediction set is generated and frozen before any B, P0, or PA model request; NVARC receives no query labels.",
+    "nvarc_slots": "NVARC-retained prediction slots are immutable bytes. P0, PA, and B may add only controller-owned union candidates; no component may overwrite or reorder a retained NVARC slot.",
+    "saved_B_replay": "A rejected proposal may select only its pre-frozen B result. B response, tool trace, and verifier state never flow back into P0 or PA."
+  },
+  "metrics": {
+    "primary_quality": [
+      "official task-macro top1",
+      "official task-macro top2",
+      "exact tasks",
+      "query hits",
+      "NVARC-union official top1/top2",
+      "NVARC-union exact tasks and query hits",
+      "NVARC-unique exact tasks and query hits"
+    ],
+    "operational": [
+      "proposal native-call validity",
+      "proposal training-verifier pass rate",
+      "proposal acceptance rate",
+      "fallback rate",
+      "error queries",
+      "protocol and sandbox failures",
+      "B trajectory reuse count",
+      "proposal diagnostics leakage checks"
+    ],
+    "efficiency": [
+      "proposal completion tokens",
+      "saved B trajectory completion tokens",
+      "counterfactual fallback completion tokens",
+      "actual shared-trajectory experiment tokens",
+      "counterfactual deployed-cascade tokens",
+      "proposal wall seconds",
+      "saved B trajectory wall seconds",
+      "counterfactual fallback wall seconds",
+      "actual shared-trajectory experiment wall seconds",
+      "counterfactual deployed-cascade critical-path c8 wall seconds",
+      "aggregate task seconds",
+      "shared-success task seconds",
+      "points per wall-hour",
+      "exact solves per wall-hour"
+    ],
+    "reporting": "Report B, P0_then_B, and PA_then_B for each replicate and pooled. Decompose shared B work, P0/PA proposal work, accepted-proposal work, and counterfactual B fallback work. Never charge the same saved B request twice in the shared-trajectory experiment ledger.",
+    "nvarc_union": {
+      "base": "The immutable NVARC93K prediction set is the retained source; NVARC slots are never replaced.",
+      "merge": "For each cascade, append only valid controller-owned B or accepted-proposal candidates into empty union slots using a frozen deterministic order; preserve all retained NVARC candidates byte-for-byte.",
+      "unique_gain": "Count accepted candidate query/task matches absent from every retained NVARC slot; report unique gains separately from total union quality.",
+      "scoring": "Open the public-training solutions only after NVARC and all B/P0/PA raw artifacts freeze; score union and unique gains host-side."
+    },
+    "fixed_execution": {
+      "worker_count": 4,
+      "hard_deadline_seconds": 9000,
+      "deadline_start": "first NVARC-freeze or model-generation handoff timestamp, as recorded in the launch receipt",
+      "request_attempts": 1,
+      "deadline_failure": "Any worker or arm crossing the deadline is terminal, archived, and fails closed; do not extend, retry, or silently drop work."
+    }
+  },
+  "decision": {
+    "comparison_order": ["PA_then_B_vs_P0_then_B", "PA_then_B_vs_base_B"],
+    "comparator": "P0_then_B is the required base-proposal cascade comparator. PA must beat this comparator; matching or beating base_B alone is insufficient.",
+    "quality_comparison": "PA_then_B must be at least P0_then_B on pooled and each replicate for standalone and NVARC-union official top1/top2, exact tasks, query hits, and NVARC-unique gains, with no increase in error queries or protocol failures.",
+    "strict_beat_definition": "After the no-regression predicates hold, PA_then_B beats P0_then_B if its lexicographic tuple (NVARC-union official_top1, NVARC-union official_top2, NVARC-union exact_tasks, NVARC-union query_hits, NVARC-unique exact_tasks, NVARC-unique query_hits, negative counterfactual cascade tokens, negative counterfactual c8 wall seconds) is strictly greater pooled and is not worse on either replicate; a strict quality gain is preferred, while equal quality is admissible only with a measured cost reduction.",
+    "base_B_sanity": "PA_then_B must also be at least base_B on the same primary and NVARC-union quality fields; this is a secondary sanity check, never the sole gate.",
+    "proposal_safety": "PA must have exact native-write validity, no higher truncation or malformed-tool rate than P0, and no label/provenance/test-execution violation.",
+    "cost_paths": {
+      "quality_tie": "If PA and P0 have equal quality, advance only when PA counterfactual deployed-cascade tokens or c8 wall are strictly lower and the reduction is measured from the same saved B trajectory.",
+      "quality_improvement": "If PA has a strict NVARC-union or unique-gain improvement, allow at most 110 percent of P0 counterfactual tokens and c8 wall, with no per-replicate regression.",
+      "no_double_count": "The shared saved B trajectory is charged once in the actual experimental ledger; counterfactual cascade cost charges B only for proposal failures. Report both ledgers."
+    },
+    "replicate_requirement": "The selected path must hold in both fresh-session replicates; pooled success alone is insufficient. Each replicate has its own independently frozen B trajectory shared by its P0 and PA replays.",
+    "hard_reject": [
+      "any pooled or per-replicate primary-quality regression",
+      "any increase in error queries",
+      "any query-label, test-execution, sandbox, or provenance violation",
+      "missing candidate adapter identity or checksum",
+      "unbounded or unmeasured fallback work",
+      "missing or mutable NVARC prediction set",
+      "PA fails to beat the P0_then_B base-proposal cascade",
+      "B trajectory or proposal diagnostics leak into a proposal model context",
+      "any deadline overrun, retry, or silent arm truncation"
+    ],
+    "promotion": false,
+    "next_step_if_advanced": "freeze a separate NVARC93K missing-slot union gate and then measure a Kaggle-L4 packaging/runtime test",
+    "next_step_if_rejected": "retain unchanged production base and archive the failed proposal evidence; do not push or submit"
+  },
+  "launch_preconditions": {
+    "must_not_launch_from_this_artifact": true,
+    "exact_candidate_adapter_model_and_config_hashes_bound": false,
+    "exact_launcher_service_collector_and_finalizer_hashes_bound": false,
+    "nvarc_prediction_set_hash_bound": false,
+    "saved_B_trajectory_hashes_bound": false,
+    "required_before_any_launch": [
+      "completed two-round AWBC selector receipt is terminal, checksum-sealed, and names at most one selected adapter",
+      "candidate adapter model and config hashes recorded from the selected AWBC checkpoint",
+      "exact proposal runner, base-B OpenCode harness, verifier runtime, collector, finalizer, audit, and rollback hashes recorded",
+      "frozen NVARC93K prediction set exists for exactly the eight panel task IDs and its SHA256SUMS hash is bound",
+      "NVARC prediction slots are immutable and a deterministic union/unique-gain merge receipt is ready",
+      "one independent base-B trajectory per replicate is complete, hash-sealed, and contains no proposal diagnostics",
+      "longest-request context admission and real mixed c8 overlap admission pass",
+      "exact four-worker evaluator deadline and single-request-attempt policy are staged",
+      "exclusive GPU ownership and zero-request production handoff receipt",
+      "rollback restores the exact production server on every exit",
+      "immutable raw archive, host-side scorer, NVARC-union scorer, cost decomposition, SHA256SUMS, and protocol audit are ready",
+      "label-safety preflight confirms no query solutions/test outputs enter any model or adaptation path"
+    ]
+  },
+  "deployment_boundary": "This gate can only advance or reject the proposal mechanism. It never authorizes a Kaggle push, Kaggle submission, production replacement, or broader run without a later explicit authorization and a passing task-disjoint transfer audit."
+}

@@ -1,0 +1,23 @@
+{
+  "observed_utc": "2026-09-05T04:02:02.381057+00:00",
+  "response": {
+    "quotaRefreshTime": "2026-09-12T00:00:00Z",
+    "gpuQuota": {
+      "timeUsed": "4090.729365500s",
+      "timeReserved": "0s",
+      "totalTimeAllowed": "216000s",
+      "minimumTimeAllowed": "108000s",
+      "isPayToScaleEnabled": true,
+      "hasEverRun": true
+    },
+    "tpuQuota": {
+      "timeUsed": "0s",
+      "timeReserved": "0s",
+      "totalTimeAllowed": "72000s",
+      "minimumTimeAllowed": "72000s",
+      "hasEverRun": true
+    }
+  },
+  "method": "read-only quota endpoint response captured before SDK duration deserialization",
+  "sdk_issue": "TimeDeltaSerializer expects a decimal point in every duration string"
+}

@@ -1,0 +1,90 @@
+{
+  "schema_version": "qwen38-verified-teacher-mix-lora-gate-v1",
+  "status": "preregistered",
+  "created_utc": "2026-08-31T19:06:00Z",
+  "objective": "Test whether a bounded mixture of exact public ARC-2 teacher programs and the pinned synthetic transformer-code corpus produces executable semantic gains over the frozen matched BF16 Qwen3.8 no-training control.",
+  "training": {
+    "host": "gh200b",
+    "max_updates": 15,
+    "microbatch_size": 1,
+    "gradient_accumulation_steps": 8,
+    "effective_microbatches": 120,
+    "teacher_microbatch_fraction": 0.5,
+    "synthetic_microbatch_fraction": 0.5,
+    "learning_rate": 0.00001,
+    "warmup_updates": 3,
+    "schedule": "linear_decay",
+    "max_sequence_length": 8192,
+    "dtype": "bfloat16",
+    "gradient_checkpointing": true,
+    "seed": 20260831,
+    "lora": {
+      "rank": 8,
+      "alpha": 16,
+      "dropout": 0.0,
+      "targets": "all discovered text-only Linear leaves; vision, MTP, embeddings, and lm_head excluded"
+    },
+    "memory_gate": "longest selected teacher-or-synthetic sequence, forward+backward+zero-LR AdamW optimizer step, finite loss required",
+    "trainer_sha256": "ebcf3a717ec97633f399f309cdab46eb74ad2d0a90e8888197555f9ec7f30a5b"
+  },
+  "model": {
+    "repo": "Qwen/Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "snapshot_complete_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962",
+    "architecture": "Qwen3_5ForConditionalGeneration"
+  },
+  "verified_teacher_corpus": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/data/qwen38_verified_public64_plus_pilot_rebuild1_20260831",
+    "source_path": "/home/jcole75/arc2026/work/teacher_corpora/qwen38_verified_public64_plus_pilot_rebuild1_20260831",
+    "task_count": 72,
+    "verified_candidate_count": 79,
+    "task_ids_sha256": "eae839372eea5eaf91f140d290aec04cd927b79704150aabb4491dd46a05cf98",
+    "sha256sums_sha256": "523de770247999a256a6f71390eb5c551cbef52d1d6114bc6317b472d6ffe1bd",
+    "receipt_sha256": "ad08af04e03005f8935de3856c0bc556310f7900e37fcc2e6c469a48a1d94187",
+    "direct_sft_sha256": "4b34a96ad2a32798d4312acb9269b9fd4429028886ece9f71129e17b3a661ca4",
+    "builder_sha256": "e4ff5375af343e302032f82a14030c0696b722a0a529babab0551f2bb392912c",
+    "selection": "one shortest canonical AST-normalized exact solver per public ARC-2 training task",
+    "expected_outputs_present_in_sandbox": false,
+    "network_namespace_unshared": true
+  },
+  "synthetic_corpus": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/data/transformer_code_sft_60k_nvidia514safe_v2_r3/package",
+    "release_contract_path": "/lambda/nfs/east-3/arc2026-drm/data/transformer_code_sft_60k_nvidia514safe_v2_r3/release-contract",
+    "package_manifest_sha256": "64ca08963cea1248d7e2bf51a3291c7a1407b6ae11704b561e98e11cce8a45f1",
+    "release_manifest_sha256": "a816a0641dac3ef8d4ff0458d424b692a01953ffcac4da131c8b124b8c858827",
+    "release_complete_sha256": "98f3d0490ed06d943ad1f1829af18799cf43840d085b1d35e6ce0bf1a259e455",
+    "train_parquet_sha256": "add9a819e8c87913f7ee3eb417b50e32eba1db1151c87024b2ad9de3b8647851",
+    "validation_parquet_sha256": "519e96a31065930875471bdf127fa193f225defebd2cea9821d11c1330687349",
+    "train_scan_rows": 512,
+    "train_pool_rows": 256,
+    "validation_contract_rows": 64,
+    "validation_used_for_loss": false
+  },
+  "evaluation_gate": {
+    "role": "matched executable semantics gate, not an ARC-2 leaderboard estimate",
+    "frozen_archive": "/media/jcole75/8T/1aaa-2026-arc-data/work/inference_screens/qwen38-micro-sft-step15-8k-retry2-selected8-k4-v1-retry2",
+    "tasks": 8,
+    "samples_per_task": 4,
+    "selected_task_ids_sha256": "a257bf7c9f07364a97f7d9b93bf560ed64c4f84ab0d17de6098a070dfcf3d984",
+    "control": "reuse the frozen identical Qwen3.8 BF16 no-training arm; do not rerun it",
+    "adapter": "run only the new adapter with the same BF16 model, prompt bundle, sampling seeds, context, and pinned executable verifier",
+    "normalization": "report raw and deterministic single-complete-outer-fence recovery separately",
+    "promotion": "at least one newly solved task at K4, or a strict executable-semantic gain over the frozen control without loss of protocol integrity; do not continue training based only on lower loss or syntax rate"
+  },
+  "handoff": {
+    "preserved_container_name": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "preserved_container_id_at_preflight": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "served_model": "qwen38-nvfp4",
+    "policy": "keep vLLM running through CPU/tokenizer preflight; after exact zero-request/no-other-owner checks stop only this container; restore this exact container and verify health on success, failure, INT, or TERM"
+  },
+  "label_safety": {
+    "public_teacher_source": "ARC-AGI-2 public training split only",
+    "synthetic_source": "pinned rebuilt transformer-code r3 train rows only",
+    "arc_evaluation_labels_used": false,
+    "holdout_query_labels_used": false,
+    "evaluation_time_adaptation": false,
+    "evaluation_outputs": "host verifier only after immutable generation"
+  },
+  "stop_rule": "This is a 15-update gate. Do not extend to 50, 200, or longer unless the frozen matched executable-semantic evaluation improves."
+}

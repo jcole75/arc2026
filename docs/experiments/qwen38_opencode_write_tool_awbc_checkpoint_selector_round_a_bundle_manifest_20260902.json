@@ -1,0 +1,368 @@
+{
+  "schema_version": "qwen38-awbc-checkpoint-selector-round-a-bundle-v1",
+  "status": "prepared_not_staged",
+  "launch": false,
+  "remote_mutation_performed": false,
+  "purpose": "One-seed, 52-request native OpenCode write-tool checkpoint selector screen; development-only.",
+  "evidence_scope": "Diagnostic-only development screen; because the corpus does not have full production-context alignment and lacks the historic OpenCode binary hash, Round-A results are not production OpenCode evidence and do not establish production reproducibility.",
+  "seed_replay_claim": false,
+  "selector_plan": {
+    "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_selector_20260902.json",
+    "sha256": "ab144d16456256d5c3a7a333dab969f6afdb1ca20347005dc2df7fb8de664090"
+  },
+  "production_gate_erratum": {
+    "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_plan_v2_seed_erratum_20260902.json",
+    "sha256": "341ecad4a48d6ffe2d3bb2c6caac41182505c105bef3a02fb6da055f530baa6d",
+    "required_for_later_production_gate": true,
+    "applies_to_round_a": false,
+    "scope_training_sweep_changed": false,
+    "reason": "Round A uses explicit API seed 20260902; later production OpenCode gates must bind the erratum because OpenCode exposes no deterministic request seed."
+  },
+  "round_a_plan": {
+    "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_a_plan_20260902.json",
+    "sha256": "a10abd47e48e992897f3694640a089d7dd5c57de0054102f4de1481e17319872"
+  },
+  "stage_manifest": {
+    "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_a_STAGE_SHA256SUMS_20260902.txt",
+    "sha256": "7cc542c46e5dc4bafb383bc2157d079ff6ffe2377472d24f00823be45f50910e",
+    "launcher_expected_hash_binding": "7cc542c46e5dc4bafb383bc2157d079ff6ffe2377472d24f00823be45f50910e"
+  },
+  "corpus": {
+    "root": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902",
+    "manifest_path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/manifest.json",
+    "manifest_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+    "manifest_json_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+    "checksum_manifest_path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/SHA256SUMS",
+    "checksum_manifest_sha256": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+    "sha256sums_sha256": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+    "full_production_context_alignment": false,
+    "missing_historic_opencode_binary_sha256": true,
+    "audit_limits_are_diagnostic_only": true
+  },
+  "source_artifacts": [
+    {
+      "path": "scripts/run_qwen38_native_write_proposal_screen.py",
+      "sha256": "9e4f02a9cd4d1260a8bec3b69765de08db5bdb3dc4b8df3117a65ae266e43470",
+      "role": "label-free native write proposal generator with canonical request and raw HTTP response retention"
+    },
+    {
+      "path": "scripts/score_qwen38_awbc_checkpoint_selector_round_a.py",
+      "sha256": "22a1b390f225b91cdc0d78155782e0a13e90a4796976722b19268ce8499eac9b",
+      "role": "independent host-only scorer; recomputes raw response parsing, messages, usage, and tool-object hashes"
+    },
+    {
+      "path": "scripts/select_qwen38_awbc_checkpoint_selector_round_a.py",
+      "sha256": "db43ff3a8ee9800b535d2bf818d0086a7167feff95259ee56a031e86786f0f28",
+      "role": "development-only per-learning-rate selector"
+    },
+    {
+      "path": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64",
+      "role": "host verifier protocol"
+    },
+    {
+      "path": "scripts/arc_eval_parse.py",
+      "sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+      "role": "grid parser dependency"
+    },
+    {
+      "path": "scripts/build_opencode_write_tool_awbc_corpus.py",
+      "sha256": "58f759edb5e286059f7234f1ec2b8f62518456303758673ca5a308f6ae30ad1e",
+      "role": "canonical native write tool and prompt definition"
+    },
+    {
+      "path": "scripts/build_opencode_verifier_awbc_corpus.py",
+      "sha256": "0780ff0bceb8a1c00cb66f1a45519eb64096130e8724a0003be658f13dc8b6fa",
+      "role": "canonical verifier helpers imported by the native write prompt builder"
+    },
+    {
+      "path": "src/modules/opencode_arc_runner.py",
+      "sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+      "role": "solver stub and host workspace helper"
+    },
+    {
+      "path": "src/modules/__init__.py",
+      "sha256": "132a33ce0bf342734a80687d80d681e8e153ac9fb001bc7b7aeb9c3cf1150fcb",
+      "role": "Python package marker"
+    },
+    {
+      "path": "data/arc-agi-2_evaluation_challenges.json",
+      "sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+      "role": "four-task challenge source; only training pairs enter model prompts"
+    },
+    {
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/validation.jsonl",
+      "sha256": "b183c68dd7b8a446c99039b5ef83416b99924c49ea1f0d027bd1ce53e369ddaf",
+      "role": "sealed four-task validation provenance"
+    },
+    {
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/manifest.json",
+      "sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+      "role": "sealed corpus data manifest; action-alignment caveats are diagnostic-only"
+    },
+    {
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/SHA256SUMS",
+      "sha256": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+      "role": "sealed corpus checksum manifest"
+    },
+    {
+      "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_plan_v2_seed_erratum_20260902.json",
+      "sha256": "341ecad4a48d6ffe2d3bb2c6caac41182505c105bef3a02fb6da055f530baa6d",
+      "role": "later production-gate seed/determinism erratum; not applied to Round A"
+    },
+    {
+      "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_a_adapter_hashes_20260902.json",
+      "sha256": "30d22a57b6052b95a3eda1cd9c0c086657913c45850e5bab8d124e5eb23b5d69",
+      "role": "terminal audited 12-arm adapter/config/metrics hash binding"
+    }
+  ],
+  "scoring": {
+    "official_metric_definition": "official_top1 and official_top2 are normalized task-macro points; official_points_numerator, official_points_denominator, and official_points_out_of_4 are emitted explicitly so a value such as 0.5 cannot be confused with 0.5/4.",
+    "required_explicit_fields": [
+      "official_points_numerator",
+      "official_points_denominator",
+      "official_points_out_of_4"
+    ],
+    "scorer_recomputes_raw_provenance": true,
+    "scorer_hash_is_bound_in_hash_graph": true
+  },
+  "corpus_audit_caveats": {
+    "full_production_context_alignment": false,
+    "missing_historic_opencode_binary_sha256": true,
+    "diagnostic_only": true,
+    "details": "The corpus binds native write schema and serialization observed from OpenCode 1.18.21, but its prompt is reconstructed from the verifier journal rather than the complete historical multi-turn production transcript; no historic OpenCode binary SHA256 is available. These limits are diagnostic-only and do not establish full production reproducibility."
+  },
+  "dynamic_adapter_binding": {
+    "source_sweep": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_opencode_write_tool_awbc_v2_sweep_gh200b_20260902",
+    "terminal_sweep_archive": "/media/jcole75/8T/arc2026-runs/qwen38_opencode_write_tool_awbc_v2_sweep_gh200b_20260902",
+    "terminal_sweep_remote_sha256sums_sha256": "5b676ffe1b832297e238a0c47956bfbd54349610608fc3f4077130be6de3c253",
+    "terminal_sweep_archive_sha256sums_sha256": "a07b9ddf29b6b848e1172a85abcbbcd25cc8fa6e0da313e5417305b8da7a43dd",
+    "required_sweep_plan_sha256": "ab4f9344a63a7e34871789d56097457b5c6ae18e6400517d15dd850ee09c1f49",
+    "required_sweep_manifest_sha256": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+    "required_sweep_checksum_manifest_sha256": "5b676ffe1b832297e238a0c47956bfbd54349610608fc3f4077130be6de3c253",
+    "required_corpus_data_manifest_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+    "required_corpus_manifest_json_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+    "required_corpus_sha256sums_sha256": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+    "required_markers": ["SWEEP_COMPLETE", "SERVER_RESTORED", "LOCAL_AUDIT_COMPLETE"],
+    "families": ["write_awbc_lr1e6", "write_awbc_lr5e6", "write_awbc_lr2e5"],
+    "checkpoints": [4, 8, 16, 32],
+    "adapter_hash_binding_path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_a_adapter_hashes_20260902.json",
+    "adapter_hash_binding_sha256": "30d22a57b6052b95a3eda1cd9c0c086657913c45850e5bab8d124e5eb23b5d69",
+    "adapter_files": 24,
+    "adapter_model_sha256": {
+      "write_awbc_lr1e6_s4": "2c51e3aa31cb4a491e23891928fe696bda283913710cdd211e70bdee2af98802",
+      "write_awbc_lr1e6_s8": "fd760962b6fa810b84904cd17b49d95273d3bb95a1b9d893505dca53c52390ac",
+      "write_awbc_lr1e6_s16": "dcbdaf7d04465c18fba6d860248c137138c1c65d93b80462718f9807ab35fdad",
+      "write_awbc_lr1e6_s32": "209ea73acdc3b57633d41b34a01916874808263d78ca7820b371be22f6f117c8",
+      "write_awbc_lr5e6_s4": "1e3df4d0b2d99220b674ee3d2fb8be88752d2d3fe77faad1d4190737e912c559",
+      "write_awbc_lr5e6_s8": "b45a478ac0412adfc1628462593ba5999c730f6ab8078fb626b429591aa4202e",
+      "write_awbc_lr5e6_s16": "ed17340a785c5aaed3705c5b09f5ed3dac6ceb0a94f6b5fd5534bb470101ba5d",
+      "write_awbc_lr5e6_s32": "c52671cd3d14564499b10ff4a00f023f454ce336994d8d5375bbff0a137b6020",
+      "write_awbc_lr2e5_s4": "9262e1c13f2a2304b4f1594d8392a39cc90ac80992af4dda440e12db1e409f15",
+      "write_awbc_lr2e5_s8": "bede48817287b9e20ebfbc1ca88ee376afcb0a513510982a4dd496fc3f75bf42",
+      "write_awbc_lr2e5_s16": "7963f052a75c6609e951c1f32317c15f7c463aa14de2a11f63161d8655f10791",
+      "write_awbc_lr2e5_s32": "b0a485ab8d98ccdac0fd6e314491fe7ff9372f85dca2d3364d41f6cdbc7f18df"
+    },
+    "adapter_config_sha256": {
+      "write_awbc_lr1e6_s4": "9a87acff5069298001058b36c613e03f36ee39af42d9743f8259df1b22869516",
+      "write_awbc_lr1e6_s8": "9a87acff5069298001058b36c613e03f36ee39af42d9743f8259df1b22869516",
+      "write_awbc_lr1e6_s16": "9a87acff5069298001058b36c613e03f36ee39af42d9743f8259df1b22869516",
+      "write_awbc_lr1e6_s32": "9a87acff5069298001058b36c613e03f36ee39af42d9743f8259df1b22869516",
+      "write_awbc_lr5e6_s4": "755f3cf1dc2679dfeb60838feb9c87bf1648c46d06f0f17ff9597c0d27392dd2",
+      "write_awbc_lr5e6_s8": "755f3cf1dc2679dfeb60838feb9c87bf1648c46d06f0f17ff9597c0d27392dd2",
+      "write_awbc_lr5e6_s16": "755f3cf1dc2679dfeb60838feb9c87bf1648c46d06f0f17ff9597c0d27392dd2",
+      "write_awbc_lr5e6_s32": "755f3cf1dc2679dfeb60838feb9c87bf1648c46d06f0f17ff9597c0d27392dd2",
+      "write_awbc_lr2e5_s4": "2474189c197d1a47a06e9036d8bd39eee25cda0f6f397751f18923fba1f35af7",
+      "write_awbc_lr2e5_s8": "2474189c197d1a47a06e9036d8bd39eee25cda0f6f397751f18923fba1f35af7",
+      "write_awbc_lr2e5_s16": "2474189c197d1a47a06e9036d8bd39eee25cda0f6f397751f18923fba1f35af7",
+      "write_awbc_lr2e5_s32": "2474189c197d1a47a06e9036d8bd39eee25cda0f6f397751f18923fba1f35af7"
+    },
+    "metrics_sha256": {
+      "write_awbc_lr1e6_s4": "9b58d9f1280f80eb9141347821efaf33b22719026854a78a48cc3af05b92a1f0",
+      "write_awbc_lr1e6_s8": "20009f19aa2faf5371a1d8b19802590b10699a4326a48afd35db76907656d5df",
+      "write_awbc_lr1e6_s16": "5e628d7894f4cd5569f0583283759610eba77cac6320d2a1e17d4fa4111c1209",
+      "write_awbc_lr1e6_s32": "5ff17a5b7f54ecb23ee1e5fb6aabb992a3bdf0e6c8971c2536b638f7fb39a5e3",
+      "write_awbc_lr5e6_s4": "2610f6c4eb89353774f7c5cf3c8a57de3ef724966e795e1c464643f8d47a8bd9",
+      "write_awbc_lr5e6_s8": "d349ef5e60f840bfe9eab6628ceed537dcd07c70d9b12900690553e0f1e5f8a3",
+      "write_awbc_lr5e6_s16": "943ed0f70b346bb44324d495aeb3489b830428867111fc20f65224432a1cf7d3",
+      "write_awbc_lr5e6_s32": "20d55385cbc5009faee4b45526ac6c46f3c36a70ea0690568badd86364d12edd",
+      "write_awbc_lr2e5_s4": "399024442659b587802c2e0a70d586259ca9699933b1c220f728df7861a04b99",
+      "write_awbc_lr2e5_s8": "488ab2b04dd4a9f244403e93b3dedf0a23a90c70ca6719cc03811053aebfb647",
+      "write_awbc_lr2e5_s16": "9710070516a864dd2fccdb2f737c8df6d171da4df7f01308ebd4942d0c7c2ef0",
+      "write_awbc_lr2e5_s32": "e1e9390f34e87ee5f2b047687d5834fc544fecab04103830b52726d6e7eaaf92"
+    },
+    "binding_rule": "Launcher compares every adapter/config/metrics hash with this terminal-audit binding only after terminal sweep markers and the immutable sweep SHA256SUMS verify; no adapter hash is inferred from a live or partial sweep."
+  },
+  "control_artifacts": [
+    {
+      "path": "scripts/launch_gh200b_qwen38_awbc_checkpoint_selector_round_a_20260902.sh",
+      "sha256": "b9ae021e3f1d459417c3dc1943e9e425c2a69e2ffbc457d4ae88ecc4a21f7645",
+      "role": "remote fail-closed launcher; not staged by this preparation"
+    },
+    {
+      "path": "scripts/collect_audit_qwen38_awbc_checkpoint_selector_round_a_20260902.sh",
+      "sha256": "57269efcc15f5a1829ab8f9c03c5f6a0ab5173ff158f11d06f0bb0f2557577bc",
+      "role": "controller-side collector and immutable finalizer; not enabled by this preparation"
+    },
+    {
+      "path": "scripts/arc-gh200b-qwen38-awbc-checkpoint-selector-round-a-20260902.service",
+      "sha256": "ac5ec5febedd936afd372e24283791f1500313b04f52b1a73fb7ced643b830f3",
+      "role": "remote systemd unit draft"
+    },
+    {
+      "path": "scripts/arc-collect-qwen38-awbc-checkpoint-selector-round-a-20260902.service",
+      "sha256": "67c93f665d6fb78d78882b5567021bfeee46a302cb3d5744c3012ebec5ecec02",
+      "role": "local collector systemd unit draft"
+    },
+    {
+      "path": "tests/test_qwen38_awbc_checkpoint_selector_round_a.py",
+      "sha256": "526aba26090452f687920877ad6ad49694365fede88bfeab45dfa0932b1e44c8",
+      "role": "local regression tests for served base model ID and raw request/response/tool provenance checks"
+    }
+  ],
+  "remote": {
+    "host": "ubuntu@192.222.56.189",
+    "stage": "/home/ubuntu/arc2026-staged/qwen38-awbc-checkpoint-selector-round-a-20260902",
+    "root": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_a_gh200b_20260902",
+    "solutions_in_bundle": false,
+    "remote_generation_complete_marker": "REMOTE_GENERATION_COMPLETE",
+    "checksum_marker": "SHA256SUMS",
+    "archive_marker": "ADAPTERS_BOUND"
+  },
+  "serving": {
+    "image": "vllm/vllm-openai:v0.27.1",
+    "image_id": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+    "base_model": "Qwen3.8-27B BF16",
+    "base_model_path": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "base_model_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962",
+    "base_model_config_json_sha256": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+    "base_model_config_transformers_version": "5.8.0.dev0",
+    "base_model_tokenizer_json_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "base_model_tokenizer_config_sha256": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27",
+    "base_model_chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "production_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "production_container_id": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "evaluation_container": "qwen38-awbc-checkpoint-selector-round-a-20260902",
+    "endpoint": "http://127.0.0.1:8000",
+    "max_model_len": 16384,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "enable_lora": true,
+    "max_lora_rank": 8,
+    "max_loras": 1,
+    "max_cpu_loras": 12,
+    "mixed_c8_admission_requests": 8,
+    "context_output_cap": 4096,
+    "context_margin_policy": "max measured prompt plus 4096 must be at most 16384",
+    "context_admission": {
+      "context_size": 16384,
+      "requested_output_tokens": 4096,
+      "margin_tokens": 128,
+      "maximum_prompt_tokens": 2236,
+      "longest_prompt_task_id": "97d7923e",
+      "longest_rendered_prompt_sha256": "b51a3d878cdb48c37e48f76ffb1936b1bfa2011001f123d85affdfe50125b945",
+      "longest_prompt_token_ids_sha256": "5a7152572803978393d28b792f5e5b3b0ccc8e485892c48b26574a5998ac4b88",
+      "config_json_sha256": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+      "tokenizer_json_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+      "tokenizer_config_sha256": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27",
+      "chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+      "model_config_transformers_version": "5.8.0.dev0",
+      "expected_prompt_hashes_are_bound": true
+    },
+    "admission_evidence": "Client completion-interval overlap and server-side vLLM metrics must both be observed; client overlap alone is insufficient.",
+    "admission_metrics_path": "/metrics",
+    "admission_server_running_min": 8,
+    "admission_client_overlap_required": true
+  },
+  "experiment": {
+    "task_ids": ["16de56c4", "20270e3b", "4c3d4a41", "97d7923e"],
+    "tasks": 4,
+    "queries": 7,
+    "arms": 13,
+    "requests": 52,
+    "seed": 20260902,
+    "seed_replay_claim": false,
+    "seed_scope": "Explicit API seed for this diagnostic Round-A screen only; no deterministic request-seed replay claim is made for later OpenCode production gates.",
+    "thinking": false,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "tool_choice": "auto",
+    "concurrency": 4,
+    "request_attempts": 1,
+    "open_code_tool": "write",
+    "tool_target": "/workspace/solver.py",
+    "tool_schema_sha256": "a59cb12c421d388a7269339505f3ff47fa9e69df4766d8abf09365695ec29ef6"
+  },
+  "services": {
+    "remote_unit": "scripts/arc-gh200b-qwen38-awbc-checkpoint-selector-round-a-20260902.service",
+    "remote_service_name": "arc-gh200b-qwen38-awbc-checkpoint-selector-round-a-20260902.service",
+    "remote_service_type": "simple",
+    "collector_unit": "scripts/arc-collect-qwen38-awbc-checkpoint-selector-round-a-20260902.service",
+    "collector_service_name": "arc-collect-qwen38-awbc-checkpoint-selector-round-a-20260902.service",
+    "collector_service_type": "simple",
+    "remote_hard_deadline_seconds": 18000,
+    "remote_runtime_max_seconds": 20000,
+    "remote_kill_mode": "mixed",
+    "per_arm_timeout_seconds": 1200,
+    "arm_count": 13,
+    "startup_restore_overhead_seconds": 2400,
+    "remote_stop_timeout_seconds": 1200,
+    "timeout_budget_equation": "13*1200 + 2400 = 18000; launcher starts an elapsed hard-deadline guard after dependency preflight and shortens only a final arm if needed; the service limit is 20000 so rollback is not truncated by the generation deadline",
+    "production_rollback": "Always stop only the exact created evaluation container ID and restore the exact production container ID on every exit, including timeout and signal; service KillMode=mixed sends TERM to the launcher so its trap restores production, then bounds residual cleanup with TimeoutStopSec=1200; no outer kill-after truncates cleanup."
+  },
+  "hash_graph": {
+    "status": "local_prelaunch_graph; bundle self-hash intentionally excluded to avoid a cycle",
+    "nodes": {
+      "round_a_plan": "a10abd47e48e992897f3694640a089d7dd5c57de0054102f4de1481e17319872",
+      "stage_manifest": "7cc542c46e5dc4bafb383bc2157d079ff6ffe2377472d24f00823be45f50910e",
+      "remote_launcher": "b9ae021e3f1d459417c3dc1943e9e425c2a69e2ffbc457d4ae88ecc4a21f7645",
+      "controller_collector": "57269efcc15f5a1829ab8f9c03c5f6a0ab5173ff158f11d06f0bb0f2557577bc",
+      "remote_service_unit": "ac5ec5febedd936afd372e24283791f1500313b04f52b1a73fb7ced643b830f3",
+      "collector_service_unit": "67c93f665d6fb78d78882b5567021bfeee46a302cb3d5744c3012ebec5ecec02",
+      "scorer": "22a1b390f225b91cdc0d78155782e0a13e90a4796976722b19268ce8499eac9b",
+      "selector": "db43ff3a8ee9800b535d2bf818d0086a7167feff95259ee56a031e86786f0f28",
+      "corpus_manifest_json": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+      "corpus_sha256sums": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+      "production_gate_erratum": "341ecad4a48d6ffe2d3bb2c6caac41182505c105bef3a02fb6da055f530baa6d",
+      "test": "526aba26090452f687920877ad6ad49694365fede88bfeab45dfa0932b1e44c8"
+    },
+    "edges": [
+      "stage_manifest hashes round_a_plan, corpus manifest/checksums, erratum, runner, scorer, selector, and runtime dependencies",
+      "remote_launcher verifies the stage_manifest hash and all stage node hashes before handoff",
+      "remote_launcher writes ADAPTER_MANIFEST and context/admission provenance after terminal sweep checks",
+      "controller_collector verifies remote terminal marker, restored production provenance, remote SHA256SUMS, and all bound provenance nodes before scoring",
+      "controller_collector hashes frozen score/selection/archive outputs before the immutable archive rename"
+    ]
+  },
+  "label_safety": {
+    "solutions_opened_only_after_all_52_raw_records_freeze": true,
+    "solutions_copied_to_remote": false,
+    "test_inputs_in_model_messages": false,
+    "query_solutions_in_generation": false,
+    "query_solutions_in_training": false,
+    "host_execution_after_model_session_freeze": true,
+    "execution_results_returned_to_model": false,
+    "task_ids_in_model_prompt": false,
+    "protocol_audit": "Complete from raw request/response/message/usage/tool hashes before scoring.",
+    "forbidden_access_audit": "Unavailable: proposal artifacts contain no syscall/filesystem telemetry; no zero-event claim is made."
+  },
+  "unresolved_launch_blockers": [
+    "Round-A remains deliberately unlaunched; future staging must reverify the terminal-audited sweep markers, remote checksum file, and exact 24-entry adapter binding before handoff.",
+    "The future staging controller must copy the exact files listed in STAGE_SHA256SUMS and preserve its hash.",
+    "The native-write prompt builder imports build_opencode_verifier_awbc_corpus.py; the dependency is hash-bound and must be staged with the runner.",
+    "The launcher and collector bind the terminal-audited 24 adapter/config/metrics hashes; a future staging controller must copy the binding file byte-for-byte and preserve its SHA256.",
+    "A fresh ownership check must prove the exact production container is healthy, zero-request, and exclusively owned by the Round-A unit before handoff.",
+    "Corpus full-production-context alignment is false and the historic OpenCode binary SHA256 is missing; both are diagnostic-only provenance limits and prevent a full production-reproducibility claim.",
+    "Any later production-style gate must bind the seed/determinism erratum; it is intentionally not applied to this explicit-seed Round-A screen."
+  ],
+  "validation": {
+    "remote_launch": false,
+    "remote_stage": false,
+    "gpu_touched": false,
+    "kaggle_pushed": false,
+    "kaggle_submitted": false,
+    "local_static_validation_required": ["bash -n", "shellcheck", "ruff check", "ruff format --check", "py_compile", "JSON parse", "source hash verification"]
+  }
+}

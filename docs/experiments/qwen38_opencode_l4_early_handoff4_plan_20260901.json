@@ -1,0 +1,42 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-l4-early-handoff4-v1",
+  "question": "Can a one-turn unchanged-stub cutoff preserve useful code-only quality while making the no-write rescue reachable at actual-L4 throughput?",
+  "control": {
+    "source": "/tmp/arc-shortest120-firstarm-audit-20260901/shortest30_overall/final.records.json",
+    "max_unmodified_solver_steps": 6,
+    "official_top2_points_on_selected4": 2.5,
+    "exact_top2_tasks": 2,
+    "task_ids": [
+      "97d7923e",
+      "247ef758",
+      "20270e3b",
+      "3dc255db"
+    ]
+  },
+  "candidate": {
+    "model": "qwen38-nvfp4",
+    "concurrency": 4,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 1,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap isolated network"
+  },
+  "launcher_panel_binding": {
+    "method": "explicit allowed-task-ids in the exact frozen panel order",
+    "reason": "The runner reserves task-panel-manifest for label-free selection protocols; this difficulty-selected regression panel truthfully records that historical solution labels were used for selection and therefore must not masquerade as label-free.",
+    "task_ids": [
+      "97d7923e",
+      "247ef758",
+      "20270e3b",
+      "3dc255db"
+    ]
+  },
+  "decision_rule": "Consider max-unmodified=1 for Kaggle only if it preserves at least 2.0/4 official top2 with at least one exact task, reduces aggregate generated tokens or wall versus the frozen max6 control, and remains protocol clean. This biased mechanism panel is not a hidden-score estimate."
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": "qwen38-canonical-sft-round-a-dev6-k2-v1",
+  "status": "preregistered_before_sft_training_and_round_a_generation",
+  "purpose": "Replicated within-learning-rate checkpoint selection for the canonical direct-program SFT sweep. This is a public-training development screen, not an unbiased ARC score and not notebook promotion evidence.",
+  "dependencies": {
+    "training_service": "arc-gh200b-qwen38-canonical-sft29-sweep-20260902.service",
+    "training_root": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft29_checkpoint_sweep_gh200b_20260902",
+    "training_plan_sha256": "ed452c076ef7460a3be8c81e394662eefa1140100d1d01f26ca3521a015a294d",
+    "corpus_manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+    "selection_plan": "docs/experiments/qwen38_canonical_sft_checkpoint_selection_plan_v2_20260902.json",
+    "selection_plan_sha256": "ac5f7d4060bebcd25036d874bd87ca5800dc50d58fb66a2757d875a31a29f9fa",
+    "required_markers": [
+      "SWEEP_COMPLETE",
+      "SERVER_RESTORED",
+      "LOCAL_AUDIT_COMPLETE"
+    ]
+  },
+  "panel": {
+    "source": "the six task-disjoint canonical-SFT validation tasks frozen before training",
+    "task_ids": [
+      "17cae0c1",
+      "2072aba6",
+      "87ab05b8",
+      "94f9d214",
+      "9968a131",
+      "f2829549"
+    ],
+    "tasks": 6,
+    "interpretation": "teacher-success-conditioned development panel"
+  },
+  "arms": {
+    "base": "qwen38-sft-base",
+    "adapter_families": [
+      {
+        "arm_id": "sft_lr1e6",
+        "learning_rate": 0.000001,
+        "checkpoints": [4, 8, 16, 32]
+      },
+      {
+        "arm_id": "sft_lr5e6",
+        "learning_rate": 0.000005,
+        "checkpoints": [4, 8, 16, 32]
+      },
+      {
+        "arm_id": "sft_lr1e5",
+        "learning_rate": 0.00001,
+        "checkpoints": [4, 8, 16, 32]
+      }
+    ],
+    "adapted_candidates": 12,
+    "total_arms_including_base": 13
+  },
+  "generation": {
+    "samples_per_task": 2,
+    "base_seed": 20264902,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "thinking": false,
+    "context_tokens": 16384,
+    "max_tokens": 7936,
+    "concurrency": 16,
+    "expected_requests_per_arm": 12,
+    "expected_total_requests": 156,
+    "request_timeout_seconds": 900,
+    "request_retries": 2
+  },
+  "server": {
+    "model": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "dtype": "bfloat16",
+    "vllm_image": "vllm/vllm-openai:v0.27.1",
+    "max_model_len": 16384,
+    "max_num_seqs": 16,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "enable_lora": true,
+    "max_lora_rank": 8,
+    "max_loras_in_batch": 1,
+    "max_cpu_loras": 12,
+    "all_twelve_adapters_registered_in_one_server": true
+  },
+  "label_safety": {
+    "generation_inputs": "public training challenge JSON only",
+    "solution_path_argument_supported_by_generation_runner": false,
+    "solutions_opened": "controller only after every arm has GENERATION_COMPLETE",
+    "test_outputs_sent_to_model": false,
+    "evaluation_or_holdout_tasks": false
+  },
+  "selection": {
+    "selector": "scripts/select_qwen38_canonical_sft_checkpoints_v2.py",
+    "selector_sha256": "9c35e559c86b6f6f3da5228a69e9383fa71a949531671a79eec129b762a3ff33",
+    "one_winner_per_learning_rate_family": true,
+    "primary_order": [
+      "sample-average official task-macro points",
+      "pooled solve-at-2 official task-macro points",
+      "sample-average exact tasks",
+      "pooled exact tasks",
+      "sample-average query hits",
+      "pooled query hits",
+      "normalized executable responses",
+      "fewer completion tokens",
+      "earlier checkpoint"
+    ],
+    "promotion": false,
+    "next_required_gate": "Round B with two new seeds, then matched production OpenCode and untouched confirmation"
+  }
+}

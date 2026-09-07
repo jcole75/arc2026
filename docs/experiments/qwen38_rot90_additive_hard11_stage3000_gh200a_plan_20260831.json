@@ -1,0 +1,83 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-rot90-additive-hard11-stage3000-gh200a-v1",
+  "question": "Does one full-budget rot90 xhigh OpenCode source add exact coverage on tasks not fully solved by the best three-source candidate oracle?",
+  "interpretation": {
+    "difficulty_selected": true,
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "all holdout30 tasks not fully solved by the candidate oracle over gh200a_pre32k, gh200b_pre24k, and gh200b_pre32k",
+    "selection_used_historical_solution_scores": true,
+    "live_generation_uses_query_labels": false,
+    "purpose": "measure deliberate geometric source diversity, additive exact solves, points per hour, and solves per hour"
+  },
+  "panel": {
+    "task_count": 11,
+    "query_count": 20,
+    "task_ids": [
+      "3dc255db",
+      "4c416de3",
+      "581f7754",
+      "78332cb0",
+      "9bbf930d",
+      "abc82100",
+      "b6f77b65",
+      "c7f57c3e",
+      "d35bdbdc",
+      "e12f9a14",
+      "f560132c"
+    ],
+    "manifest_sha256": "5b73fbdd23709d89142f9e815ea46eee71d3167d8fcd49b9bbe193aaca2a2ac5",
+    "selection_manifest_sha256": "9edc89773105edcbebe1c2f0a9a14130f9b19724e0abcb239c956b56cd3fe98b"
+  },
+  "geometry": {
+    "generation_view": "rot90",
+    "candidate_inverse_view": "rot270",
+    "all_train_inputs_outputs_and_test_inputs_transformed_together": true,
+    "test_outputs_absent": true
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 3000,
+    "deadline_seconds": 7200,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "structured_synthesis_prompt": true,
+    "prompt_only_test_inputs": true,
+    "stop_on_training_pass": true,
+    "detailed_training_feedback": true,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "job_order": "visible-sjf",
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "inputs": {
+    "original_challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "rot90_challenges_sha256": "7e2556ac86f0b31d86b93dd9c9f4212847c5ab25839e2d77bc6b2b89b2106369",
+    "empty_submission_sha256": "af57cda09e914a1afb63f7afe1b51b37f952970d56b957b249c2681a4953648e"
+  },
+  "proven_source": {
+    "bundle": "/media/jcole75/8T/arc2026-runs/qwen38_double_luna_confirm15_archive_gh200a_20260830/bundle",
+    "runner_sha256": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "harness_sha256": "92a92f41edca245f0f2d815bfda3cc0a8f02cf0e734808fe958b7c0f4c7f5c49",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "opencode_runner_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "runtime_tool_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "compare_against_three_source_candidate_oracle": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_rot90_inverse_attestation": true,
+    "require_immutable_dashboard_and_sha256sums": true
+  }
+}

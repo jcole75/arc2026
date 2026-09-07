@@ -1,0 +1,52 @@
+{
+  "confirm_task_ids": [],
+  "dev_task_ids": [
+    "task_51",
+    "task_52",
+    "task_53",
+    "task_54",
+    "task_55",
+    "task_56",
+    "task_57",
+    "task_58",
+    "task_59",
+    "task_60",
+    "task_61",
+    "task_62",
+    "task_63",
+    "task_64",
+    "task_65",
+    "task_66",
+    "task_67",
+    "task_68",
+    "task_69",
+    "task_70",
+    "task_71",
+    "task_72",
+    "task_73",
+    "task_74",
+    "task_75",
+    "task_76",
+    "task_77",
+    "task_78",
+    "task_79",
+    "task_80"
+  ],
+  "format_version": 1,
+  "panel_aliases": {
+    "dev": "arc15_hard51_80"
+  },
+  "protocol": "arc-label-free-fixed-panels-v1",
+  "query_count": 30,
+  "selection": "ARC-1.5 hard evaluation tasks 51 through 80 in canonical source order",
+  "selection_contract": "Fixed before OpenCode generation; selected to match the independently audited NVARC93k and LLaDA comparison panel.",
+  "selection_used_solution_labels": false,
+  "selection_used_solution_labels_for_live_generation": false,
+  "source": {
+    "path": "data/arc-agi-1-5_eval_set_100_hard_challenges.json",
+    "sha256": "0d5f81a0b5655d507533f50762268c21a322d5468f1a81059eec24cc61691563",
+    "task_count": 30
+  },
+  "task_count": 30,
+  "unbiased_holdout_estimate": false
+}

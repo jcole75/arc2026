@@ -1,0 +1,86 @@
+{
+  "format_version": 1,
+  "run_id": "architects_lladamix_s175k_4bit_nvarc_v2_qlora_step1_easy4_local3090_retry2_20260901",
+  "protocol": "architects-lladamix-s175k-4bit-nvarc-v2-qlora-step1-easy4-retry2-v1",
+  "question": "Can the public ARC-trained NF4 LLaDA-mix checkpoint complete one label-safe QLoRA update on rebuilt balanced NVARC-v2 and still run recursive evaluation on one 24 GB GPU?",
+  "model": {
+    "path": "/media/jcole75/8T/arc2026-models/kaggle/dfranzen-lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit-v1/model",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_bytes": 3602814004,
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true
+  },
+  "dataset": {
+    "name": "nvarc_augmented_rebuilt_v2_balanced",
+    "manifest_sha256": "041a924d5b04a8dc7b7467fb9b9555b21a848f6cdcaf2e4b0d3c258ebc9f3885",
+    "sample_sha256": "be268ff4a5a613af694cf7f8da96d0a25649625dbb0893d65f374ac7c0e6f23d",
+    "sample_rows": 17920,
+    "holdout": {
+      "exact_pair_hashes_excluded": 144,
+      "excluded_arc_task_ids": 30
+    }
+  },
+  "training": {
+    "steps": 1,
+    "evaluation_checkpoints": [0, 1],
+    "minimum_sample_rows": 16000,
+    "minimum_valid_rows": 15000,
+    "gradient_accumulation_steps": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj", "k_proj", "v_proj", "ff_proj", "up_proj", "attn_out", "ff_out", "wte"
+    ],
+    "learning_rate": 0.00002,
+    "embedding_learning_rate": 0.000002,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "warmup_steps": 0,
+    "cosine_cycles": 0.5,
+    "logging_steps": 1,
+    "seed": 20260901,
+    "objective": "one randomly selected output segment partially masked across two demonstration pairs; cross entropy only on masked output tokens; random dihedral/color transform and pair order",
+    "optimizer": "torch.optim.AdamW over QLoRA parameters",
+    "checkpoint_contract": "adapter at steps 0 and 1; optimizer, scheduler, RNG, and exact data order/cursor at final checkpoint"
+  },
+  "evaluation": {
+    "task_ids": ["332f06d7", "8f215267", "53fb4810", "7666fa5d"],
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 1,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "seed": 20260901
+  },
+  "runtime": {
+    "runner_sha256": "37beca63732d1515053846d9fa9e27c16c0a711385da5f859d99169c0488baf8",
+    "llada_runner_sha256": "9b4724268bdd0672b347ea2c8993a316a5ae835962e4498c193d135034629802",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.0",
+    "peft": "0.20.0",
+    "bitsandbytes": "0.48.1"
+  },
+  "label_safety": {
+    "runner_accepts_solution_argument": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scoring_after_generation": true
+  },
+  "promotion": {
+    "step1_is_infrastructure_smoke_only": true,
+    "requires_finite_loss": true,
+    "requires_complete_step0_and_step1_outputs": true,
+    "requires_no_step1_official_top2_regression_before_longer_curve": true
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "status": "metadata_verified_large_weight_hashes_deferred",
+  "recorded_at": "2026-09-03T23:50:00-05:00",
+  "hash_policy": "Small metadata was hashed during active Qwen2B training. Large weight hashes are computed or revalidated only before each pilot to avoid unnecessary NFS contention.",
+  "models": {
+    "codet5_large": {
+      "root": "/lambda/nfs/east-3/arc2026-drm/models/codet5_large_20260815",
+      "architecture": "T5ForConditionalGeneration",
+      "model_type": "t5",
+      "encoder_decoder": true,
+      "d_model": 1024,
+      "encoder_layers": 24,
+      "decoder_layers": 16,
+      "heads": 16,
+      "vocab_size": 32100,
+      "dtype_recorded": "float32",
+      "tie_word_embeddings": false,
+      "transformers_version": "4.44.0",
+      "files": {
+        "config.json": {"bytes": 878, "sha256": "dc617fc0608c2393aba9e8fd42ac4da4f9fc203057879b9965b087e93f1e2179"},
+        "generation_config.json": {"bytes": 142, "sha256": "6458e893b51e67995575fd3314c5307f68e9105369170a9c05399fb734f90532"},
+        "metadata.json": {"bytes": 95, "sha256": "2f1698b1f99730752ea3c82e7d408e5be3ea7c0b9adbd39231d8d30922f62537"},
+        "pytorch_model.bin": {"bytes": 2587161285, "sha256": null},
+        "special_tokens_map.json": {"bytes": 2543, "sha256": "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2"},
+        "tokenizer.json": {"bytes": 1349496, "sha256": "8be0e4f4c03f6988be7613e7b0f881bc520ddeac930fc8b767c8d0912d8e28a1"},
+        "tokenizer_config.json": {"bytes": 20965, "sha256": "09925592aa698518a9775a8080c3ba7b3cce7da3c76a4f0865f5583e07e5eaa2"}
+      }
+    },
+    "t5gemma2_1b_chunk123": {
+      "adapter_root": "/lambda/nfs/east-3/arc2026-t5gemma-longmix/models/pretrained/t5gemma2_1b_longmix_2048_from_3072chunk13_20260624/chunk_0123",
+      "base_snapshot": "/lambda/nfs/east-3/arc2026-t5gemma-longmix/hf_cache/hub/models--mindware--t5gemma2-1b-1b-custom-numericchars-dropvision/snapshots/f3ec368bddf7d534f61b61abfa164cd9e88a991a",
+      "architecture": "T5Gemma2ForConditionalGeneration",
+      "encoder_decoder": true,
+      "hidden_size": 1152,
+      "encoder_layers": 26,
+      "decoder_layers": 26,
+      "vocab_size": 16,
+      "dtype": "bfloat16",
+      "tie_word_embeddings": true,
+      "total_parameter_count_from_training_receipt": 1421941248,
+      "existing_adapter_trainable_parameters": 26091520,
+      "existing_adapter_rank": 16,
+      "existing_adapter_alpha": 32.0,
+      "existing_adapter_target_modules": ["o_proj", "k_proj", "down_proj", "q_proj", "up_proj", "v_proj", "gate_proj"],
+      "pretraining_steps": 12500,
+      "pretraining_tokens": 111355276,
+      "pretraining_device_hours": 2.8730471944444447,
+      "base_files": {
+        "config.json": {"bytes": 6616, "sha256": "76c1e3ecf575cd8ffcd7607ebe931cda25d8bde72e1d3992ae9df81b9a266988"},
+        "generation_config.json": {"bytes": 190, "sha256": "2bf023012a35b508a6b49bd3f2f0c4e621c6691238a104e2fb8ae91bf658238c"},
+        "model.safetensors": {"bytes": 2791784048, "sha256": null, "hf_blob_content_address": "f588bb97f826fa161083bae22bea374f89d4731cf3c54f7e20af9c741a881887"},
+        "tokenizer.json": {"bytes": 2073, "sha256": "fa976611fffefdbe3fdc5274bd97df8a8bfdea63e363815772429064c2894c41"},
+        "tokenizer_config.json": {"bytes": 202, "sha256": "06cb647ca83a025687a5731e3df2201a39acd312befbf763d1290eba62029506"}
+      },
+      "adapter_files": {
+        "adapter_config.json": {"bytes": 1089, "sha256": "7b8235b4a9117263c1829f7ce906f06a695c499dc7a4568e253a67d5087bcecd"},
+        "adapter_model.safetensors": {"bytes": 104472624, "sha256": null},
+        "pretraining_metrics.json": {"bytes": 3864, "sha256": "57a2926a8715255e1b7fb4387ea7b89b6d2fba7155a2f7867d1689d1661bee3a"},
+        "tokenizer.json": {"bytes": 2073, "sha256": "fa976611fffefdbe3fdc5274bd97df8a8bfdea63e363815772429064c2894c41"},
+        "tokenizer_config.json": {"bytes": 222, "sha256": "fbc1f2c3f08f1a14a8cc97454492b8d7d39a623d03ca904cfaff9d3ee255682d"},
+        "training_args.bin": {"bytes": 5585, "sha256": "55712b6eb92b0846996aa9d779048d9d1bacdb6073912c7eb6313e55b153748e"}
+      }
+    },
+    "drm_w1280_step2175000": {
+      "root": "/lambda/nfs/east-3/arc2026-drm/checkpoints/drm_w1280_second_epoch_edit_elastic_from1800k_to3200k_20260820",
+      "checkpoint": "step_2175000",
+      "checkpoint_bytes": 493575719,
+      "checkpoint_sha256": "43be2f23c932ad41ece93f1efa05efebc9dd06ac578a172bc8855aadd105164d",
+      "hidden_size": 1280,
+      "heads": 20,
+      "support_context": true,
+      "puzzle_embedding_dimensions": 0,
+      "puzzle_embedding_prefix_length": 16,
+      "global_batch_size": 128,
+      "training_mixture_weights": [0.8, 0.15, 0.05],
+      "latest_pointer_sha256": "2609a24467c5e6678230da5998914dafdda48927a1d142b54f025d1241a00abf",
+      "all_config_sha256": "8fb3cb00142d1756c3860a83252b5b1eef290a1cb6acf801e25f446103fcc7bf",
+      "arch_source_sha256": "c822248ef84a9e2e849cc7faec7ba1188026ba57df926aeae0ab5c2015e0e363",
+      "support_free_qualification": "The checkpoint is support-conditioned. The planned input-only test is an explicit support-free ablation with a zero-parity task residual on the first nonpadding grid token, not a claim about native checkpoint behavior."
+    }
+  },
+  "implementation_readiness": {
+    "codet5_large": {
+      "status": "runner_and_prediction_only_auditor_tested_model_manifest_pending",
+      "conditioning_module": {
+        "path": "scripts/seq2seq_groupwise_task_id.py",
+        "sha256": "e2477dd231b3818fbb2acdc5f6fb6b24ea4038cea902901f0aa1b4ab6bfc1c66"
+      },
+      "runner": {
+        "path": "scripts/run_codet5_large_groupwise_task_id_ttt.py",
+        "sha256": "afcfc8920a83fedb4ea8816084e6a45425f875217f99421abf6c0d0c31990d42"
+      },
+      "prediction_only_auditor": {
+        "path": "scripts/audit_codet5_groupwise_prediction_only.py",
+        "sha256": "5aefae80f6f147db7f98f2d7a844221207a02ad20390396cd34ed7db6f56f0cf"
+      },
+      "model_manifest_tool": {
+        "path": "scripts/model_artifact_manifest.py",
+        "sha256": "ab7671c418e859ebc1691051e6a3e572166e65832ee286e4ae02f3f66ce1afcf"
+      },
+      "focused_tests_passed": 25,
+      "model_weight_hash_deferred": true,
+      "pilot_started": false
+    }
+  }
+}

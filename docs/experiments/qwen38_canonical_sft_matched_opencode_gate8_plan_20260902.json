@@ -1,0 +1,112 @@
+{
+  "schema_version": "qwen38-canonical-sft-matched-opencode-gate8-v1",
+  "status": "preregistered_before_generation",
+  "purpose": "Measure whether the sole Round-B-eligible compact direct-code SFT checkpoint transfers into the exact production OpenCode action loop.",
+  "dependencies": {
+    "selection_plan_sha256": "ac5f7d4060bebcd25036d874bd87ca5800dc50d58fb66a2757d875a31a29f9fa",
+    "round_b_selection_sha256": "724034f5bc5e53811716937a53c06bca7663677b0a3db437f40569ae9e69ccd8",
+    "round_b_archive_manifest_sha256": "aa41aa2bd0edd6595413c3600bc542f7cec2a1126779521b2861c198758813d2",
+    "panel_sha256": "1c3e3ad4e7aeb677187fb2d1d84bcbe4bbe048474737607c56ab28cbdffc0db8",
+    "empty_baseline_sha256": "c041440f622b557d6ef3f8ed9b83f0e412e2effbc2aa440aadd17ba7b2da70a9"
+  },
+  "panel": {
+    "path": "docs/experiments/qwen38_canonical_sft_matched_opencode_gate8_panel_20260902.json",
+    "task_ids": ["aab50785", "ce8d95cc", "1f0c79e5", "9b5080bb", "6d58a25d", "ddf7fa4f", "44d8ac46", "4b6b68e5"],
+    "tasks": 8,
+    "queries": 8,
+    "public_training_development_only": true
+  },
+  "empty_baseline": {
+    "path": "docs/experiments/qwen38_canonical_sft_matched_opencode_gate8_empty_baseline_20260902.json",
+    "all_attempts_empty": true
+  },
+  "model": {
+    "base": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "precision": "bfloat16",
+    "control_model_id": "qwen38-sft-base",
+    "candidate_model_id": "sft_lr1e6_s4",
+    "candidate_adapter": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft29_checkpoint_sweep_gh200b_20260902/arms/sft_lr1e6/checkpoint-4/adapter",
+    "adapter_model_sha256": "6d096659dc36acf8e85db557293d667dcd9a5b2dac87bf945737e5a728046432",
+    "adapter_config_sha256": "a1cf718ffb5b20097b994d64942a1acdd03ad50693db25b92a486ecad2d1617d"
+  },
+  "server": {
+    "vllm_image": "vllm/vllm-openai:v0.27.1",
+    "max_model_len": 65536,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "enable_lora": true,
+    "max_lora_rank": 8,
+    "max_loras_in_batch": 1,
+    "max_cpu_loras": 1
+  },
+  "matched_crossover": {
+    "replicates": 2,
+    "replicate_order": [
+      ["control", "candidate"],
+      ["candidate", "control"]
+    ],
+    "seed_limitation": "The production OpenCode path does not expose a request seed. These are independent fresh sessions with counterbalanced arm order, not claimed deterministic seed replay.",
+    "total_task_sessions": 32,
+    "concurrency": 8
+  },
+  "shared_opencode_protocol": {
+    "opencode_version": "1.18.21",
+    "runner_sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8",
+    "protocol_sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64",
+    "harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "reasoning": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "precommit_timeout_seconds": 1,
+    "recovery_timeout_seconds": 1,
+    "final_candidate_timeout_seconds": 1,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "opencode_sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "arm_deadline_seconds": 1320,
+    "final_buffer_seconds": 60
+  },
+  "label_safety": {
+    "generation_inputs": "public training challenge JSON only; supplied training pairs and prompt-only test inputs",
+    "test_execution": "host sandbox only after that task's model session is frozen; execution results are never returned to any model or adaptation",
+    "solutions": "controller scorer only after all four runs finish",
+    "query_labels_to_generation_or_adaptation": false
+  },
+  "metrics": {
+    "primary": ["official task-macro top2", "exact top2 tasks", "query hits top2", "error queries"],
+    "efficiency": ["output tokens", "matched task seconds", "c8 wall seconds", "points per hour"],
+    "protocol": ["sandbox and label integrity", "training-pass escrow integrity", "frozen adapter and runtime hashes"],
+    "deployment_union": "NVARC-union metrics remain mandatory before promotion; if no frozen NVARC prediction exists for this new panel, report them unavailable and keep promotion false."
+  },
+  "decision": {
+    "quality_tie_path": "all direct and NVARC-union quality metrics at least base; tokens <=0.80 base; task seconds <=0.85 base; points/hour >=1.20 base",
+    "quality_improvement_path": "strictly improve at least one direct and NVARC-union primary metric without regressing another; points/hour >=1.15 base; total cost <=1.05 base",
+    "structured_thresholds": {
+      "non_regression_scope": "pooled and each counterbalanced replicate for official_top2_points, exact_top2_tasks, query_hits_top2, and error_queries",
+      "quality_tie": {
+        "maximum_output_tokens_ratio": 0.8,
+        "maximum_aggregate_task_seconds_ratio": 0.85,
+        "minimum_points_per_hour_ratio": 1.2
+      },
+      "quality_improvement": {
+        "minimum_points_per_hour_ratio": 1.15,
+        "maximum_c8_wall_seconds_ratio": 1.05
+      }
+    },
+    "missing_nvarc_union": "NO_PROMOTION_PENDING_NVARC_UNION",
+    "next_if_pass": "new untouched24 confirmation before any L4 or Kaggle integration",
+    "next_if_fail": "reject compact raw-code SFT transfer and proceed to native write-tool AWBC v2"
+  }
+}

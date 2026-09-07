@@ -1,0 +1,546 @@
+{
+  "manifest_verified": true,
+  "scores_verified": true,
+  "weights": {
+    "cohort_0002": {
+      "reset": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      }
+    },
+    "cohort_0003": {
+      "reset": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      }
+    },
+    "cohort_0004": {
+      "reset": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      }
+    },
+    "cohort_0005": {
+      "reset": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      }
+    }
+  },
+  "support_counts": {
+    "cohort_0002": [
+      3,
+      3,
+      3,
+      3,
+      2,
+      2,
+      2,
+      1,
+      1
+    ],
+    "cohort_0003": [
+      3,
+      3,
+      3,
+      3,
+      2,
+      2,
+      2,
+      1,
+      1
+    ],
+    "cohort_0004": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "cohort_0005": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      2,
+      2,
+      2,
+      1,
+      1
+    ]
+  },
+  "training_logged_updates": 592,
+  "nonzero_logged_losses": 592,
+  "classification": "VALID_LEARNING_TASK_DISJOINT_CONFIRMATION",
+  "generation": {
+    "wall_seconds": 754.5986009560293,
+    "prediction_hashes": {
+      "frozen_standard": "16fdddbafd24c61cbc6b80fe31a27b4a03f65606fbdfa5fed1aba554176fb345",
+      "reset_standard": "3f0b321526638baacb293fb45eb784432a396f4a2e84bb548c29cfc1dc56e436",
+      "memory_standard": "444757a63f793c96166fa078afd980370907ed2f241822dfa89db8ce585641ba"
+    },
+    "peak_allocated_bytes": 12177028608
+  },
+  "scores": {
+    "frozen_standard": {
+      "top1": {
+        "official": 2.5,
+        "exact_tasks": 1,
+        "query_hits": 5,
+        "per_task": {
+          "9385bd28": [
+            false,
+            false
+          ],
+          "3dc255db": [
+            false
+          ],
+          "62593bfd": [
+            false,
+            false
+          ],
+          "e12f9a14": [
+            false,
+            false
+          ],
+          "409aa875": [
+            false
+          ],
+          "16b78196": [
+            false
+          ],
+          "d35bdbdc": [
+            false,
+            false,
+            true
+          ],
+          "4a21e3da": [
+            false,
+            true
+          ],
+          "8f215267": [
+            false
+          ],
+          "b6f77b65": [
+            true,
+            false,
+            true
+          ],
+          "4c416de3": [
+            false
+          ],
+          "53fb4810": [
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 3.0,
+        "exact_tasks": 2,
+        "query_hits": 6,
+        "per_task": {
+          "9385bd28": [
+            false,
+            false
+          ],
+          "3dc255db": [
+            false
+          ],
+          "62593bfd": [
+            false,
+            false
+          ],
+          "e12f9a14": [
+            false,
+            false
+          ],
+          "409aa875": [
+            false
+          ],
+          "16b78196": [
+            false
+          ],
+          "d35bdbdc": [
+            false,
+            false,
+            true
+          ],
+          "4a21e3da": [
+            true,
+            true
+          ],
+          "8f215267": [
+            false
+          ],
+          "b6f77b65": [
+            true,
+            false,
+            true
+          ],
+          "4c416de3": [
+            false
+          ],
+          "53fb4810": [
+            true
+          ]
+        }
+      }
+    },
+    "reset_standard": {
+      "top1": {
+        "official": 2.1666666666666665,
+        "exact_tasks": 1,
+        "query_hits": 4,
+        "per_task": {
+          "9385bd28": [
+            false,
+            false
+          ],
+          "3dc255db": [
+            false
+          ],
+          "62593bfd": [
+            false,
+            false
+          ],
+          "e12f9a14": [
+            false,
+            false
+          ],
+          "409aa875": [
+            false
+          ],
+          "16b78196": [
+            false
+          ],
+          "d35bdbdc": [
+            false,
+            false,
+            true
+          ],
+          "4a21e3da": [
+            false,
+            true
+          ],
+          "8f215267": [
+            false
+          ],
+          "b6f77b65": [
+            false,
+            false,
+            true
+          ],
+          "4c416de3": [
+            false
+          ],
+          "53fb4810": [
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.6666666666666665,
+        "exact_tasks": 2,
+        "query_hits": 5,
+        "per_task": {
+          "9385bd28": [
+            false,
+            false
+          ],
+          "3dc255db": [
+            false
+          ],
+          "62593bfd": [
+            false,
+            false
+          ],
+          "e12f9a14": [
+            false,
+            false
+          ],
+          "409aa875": [
+            false
+          ],
+          "16b78196": [
+            false
+          ],
+          "d35bdbdc": [
+            false,
+            false,
+            true
+          ],
+          "4a21e3da": [
+            true,
+            true
+          ],
+          "8f215267": [
+            false
+          ],
+          "b6f77b65": [
+            false,
+            false,
+            true
+          ],
+          "4c416de3": [
+            false
+          ],
+          "53fb4810": [
+            true
+          ]
+        }
+      }
+    },
+    "memory_standard": {
+      "top1": {
+        "official": 2.6666666666666665,
+        "exact_tasks": 2,
+        "query_hits": 5,
+        "per_task": {
+          "9385bd28": [
+            false,
+            false
+          ],
+          "3dc255db": [
+            false
+          ],
+          "62593bfd": [
+            false,
+            false
+          ],
+          "e12f9a14": [
+            false,
+            false
+          ],
+          "409aa875": [
+            false
+          ],
+          "16b78196": [
+            false
+          ],
+          "d35bdbdc": [
+            false,
+            false,
+            true
+          ],
+          "4a21e3da": [
+            true,
+            true
+          ],
+          "8f215267": [
+            false
+          ],
+          "b6f77b65": [
+            false,
+            false,
+            true
+          ],
+          "4c416de3": [
+            false
+          ],
+          "53fb4810": [
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.6666666666666665,
+        "exact_tasks": 2,
+        "query_hits": 5,
+        "per_task": {
+          "9385bd28": [
+            false,
+            false
+          ],
+          "3dc255db": [
+            false
+          ],
+          "62593bfd": [
+            false,
+            false
+          ],
+          "e12f9a14": [
+            false,
+            false
+          ],
+          "409aa875": [
+            false
+          ],
+          "16b78196": [
+            false
+          ],
+          "d35bdbdc": [
+            false,
+            false,
+            true
+          ],
+          "4a21e3da": [
+            true,
+            true
+          ],
+          "8f215267": [
+            false
+          ],
+          "b6f77b65": [
+            false,
+            false,
+            true
+          ],
+          "4c416de3": [
+            false
+          ],
+          "53fb4810": [
+            true
+          ]
+        }
+      }
+    }
+  },
+  "promotion": false,
+  "timings": [
+    {
+      "cohort": "cohort_0002",
+      "arm": "frozen",
+      "policy": "standard",
+      "eval_seconds": 25.022263110033236,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0002",
+      "arm": "reset",
+      "training_seconds": 42.48939859098755
+    },
+    {
+      "cohort": "cohort_0002",
+      "arm": "reset",
+      "policy": "standard",
+      "eval_seconds": 25.01536712399684,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0002",
+      "arm": "memory",
+      "training_seconds": 55.8519662959734
+    },
+    {
+      "cohort": "cohort_0002",
+      "arm": "memory",
+      "policy": "standard",
+      "eval_seconds": 25.252419102936983,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0003",
+      "arm": "frozen",
+      "policy": "standard",
+      "eval_seconds": 25.30069848592393,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0003",
+      "arm": "reset",
+      "training_seconds": 43.2545957849361
+    },
+    {
+      "cohort": "cohort_0003",
+      "arm": "reset",
+      "policy": "standard",
+      "eval_seconds": 25.12833956698887,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0003",
+      "arm": "memory",
+      "training_seconds": 55.72258318797685
+    },
+    {
+      "cohort": "cohort_0003",
+      "arm": "memory",
+      "policy": "standard",
+      "eval_seconds": 24.75477229396347,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0004",
+      "arm": "frozen",
+      "policy": "standard",
+      "eval_seconds": 33.4074969739886,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0004",
+      "arm": "reset",
+      "training_seconds": 43.325607046019286
+    },
+    {
+      "cohort": "cohort_0004",
+      "arm": "reset",
+      "policy": "standard",
+      "eval_seconds": 33.9242874259362,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0004",
+      "arm": "memory",
+      "training_seconds": 56.4988910210086
+    },
+    {
+      "cohort": "cohort_0004",
+      "arm": "memory",
+      "policy": "standard",
+      "eval_seconds": 33.92784608004149,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0005",
+      "arm": "frozen",
+      "policy": "standard",
+      "eval_seconds": 25.471797056030482,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0005",
+      "arm": "reset",
+      "training_seconds": 47.877677792916074
+    },
+    {
+      "cohort": "cohort_0005",
+      "arm": "reset",
+      "policy": "standard",
+      "eval_seconds": 25.032085520913824,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0005",
+      "arm": "memory",
+      "training_seconds": 62.059450622065924
+    },
+    {
+      "cohort": "cohort_0005",
+      "arm": "memory",
+      "policy": "standard",
+      "eval_seconds": 25.1298506349558,
+      "forward_calls": 48
+    }
+  ]
+}

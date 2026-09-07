@@ -1,0 +1,136 @@
+{
+  "format_version": 1,
+  "protocol": "architects-lladamix-step0-adaptive-airv-nvarc-residual8-local3090-v1",
+  "run_id": "architects_lladamix_step0_adaptive_airv_nvarc_residual8_local3090_retry2_20260902",
+  "predecessor": {
+    "root": "/media/jcole75/8T/arc2026-runs/architects_lladamix_step0_adaptive_airv_nvarc_residual8_local3090_retry1_20260902",
+    "sha256sums_sha256": "0d786ee6986c8c97f5d95cbf714f9d8489195806a2b26a2b1b3aa225bfb587af",
+    "status": "cancelled before generation when a successor in the continuously launching NVARC series appeared; zero LLaDA predictions and no solution access"
+  },
+  "question": "Can a deployable low-cost then conditional high-cost AIRV policy from the frozen LLaDA-mix step-0 baseline fill canonical holes in the exact NVARC93K submission?",
+  "panel": {
+    "role": "historical deployment-only NVARC residual gate; difficulty selected from structural missing slots; not an unbiased holdout estimate",
+    "challenges_path": "/home/jcole75/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_path": "/home/jcole75/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "task_ids": [
+      "e12f9a14",
+      "f560132c",
+      "abc82100",
+      "446ef5d2",
+      "581f7754"
+    ],
+    "query_count": 8,
+    "residual_slots": {
+      "e12f9a14": [0],
+      "f560132c": [0, 1],
+      "abc82100": [1],
+      "446ef5d2": [0, 1],
+      "581f7754": [0, 1]
+    },
+    "selection": "All eight exact query keys for which the frozen NVARC93K time-boxed full30 source failed to decode either attempt. No solution labels or LLaDA scores affected eligibility.",
+    "context_admission": {
+      "method": "exact pinned tokenizer, exact symbolic shape and all eight high-stage transformations, with dot padding removed as in _encode_prompt",
+      "longest_query_key": "e12f9a14_0",
+      "longest_effective_tokens": 4874,
+      "effective_tokens_by_query": {
+        "e12f9a14_0": 4874,
+        "f560132c_0": 3198,
+        "f560132c_1": 2734,
+        "abc82100_1": 2830,
+        "446ef5d2_0": 2438,
+        "446ef5d2_1": 1862,
+        "581f7754_0": 2264,
+        "581f7754_1": 2186
+      },
+      "longest_first": true
+    }
+  },
+  "nvarc": {
+    "source_root": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step0_hard_missing_timeboxed_full30_gate_20260901",
+    "submission_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step0_hard_missing_timeboxed_full30_gate_20260901/nvarc_primary.json",
+    "submission_sha256": "eea0f446926ec406248490de00be9a4dbd88a0ca8f48dadcdb143d757292235e",
+    "summary_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step0_hard_missing_timeboxed_full30_gate_20260901/nvarc_summary.json",
+    "summary_sha256": "f0879f512b78f405f0dc0484be8316715ce80bd135ce8596e2a2ba6f5acd948f",
+    "eligible_slots_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step0_hard_missing_timeboxed_full30_gate_20260901/eligible_slots.json",
+    "eligible_slots_sha256": "8423deec3e2ea60fa390c1ce30daefb08d69da2552f5ad44006152dcb9ab1fc1",
+    "baseline_official_top2_points": 3.166666666666667,
+    "baseline_exact_top2_tasks": 2,
+    "baseline_query_hits_top2": 6,
+    "merge_policy": "Preserve every frozen NVARC grid byte-for-byte outside the eight preregistered both-empty slots; fill only those slots with LLaDA top-2 candidates."
+  },
+  "model": {
+    "path": "/media/jcole75/8T/arc2026-models/kaggle/dfranzen-lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit-v1/model",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true
+  },
+  "initial_adapter": {
+    "path": "/media/jcole75/8T/arc2026-runs/architects_lladamix_s175k_4bit_nvarc_v2_qlora_curve200_arc15_dev10_local3090_retry1_20260902/run/checkpoint-000000",
+    "source_step": 0,
+    "source_audit_path": "/media/jcole75/8T/arc2026-runs/architects_lladamix_s175k_4bit_nvarc_v2_qlora_curve200_arc15_dev10_local3090_retry1_20260902/AUDIT.json",
+    "source_audit_sha256": "fa5c38d6eb594295d6fa0b6714cb79f1061ac1141dea8b65b9e43272abd7a05e",
+    "adapter_model_sha256": "5907d4d51fc36c52ef874196281b23b76b2207ecc970c7f3c1a840e0cb79ccf4",
+    "adapter_config_sha256": "437c6ff0aaa0709cf12bde8e52714abe2be8fe0c29f973501ba035c4e6e59dea",
+    "checkpoint_receipt_sha256": "8453b67bb24507055930a1dc588bf52f24fd1f7b2f57127ca65753619f38351c",
+    "selection": "Frozen step-0 no-update adapter from the terminal audited curve; trained checkpoints were rejected."
+  },
+  "adaptive": {
+    "seed": 20260903,
+    "seed_scope": "task_id_sha256_v1",
+    "low": {
+      "recursions": 2,
+      "augmentations": 4,
+      "batch_size": 4,
+      "num_guesses": 2
+    },
+    "high": {
+      "recursions": 4,
+      "augmentations": 8,
+      "batch_size": 4,
+      "num_guesses": 2
+    },
+    "routing_rule": "For each residual query, accept low stage only when all four requests decode to valid grids and all votes occupy at most two unique candidates. Otherwise run the high stage and use its top two. Routing uses candidates and vote counts only, never labels.",
+    "known_comparator": "The prior fixed r4/A8 step-0 hard-missing run added zero points. This gate tests whether a cheaper r2/A4 consensus can stop early or supply a different useful candidate; high is conditional rather than repeated for every query."
+  },
+  "runtime": {
+    "runner_sha256": "b0b56f35b2da95f14ae47b6197d9265f6aeb0d47ad9df155e2f75ad1d0759c45",
+    "scorer_sha256": "2b6b370c3c42a8d75eac0cefa4d11ce618f84ef119912d601fcc2c5364952909",
+    "llada_runner_sha256": "1ac997224af25ca294c3f706f642a5b2c10dd96c9166de052970035480c4f1ea",
+    "ttt_helper_sha256": "3b414b8503328d39adce9289bef05015b20d90ee3f3f2ffaa64b719180a52df7",
+    "python_overlay": "/media/jcole75/8T/arc2026-runtime/lladamix-qlora-py312-cu128-v1/site-packages",
+    "package_versions": {
+      "python": "3.12.3",
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.0",
+      "peft": "0.20.0",
+      "bitsandbytes": "0.48.1",
+      "safetensors": "0.6.2",
+      "accelerate": "1.10.1"
+    },
+    "gpu": "local NVIDIA GeForce RTX 3090",
+    "hard_timeout_seconds": 1800
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_generation": false,
+    "query_labels_used_for_training": false,
+    "offline_scorer_is_separate_process": true,
+    "solutions_opened_only_after_generation_complete": true
+  },
+  "promotion": {
+    "minimum_official_gain": 0.5,
+    "alternative_minimum_exact_task_gain": 1,
+    "maximum_local_wall_seconds": 900,
+    "requires_zero_lost_query_hits": true,
+    "requires_fresh_replication_before_deployment": true,
+    "direct_kaggle_promotion_allowed": false
+  }
+}

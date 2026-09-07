@@ -1,0 +1,56 @@
+{
+  "schema_version": "qwen38-natural-direct-sft-checkpoint-plan-v1",
+  "status": "preregistered_before_training",
+  "purpose": "Test whether a compact verified sequence-level SFT warm start improves executable coverage and token efficiency before preference or on-policy repair training.",
+  "dependency": "Do not preempt the live correctness DPO sweep or its disjoint generation gate.",
+  "base_model": {
+    "name": "Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "precision": "BF16"
+  },
+  "corpus": {
+    "root": "eval_out/qwen38_canonical_direct_sft29_v2_20260902",
+    "manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+    "source_attempts": 800,
+    "exact_candidates": 82,
+    "tasks": 29,
+    "train_tasks": 23,
+    "validation_tasks": 6,
+    "selection": "fewest reverified canonical code tokens among independently exact candidates",
+    "canonicalization": "AST parse, remove comments and module/function/class docstrings, ast.unparse; every result reverified exact in the pinned executor",
+    "assistant_target_code_tokens": 6259,
+    "raw_predecessor_target_code_tokens": 35798
+  },
+  "label_safety": {
+    "public_arc2_training_only": true,
+    "evaluation_or_holdout_labels_used": false,
+    "solutions_opened_after_generation": true,
+    "task_disjoint_train_validation": true,
+    "assistant_only_loss": true
+  },
+  "checkpointed_arms": [
+    {"id": "sft_lr5e6", "learning_rate": 0.000005, "lora_r": 8, "weight_decay": 0.0},
+    {"id": "sft_lr1e5", "learning_rate": 0.00001, "lora_r": 8, "weight_decay": 0.0},
+    {"id": "sft_lr1e6", "learning_rate": 0.000001, "lora_r": 8, "weight_decay": 0.0}
+  ],
+  "checkpoints": [4, 8, 16, 32],
+  "selection": {
+    "validation_cross_entropy": "diagnostic only",
+    "maximum_generation_candidates": 2,
+    "do_not_select": "by validation loss alone"
+  },
+  "fresh_generation_gate": {
+    "panel": "same fixed disjoint24 and seeds as the correctness DPO generation gate",
+    "source_plan": "docs/experiments/qwen38_natural_dpo_fixed_generation_gate24_plan_20260901.json",
+    "source_plan_sha256": "e5d04b49abdd30ee48962acea27fde44ac59044efbf4ec84acc955e2954284a7",
+    "required_task_disjoint_from_all_sft_tasks": true,
+    "primary": "solve@4 exact tasks per hour",
+    "promotion": [
+      "at least 80 percent of base solve@4 exact tasks",
+      "at least 90 percent of tasks emit executable first programs",
+      "at least 2x solves per hour or at least 3x fewer median completion tokens",
+      "no solve@1, sandbox, or label-separation regression"
+    ]
+  },
+  "next_if_promoted": "Use the best SFT checkpoint as initialization for correctness DPO and one-repair on-policy distillation; merge the adapter before throughput measurement."
+}

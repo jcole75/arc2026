@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "run_id": "qwen38_nothink_direct_airv4_arc15_hard51_60_dev10_gh200b_20260901",
+  "purpose": "Development-only gate for reasoning-off direct candidates before unresolved-only xhigh OpenCode escalation.",
+  "panel": {
+    "dataset": "ARC-1.5 Hard",
+    "role": "development_only",
+    "task_ids": [
+      "task_51",
+      "task_52",
+      "task_53",
+      "task_54",
+      "task_55",
+      "task_56",
+      "task_57",
+      "task_58",
+      "task_59",
+      "task_60"
+    ],
+    "task_count": 10,
+    "query_count": 10,
+    "challenge_subset_sha256": "0d5f81a0b5655d507533f50762268c21a322d5468f1a81059eec24cc61691563",
+    "solution_subset_sha256": "f76036222bb0df919c36fef4048e590fd201cc29c67d8f816d9d75e2eccaa13f"
+  },
+  "model": {
+    "served_model_id": "qwen38-nvfp4",
+    "container_name": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "container_id": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "endpoint": "http://127.0.0.1:8000"
+  },
+  "candidate_stage": {
+    "protocol": "reasoning_off_no_tools_direct_airv4",
+    "views": [
+      "identity",
+      "rot90",
+      "rot180",
+      "rot270"
+    ],
+    "inverse_transform_host_side": true,
+    "consensus_min_votes": 3,
+    "parallel_workers": 8,
+    "max_tokens": 4096,
+    "timeout_seconds": 600,
+    "temperature": 0.0,
+    "reasoning_effort": "none",
+    "reasoning_budget": -1,
+    "reasoning_control": "none",
+    "chat_template_thinking": "off",
+    "tools_enabled": false,
+    "solutions_deferred_until_all_rollouts_checkpointed": true
+  },
+  "routing": {
+    "unit": "whole_task",
+    "accept_only_when_every_query_has_valid_consensus": true,
+    "accepted_candidate_occupies_attempt_1": true,
+    "all_other_tasks_escalate_to_xhigh_opencode": true,
+    "routing_uses_labels": false
+  },
+  "promotion_gate": {
+    "minimum_consensus_accepted_queries": 2,
+    "minimum_consensus_precision_on_dev": 0.8,
+    "minimum_official_top2_points": 1.0,
+    "maximum_candidate_wall_seconds": 900,
+    "requires_projected_exact_tasks_per_hour_not_below_xhigh_only": true,
+    "requires_protocol_clean": true,
+    "requires_no_generation_label_access": true,
+    "confirmation_protocol_frozen_before_confirm_labels": true
+  },
+  "negative_controls": {
+    "low_airv4_official_points_of_15": 1.0,
+    "medium_airv4_official_points_of_15": 2.5,
+    "prior_three_of_four_or_better_consensus_answers_correct": 0,
+    "repeat_low_or_medium": false
+  },
+  "runtime": {
+    "runner": "scripts/eval_qwen38_27b_arc2_holdout30_nested_airv.py",
+    "runner_sha256": "a17adaed57f4266a5383ff8e9d993561b1ba9a75afa4ec0ce595b2b58bd0336e",
+    "audit": "scripts/audit_airv_result.py",
+    "audit_sha256": "3a99b715b5ae6c4ad17c3c7e6a4faa61bb85bcf5fb2c3aac9a45ad2dbc4a1196"
+  },
+  "label_safety": {
+    "test_outputs_used_for_generation": false,
+    "test_outputs_used_for_routing": false,
+    "test_outputs_used_for_stopping": false,
+    "development_labels_used_only_after_generation_for_scoring": true
+  }
+}

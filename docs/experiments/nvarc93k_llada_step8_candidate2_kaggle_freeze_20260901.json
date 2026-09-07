@@ -1,0 +1,75 @@
+{
+  "format_version": 1,
+  "status": "frozen_local_verified_not_uploaded",
+  "submission_window": "2026-09-01T19:00:00-05:00",
+  "policy": {
+    "primary": "NVARC93k attempt_1",
+    "secondary": "persistent rebuilt-balanced-NVARC-v2 seed20260901 step8 LLaDA candidate_2",
+    "per_task_ttt_steps": 0,
+    "inference_seed": 20260831,
+    "recursions": 4,
+    "inference_augmentations": 8,
+    "inference_batch_size": 2,
+    "llada_reserve_seconds": 2400,
+    "merge": "fixed-second-llada2",
+    "submission_refresh": "atomic after every completed LLaDA task"
+  },
+  "notebook": {
+    "path": "notebooks/arc2026-nvarc93k-llada-missing-only-kaggle.ipynb",
+    "sha256": "b9c01186a9e31cc804d6626de95be8f76a74ebdcc2a96cb9ff1e37a69c29b351",
+    "source_nvarc_notebook_sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "embedded_plan_sha256": "e1491739f4c57b72d5677ae2e169e00f834d82649bb5017854fad617abbb793c",
+    "all_python_cells_parse": true,
+    "solutions_argument_supported": false
+  },
+  "private_dataset": {
+    "dataset_ref": "jcole75/architects-llada-recursive-nvarc-v2-seed20260901-step8",
+    "stage_path": "/media/jcole75/8T/arc2026-kaggle-staging/architects-llada-recursive-nvarc-v2-seed20260901-step8",
+    "ready": true,
+    "full_sha256sums_check": true,
+    "file_count": 25,
+    "bytes": 14421503462,
+    "package_manifest_sha256": "e93617ee0417cf5eb6ecae589d1f6bec9e2b280f95ae8908aa98548ed6c2eef7",
+    "sha256sums_sha256": "4c3d307caac1a3e460108426cd2fca0fe4b607e2dd607a957433578e54b2ef62",
+    "model_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "adapter_sha256": "aaf516e0611e11dd447eb7d5f043df4f588a60b6e5fd4772b9fa09b217a04e7a",
+    "runtime_overlay_sha256": "6481e42c3a97301630b8066fff8cde7f76ec15479e54ac3aa18cd4b6d8399314",
+    "runner_sha256": "7010dca6b2085c6e54f4998a3e7efc191472a39a6f17de6e5c18ae5e20df62c4",
+    "contains_query_labels": false,
+    "uploaded": false
+  },
+  "exact_batch2_reproduction": {
+    "raw_archive": "/media/jcole75/8T/arc2026-runs/architects_llada_seed20260901_step8_zero_ttt_batch2_nvarc_confirm8_gh200b_20260901",
+    "raw_archive_sha256sums_sha256": "14b55606176b567ce8960ed0f44f28c556d43bc3b0b3411bf4145a212f3e70ce",
+    "decision_archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_llada_seed20260901_step8_zero_ttt_batch2_fixed_second_llada2_confirm8_20260901",
+    "decision_archive_sha256sums_sha256": "5f43100a917c2b5849ec87d4ef6f44500940290ea340cc68be9bd1b12437f0e0",
+    "task_count": 8,
+    "query_count": 14,
+    "wall_seconds": 178.49247479438782,
+    "cuda_peak_reserved_bytes": 16819159040,
+    "raw_llada_top2_points": 2.0,
+    "nvarc_top2_points": 1.3333333333333333,
+    "merged_top2_points": 2.3333333333333335,
+    "delta_top2_points": 1.0000000000000002,
+    "gained_query_keys": [
+      "53fb4810_0"
+    ],
+    "lost_query_keys": [],
+    "promotion_approved": true,
+    "candidate_grids_byte_equal_to_batch8": false,
+    "official_gain_reproduced_at_batch2": true,
+    "query_labels_used_for_training_or_generation": false
+  },
+  "verification": {
+    "focused_tests": "26 passed",
+    "ruff": "clean for Python sources",
+    "bash_syntax": "clean",
+    "git_diff_check": "clean for scoped sources",
+    "qwen_server_restored_healthy": true
+  },
+  "external_actions": {
+    "dataset_uploaded": false,
+    "kernel_pushed": false,
+    "competition_submission_created": false
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "schema": "opencode-board-encoding-token-screen-v1",
+  "tasks": 16,
+  "boards": 113,
+  "mapping": {
+    "digits": "0-9",
+    "lowercase": "0=a,...,9=j",
+    "uppercase": "0=A,...,9=J",
+    "border_case": "0=a/A,...,9=j/J; uppercase outermost rows/columns, lowercase interior; case does not change color",
+    "punctuation": "0=.,1=,,2=:,3=;,4=!,5=?,6=@,7=#,8=$,9=%",
+    "lowercase_spaced": "lowercase with spaces between cells",
+    "lowercase_piped": "lowercase with | between cells"
+  },
+  "row_boundaries": "newline",
+  "border_case_and_punctuation_roundtrip_verified": true,
+  "results": {
+    "digits": {
+      "tokens": 20115,
+      "relative_to_digits_percent": 100.0,
+      "saved_percent": 0.0,
+      "median_board_saved_percent": 0.0,
+      "p10_board_saved_percent": 0.0,
+      "p90_board_saved_percent": 0.0
+    },
+    "lowercase": {
+      "tokens": 8366,
+      "relative_to_digits_percent": 41.59085259756401,
+      "saved_percent": 58.40914740243599,
+      "median_board_saved_percent": 55.96330275229358,
+      "p10_board_saved_percent": 44.72049689440994,
+      "p90_board_saved_percent": 66.82577565632458
+    },
+    "uppercase": {
+      "tokens": 9131,
+      "relative_to_digits_percent": 45.39398458861546,
+      "saved_percent": 54.60601541138454,
+      "median_board_saved_percent": 51.80327868852459,
+      "p10_board_saved_percent": 38.297872340425535,
+      "p90_board_saved_percent": 66.87370600414079
+    },
+    "border_case": {
+      "tokens": 9681,
+      "relative_to_digits_percent": 48.1282624906786,
+      "saved_percent": 51.8717375093214,
+      "median_board_saved_percent": 46.478873239436616,
+      "p10_board_saved_percent": 31.914893617021278,
+      "p90_board_saved_percent": 59.18854415274463
+    },
+    "punctuation": {
+      "tokens": 8006,
+      "relative_to_digits_percent": 39.8011434253045,
+      "saved_percent": 60.1988565746955,
+      "median_board_saved_percent": 60.674157303370784,
+      "p10_board_saved_percent": 37.94749403341289,
+      "p90_board_saved_percent": 74.70167064439141
+    },
+    "lowercase_spaced": {
+      "tokens": 20115,
+      "relative_to_digits_percent": 100.0,
+      "saved_percent": 0.0,
+      "median_board_saved_percent": 0.0,
+      "p10_board_saved_percent": 0.0,
+      "p90_board_saved_percent": 0.0
+    },
+    "lowercase_piped": {
+      "tokens": 33738,
+      "relative_to_digits_percent": 167.7255779269202,
+      "saved_percent": -67.72557792692021,
+      "median_board_saved_percent": -73.17073170731707,
+      "p10_board_saved_percent": -83.87096774193549,
+      "p90_board_saved_percent": -10.526315789473685
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema_version": "qwen38-vllm028-rswa-balanced4-quality-plan-v1",
+  "status": "CONDITIONAL_NOT_LAUNCHED",
+  "host": "ubuntu@192.222.56.189",
+  "purpose": "Measure OpenCode solve retention, additive coverage, and wall time after the 27B R-SWA throughput smoke; do not run if the smoke misses its speed gate.",
+  "predecessor_gate": {
+    "remote_root": "/home/ubuntu/arc2026/eval_out/qwen38_vllm028_rswa_window4096_c4_smoke_gh200b_20260831",
+    "required_status": "PASS",
+    "minimum_rswa_throughput_gain_fraction": 0.05
+  },
+  "panel": {
+    "role": "Historical-outcome-balanced development panel, not an unbiased score estimate",
+    "task_ids": [
+      "53fb4810",
+      "7666fa5d",
+      "3dc255db",
+      "409aa875"
+    ],
+    "query_count": 4,
+    "historical_primary": {
+      "source": "/home/jcole75/arc2026/eval_out/historic_candidate_sources_20260831/a_pre32_score.json",
+      "official_points": 2.0,
+      "exact_tasks": 2,
+      "solved_tasks": [
+        "53fb4810",
+        "7666fa5d"
+      ],
+      "unsolved_tasks": [
+        "3dc255db",
+        "409aa875"
+      ]
+    },
+    "selection_used_historical_outcomes": true,
+    "generation_may_open_solution_labels": false,
+    "adaptation_may_open_solution_labels": false,
+    "host_side_scoring_only": true
+  },
+  "matched_runtime": {
+    "image": "vllm/vllm-openai@sha256:61fc8a896b0a4fbbbdc063bc4b0dbc25ce98e02b5050c24aeb7830ac02039b14",
+    "model": "Qwen3.8-27B-NVFP4",
+    "attention_backend": "TRITON_ATTN",
+    "prefix_caching": false,
+    "speculative_decoding": false,
+    "max_model_len": 65536,
+    "max_num_seqs": 4,
+    "max_num_batched_tokens": 16384,
+    "concurrency": 4,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "prompt_only_test_inputs": true,
+    "isolated_bubblewrap": true
+  },
+  "arms": [
+    {
+      "name": "full",
+      "rswa_window": null
+    },
+    {
+      "name": "rswa4096",
+      "rswa_window": 4096
+    }
+  ],
+  "promotion_gates": {
+    "full_control_minimum_official_points": 1.0,
+    "challenger_official_regression_points_maximum": 0.0,
+    "challenger_minimum_wall_speedup": 1.05,
+    "maximum_error_queries_each_arm": 0,
+    "protocol_clean_tasks_each_arm": 4,
+    "successful_forbidden_executions": 0,
+    "report_additive_hits_on_historically_unsolved_tasks": true,
+    "production_restored": true
+  },
+  "stop_contract": "If the predecessor throughput gate is below 5%, neutral, unstable, or slower, do not spend the quality arm; reject R-SWA for this deployment topology."
+}

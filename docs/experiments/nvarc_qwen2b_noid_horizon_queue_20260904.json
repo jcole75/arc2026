@@ -1,0 +1,40 @@
+{
+  "schema": "nvarc-qwen2b-noid-independent-horizon-queue-v1",
+  "status": "queued_behind_active_factorized_512_1024_frontier",
+  "created_utc": "2026-09-04T16:34:48Z",
+  "reason": "the best no-ID result was at its largest tested endpoint, 128 updates, so its horizon was not independently bracketed",
+  "panel": "arc-agi-1.5 hard tasks 1-30 development panel",
+  "recipes": {
+    "no_id_lora2e3_s256": 256,
+    "no_id_lora2e3_s512": 512,
+    "no_id_lora2e3_s1024": 1024
+  },
+  "fixed": {
+    "lora_learning_rate": 0.002,
+    "prompt_enabled": false,
+    "task_group_size": 30,
+    "decode_views": 128,
+    "decode_batch_size": 64,
+    "seed": 42
+  },
+  "runner_sha256": "ee1c1b051f55a75165241137b876aefc778bb172c3b6bf74afe78498095e4661",
+  "verifier_sha256": "66795ca4e83c8183c3da73f806a299378754ae5c435d74e02f71f2c0881ef40e",
+  "waiter_sha256": "ad03b0f77f6c30bb19a4e79c564830fb66aba47d39bb042c7be710c08c4b4675",
+  "adaptive_runner_sha256": "7bd4acfe3cec3094881f74f977ac68a91b269a1fec27c9cd43f8f566e08cbd61",
+  "adaptive_verifier_sha256": "5986c45bd7a5a9f3156488737658be5629cb7ad5165d8bc476c1ce7acb80f403",
+  "adaptive_waiter_sha256": "8c4ac81475224a8c7b70b191897780bbb14514e2f6a7efcbc3cb8456557f94ed",
+  "queue_service": "arc-nvarc-qwen2b-noid-long-frontier-20260904.service",
+  "adaptive_queue_service": "arc-nvarc-qwen2b-noid-adaptive-extension-20260904.service",
+  "queue_order": [
+    "finish active factorized 512 and 1024 predictions",
+    "run and verify no-ID 256, 512, and 1024 predictions",
+    "if no-ID 1024 improves on 512, run 2048; run 4096 only if 2048 improves on 1024",
+    "refuse handoff if no-ID 4096 remains an improving endpoint",
+    "only then permit optional factorized adaptive work and selected-horizon handoff"
+  ],
+  "label_boundary": {
+    "evaluator_receives_solutions": false,
+    "all_three_predictions_complete_before_scoring": true,
+    "exact_loss_prefix_audit_from_128": true
+  }
+}

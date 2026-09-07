@@ -1,0 +1,62 @@
+{
+  "format_version": 1,
+  "protocol": "w512-pre24k-label-free-router-dev-select-confirm-v1",
+  "question": "Can primary-only W512 reconstruction confidence route the expensive pre24K source to a minority of tasks while retaining most of its complementary official task-macro gain?",
+  "interpretation": {
+    "retrospective_fixed_panel": true,
+    "unbiased_holdout_estimate": false,
+    "inference_route_uses_query_labels": false,
+    "selection_panel": "dev15",
+    "confirmation_panel": "confirm15",
+    "confirmation_was_previously_opened_for_other_source_budget_analyses": true
+  },
+  "inputs": {
+    "candidate_bank": "/media/jcole75/8T/arc2026-runs/w512_conjoint_verifier_seed43_step1000_full30_eval_retry2_gh200a_20260830/candidate_bank.json",
+    "candidate_bank_sha256": "2a23bd3734f3798a928177b9c0bbeea2406f5d5d2656912a3a3213b9aeead655",
+    "ranking_details": "/media/jcole75/8T/arc2026-runs/w512_conjoint_verifier_seed43_step1000_full30_eval_retry2_gh200a_20260830/ranking/ranking_details.json",
+    "ranking_details_sha256": "f03e9d2632b51703767ba75cad859f9926e4a787d35be9a9c4382a8ced2a2c9b",
+    "split": "/media/jcole75/8T/arc2026-runs/w512_candidate_verifier_expanded_policy_gate_v1_20260830/paired_split.json",
+    "split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "solutions": "/home/jcole75/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "pre24k_root": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1800Z-gh200b-full30-pre24k-c8-complete/full30_pre24k",
+    "pre24k_archive_sha256sums_sha256": "7643f8003697fd2a69434ecfd8a3d44a372328b326ff6762d5e2437b9b7826f9"
+  },
+  "sources": {
+    "primary": "gh200a_pre32k",
+    "complementary": "gh200b_pre24k",
+    "ranking_formula": "seed43_input_accuracy_mean"
+  },
+  "router": {
+    "features": [
+      "primary_w512_input_accuracy_mean",
+      "primary_w512_input_accuracy_min",
+      "primary_w512_output_accuracy_mean",
+      "primary_w512_output_accuracy_min",
+      "primary_w512_reconstruction_loss_mean",
+      "primary_w512_reconstruction_loss_max"
+    ],
+    "rule_family": "one scalar threshold with primary-missing queries always routed",
+    "accuracy_direction": "route values less than or equal to threshold",
+    "loss_direction": "route values greater than or equal to threshold",
+    "minimum_dev_gain_fraction_of_full_pre24k": 0.6666666666666666,
+    "selection_order": [
+      "minimum historical pre24K task-seconds",
+      "minimum routed task count",
+      "maximum retained dev official points",
+      "lexicographic rule identity"
+    ]
+  },
+  "promotion_gate": {
+    "confirm_additive_official_points_min": 1.5,
+    "confirm_pre24k_historical_task_seconds_fraction_max": 0.5,
+    "confirm_primary_regression_allowed": false,
+    "fresh_disjoint_generation_gate_required_before_notebook_change": true
+  },
+  "safety": {
+    "candidate_generation_uses_query_labels": false,
+    "w512_ranking_uses_query_labels": false,
+    "solutions_loaded_only_for_dev_selection_and_post_freeze_confirmation_scoring": true,
+    "router_requires_only_primary_candidate_metrics_at_inference": true
+  }
+}

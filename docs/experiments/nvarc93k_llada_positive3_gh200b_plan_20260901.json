@@ -1,0 +1,85 @@
+{
+  "schema_version": "nvarc93k-llada-positive3-gh200b-plan-v1",
+  "run_id": "nvarc93k_positive3_gh200b_20260901",
+  "question": "On the three development tasks where the deployable LLaDA step-16 policy produced new Qwen3.8-relative coverage, does exact NVARC93k leave an invalid, placeholder, or copy-input slot that LLaDA can fill without losing an NVARC hit?",
+  "panel": {
+    "task_ids": [
+      "3dc255db",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "role": "development-only positive-task complementarity gate selected from prior LLaDA behavior; not an unbiased score estimate",
+    "query_count": 5
+  },
+  "nvarc": {
+    "model_ref": "jcole75/nvarc-qwen3-4b-step93000/Transformers/bfloat16/1",
+    "model_root": "/home/ubuntu/arc2026/models/nvarc93k-kagglehub-cache/models/jcole75/nvarc-qwen3-4b-step93000/Transformers/bfloat16/1",
+    "notebook": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+    "settings_are_notebook_authoritative": true,
+    "model_sha256": {
+      "added_tokens.json": "cf1224e6a594b51a34b8b9ca6c6dce3026683777521f361e37526b8a33258bce",
+      "config.json": "932e9430395ba3eea4087cba1769241bc7d0dc8d574846862d6983659456a2d0",
+      "conversion_summary.json": "1e0e4d3360c956fe4ffa21d1f2c1d1f659098e9aa51a882d1fc1d983fc55c6dc",
+      "generation_config.json": "fd0abf1e2baa1f9407803a83486767a6e7841164481d750fcaa9b71d31a0ab02",
+      "model-00001-of-00002.safetensors": "cc31de813e8b60b4171c679ae41ea2b5ad3540ebaff78709309e9b9db9f4dbab",
+      "model-00002-of-00002.safetensors": "fa7c9a84270bc2c620068842b534403770d5b4fca2a1101d4ccc005d1f157244",
+      "model.safetensors.index.json": "d2d5b2bffaf2fd27bad4452dfb4d4df80c56a4a77f1ac9c40fdd634845680cd4",
+      "special_tokens_map.json": "f4f79e08d97f4d1c87f8d89264f525c8789da3b73b3bb55d1e12f692f41a7b1b",
+      "tokenizer.json": "af6b9e855f9db3192bd9152607708ebd7700b40f9fc5f792a26af70150a96cd5",
+      "tokenizer_config.json": "e1912aeba4050616cbfe01b34df3f3df2818207eda0056f6eb87c2336936ea90",
+      "vocab.json": "8141a61e47eceec466524bc178bc9c6d5076b7d1b18b456fbd3fdf66cae57f82"
+    }
+  },
+  "runtime": {
+    "python": "/lambda/nfs/east-3/arc2026-drm/qwen35_27b_train/venv/bin/python",
+    "overlay": "/home/ubuntu/arc2026-runtime/nvarc93k-unsloth-py310-v1",
+    "bitsandbytes_overlay": "/home/ubuntu/arc2026-runtime/bitsandbytes-0.48.1/site-packages",
+    "read_only_tree_sha256": "6a8fc5d621e876b0ce8f50a2c2f33f5ae4c98fa8d5fc6534055554414bd54f29",
+    "versions": {
+      "python": "3.10.12",
+      "torch": "2.7.0",
+      "transformers": "5.5.0",
+      "tokenizers": "0.22.1",
+      "trl": "0.24.0",
+      "unsloth": "2026.4.2",
+      "unsloth_zoo": "2026.4.2",
+      "bitsandbytes": "0.48.1",
+      "numpy": "1.24.4",
+      "networkx": "3.4.2"
+    },
+    "model_load_and_peft_smoke_passed": true,
+    "smoke_peak_reserved_bytes": 2480930816
+  },
+  "protocol": {
+    "generation_reads_challenges_only": true,
+    "solutions_are_loaded_only_after_generation": true,
+    "expected_complete_result_keys": [
+      "3dc255db_0",
+      "c7f57c3e_0",
+      "d35bdbdc_0",
+      "d35bdbdc_1",
+      "d35bdbdc_2"
+    ],
+    "merge_policy": "replace only NVARC slots classified invalid, placeholder, or copy_input; preserve every other NVARC slot byte-for-byte",
+    "promotion_gate": "strictly positive official top-2 task-macro delta, zero lost NVARC query hits, zero ineligible changes, complete error-free source run"
+  },
+  "source_sha256": {
+    "notebook": "adf0ba845614ef5c830e7a8cdf0c7f4d6e28caa1aecc33cb2bc77ec8d5893b2f",
+    "run_nvarc_notebook_local.py": "c5b77a2d4f0a631e9e6b2f7091e46997e3f0d7888335ddd35c5be1fda22ce199",
+    "extract_nvarc_notebook.py": "be898f7604f279c2b798ad7995bf5322095818539847f04b0884e17e1c7da227",
+    "audit_nvarc93k_llada_positive3_gate.py": "85545def0314a8cd771d01ba9e9233a703ed5131ef0c5f5e513349700a53802a",
+    "build_llada_eligible_slots_from_nvarc.py": "3cbde3a37c0ab225518ea452f3c6793e21d7b7d106e510121bb507cc714358fe",
+    "run_architects_llada_kaggle_parallel.py": "dbca307484c46de1b081702d75353172269815f365af31b951f729082f89ff44",
+    "qwen_drm_ensemble.py": "c6d85d873662814e80bb1501261ec6401c2c9b386f774bd606b7cbfe188d8648",
+    "challenges": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "llada_archive_sha256sums": "17002166c6eb0a50cdaba578d835485e13fdd1e7cbc99d27e4ac1b88c4af7840"
+  },
+  "handoff": {
+    "preserved_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "require_idle_running_waiting_zero": true,
+    "stop_only_after_all_hash_and_runtime_gates": true,
+    "restore_on_success_failure_or_signal": true,
+    "hard_timeout_seconds": 5400
+  }
+}

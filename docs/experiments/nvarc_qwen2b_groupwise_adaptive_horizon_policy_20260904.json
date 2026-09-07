@@ -1,0 +1,50 @@
+{
+  "schema": "nvarc-qwen2b-groupwise-adaptive-horizon-policy-v1",
+  "status": "preregistered_before_upper_frontier_scoring",
+  "created_utc": "2026-09-04T14:41:10Z",
+  "panel": "ARC-1.5 fixed task_1 through task_30",
+  "upper_frontier_config_sha256": "c34218bce433a3254f4da7fb5dbfe0b9b03f3a76ae25558a8a1557da7246e6fb",
+  "current_horizons": [32, 48, 64, 256, 512, 1024],
+  "current_upper_prompt_steps": 128,
+  "selection_order": [
+    "maximum exact task count",
+    "maximum macro best-attempt cell accuracy",
+    "minimum TTT seconds",
+    "minimum update count"
+  ],
+  "extension_rule": {
+    "quality_order": [
+      "exact task count",
+      "macro best-attempt cell accuracy"
+    ],
+    "trigger": "extend when the largest tested horizon is lexicographically better than the preceding horizon",
+    "next_horizons": [2048, 4096],
+    "fixed_recipe": {
+      "mode": "factorized",
+      "lora_learning_rate": 0.002,
+      "prompt_learning_rate": 0.03,
+      "prompt_steps": 128,
+      "task_group_size": 30,
+      "training_views": 4,
+      "decode_views": 128,
+      "decode_batch_size": 64,
+      "seed": 42
+    },
+    "stop": "first endpoint that does not improve over its predecessor",
+    "unbracketed_at_4096": "report explicitly and reassess compute before another doubling"
+  },
+  "independent_id_stopping_followup": {
+    "required": true,
+    "lora_horizon": "selected only after the LoRA horizon is bracketed",
+    "prompt_step_candidates": [8, 32, 64, 128, 256],
+    "candidate_filter": "retain candidates no greater than the selected LoRA horizon",
+    "eight_step_reason": "retain the previously successful short-ID reference because ID adaptation may stop much earlier than shared LoRA adaptation",
+    "retain_airv128": true,
+    "same_selection_order": true
+  },
+  "label_boundary": {
+    "policy_fixed_before_256_512_1024_predictions_are_scored": true,
+    "extensions_use_challenge_and visible_support_outputs_only during prediction": true,
+    "solutions_opened_only_after_each extension submission is frozen": true
+  }
+}

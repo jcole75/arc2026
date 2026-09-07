@@ -1,0 +1,13 @@
+# Uppercase replicate 1 observer gap
+
+User questioned why uppercase scored 50% with only two training-check failures. These are separate measures: 14/16 tasks matched training examples, but the final query submission earns 9/16 task-macro points (56.25%). The last externally captured snapshot earns 8/16 (50%).
+
+Remote arm: `opencode_board_encoding_development_retry1_20260905/uppercase-r0`. Last receipt is checkpoint_000016, observed at 1788614477.4815133 with 15 records and submission hash 0bca7855552311f60ceec1fa68c7969af72f9ac0cae9b496caca9ff32a661dec. Final submission differs only for c3fa4749, whose two query answers are both correct. Final file mtime is 1788614758.742231; GENERATION_FROZEN is 2026-09-05T13:25:58+00:00. Start is 1788612426.7470126. The last update was missed by the publication observer.
+
+Dashboard now distinguishes captured cutoff scores from final-submission scores. Completed-task table columns separately show training-example match and final query top-1/top-2 correctness. Targets are read only locally for completed runs; generation settings remain unchanged.
+
+Required follow-up before final reporting: audit observer exit semantics and inspect every arm for missed terminal publications. Preserve original receipts; do not fabricate retrospective observation times or silently treat final file mtime as external delivery proof. Report the captured cutoff lower bound and final-submission correctness separately wherever they differ. Final paired selection remains governed by the frozen criterion unless a justified, disclosed protocol correction is made; no such correction has been applied here.
+
+Follow-up inspection: among the five completed arms, digits-r0/r1 and lowercase-r0/r1 have terminal checkpoint_000018 receipts matching their final submissions exactly. Only uppercase-r0 has a gap, on c3fa4749. Its final record metadata is coherent: sequence 18, 17 records, checkpoint time 1788614758.7231252, canonical submission SHA dfe9a4e243dfba7a9f09152f73b16a8b300243a0f648fa104b783857286a5bb7, equal to the canonical hash of the final submission. No OBSERVER_COMPLETE or OBSERVER_TIMEOUT marker exists.
+
+Code inspection identifies a likely shutdown race: the observer samples every two seconds, while the arm launcher marks generation frozen and its cleanup stops the model container then terminates the observer without requesting a final sample. A quick shutdown can miss the last publication. This explains the evidence but is an inferred cause, not a captured signal trace. Remaining-arm audit is still required. Existing frozen launchers have not been changed during this study.

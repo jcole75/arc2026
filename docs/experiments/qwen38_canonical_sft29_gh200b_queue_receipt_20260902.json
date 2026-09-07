@@ -1,0 +1,45 @@
+{
+  "schema_version": "qwen38-canonical-sft29-gh200b-queue-receipt-v1",
+  "created_utc": "2026-09-02T05:03:22Z",
+  "state": "QUEUED_NOT_RUNNING",
+  "host": "ubuntu@192.222.56.189",
+  "service": "arc-gh200b-qwen38-canonical-sft29-sweep-20260902.service",
+  "queue_bundle": "/home/ubuntu/arc2026-staged/qwen38-canonical-sft29-queue-20260902",
+  "queue_manifest_sha256": "596c2b06ddd6a4a2503be6c429b84fb114dbaaa3c8d2ca3e456fb7d6b6f48a81",
+  "waiter": {
+    "path": "scripts/wait_launch_gh200b_qwen38_canonical_sft29_after_commit_rescue_20260902.sh",
+    "sha256": "822e4fd6acf699f1bd6ca94b76690c99156d2e4ccf73d1768d6a39cc015d9bd1"
+  },
+  "service_unit": {
+    "path": "scripts/arc-gh200b-qwen38-canonical-sft29-sweep-20260902.service",
+    "sha256": "b95eace5b21906cff86b6a6dee9f2aae96a91a4425275971a000d15eed538c80"
+  },
+  "dependency": {
+    "service": "arc-gh200b-qwen38-opencode-commit-rescue-gate8-20260902.service",
+    "root": "/home/ubuntu/arc2026/eval_out/qwen38_opencode_commit_rescue_gate8_c8_gh200b_20260902",
+    "required_markers": [
+      "REMOTE_COMPLETE",
+      "SERVER_RESTORED",
+      "LOCAL_AUDIT_COMPLETE"
+    ],
+    "must_be_inactive_before_launch": true,
+    "controller_collector_sha256": "5dacb3a6bb1bc3c5813ab74e6de0195f0b5d76f2edd38ca74f78f8738c430d0e"
+  },
+  "sft_stage": {
+    "path": "/home/ubuntu/arc2026-staged/qwen38-canonical-sft29-20260902",
+    "manifest_sha256": "2d3a3095a4abeaef9ef243ca88119e309f6d8d31c30fa93eee21ad12b6dae3fe",
+    "launcher_sha256": "4a88c89d98ffc47d619403bbfb9619436c2191e84ffd8fa8791b2c0eb094676e"
+  },
+  "observed_systemd_state": {
+    "dependency_job": "start running",
+    "successor_job": "start waiting",
+    "successor_exec_main_pid": 0
+  },
+  "safety": {
+    "gpu_touched_by_queue": false,
+    "active_commit_rescue_interrupted": false,
+    "production_server_changed": false,
+    "sft_output_root_created": false,
+    "waiter_rechecks_single_arc_owner_before_handoff": true
+  }
+}

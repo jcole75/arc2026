@@ -1,0 +1,66 @@
+{
+  "schema_version": "nvarc93k-kaggle-submission-freeze-v1",
+  "status": "READY_NOT_PUSHED",
+  "decision": {
+    "primary": "NVARC Qwen3-4B step93000 only",
+    "excluded": [
+      "LLaDA public-4bit fallback",
+      "OpenCode fallback",
+      "learned correctness router"
+    ],
+    "reason": "Only the NVARC93k lineage is Kaggle-deployable, runtime-reconstructed, and backed by a repeatable 29.03 historical score. Tested LLaDA variants did not add a deployable improvement."
+  },
+  "notebook": {
+    "path": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+    "sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "num_gpus": 4,
+    "run_seconds": 43200,
+    "timeout_safety_seconds": 600,
+    "max_seconds_per_key": 1320,
+    "ttt_group_size": 1,
+    "inference_group_size": 1,
+    "max_seq_length": 8192,
+    "n_guesses": 2,
+    "train_aug_permute_n": 4,
+    "effective_training_augmentations_per_task": 32,
+    "inference_aug_permute_n": 2,
+    "lora_rank": 64,
+    "lora_alpha": 128,
+    "learning_rate": 5e-05,
+    "kgmon_rescoring_mode": "both",
+    "submission_checkpointing": "parent-side atomic make_submission.py refresh whenever worker output artifacts change, plus final refresh",
+    "job_order": "ascending visible training-and-test-input cell count, then task id; no test outputs used"
+  },
+  "kaggle": {
+    "kernel_id": "jcole75/nvarc93k-repeatable-n4-2-l4x4-20260901",
+    "competition": "arc-prize-2026-arc-agi-2",
+    "accelerator": "NvidiaL4",
+    "machine_shape": "NvidiaL4",
+    "offline": true,
+    "private": true,
+    "earliest_push_at": "2026-09-01T19:00:00-05:00",
+    "gpu_quota_snapshot": {
+      "total_hours": 60.0,
+      "used_hours": 49.071668333333335,
+      "reserved_hours": 0.0,
+      "remaining_unreserved_hours": 10.928331666666665,
+      "refresh_at": "2026-09-05T00:00:00+00:00"
+    }
+  },
+  "sources": {
+    "push_helper_sha256": "e9fd495ab8971187e1635a2c74d76522f49354215e03ac001105cfd4a6caa7e4",
+    "submission_watch_patch_sha256": "2c61f87bcc7350ceb18db402b0bf38c2af79fec8c7b835508bad061a8604deef",
+    "visible_sjf_patch_sha256": "7cf0c6cb1ca413abdb13b1e724dcdadea94ffeaf5911d47c524f4b08f3953b5f",
+    "visible_feature_result_sha256": "1016df5ab33a41864547ffb7756b8f8f70e9eeb00c454d0e500342d5972edde5",
+    "test_sha256": "408581d681e4ce108e30c7eb2ab181bbae5f86a13fccff98092c1b8c48ecea16"
+  },
+  "verification": {
+    "ruff": "PASS",
+    "py_compile": "PASS",
+    "pytest": "7 passed",
+    "notebook_writefile_compile": "PASS",
+    "push_dry_run": "PASS",
+    "pushed": false,
+    "submitted": false
+  }
+}

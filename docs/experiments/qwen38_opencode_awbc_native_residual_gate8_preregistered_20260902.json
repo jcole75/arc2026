@@ -1,0 +1,497 @@
+{
+  "schema_version": "qwen38-opencode-awbc-native-residual-gate8-v1",
+  "status": "local_preregistration_scaffold_not_queued",
+  "launch_status": "NOT_LAUNCHED",
+  "remote_staging_permitted": false,
+  "purpose": "Determine whether one AWBC native-write checkpoint improves NVARC-residual OpenCode solves per hour while retaining every valid NVARC candidate.",
+  "design_boundary": "This is a label-safe public-training transfer gate. It is not an unbiased ARC-2 estimate and cannot authorize a Kaggle push, submission, or production replacement.",
+  "selection": {
+    "helper": {
+      "path": "scripts/prepare_qwen38_awbc_native_residual_gate_panel_20260902.py",
+      "sha256": "b2f14b18ec617e5105f03e588f12b114d8ca5ef1575c0816dae0b4592264420c"
+    },
+    "panel_size": 8,
+    "salt": "qwen38-opencode-awbc-native-residual-gate8-v1",
+    "method": "ascending SHA256(UTF8(salt + ':' + task_id)); task_id is the only tie-break",
+    "selection_features": [
+      "task_id",
+      "presence_of_at_least_one_sealed_NVARC_empty_slot"
+    ],
+    "scores_shapes_runtimes_or_labels_used": false,
+    "panel_output_contains": [
+      "task IDs",
+      "selection keys",
+      "sealed challenge/NVARC/exclusion hashes",
+      "empty test-index counts only"
+    ],
+    "panel_output_does_not_contain": [
+      "test outputs",
+      "solutions",
+      "scores",
+      "test grids",
+      "model responses"
+    ],
+    "fail_closed": "Require exactly eight eligible task IDs with residual slots after the NVARC freeze; do not widen by score, shape, or runtime and do not launch if fewer exist."
+  },
+  "challenge_source": {
+    "path": "data/arc-agi-2_training_challenges.json",
+    "sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "selection_pool": "public training tasks only",
+    "test_projection": "input-only; no test output field may enter any agent workspace"
+  },
+  "excluded_sources": [
+    {
+      "name": "native write-tool AWBC v2 corpus",
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/manifest.json",
+      "sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+      "task_count": 18,
+      "task_ids_sha256": "25185dac2a90471ffa0e01d65fe49e3f39d45ca09d6a279653fbbe8d00f6c5af"
+    },
+    {
+      "name": "legacy verifier-AWBC v1 corpus",
+      "path": "eval_out/qwen38_opencode_verifier_awbc_shortest30_v1_20260902/manifest.json",
+      "sha256": "ea0a63b22228fd75c61cc3779f0ef021f564c7234a52aa6d1b04f05295379f57",
+      "task_count": 21,
+      "task_ids_sha256": "7397363d9fdce72f830dd77edab48ff4f211451174a4c91a3c325978d6d427d7"
+    },
+    {
+      "name": "AWBC gate16 development and confirmation panels",
+      "path": "docs/experiments/qwen38_opencode_write_tool_awbc_gate16_panel_20260902.json",
+      "sha256": "85924132f7a03204a4c3b4f149e2ac71cb6713e8a34ee3d0085443bbaf1ea20b",
+      "task_count": 16,
+      "task_ids_sha256": "70e78e0e41e06b29bb5f19d96971a111099bd3c68dac272f858b9f05c3305f62"
+    },
+    {
+      "name": "canonical compact-SFT29 train and validation",
+      "path": "eval_out/qwen38_canonical_direct_sft29_v2_20260902/SHA256SUMS",
+      "sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+      "task_count": 29,
+      "task_ids_sha256": "f5495db372a46b0dd20fd5ea0dacd0c040372d59b0d0024fd306f7ce20374f01"
+    },
+    {
+      "name": "canonical compact-SFT matched OpenCode gate8",
+      "path": "docs/experiments/qwen38_canonical_sft_matched_opencode_gate8_panel_20260902.json",
+      "sha256": "1c3e3ad4e7aeb677187fb2d1d84bcbe4bbe048474737607c56ab28cbdffc0db8",
+      "task_count": 8,
+      "task_ids_sha256": "dc860bf0358f94e25f4bfe55fe35394b50a5ba812ab0aa6358ad32788a4da15a"
+    },
+    {
+      "name": "canonical compact-SFT holdout15 confirmation",
+      "path": "docs/experiments/qwen38_canonical_sft_holdout15_confirm_panel_20260902.json",
+      "sha256": "5208925ad11a8499be39016611ee86cb0b4f6ef116b0c31eb445e96c782b0e48",
+      "task_count": 15,
+      "task_ids_sha256": "614a433a119cf785b4ec715fd11bb9ac55a8fc37c68695fd350b913243f86f13"
+    },
+    {
+      "name": "natural DPO authoritative144 task union",
+      "path": "eval_out/qwen38_natural_direct_dpo_authoritative144_20260901/SHA256SUMS",
+      "sha256": "0cb79d372248bed941464147c236e165d7afede283445cebe796f30ebe4a9b2a",
+      "task_count": 144,
+      "task_ids_sha256": "33232c515023c4d6fca85e4ecd0cead93884f2edb7c02fb7f037f742f1b600cb"
+    },
+    {
+      "name": "natural DPO fixed generation gate24",
+      "path": "docs/experiments/qwen38_natural_dpo_fixed_generation_gate24_plan_20260901.json",
+      "sha256": "e5d04b49abdd30ee48962acea27fde44ac59044efbf4ec84acc955e2954284a7",
+      "task_count": 24,
+      "task_ids_sha256": "83a47b6fb15e5b0157a4957d96b3e83f12ec6bf603a7fa17e4a0f1577a8be685"
+    },
+    {
+      "name": "OpenCode commit-rescue gate8",
+      "path": "docs/experiments/qwen38_opencode_commit_rescue_gate8_panel_20260902.json",
+      "sha256": "90fbbea597c530f21c915a56d14b467a9e9bb0ae7c57c19b454d8028045c1f52",
+      "task_count": 8,
+      "task_ids_sha256": "25b34d08c61a9de4110e4dd6ff3ff91372eef2d21eb0afbbd5102b2d7e2afc55"
+    }
+  ],
+  "nvarc_freeze_contract": {
+    "root": "UNBOUND_REQUIRED_INPUT",
+    "status": "UNBOUND_FAIL_CLOSED",
+    "required_files": [
+      "submission.json",
+      "slot_report.json",
+      "NVARC_FREEZE.json",
+      "SHA256SUMS",
+      "NVARC_PREDICTIONS_COMPLETE"
+    ],
+    "receipt_schema": {
+      "status": "frozen",
+      "submission_path": "submission.json",
+      "slot_report_path": "slot_report.json",
+      "submission_sha256": "required and verified",
+      "slot_report_sha256": "required and verified",
+      "task_ids_sha256": "required and verified",
+      "labels_used_for_generation": false,
+      "test_inputs_executed": false,
+      "execution_feedback_to_model": false,
+      "solutions_available_to_generation": false
+    },
+    "slot_report_contract": "Use the canonical classify_nvarc_slots report (optionally wrapped in a slots object); each query must provide empty as a subset of attempt_1/attempt_2. Never infer emptiness from [[0]] alone because a decoded zero grid can be valid.",
+    "sealing": "SHA256SUMS must cover submission.json, slot_report.json, NVARC_FREEZE.json, and the completion marker; the panel binds all resulting hashes. The receipt does not contain a SHA256SUMS self-digest because that would be circular.",
+    "label_boundary": "NVARC generation is prompt/training-only. Public solutions and test execution remain controller-only after every model artifact freezes."
+  },
+  "provisional_candidate": {
+    "selection_status": "UNSELECTED_PROVISIONAL_DIAGNOSTIC_ONLY",
+    "source": "remote AWBC sweep diagnostic cross-entropy leader; not quality-selected by native OpenCode",
+    "model_id": "write_awbc_lr2e5_s32",
+    "adapter_path": "arms/write_awbc_lr2e5/checkpoint-32/adapter",
+    "adapter_model_sha256": "b0a485ab8d98ccdac0fd6e314491fe7ff9372f85dca2d3364d41f6cdbc7f18df",
+    "adapter_config_sha256": "2474189c197d1a47a06e9036d8bd39eee25cda0f6f397751f18923fba1f35af7",
+    "source_sweep_manifest_sha256": null,
+    "source_sweep_archive_local_sha256": null,
+    "promotion_allowed_from_this_field": false,
+    "required_before_generation": [
+      "adapter files copied to the evaluation host",
+      "both adapter hashes reverified",
+      "candidate model ID and adapter path recorded in launch receipt",
+      "native OpenCode gate completed"
+    ]
+  },
+  "model_identity": {
+    "base_name": "Qwen3.8-27B",
+    "base_revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "base_precision": "BF16",
+    "base_model_root": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "base_model_snapshot_manifest_sha256": null,
+    "base_model_snapshot_manifest_status": "UNBOUND_REQUIRED_INPUT",
+    "serving_image": "vllm/vllm-openai:v0.27.1",
+    "serving_image_id": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+    "serving_container_production_name": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "serving_container_production_id": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "served_base_model_id": "qwen38-sft-base",
+    "served_candidate_model_id": "write_awbc_lr2e5_s32",
+    "tokenizer_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "tokenizer_config_sha256": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27"
+  },
+  "native_opencode_runtime": {
+    "binary_path": "/home/jcole75/.opencode/bin/opencode",
+    "version": "1.18.21",
+    "binary_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+    "config_path": "/home/jcole75/.config/opencode/opencode.jsonc",
+    "config_sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61",
+    "native_command_contract": "opencode run --pure --dir <fresh-workspace> --model llama.cpp/<served-model-id> --variant xhigh --auto --format json",
+    "direct_vllm_proposal_calls_are_quality_evidence": false,
+    "required_transcript": [
+      "raw OpenCode JSON events",
+      "native write/edit tool calls",
+      "tool trace",
+      "step_finish usage",
+      "session identity",
+      "final solver state and hashes"
+    ],
+    "request_seed": null,
+    "seed_claim": "none; OpenCode path exposes no deterministic request seed"
+  },
+  "harness_bindings": {
+    "opencode_arc_runner": {
+      "path": "src/modules/opencode_arc_runner.py",
+      "sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+      "reuse": [
+        "seed_task_code_workspace",
+        "run_opencode_agent",
+        "extract_opencode_tool_trace",
+        "extract_opencode_usage"
+      ]
+    },
+    "fallback_runner": {
+      "path": "scripts/run_nvarc_opencode_fallback.py",
+      "sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8",
+      "required_entrypoint": "--single-code-only",
+      "required_flags": [
+        "--prompt-only-test-inputs",
+        "--opencode-sandbox",
+        "--sandbox-network-mode isolated",
+        "--raw-tool-recovery-rounds 0",
+        "--job-order visible-sjf"
+      ]
+    },
+    "protocol_harness": {
+      "path": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64",
+      "required_function": "evaluate_code_only_task"
+    },
+    "ensemble_module": {
+      "path": "src/modules/nvarc_opencode_ensemble.py",
+      "sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+      "required_functions": [
+        "classify_nvarc_slots",
+        "build_opencode_jobs",
+        "merge_nvarc_with_opencode",
+        "verify_retained_nvarc_slots",
+        "summarize_slot_report"
+      ]
+    },
+    "arc_tools": {
+      "path": "src/modules/arc_tools.py",
+      "sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+    },
+    "arc_eval_parser": {
+      "path": "scripts/arc_eval_parse.py",
+      "sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0"
+    },
+    "sandbox_audit": {
+      "path": "scripts/audit_opencode_sandbox_run.py",
+      "sha256": "1dee1ab46f0a3dacba6891a9d686bf92221628cc86e163bf6683c448c626325d"
+    },
+    "independent_scorer": {
+      "path": "scripts/independent_rescore_opencode_records.py",
+      "sha256": "02556ef754c35872dd3c50a8c74794c1fbf38c4fc1ed01f7645d880b7b553da3"
+    },
+    "panel_helper": {
+      "path": "scripts/prepare_qwen38_awbc_native_residual_gate_panel_20260902.py",
+      "sha256": "b2f14b18ec617e5105f03e588f12b114d8ca5ef1575c0816dae0b4592264420c"
+    }
+  },
+  "native_write_schema": {
+    "sha256": "a59cb12c421d388a7269339505f3ff47fa9e69df4766d8abf09365695ec29ef6",
+    "function_name": "write",
+    "required_arguments": ["content", "filePath"],
+    "file_path": "/workspace/solver.py",
+    "additional_properties": false,
+    "edit_tool": "native OpenCode edit events are allowed only when the exact pinned runtime records them; a direct API reconstruction is not acceptable evidence"
+  },
+  "serving_and_admission": {
+    "dtype": "bfloat16",
+    "enable_lora": true,
+    "max_lora_rank": 8,
+    "max_loras": 1,
+    "max_cpu_loras": 1,
+    "max_model_len": 65536,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "tool_call_parser": "qwen3_coder",
+    "reasoning_parser": "qwen3",
+    "language_model_only": true,
+    "admission": {
+      "method": "eight overlapping HTTP capacity probes across base and candidate model IDs",
+      "quality_requests_use_native_opencode": true,
+      "direct_http_is_quality_evidence": false,
+      "longest_request_accounting": "must pass before generation; bind tokenizer and prompt accounting receipt",
+      "zero_request_production_handoff_required": true
+    }
+  },
+  "evaluation_policy": {
+    "context_size": 65536,
+    "output_limit": 32768,
+    "reasoning": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "single_code_only": true,
+    "raw_tool_recovery_rounds": 0,
+    "prompt_only_test_inputs": true,
+    "test_inputs_in_agent_workspace": false,
+    "test_inputs_in_model_prompt": true,
+    "test_outputs_in_model_prompt_or_workspace": false,
+    "isolated_bubblewrap": true,
+    "sandbox_network_mode": "isolated",
+    "scheduler": "visible-sjf",
+    "fresh_workspace_and_session_per_task_arm": true,
+    "worker_concurrency": 8,
+    "request_attempts": 1,
+    "per_arm_deadline_seconds": 1320,
+    "overall_hard_bound_seconds": 9000,
+    "retries_or_silent_truncation": false
+  },
+  "replication": {
+    "replicates": 2,
+    "arms": ["base_native_opencode", "awbc_native_opencode"],
+    "orders": [
+      ["base_native_opencode", "awbc_native_opencode"],
+      ["awbc_native_opencode", "base_native_opencode"]
+    ],
+    "session_policy": "fresh independent OpenCode session and workspace for every task/arm/replicate",
+    "seed_policy": "seed=null; record session IDs and order; make no deterministic-seed claim",
+    "same_task_and_runtime": true,
+    "same_server_and_sampling": true
+  },
+  "primary_retention": {
+    "nvarc_prediction_set_is_immutable": true,
+    "retained_slots_must_be_byte_identical": true,
+    "merge_function": "merge_nvarc_with_opencode",
+    "pre_merge_check": "verify_retained_nvarc_slots",
+    "allowed_mutation": "append a valid native OpenCode candidate only into an explicitly empty attempt slot",
+    "forbidden_mutation": [
+      "overwrite retained NVARC candidate",
+      "reorder attempts",
+      "replace a valid NVARC candidate",
+      "fill a non-empty slot",
+      "merge partial task groups"
+    ],
+    "atomic_merge": true,
+    "primary_hashes": {
+      "submission_sha256": null,
+      "slot_report_sha256": null,
+      "freeze_receipt_sha256": null,
+      "status": "UNBOUND_UNTIL_SEALED_NVARC_ROOT_IS_SUPPLIED"
+    }
+  },
+  "rollback": {
+    "production_container_must_be_stopped_only_after_zero_requests": true,
+    "evaluation_container_stop": "after final arm and zero running/waiting requests",
+    "restore_on": ["normal exit", "SIGTERM", "SIGINT", "timeout", "exception", "admission failure"],
+    "restore_target_name": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "restore_target_id": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "post_restore_checks": [
+      "/health succeeds",
+      "/v1/models serves qwen38-nvfp4",
+      "num_requests_running=0",
+      "num_requests_waiting=0",
+      "evaluation container absent",
+      "production model identity matches launch receipt"
+    ],
+    "primary_artifacts_touched": false,
+    "remote_staging_or_launch_from_this_plan": false
+  },
+  "label_safety": {
+    "generation_receives": "training demonstrations and prompt-only current test inputs according to the pinned harness",
+    "generation_does_not_receive": [
+      "test outputs",
+      "public solutions",
+      "NVARC scores",
+      "other arm responses",
+      "host execution results",
+      "task labels as model features"
+    ],
+    "host_execution": "after each model session freezes; in isolated sandbox",
+    "host_scoring": "only after all raw generation artifacts for the comparison are immutable",
+    "adaptation": "no online adaptation and no label feedback",
+    "audit_requirement": "reject any forbidden test execution, solution access, network access, or provenance violation"
+  },
+  "metrics": {
+    "standalone_quality": [
+      "official task-macro top1",
+      "official task-macro top2",
+      "exact tasks",
+      "query hits",
+      "executable-valid rate"
+    ],
+    "nvarc_union_quality": [
+      "NVARC-only official top1/top2",
+      "base-union official top1/top2",
+      "AWBC-union official top1/top2",
+      "NVARC-only exact/query",
+      "base-union exact/query",
+      "AWBC-union exact/query",
+      "NVARC-unique exact/query gains",
+      "duplicate gains",
+      "retained-slot count and hashes"
+    ],
+    "operational": [
+      "native write/edit validity",
+      "training-verifier pass",
+      "solver-stub rate",
+      "request errors",
+      "protocol failures",
+      "sandbox forbidden accesses",
+      "retry count",
+      "truncation",
+      "fallback or rescue use"
+    ],
+    "efficiency": [
+      "input/reasoning/completion tokens",
+      "aggregate task seconds",
+      "critical-path wall seconds",
+      "points/hour",
+      "exact solves/hour",
+      "residual tokens and wall per added exact solve",
+      "cost per added solve"
+    ],
+    "accounting": "Do not double-charge a shared artifact; report standalone generation ledger and deployed NVARC-residual counterfactual ledger separately."
+  },
+  "decision": {
+    "result_vocabulary": ["REJECT_NATIVE_AWBC", "ADVANCE_TO_NVARC_UNION"],
+    "quality_gate": "AWBC must be at least base on pooled and each replicate for standalone and NVARC-union top1/top2, exact tasks, query hits, and executable-valid rate.",
+    "unique_gain_gate": "Require at least one AWBC-only exact solve on a task/query where every retained NVARC candidate is wrong or empty; duplicate gains do not satisfy this requirement.",
+    "retention_gate": "All retained NVARC slots must remain byte-identical and no slot may be lost.",
+    "error_gate": "No increase in request errors, protocol failures, sandbox violations, retries, or truncation.",
+    "efficiency_tie_path": "If quality is exactly tied, require at least 15 percent lower residual completion-token or c8 wall cost and no per-replicate regression.",
+    "quality_improvement_cost_cap": "If quality improves, allow at most 110 percent of base residual cost/wall and require exact solves/hour non-decrease.",
+    "replicate_rule": "Pooled success alone is insufficient; the quality and safety predicates must hold in both counterbalanced fresh-session replicates.",
+    "hard_reject": [
+      "missing or mutable NVARC freeze",
+      "missing adapter model/config hash",
+      "direct API proposal substituted for native OpenCode transcript",
+      "any primary mutation",
+      "any label/test-output leakage",
+      "any protocol/sandbox violation",
+      "any retry or deadline overrun",
+      "no positive unique additive solve",
+      "standalone or union regression"
+    ],
+    "promotion": false,
+    "next_if_advanced": "Run a separate disjoint 15/24 NVARC-union confirmation or exact L4 packaging test; this eight-task gate never authorizes Kaggle submission."
+  },
+  "launch_preconditions": {
+    "all_required_before_any_remote_action": [
+      "sealed NVARC root generated with helper contract",
+      "panel generated and audited by helper",
+      "panel task IDs have exactly eight NVARC residual tasks",
+      "base model snapshot manifest hash bound",
+      "provisional adapter copied and both hashes reverified",
+      "remote OpenCode binary/version/hash verified",
+      "all harness/audit/scorer hashes verified on remote bundle",
+      "longest-request accounting passes",
+      "real mixed base/AWBC c8 admission passes",
+      "exact production owner and zero-request handoff recorded",
+      "rollback/finalizer/controller collector staged and hash-bound",
+      "fresh ownership/capacity check passes",
+      "explicit user authorization for remote staging/launch is present"
+    ],
+    "unresolved_bindings": {
+      "nvarc_root": null,
+      "nvarc_submission_sha256": null,
+      "nvarc_slot_report_sha256": null,
+      "nvarc_freeze_receipt_sha256": null,
+      "nvarc_sha256sums_sha256": null,
+      "panel_sha256": null,
+      "base_model_snapshot_manifest_sha256": null,
+      "adapter_source_sweep_manifest_sha256": null,
+      "remote_launcher_sha256": null,
+      "remote_service_sha256": null,
+      "finalizer_sha256": null,
+      "controller_collector_sha256": null,
+      "remote_opencode_binary_sha256": null
+    },
+    "current_status": "NOT_LAUNCHED; this local scaffold intentionally fails closed until every unresolved binding is supplied."
+  },
+  "diagnostic_exclusions": {
+    "direct_proposal_screen": {
+      "path": "scripts/run_qwen38_native_write_proposal_screen.py",
+      "sha256": "9e4f02a9cd4d1260a8bec3b69765de08db5bdb3dc4b8df3117a65ae266e43470",
+      "role": "diagnostic only; its direct HTTP tool-call records cannot be used as native OpenCode production evidence"
+    },
+    "prepared_fresh_proposal_plan": {
+      "path": "docs/experiments/qwen38_opencode_awbc_proposal_fresh_base_gate8_plan_20260902.json",
+      "sha256": "4671e8c0060e7c37d89051c73077d032ad93b49a402fd03b7a25b02a84ab4666",
+      "role": "reference only; it has unbound NVARC/adapter/trajectory hashes and a saved-B proposal cascade that is not the smallest native production gate"
+    },
+    "prepared_fresh_proposal_panel": {
+      "path": "docs/experiments/qwen38_opencode_awbc_proposal_fresh_base_gate8_panel_20260902.json",
+      "sha256": "3e0d980283db9e49005a682b29140a4241f22d37547a6dafd64857b929c0e228",
+      "role": "reference only; residual-slot eligibility must be recomputed after the sealed NVARC freeze"
+    }
+  },
+  "local_verification": {
+    "files_created": [
+      "scripts/prepare_qwen38_awbc_native_residual_gate_panel_20260902.py",
+      "src/tests/test_prepare_qwen38_awbc_native_residual_gate_panel.py"
+    ],
+    "test_command": "pytest -q src/tests/test_prepare_qwen38_awbc_native_residual_gate_panel.py",
+    "lint_commands": [
+      "ruff check scripts/prepare_qwen38_awbc_native_residual_gate_panel_20260902.py src/tests/test_prepare_qwen38_awbc_native_residual_gate_panel.py",
+      "ruff format --check scripts/prepare_qwen38_awbc_native_residual_gate_panel_20260902.py src/tests/test_prepare_qwen38_awbc_native_residual_gate_panel.py",
+      "python3 -m py_compile scripts/prepare_qwen38_awbc_native_residual_gate_panel_20260902.py src/tests/test_prepare_qwen38_awbc_native_residual_gate_panel.py"
+    ],
+    "panel_helper_sha256": "b2f14b18ec617e5105f03e588f12b114d8ca5ef1575c0816dae0b4592264420c",
+    "test_sha256": "df89f2243dd8edd813acbcf632bce64a7b9c9a2c598e69d18ff3c765e556746e",
+    "remote_actions": false,
+    "generated_labels": false
+  }
+}

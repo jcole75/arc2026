@@ -1,0 +1,70 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-precommit-only-intervention-ab8-c4x2-gh200b-v1",
+  "question": "Can the direct precommit stage be removed without lowering matched OpenCode quality when the full solver budget and every other generation setting remain fixed?",
+  "role": "Mechanism and throughput gate, not an unbiased ARC score estimate.",
+  "panel": {
+    "path": "docs/experiments/qwen38_precommit_ab8_panel_20260831.json",
+    "task_count": 8,
+    "query_count": 14,
+    "selection_used_solution_labels": true,
+    "generation_receives_solution_labels": false
+  },
+  "shared": {
+    "host": "ubuntu@192.222.56.189",
+    "model_id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 14400,
+    "recovery_timeout_seconds": 1,
+    "final_candidate_timeout_seconds": 1,
+    "reconcile_output_limit": 12288,
+    "reconcile_timeout_seconds": 900,
+    "direct_output_limit": 8192,
+    "direct_candidate_output_limit": 12288,
+    "final_candidate_reasoning_budget": 2048,
+    "airv_mode": "single",
+    "job_order": "visible-sjf",
+    "concurrency_per_arm": 4,
+    "aggregate_concurrency": 8,
+    "deadline_seconds": 7200,
+    "final_buffer_seconds": 60,
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "solver_use_precommit_reasoning": false,
+    "solution_file_available_to_generation": false
+  },
+  "arms": [
+    {
+      "name": "full_precommit_control",
+      "precommit_timeout_seconds": 14400,
+      "precommit_reasoning_budget": 8192,
+      "precommit_output_limit": 32768,
+      "precommit_unrestricted_reasoning": true,
+      "precommit_format_repair": false
+    },
+    {
+      "name": "no_precommit_candidate",
+      "precommit_timeout_seconds": 1,
+      "precommit_reasoning_budget": 0,
+      "precommit_output_limit": 1,
+      "precommit_unrestricted_reasoning": false,
+      "precommit_format_repair": false
+    }
+  ],
+  "promotion_gate": {
+    "required_protocol_clean": true,
+    "candidate_official_top2_points_at_least_control": true,
+    "candidate_strict_top2_points_at_least_control": true,
+    "candidate_task_worker_seconds_at_most_control_ratio": 0.9,
+    "candidate_solver_stage_settings_must_match_control": true,
+    "notebook_promotion_requires_actual_l4_compatibility_review": true
+  },
+  "rollback": {
+    "preserve_server": true,
+    "production_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "do_not_restart_or_reconfigure_vllm": true
+  }
+}

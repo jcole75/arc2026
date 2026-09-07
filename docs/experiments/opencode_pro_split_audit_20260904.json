@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "partition_counts": {
+    "training_pool_ids": 735,
+    "development_ids": 16,
+    "confirmation_ids": 16
+  },
+  "pilot_ids": [
+    "e9b4f6fc",
+    "4347f46a",
+    "c35c1b4c",
+    "b9b7f026"
+  ],
+  "exact_demonstration_set_overlap": false,
+  "query_solutions_read": false,
+  "query_outputs_used": false,
+  "mechanism_family_disjointness": "not established by task IDs or exact-duplicate checks",
+  "historical_exclusion_scope": "bounded metadata inventory; no claim of an exhaustive historical trajectory audit",
+  "source_sha256": {
+    "eval_out/opencode_pro_phase0_retry1_bundle_20260904/split_manifest.json": "3650adbda07de7ddd9ab9d686fe9f5f5084b63d9e562e10585f7e74213e5a4f4",
+    "data/arc-agi-2_training_challenges.json": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "data/arc-agi-2_evaluation_challenges.json": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8"
+  }
+}

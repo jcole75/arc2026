@@ -1,0 +1,47 @@
+{
+  "format_version": 1,
+  "protocol": "w512-cap24-group-deployment-gate-v1",
+  "question": "Does the paired 1,800-second 24K generation source retain useful additive coverage when ranked by the already-selected seed-43 conjoint verifier?",
+  "ranking_input": {
+    "candidate_bank_path": "eval_out/w512_candidate_verifier_cap24_group_bank_20260830.json",
+    "candidate_bank_sha256": "837d0d6d698b10eb2ca9c7463c82ee544a7c5a839dd27fe2cff825152de56685",
+    "paired_split_path": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+    "paired_split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "checkpoint_seed": 43,
+    "checkpoint_step": 1000,
+    "checkpoint_sha256": "5eb53b4ca5fb764fd9d25092ececff65b155297fdfdd0750736ece340ada4f36",
+    "mask_rates": [0.25, 0.5, 0.75, 1.0]
+  },
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "fixed_formula": "seed43_input_accuracy_mean",
+    "fixed_source_group": "cap24_stage1800",
+    "selection_used_solution_labels": false,
+    "confirmation_labels_used_for_selection": false,
+    "preserve_primary_attempt_1": true
+  },
+  "source_groups": [
+    {
+      "name": "cap24_stage1800",
+      "sources": ["cap24_dev", "cap24_confirm"],
+      "dev15_wall_seconds": 4103.16,
+      "confirm15_wall_seconds": 4114.01,
+      "stage_timeout_seconds": 1800,
+      "precommit_output_limit": 24576
+    }
+  ],
+  "excluded_ranking_sources": ["gh200b_pre24k", "gh200b_pre32k"],
+  "exclusion_reason": "The older long-running sources are present only to make every bank query structurally rankable; the grouped-source scorer must never admit them into the capped deployment policy.",
+  "scoring": {
+    "solution_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "panels": ["dev15", "confirm15", "full30"]
+  },
+  "promotion": {
+    "minimum_confirm15_additive_points": 1.0,
+    "minimum_full30_additive_points": 2.0,
+    "minimum_full30_additive_exact_tasks": 2,
+    "attempt_1_must_be_bit_identical_to_primary": true,
+    "required_artifacts": ["ranking receipt", "grouped source score", "training checkpoint audit", "SHA256SUMS"]
+  },
+  "label_safety": "Candidate generation and W512 ranking contain challenge-visible inputs and candidate outputs only. The controller opens holdout solutions only after the ranking receipt and source-group choice are frozen."
+}

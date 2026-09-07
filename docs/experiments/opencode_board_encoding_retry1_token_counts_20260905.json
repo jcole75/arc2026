@@ -1,0 +1,37 @@
+{
+  "schema": "opencode-encoding-retry1-token-counts-v1",
+  "panel": "development",
+  "tasks": 16,
+  "visible_boards": 113,
+  "board_tokens": {
+    "digits": 20115,
+    "lowercase": 8366,
+    "uppercase": 9131,
+    "punctuation": 8006,
+    "lowercase_spaced": 20115,
+    "lowercase_piped": 33738
+  },
+  "initial_prompt_tokens": {
+    "digits": 21938,
+    "lowercase": 11213,
+    "uppercase": 11978
+  },
+  "board_saved_percent": {
+    "digits": 0.0,
+    "lowercase": 58.40914740243599,
+    "uppercase": 54.60601541138455,
+    "punctuation": 60.198856574695505,
+    "lowercase_spaced": 0.0,
+    "lowercase_piped": -67.7255779269202
+  },
+  "initial_prompt_saved_percent": {
+    "digits": 0.0,
+    "lowercase": 48.8877746376151,
+    "uppercase": 45.40067462849849
+  },
+  "all_six_encodings_roundtrip_verified": true,
+  "query_labels_read": false,
+  "challenges_sha256": "a940b9751f9d3d1032f013801c76a11a663359acb213874d17ecaae0ce239501",
+  "tokenizer_sha256": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+  "scope": "Board totals and initial task prompt text only; excludes chat wrapper, workspace reads, tool history, and generated tokens."
+}

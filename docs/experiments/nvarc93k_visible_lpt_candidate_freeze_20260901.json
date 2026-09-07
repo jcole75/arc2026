@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "status": "READY_NOT_PUSHED",
+  "candidate_notebook": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-visible-lpt-kaggle.ipynb",
+  "candidate_notebook_sha256": "56262c636d7f6b8f12da7ac575b786ad4602eb2d89d1cc8697fb61601e2b3545",
+  "frozen_source_notebook": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+  "frozen_source_notebook_sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+  "only_behavioral_change": "Order singleton task groups by descending label-safe visible grid-cell count before placing them on the shared four-worker queue.",
+  "runtime_evidence": "eval_out/nvarc93k_runtime_ordering_stats_20260901/result.json",
+  "runtime_evidence_sha256": "2c2b0c9d1c60e490860763a6e7f9254f4e8cb3e027a64bda0480c6174d80406a",
+  "observed_panel": {
+    "task_count": 30,
+    "visible_size_runtime_spearman": 0.9029,
+    "visible_size_correctness_spearman": -0.1085,
+    "natural_c4_simulated_wall_seconds": 1807.2,
+    "visible_spt_c4_simulated_wall_seconds": 1927.5,
+    "visible_lpt_c4_simulated_wall_seconds": 1664.4,
+    "visible_lpt_gain_vs_natural_fraction": 0.07901837096060202
+  },
+  "label_safety": {
+    "ordering_uses_training_inputs": true,
+    "ordering_uses_training_outputs": true,
+    "ordering_uses_test_inputs": true,
+    "ordering_uses_test_outputs": false,
+    "historical_solution_labels_used_only_for_offline_scoring": true
+  },
+  "verification": {
+    "ruff": "pass",
+    "py_compile": "pass",
+    "pytest": "5 passed",
+    "writefile_cells_ast_compiled": 7
+  },
+  "push_authorized": false,
+  "submission_authorized": false
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": "qwen38-verified-public-dpo-base-pair-score-v1",
+  "status": "preregistered",
+  "purpose": "Measure whether the verified public DPO corpus contains genuinely hard negatives under the frozen Qwen3.8 BF16 base before spending compute on another adapter.",
+  "model_revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+  "model_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962",
+  "mutation_manifest_sha256": "4a5ddf7567e0fa5ccc33fefa0be9dbfd34f1ca80dc563a2abefdf941a09dede8",
+  "brevity_manifest_sha256": "1a1664041997fed57deec0f5094d7ca8fe44e687bb09b232caff8985d334f1b2",
+  "mutation_pairs": 65,
+  "brevity_pairs": 7,
+  "public_arc2_training_only": true,
+  "evaluation_labels_used": false,
+  "holdout_query_labels_used": false,
+  "score_summed_logp": true,
+  "score_mean_token_logp": true,
+  "decision_policy": {
+    "hard_correctness_pool": "mutation pairs with summed margin <= 2 or mean-token margin <= 0",
+    "misranked_correctness_pool": "mutation pairs with summed margin <= 0",
+    "brevity_lane": "analyze separately; do not mix with correctness because summed log probability mechanically rewards shorter completions",
+    "synthetic_pool_sufficient": "at least 16 hard correctness pairs spanning at least 16 task IDs",
+    "otherwise": "mine natural same-task correct and incorrect public-training OpenCode rollouts before another DPO update"
+  },
+  "next_training_curve_if_sufficient": {
+    "updates": [4, 8, 16, 32],
+    "task_disjoint": true,
+    "required_evidence": [
+      "held-out hard-pair preference improvement",
+      "held-out correct-program token reduction in a separate brevity lane",
+      "no regression on executable contract"
+    ],
+    "arc_evaluation_before_pair_gate": false
+  }
+}

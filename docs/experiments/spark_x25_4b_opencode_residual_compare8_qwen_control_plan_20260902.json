@@ -1,0 +1,52 @@
+{
+  "schema_version": "spark-x25-4b-opencode-residual-compare8-qwen-control-v1",
+  "status": "preregistered_for_launch",
+  "purpose": "Freeze a current Qwen3.8 production-control arm for a later same-panel Spark-X2.5-4B OpenCode residual comparison while the pinned Spark snapshot downloads.",
+  "evidence_scope": "NVARC-residual quality and runtime comparison; this difficulty-selected panel is not an unbiased ARC score estimate.",
+  "panel": {
+    "path": "docs/experiments/qwen38_opencode_arc15_occurrence2_confirm8_panel_20260901.json",
+    "sha256": "dfe5c94a794618f24f46526c2203f53ab4fe637c5e57a13f5d7706f952a16266",
+    "task_ids": ["task_81", "task_82", "task_83", "task_84", "task_85", "task_93", "task_97", "task_100"],
+    "tasks": 8,
+    "queries": 8,
+    "selection": "Previously frozen from visible NVARC structural occurrence evidence without solution labels. Reused unchanged to measure practical residual utility.",
+    "selection_used_solution_labels": false
+  },
+  "inputs": {
+    "challenges_remote": "/home/ubuntu/arc2026-staged/qwen38-opencode-arc15-occurrence2-confirm8-20260901/data/arc-agi-1-5_eval_set_100_hard_challenges.json",
+    "challenges_sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "empty_baseline_remote": "/home/ubuntu/arc2026-staged/qwen38-opencode-arc15-occurrence2-confirm8-20260901/prepared/empty_baseline.json",
+    "empty_baseline_sha256": "c569faf8fd497f2f770b71578dbc7a8f440c7048885fce2c99ee1e77165389d0",
+    "runner_remote": "/home/ubuntu/arc2026-staged/qwen38-opencode-shortest120-timing-20260901/scripts/run_nvarc_opencode_fallback.py",
+    "runner_sha256": "05c087c7f20c6fbbeb0f8b12524f3ee6a5635a28d2735dfb285d4cf83deca733"
+  },
+  "qwen_control": {
+    "server": "http://127.0.0.1:8000",
+    "model_id": "qwen38-nvfp4",
+    "production_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "production_container_id": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "concurrency": 8,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "reasoning": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "detailed_training_feedback": true,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap-isolated-network"
+  },
+  "label_safety": {
+    "solutions_in_remote_bundle": false,
+    "test_outputs_sent_to_model": false,
+    "scoring": "Controller-side only after raw generation is frozen."
+  },
+  "spark_followup": {
+    "same_panel_required": true,
+    "same_opencode_policy_required": true,
+    "allowed_runtime_differences": ["model_id", "model-specific tool parser", "safe admitted concurrency/context if Spark cannot meet Qwen settings"],
+    "required_metrics": ["official_task_macro", "exact_tasks", "query_hits", "errors", "wall_seconds", "completion_tokens", "points_per_hour", "additive_NVARC_union"]
+  }
+}

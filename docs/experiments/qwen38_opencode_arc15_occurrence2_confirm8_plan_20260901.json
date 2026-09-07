@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-arc15-occurrence2-confirm8-v1",
+  "question": "Does the externally fixed occurrence<=2 NVARC attempt_2 route gain complementary official points from OpenCode candidate1 without losing a primary hit on a disjoint ARC1.5 hard81-100 panel?",
+  "hypothesis_generation": {
+    "panel": "ARC1.5 hard51-80",
+    "baseline_official_points": 25.0,
+    "routed_official_points": 26.0,
+    "gain": "task_62_0:attempt_2",
+    "losses": [],
+    "report": "eval_out/nvarc_occurrence_opencode1_hard51_80_hypothesis_20260901/report.json"
+  },
+  "confirmation_panel": {
+    "task_ids": [
+      "task_81",
+      "task_82",
+      "task_83",
+      "task_84",
+      "task_85",
+      "task_93",
+      "task_97",
+      "task_100"
+    ],
+    "selection": "All valid NVARC attempt2 grids with occurrence count <=2 in hard81-100; no query labels used.",
+    "runner_binding": "Exact task IDs are passed through --allowed-task-ids because the truthful label-free occurrence-selection manifest is not one of the runner's built-in panel protocols.",
+    "nvarc_root": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard81_100_local3090_20260901",
+    "nvarc_submission_sha256": "bbf1f0a8530b5f27206218be6fc14a492d30bfd1f74b49fd7f2c010704d87fc8",
+    "nvarc_sha256sums_sha256": "9f57eb9313332234d236977dd9af5d5cf931644076928e0c18d8b1d71c59eece"
+  },
+  "candidate": {
+    "model": "qwen38-nvfp4",
+    "concurrency": 8,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap isolated network",
+    "merge_candidate": "attempt_1"
+  },
+  "promotion_gate": {
+    "requires_positive_official_delta": true,
+    "requires_zero_lost_nvarc_hits": true,
+    "requires_protocol_clean": true,
+    "requires_actual_kaggle_l4_runtime_fit_after_confirmation": true
+  }
+}

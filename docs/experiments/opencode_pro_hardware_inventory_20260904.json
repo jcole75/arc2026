@@ -1,0 +1,26 @@
+{
+  "observed_utc": "2026-09-05T03:53:24.743243+00:00",
+  "provider": "Lambda",
+  "instances": [
+    {
+      "id": "eebfb8b663b5460ea59445b094eb1803",
+      "name": "arc-t5gemma9b2b-ul2-8192-probe-20260629-095415",
+      "status": "active",
+      "ip": "192.222.56.189",
+      "instance_type": {
+        "name": "gpu_1x_gh200",
+        "description": "1x GH200 (96 GB)",
+        "gpu_description": "GH200 (96 GB)",
+        "price_cents_per_hour": 229,
+        "specs": {
+          "vcpus": 64,
+          "memory_gib": 432,
+          "storage_gib": 4096,
+          "gpus": 1
+        },
+        "architecture": "arm64"
+      }
+    }
+  ],
+  "scope": "existing allocated instances only; no capacity purchase or instance mutation"
+}

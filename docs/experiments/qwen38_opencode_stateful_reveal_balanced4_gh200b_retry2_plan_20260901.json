@@ -1,0 +1,75 @@
+{
+  "format_version": "qwen38-opencode-stateful-reveal-balanced4-plan-v2",
+  "status": "retry2_frozen_before_launch",
+  "purpose": "Complete the same persistent-session successive-revelation comparison after correcting intentional step-cap classification.",
+  "supersedes_infrastructure_invalid_archives": [
+    "/media/jcole75/8T/arc2026-runs/qwen38_opencode_stateful_reveal_balanced4_gh200b_20260901_retry1.infrastructure-invalid"
+  ],
+  "retry_reason": "Retry1 produced valid OpenCode events but aborted after treating the runner's intentional SIGTERM at the agent-step cap as a nonzero infrastructure exit. Retry2 accepts only artifact, step-cap, or unmodified-step-cap stops with at least one parsed event and timed_out=false; real nonzero exits, timeouts, and zero-event stages still fail closed.",
+  "panel_role": "difficulty-selected discriminative development gate; not an unbiased holdout estimate",
+  "host": "ubuntu@192.222.56.189",
+  "service_user": "ubuntu",
+  "task_ids": [
+    "2d0172a1",
+    "8f215267",
+    "4c416de3",
+    "581f7754"
+  ],
+  "historical_selection": {
+    "expected_full_context_exact": [
+      "2d0172a1",
+      "8f215267"
+    ],
+    "expected_full_context_unsolved": [
+      "4c416de3",
+      "581f7754"
+    ],
+    "selection_uses_historical_control_outcomes": true,
+    "selection_uses_query_labels_for_generation": false
+  },
+  "arms": [
+    "full_context",
+    "stateful_reveal"
+  ],
+  "settings": {
+    "model": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "opencode_variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 4,
+    "total_timeout_seconds_per_task_arm": 1200,
+    "steps_per_reveal": 6,
+    "control_step_cap": "training_pair_count * 6",
+    "prompt_only_test_inputs": true,
+    "host_only_test_execution": true,
+    "network_isolated": true
+  },
+  "promotion_gate": {
+    "stateful_official_top2_points_gte_control": true,
+    "stateful_points_per_task_hour_gt_control": true,
+    "protocol_clean": true
+  },
+  "inputs": {
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "runtime": {
+    "opencode_sha256": "ef8514274321679d97f1c7f2ad251890d7f073f2fca743859f379bff55085ac8",
+    "bwrap_sha256": "76fd52a585b727b93ec1b32fd94579e371e0ef66b0cbd00a86ee3e5a776f6a4e",
+    "runner_sha256": "d73e07eca49be1c2a162f190865f12ecd275984c5f788bc82f1c8492a4167068",
+    "auditor_sha256": "e5c7084f534ead06783cb4160be8a63a2443e7046e4265ce1b7cdd9a3bf66749",
+    "runner_rejects_real_nonzero_timeout_or_zero_event_stages": true,
+    "runner_accepts_intentional_step_cap_with_events": true,
+    "protocol_sha256": "564e3884e092c6f4f236b0e2954d93aed6600366114e8a91ae5a3ce670d2b593",
+    "opencode_harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "reveal_primitives_sha256": "39fff5cbaef93009f5e3c553611468424accac9c27c26fd6190ea2b5b33ddbbf",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "label_safety": {
+    "generation_opens_solutions": false,
+    "private_verifier_uses_training_outputs_only": true,
+    "test_outputs_opened_only_after_all_generation_and_host_test_execution": true,
+    "fixed_reveal_order_uses_visible_serialized_size_only": true
+  }
+}

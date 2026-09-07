@@ -1,8 +1,24 @@
 # ARC Prize 2026 Results Writeup Notes
 
 This document collects results that are useful for competition writeups and
-system comparisons. Scores below are local validation results, not official
-leaderboard scores.
+system comparisons. Local validation and official leaderboard results are
+identified separately below.
+
+## Kaggle results recorded 2026-09-04
+
+| Submission | Official public score | Approximate runtime, user-reported |
+| --- | ---: | --- |
+| Qwen93k → DRM g3 → Giotto, v3, ref55997973 | 28.47 | 10h40 |
+| Canonical NVARC93k with residual OpenCode configured, v2, ref55970979 | 29.31 | 7h20, confirmed during review |
+
+Both scores were confirmed from Kaggle's submission API. The cascade lost
+0.84 percentage points across separate executions. Hidden fallback participation
+and per-task losses are not available. Review reproduced a discrepancy between
+DRM's progressive merge and the Giotto-stage merge that can change an answer
+without a new candidate. It also documents replacement-policy and timeout risks.
+
+See [the source-bound implementation review](experiments/kaggle_2847_2931_review_20260904.md)
+for exact submission versions, evidence, reproductions, and limitations.
 
 ## Latest Model Comparison
 
@@ -786,8 +802,10 @@ current evidence argues against global `4096`/left-truncation for score-seeking
 runs; it can turn long tasks into no-output or no-valid-output cases even though
 the final submission format is filled.
 
-Baseline settings to compare against the downloaded original
-`rescore-both-max-seconds-per-key-359619.ipynb`:
+Baseline settings below are the final effective values from scored NVARC93K
+submission ref `55728713` (public `28.61`). Its source cell first declared
+older defaults and then overrode them; the earlier declarations were not the
+runtime configuration:
 
 | Knob | Original notebook baseline | Current deployment setting |
 | --- | --- | --- |
@@ -798,14 +816,14 @@ Baseline settings to compare against the downloaded original
 | Grouping | `GROUP_SIZE=1`, one task per worker group | global task queue, one task per NVARC worker group for external notebook runner |
 | Max sequence length | `MAX_SEQ_LENGTH=8192` | `NVARC_MAX_SEQ_LENGTH=8192` |
 | Generation budget | `QwenFormatter.max_new_tokens()`; matched in this repo as `931` | `NVARC_MAX_GENERATION_LENGTH=931` |
-| TTT augmentations | `8 * TRAIN_AUG_PERMUTE_N(16) = 128` rows per puzzle | same, `NVARC_TRAIN_AUGS=16` |
+| TTT augmentations | `8 * TRAIN_AUG_PERMUTE_N(4) = 32` rows per puzzle | same, `NVARC_TRAIN_AUGS=4` |
 | Inference augmentations | `8 * INFERENCE_AUG_PERMUTE_N(2) = 16` prompts per test item | same, `NVARC_EVAL_AUGS=2` |
-| Rescore augmentations | `8 * RESCORE_AUG_PERMUTE_N(1) = 8` prompts per candidate | same for rescored candidates, capped by `RESCORE_CANDIDATE_LIMIT=32` per test item |
+| Rescore augmentations | `8 * RESCORE_AUG_PERMUTE_N(2) = 16` prompts per candidate | same for rescored candidates, capped by `RESCORE_CANDIDATE_LIMIT=32` per test item |
 | TTT support cap | full support, no cap | full support, `NVARC_MAX_TTT_SUPPORT_PAIRS` unset |
 | Inference support cap | full support, no cap | one support, `NVARC_MAX_INFERENCE_SUPPORT_PAIRS=1` |
 | KGMon scoring mode | `KGMON_RESCORING_MODE="both"` | `KGMON_RESCORING_MODE=both` and `NVARC_NOTEBOOK_RERANK_SCORE_MODE=full` |
 | Selection algorithm | `score_kgmon` | `score_kgmon` plus Qwen consensus postprocessor |
-| LoRA | `r=256`, `alpha=32`, RS-LoRA, dropout `0`, target includes attention, MLP, `embed_tokens`, `lm_head` | same rank/alpha/targets through NVARC env |
+| LoRA | `r=64`, `alpha=128`, RS-LoRA, dropout `0`, attention and MLP projection targets; `embed_tokens` and `lm_head` are excluded | same rank/alpha/targets through NVARC env |
 | Optimizer/training | batch `1`, gradient accumulation `1`, one epoch, LR `5e-5`, `adamw_torch_fused`, bf16, no grad checkpointing | same |
 | Loader/attention | bf16, `load_in_4bit=False`, `attn_implementation="sdpa"` | same |
 

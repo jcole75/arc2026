@@ -1,0 +1,44 @@
+{
+  "format_version": "qwen38-opencode-cheap-first-low32k-smoke1-plan-v2",
+  "status": "frozen_before_launch",
+  "purpose": "Prove a bounded low-reasoning two-pair stage reaches a solver edit and training execution after the four-step smoke spent its tool calls only reading solver.py, tests.py, and arc_data.json.",
+  "panel_role": "configuration smoke on historically solved task; not quality evidence",
+  "host": "ubuntu@192.222.56.189",
+  "task_ids": ["8f215267"],
+  "supersedes": "qwen38_opencode_cheap_first_low32k_smoke1_gh200b_20260901 diagnostic no-edit",
+  "settings": {
+    "model": "qwen38-nvfp4",
+    "initial_training_pairs": 2,
+    "pair_order": "visible serialized size then original index",
+    "variant": "low",
+    "context_size": 32768,
+    "output_limit": 16384,
+    "timeout_seconds": 360,
+    "agent_steps": 6,
+    "cheap_only": true,
+    "prompt_only_test_inputs": true,
+    "host_only_test_execution": true,
+    "network_isolated": true
+  },
+  "admission_gate": {
+    "solver_differs_from_frozen_stub": true,
+    "host_training_verifier_executes": true,
+    "infrastructure_clean": true
+  },
+  "inputs": {
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "runtime": {
+    "runner_sha256": "b6169b4c731dcdece62910692e531b88eebf4b6b7249a980508ccb628b313144",
+    "auditor_sha256": "734b856f2e014046945709b23a13dfaef2f71e6160124745e3f2bfa9e31e543a",
+    "stateful_support_sha256": "b44d77b84c86182097f718e1dd7794608348914aa614270bbb0a7df7fb84e468",
+    "protocol_sha256": "564e3884e092c6f4f236b0e2954d93aed6600366114e8a91ae5a3ce670d2b593",
+    "arc_eval_parse_sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "opencode_harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "reveal_primitives_sha256": "b41ec8cd22f0e621b5b99aa58d0e374135ba7a011e594360747163cf148fbdfe",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3",
+    "opencode_sha256": "ef8514274321679d97f1c7f2ad251890d7f073f2fca743859f379bff55085ac8",
+    "bwrap_sha256": "76fd52a585b727b93ec1b32fd94579e371e0ef66b0cbd00a86ee3e5a776f6a4e"
+  }
+}

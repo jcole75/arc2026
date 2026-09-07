@@ -1,0 +1,83 @@
+{
+  "schema_version": "spark-x25-4b-nvarc93k-top2-miss8-panel-v1",
+  "status": "frozen_before_spark_generation",
+  "created_utc": "2026-09-02T17:02:00Z",
+  "purpose": "Measure whether Spark-X2.5-4B OpenCode can add deployable coverage specifically where the frozen NVARC93K Kaggle-runtime primary missed.",
+  "score_role": "Post-hoc residual-development panel; this is not an unbiased ARC score estimate.",
+  "selection": {
+    "rule": "Take every top-2 miss from the independently scored NVARC93K exact-Kaggle-runtime ARC-1.5 hard51-80 and hard81-100 runs.",
+    "used_prior_predictions": true,
+    "used_solution_labels_for_selection": true,
+    "selection_note": "Solution labels were used only by the completed controller-side NVARC scorer to identify misses. They are excluded from the Spark generation bundle and are never returned to the model.",
+    "nvarc_top2_baseline_on_selected_panel": {
+      "official_points": 0.0,
+      "exact_tasks": 0,
+      "query_hits": 0,
+      "tasks": 8,
+      "queries": 8
+    }
+  },
+  "task_ids": [
+    "task_57",
+    "task_61",
+    "task_62",
+    "task_77",
+    "task_80",
+    "task_82",
+    "task_96",
+    "task_100"
+  ],
+  "task_count": 8,
+  "query_count": 8,
+  "training_pairs_per_task": {
+    "task_57": 4,
+    "task_61": 4,
+    "task_62": 4,
+    "task_77": 4,
+    "task_80": 4,
+    "task_82": 4,
+    "task_96": 4,
+    "task_100": 4
+  },
+  "challenge_source": {
+    "path": "data/arc-agi-1-5_eval_set_100_hard_challenges.json",
+    "sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "task_count": 100
+  },
+  "nvarc_evidence": [
+    {
+      "range": "hard51-80",
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard51_80_local3090_20260901",
+      "independent_score_sha256": "665694e6bd8cba82bcebb5636e9618a6df212cfd71487058fe1fb98df17a0179",
+      "sha256sums_sha256": "5a59bfedb052973382d68390a3786cba6fcd61e87f8ac15ddba0d9f77d2ab2aa",
+      "top2_score": 25.0,
+      "tasks": 30,
+      "selected_misses": [
+        "task_57",
+        "task_61",
+        "task_62",
+        "task_77",
+        "task_80"
+      ]
+    },
+    {
+      "range": "hard81-100",
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard81_100_local3090_20260901",
+      "independent_score_sha256": "43f5036b8cdafa45a9733ba07ecd3af5a9ead2100a5dd4c2f363e0951ff1cec7",
+      "sha256sums_sha256": "9f57eb9313332234d236977dd9af5d5cf931644076928e0c18d8b1d71c59eece",
+      "top2_score": 17.0,
+      "tasks": 20,
+      "selected_misses": [
+        "task_82",
+        "task_96",
+        "task_100"
+      ]
+    }
+  ],
+  "generation_protocol": {
+    "model_visible": "Challenge training pairs and visible test input only.",
+    "model_hidden": "Test outputs, NVARC predictions, NVARC correctness, controller execution results, and all solution labels.",
+    "host_execution": "Freeze the complete model session and solver artifact before any execution against the visible test input; never return execution or scoring feedback to the model.",
+    "merge_role": "If protocol-clean, Spark predictions may replace only unresolved NVARC outputs in a simulated union. This panel measures upper-bound residual utility, not leaderboard prevalence."
+  }
+}

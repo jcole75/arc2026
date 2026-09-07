@@ -1,0 +1,31 @@
+{
+  "status": "verified_with_exposure_caveat",
+  "model": "NVARC Qwen3 2B NeMo rebuilt full-SFT step 17800 BF16 export",
+  "checkpoint_step": 17800,
+  "training": {
+    "consumed_samples": 569600,
+    "total_valid_tokens": 833071333.0,
+    "validation_loss": 0.06216474995017052,
+    "train_dataset_path_recorded": "parquet:/content/nvarc_assets/data/train",
+    "validation_dataset_path_recorded": "/content/nvarc_assets/colab_nemo/arc2_evaluation6"
+  },
+  "validation_exposure": {
+    "arc2_evaluation6_rows": 720,
+    "arc2_evaluation6_unique_task_ids": 120,
+    "bundled_holdout30_task_ids": 30,
+    "bundled_holdout30_ids_present_in_validation": 30,
+    "missing_holdout_ids": [],
+    "implication": "absolute ARC-2 holdout30 scores are not pristine never-observed estimates because the base checkpoint lineage evaluated validation loss on all 120 ARC-2 evaluation IDs; current-arm relative comparisons remain matched because every arm starts from the same base and current prediction/scoring stays label-safe"
+  },
+  "private_submission_relevance": "the procedure remains private-test reproducible because it transfers no pretraining ID rows, creates fresh zero task/view IDs per test task, consumes only that task's demonstrations during TTT, and scores only after submissions are finalized; public holdout30 absolute accuracy must not be presented as an unbiased private-test estimate",
+  "receipts": {
+    "checkpoint_config_sha256": "b46c5c29ea1301ad9bafe7b44d50a494877f219858183ff808714cd22c6e61af",
+    "training_info_sha256": "93dbbc6a3a3da2a62101fc41d5b747fa8bd0f5ee515f7314614de501aaa45b19",
+    "arc2_evaluation6_arrow_sha256": "b2bc2dafc3b4782ff239d445d6211063a7ca98bad8af98cc13c4637a84674eb7",
+    "holdout_ids_sha256": "a5177405b3174f35f655ab4445545499868ce5af29431636df3967f2b60e3c3c",
+    "holdout_challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "conversion_summary_sha256": "e86ed7071de50ed4248aca1c4563caa2bbea737db8c52459d7306983158995cb",
+    "model_readme_sha256": "a15ab256f69d6a76e8201595b48213d2f97d71a3a55129823e98ded645ce8543",
+    "remote_model_manifest_sha256": "9c3decbf8f9c92402707f4c8383df689eac0071ef121debb6f521106eef415f9"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "schema": "opencode-encoding-wave2-v1",
+  "date": "2026-09-05",
+  "encodings": [
+    "digits",
+    "border_case",
+    "punctuation"
+  ],
+  "replicates": 2,
+  "arm_order": [
+    "digits-r0",
+    "border_case-r0",
+    "punctuation-r0",
+    "digits-r1",
+    "border_case-r1",
+    "punctuation-r1"
+  ],
+  "seed": [
+    20260905,
+    20260906
+  ],
+  "concurrency": 4,
+  "startup_inclusive_budget_seconds": 3600,
+  "model": "Qwen3.8-27B-NVFP4",
+  "policy": "original OpenCode",
+  "border_case": "A-J on outermost rows/columns; a-j inside; case does not change color",
+  "punctuation_alphabet": ".,:;!?@#$%",
+  "training_source": "data/arc-agi-2_training_challenges.json",
+  "development_task_ids": [
+    "ac2e8ecf",
+    "c803e39c",
+    "d94c3b52",
+    "846bdb03",
+    "445eab21",
+    "2faf500b",
+    "bd283c4a",
+    "3906de3d",
+    "66f2d22f",
+    "a8c38be5",
+    "30f42897",
+    "2b01abd0",
+    "5adee1b2",
+    "f8b3ba0a",
+    "342dd610",
+    "7f4411dc"
+  ],
+  "development_queries": 16,
+  "selection": "Fresh next 16 IDs from prior frozen eligible hash order, excluding both earlier encoding splits and prior collection/training exclusions",
+  "eval_source": "data/arc-agi-2_evaluation_challenges.json",
+  "eval_panel": "Same 15 smallest visible-cell tasks outside holdout30 as wave1; reused exploratory transfer check",
+  "eval_policy": "Both candidates plus digits, two replicates each, regardless of screen quality; no intervening prompt edits",
+  "promotion": false,
+  "gate": "Existing paired gate reported diagnostically; independent confirmation needed before promotion",
+  "visibility": "Local per-completed-task scores and partial reported token counters; no query labels sent to GH200",
+  "observer_amendment": "Wait for a coherent final capture after GENERATION_FROZEN before cleanup. Actual observation timestamp retained; receipts after cutoff excluded.",
+  "prior_runtime_manifest_sha256": "272a8164d0160f5720c63dd468464331cdbd835ee3f361b890d556f395f6fce2",
+  "runtime_manifest_sha256": "9250f5591d666838d913c4fa88a1bfcfd768f4d551c7884ea12d640bd72d870b",
+  "old_encoding_prompts_verified_unchanged_on_training_tasks": 1000,
+  "no_exact_visible_task_duplicate_with_earlier_encoding_panels": true
+}

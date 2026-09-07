@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "protocol": "architects-llada-recursive-oracle-miss9-gh200b-v1",
+  "question": "Can the public Fraser LLaDA-8B-Recursive-ARC checkpoint add any official points or exact tasks on the nine holdout tasks that the 27B OpenCode candidate bank cannot solve?",
+  "interpretation": {
+    "difficulty_selected": true,
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the nine holdout30 tasks whose frozen 177-candidate NVFP4 bank contains no gold output on every query",
+    "selection_used_historical_solution_scores": true,
+    "live_generation_uses_query_labels": false
+  },
+  "panel": {
+    "task_ids": [
+      "3dc255db",
+      "4c416de3",
+      "9bbf930d",
+      "abc82100",
+      "b6f77b65",
+      "c7f57c3e",
+      "d35bdbdc",
+      "e12f9a14",
+      "f560132c"
+    ],
+    "task_count": 9,
+    "query_count": 16
+  },
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Fraser__LLaDA-8B-Recursive-ARC",
+    "source_path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "modeling_recursive_py_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "dtype": "bfloat16",
+    "recursions": 32,
+    "infer_augs": 8,
+    "num_guesses": 2
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_additive_official_top2_or_exact_task": true,
+    "allows_lost_base_exact_task": false,
+    "next_step_if_promoted": "rank the new candidates with frozen seed-43 W512 input-accuracy, preserving attempt 1"
+  }
+}

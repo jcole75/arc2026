@@ -1,0 +1,61 @@
+{
+  "format_version": 1,
+  "run_id": "architects_lladamix_s175k_4bit_recursive_easy4_local3090_20260901",
+  "protocol": "architects-lladamix-s175k-4bit-recursive-easy4-local3090-v1",
+  "question": "Does the public ARC-trained LLaDA-mix 175k NF4 checkpoint retain useful ARC-AGI-2 quality and speed when wrapped at runtime with the exact recursive-soft-masking implementation?",
+  "interpretation": {
+    "difficulty_selected": true,
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the four one-query easy controls preregistered for prior bounded quality gates; this is a deployment-quality gate, not a holdout estimate",
+    "live_generation_uses_query_labels": false
+  },
+  "panel": {
+    "task_ids": ["332f06d7", "8f215267", "53fb4810", "7666fa5d"],
+    "task_count": 4,
+    "query_count": 4
+  },
+  "model": {
+    "path": "/media/jcole75/8T/arc2026-models/kaggle/dfranzen-lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit-v1/model",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_bytes": 3602814004,
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true,
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2
+  },
+  "inputs": {
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "generator_sha256": "24149ef8e0e254e5bab9b9a1428a0dd447382572cafcc2f9a97ba3b732917323",
+    "runner_sha256": "9b4724268bdd0672b347ea2c8993a316a5ae835962e4498c193d135034629802",
+    "scorer_sha256": "682676bd31ab207eb79f4674d501b17695715b3f56772b625e0c05ffc1b91ad0"
+  },
+  "runtime": {
+    "python": "3.12",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.0",
+    "bitsandbytes": "0.48.1",
+    "attention": "torch_sdpa"
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_zero_generation_errors": true,
+    "requires_all_32_augmented_requests_decoded": true,
+    "requires_at_least_two_of_four_official_top2_points": true,
+    "primary_metric": "official_top2_points_then_generation_seconds"
+  }
+}

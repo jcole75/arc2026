@@ -1,0 +1,54 @@
+{
+  "schema_version": "qwen38-opencode-write-tool-awbc-gate16-panel-v1",
+  "status": "preregistered_not_run",
+  "selection": {
+    "method": "ascending SHA256 of qwen38-write-tool-awbc-v2-gate8:<task_id>",
+    "source_pool": "ARC-AGI-2 evaluation challenges after excluding every shortest30 verifier-journal task and every canonical-direct-SFT29 task",
+    "solution_labels_used_for_selection": false,
+    "historical_scores_used_for_selection": false
+  },
+  "inputs": {
+    "challenges": "data/arc-agi-2_evaluation_challenges.json",
+    "challenges_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "solutions_host_side_only": "data/arc-agi-2_evaluation_solutions.json",
+    "solutions_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+    "excluded_journal_manifest_sha256": "1f2d28ade68ace6cf479c2f19bd55ec568ad793269265531f9bb14df050eb081",
+    "excluded_canonical_sft_manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d"
+  },
+  "development_selection": {
+    "task_ids": [
+      "8f215267",
+      "9bbf930d",
+      "88bcf3b4",
+      "e12f9a14",
+      "446ef5d2",
+      "cb2d8a2c",
+      "da515329",
+      "d8e07eb2"
+    ],
+    "tasks": 8,
+    "queries": 13
+  },
+  "confirmation": {
+    "task_ids": [
+      "a395ee82",
+      "4c7dc4dd",
+      "62593bfd",
+      "581f7754",
+      "a6f40cea",
+      "7b80bb43",
+      "4e34c42c",
+      "45a5af55"
+    ],
+    "tasks": 8,
+    "queries": 12,
+    "sealed_until_after_development_selection": true
+  },
+  "label_safety": {
+    "model_messages": "training demonstrations and current training-verifier state only",
+    "test_inputs_in_policy_training_messages": false,
+    "test_execution": "host only after generation",
+    "solutions": "host scorer only after generation",
+    "task_ids": "provenance only, never model features"
+  }
+}

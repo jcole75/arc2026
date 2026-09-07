@@ -1,0 +1,47 @@
+{
+  "canonical_native_arm": {
+    "decode_augmentations": 128,
+    "inference_prompt_mode": "full_support",
+    "learning_rate": 2e-05,
+    "lora_alpha": 64,
+    "lora_r": 64,
+    "train_augmentations": 8,
+    "ttt_batch_size": 1,
+    "ttt_epochs": 1,
+    "ttt_prompt_mode": "leave_one_out_full_support"
+  },
+  "comparison_arms": [
+    "no_id_lora2e3_s128",
+    "factorized_lora2e3_plr3e2_ps8_s32",
+    "factorized_lora2e3_plr3e2_ps8_s48",
+    "factorized_lora2e3_plr3e2_ps8_s64"
+  ],
+  "decision_policy": {
+    "expand_canonical_if": [
+      "canonical exact count ties or exceeds the best input-only exact count on the pilot",
+      "canonical contributes at least one exact task not solved by the input-only candidates"
+    ],
+    "input_only_pareto_win_requires": [
+      "comparable useful solves at materially lower runtime versus the selected native reference",
+      "or at least one unique exact solve that increases the ensemble union"
+    ],
+    "native_underfit_if_all": [
+      "canonical exact count is below the best input-only exact count",
+      "canonical macro best-attempt cell accuracy trails no-ID by more than 0.05",
+      "canonical macro best-attempt cell accuracy trails the best factorized-ID horizon by more than 0.05"
+    ],
+    "underfit_action": "Tune native learning rate and/or epoch horizon on the same development pilot before selecting the full-support reference."
+  },
+  "panel": {
+    "role": "development-only native-reference gate",
+    "task_ids": [
+      "task_1",
+      "task_2",
+      "task_3",
+      "task_4",
+      "task_5"
+    ]
+  },
+  "schema": "nvarc-qwen2b-native-full-support-pilot5-decision-v1",
+  "status": "preregistered_before_native_prediction"
+}

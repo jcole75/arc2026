@@ -1,0 +1,23 @@
+{
+  "schema": "opencode-encoding-retry1-admission-v1",
+  "status": "frozen_before_retry1_inference",
+  "encodings": ["digits", "lowercase", "uppercase"],
+  "replicates": 2,
+  "request_sampling_seeds": [20260905, 20260906],
+  "seed_scope": "same seed in all requests within a replicate, paired across encodings; not a claim of deterministic GPU scheduling",
+  "global_budget_seconds": 3600,
+  "startup_included": true,
+  "concurrency": 4,
+  "task_order": "visible-sjf from original integer tasks, identical scheduling rule across arms",
+  "model": "existing qwen38-nvfp4 champion container and pinned tokenizer",
+  "digit_prompt": "original digit header and rows, unchanged",
+  "treatment_prompt": "selected alphabet, legend, and integer-workspace explanation in initial prompt and training-only README",
+  "integer_tools": "arc_data.json, Python programs, training feedback, and host-produced submissions remain integer based",
+  "selection": "at most one encoding, no per-replicate regression, then higher pooled 3600-second task-macro correctness or tied correctness and at least 15 percent lower mean observed startup-inclusive delivery time",
+  "tie_break": "highest pooled correctness, then lowest mean delivery time, then alphabetical encoding name",
+  "confirmation": "separate retry1 confirmation panel, selected encoding versus original digits, two paired replicates, same criterion; no quality labels before all arms of each stage freeze",
+  "no_eligible_encoding": "retain digits, record rejection, do not use confirmation to search",
+  "service_user": "ubuntu",
+  "service_runtime_max_seconds": 28800,
+  "prior_run": "stopped and quarantined for panel and runtime admission errors; no scores consumed"
+}

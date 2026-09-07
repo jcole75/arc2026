@@ -1,0 +1,451 @@
+{
+  "decision": {
+    "do_not_do": "Do not infer that reasoning before the first mutation is disposable. 6 of 14 eventual training-pass tasks first mutated after turn six. A turn threshold alone does not identify the rescue stage.",
+    "finding": "Use the measured category and pre-mutation token fractions above; this analysis does not establish a causal speedup.",
+    "next_gate": "Freeze a disjoint panel by task-ID hash before any scoring. Compare candidate policies with the same total budget; assess query quality host-side after predictions freeze."
+  },
+  "format_version": 1,
+  "inputs": {
+    "analyzer_sha256": "293fd27f6847e162649a8da509925635a15eaae3115e2dc61c5734e5a3c22a0a",
+    "journal_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_20260904/historical_journal",
+    "journal_sha256sums_sha256": "87e3bdbb19943a8d01fbca4abe942fcb551c6fbc356f55213da3e0952b1de8c4",
+    "journal_summary_sha256": "2782ccaaa6ceaf280c22fa9730db43476fb9317191b4ccfa54f2d89ffe859344",
+    "turns_sha256": "10e82c7eeeda8ac8b3ac299b208913335ae51d2cfbb34df13dbd7ec399a9cd81"
+  },
+  "label_safety": {
+    "metrics": "tool events, token accounting, and training-only verifier states",
+    "policy_feedback": "none; offline analysis",
+    "solutions_file_accepted": false,
+    "test_inputs_used": false
+  },
+  "mutation_thresholds": [
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.0,
+      "tasks_mutated_by_threshold": 0,
+      "training_pass_recall": 0.0,
+      "training_pass_tasks_with_mutation_by_threshold": 0,
+      "turn_threshold": 1
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.0,
+      "tasks_mutated_by_threshold": 0,
+      "training_pass_recall": 0.0,
+      "training_pass_tasks_with_mutation_by_threshold": 0,
+      "turn_threshold": 2
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.13333333333333333,
+      "tasks_mutated_by_threshold": 2,
+      "training_pass_recall": 0.14285714285714285,
+      "training_pass_tasks_with_mutation_by_threshold": 2,
+      "turn_threshold": 3
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.2,
+      "tasks_mutated_by_threshold": 3,
+      "training_pass_recall": 0.21428571428571427,
+      "training_pass_tasks_with_mutation_by_threshold": 3,
+      "turn_threshold": 4
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.4,
+      "tasks_mutated_by_threshold": 6,
+      "training_pass_recall": 0.42857142857142855,
+      "training_pass_tasks_with_mutation_by_threshold": 6,
+      "turn_threshold": 5
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.5333333333333333,
+      "tasks_mutated_by_threshold": 8,
+      "training_pass_recall": 0.5714285714285714,
+      "training_pass_tasks_with_mutation_by_threshold": 8,
+      "turn_threshold": 6
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.6666666666666666,
+      "tasks_mutated_by_threshold": 10,
+      "training_pass_recall": 0.7142857142857143,
+      "training_pass_tasks_with_mutation_by_threshold": 10,
+      "turn_threshold": 7
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.8,
+      "tasks_mutated_by_threshold": 12,
+      "training_pass_recall": 0.8571428571428571,
+      "training_pass_tasks_with_mutation_by_threshold": 12,
+      "turn_threshold": 8
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.8666666666666667,
+      "tasks_mutated_by_threshold": 13,
+      "training_pass_recall": 0.9285714285714286,
+      "training_pass_tasks_with_mutation_by_threshold": 13,
+      "turn_threshold": 9
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.9333333333333333,
+      "tasks_mutated_by_threshold": 14,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 10
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 0.9333333333333333,
+      "tasks_mutated_by_threshold": 14,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 11
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 12
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 13
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 14
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 15
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 16
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 17
+    },
+    {
+      "eventual_training_pass_tasks": 14,
+      "eventually_mutated_tasks": 15,
+      "mutation_recall": 1.0,
+      "tasks_mutated_by_threshold": 15,
+      "training_pass_recall": 1.0,
+      "training_pass_tasks_with_mutation_by_threshold": 14,
+      "turn_threshold": 18
+    }
+  ],
+  "status": "PASS",
+  "summary": {
+    "input_tokens": 3118677,
+    "median_first_mutation_turn_among_mutated": 6,
+    "model_turns": 164,
+    "never_write_output_token_fraction": 0.10602658596508355,
+    "never_write_output_tokens": 104264,
+    "output_tokens": 983376,
+    "output_tokens_after_first_training_pass": 21070,
+    "output_tokens_before_first_mutation_or_on_never_write_tasks": 829353,
+    "post_pass_output_token_fraction": 0.021426188965360148,
+    "pre_mutation_output_token_fraction": 0.8433732366866794,
+    "tasks": 16,
+    "tasks_ever_mutated": 15,
+    "tasks_ever_training_passed": 14,
+    "tasks_never_mutated": 1
+  },
+  "tasks": [
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 3,
+      "first_training_pass_turn": 3,
+      "input_tokens": 145952,
+      "mutation_turns": 2,
+      "output_tokens": 16839,
+      "output_tokens_after_first_training_pass": 1792,
+      "output_tokens_before_first_mutation": 179,
+      "task_id": "1818057f",
+      "turns": 7,
+      "turns_without_actions": 0
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 3,
+      "first_training_pass_turn": 3,
+      "input_tokens": 134812,
+      "mutation_turns": 1,
+      "output_tokens": 21244,
+      "output_tokens_after_first_training_pass": 667,
+      "output_tokens_before_first_mutation": 17242,
+      "task_id": "1ae2feb7",
+      "turns": 5,
+      "turns_without_actions": 0
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 5,
+      "first_training_pass_turn": 5,
+      "input_tokens": 140802,
+      "mutation_turns": 1,
+      "output_tokens": 54600,
+      "output_tokens_after_first_training_pass": 147,
+      "output_tokens_before_first_mutation": 34036,
+      "task_id": "20270e3b",
+      "turns": 7,
+      "turns_without_actions": 2
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 7,
+      "first_training_pass_turn": 9,
+      "input_tokens": 255341,
+      "mutation_turns": 2,
+      "output_tokens": 63726,
+      "output_tokens_after_first_training_pass": 5717,
+      "output_tokens_before_first_mutation": 48636,
+      "task_id": "247ef758",
+      "turns": 12,
+      "turns_without_actions": 3
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 5,
+      "first_training_pass_turn": 6,
+      "input_tokens": 164518,
+      "mutation_turns": 2,
+      "output_tokens": 47896,
+      "output_tokens_after_first_training_pass": 672,
+      "output_tokens_before_first_mutation": 38878,
+      "task_id": "291dc1e1",
+      "turns": 8,
+      "turns_without_actions": 2
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 7,
+      "first_training_pass_turn": 7,
+      "input_tokens": 147397,
+      "mutation_turns": 1,
+      "output_tokens": 44006,
+      "output_tokens_after_first_training_pass": 284,
+      "output_tokens_before_first_mutation": 36181,
+      "task_id": "6e453dd6",
+      "turns": 9,
+      "turns_without_actions": 2
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 5,
+      "first_training_pass_turn": 5,
+      "input_tokens": 127470,
+      "mutation_turns": 1,
+      "output_tokens": 45749,
+      "output_tokens_after_first_training_pass": 707,
+      "output_tokens_before_first_mutation": 35371,
+      "task_id": "7491f3cf",
+      "turns": 7,
+      "turns_without_actions": 2
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 6,
+      "first_training_pass_turn": 16,
+      "input_tokens": 284909,
+      "mutation_turns": 2,
+      "output_tokens": 63042,
+      "output_tokens_after_first_training_pass": 146,
+      "output_tokens_before_first_mutation": 55201,
+      "task_id": "78332cb0",
+      "turns": 18,
+      "turns_without_actions": 3
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 6,
+      "first_training_pass_turn": 6,
+      "input_tokens": 274971,
+      "mutation_turns": 1,
+      "output_tokens": 71282,
+      "output_tokens_after_first_training_pass": 2034,
+      "output_tokens_before_first_mutation": 65475,
+      "task_id": "7b5033c1",
+      "turns": 15,
+      "turns_without_actions": 5
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 9,
+      "first_training_pass_turn": 9,
+      "input_tokens": 209641,
+      "mutation_turns": 1,
+      "output_tokens": 87142,
+      "output_tokens_after_first_training_pass": 4126,
+      "output_tokens_before_first_mutation": 67229,
+      "task_id": "8f3a5a89",
+      "turns": 12,
+      "turns_without_actions": 5
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 10,
+      "first_training_pass_turn": 10,
+      "input_tokens": 272561,
+      "mutation_turns": 1,
+      "output_tokens": 79687,
+      "output_tokens_after_first_training_pass": 267,
+      "output_tokens_before_first_mutation": 78819,
+      "task_id": "97d7923e",
+      "turns": 12,
+      "turns_without_actions": 4
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 8,
+      "first_training_pass_turn": 8,
+      "input_tokens": 158199,
+      "mutation_turns": 1,
+      "output_tokens": 72167,
+      "output_tokens_after_first_training_pass": 142,
+      "output_tokens_before_first_mutation": 69837,
+      "task_id": "b0039139",
+      "turns": 10,
+      "turns_without_actions": 4
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 4,
+      "first_training_pass_turn": 4,
+      "input_tokens": 133777,
+      "mutation_turns": 1,
+      "output_tokens": 34291,
+      "output_tokens_after_first_training_pass": 3843,
+      "output_tokens_before_first_mutation": 16059,
+      "task_id": "bf45cf4b",
+      "turns": 9,
+      "turns_without_actions": 1
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": true,
+      "first_mutation_turn": 8,
+      "first_training_pass_turn": 8,
+      "input_tokens": 175351,
+      "mutation_turns": 1,
+      "output_tokens": 50070,
+      "output_tokens_after_first_training_pass": 526,
+      "output_tokens_before_first_mutation": 36160,
+      "task_id": "dbff022c",
+      "turns": 10,
+      "turns_without_actions": 2
+    },
+    {
+      "ever_mutated": false,
+      "ever_training_passed": false,
+      "first_mutation_turn": null,
+      "first_training_pass_turn": null,
+      "input_tokens": 170279,
+      "mutation_turns": 0,
+      "output_tokens": 104264,
+      "output_tokens_after_first_training_pass": null,
+      "output_tokens_before_first_mutation": 104264,
+      "task_id": "dd6b8c4b",
+      "turns": 9,
+      "turns_without_actions": 5
+    },
+    {
+      "ever_mutated": true,
+      "ever_training_passed": false,
+      "first_mutation_turn": 12,
+      "first_training_pass_turn": null,
+      "input_tokens": 322697,
+      "mutation_turns": 1,
+      "output_tokens": 127371,
+      "output_tokens_after_first_training_pass": null,
+      "output_tokens_before_first_mutation": 125786,
+      "task_id": "f931b4a8",
+      "turns": 14,
+      "turns_without_actions": 7
+    }
+  ],
+  "turn_categories": {
+    "action_without_mutation": {
+      "input_token_fraction": 0.5247378936645251,
+      "input_tokens": 1636488,
+      "output_token_fraction": 0.14652279494313467,
+      "output_tokens": 144087,
+      "turns": 98
+    },
+    "mutation": {
+      "input_token_fraction": 0.1286907877923876,
+      "input_tokens": 401345,
+      "output_token_fraction": 0.12871678788174615,
+      "output_tokens": 126577,
+      "turns": 19
+    },
+    "no_action": {
+      "input_token_fraction": 0.3465713185430873,
+      "input_tokens": 1080844,
+      "output_token_fraction": 0.7247604171751192,
+      "output_tokens": 712712,
+      "turns": 47
+    }
+  }
+}

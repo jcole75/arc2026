@@ -1,0 +1,54 @@
+{
+  "schema_version": "nvarc93k-trainaug16-positive3-plan-v1",
+  "question": "Can halving effective NVARC training augmentations from 32 to 16 preserve the matched positive3 score while improving wall time by at least 15 percent?",
+  "panel": {
+    "role": "development-only speed and noninferiority gate, not an unbiased holdout estimate",
+    "task_ids": [
+      "3dc255db",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "query_count": 5,
+    "selection": "Exact same frozen positive3 used for the audited 32-augmentation baseline; selection predates this speed comparison."
+  },
+  "arms": {
+    "baseline": {
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_positive3_local3090_20260901",
+      "train_aug_count": 32,
+      "elapsed_seconds": 639.3327534198761,
+      "sha256sums_sha256": "70457681616076915779014f418bdfdf14af0a01bf69691789c1ca382e8921dd"
+    },
+    "candidate": {
+      "train_aug_permute_n": 2,
+      "effective_train_aug_count": 16,
+      "all_other_notebook_solver_settings_matched": true
+    }
+  },
+  "promotion_gate": {
+    "official_top2_points_not_lower": true,
+    "top2_query_hits_not_lower": true,
+    "exact_top2_tasks_not_lower": true,
+    "minimum_wall_speedup": 1.15,
+    "production_change_requires_confirm8": true
+  },
+  "label_policy": "The worker receives challenge training pairs and test inputs only. Solutions are opened after generation by the independent scorer.",
+  "runtime": {
+    "gpu": "local RTX 3090",
+    "python": "3.11.13",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.55.4",
+    "unsloth": "2025.9.7",
+    "installed_requirements_sha256": "7cd739fccfd755840eff777f88bbb845312f87a385e1521bb236c98aafc4d420",
+    "qwen3_patch_sha256": "33ac957107cd7e4477163072ea6dff5cb2744f00067e8a7b3aea3c89c91d3ad6",
+    "runtime_identity_sha256": "25e85d697ff81d5edc717ed69ba68a894e214818c2e66f3d3f04f4c34692ea3b"
+  },
+  "sources": {
+    "notebook_sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "runner_sha256": "01f20aff6515af7e6188a169cac7519a7a54d4e4c6a76055ee9ce14d702c2e33",
+    "audit_sha256": "8647377a5129ca0a7b4f4f36263e05ae6a232629fd8af617ca2ae9fb1550511c",
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "model_shard_1_sha256": "cc31de813e8b60b4171c679ae41ea2b5ad3540ebaff78709309e9b9db9f4dbab",
+    "model_shard_2_sha256": "fa7c9a84270bc2c620068842b534403770d5b4fca2a1101d4ccc005d1f157244"
+  }
+}

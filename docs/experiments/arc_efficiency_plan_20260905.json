@@ -1,0 +1,41 @@
+{
+  "schema": "arc-single-pass-efficiency-v1",
+  "frozen_unix": 1788651962.1168993,
+  "objective": "Correct task-points within 1800 startup-inclusive seconds; prioritize affordable single-pass coverage, not two-run ensembles.",
+  "model": "Qwen3.8-27B-NVFP4",
+  "source_panels": "Same wave2 training16 and evaluation15 outside holdout30; reused exploratory panels. Fresh-panel and actual L4x4 confirmation required.",
+  "encodings": "digits",
+  "arms": [
+    "fast-r0",
+    "screened-r0",
+    "fast-r1",
+    "screened-r1"
+  ],
+  "concurrency": 4,
+  "task_seconds": 240,
+  "global_seconds": 1800,
+  "generation_max_tokens": {
+    "hypotheses": 2048,
+    "each_of_two_grid_calls": 4096
+  },
+  "diversity_retry": false,
+  "verification": false,
+  "screening": {
+    "enabled_only_in_screened_arm": true,
+    "max_tokens_per_task": 512,
+    "thinking": false,
+    "per_call_seconds": 60,
+    "whole_panel_seconds": 300,
+    "ranking": "predicted solve_probability / expected_seconds; missing estimates last by visible size",
+    "latency_and_tokens_counted": true,
+    "never_filters_tasks": true
+  },
+  "seeds": [
+    20260905,
+    20260906
+  ],
+  "original_pseudocode_bundle_unchanged": true,
+  "labels_sent_to_learner": false,
+  "queue_after": "arc-pseudocode-coordinator-20260905.service",
+  "promoted": false
+}

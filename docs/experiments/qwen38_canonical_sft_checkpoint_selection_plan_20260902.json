@@ -1,0 +1,133 @@
+{
+  "schema_version": "qwen38-canonical-sft-checkpoint-selection-v1",
+  "status": "preregistered_before_sft_training",
+  "purpose": "Select at most two compact-SFT checkpoints with a label-safe public-training development screen, then measure them on the frozen task-disjoint generation panel without rerunning the checksum-sealed base.",
+  "dependencies": {
+    "training_plan": "docs/experiments/qwen38_natural_direct_sft_checkpoint_plan_20260902.json",
+    "training_plan_sha256": "ed452c076ef7460a3be8c81e394662eefa1140100d1d01f26ca3521a015a294d",
+    "corpus_manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+    "sweep_complete_required": true,
+    "production_server_restored_before_scoring": true
+  },
+  "candidate_grid": {
+    "arms": [
+      {
+        "arm_id": "sft_lr1e6",
+        "learning_rate": 0.000001
+      },
+      {
+        "arm_id": "sft_lr5e6",
+        "learning_rate": 0.000005
+      },
+      {
+        "arm_id": "sft_lr1e5",
+        "learning_rate": 0.00001
+      }
+    ],
+    "checkpoints": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "candidate_count": 12,
+    "validation_cross_entropy": "diagnostic only and never sufficient for selection or promotion"
+  },
+  "development_selector": {
+    "panel_source": "the six task-disjoint validation rows frozen before SFT training",
+    "task_ids": [
+      "17cae0c1",
+      "2072aba6",
+      "87ab05b8",
+      "94f9d214",
+      "9968a131",
+      "f2829549"
+    ],
+    "label_policy": "ARC-AGI-2 public-training solutions may be opened host-side only after each checkpoint has completed label-blind generation; they are model-selection labels and cannot be reported as an unbiased score",
+    "stage_a": {
+      "candidates": 12,
+      "samples_per_task": 1,
+      "requests_per_candidate": 6,
+      "maximum_advanced": 4,
+      "ranking": [
+        "official task-macro points",
+        "exact tasks",
+        "query hits",
+        "normalized executable responses",
+        "fewer completion tokens",
+        "earlier checkpoint",
+        "lower learning rate"
+      ],
+      "ties_at_boundary": "advance all exact official-score ties only if total candidates remain at most four; otherwise apply the remaining deterministic ranking fields"
+    },
+    "stage_b": {
+      "maximum_candidates": 4,
+      "samples_per_task": 4,
+      "maximum_selected": 2,
+      "ranking": [
+        "official solve@4 task-macro points",
+        "exact tasks at solve@4",
+        "query hits at solve@4",
+        "official solve@1 task-macro points",
+        "fewer completion tokens",
+        "earlier checkpoint",
+        "lower learning rate"
+      ]
+    },
+    "request_contract": {
+      "thinking": false,
+      "concurrency": 16,
+      "max_tokens": 7936,
+      "context_tokens": 16384,
+      "seed": 20263901,
+      "deterministic_outer_fence_recovery_reported_separately": true,
+      "query_labels_available_to_generation": false
+    }
+  },
+  "independent_generation_gate": {
+    "panel_source_plan": "docs/experiments/qwen38_natural_dpo_fixed_generation_gate24_plan_20260901.json",
+    "panel_source_plan_sha256": "e5d04b49abdd30ee48962acea27fde44ac59044efbf4ec84acc955e2954284a7",
+    "required_task_disjoint_from_all_29_sft_tasks": true,
+    "samples_per_task": 4,
+    "reuse_checksum_sealed_base": {
+      "archive": "/media/jcole75/8T/arc2026-runs/qwen38_natural_dpo_generation_gate24_gh200b_20260901",
+      "archive_manifest_sha256": "44bc90fa53c21b5d4a0b98abb04c2bfb44a4a4f9b9c00f87b33f054a7a41a1ad",
+      "generation_attempts_sha256": "c8544cbc6f907ca9f6d4f04a0aa476e7851e0a1a6cb7ca532dae20ab8e9cdec1",
+      "score_summary_sha256": "63f2cd1595327190e54355c4510c34998e3204a5742144612c35cc490a87b2ee",
+      "official_solve_at_1": 2.5,
+      "official_solve_at_4": 6.5,
+      "exact_tasks_at_4": 6,
+      "query_hits_at_4": 8,
+      "completion_tokens": 289647,
+      "wall_seconds": 672.1376965045929
+    },
+    "candidate_gate_to_matched_harness": [
+      "at least 5 exact tasks at solve@4",
+      "at least 5.5 official task-macro points at solve@4",
+      "at least 7 query hits at solve@4",
+      "at least 2.0 official task-macro points at solve@1",
+      "zero request errors and clean label-separation and sandbox audits",
+      "at least 2x base exact solves per hour or at least 3x fewer completion tokens"
+    ],
+    "deployment_promotion": [
+      "pass a matched OpenCode commit-once repair-once harness gate",
+      "preserve or improve official NVARC-union task-macro points, exact tasks, and query hits",
+      "improve measured points per L4-hour",
+      "do not add a compact request as unconditional overhead before the existing loop"
+    ]
+  },
+  "cost_bound": {
+    "stage_a_requests": 72,
+    "stage_b_maximum_requests": 96,
+    "independent_gate_maximum_requests": 192,
+    "base_requests_reused": 96,
+    "maximum_new_requests": 360
+  },
+  "non_promotable_evidence": [
+    "training loss",
+    "validation cross-entropy",
+    "pairwise relative margin",
+    "syntax rate without executable verification",
+    "public-training development score without the independent gate"
+  ]
+}

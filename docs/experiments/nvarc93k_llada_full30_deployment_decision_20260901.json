@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "status": "terminal_rejected_for_kaggle_deployment",
+  "decision": "Do not deploy the frozen NVARC93k plus LLaDA notebook under either evaluated merge policy.",
+  "panel": {
+    "role": "development-only matched full30 deployment gate",
+    "task_count": 30,
+    "query_count": 50,
+    "unbiased_holdout_estimate": false
+  },
+  "primary": {
+    "source": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_full30_combined_local3090_20260901",
+    "official_top2_points": 3.1666666666666665,
+    "exact_top2_tasks": 2,
+    "query_hits_top2": 6,
+    "canonical_unresolved_queries": 8
+  },
+  "hard_missing": {
+    "policy": "Preserve every valid NVARC candidate and replace only invalid, placeholder, or query-input-copy slots using a label-free classifier.",
+    "checkpoint_0": {
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step0_hard_missing_timeboxed_full30_gate_20260901",
+      "sha256sums_sha256": "d59e2b746632dca3cb312407840aaf2083e47ebae5dcffc25b56f915b2a41b29",
+      "merged_official_top2_points": 3.1666666666666665,
+      "delta_official_top2_points": 0.0,
+      "gained_query_keys": [],
+      "lost_query_keys": [],
+      "promotion_approved": false
+    },
+    "checkpoint_16": {
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step16_hard_missing_timeboxed_full30_gate_20260901",
+      "sha256sums_sha256": "ff39d92885f928c462ec9444ca8cc37252411baf7876bff28d4a592ab6ea6426",
+      "merged_official_top2_points": 3.1666666666666665,
+      "delta_official_top2_points": 0.0,
+      "gained_query_keys": [],
+      "lost_query_keys": [],
+      "promotion_approved": false
+    }
+  },
+  "fixed_second": {
+    "policy": "Preserve NVARC attempt 1 and overwrite attempt 2 with LLaDA candidate 2 for every query.",
+    "checkpoint_0": {
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step0_fixed_second_timeboxed_full30_gate_20260901",
+      "sha256sums_sha256": "7f79982c70cfcbe2572bab9716505580ea0441d26b32b014e542476b552a8095",
+      "merged_official_top2_points": 3.666666666666667,
+      "delta_official_top2_points": 0.5,
+      "gained_query_keys": ["53fb4810_0"],
+      "lost_query_keys": ["4a21e3da_1"],
+      "promotion_approved": false
+    },
+    "checkpoint_16": {
+      "archive": "/media/jcole75/8T/arc2026-runs/nvarc93k_plus_llada_global20264831_step16_fixed_second_timeboxed_full30_gate_20260901",
+      "sha256sums_sha256": "9244ba712b2644150c0931331f3ab83f98509de4bd2ed85dd27f64c12967bb3f",
+      "merged_official_top2_points": 3.666666666666667,
+      "delta_official_top2_points": 0.5,
+      "gained_query_keys": ["8f215267_0"],
+      "lost_query_keys": ["4a21e3da_1"],
+      "promotion_approved": false
+    }
+  },
+  "frozen_candidate": {
+    "notebook": "notebooks/arc2026-nvarc93k-llada-missing-only-kaggle.ipynb",
+    "notebook_sha256": "b9c01186a9e31cc804d6626de95be8f76a74ebdcc2a96cb9ff1e37a69c29b351",
+    "actual_merge_policy": "fixed-second-llada2",
+    "disposition": "superseded_by_full30_rejection; do_not_push_or_submit"
+  },
+  "label_safety": {
+    "generation_used_query_labels": false,
+    "eligibility_used_query_labels": false,
+    "offline_scorer_used_query_labels": true
+  }
+}

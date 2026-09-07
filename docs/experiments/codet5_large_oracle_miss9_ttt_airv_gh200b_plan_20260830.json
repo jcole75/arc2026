@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "protocol": "codet5-large-grouped-ttt-airv-oracle-miss9-gh200b-v1",
+  "question": "Does CodeT5-large grouped TTT plus AIRV inference, with production item counts and an untied lm_head, add official points on the nine bank-miss holdout tasks?",
+  "predecessor_thin_ttt": {
+    "archive": "/media/jcole75/8T/arc2026-runs/codet5_large_oracle_miss9_gh200b_20260830",
+    "defect": "800 optimizer steps, no AIRV train/eval views, and no explicit lm_head untie"
+  },
+  "interpretation": {
+    "difficulty_selected": true,
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the nine holdout30 tasks whose frozen 177-candidate NVFP4 bank contains no gold output on every query",
+    "selection_used_historical_solution_scores": true,
+    "live_generation_uses_query_labels": false
+  },
+  "panel": {
+    "task_ids": [
+      "3dc255db",
+      "4c416de3",
+      "9bbf930d",
+      "abc82100",
+      "b6f77b65",
+      "c7f57c3e",
+      "d35bdbdc",
+      "e12f9a14",
+      "f560132c"
+    ],
+    "task_count": 9,
+    "query_count": 16
+  },
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/codet5_large_20260815",
+    "ttt_items": 42000,
+    "airv_items": 20000,
+    "grad_accum": 16,
+    "learning_rate": 2e-5,
+    "weight_decay": 0.03,
+    "tie_word_embeddings": false,
+    "max_input_length": 2100,
+    "max_target_length": 550
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_additive_official_top2_or_exact_task": true
+  }
+}

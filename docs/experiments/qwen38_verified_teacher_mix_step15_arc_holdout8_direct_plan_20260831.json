@@ -1,0 +1,70 @@
+{
+  "schema_version": "qwen38-verified-teacher-mix-step15-arc-holdout8-direct-plan-v1",
+  "status": "preregistered_before_launch",
+  "objective": "Test whether the verified-public-teacher step-15 LoRA adds actual ARC-2 direct-code coverage over its matched BF16 base before spending on a larger OpenCode or Kaggle-shaped gate.",
+  "interpretation": "Difficulty-oriented directional gate, not an unbiased ARC-2 score estimate.",
+  "panel": {
+    "selection": "Exact first eight challenge-only tasks from the prior untouched13 panel; selection used no solution labels and predates this adapter.",
+    "task_ids": [
+      "4c416de3",
+      "581f7754",
+      "62593bfd",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b3084d4",
+      "9385bd28"
+    ],
+    "task_count": 8,
+    "query_count": 12,
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "runtime": {
+    "base_model": "Qwen3.8-27B BF16 revision 1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "base_alias": "qwen38-transformer-code-base",
+    "adapter_alias": "teacher_mix_step15",
+    "adapter_training": "rank8 alpha16, 15 updates, 332763 tokens, 60 verified public teacher plus 60 synthetic microbatches",
+    "vllm": "0.27.1",
+    "context_tokens": 16384,
+    "max_completion_tokens": 7936,
+    "concurrency": 8,
+    "samples_per_task": 4,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "thinking": false,
+    "longest_prompt_tokens": 8157,
+    "minimum_context_margin_tokens": 291
+  },
+  "protocol": {
+    "generation_input": "challenge-only training pairs and test inputs",
+    "solutions_opened": "only after every response in an arm is durably generated",
+    "test_outputs_sent_to_model": false,
+    "candidate_execution": "host-side pinned CPython 3.12.3, NumPy 2.3.5, process-CPU timeout",
+    "raw_and_normalized_lanes": true,
+    "normalization": "strip only one complete outer Markdown fence with no outside text",
+    "paired_server": "same BF16 base process, base and LoRA aliases, serial arms, identical prompts/seeds/sampling"
+  },
+  "metrics": [
+    "official task-macro points at K1/K2/K4",
+    "exact tasks at K1/K2/K4",
+    "query hits at K1/K2/K4",
+    "raw versus normalized syntax/contract/demo/solve rates",
+    "generation wall, completion tokens per second, and request errors"
+  ],
+  "promotion_gates": {
+    "positive_actual_arc_coverage": true,
+    "no_top2_or_solve4_official_regression": true,
+    "normalized_contract_rate_at_least": 0.8,
+    "protocol_clean": true
+  },
+  "artifacts": {
+    "controller_sha256": "6cf031c82977d8c94c32f345a0884622b0c11d298fdbe1719d6cb3459b6e1bbe",
+    "runner_sha256": "8f4a5da9abb3f17900da23a90804ebdd510df86beb2318ec0407be11def5029b",
+    "candidate_verifier_sha256": "64d9f84dc1a3d505239268f4bfb416fe5c7c4ad2d7f4ec13f6813a27b3de2ca9",
+    "server_guardian_sha256": "9773c5a3ca8b3a5fa9dbd52ad9702e53dd38cf44cb007825de200b8a0b81089d",
+    "executor_runtime_manifest_sha256": "06bc55a7e21ff85e46740381e92216feaa4c44e0208dc095180ebbbfd5c95075",
+    "archive": "/media/jcole75/8T/arc2026-runs/qwen38_teacher_mix_step15_arc_holdout8_direct_20260831"
+  }
+}

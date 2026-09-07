@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "protocol": "architects-llada-step8-ttt16-zero-agreement-earlystop2-local3090-v1",
+  "run_id": "architects_llada_step8_ttt16_zero_agreement_earlystop2_local3090_20260901",
+  "question": "Can unanimous zero-shot LLaDA candidates skip per-task TTT without changing the selected final candidate while disagreeing tasks still execute TTT16?",
+  "model": {
+    "path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "dtype": "bfloat16",
+    "device_map": "single_cuda",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4"
+  },
+  "initial_adapter": {
+    "source": "rebuilt-balanced-NVARC-v2 seed20260901 step8",
+    "adapter_model_sha256": "aaf516e0611e11dd447eb7d5f043df4f588a60b6e5fd4772b9fa09b217a04e7a",
+    "adapter_config_sha256": "459fa0441678ad7060987ad46ff87f629be81de6170e707f01c958150df1b589",
+    "checkpoint_receipt_sha256": "ba366ae016d1b5a31aa8600ead38c96661af5d0289bce5be83dbddce5302ae99",
+    "source_step": 8
+  },
+  "panel": {
+    "task_ids": ["task_85", "task_100"],
+    "task_count": 2,
+    "query_count": 2,
+    "selection": "One previously observed agreeing task and the additive disagreeing task; runner integration smoke only, not a score estimate.",
+    "challenge_sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014"
+  },
+  "label_safety": {
+    "live_runner_accepts_solutions": false,
+    "test_outputs_used_for_generation": false,
+    "test_outputs_used_for_training": false,
+    "scoring": "offline only after generation is terminal"
+  },
+  "runtime": {
+    "gpu": "NVIDIA RTX 3090",
+    "host": "local",
+    "runner_sha256": "95b1993592181470bd769423d1f1df197da886f1067b4faa946e347e37c287cd",
+    "timeout_seconds": 1800,
+    "package_versions": {
+      "accelerate": "1.10.1",
+      "bitsandbytes": "0.48.1",
+      "peft": "0.20.0",
+      "python": "3.12.3",
+      "safetensors": "0.6.2",
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.0"
+    }
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 2,
+    "num_guesses": 2,
+    "seed_scope": "global_fixed_v1",
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "ttt": {
+    "steps": 16,
+    "evaluation_checkpoints": [0, 16],
+    "early_stop_on_zero_shot_agreement": true,
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj", "k_proj", "v_proj", "ff_proj", "up_proj",
+      "attn_out", "ff_out", "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "seed": 20264831
+  },
+  "promotion": {
+    "requires_task_85_early_stopped": true,
+    "requires_task_100_not_early_stopped": true,
+    "requires_step16_submission_for_both_tasks": true,
+    "requires_candidate_bytes_match_frozen_reference": true,
+    "requires_protocol_clean": true
+  }
+}

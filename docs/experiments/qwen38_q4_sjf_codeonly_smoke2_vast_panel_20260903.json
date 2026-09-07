@@ -1,0 +1,28 @@
+{
+  "format_version": 1,
+  "protocol": "arc-label-free-fixed-panels-v1",
+  "selection_contract": "The two smallest tasks by total visible cells in the frozen public evaluation holdout30 challenge file. Ties use visible pair count, visible test count, and task id. No solution file or historical score participated in selection.",
+  "source": {
+    "path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "dev_task_ids": [
+    "78332cb0",
+    "d35bdbdc"
+  ],
+  "task_ids": [
+    "78332cb0",
+    "d35bdbdc"
+  ],
+  "visible_costs": {
+    "78332cb0": [812, 5, 2],
+    "d35bdbdc": [900, 6, 3]
+  },
+  "task_count": 2,
+  "query_count": 5,
+  "selection_used_solution_labels": false,
+  "selection_used_historical_scores": false,
+  "unbiased_holdout_estimate": false,
+  "role": "systems_and_handoff_smoke_not_score_estimate"
+}

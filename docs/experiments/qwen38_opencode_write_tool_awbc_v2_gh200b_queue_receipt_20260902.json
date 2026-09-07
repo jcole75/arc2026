@@ -1,0 +1,32 @@
+{
+  "format_version": "qwen38-opencode-write-tool-awbc-v2-queue-receipt-v1",
+  "queued_utc": "2026-09-02T12:12:34Z",
+  "host": "ubuntu@192.222.56.189",
+  "dependency_service": "arc-gh200b-qwen38-canonical-sft-holdout15-confirm-20260902.service",
+  "gate_service": "arc-gh200b-qwen38-write-tool-awbc-v2-after-holdout15-20260902.service",
+  "successor_service": "arc-gh200b-qwen38-write-tool-awbc-v2-sweep-20260902.service",
+  "remote_stage": "/home/ubuntu/arc2026-staged/qwen38-write-tool-awbc-v2-20260902",
+  "remote_run_root": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_opencode_write_tool_awbc_v2_sweep_gh200b_20260902",
+  "dependency_markers": [
+    "REMOTE_GENERATION_COMPLETE",
+    "SERVER_RESTORED",
+    "LOCAL_AUDIT_COMPLETE"
+  ],
+  "fail_closed": true,
+  "remote_stage_verified": true,
+  "successor_run_root_absent_at_queue": true,
+  "production_handoff_at_queue": false,
+  "sha256": {
+    "queue_manifest": "faaaab48599c0f21efb5a3a6893dad60aa1b65188cfc43d36b654cdc010c4bd6",
+    "queue_script": "8609d4bff46a186443b25ce46803a65253d26fc0b47a6c5e740d7f185d12ad15",
+    "gate_service": "0fbceae5f1f57d08370d05e5c22f84e5f2300819e6f598bdc7a9b76ee983ce66",
+    "successor_service": "6e502dcfed0163e543490c378fefef675b06afd2e87dcae995a2f9392b749f5d",
+    "collector_script": "83dd162689e4af2f88dc11fb0ba58a9ee21d1556aa872c337445f58fd0a9fb3c",
+    "collector_service": "fa9e6576a60a080f4a8c42c5738ce9235d10d6aa4c127f28152dea6d7abf2ded"
+  },
+  "notes": [
+    "The gate is ordered after the holdout service and cannot release the successor until all three audited rollback markers exist.",
+    "The successor independently rechecks exact production-container identity, zero live requests, active ARC service ownership, and all staged hashes before GPU handoff.",
+    "RuntimeMaxSec is enforced with Type=simple; each training arm also retains its own timeout."
+  ]
+}

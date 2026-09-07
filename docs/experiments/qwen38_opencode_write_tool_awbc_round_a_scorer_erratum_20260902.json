@@ -1,0 +1,12 @@
+{
+  "schema_version": "qwen38-opencode-write-tool-awbc-round-a-scorer-erratum-v1",
+  "scope": "controller-only independent scoring after all 52 label-blind generation records were frozen and the production server was restored",
+  "generation_changed": false,
+  "selection_policy_changed": false,
+  "metric_definitions_changed": false,
+  "original_scorer_sha256": "22a1b390f225b91cdc0d78155782e0a13e90a4796976722b19268ce8499eac9b",
+  "corrected_scorer_sha256": "362f5b27c7ebc126e41fc286d404ce129c0b87a8376b00a1ab04b9beed6afd0d",
+  "issue": "The enclosing proposals artifact is serialized with sorted keys, so reloading it changes the insertion order of the nested request_payload object. The original scorer incorrectly reconstructed retained HTTP request bytes from that reordered object and rejected byte-valid records.",
+  "correction": "Parse the retained base64 HTTP request bytes, require semantic equality with request_payload, require the retained bytes to be compact JSON in their own preserved key order, and continue verifying both the retained-byte SHA256 and canonical semantic request SHA256.",
+  "integrity_effect": "The correction preserves and strengthens the byte/semantic provenance checks; it does not normalize, edit, rerun, or reinterpret any model response."
+}

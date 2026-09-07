@@ -1,0 +1,66 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-sjf-codeonly-smoke2-vast-v1",
+  "purpose": "Validate the proposed OpenCode-only Kaggle successor on one actual 24 GB NVIDIA L4, including model serving, visible-SJF admission, training-only feedback, solver write/rescue controls, host execution, and atomic submission output.",
+  "notebook": "notebooks/arc2026-opencode-qwen38-l4x4-standalone-v20-smallest-first-kaggle.ipynb",
+  "panel": "docs/experiments/qwen38_q4_sjf_codeonly_smoke2_vast_panel_20260903.json",
+  "model": {
+    "family": "Qwen3.8-27B",
+    "repository": "unsloth/Qwen3.8-27B-GGUF",
+    "revision": "f4480441d4fb4fe2e283c5d1e05d230195afd939",
+    "filename": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "bytes": 17923394624,
+    "sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372"
+  },
+  "server": {
+    "gpu_count": 1,
+    "gpu_type": "NVIDIA L4",
+    "parallel_per_gpu": 1,
+    "context": 65536,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "mtp_draft_tokens": 2,
+    "reasoning_effort": "xhigh"
+  },
+  "solver": {
+    "context": 65536,
+    "output_limit": 32768,
+    "job_order": "visible-sjf",
+    "airv_mode": "single",
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "stage_timeout_seconds": 1200,
+    "precommit_timeout_seconds": 1,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "detailed_training_feedback": true,
+    "stop_on_training_pass": false,
+    "prompt_only_test_inputs": true,
+    "concurrency": 1,
+    "deadline_seconds": 2580,
+    "final_buffer_seconds": 60
+  },
+  "label_safety": {
+    "generation_bundle_contains_solutions": false,
+    "generation_feedback": "training pairs only",
+    "test_inputs": "initial prompt only",
+    "solutions_used": "local scorer only after remote generation is terminal"
+  },
+  "acceptance": {
+    "both_tasks_finalize": true,
+    "submission_contains_all_five_query_rows": true,
+    "protocol_rejections": 0,
+    "runtime_error_queries_max": 1,
+    "at_least_one_non_stub_solver": true,
+    "score_is_diagnostic_only": true
+  },
+  "cost_cap": {
+    "provider": "vast.ai",
+    "maximum_incremental_charge_dollars": 1.4,
+    "maximum_total_daily_charge_dollars": 5.0,
+    "hard_wall_seconds_after_remote_start": 3600
+  }
+}

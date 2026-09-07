@@ -1,0 +1,477 @@
+{
+  "manifest_verified": true,
+  "scores_verified": true,
+  "weights": {
+    "cohort_0000": {
+      "reset": {
+        "changed_tensors": 0,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 0,
+        "total_tensors": 27
+      }
+    },
+    "cohort_0001": {
+      "reset": {
+        "changed_tensors": 0,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 0,
+        "total_tensors": 27
+      }
+    }
+  },
+  "support_counts": {
+    "cohort_0000": [
+      5,
+      2,
+      1
+    ],
+    "cohort_0001": [
+      3,
+      2,
+      1
+    ]
+  },
+  "training_logged_updates": 96,
+  "nonzero_logged_losses": 0,
+  "classification": "INCONCLUSIVE_TRAINING_SIGNAL_NO_WEIGHT_CHANGE",
+  "generation": {
+    "wall_seconds": 760.876765067107,
+    "prediction_hashes": {
+      "frozen_standard": "68cc9fe634967c136e30d2a3f71e55ddaf24ef65e71bd02edc4da60556c64526",
+      "reset_standard": "68cc9fe634967c136e30d2a3f71e55ddaf24ef65e71bd02edc4da60556c64526",
+      "reset_constant16": "0a8573585277380627cc04d5af7aa55aa4dd7ef1dbfcc12ac13b71b23d0e1f2d",
+      "reset_constant64": "e4cc76043ce1df5e53aadfcd3965fee0bb4008ecf8a6eecb836fc4e791bd44e6",
+      "memory_standard": "68cc9fe634967c136e30d2a3f71e55ddaf24ef65e71bd02edc4da60556c64526",
+      "memory_constant16": "0a8573585277380627cc04d5af7aa55aa4dd7ef1dbfcc12ac13b71b23d0e1f2d",
+      "memory_constant64": "e4cc76043ce1df5e53aadfcd3965fee0bb4008ecf8a6eecb836fc4e791bd44e6"
+    },
+    "peak_allocated_bytes": 12237139456
+  },
+  "scores": {
+    "frozen_standard": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "reset_standard": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "reset_constant16": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "reset_constant64": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "memory_standard": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "memory_constant16": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "memory_constant64": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    }
+  },
+  "promotion": false
+}

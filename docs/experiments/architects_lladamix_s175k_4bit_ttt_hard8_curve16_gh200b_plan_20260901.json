@@ -1,0 +1,99 @@
+{
+  "format_version": 1,
+  "run_id": "architects_lladamix_s175k_4bit_ttt_hard8_curve16_gh200b_20260901",
+  "protocol": "architects-lladamix-s175k-4bit-per-task-ttt-hard8-curve16-v1",
+  "question": "Can short per-task leave-one-out TTT recover complementary hard8 coverage from the public Kaggle-deployable NF4 LLaDA-mix checkpoint?",
+  "model": {
+    "path": "/home/ubuntu/arc2026/models/.kagglehub-cache/models/dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_bytes": 3602814004,
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/lambda/nfs/east-3/arc2026-drm/models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true
+  },
+  "panel": {
+    "task_ids": [
+      "247ef758",
+      "3dc255db",
+      "409aa875",
+      "4c416de3",
+      "62593bfd",
+      "abc82100",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "role": "difficulty-selected development mechanism gate; selected from production-primary failures and therefore not an unbiased holdout estimate",
+    "selection_sha256": "frozen-by-task-id-in-this-plan"
+  },
+  "ttt": {
+    "steps": 16,
+    "evaluation_checkpoints": [0, 5, 16],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "masked_output_loss": "exact pairwise leave-one-out: one visible demonstration output and one masked demonstration output per augmented step",
+    "augmentation": "random dihedral transform, random color permutation, and training-pair shuffle per step",
+    "seed": 20260901
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 8,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "runtime": {
+    "runner_sha256": "7010dca6b2085c6e54f4998a3e7efc191472a39a6f17de6e5c18ae5e20df62c4",
+    "llada_runner_sha256": "9b4724268bdd0672b347ea2c8993a316a5ae835962e4498c193d135034629802",
+    "transformers_overlay_manifest_sha256": "cb065b7001e1e7139141c2606521c67fe026f339da25998278aca96233b7b624",
+    "bitsandbytes_wheel_sha256": "b7f440aee5ec8cb1d028b0d3b2d71e97c302766dc605232293f4a0f7e48b5c75",
+    "package_versions": {
+      "python": "3.10.12",
+      "torch": "2.7.0",
+      "transformers": "4.57.0",
+      "peft": "0.20.0",
+      "bitsandbytes": "0.48.1",
+      "safetensors": "0.8.0",
+      "accelerate": "1.14.0"
+    }
+  },
+  "label_safety": {
+    "runner_accepts_solution_argument": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scoring_after_generation": true
+  },
+  "promotion": {
+    "primary_metric": "official task-macro top2 gain over matched step0",
+    "requires_zero_training_or_generation_errors": true,
+    "requires_positive_top2_delta_over_step0": true,
+    "requires_no_loss_of_step0_exact_tasks": true,
+    "requires_finite_training_metrics": true,
+    "deployment_requires_positive_additive_union_delta_over_the_frozen_production_primary": true
+  }
+}

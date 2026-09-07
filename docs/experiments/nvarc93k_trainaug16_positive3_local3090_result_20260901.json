@@ -1,0 +1,55 @@
+{
+  "run_id": "nvarc93k_trainaug16_positive3_local3090_20260901",
+  "status": "terminal_rejected_incomplete",
+  "panel_role": "development-only matched speed and quality gate",
+  "task_ids": [
+    "3dc255db",
+    "c7f57c3e",
+    "d35bdbdc"
+  ],
+  "query_count": 5,
+  "baseline": {
+    "train_aug_count": 32,
+    "elapsed_seconds": 639.332753,
+    "official_top2_points": 0.3333333333333333,
+    "query_hits_top2": 1,
+    "expected_result_key_count": 5,
+    "result_key_count": 5,
+    "run_valid": true,
+    "summary_sha256": "14fa5b947aef7d42013a5ff133d721f78b1824f9867a245b4d7c734ea914ce63"
+  },
+  "candidate": {
+    "train_aug_count": 16,
+    "elapsed_seconds": 497.86146783828735,
+    "partial_official_top2_points": 0.3333333333333333,
+    "partial_query_hits_top2": 1,
+    "expected_result_key_count": 5,
+    "result_key_count": 4,
+    "missing_result_keys": [
+      "d35bdbdc_0"
+    ],
+    "runtime_errors": [],
+    "run_valid": false,
+    "summary_sha256": "660caeab8cccb93ed66e072c98738c38d5779e1307e5f51e58decb08676c5a24",
+    "partial_submission_sha256": "feb2f0b1a909039610c4d6a3bdc4a2c3ce0df7d37b9e766ace94dc5da9c44c68"
+  },
+  "observed_wall_speedup": 1.284159,
+  "promotion_gate": {
+    "requires_complete_result_key_coverage": true,
+    "requires_noninferior_official_top2_points": true,
+    "requires_minimum_wall_speedup": 1.15,
+    "complete_result_key_coverage": false,
+    "approved_for_confirm8": false
+  },
+  "decision": "Reject train_aug_count=16 and retain the frozen notebook's train_aug_count=32. Do not run confirm8 or retry the unchanged candidate.",
+  "label_safety": {
+    "generation_used_test_labels": false,
+    "offline_scoring_used_test_labels": true
+  },
+  "sources": {
+    "notebook_sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "runner_sha256": "01f20aff6515af7e6188a169cac7519a7a54d4e4c6a76055ee9ce14d702c2e33",
+    "audit_script_sha256": "8647377a5129ca0a7b4f4f36263e05ae6a232629fd8af617ca2ae9fb1550511c",
+    "plan_sha256": "14424b676768aaf05b9a6f4b73e07fabb58a0ca647181636c0ee77a55cf1accc"
+  }
+}

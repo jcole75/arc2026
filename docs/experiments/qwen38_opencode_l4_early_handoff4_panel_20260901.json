@@ -1,0 +1,21 @@
+{
+  "dev_task_ids": [
+    "97d7923e",
+    "247ef758",
+    "20270e3b",
+    "3dc255db"
+  ],
+  "format_version": 1,
+  "protocol": "arc2-biased-l4-early-handoff-regression-v1",
+  "query_count": 6,
+  "selection": "Two frozen max-unmodified-6 rescue tasks and two non-rescue tasks from the completed shortest30-overall arm, chosen to test early-write quality preservation rather than estimate leaderboard score.",
+  "selection_used_solution_labels": true,
+  "selection_used_solution_labels_for_live_generation": false,
+  "source": {
+    "path": "data/arc-agi-2_evaluation_challenges.json",
+    "sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_count": 120
+  },
+  "task_count": 4,
+  "unbiased_holdout_estimate": false
+}

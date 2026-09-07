@@ -1,0 +1,47 @@
+{
+  "schema_version": "qwen38-canonical-sft-round-a-queue-receipt-v1",
+  "status": "QUEUED_NOT_RUNNING",
+  "queued_utc": "2026-09-02T05:28:45Z",
+  "host": "ubuntu@192.222.56.189",
+  "service": "arc-gh200b-qwen38-canonical-sft-round-a-dev6-k2-20260902.service",
+  "systemd_job_id": 98456032,
+  "systemd_state_at_receipt": "start waiting",
+  "exec_main_pid_at_receipt": 0,
+  "remote_stage": "/home/ubuntu/arc2026-staged/qwen38-canonical-sft-round-a-20260902",
+  "remote_output_root": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft_round_a_dev6_k2_gh200b_20260902",
+  "stage_manifest_sha256": "2f3be4fa4635babf4d6b4c6c3303da1f6b7f568bab7c042e0c1953047533fd79",
+  "plan": "docs/experiments/qwen38_canonical_sft_round_a_dev6_k2_plan_20260902.json",
+  "plan_sha256": "40a3f32f3af3474fe44108ebdf43c80ba925d9312fa0bc5aa201b46b9ff7113d",
+  "selection_plan_sha256": "ac5f7d4060bebcd25036d874bd87ca5800dc50d58fb66a2757d875a31a29f9fa",
+  "launcher_sha256": "537a79f949d79327f231c4fe5c1897bfd5d05b2441184caa4575a493a069c360",
+  "remote_service_unit_sha256": "0ede8d4110b9ac2a0dc5136f574f48f929bb36d34f6f392d3dd7b2f9e95af05e",
+  "dependency_chain": [
+    "arc-gh200b-qwen38-opencode-commit-rescue-gate8-20260902.service",
+    "arc-gh200b-qwen38-canonical-sft29-sweep-20260902.service",
+    "arc-gh200b-qwen38-canonical-sft-round-a-dev6-k2-20260902.service"
+  ],
+  "launch_gate": {
+    "sft_service_inactive": true,
+    "sft_sweep_complete_required": true,
+    "sft_server_restored_required": true,
+    "sft_local_audit_complete_required": true,
+    "sole_active_arc_service_recheck": true,
+    "production_zero_requests_required": true
+  },
+  "controller_collector": {
+    "service": "arc-collect-qwen38-canonical-sft-round-a-dev6-k2-20260902.service",
+    "status_at_receipt": "activating_waiting_for_remote_terminal",
+    "script_sha256": "a833e8cd816d990c3e50a831974b9f2cd9d7c1e5328c6890a8ef602c6301af2f",
+    "unit_sha256": "fa7cf50849ffc695105d36c60885ff2053e686f700198648c642056b19449e43"
+  },
+  "generation_contract": {
+    "arms": 13,
+    "tasks": 6,
+    "samples_per_task": 2,
+    "expected_requests": 156,
+    "solutions_available_to_generation": false,
+    "host_side_scoring_after_all_generation": true,
+    "promotion": false
+  },
+  "gpu_or_server_changed_by_queueing": false
+}

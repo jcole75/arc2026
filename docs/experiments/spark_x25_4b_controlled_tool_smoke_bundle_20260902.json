@@ -1,0 +1,86 @@
+{
+  "schema_version": "spark-x25-4b-controlled-tool-smoke-bundle-v1",
+  "status": "local_bundle_ready_unlaunched",
+  "quality_claim": false,
+  "purpose": "Build and hand off an isolated Spark-X2.5-4B vLLM runtime, then verify the real OpenCode native write/read tool path before any ARC quality run.",
+  "safety": {
+    "remote_launch_authorized_in_this_bundle": false,
+    "remote_state_touched_by_preparation": false,
+    "production_policy": "Only the exact bound Qwen container may be stopped; it must be restored and idle on every exit. Spark uses loopback port 18000 and a separately named container.",
+    "label_policy": "The synthetic smoke contains no ARC tasks, labels, hidden outputs, or prior predictions. Host-side execution is not performed.",
+    "destructive_policy": "The launcher refuses to overwrite an output root, refuses a pre-existing Spark container name, never uses docker rm -f, and removes only the exact Spark container ID it created."
+  },
+  "source_bindings": {
+    "model_repo": "XHToken/Spark-X2.5-4B",
+    "model_revision": "1e4c2477f330d1f11304d0dc092a9dbf4075f470",
+    "model_manifest": "docs/experiments/spark_x25_4b_snapshot_manifest_20260902.json",
+    "vllm_repo": "https://github.com/vllm-project/vllm.git",
+    "vllm_commit": "2cf0a6915ce544dc493a0990f2ea38d81601128a",
+    "spark_plugin_repo": "https://github.com/XHToken/Spark-plugin.git",
+    "spark_plugin_commit": "3e1040e63a5907e4c748a485d6795d739dcd5bd6"
+  },
+  "operator_bindings_required_before_launch": {
+    "model_manifest_sha256": null,
+    "model_snapshot_receipt_sha256": null,
+    "spark_image_ref": null,
+    "spark_image_id": null,
+    "status": "UNBOUND_REQUIRED_INPUTS"
+  },
+  "artifacts": {
+    "dockerfile": "runtime/spark_x25_4b_20260902/Dockerfile",
+    "build_script": "scripts/build_spark_x25_4b_vllm_plugin_image_20260902.sh",
+    "controlled_launcher": "scripts/launch_spark_x25_4b_opencode_residual_gate_20260902.sh",
+    "cpu_plugin_smoke": "runtime/spark_x25_4b_20260902/spark_plugin_cpu_smoke.py",
+    "opencode_tool_smoke": "scripts/run_spark_x25_4b_opencode_tool_smoke_20260902.py",
+    "tests": "src/tests/test_spark_x25_4b_runtime_bundle.py"
+  },
+  "runtime_contract": {
+    "vllm_image": "Exact immutable overlay image built from official vllm/vllm-openai:v0.28.0 commit 2cf0a6915ce544dc493a0990f2ea38d81601128a, with the pinned Spark plugin installed --no-deps and --no-build-isolation.",
+    "dtype": "bfloat16",
+    "tensor_parallel_size": 1,
+    "gpu_device": "0",
+    "gpu_memory_utilization_default": 0.7,
+    "max_model_len_default": 65536,
+    "max_num_seqs_default": 8,
+    "max_num_batched_tokens_default": 16384,
+    "prefix_caching": false,
+    "served_model_name": "spark25",
+    "tool_call_parser": "spark25",
+    "port": 18000,
+    "host_binding": "127.0.0.1",
+    "model_mount": "/models/Spark-X2.5-4B:ro",
+    "plugin_environment": {
+      "VLLM_PLUGINS": "spark2_5",
+      "SPARK2_5_PLUGIN_OVERRIDE": "1"
+    }
+  },
+  "smoke_contract": {
+    "opencode_version": "1.18.23",
+    "opencode_sha256": null,
+    "opencode_model_namespace": "spark/spark25",
+    "sessions": 2,
+    "fresh_session_per_tool_phase": true,
+    "required_tools": ["write", "read"],
+    "required_tool_arguments": {
+      "write": {"filePath": "/workspace/solver.py", "content": "exact synthetic solver bytes"},
+      "read": {"filePath": "/workspace/solver.py"}
+    },
+    "forbidden_tools": ["bash", "edit", "run_python", "webfetch", "websearch", "external_directory"],
+    "sandbox": "Bubblewrap with isolated network relay to loopback port 18000",
+    "expected_solver_bytes": "def transform(grid):\\n    return grid\\n",
+    "quality_claim": false
+  },
+  "future_arc_gate": {
+    "panel": "docs/experiments/spark_x25_4b_nvarc93k_top2_miss8_panel_20260902.json",
+    "panel_sha256": "75f766bab1d340583cd1801620b1b780b89463b6fa5b558ff3a9eba5f98bec91",
+    "selection_scope": "Post-hoc difficulty-selected NVARC top2-miss tasks from independently scored hard51-80 and hard81-100 panels; not an unbiased estimate.",
+    "policy": "Do not send panel labels, NVARC predictions, or score artifacts to the Spark model. Freeze raw native OpenCode traces before host-side scoring.",
+    "launcher_scope": "This bundle performs only the prerequisite synthetic tool smoke; the ARC gate requires a separately reviewed scorer/finalizer and explicit handoff."
+  },
+  "required_terminal_artifacts": [
+    "SPARK_TOOL_SMOKE_COMPLETE",
+    "SERVER_RESTORED",
+    "SHA256SUMS",
+    "AUDIT_COMPLETE"
+  ]
+}

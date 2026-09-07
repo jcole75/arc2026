@@ -1,0 +1,57 @@
+{
+  "schema_version": "qwen38-natural-direct-dpo-mining-v1",
+  "status": "preregistered_before_generation",
+  "purpose": "Broaden natural same-task correct-versus-executable-wrong pair mining after the first 48-task K8 panel yielded 13 mixed tasks, below the frozen 24-task training gate.",
+  "model": {"served_id": "qwen38-nvfp4", "host": "ubuntu@192.222.56.189", "preserve_server": true},
+  "generation": {
+    "runner": "scripts/run_arc2_direct_code_screen_v1.py",
+    "prompt_protocol": "arc2-direct-code-screen-v1",
+    "enable_thinking": false,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "samples_per_task": 4,
+    "concurrency": 16,
+    "max_tokens": 7936,
+    "seed": 20261901
+  },
+  "panel": {
+    "selection": "The 96 shortest compact public ARC-2 training challenge JSONs after excluding the frozen first 48-task panel; selected before any rollout from this panel.",
+    "tasks": 96,
+    "task_ids": [
+      "833966f4", "6150a2bd", "e9afcf9a", "5582e5ca", "d037b0a7", "d631b094", "66e6c45b", "00576224",
+      "49d1d64f", "c9e6f938", "0d3d703e", "25d8a9c8", "8618d23e", "0520fde7", "25ff71a9", "7b7f7511",
+      "44f52bb0", "a6953f00", "a416b8f3", "8d5021e8", "7fe24cdd", "d13f3404", "746b3537", "f9012d9b",
+      "27a28665", "48131b3c", "d23f8c26", "c59eb873", "017c7c7b", "68b67ca3", "4522001f", "6ea4a07e",
+      "1e0a9b12", "2dee498d", "a740d043", "0c786b71", "3af2c5a8", "59341089", "2de01db2", "bbc9ae5d",
+      "67385a82", "6bcdb01e", "6f8cd79b", "f25ffba3", "662c240a", "67a3c6ac", "8e5a5113", "d10ecb37",
+      "496994bd", "bd4472b8", "17cae0c1", "27a77e38", "fc754716", "68b16354", "29c11459", "a87f7484",
+      "94f9d214", "d017b73f", "93b581b8", "3ac3eb23", "e6de6e8f", "234bbc79", "f5b8619d", "5783df64",
+      "e179c5f4", "d90796e8", "9caf5b84", "e345f17b", "c1990cce", "b0722778", "6430c8c4", "99b1bc43",
+      "ce4f8723", "0692e18c", "6d1d5c90", "8e2edd66", "c3e719e8", "c48954c1", "cce03e0d", "5e6bbc0b",
+      "62b74c02", "bc1d5164", "ea786f4a", "9b30e358", "5ad8a7c0", "77fdfe62", "2013d3e2", "10fcaaa3",
+      "aaef0977", "79cce52d", "794b24be", "99fa7670", "28bf18c6", "beb8660c", "7447852a", "b8cdaf2b"
+    ]
+  },
+  "label_safety": {
+    "dataset": "ARC-AGI-2 public training only",
+    "generation_input": "challenge JSON only",
+    "solutions_opened": "only after all 384 responses are durably recorded",
+    "test_outputs_sent_to_model": false,
+    "evaluation_or_holdout_labels_used": false
+  },
+  "frozen_hashes": {
+    "challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "solutions_sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
+    "runner_sha256": "8f4a5da9abb3f17900da23a90804ebdd510df86beb2318ec0407be11def5029b",
+    "candidate_verifier_sha256": "64d9f84dc1a3d505239268f4bfb416fe5c7c4ad2d7f4ec13f6813a27b3de2ca9",
+    "executor_runtime_manifest_sha256": "06bc55a7e21ff85e46740381e92216feaa4c44e0208dc095180ebbbfd5c95075",
+    "executor_verifier_sha256": "3a9f4a0074320dbafc07c05d5931301a1aebd811995b5aca272f0751876531ad",
+    "executor_sandbox_sha256": "f4a67a60adee0da4df13eb50d6cf94bebd25d61975bb95ef4c347758e5fac2e6"
+  },
+  "gate": {
+    "combine_with_first_panel": true,
+    "minimum_total_task_disjoint_mixed_tasks": 24,
+    "if_below_gate": "Add samples five through eight only to tasks with promising mixed-outcome precursors; do not train on an underpowered corpus."
+  }
+}

@@ -1,0 +1,316 @@
+{
+  "observed_unix": 1788651590.5125487,
+  "score_semantics": "Final committed grids; task-macro official-equivalent top1/top2. Cutoff artifacts can differ due to documented missed snapshots.",
+  "panels": {
+    "development": [
+      {
+        "arm": "digits-r0",
+        "tasks": 16,
+        "score": {
+          "top1": 0.5625,
+          "top2": 0.5625,
+          "top1_points": 9.0,
+          "top2_points": 9.0,
+          "tasks": 16
+        },
+        "seconds": 2688.475038051605,
+        "reported_tokens": {
+          "input": 2898187,
+          "output": 974194,
+          "total": 3872381,
+          "reported_tasks": 16,
+          "per_reported_task": 242023.8125
+        }
+      },
+      {
+        "arm": "lowercase-r0",
+        "tasks": 16,
+        "score": {
+          "top1": 0.5625,
+          "top2": 0.5625,
+          "top1_points": 9.0,
+          "top2_points": 9.0,
+          "tasks": 16
+        },
+        "seconds": 2741.4840455055237,
+        "reported_tokens": {
+          "input": 2874638,
+          "output": 1010771,
+          "total": 3885409,
+          "reported_tasks": 16,
+          "per_reported_task": 242838.0625
+        }
+      },
+      {
+        "arm": "uppercase-r0",
+        "tasks": 16,
+        "score": {
+          "top1": 0.5625,
+          "top2": 0.5625,
+          "top1_points": 9.0,
+          "top2_points": 9.0,
+          "tasks": 16
+        },
+        "seconds": 2331.252987384796,
+        "reported_tokens": {
+          "input": 2507733,
+          "output": 781137,
+          "total": 3288870,
+          "reported_tasks": 16,
+          "per_reported_task": 205554.375
+        }
+      },
+      {
+        "arm": "digits-r1",
+        "tasks": 16,
+        "score": {
+          "top1": 0.75,
+          "top2": 0.75,
+          "top1_points": 12.0,
+          "top2_points": 12.0,
+          "tasks": 16
+        },
+        "seconds": 1983.2826581001282,
+        "reported_tokens": {
+          "input": 2728877,
+          "output": 754538,
+          "total": 3483415,
+          "reported_tasks": 16,
+          "per_reported_task": 217713.4375
+        }
+      },
+      {
+        "arm": "lowercase-r1",
+        "tasks": 16,
+        "score": {
+          "top1": 0.5,
+          "top2": 0.5,
+          "top1_points": 8.0,
+          "top2_points": 8.0,
+          "tasks": 16
+        },
+        "seconds": 2506.4271602630615,
+        "reported_tokens": {
+          "input": 2667659,
+          "output": 892018,
+          "total": 3559677,
+          "reported_tasks": 16,
+          "per_reported_task": 222479.8125
+        }
+      },
+      {
+        "arm": "uppercase-r1",
+        "tasks": 16,
+        "score": {
+          "top1": 0.6875,
+          "top2": 0.6875,
+          "top1_points": 11.0,
+          "top2_points": 11.0,
+          "tasks": 16
+        },
+        "seconds": 2770.443200111389,
+        "reported_tokens": {
+          "input": 3062524,
+          "output": 1027256,
+          "total": 4089780,
+          "reported_tasks": 16,
+          "per_reported_task": 255611.25
+        }
+      }
+    ],
+    "eval15": [
+      {
+        "arm": "digits-r0",
+        "tasks": 15,
+        "score": {
+          "top1": 0.4,
+          "top2": 0.4,
+          "top1_points": 6.0,
+          "top2_points": 6.0,
+          "tasks": 15
+        },
+        "seconds": 2776.88365149498,
+        "reported_tokens": {
+          "input": 2911167,
+          "output": 977949,
+          "total": 3889116,
+          "reported_tasks": 15,
+          "per_reported_task": 259274.4
+        }
+      },
+      {
+        "arm": "lowercase-r0",
+        "tasks": 15,
+        "score": {
+          "top1": 0.3333333333333333,
+          "top2": 0.3333333333333333,
+          "top1_points": 5.0,
+          "top2_points": 5.0,
+          "tasks": 15
+        },
+        "seconds": 2833.0339159965515,
+        "reported_tokens": {
+          "input": 2901925,
+          "output": 1051870,
+          "total": 3953795,
+          "reported_tasks": 15,
+          "per_reported_task": 263586.3333333333
+        }
+      },
+      {
+        "arm": "digits-r1",
+        "tasks": 15,
+        "score": {
+          "top1": 0.43333333333333335,
+          "top2": 0.43333333333333335,
+          "top1_points": 6.5,
+          "top2_points": 6.5,
+          "tasks": 15
+        },
+        "seconds": 2684.8730280399323,
+        "reported_tokens": {
+          "input": 3077607,
+          "output": 1039768,
+          "total": 4117375,
+          "reported_tasks": 15,
+          "per_reported_task": 274491.6666666667
+        }
+      },
+      {
+        "arm": "lowercase-r1",
+        "tasks": 15,
+        "score": {
+          "top1": 0.5,
+          "top2": 0.5,
+          "top1_points": 7.5,
+          "top2_points": 7.5,
+          "tasks": 15
+        },
+        "seconds": 2927.0598068237305,
+        "reported_tokens": {
+          "input": 2871592,
+          "output": 992837,
+          "total": 3864429,
+          "reported_tasks": 14,
+          "per_reported_task": 276030.64285714284
+        }
+      }
+    ],
+    "wave2dev": [
+      {
+        "arm": "digits-r0",
+        "tasks": 16,
+        "score": {
+          "top1": 0.875,
+          "top2": 0.875,
+          "top1_points": 14.0,
+          "top2_points": 14.0,
+          "tasks": 16
+        },
+        "seconds": 2355.973928451538,
+        "reported_tokens": {
+          "input": 3166505,
+          "output": 849418,
+          "total": 4015923,
+          "reported_tasks": 16,
+          "per_reported_task": 250995.1875
+        }
+      },
+      {
+        "arm": "border_case-r0",
+        "tasks": 16,
+        "score": {
+          "top1": 0.6875,
+          "top2": 0.6875,
+          "top1_points": 11.0,
+          "top2_points": 11.0,
+          "tasks": 16
+        },
+        "seconds": 2453.0830063819885,
+        "reported_tokens": {
+          "input": 2963025,
+          "output": 848624,
+          "total": 3811649,
+          "reported_tasks": 16,
+          "per_reported_task": 238228.0625
+        }
+      },
+      {
+        "arm": "punctuation-r0",
+        "tasks": 16,
+        "score": {
+          "top1": 0.9375,
+          "top2": 0.9375,
+          "top1_points": 15.0,
+          "top2_points": 15.0,
+          "tasks": 16
+        },
+        "seconds": 2060.256979942322,
+        "reported_tokens": {
+          "input": 2617680,
+          "output": 699206,
+          "total": 3316886,
+          "reported_tasks": 16,
+          "per_reported_task": 207305.375
+        }
+      },
+      {
+        "arm": "digits-r1",
+        "tasks": 16,
+        "score": {
+          "top1": 1.0,
+          "top2": 1.0,
+          "top1_points": 16.0,
+          "top2_points": 16.0,
+          "tasks": 16
+        },
+        "seconds": 1980.8640763759613,
+        "reported_tokens": {
+          "input": 2502802,
+          "output": 692243,
+          "total": 3195045,
+          "reported_tasks": 16,
+          "per_reported_task": 199690.3125
+        }
+      },
+      {
+        "arm": "border_case-r1",
+        "tasks": 16,
+        "score": {
+          "top1": 0.6875,
+          "top2": 0.6875,
+          "top1_points": 11.0,
+          "top2_points": 11.0,
+          "tasks": 16
+        },
+        "seconds": 2400.260009288788,
+        "reported_tokens": {
+          "input": 2644794,
+          "output": 899740,
+          "total": 3544534,
+          "reported_tasks": 16,
+          "per_reported_task": 221533.375
+        }
+      },
+      {
+        "arm": "punctuation-r1",
+        "tasks": 16,
+        "score": {
+          "top1": 0.6875,
+          "top2": 0.6875,
+          "top1_points": 11.0,
+          "top2_points": 11.0,
+          "tasks": 16
+        },
+        "seconds": 2608.851915359497,
+        "reported_tokens": {
+          "input": 2879765,
+          "output": 887130,
+          "total": 3766895,
+          "reported_tasks": 16,
+          "per_reported_task": 235430.9375
+        }
+      }
+    ]
+  }
+}

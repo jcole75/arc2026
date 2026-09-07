@@ -1,0 +1,133 @@
+{
+  "schema": "nvarc-qwen2b-second-gh200-acceleration-plan-v1",
+  "status": "checkpoint_1000_gate_verified_fresh_ids_win_no_id_group30_frontier_running",
+  "created_local_date": "2026-09-04",
+  "purpose": "reduce decision latency and stop weak long-running branches before spending the full queued compute",
+  "preservation_contract": {
+    "existing_gh200_trainer_is_not_moved_or_interrupted": true,
+    "local_rtx3090_frontier_is_not_interrupted": true,
+    "second_host_must_have_an_idle_gpu_before_launch": true,
+    "all_outputs_are_written_to_a_distinct_nfs_run_root": true
+  },
+  "priority_order": [
+    {
+      "phase": 1,
+      "name": "checkpoint_1000_fresh_id_development_gate",
+      "panel": "fixed development subset drawn from the existing hard100 task_1 through task_30 panel; excluded holdout30 is forbidden",
+      "arms": [
+        "original_step17800_no_id",
+        "checkpoint1000_continued_no_id",
+        "checkpoint1000_factorized_model_no_id",
+        "checkpoint1000_factorized_model_fresh_projected_task_and_view_ids"
+      ],
+      "prompt_contract": "every TTT example and decoded query contains one input board only; support outputs are targets only",
+      "support_contract": "TTT consumes every visible support pair and creates fresh task-local ID rows",
+      "decode": "AIRV128 with frozen decode batch 64",
+      "selection_metrics": [
+        "exact_task_count",
+        "macro_best_attempt_cell_accuracy",
+        "solved_task_identity",
+        "ttt_seconds",
+        "peak_memory"
+      ]
+    },
+    {
+      "phase": 2,
+      "name": "matched_group30_horizon_pruning",
+      "models": ["original_step17800"],
+      "arms": ["no_id", "factorized_fresh_ids"],
+      "candidate_updates": [256, 512, 1024],
+      "adaptive_updates": [2048, 4096],
+      "adaptive_rule": "run the next endpoint only when the prior endpoint improves lexicographically by exact tasks then macro cell accuracy",
+      "comparison_contract": "quality and timing comparisons are made on the same GH200; local RTX3090 outputs remain independent replication evidence"
+    },
+    {
+      "phase": 3,
+      "name": "final_checkpoint_evaluation_acceleration",
+      "condition": "begin only after the final checkpoint, long-run verification, and development-selected horizon receipt exist",
+      "panel": "excluded holdout30",
+      "allowed_use": "final full-support-set task-local TTT with fresh IDs and input-board-only AIRV decoding",
+      "forbidden_use": [
+        "zero-update checkpoint selection",
+        "hyperparameter tuning",
+        "reuse of pretraining family or augmentation labels"
+      ]
+    }
+  ],
+  "pruning_policy": {
+    "do_not_duplicate_the_5000_step_pretraining": true,
+    "defer_cross_model_transfers_until_qwen2b_has_a_verified_win": true,
+    "acceptable_win_types": [
+      "higher exact quality",
+      "matched-quality lower time or memory",
+      "different exact tasks that improve ensemble union"
+    ],
+    "do_not_claim_success_against_full_support_until_the_matched_full_support_reference_is_scored": true
+  },
+  "launch_state": {
+    "instance_provisioned": true,
+    "paid_capacity_authorized": true,
+    "instance_id": "2dd5ab270c7a4d67ae56541dabf8ef43",
+    "ip": "192.222.51.78",
+    "instance_type": "gpu_1x_gh200",
+    "region": "us-east-3",
+    "file_system": "east-3",
+    "idle_preflight": "0 MiB GPU memory, 0 percent utilization, no compute PIDs",
+    "runner_started": true,
+    "service": "arc-nvarc-qwen2b-checkpoint1000-freshid-dev10-20260904.service",
+    "run_root": "/lambda/nfs/east-3/arc2026-nvarc-qwen2b-taskid-v2-20260903/runs/long_continue_b128_s5000_all32/checkpoint1000_freshid_dev10_group10_s256_airv128_gh200b",
+    "runner_sha256": "b9c507065e660152f931f2b9d3f641b11e55544f52833d97a3351f9eb3df35e9",
+    "verifier_sha256": "6d30df9997a76fb0828e5557079f3dd6eece8db84d8897e555cce6a6891f09ad",
+    "gh200_compat_wrapper_sha256": "932669fad0361625a1059c95c079b9431fb93183fb412e1073b762acd6ae2465",
+    "projected_gh200_compat_wrapper_sha256": "452e707086da8aa68a8be996e5e235091b50b1404107707533891cd221af3682",
+    "compatibility_smoke": "passed one finite backward update and decode before the full gate",
+    "failed_launches_preserved": [
+      "launch_attempt_1_missing_peft",
+      "launch_attempt_2_missing_dependency",
+      "launch_attempt_3_missing_input_grad_hook"
+    ],
+    "first_arm_complete": true,
+    "first_arm_ttt_seconds": 104.30830334899997,
+    "first_arm_decode_seconds": 175.6506007129999,
+    "first_arm_ttt_peak_allocated_bytes": 5508462080,
+    "first_arm_decode_peak_allocated_bytes": 7256239616,
+    "first_arm_valid_decode_views": 1275,
+    "current_arm": null,
+    "phase_1_status": "verified",
+    "phase_1_selected_arm": "checkpoint1000_factorized_model_fresh_projected_ids",
+    "phase_1_scores": {
+      "original_step17800_no_id": {"exact_tasks": 3, "macro_cell_accuracy": 0.49769696969696975},
+      "checkpoint1000_continued_no_id": {"exact_tasks": 3, "macro_cell_accuracy": 0.49769696969696975},
+      "checkpoint1000_factorized_model_no_id": {"exact_tasks": 3, "macro_cell_accuracy": 0.49769696969696975},
+      "checkpoint1000_factorized_model_fresh_projected_ids": {"exact_tasks": 4, "macro_cell_accuracy": 0.5696969696969697}
+    },
+    "phase_1_fresh_id_unique_solve": "task_30",
+    "phase_1_preregistration_sha256": "2461943b40e142b7498e4bb8e7c43369f6b656eaaacd0612b7e2985d41fc16b9",
+    "phase_1_analysis_sha256": "14fc470485148ed511a42a063fc1598defe5e62dd6aea1b92f11165f92e85570",
+    "phase_1_verification_sha256": "62a0ac19afefa246041316de069dd2b925ab3c14416518d456dea055eb9c731f",
+    "phase_1_recovery": "all predictions completed before analyzer import failure; scoring and verification reran with the established PEFT overlay and no prediction recomputation",
+    "service_restarts": 0,
+    "phase_2_queue_service": "arc-nvarc-qwen2b-noid-group30-upper-20260904.service",
+    "phase_2_queue_status": "s256_prediction_complete_s512_running",
+    "phase_2_run_root": "/lambda/nfs/east-3/arc2026-nvarc-qwen2b-taskid-v2-20260903/runs/noid_horizon_group30_upper_s256_s512_s1024_airv128_gh200b",
+    "phase_2_runner_sha256": "7ea35678ace77d1e24dfb6547523568c09d84058f63b8588b31cea07a760dc2d",
+    "phase_2_verifier_sha256": "40fc2666c8d4500212c389f396fdc792bbdea87bc334920ac264e293cb97b018",
+    "phase_2_single_group_analyzer_sha256": "7d3b0eaa0c0a0ff49bdcaaeae6ce214c1613371a0cbc9bf6f36ea7a2884bad44",
+    "phase_2_initial_gpu_evidence": "batch 30 update 1/256 loss 0.094367, 17506 MiB process memory, 100 percent utilization",
+    "phase_2_s256_prediction": {
+      "status": "verified_prediction_only_unscored",
+      "ttt_seconds": 808.6694902969998,
+      "decode_seconds": 939.930038468,
+      "initial_loss": 0.09436686336994171,
+      "final_loss": 0.0013916213065385818,
+      "valid_decode_views": 1706,
+      "requested_decode_views": 3840,
+      "ttt_peak_allocated_bytes": 18750704640,
+      "decode_peak_allocated_bytes": 15561610240,
+      "submission_sha256": "96713f7351edfd0cf94b2dee1abd536b4e26fc8e6b9e0171d3b7ab58ced0443f"
+    },
+    "phase_2_zero_update_launch_attempt_preserved": "noid_horizon_group30_upper_s256_s512_s1024_airv128_gh200b_launch_attempt_1_unbound_label",
+    "local_duplicate_no_id_waiter_stopped": true,
+    "local_factorized_frontier_preserved": true
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "protocol": "qwen38-task-specific-nested-loo-ttt-airv4-bf16-first-free-gh200-v1",
+  "question": "Does task-specific nested leave-one-demonstration-out LoRA budget selection improve label-safe AIRV4 coverage and solves per hour over the matched no-thinking base?",
+  "predecessor_service": "first-free host after its current evaluator is terminal and audited",
+  "host": "first-free GH200",
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "dtype": "bfloat16",
+    "snapshot_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962"
+  },
+  "panel": {
+    "task_ids": [
+      "4c416de3",
+      "581f7754",
+      "62593bfd",
+      "7666fa5d"
+    ],
+    "task_count": 4,
+    "query_count": 6,
+    "train_pair_count": 10,
+    "selection_used_solution_labels": false,
+    "disjoint_from_opsd_dev8": true
+  },
+  "arms": [
+    "base_airv4",
+    "nested_loo_airv4"
+  ],
+  "settings": {
+    "views": [
+      "identity",
+      "rot90",
+      "rot180",
+      "rot270"
+    ],
+    "thinking": false,
+    "temperature": 0.0,
+    "assistant_prefill": "[[",
+    "max_context_tokens": 8192,
+    "max_generated_tokens": 2048,
+    "inference_batch_size": 4,
+    "train_batch_size": 1,
+    "candidate_optimizer_updates": [
+      0,
+      1,
+      3
+    ],
+    "learning_rate": 1e-05,
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "fold_acceptance": "at_least_3_of_4_exact_views",
+    "task_budget_order": [
+      "exact_tasks",
+      "exact_folds",
+      "pixel_accuracy",
+      "negative_mean_target_nll",
+      "negative_updates"
+    ]
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "outer_heldout_demo_used_for_adaptation": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "final_all_demo_refit_after_budget_selection": true,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_additive_official_top2_or_exact_task": true,
+    "allows_lost_base_exact_task": false,
+    "maximum_projected_seconds_for_15_tasks": 7200,
+    "minimum_points_per_hour_ratio": 1.0,
+    "next_step_if_promoted": "repeat the selected task-specific budget policy on the untouched matched 15-task panel"
+  },
+  "source_sha256": {
+    "runner": "0291462cce9bff98ecf9fd16e0fcc0c9ad6a82bb10120d9206cf2e5a430c8923",
+    "scorer": "a84015bb9659f2de6c25b7cba28b896a91b46780dee6f483cf9e3eccea3bcf4f",
+    "nested_module": "191c918bd779edba840ad5abe2a534d70fcf8e0179fa988934df8ccd04565b50",
+    "light_module": "69077397d2d09004e33dc179483a76e4ff08e58f70d805bf0b4a34713eb7270c",
+    "shared_runner": "01a577443bceac5a94e6aa09fd0bf41ee86e4bbe4e7708dd48d648f6e09bfce9",
+    "shared_scorer": "1fadc8607b60b1661839d118d0f327a47b131d8dc62375055cee0d71b4c8234a",
+    "arc_tools": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3",
+    "panel": "545c6b546617fd2698808387f2ffa6dd8ad1ae1d419582271246a9dbef9d61b8",
+    "challenges": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_offline_only": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": "qwen38-natural-direct-dpo-targeted-extension-v1",
+  "status": "preregistered_before_generation",
+  "purpose": "Add samples only to eight public-training tasks that already yielded a verified exact natural program but no executable-wrong candidate, seeking at least three additional task-disjoint natural DPO pairs.",
+  "model": {
+    "served_id": "qwen38-nvfp4",
+    "host": "ubuntu@192.222.56.189",
+    "preserve_server": true
+  },
+  "generation": {
+    "runner": "scripts/run_arc2_direct_code_screen_v1.py",
+    "prompt_protocol": "arc2-direct-code-screen-v1",
+    "enable_thinking": false,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "samples_per_task": 4,
+    "concurrency": 8,
+    "max_tokens": 7936,
+    "seed": 20262901
+  },
+  "panel": {
+    "selection": "All eight exact-only tasks from the two frozen natural-pair mining panels, selected from host-side post-generation diagnostics before any extension rollout.",
+    "tasks": 8,
+    "task_ids": [
+      "a85d4709",
+      "9dfd6313",
+      "bdad9b1f",
+      "0d3d703e",
+      "25d8a9c8",
+      "6f8cd79b",
+      "17cae0c1",
+      "27a77e38"
+    ]
+  },
+  "label_safety": {
+    "dataset": "ARC-AGI-2 public training only",
+    "generation_input": "challenge JSON only",
+    "solutions_opened": "only after all 32 responses are durably recorded",
+    "test_outputs_sent_to_model": false,
+    "evaluation_or_holdout_labels_used": false
+  },
+  "frozen_hashes": {
+    "challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "solutions_sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
+    "runner_sha256": "8f4a5da9abb3f17900da23a90804ebdd510df86beb2318ec0407be11def5029b",
+    "candidate_verifier_sha256": "64d9f84dc1a3d505239268f4bfb416fe5c7c4ad2d7f4ec13f6813a27b3de2ca9",
+    "executor_runtime_manifest_sha256": "06bc55a7e21ff85e46740381e92216feaa4c44e0208dc095180ebbbfd5c95075",
+    "executor_verifier_sha256": "3a9f4a0074320dbafc07c05d5931301a1aebd811995b5aca272f0751876531ad",
+    "executor_sandbox_sha256": "f4a67a60adee0da4df13eb50d6cf94bebd25d61975bb95ef4c347758e5fac2e6"
+  },
+  "gate": {
+    "current_combined_mixed_tasks": 21,
+    "minimum_total_task_disjoint_mixed_tasks": 24,
+    "minimum_new_mixed_tasks": 3,
+    "if_pass": "Build one authoritative 144-task corpus from all scored attempts, then run the frozen checkpointed DPO design sweep.",
+    "if_fail": "Inspect demo-exact near misses and rollout-diversity diagnostics before deciding whether another targeted extension is justified. Do not train merely to consume compute."
+  }
+}

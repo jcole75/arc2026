@@ -1,0 +1,31 @@
+{
+  "schema_version": "huggingface-pinned-snapshot-manifest-v1",
+  "repo_id": "XHToken/Spark-X2.5-4B",
+  "revision": "1e4c2477f330d1f11304d0dc092a9dbf4075f470",
+  "source_api": "https://huggingface.co/api/models/XHToken/Spark-X2.5-4B/tree/1e4c2477f330d1f11304d0dc092a9dbf4075f470?recursive=true&expand=true",
+  "files": [
+    {"path": ".gitattributes", "size": 1793, "git_blob_sha1": "9bfe29e47ca5817a9ba9012d8c2cd8b1fb69fcc6"},
+    {"path": "LICENSE", "size": 11338, "git_blob_sha1": "b7456707c547e5df6a88ee0255ad9c422ac52f9b"},
+    {"path": "README.md", "size": 24347, "git_blob_sha1": "e21f749f026a5fa5c6f0d9afb06cd972e5cb6e38"},
+    {"path": "chat_template.jinja", "size": 4648, "git_blob_sha1": "6c6617eeee158db844c3b0157a1c38604b395bb4"},
+    {"path": "config.json", "size": 2035, "git_blob_sha1": "2c6a1864a9dbd661704d7699f17adbc186547687"},
+    {"path": "configuration_spark.py", "size": 4329, "git_blob_sha1": "cca611a0302679df685ca442d21c2756884aa47e"},
+    {"path": "generation_config.json", "size": 281, "git_blob_sha1": "d47d113162317c2d4338dd7f0727663b6aa9fb57"},
+    {"path": "images/model-benchmark-comparison.svg", "size": 31544, "git_blob_sha1": "1dea537ae66225f699ac868e894ce63de6d3c4df"},
+    {"path": "images/post_training_pipeline.svg", "size": 10602, "git_blob_sha1": "d76949ed578b4c426205c5abd39b41e7258621dc"},
+    {"path": "images/spark25-hybrid-architecture-light.png", "size": 429073, "lfs_sha256": "5eddac6baf8e8460cc2a75b96070eff4074428674f3c33665bc2ff9479756bbd"},
+    {"path": "images/xhtoken-wechat.jpg", "size": 160131, "lfs_sha256": "0c3fbd25c987237b383461fdaa96bf6881af615c23ba3baf19e51a7879354ddb"},
+    {"path": "merges.txt", "size": 1567883, "git_blob_sha1": "3f921c3aed6a693e3dcfd15b7171467fcade71b3"},
+    {"path": "model-00001-of-00005.safetensors", "size": 1982449560, "lfs_sha256": "cc36bfe9ca2b839df89fd8c0c94f566f6717bd07ae859dfad074b303f90bdf5b"},
+    {"path": "model-00002-of-00005.safetensors", "size": 1993132424, "lfs_sha256": "d98ea6b9059433181042c1ff9fbec167ae2f0850029787c82520d04a04942952"},
+    {"path": "model-00003-of-00005.safetensors", "size": 1993225080, "lfs_sha256": "0ba22891378cf0ef3d9bf1f73c3159df3fc3dab8aa6e17679a9ffe7e9d867526"},
+    {"path": "model-00004-of-00005.safetensors", "size": 1993132448, "lfs_sha256": "6aae0314fdf8fc3801677c017f296bcb14bc16095286c3bd1e7ce27e0398a113"},
+    {"path": "model-00005-of-00005.safetensors", "size": 262252896, "lfs_sha256": "ffe48ea1c2ee668407dd6ded0c02529da9c54580a8c38f6e53cf902b85a1bd95"},
+    {"path": "model.safetensors.index.json", "size": 24133, "git_blob_sha1": "065dd034896142c54055eec0961b99fd15f304ca"},
+    {"path": "modeling_spark.py", "size": 19418, "git_blob_sha1": "4e48c7a98111e2a8457970fad0361db3404c154f"},
+    {"path": "special_tokens_map.json", "size": 156, "git_blob_sha1": "9a77af52dba6347730c06368baa133534a2ac129"},
+    {"path": "tokenizer.json", "size": 10115786, "lfs_sha256": "710cce15cf3565674c499f9413997c6e8101f2bdd96245cff8f0311fb501248c"},
+    {"path": "tokenizer_config.json", "size": 4797, "git_blob_sha1": "102251cfcc5cd0aa6d2421d84321a45c9476c2cf"},
+    {"path": "vocab.json", "size": 3032795, "git_blob_sha1": "9cca33b9d8dc48d4fe1ae44743b0b7c1df5bf0c1"}
+  ]
+}

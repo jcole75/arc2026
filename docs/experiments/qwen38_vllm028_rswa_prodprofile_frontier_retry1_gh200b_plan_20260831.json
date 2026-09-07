@@ -1,0 +1,18 @@
+{
+  "schema_version": "qwen38-vllm028-rswa-prodprofile-frontier-retry1-plan-v1",
+  "created_at": "2026-08-31T22:15:00Z",
+  "parent_plan": {
+    "path": "/home/jcole75/arc2026/docs/experiments/qwen38_vllm028_rswa_prodprofile_frontier_gh200b_plan_20260831.json",
+    "sha256": "0369d3fc035d28e51f4d0ddd5d218b929b5d7a79376610d735b593b65fe91462"
+  },
+  "retry_reason": "The parent waiter crossed the predecessor rollback boundary and began model loading before it was stopped for archival. Its EXIT trap restored production, but no workload ran. The incomplete parent root is preserved and never reused.",
+  "only_changes": {
+    "remote_root": "/home/ubuntu/arc2026/eval_out/qwen38_vllm028_rswa_prodprofile_frontier_retry1_gh200b_20260831",
+    "full_container": "qwen38-vllm028-full-prodprofile-retry1-20260831",
+    "rswa_container": "qwen38-vllm028-rswa4096-prodprofile-retry1-20260831",
+    "launcher_sha256": "cd789620d2ef08c96798570a1d398c5944b94833139ce39a1cdf4c965b47e4ca"
+  },
+  "frozen_parent_settings_unchanged": true,
+  "label_safety_unchanged": true,
+  "test_labels_accessed": false
+}

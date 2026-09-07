@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "status": "frozen_ready_to_launch",
+  "purpose": "Measure the marginal score and throughput of the third visible-size SJF tranche so the bounded Kaggle OpenCode stage can stop when breadth ceases to be productive.",
+  "selection": {
+    "rank_start_one_based": 61,
+    "rank_end_one_based": 90,
+    "task_count": 30,
+    "query_count": 44,
+    "selection_used_solution_labels": false,
+    "panel_sha256": "46a72e469c21d5f5afe097cb1b9835d19004255eb165e04de079262b1b1f5b56",
+    "empty_baseline_sha256": "cacb65379cfbf84d22b47cc466e6286ea3f1ff7cc5d8e299285cf81d42429d79"
+  },
+  "generation": {
+    "host": "ubuntu@192.222.56.189",
+    "model": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "reasoning": "xhigh",
+    "concurrency": 8,
+    "stage_timeout_seconds": 1200,
+    "deadline_seconds": 8400,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated"
+  },
+  "comparisons": [
+    "ranks 1-30: 13.5/30 official top-2, 12 exact, 20/43 hits, 3902.81 seconds",
+    "ranks 31-60: 11.5/30 official top-2, 11 exact, 13/41 hits, 4628.78 seconds"
+  ],
+  "promotion_rule": "Keep breadth through rank 90 only if its marginal points/hour remains competitive with alternative evidence-backed successors and it adds nonzero exact coverage; never use offline correctness to reorder hidden competition tasks.",
+  "label_safety": "All task ranking features and generation inputs are label-free. Solutions are unavailable to the generation process and are opened only by the independent terminal scorer."
+}

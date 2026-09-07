@@ -1,0 +1,611 @@
+{
+  "manifest_verified": true,
+  "scores_verified": true,
+  "weights": {
+    "cohort_0000": {
+      "reset": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      }
+    },
+    "cohort_0001": {
+      "reset": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      },
+      "memory": {
+        "changed_tensors": 22,
+        "total_tensors": 27
+      }
+    }
+  },
+  "support_counts": {
+    "cohort_0000": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      2,
+      2,
+      2,
+      1,
+      1
+    ],
+    "cohort_0001": [
+      3,
+      3,
+      3,
+      3,
+      2,
+      2,
+      2,
+      1,
+      1
+    ]
+  },
+  "training_logged_updates": 320,
+  "nonzero_logged_losses": 320,
+  "classification": "VALID_LEARNING_MATCHED_DEVELOPMENT_COMPARISON",
+  "generation": {
+    "wall_seconds": 972.4587119179778,
+    "prediction_hashes": {
+      "frozen_standard": "68cc9fe634967c136e30d2a3f71e55ddaf24ef65e71bd02edc4da60556c64526",
+      "reset_standard": "f867683bfc5e1de0b57a55780a6f2aa9e11784fa422fae40aea9fd0e2017694f",
+      "reset_constant16": "32eb48835e7a68a4b1b5dc0b0f5ba99c88c9aa4efca96c0795ac99a1abc5836d",
+      "reset_constant64": "f867683bfc5e1de0b57a55780a6f2aa9e11784fa422fae40aea9fd0e2017694f",
+      "memory_standard": "e6188972a56f1cba05d914982e32cd1ce7fad0c4323a8f2c92666e6ff4ad21c4",
+      "memory_constant16": "ff940bc86207213e65916788ef7dc6f50b7b70592e17637a5faf5afcfe81bf1b",
+      "memory_constant64": "1fd750acd8530a0a9d78c53b1157267728b09ee2162b67dcca5818d1b508ffd5"
+    },
+    "peak_allocated_bytes": 12249818112
+  },
+  "scores": {
+    "frozen_standard": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "reset_standard": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "reset_constant16": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "reset_constant64": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 2.5,
+        "exact_tasks": 2,
+        "query_hits": 4,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "memory_standard": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 3.0,
+        "exact_tasks": 2,
+        "query_hits": 5,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            true,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "memory_constant16": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 3.0,
+        "exact_tasks": 2,
+        "query_hits": 5,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            true,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    "memory_constant64": {
+      "top1": {
+        "official": 2.0,
+        "exact_tasks": 2,
+        "query_hits": 3,
+        "per_task": {
+          "36a08778": [
+            false,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            false,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      },
+      "top2": {
+        "official": 3.0,
+        "exact_tasks": 2,
+        "query_hits": 5,
+        "per_task": {
+          "36a08778": [
+            true,
+            false
+          ],
+          "7b0280bc": [
+            false
+          ],
+          "7666fa5d": [
+            true
+          ],
+          "2d0172a1": [
+            true,
+            false
+          ],
+          "78332cb0": [
+            false,
+            false
+          ],
+          "221dfab4": [
+            true,
+            true
+          ]
+        }
+      }
+    }
+  },
+  "promotion": false,
+  "timings": [
+    {
+      "cohort": "cohort_0000",
+      "arm": "frozen",
+      "policy": "standard",
+      "eval_seconds": 25.74231601099018,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "reset",
+      "training_seconds": 51.93523647706024
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "reset",
+      "policy": "standard",
+      "eval_seconds": 24.36285612906795,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "reset",
+      "policy": "constant16",
+      "eval_seconds": 24.45180912106298,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "reset",
+      "policy": "constant64",
+      "eval_seconds": 99.53401562699582,
+      "forward_calls": 192
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "memory",
+      "training_seconds": 68.6997770650778
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "memory",
+      "policy": "standard",
+      "eval_seconds": 25.243396386969835,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "memory",
+      "policy": "constant16",
+      "eval_seconds": 25.35586479003541,
+      "forward_calls": 48
+    },
+    {
+      "cohort": "cohort_0000",
+      "arm": "memory",
+      "policy": "constant64",
+      "eval_seconds": 100.42837770294864,
+      "forward_calls": 192
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "frozen",
+      "policy": "standard",
+      "eval_seconds": 33.46849855303299,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "reset",
+      "training_seconds": 43.000402664067224
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "reset",
+      "policy": "standard",
+      "eval_seconds": 32.691116148023866,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "reset",
+      "policy": "constant16",
+      "eval_seconds": 32.08692259795498,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "reset",
+      "policy": "constant64",
+      "eval_seconds": 128.06730628199875,
+      "forward_calls": 256
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "memory",
+      "training_seconds": 53.60752343700733
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "memory",
+      "policy": "standard",
+      "eval_seconds": 31.964909230009653,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "memory",
+      "policy": "constant16",
+      "eval_seconds": 32.0788538469933,
+      "forward_calls": 64
+    },
+    {
+      "cohort": "cohort_0001",
+      "arm": "memory",
+      "policy": "constant64",
+      "eval_seconds": 128.1723630229244,
+      "forward_calls": 256
+    }
+  ]
+}

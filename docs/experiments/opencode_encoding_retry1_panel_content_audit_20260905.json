@@ -1,0 +1,18 @@
+{
+  "schema": "opencode-encoding-panel-content-audit-v1",
+  "task_counts": {
+    "development": 16,
+    "confirmation": 16,
+    "prior_excluded": 92
+  },
+  "ids_disjoint": true,
+  "exact_visible_task_collisions": {
+    "development_vs_confirmation": [],
+    "development_vs_prior_excluded": [],
+    "confirmation_vs_prior_excluded": []
+  },
+  "matches_original_challenges": true,
+  "query_labels_read": false,
+  "source_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+  "limitation": "Exact whole-task and ID audit only; does not establish mechanism or model-pretraining independence."
+}

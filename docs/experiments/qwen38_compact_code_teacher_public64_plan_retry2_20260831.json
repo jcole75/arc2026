@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-compact-code-teacher-public64-v1",
+  "question": "How many exact, canonicalizable ARC-2 public-training solvers can the proven 27B OpenCode configuration generate per accelerator-hour for compact-policy distillation?",
+  "role": "Teacher-corpus production only. The ease-weighted public-training panel is not an unbiased model evaluation and is never reported as holdout performance.",
+  "panel": {
+    "manifest": "docs/experiments/qwen38_compact_code_teacher_public64_runner_panel_retry2_20260831.json",
+    "manifest_sha256": "f219d9d66e71add85cf558d4699fdf714cf547782bf120f0204c96fc458324b6",
+    "runner_panel": "dev",
+    "task_count": 64,
+    "query_count": 64,
+    "selection_used_solution_labels": false,
+    "disjoint_from_pilot_source_tasks": true
+  },
+  "model": {
+    "served_id": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8
+  },
+  "generation": {
+    "variant": "xhigh",
+    "stage_timeout_seconds": 1800,
+    "max_unmodified_solver_steps": 6,
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "arc2_agent_skill": true,
+    "detailed_training_feedback": true,
+    "stop_on_training_pass": false,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8,
+    "job_order": "visible-sjf",
+    "deadline_seconds": 7200,
+    "outer_timeout_seconds": 7800
+  },
+  "protocol_guards": {
+    "source_is_public_arc2_training": true,
+    "solutions_in_generation_bundle": false,
+    "prompt_only_test_inputs": true,
+    "test_execution_by_agent": false,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "host_only_public_solution_verification_after_generation_freezes": true,
+    "hidden_holdout_tasks_allowed": false
+  },
+  "source_contract": {
+    "public_challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "empty_submission_sha256": "42664007348d5402515266ac87bb605206568e4258b8eaf054a609536230c0e2",
+    "runner_sha256": "134f1960560aa7936c35a361e0f1d792f19016bd7fbd73023b19c8aac1d75914",
+    "protocol_sha256": "fb6680277dedc3fd890a51d79324a778c39887e3ee0712738416b5f98ec1445a",
+    "opencode_runner_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "terminal_requirements": {
+    "all_64_tasks_attempted_or_deadline_receipt": true,
+    "independent_public_solution_rescore_after_generation": true,
+    "canonical_ast_static_audit": true,
+    "sandboxed_exact_execution_on_all_public_train_and_test_pairs": true,
+    "expected_outputs_absent_from_solver_sandbox": true,
+    "immutable_archive_and_sha256sums": true,
+    "preserve_vllm": true
+  },
+  "corpus_gate": {
+    "minimum_exact_verified_tasks": 32,
+    "minimum_exact_verified_tasks_per_accelerator_hour": 12.0,
+    "maximum_successful_forbidden_executions": 0,
+    "next_step": "Merge the shortest canonical solver per task into the verified corpus, create training-diagnostic-only repair examples where provenance supports them, then run a compact 27B SFT gate."
+  }
+}

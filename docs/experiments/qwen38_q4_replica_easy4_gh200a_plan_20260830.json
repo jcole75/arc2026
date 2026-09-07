@@ -1,0 +1,78 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-q8kv-65k-4replica-easy4-gh200a-v1",
+  "question": "On four production-primary exact tasks, do four independent Q4/Q8-KV 65K llama.cpp replicas write executable solvers instead of leaving the NotImplementedError stub that zeroed the prior 15-task replica arm?",
+  "selection_role": "Biased four-task systems gate. Historical primary scores selected the tasks. A pass is evidence that the Kaggle replica topology can emit code; it is not an ARC score estimate and cannot change the notebook by itself.",
+  "predecessor_failure": {
+    "archive": "/media/jcole75/8T/arc2026-runs/qwen38_q4_q8kv_65k_4replica_c4_dev15_gh200b_20260830",
+    "official_top2_points": 0.0,
+    "error_queries": 22,
+    "dominant_failure": "solver_source_final remained the NotImplementedError transform stub through the 1800-second stage timeout"
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_q4_replica_easy4_gh200a_panel_20260830.json",
+    "name": "dev",
+    "task_ids": ["16b78196", "16de56c4", "36a08778", "4a21e3da"],
+    "task_count": 4,
+    "query_count": 7,
+    "selection_used_historical_primary_scores": true,
+    "unbiased_holdout_estimate": false
+  },
+  "model": {
+    "family": "Qwen3.8-27B",
+    "gguf": "/home/ubuntu/models/qwen38/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "gguf_sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "llama_server_sha256": "c11bba686a29e1e265240e4c92a33a72a8d0f412760202ad18dc7e552e171e81",
+    "libggml_cuda_sha256": "dc10862b9b6b691727b6fa5696fca74d6d8509c4a10fcf0ba27148936a1aa064",
+    "replica_count": 4,
+    "replica_ports": [8001, 8002, 8003, 8004],
+    "parallel_per_replica": 1,
+    "context_per_replica": 65536,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "mtp_draft_tokens": 2
+  },
+  "agent": {
+    "variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "concurrency": 4,
+    "deadline_seconds": 2100,
+    "prompt_only_test_inputs": true,
+    "stop_on_training_pass": true,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated"
+  },
+  "host": {
+    "ssh": "ubuntu@192.222.50.245",
+    "production_container": "qwen38-opencode-precommit-fixed-c30",
+    "preserve_vllm": true
+  },
+  "source_contract": {
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "empty_nvarc_sha256": "50c6b3cf98a97d38ac5a826f0b01bd2eef9038af386975bac426f13071f5fb7e",
+    "runner_sha256": "134f1960560aa7936c35a361e0f1d792f19016bd7fbd73023b19c8aac1d75914",
+    "protocol_sha256": "fb6680277dedc3fd890a51d79324a778c39887e3ee0712738416b5f98ec1445a",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "opencode_runner_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386"
+  },
+  "measurement_contract": {
+    "record_stub_solver_rate": true,
+    "stub_marker": "raise NotImplementedError(\"implement transform(grid)\")",
+    "require_all_four_replicas_healthy": true,
+    "independent_official_and_strict_rescore": true,
+    "successful_forbidden_executions": 0
+  },
+  "promotion_gate": {
+    "quality": "At least one fully solved official top-2 task on this four-task panel.",
+    "code_emission": "Stub solver_source_final rate strictly below 0.5 of completed records.",
+    "reliability": "Four tasks and seven queries complete; replicas remain one-slot 65K; sandbox and static audits clean.",
+    "next_step_if_promoted": "Repeat the same replica recipe on the remaining eleven tasks of the failed dev15 panel.",
+    "next_step_if_rejected": "Stop spending GH200 on this Q4 replica recipe; switch the host to a non-OpenCode generator."
+  }
+}

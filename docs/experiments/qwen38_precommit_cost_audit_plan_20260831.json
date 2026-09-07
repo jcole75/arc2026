@@ -1,0 +1,34 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-precommit-retrospective-cost-and-candidate-audit-v1",
+  "question": "Did the direct precommit stage contribute any submission candidate in the three frozen full-30 production sources, and what resources did it consume?",
+  "selection_used_solution_labels": false,
+  "analysis_uses_solution_labels": false,
+  "sources": [
+    {
+      "name": "gh200a_pre32k",
+      "records": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1047Z-gh200a-full30-pre32k-c8-complete/full30_pre32k/aggregate.records.json"
+    },
+    {
+      "name": "gh200b_pre24k",
+      "records": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1800Z-gh200b-full30-pre24k-c8-complete/full30_pre24k/aggregate.records.json"
+    },
+    {
+      "name": "gh200b_pre32k",
+      "records": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260828T0138Z-gh200b-full30-pre32k-c8-replicate-complete/run/full30_pre32k/aggregate.records.json"
+    }
+  ],
+  "reporting": {
+    "task_deduplication_key": "task_id",
+    "required_task_count_per_source": 30,
+    "precommit_stage_name": "precommit_direct_task",
+    "solver_stage_name": "solver",
+    "candidate_fields": [
+      "attempt_1_source",
+      "attempt_2_source",
+      "attempt_2",
+      "audit.precommit_parse_failed"
+    ],
+    "warning": "This is a retrospective resource/candidate audit. It does not prove that removing precommit leaves the stochastic solver distribution unchanged; promotion requires a matched generation gate that changes only precommit."
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_nvarc_v2_step16_ttt_hard8_dense_horizon_local3090_20260901",
+  "protocol": "architects-llada-nvarc-v2-step16-pairwise-loo-ttt-hard8-dense-horizon-local3090-v1",
+  "question": "Can checkpoint 24, 32, or 48 preserve the two step-64 additive hard8 solves with less TTT wall time?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "exact frozen hard8 horizon-selection panel; this is a timing and horizon refinement, not confirmation",
+    "configuration_selected_on_same_panel": true,
+    "selection_used_historical_primary_labels": true,
+    "live_training_uses_query_labels": false,
+    "live_generation_uses_query_labels": false,
+    "fixed_deployment_policy": "attempt_1 from frozen Qwen production plus attempt_1 from one preregistered LLaDA checkpoint"
+  },
+  "panel": {
+    "task_ids": [
+      "247ef758",
+      "3dc255db",
+      "409aa875",
+      "4c416de3",
+      "62593bfd",
+      "abc82100",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "task_count": 8,
+    "query_count": 13,
+    "challenge_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "historical_primary_root": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1047Z-gh200a-full30-pre32k-c8-complete/full30_pre32k",
+    "parent_horizon_archive": "/media/jcole75/8T/arc2026-runs/architects_llada_nvarc_v2_step16_ttt_hard8_curve_local3090_20260831"
+  },
+  "model": {
+    "path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "dtype": "bfloat16",
+    "device_map": "single_cuda"
+  },
+  "initial_adapter": {
+    "path": "work/staging/architects_llada_nvarc_v2_step16_adapter_20260831",
+    "source_step": 16,
+    "adapter_model_sha256": "545cbbb9876093e09d13e2a6925c83275beec241f52d753206934f33fefba475",
+    "adapter_config_sha256": "dfa2a14932c38052d08ad92a4e6e6d8e75698334a378c8f2e02484b9c70e4757",
+    "checkpoint_receipt_sha256": "51dd6c4937f465bacfb47035c9fa2c4f82b806696c3badb57f496feaac118932",
+    "manifest_sha256": "532eed6991669395e2758c29b9937cad0cdb3a50c037282b712450fb1ad8c934"
+  },
+  "ttt": {
+    "steps": 64,
+    "evaluation_checkpoints": [0, 16, 24, 32, 48, 64],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "optimizer": "torch.optim.AdamW with 32-bit optimizer state",
+    "masked_output_loss": "exact pairwise leave-one-out masked demonstration outputs",
+    "augmentation": "random dihedral transform, random color permutation, and training-pair shuffle per step",
+    "seed": 20260831
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "runtime": {
+    "host": "local3090",
+    "python": "3.12.3",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.0",
+    "peft": "0.20.0",
+    "cuda": "12.8",
+    "overlay_receipt_sha256": "f0caa4bc7e7c95f39f7ca5ef24163db3d0233a89f63e3271b10a8efa2b2c6052",
+    "timeout_seconds": 5400
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "training_data": "visible task training input-output pairs only",
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "primary_metric": "earliest checkpoint retaining both fixed-policy step64 exact gains on 3dc255db and c7f57c3e",
+    "requires_zero_training_or_generation_errors": true,
+    "requires_cuda_reserved_bytes_at_most": 24696061952,
+    "requires_no_loss_vs_frozen_production_top2": true,
+    "next_step_if_promoted": "use the earliest retained horizon in a deployment-time projection; do not call this an independent quality confirmation"
+  }
+}

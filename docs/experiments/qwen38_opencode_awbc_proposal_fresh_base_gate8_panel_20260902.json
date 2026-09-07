@@ -1,0 +1,159 @@
+{
+  "schema_version": "qwen38-opencode-awbc-proposal-fresh-base-gate8-panel-v1",
+  "status": "frozen_before_generation",
+  "scope": "Task-disjoint public-training panel for a native-write AWBC proposal followed by a fresh-base OpenCode fallback; this is a development transfer gate, not an unbiased ARC-2 score estimate.",
+  "selection": {
+    "method": "ascending SHA256(UTF8(salt + ':' + task_id)); task_id is the deterministic tie-break",
+    "salt": "qwen38-opencode-awbc-proposal-fresh-base-gate8-v1",
+    "source_pool": {
+      "path": "data/arc-agi-2_training_challenges.json",
+      "sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+      "tasks": 1000,
+      "selection_keys": "task IDs only"
+    },
+    "excluded_training_task_count": 176,
+    "eligible_training_task_count": 824,
+    "excluded_training_task_ids_sha256": "8ade496ff9f47cc81d98d766d5ee9ad4aeb54e42b9256f71456b47ea3746783a",
+    "excluded_task_id_hash_definition": "SHA256(UTF8('\n'.join(sorted(unique excluded training task IDs)) + '\n'))",
+    "solution_labels_used_for_selection": false,
+    "historical_scores_used_for_selection": false,
+    "task_shapes_used_for_selection": false,
+    "generation_runtimes_used_for_selection": false,
+    "selection_features": [
+      "task_id"
+    ]
+  },
+  "excluded_sources": [
+    {
+      "name": "native write-tool AWBC v2 corpus",
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/manifest.json",
+      "sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+      "dataset": "ARC-AGI-2 evaluation",
+      "task_count": 18,
+      "task_ids_sha256": "25185dac2a90471ffa0e01d65fe49e3f39d45ca09d6a279653fbbe8d00f6c5af"
+    },
+    {
+      "name": "legacy verifier-AWBC v1 corpus",
+      "path": "eval_out/qwen38_opencode_verifier_awbc_shortest30_v1_20260902/manifest.json",
+      "sha256": "ea0a63b22228fd75c61cc3779f0ef021f564c7234a52aa6d1b04f05295379f57",
+      "dataset": "ARC-AGI-2 evaluation",
+      "task_count": 21,
+      "task_ids_sha256": "7397363d9fdce72f830dd77edab48ff4f211451174a4c91a3c325978d6d427d7"
+    },
+    {
+      "name": "AWBC gate16 development and confirmation panels",
+      "path": "docs/experiments/qwen38_opencode_write_tool_awbc_gate16_panel_20260902.json",
+      "sha256": "85924132f7a03204a4c3b4f149e2ac71cb6713e8a34ee3d0085443bbaf1ea20b",
+      "dataset": "ARC-AGI-2 evaluation",
+      "task_count": 16,
+      "task_ids_sha256": "70e78e0e41e06b29bb5f19d96971a111099bd3c68dac272f858b9f05c3305f62"
+    },
+    {
+      "name": "canonical compact-SFT29 corpus, train and validation",
+      "path": "eval_out/qwen38_canonical_direct_sft29_v2_20260902/SHA256SUMS",
+      "sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+      "dataset": "ARC-AGI-2 public training",
+      "task_count": 29,
+      "task_ids_sha256": "f5495db372a46b0dd20fd5ea0dacd0c040372d59b0d0024fd306f7ce20374f01"
+    },
+    {
+      "name": "canonical compact-SFT matched OpenCode gate8",
+      "path": "docs/experiments/qwen38_canonical_sft_matched_opencode_gate8_panel_20260902.json",
+      "sha256": "1c3e3ad4e7aeb677187fb2d1d84bcbe4bbe048474737607c56ab28cbdffc0db8",
+      "dataset": "ARC-AGI-2 public training",
+      "task_count": 8,
+      "task_ids_sha256": "dc860bf0358f94e25f4bfe55fe35394b50a5ba812ab0aa6358ad32788a4da15a"
+    },
+    {
+      "name": "canonical compact-SFT holdout15 confirmation",
+      "path": "docs/experiments/qwen38_canonical_sft_holdout15_confirm_panel_20260902.json",
+      "sha256": "5208925ad11a8499be39016611ee86cb0b4f6ef116b0c31eb445e96c782b0e48",
+      "dataset": "ARC-AGI-2 evaluation",
+      "task_count": 15,
+      "task_ids_sha256": "614a433a119cf785b4ec715fd11bb9ac55a8fc37c68695fd350b913243f86f13"
+    },
+    {
+      "name": "natural DPO authoritative144 task union",
+      "path": "eval_out/qwen38_natural_direct_dpo_authoritative144_20260901/SHA256SUMS",
+      "sha256": "0cb79d372248bed941464147c236e165d7afede283445cebe796f30ebe4a9b2a",
+      "dataset": "ARC-AGI-2 public training",
+      "task_count": 144,
+      "task_ids_sha256": "33232c515023c4d6fca85e4ecd0cead93884f2edb7c02fb7f037f742f1b600cb"
+    },
+    {
+      "name": "natural DPO fixed generation gate24",
+      "path": "docs/experiments/qwen38_natural_dpo_fixed_generation_gate24_plan_20260901.json",
+      "sha256": "e5d04b49abdd30ee48962acea27fde44ac59044efbf4ec84acc955e2954284a7",
+      "dataset": "ARC-AGI-2 public training",
+      "task_count": 24,
+      "task_ids_sha256": "83a47b6fb15e5b0157a4957d96b3e83f12ec6bf603a7fa17e4a0f1577a8be685"
+    },
+    {
+      "name": "OpenCode commit-rescue gate8",
+      "path": "docs/experiments/qwen38_opencode_commit_rescue_gate8_panel_20260902.json",
+      "sha256": "90fbbea597c530f21c915a56d14b467a9e9bb0ae7c57c19b454d8028045c1f52",
+      "dataset": "ARC-AGI-2 evaluation",
+      "task_count": 8,
+      "task_ids_sha256": "25b34d08c61a9de4110e4dd6ff3ff91372eef2d21eb0afbbd5102b2d7e2afc55"
+    }
+  ],
+  "selected": [
+    {
+      "rank": 1,
+      "task_id": "a59b95c0",
+      "selection_key_sha256": "006aa74531e8753ce4fe4a5522474282804f1f0461b5b604f64041f1fa900007"
+    },
+    {
+      "rank": 2,
+      "task_id": "3391f8c0",
+      "selection_key_sha256": "008a9583fa7d7a5c091461b47f00a7f1d71a40135e6e74dd525e5f35f2e0d86a"
+    },
+    {
+      "rank": 3,
+      "task_id": "82819916",
+      "selection_key_sha256": "00e8112b468c394e83bbf2997f709ecbcca33f7f388521e89c6bfdc8bad6ba1a"
+    },
+    {
+      "rank": 4,
+      "task_id": "2dd70a9a",
+      "selection_key_sha256": "011e4f2d2508909e49ec8a886c9466b4232d78a0e11f3bd31ec00f5d824bf804"
+    },
+    {
+      "rank": 5,
+      "task_id": "12eac192",
+      "selection_key_sha256": "01583213180607aeeaa00641251620c5b004b12263fe03fa9e49d297f1afb218"
+    },
+    {
+      "rank": 6,
+      "task_id": "e7a25a18",
+      "selection_key_sha256": "015d68415c0b2468cc7dd0569024728a720b084200abbf2135706e186a679074"
+    },
+    {
+      "rank": 7,
+      "task_id": "8d510a79",
+      "selection_key_sha256": "01795df77715db1b14cef2bff6a5970f8f7c7e87e01c6dae4d0c682950663580"
+    },
+    {
+      "rank": 8,
+      "task_id": "642d658d",
+      "selection_key_sha256": "01bd9ccb6b69d3a184d9a1df9b8eb91c023c84ba64be7fb94211d6662d630223"
+    }
+  ],
+  "selection_audit": {
+    "selected_task_count": 8,
+    "selected_task_ids_sha256": "78077fdcdb3dd7e867de6afc9449a1209d5466acc439b6f8130bc59300fc8c35",
+    "selected_order_hash_definition": "SHA256(UTF8('\n'.join(task IDs in selection rank order) + '\n'))",
+    "selected_order_task_ids_sha256": "8f44ef288fa558b48a396a3de479fd0dc875524d478af4c1ba699ebe5572fbfa",
+    "selected_ids_are_training_source_keys": true,
+    "selected_ids_overlap_excluded_training_ids": 0,
+    "selection_was_label_blind": true
+  },
+  "label_safety": {
+    "model_messages": "supplied training demonstrations and prompt-only current task inputs as required by the production harness; no solution labels",
+    "test_execution": "host sandbox only after that task's complete model session freezes",
+    "solutions": "controller scorer only after all arms and replicates freeze",
+    "execution_or_solution_feedback_returned_to_model": false,
+    "task_ids_in_model_messages": false,
+    "task_ids_in_metadata_for_split_provenance": true
+  }
+}

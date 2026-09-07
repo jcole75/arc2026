@@ -1,0 +1,87 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_confirm15_r4_b8_gh200b_20260831",
+  "protocol": "architects-llada-confirm15-r4-b8-gh200b-v1",
+  "question": "At the independently established native recursion-4 and batch-8 configuration, what quality, complementary coverage, and end-to-end speed does the public Fraser LLaDA ARC checkpoint achieve on the frozen label-free confirm15 panel?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the frozen challenge-structure-only confirm15 panel inherited byte-for-byte from qwen38_double_luna_confirm15_panel_20260830.json",
+    "selection_used_solution_labels": false,
+    "configuration_selected_on_easy4": true,
+    "live_generation_uses_query_labels": false,
+    "known_limitation": "the public release omits the separate output-shape model used by the original ARChitects system; this gate uses training-pair shape rules with test-input-shape fallback"
+  },
+  "panel": {
+    "manifest": "docs/experiments/qwen38_double_luna_confirm15_panel_20260830.json",
+    "manifest_sha256": "2a986a514e0e759130fbf8539fd2c7768f36c77bb40c4530c3555db9646f567b",
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25
+  },
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Fraser__LLaDA-8B-Recursive-ARC",
+    "source_path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "modeling_recursive_py_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "tokenizer_json_sha256": "c92a44d341cdfe70ba0a9dc6331b52d0f5e489bd35d89766885aa7927e52fceb",
+    "tokenizer_config_json_sha256": "e6d0d8ef00eb78cccc942161a1a14759d6384427f3cee65cbee9630c396f10c5",
+    "checkpoint_config_num_recursions": 4,
+    "dtype": "bfloat16",
+    "device_map": "single_cuda",
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 8,
+    "num_guesses": 2
+  },
+  "runtime": {
+    "python": "3.10.12",
+    "torch": "2.7.0",
+    "transformers": "4.57.0",
+    "tokenizers": "0.22.1",
+    "huggingface_hub": "0.36.0",
+    "cuda": "12.8",
+    "overlay_manifest_sha256": "cb065b7001e1e7139141c2606521c67fe026f339da25998278aca96233b7b624",
+    "admission_evidence": "/media/jcole75/8T/arc2026-runs/architects_llada_recursion_matrix_easy4_b8_retry1_gh200b_20260831",
+    "expected_request_count": 200,
+    "timeout_seconds": 1200
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_zero_generation_errors": true,
+    "requires_all_200_requests_decoded": true,
+    "primary_metric": "new official task-macro coverage over the true production primary",
+    "requires_positive_production_union_delta": true,
+    "secondary_metrics": [
+      "official_top2_points",
+      "exact_top2_tasks",
+      "query_hits_top2",
+      "generation_seconds",
+      "end_to_end_wall_seconds",
+      "shape_correct_queries"
+    ]
+  }
+}

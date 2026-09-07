@@ -1,0 +1,137 @@
+{
+  "schema_version": "qwen38-canonical-sft-checkpoint-selection-v2",
+  "status": "preregistered_before_executable_checkpoint_selection",
+  "supersedes_for_future_selection_only": {
+    "plan": "docs/experiments/qwen38_canonical_sft_checkpoint_selection_plan_20260902.json",
+    "reason": "The original K=1 funnel was too seed-sensitive, selected across learning rates instead of within each learning-rate family, and reused a panel already consumed by the DPO decision process.",
+    "historical_plan_and_archive_remain_immutable": true
+  },
+  "purpose": "Select a compact-SFT checkpoint using replicated, quality-first executable evidence, then require an action-matched OpenCode gate and a new untouched confirmation before any notebook promotion.",
+  "fixed_training_grid": {
+    "training_plan": "docs/experiments/qwen38_natural_direct_sft_checkpoint_plan_20260902.json",
+    "training_plan_sha256": "ed452c076ef7460a3be8c81e394662eefa1140100d1d01f26ca3521a015a294d",
+    "corpus_manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+    "arms": [
+      {
+        "arm_id": "sft_lr1e6",
+        "learning_rate": 0.000001
+      },
+      {
+        "arm_id": "sft_lr5e6",
+        "learning_rate": 0.000005
+      },
+      {
+        "arm_id": "sft_lr1e5",
+        "learning_rate": 0.00001
+      }
+    ],
+    "checkpoints": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "validation_cross_entropy": "diagnostic only",
+    "training_target_scope": "compact raw transform(grid) source; this is a direct-program capability warm start, not an exact OpenCode tool-action policy"
+  },
+  "label_policy": {
+    "training_and_selection_tasks": "ARC-AGI-2 public training only",
+    "generation_inputs": "challenge and supplied training demonstrations only",
+    "solutions": "opened host-side only after generation completes",
+    "evaluation_or_holdout_labels_to_generation_or_adaptation": false,
+    "task_ids_as_policy_or_router_features": false
+  },
+  "development_panel": {
+    "task_ids": [
+      "17cae0c1",
+      "2072aba6",
+      "87ab05b8",
+      "94f9d214",
+      "9968a131",
+      "f2829549"
+    ],
+    "interpretation": "teacher-success-conditioned development tasks; not a representative ARC score panel"
+  },
+  "round_a_within_learning_rate": {
+    "arms": "all 12 trained checkpoints plus the frozen base",
+    "samples_per_task": 2,
+    "seed_count": 2,
+    "adapted_requests": 144,
+    "base_requests": 12,
+    "selection": "choose exactly one checkpoint per learning-rate family, for at most three adapted candidates",
+    "ranking": [
+      "sample-average official task-macro points",
+      "pooled exact tasks",
+      "pooled query hits",
+      "valid executable responses",
+      "fewer completion tokens",
+      "earlier checkpoint"
+    ]
+  },
+  "round_b_replicated_confirmation": {
+    "arms": "the three learning-rate winners plus frozen base",
+    "new_samples_per_task": 2,
+    "new_seed_count": 2,
+    "new_requests": 48,
+    "pooled_samples_per_task_after_rounds_a_and_b": 4,
+    "maximum_selected": 2,
+    "eligibility": [
+      "pooled official task-macro points are at least base",
+      "sample-average official task-macro points are at least base",
+      "pooled exact tasks are at least base",
+      "sample-average exact tasks are at least base",
+      "pooled query hits are at least base",
+      "sample-average query hits are at least base",
+      "valid executable responses are at least base",
+      "zero request errors and clean label-separation audit",
+      "at least 25 percent fewer completion tokens, or strictly better quality with no more than 5 percent token increase"
+    ],
+    "no_eligible_candidate": "reject compact SFT without advancing to OpenCode"
+  },
+  "matched_opencode_gate": {
+    "panel": "new deterministic task-disjoint eight-task public-training panel selected before generation; do not reuse the DPO disjoint24 panel",
+    "seeds": 2,
+    "design": "base/treatment crossover with identical task, seed, host, context, output, reasoning, stage, rescue, verifier, sandbox, and scheduler settings",
+    "harness_configuration": "freeze the winning commit-rescue policy after its terminal audit; do not change it during the SFT comparison",
+    "target_alignment_requirement": "raw-code SFT is not presumed to teach write/edit tool serialization; promotion requires observed improvement inside the exact production OpenCode action loop",
+    "primary_metrics": [
+      "NVARC-union official task-macro points",
+      "NVARC-union exact tasks",
+      "NVARC-union query hits",
+      "unique additive contributions",
+      "points per L4-hour"
+    ],
+    "promotion_paths": {
+      "quality_tie": [
+        "all primary quality metrics are at least base",
+        "completion tokens at most 80 percent of base",
+        "task seconds at most 85 percent of base",
+        "points per hour at least 1.2 times base"
+      ],
+      "quality_improvement": [
+        "strictly improves at least one primary quality metric without regressing another",
+        "points per hour at least 1.15 times base",
+        "total cost at most 1.05 times base"
+      ]
+    }
+  },
+  "untouched_confirmation": {
+    "panel": "new untouched 24-task panel not used by DPO, compact-SFT selection, commit-rescue selection, or the matched OpenCode gate",
+    "required_before_l4_or_kaggle_promotion": true,
+    "same_action_and_label_safety_contract": true
+  },
+  "request_contract": {
+    "thinking": false,
+    "max_tokens": 7936,
+    "context_tokens": 16384,
+    "deterministic_outer_fence_recovery_reported_separately": true
+  },
+  "non_promotable_evidence": [
+    "training loss",
+    "validation cross-entropy",
+    "syntax rate without executable verification",
+    "a single random seed",
+    "public-training development score without matched OpenCode and untouched confirmation",
+    "token savings accompanied by any official quality regression"
+  ]
+}

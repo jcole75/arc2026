@@ -1,0 +1,145 @@
+{
+  "schema_version": "hf-model-file-manifest-v1",
+  "repo_id": "XHToken/Spark-X2.5-4B",
+  "revision": "1e4c2477f330d1f11304d0dc092a9dbf4075f470",
+  "tree_url": "https://huggingface.co/api/models/XHToken/Spark-X2.5-4B/tree/1e4c2477f330d1f11304d0dc092a9dbf4075f470?recursive=true",
+  "resolve_base_url": "https://huggingface.co/XHToken/Spark-X2.5-4B/resolve/1e4c2477f330d1f11304d0dc092a9dbf4075f470/",
+  "selection": "All non-image files in the pinned official model revision; image assets are not needed for offline inference.",
+  "total_bytes": 8239006147,
+  "files": [
+    {
+      "path": ".gitattributes",
+      "size": 1793,
+      "sha256": "b741b8835b5146e8495c608bbbd6de82e8d1d32ca0a1a12f646fee809097b88e",
+      "git_oid": "9bfe29e47ca5817a9ba9012d8c2cd8b1fb69fcc6",
+      "lfs": false
+    },
+    {
+      "path": "LICENSE",
+      "size": 11338,
+      "sha256": "525c465ab952779d2d360a9ff36f7f49ae018a23d80302ff839a850a77784c36",
+      "git_oid": "b7456707c547e5df6a88ee0255ad9c422ac52f9b",
+      "lfs": false
+    },
+    {
+      "path": "README.md",
+      "size": 24347,
+      "sha256": "291469c3c3468e196dfddc5f73d656aea0b2482e3c036302031e83a4ffdc5335",
+      "git_oid": "e21f749f026a5fa5c6f0d9afb06cd972e5cb6e38",
+      "lfs": false
+    },
+    {
+      "path": "chat_template.jinja",
+      "size": 4648,
+      "sha256": "705345721970da40e6aa56db548a46ecd1d8d94a5418808fa180ac19ee77a9ba",
+      "git_oid": "6c6617eeee158db844c3b0157a1c38604b395bb4",
+      "lfs": false
+    },
+    {
+      "path": "config.json",
+      "size": 2035,
+      "sha256": "767161ece8ed2891e44345afdf98d29c1cacb964116cb6db7d20dc1c757490ad",
+      "git_oid": "2c6a1864a9dbd661704d7699f17adbc186547687",
+      "lfs": false
+    },
+    {
+      "path": "configuration_spark.py",
+      "size": 4329,
+      "sha256": "02218597240490f490659b184052db940b08163ff9c3af7b7e59323f6f963722",
+      "git_oid": "cca611a0302679df685ca442d21c2756884aa47e",
+      "lfs": false
+    },
+    {
+      "path": "generation_config.json",
+      "size": 281,
+      "sha256": "804a5276a9d237600688267dd2bf6f9d4129ec21faf417f870d5d52b32ad9e6c",
+      "git_oid": "d47d113162317c2d4338dd7f0727663b6aa9fb57",
+      "lfs": false
+    },
+    {
+      "path": "merges.txt",
+      "size": 1567883,
+      "sha256": "b06fc88940ae6a20f71142f06304c12547f58ab52c175e56af12a38c3dc62f36",
+      "git_oid": "3f921c3aed6a693e3dcfd15b7171467fcade71b3",
+      "lfs": false
+    },
+    {
+      "path": "model-00001-of-00005.safetensors",
+      "size": 1982449560,
+      "sha256": "cc36bfe9ca2b839df89fd8c0c94f566f6717bd07ae859dfad074b303f90bdf5b",
+      "git_oid": "252c041df9de07d2010fbc669b3171321275e4d3",
+      "lfs": true,
+      "lfs_oid": "cc36bfe9ca2b839df89fd8c0c94f566f6717bd07ae859dfad074b303f90bdf5b"
+    },
+    {
+      "path": "model-00002-of-00005.safetensors",
+      "size": 1993132424,
+      "sha256": "d98ea6b9059433181042c1ff9fbec167ae2f0850029787c82520d04a04942952",
+      "git_oid": "bc118a71c5d51cb804bf32a1674a4b9a10fe35d1",
+      "lfs": true,
+      "lfs_oid": "d98ea6b9059433181042c1ff9fbec167ae2f0850029787c82520d04a04942952"
+    },
+    {
+      "path": "model-00003-of-00005.safetensors",
+      "size": 1993225080,
+      "sha256": "0ba22891378cf0ef3d9bf1f73c3159df3fc3dab8aa6e17679a9ffe7e9d867526",
+      "git_oid": "d840bd0736815ed6997308e8122d6903e34af2d5",
+      "lfs": true,
+      "lfs_oid": "0ba22891378cf0ef3d9bf1f73c3159df3fc3dab8aa6e17679a9ffe7e9d867526"
+    },
+    {
+      "path": "model-00004-of-00005.safetensors",
+      "size": 1993132448,
+      "sha256": "6aae0314fdf8fc3801677c017f296bcb14bc16095286c3bd1e7ce27e0398a113",
+      "git_oid": "5b096cca64e52e8b2a04fcd78d3b8716912d2556",
+      "lfs": true,
+      "lfs_oid": "6aae0314fdf8fc3801677c017f296bcb14bc16095286c3bd1e7ce27e0398a113"
+    },
+    {
+      "path": "model-00005-of-00005.safetensors",
+      "size": 262252896,
+      "sha256": "ffe48ea1c2ee668407dd6ded0c02529da9c54580a8c38f6e53cf902b85a1bd95",
+      "git_oid": "4130924a2ac59a02fee61a6086d45bd749f6a629",
+      "lfs": true,
+      "lfs_oid": "ffe48ea1c2ee668407dd6ded0c02529da9c54580a8c38f6e53cf902b85a1bd95"
+    },
+    {
+      "path": "model.safetensors.index.json",
+      "size": 24133,
+      "sha256": "77a11d49b279b5e44fcb1f2453f71a8023237f93992fe5275d842e149d896edd",
+      "git_oid": "065dd034896142c54055eec0961b99fd15f304ca"
+    },
+    {
+      "path": "modeling_spark.py",
+      "size": 19418,
+      "sha256": "9cf0d1ad2b54b9f7088792779ddd8b5cb4d4fe63bfea054da7f2dd16362bcaf4",
+      "git_oid": "4e48c7a98111e2a8457970fad0361db3404c154f"
+    },
+    {
+      "path": "special_tokens_map.json",
+      "size": 156,
+      "sha256": "48a257e3f5f20a004e7c30482a70ae19ae7d9cf713144f2a1394ba20af8c3cb5",
+      "git_oid": "9a77af52dba6347730c06368baa133534a2ac129"
+    },
+    {
+      "path": "tokenizer.json",
+      "size": 10115786,
+      "sha256": "710cce15cf3565674c499f9413997c6e8101f2bdd96245cff8f0311fb501248c",
+      "git_oid": "59e23a7cec1b1f11068e98f357cd441e8dad4a6e",
+      "lfs": true,
+      "lfs_oid": "710cce15cf3565674c499f9413997c6e8101f2bdd96245cff8f0311fb501248c"
+    },
+    {
+      "path": "tokenizer_config.json",
+      "size": 4797,
+      "sha256": "0729b0aeb1b88e000687b51c72d5aece759233bb4f6fb353eb497676e04d43b0",
+      "git_oid": "102251cfcc5cd0aa6d2421d84321a45c9476c2cf"
+    },
+    {
+      "path": "vocab.json",
+      "size": 3032795,
+      "sha256": "9f42cb7e7af5afe27cae2337d272d60b5659e10143ef4bb952f642b847916fe1",
+      "git_oid": "9cca33b9d8dc48d4fe1ae44743b0b7c1df5bf0c1"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "schema_version": "qwen38-natural-brevity-dpo-sweep-v1",
+  "status": "preregistered_before_training",
+  "purpose": "Test whether preference training on independently exact but shorter natural programs reduces generated tokens without sacrificing executable ARC coverage.",
+  "dependency": "Run only after the natural correctness DPO generation gate is terminal and audited; do not delay or alter that gate.",
+  "base_model": {
+    "name": "Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "precision": "BF16",
+    "frozen_reference": true
+  },
+  "corpus": {
+    "root": "eval_out/qwen38_natural_direct_dpo_brevity20_20260901",
+    "manifest_sha256": "2f0343b65f84490421ec972c8de78f82687b300a52d322979ccf0692367a9cfb",
+    "tasks": 20,
+    "pairs": 29,
+    "train_tasks": 16,
+    "validation_tasks": 4,
+    "pair_type": "natural_shorter_exact_over_longer_exact",
+    "minimum_observed_token_saving_fraction": 0.10,
+    "median_observed_token_saving_fraction": 0.4524886877828054,
+    "both_candidates_exact": true
+  },
+  "label_safety": {
+    "dataset": "ARC-AGI-2 public training only",
+    "generation_input": "challenge JSON only",
+    "solutions_opened": "only after generation completed",
+    "evaluation_or_holdout_labels_used": false,
+    "task_disjoint_train_validation": true
+  },
+  "checkpointed_phase1_arms": [
+    {"id": "brevity_mean_base", "loss": "dpo_mean_token_logp", "beta": 0.1, "learning_rate": 0.000005, "lora_r": 8},
+    {"id": "brevity_mean_beta003", "loss": "dpo_mean_token_logp", "beta": 0.03, "learning_rate": 0.000005, "lora_r": 8},
+    {"id": "brevity_mean_lr1e6", "loss": "dpo_mean_token_logp", "beta": 0.1, "learning_rate": 0.000001, "lora_r": 8}
+  ],
+  "checkpoints": [4, 8, 16, 32],
+  "design": {
+    "separate_from_correctness_lane": true,
+    "reason": "A summed-log-probability objective mechanically favors shorter sequences, so correctness and brevity must be evaluated independently against a frozen reference.",
+    "maximum_promoted_checkpoints": 2
+  },
+  "pair_gate": {
+    "primary": "task-macro frozen-reference-relative preference accuracy on four held-out tasks",
+    "minimum_relative_task_accuracy": 0.75,
+    "minimum_mean_relative_margin": 0.0,
+    "reject_on": ["non-finite loss", "pair contract drift", "label-safety failure"]
+  },
+  "fresh_generation_gate": {
+    "panel": "the same disjoint 24-task panel and fixed seeds used by the correctness DPO generation gate",
+    "sampling": "byte-identical base and adapter sampling settings",
+    "primary": "solve@4 exact tasks per hour",
+    "promotion": [
+      "solve@1 exact tasks does not regress",
+      "solve@4 exact tasks does not regress",
+      "median completion tokens fall by at least 15 percent",
+      "no executable-contract or protocol regression"
+    ],
+    "interpretation": "Pair metrics alone never promote a checkpoint. A shorter exact training pair is not evidence that unseen generation will be shorter or remain correct."
+  },
+  "deployment_scope": "Direct-program policy only. Do not claim OpenCode trajectory savings until a matched tool-harness evaluation passes."
+}

@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "protocol": "qwen38-kaggle-v23-standard-noprecommit-1200-v1",
-  "status": "prepared_not_pushed_pending_paired_gh200_gates",
-  "objective": "Complete at least one label-safe OpenCode pass over a 120-task Kaggle rerun while retaining the strongest executable-solver behavior measured on GH200.",
+  "status": "prepared_not_pushed_pending_actual_l4_quality_gate",
+  "objective": "Maximize label-safe official score from work that can actually finish on Kaggle L4x4 within 12 hours; complete one 120-task pass without treating historical multi-source oracle unions as deployable evidence.",
   "baseline": {
     "kernel": "jcole75/opencode-qwen3-8-l4x4-standalone-v20-recovery",
     "remote_source_matches_local": true,
@@ -30,6 +30,14 @@
     "atomic_submission_checkpoint_after_every_task": true,
     "sandbox_network_mode": "auto",
     "internet": false
+    ,
+    "visible_actual_l4_gate_task_ids": [
+      "16de56c4",
+      "221dfab4",
+      "247ef758",
+      "4a21e3da"
+    ],
+    "visible_gate_selection_note": "Biased regression panel selected from four frozen short-cap positives: 16de56c4 and 221dfab4 in the terminal no-precommit A/B, plus 247ef758 and 4a21e3da in the prior stage-1200 arm. It is not an unbiased score panel and is ignored on a hidden competition rerun."
   },
   "capacity_projection": {
     "total_run_seconds": 43200,
@@ -41,7 +49,7 @@
     "theoretical_worst_case_task_capacity": 128,
     "target_hidden_task_count": 120,
     "headroom_tasks_before_setup_overhead": 8,
-    "note": "The first pass alone retains theoretical capacity above 120 tasks. The runner stops first-pass admission one hour early; normal early finishes and label-free SJF reduce the worst-case arithmetic conservatism, while the reserved hour deepens only structurally unresolved slots. The flat 1,800-second alternative has theoretical capacity for only 94 tasks and cannot satisfy the one-pass objective."
+    "note": "The first pass alone retains theoretical capacity above 120 tasks. This proves capacity only, not quality. The runner stops first-pass admission one hour early; normal early finishes and label-free SJF reduce the worst-case arithmetic conservatism, while the reserved hour deepens only structurally unresolved slots. The flat 1,800-second alternative has theoretical capacity for only 94 tasks and cannot satisfy the one-pass objective."
   },
   "evidence": {
     "direct_precommit_source_audit": "All eight complementary queries recovered by the historical pre24K source came from final_code; zero came from precommit_direct_task, and solver_use_precommit_reasoning was false.",
@@ -59,6 +67,37 @@
     },
     "gh200_paired_confirm_1800": "/media/jcole75/8T/arc2026-runs/qwen38_standard_noprecommit_stage1800_confirm15_c8_gh200a_20260830",
     "gh200_paired_dev_1200": "/media/jcole75/8T/arc2026-runs/qwen38_standard_noprecommit_stage1200_dev15_c8_gh200b_20260830"
+    ,
+    "gh200_precommit_only_ab8": {
+      "archive": "/media/jcole75/8T/arc2026-runs/qwen38_precommit_only_ab8_c4x2_gh200b_20260831",
+      "control_official_strict": "3.5/8",
+      "candidate_official_strict": "5.0/8",
+      "control_exact_tasks": 3,
+      "candidate_exact_tasks": 5,
+      "control_query_hits": "5/14",
+      "candidate_query_hits": "8/14",
+      "candidate_to_control_worker_seconds_ratio": 0.8815708428,
+      "successful_forbidden_executions": 0,
+      "decision": "promote_for_actual_l4_review_only",
+      "scope": "Biased paired mechanism gate; not an unbiased score estimate and not evidence that the schedule fits Kaggle."
+    },
+    "deployment_schedule_model": {
+      "script": "scripts/project_kaggle_l4_schedule.py",
+      "script_sha256": "be7400ef515d769be3693e5b77a58a2a25492dd53089d61da598f227ace2cddf",
+      "report": "eval_out/qwen38_kaggle_v23_deployable_schedule_projection_20260831.json",
+      "report_sha256": "5a062a1009bb8ebce0308d6035cbca3da810817cafd91bec36f9ec4deb6d5b47",
+      "authoritative_hidden_v20_public_score_percent": 5.0,
+      "actual_visible_l4_server_ready_seconds": 168.3,
+      "actual_visible_l4_completed_task_seconds": 1065.74,
+      "actual_visible_l4_completed_task_score": "0.0/1 official=strict, host-side after generation freeze",
+      "same_task_noprecommit_gh200_seconds": 513.74,
+      "single_task_l4_slowdown_ratio": 2.074471912642972,
+      "gh200_outcome_bootstrap_public_percent_p50": 16.666666666666668,
+      "l4_scaled_counterfactual_public_percent_p50": 3.3333333333333335,
+      "actual_l4_gate_evaluator": "scripts/evaluate_qwen38_kaggle_v23_actual_l4_gate.py",
+      "actual_l4_gate_evaluator_sha256": "aa686c0b42a6dabc1f9b41cb6ff98cf32a9ba8f9e92b438c98a8520cdaa51247",
+      "decision": "Neither bootstrap is promotion evidence. Require the four-task actual-L4 short-cap quality gate before push/submission."
+    }
   },
   "push_gate": {
     "confirm_no_precommit": "No official or strict regression versus capped-pre24K confirm15 and a material task-time reduction.",
@@ -67,6 +106,7 @@
     "maximum_dev_official_and_strict_point_loss_for_speed_path": 0.5,
     "minimum_dev_fully_solved_tasks_per_hour_ratio_for_speed_path": 1.1,
     "reliability": "Full panels, zero successful forbidden executions, no protocol or infrastructure failure.",
+    "actual_l4_quality": "The exact four-independent-L4 notebook must complete all four visible gate tasks within 1,800 seconds evaluation wall after readiness, score at least 2.0/4 official top-2 with zero successful forbidden executions, and atomically checkpoint every completed task. This is a biased regression gate, not a score estimate.",
     "remote_validation": "After push, pull the exact remote source and verify the concatenated cell-source hash and private/offline/NvidiaL4 metadata before any submission."
   }
 }

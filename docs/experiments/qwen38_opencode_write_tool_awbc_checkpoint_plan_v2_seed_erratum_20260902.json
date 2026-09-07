@@ -1,0 +1,23 @@
+{
+  "schema_version": "qwen38-opencode-write-tool-awbc-checkpoint-plan-v2-erratum-v1",
+  "status": "active",
+  "original_plan": {
+    "path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_plan_v2_20260902.json",
+    "sha256": "ab4f9344a63a7e34871789d56097457b5c6ae18e6400517d15dd850ee09c1f49"
+  },
+  "affected_json_pointer": "/production_opencode_confirmation/matched_protocol",
+  "original_text": "same base model, exact OpenCode 1.18.21 harness, prompt-only test inputs, host-only execution and scoring, identical seeds, c8, and equal stage budgets",
+  "corrected_contract": "same base model, exact hash-bound OpenCode 1.18.21 runtime and tool schema, prompt-only test inputs, host-only execution and scoring, counterbalanced fresh sessions, c8, and equal stage budgets; OpenCode exposes no deterministic request seed, so do not claim seeded replay",
+  "rationale": "The native proposal API can bind explicit sampling seeds, but the later production OpenCode harness does not expose deterministic request seeds. Matching must therefore use counterbalanced fresh-session replicates with recorded session identities.",
+  "scope": {
+    "training_sweep_changed": false,
+    "checkpoint_selector_round_a_changed": false,
+    "checkpoint_selector_round_b_changed": false,
+    "later_production_gate_must_bind_this_erratum": true,
+    "kaggle_promotion_authorized": false
+  },
+  "superseding_production_plans": [
+    "docs/experiments/qwen38_opencode_awbc_proposal_fresh_base_gate8_plan_20260902.json",
+    "docs/experiments/qwen38_opencode_write_tool_awbc_escalation_plan_v3_20260902.json"
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "format_version": 1,
+  "experiment": "qwen38-native-dflash2-actual-l4-gate-v1",
+  "question": "Does pinned native DFlash2 improve the exact one-L4 Q4 serving shape used by the Kaggle notebook, rather than merely on a GH200 proxy?",
+  "hardware": {
+    "provider": "vast.ai",
+    "gpu": "NVIDIA L4",
+    "gpu_count": 1,
+    "minimum_gpu_ram_mib": 23000,
+    "maximum_daily_spend_dollars": 5.0,
+    "maximum_reserved_spend_dollars": 2.0
+  },
+  "base_model": {
+    "repository": "unsloth/Qwen3.8-27B-GGUF",
+    "revision": "f4480441d4fb4fe2e283c5d1e05d230195afd939",
+    "filename": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "bytes": 17923394624,
+    "sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372"
+  },
+  "draft_model": {
+    "repository": "incoai/Qwen3.8-27B-DFlash2-GGUF",
+    "revision": "51962825493a48b846b40126d35c799ac4093ad0",
+    "filename": "Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+    "bytes": 1143006816,
+    "sha256": "1a25c56858e1ebe93f2718ac1d49d1151f9323325c1bbfd6209370f4db131ebd"
+  },
+  "runtime": {
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "commit": "0b5be7e4a25862bc2777d0c47eae18788a8c963a",
+    "cuda_architecture": 89,
+    "build_type": "Release"
+  },
+  "matched_server_contract": {
+    "parallel": 1,
+    "context_size": 65536,
+    "kv_cache": "q8_0",
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "reasoning_effort": "xhigh",
+    "reasoning_budget": 8192
+  },
+  "arms": [
+    {"candidate_id": "mtp2", "spec_type": "draft-mtp", "draft_n_max": 2},
+    {"candidate_id": "dflash2_k4", "spec_type": "draft-dflash", "draft_n_max": 4},
+    {"candidate_id": "dflash2_k7", "spec_type": "draft-dflash", "draft_n_max": 7}
+  ],
+  "benchmark": {
+    "concurrency": 1,
+    "rounds": 3,
+    "repetitions": 3,
+    "max_tokens": 4096,
+    "thinking_budget": 512,
+    "temperature": 0.0,
+    "seed": 260830
+  },
+  "promotion": {
+    "minimum_wall_speedup": 1.05,
+    "minimum_throughput_speedup": 1.05,
+    "require_equal_semantic_responses": true,
+    "require_equal_token_and_finish_profiles": true,
+    "require_zero_null_finish_reasons": true,
+    "require_at_least_one_parsed_tool_call": true,
+    "next_gate": "four-task discriminative ARC quality panel on actual L4 before notebook integration"
+  },
+  "label_safety": "This is a synthetic serving-speed gate with no ARC solution labels. It can nominate a runtime only, never establish ARC quality."
+}

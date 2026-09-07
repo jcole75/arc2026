@@ -1,0 +1,44 @@
+{
+  "schema": "arc-pseudocode-direct-grids-v1",
+  "frozen_unix": 1788645923.9067166,
+  "model": "Qwen3.8-27B-NVFP4",
+  "input_encoding": "digits",
+  "policy": "Commit two object-level pseudocode hypotheses, then directly generate grids in two separate model requests. No tools, code execution, training verification, or correctness feedback.",
+  "max_tokens": {
+    "pseudocode": 8192,
+    "each_grid_call": 12288
+  },
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "replicate_seeds": [
+      20260905,
+      20260906
+    ],
+    "stage_seed_offsets": [
+      0,
+      10,
+      20,
+      30
+    ]
+  },
+  "diversity": "One bounded retry if any second output duplicates its first. Persistent duplicates become an empty second slot; never perturb cells programmatically.",
+  "concurrency": 4,
+  "task_budget_seconds": 900,
+  "startup_inclusive_arm_budget_seconds": 3600,
+  "replicates": 2,
+  "arm_order": [
+    "pseudocode-r0",
+    "pseudocode-r1"
+  ],
+  "panels": {
+    "development": "Same wave2 training16, for comparison with its OpenCode digits runs",
+    "confirmation": "Same evaluation15 outside holdout30; reused exploratory transfer panel, not independent confirmation"
+  },
+  "query_labels_sent_to_gh200": false,
+  "scoring": "Local official-equivalent task-macro top1/top2; no scores returned to learner. Captured cutoff and final scores separate.",
+  "comparison_limit": "This compares complete approaches with different verification and per-task policies, not a controlled isolation of pseudocode alone.",
+  "queue_after": "arc-opencode-encoding-wave2-coordinator-20260905.service",
+  "promoted": false
+}

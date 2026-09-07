@@ -1,0 +1,18 @@
+{
+  "schema": "opencode-pro-compaction-requests-v1",
+  "status": "PREPARED_NOT_TRAINING_APPROVED",
+  "rows": 4,
+  "tasks": 4,
+  "excluded_rows": [],
+  "source_bundle_sha256": "0f08e673ea6f2580e163a569f29355c82f4999b164be1bc8f0d78405ed1dcd02",
+  "source_corpus_sha256": "7a764342089bfa46b9235fb7ff444c0f6a8bd0bd9f2b66f2fb2d3a25586c8a64",
+  "source_journal_sha256": "148142fdd65efff3c4161dd7a4b0614fe9ef32f9a376cf1fb2de999027b01b06",
+  "query_inputs_in_requests": false,
+  "query_outputs_read": false,
+  "pending": [
+    "teacher_compact_rule_and_repair_explanations",
+    "input_immutability_and_executable_target_recheck",
+    "tokenizer_and_assistant_loss_boundary_audit",
+    "matched_development_generation_gate"
+  ]
+}

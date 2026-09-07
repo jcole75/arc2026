@@ -1,0 +1,39 @@
+{
+  "schema": "opencode-board-encoding-research-v1",
+  "status": "preregistered_before_encoding_quality_scores",
+  "control": "original compact digit-row board text with the established full OpenCode search policy",
+  "rejected_policy": "the prior compact hypothesis/program policy is out of scope and will not be reused",
+  "screen": {
+    "encodings": [
+      "digits",
+      "lowercase",
+      "uppercase",
+      "punctuation",
+      "lowercase_spaced",
+      "lowercase_piped"
+    ],
+    "requirements": [
+      "bijective fixed mapping for colors 0-9",
+      "one visible character per cell before tokenizer segmentation",
+      "one newline per row boundary",
+      "dimensions remain explicit in the prompt",
+      "integer nested-list execution workspace and transform(grid) contract remain unchanged"
+    ],
+    "selection": "Advance at most two non-control encodings by token savings, unambiguous round-trip, and prompt readability; do not use ARC query labels for screening."
+  },
+  "development": {
+    "panel": "new disjoint public-training panel, frozen before inference and excluded from prior OpenCode development, confirmation, pilot, collection, and training corpora",
+    "arms": "digits control plus at most two screened encodings",
+    "replicates": 2,
+    "fixed": "model, original OpenCode policy, task order, seeds, concurrency, prompt instructions, execution verifier, sandbox, and global cutoff",
+    "labels": "host-side only after every development arm freezes",
+    "selection": "no per-replicate task-macro regression versus digits and either higher pooled cutoff correctness or tied correctness with at least 15 percent lower mean startup-inclusive completion time"
+  },
+  "confirmation": {
+    "candidate_limit": 1,
+    "panel": "separate newly frozen disjoint public-training panel",
+    "rule": "same paired rule as development; no encoding changes after selection"
+  },
+  "promotion": "No production encoding change without passing confirmation. GH200 evidence does not establish four-L4 deployment performance.",
+  "label_safety": "Training outputs are the only learner execution feedback. Test inputs are prompt-only and host-executed after model conversations freeze. Query labels never reach GH200 or the learner."
+}

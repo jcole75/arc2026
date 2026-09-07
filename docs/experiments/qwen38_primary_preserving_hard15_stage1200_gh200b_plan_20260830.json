@@ -1,0 +1,89 @@
+{
+  "protocol": "qwen38-primary-preserving-hard15-stage1200-gh200b-v1",
+  "question": "How much genuinely additive coverage does the proven 1200-second xhigh second attempt add on a deliberately difficult panel of production-primary misses?",
+  "interpretation": {
+    "difficulty_selected": true,
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "first 15 frozen production-primary tasks with official top2_points below 1.0",
+    "selection_used_historical_solution_scores": true,
+    "live_generation_uses_query_labels": false,
+    "purpose": "measure additive coverage and solves per hour without spending the panel on already solved controls"
+  },
+  "panel": {
+    "manifest": "prepared/hard15_panel.json",
+    "manifest_sha256": "e0b35d763e9e5fb29ffbf1aed31efef0882cecf5fac25887503c6fb3e0f16ca2",
+    "task_count": 15,
+    "query_count": 27,
+    "task_ids": [
+      "221dfab4",
+      "247ef758",
+      "3dc255db",
+      "409aa875",
+      "446ef5d2",
+      "4c416de3",
+      "581f7754",
+      "62593bfd",
+      "78332cb0",
+      "88bcf3b4",
+      "9bbf930d",
+      "abc82100",
+      "b6f77b65",
+      "c7f57c3e",
+      "d35bdbdc"
+    ]
+  },
+  "frozen_primary": {
+    "source_archive": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1047Z-gh200a-full30-pre32k-c8-complete",
+    "source_dashboard_sha256": "737f046b4ce2114ef97adff33bbd002bfd22abe7a1d7c04c6a3f66e9e4d871f7",
+    "baseline_submission_sha256": "4ffe373306432ab6cae17acf992de8ba5c95965f5a192f6d2881e12b16a4b5f3",
+    "baseline_manifest_sha256": "23518fb09523be5c95480debfade05c3c40bd3888133435a2ab80061b523cc5f",
+    "preserved_attempt_1_candidates": 27,
+    "empty_attempt_2_candidates": 27,
+    "panel_official_points": 1.6666666666666665,
+    "panel_fully_solved_tasks": 0,
+    "policy": "preserve every valid attempt_1 byte-identically and fill only attempt_2"
+  },
+  "model": {
+    "id": "qwen38-nvfp4",
+    "precision": "BF16 base weights with NVFP4 compressed linear weights",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8
+  },
+  "settings": {
+    "opencode_variant": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "deadline_seconds": 4800,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "detailed_training_feedback": true,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "job_order": "visible_sjf"
+  },
+  "source": {
+    "proven_bundle": "/media/jcole75/8T/arc2026-runs/qwen38_double_luna_confirm15_archive_gh200a_20260830/bundle",
+    "runner_sha256": "149f801624688b8f9a2b827b80e7a4649932d6f15539ee626e30f8f9d0f72339",
+    "harness_sha256": "92a92f41edca245f0f2d815bfda3cc0a8f02cf0e734808fe958b7c0f4c7f5c49",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "opencode_runner_sha256": "1ab611bed192ba543405f4895e1694ee342359b03be1ef5554477bdfafdcf35f",
+    "parser_sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "runtime_tool_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+  },
+  "audit": {
+    "official_and_strict_independent_rescore": true,
+    "preserve_valid_primary_byte_identically": true,
+    "report_primary_and_attempt2_separately": true,
+    "require_zero_successful_forbidden_executions": true,
+    "require_complete_prompt_only_workspaces": true,
+    "require_immutable_dashboard_and_sha256sums": true
+  }
+}

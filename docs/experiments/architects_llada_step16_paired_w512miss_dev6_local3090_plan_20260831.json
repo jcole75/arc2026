@@ -1,0 +1,107 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_step16_paired_w512miss_dev6_local3090_20260831",
+  "protocol": "architects-llada-step16-paired-w512miss-dev6-local3090-v1",
+  "question": "Does the rebuilt-NVARC-v2 step-16 persistent LLaDA adapter add official task-macro coverage over both the public LLaDA base and the frozen three-source W512 frontier on the remaining non-exact dev tasks?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "six dev15 tasks not fully solved by the frozen W512 primary plus pre24K plus pre32K hybrid; this is a deliberately difficulty-selected additive-coverage gate",
+    "selection_used_historical_solution_scores": true,
+    "generation_uses_query_labels": false,
+    "adapter_training_used_query_labels": false,
+    "matched_arms": [
+      "public_base",
+      "rebuilt_nvarc_v2_step16_adapter"
+    ]
+  },
+  "panel": {
+    "task_ids": [
+      "3dc255db",
+      "4c416de3",
+      "abc82100",
+      "c7f57c3e",
+      "d35bdbdc",
+      "f560132c"
+    ],
+    "task_count": 6,
+    "query_count": 10,
+    "historical_w512_hits": {
+      "3dc255db": [0, 1],
+      "4c416de3": [0, 1],
+      "abc82100": [0, 2],
+      "c7f57c3e": [0, 1],
+      "d35bdbdc": [1, 3],
+      "f560132c": [1, 2]
+    }
+  },
+  "model": {
+    "path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "modeling_recursive_py_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "tokenizer_json_sha256": "c92a44d341cdfe70ba0a9dc6331b52d0f5e489bd35d89766885aa7927e52fceb",
+    "dtype": "bfloat16",
+    "device_map": "single_cuda"
+  },
+  "adapter": {
+    "path": "work/staging/architects_llada_nvarc_v2_step16_adapter_20260831",
+    "source_run": "architects_llada_nvarc_v2_continue200_confirm15_gh200b_retry2_20260831",
+    "source_step": 16,
+    "training_corpus": "mindware/nvarc-augmented-rebuilt-v2-balanced",
+    "adapter_model_sha256": "545cbbb9876093e09d13e2a6925c83275beec241f52d753206934f33fefba475",
+    "adapter_config_sha256": "dfa2a14932c38052d08ad92a4e6e6d8e75698334a378c8f2e02484b9c70e4757",
+    "manifest_sha256": "532eed6991669395e2758c29b9937cad0cdb3a50c037282b712450fb1ad8c934"
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "seed": 20260831
+  },
+  "frozen_w512_reference": {
+    "submission": "docs/experiments/w512_frontier3_missed_dev6_reference_20260831.json",
+    "submission_sha256": "61fc8311828f35f1636323b37bc1b1a166c147ce1672127924db165c4d1d0deb",
+    "receipt": "docs/experiments/w512_frontier3_missed_dev6_reference_receipt_20260831.json",
+    "receipt_sha256": "fb382f00af4a92f1ba8e7cddaff53b194f08bd0726a6297464ed34a25a8341d8",
+    "formula": "seed43_input_accuracy_mean",
+    "sources": [
+      "gh200a_pre32k",
+      "gh200b_pre24k",
+      "gh200b_pre32k"
+    ]
+  },
+  "runtime": {
+    "host": "local3090",
+    "python": "3.12.3",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.0",
+    "peft": "0.20.0",
+    "cuda": "12.8",
+    "overlay_receipt_sha256": "f0caa4bc7e7c95f39f7ca5ef24163db3d0233a89f63e3271b10a8efa2b2c6052",
+    "runner_sha256": "77ee8347346839b833613a0daf0d62170dcc9559fd242351d1e3f899573ccdc6",
+    "timeout_seconds": 2700
+  },
+  "inputs": {
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "rankings_sha256": "8595f5aaffdc13c53b1dd5ef5cc9234d8d02d2aa99f618709690ef4f10ed14fd"
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "primary_metric": "positive official task-macro or exact-task gain over the frozen W512 hybrid that is larger for the step-16 adapter than for the matched public base",
+    "requires_adapter_top2_points_at_least_base": true,
+    "requires_adapter_unique_w512_query_hits_at_least": 1,
+    "requires_zero_generation_errors": true,
+    "requires_protocol_clean": true,
+    "next_step_if_promoted": "evaluate the adapter only on a disjoint label-safe coverage panel before considering notebook integration"
+  }
+}

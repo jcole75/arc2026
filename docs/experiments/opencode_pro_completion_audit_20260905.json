@@ -1,0 +1,58 @@
+{
+  "status": "BOUNDED_PROGRAM_COMPLETED_NO_PROMOTION",
+  "gates": [
+    {
+      "archive": "/media/jcole75/8T/arc2026-runs/opencode-pro-27b-development-20260904",
+      "gate": "27B_GATE_COMPLETE.json",
+      "gate_sha256": "8c5ede60db18440fe48cfedaa3a944e10ba130411529db11e5b5c5a653cdeb6c",
+      "verified_bindings": {
+        "scores.json": "4e0512930868fa88117af3b31cf5b0fb74a8052abff14b1579ed9e29a1dbe809",
+        "protocol_audit.json": "6987e2c5996535c2c3a8647177e670d4841022aefd63370f2853922e713fb118",
+        "selection.json": "96276a6323dbcbe0a338c9cb56811920b8f2f0134bdbe6dd58d938818e68abe4"
+      }
+    },
+    {
+      "archive": "/media/jcole75/8T/arc2026-runs/opencode-pro-student-development-20260904",
+      "gate": "STUDENT_GATE_COMPLETE.json",
+      "gate_sha256": "6cb5d745db287c1d87dade1bb05bfb5ef240088e73f339b6a101142e28e95575",
+      "verified_bindings": {
+        "scores.json": "809358f731623b3b59892de609f6b9fee169db96b417d2e6f2524c8c21ad7df1",
+        "protocol_audit.json": "527d74fbe1b01bfdf55fcd4fcaffe88faaf7cb5a97bcc1beb10806449cb6f8b9",
+        "mapping.json": "765cdb63d03a8dcf75c510f84d10a78aa2de3b21a34ec010edf7de97e5577826"
+      }
+    },
+    {
+      "archive": "/media/jcole75/8T/arc2026-runs/opencode-pro-escalation-development-20260904",
+      "gate": "ESCALATION_GATE_COMPLETE.json",
+      "gate_sha256": "b17cf75404030686f7a08748450a79f001dd3e07fd75fbe931a02be37a61cdcb",
+      "verified_bindings": {
+        "scores.json": "5dae630929f9860a507846234956d0f9e927b82427e0c411f03f95c103f08a85",
+        "protocol_audit.json": "570fd1a1862cebc212333167de4a0ef92a5e2c2f252d5cf186ab4dab51af3303",
+        "mapping.json": "aadd54923f9b73fd3c5244ade69361946c8e1cbe6fe733dc033011e79f36d113"
+      }
+    },
+    {
+      "archive": "/media/jcole75/8T/arc2026-runs/opencode-pro-reserved-confirmation-20260904",
+      "gate": "CONFIRMATION_GATE_COMPLETE.json",
+      "gate_sha256": "c2ec0104e43d735470fb6fcfb84dbc29ee17312543f43b1ad9a2cb517285be0d",
+      "verified_bindings": {
+        "scores.json": "f36e82a66211ffe47fd599cad2e6b5875496eadd6cba89e0b67621b526e48e27",
+        "protocol_audit.json": "1d557999859a0e58f834b5c58237ea34c395b2661351aa34a8efc610180c52a2",
+        "paired_assessment.json": "84e8599bef1f142dc1165969aa3887e41eee38d4947362fafe9fc348c3f4236a",
+        "POLICY.json": "443f49ebd9dd84f38ccf4845724f0637f52930d00527af79293ab63dc87da44a"
+      }
+    }
+  ],
+  "training": "Both GH200 COMPLETE receipts inspected: 14 updates each with finite gradients and losses; 28 admitted tasks, five repairs, tokenization PASS with zero truncation.",
+  "preservation_test": "python3 -m pytest -q src/tests/test_run_nvarc_opencode_fallback.py -k \"publish_progress or recover_pending_checkpoint\": 3 passed",
+  "hardware": "GH200 generation and local scoring exited successfully; no compute process remained.",
+  "decision": "Retain original champion. No actual four-L4 validation because reserved confirmation rejected the only candidate. No latent experiment because fresh text handoff failed. ARC3 remains separate.",
+  "limitations": [
+    "Historical saved-candidate selection gap is zero; exact historical deadline losses cannot be reconstructed without timestamps. New scored arms have startup-inclusive cutoff curves.",
+    "Public task-ID and exact-demo separation does not prove mechanism or pretraining independence.",
+    "Small 28-task study and compact context-limit HTTP400 failures limit conclusions about distillation in general.",
+    "Fresh end-to-end text handoff followed training, rather than preceding it as the suggested diagnostic. Escalation was tested despite handoff failure under the later frozen plan; no useful student rule implementation was established.",
+    "Mechanical protocol audits do not prove learned-rule generality.",
+    "No actual four-L4 serving matrix or deployment success claimed. Further tuning requires a new disjoint research panel."
+  ]
+}

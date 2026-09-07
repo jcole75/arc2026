@@ -1,0 +1,133 @@
+{
+  "schema_version": "qwen38-opencode-write-tool-awbc-checkpoint-plan-v2",
+  "status": "preregistered_not_queued",
+  "purpose": "Test whether verifier-improving native OpenCode write actions can teach Qwen3.8 to produce more training-valid solver writes with fewer production-loop tokens without sacrificing official task-macro coverage.",
+  "dependency": "Do not preempt the live canonical-SFT sweep or its checksum-bound Round-A evaluation. Train only after an exact capacity and ownership check, and never launch this v2 plan through the immutable v1 AWBC queue.",
+  "base_model": {
+    "name": "Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "precision": "BF16"
+  },
+  "corpus": {
+    "root": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902",
+    "sha256sums_sha256": "312a798fbc7967a8f6a78a4a2587f39212b4531954885c232bd6b59704ed22be",
+    "manifest_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+    "objective": "native_write_tool_verifier_advantage_weighted_behavior_cloning",
+    "source_domain": "ARC-AGI-2 evaluation challenges, supplied training demonstrations and historical training-verifier states only",
+    "examples": 18,
+    "tasks": 18,
+    "train_examples": 14,
+    "train_tasks": 14,
+    "validation_examples": 4,
+    "validation_tasks": 4,
+    "new_training_pass_examples": 13,
+    "action_alignment": "OpenCode 1.18.21 write tool with content and filePath arguments",
+    "full_production_context_alignment": false,
+    "context_limitation": "The state prompt is reconstructed from the verifier journal rather than copied from the complete original multi-turn OpenCode transcript."
+  },
+  "label_safety": {
+    "query_solutions_used": false,
+    "test_inputs_in_model_messages": false,
+    "selection_feedback": "supplied training demonstrations only",
+    "task_ids_in_model_messages": false,
+    "task_disjoint_train_validation": true,
+    "assistant_only_loss": true,
+    "source_tasks_may_not_be_used_as_unbiased_evaluation": true
+  },
+  "token_accounting": {
+    "method": "exact pinned Qwen3.8 tokenizer and chat template, tools list included, enable_thinking=false, exact assistant write tool call",
+    "tokenizer_revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "tokenizer_json_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "tokenizer_config_sha256": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27",
+    "chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "rows": 18,
+    "minimum_tokens": 2482,
+    "median_tokens": 3027,
+    "p95_tokens_nearest_rank": 5150,
+    "maximum_tokens": 5150,
+    "maximum_task_id": "7491f3cf",
+    "assistant_minimum_tokens": 420,
+    "assistant_median_tokens": 838,
+    "assistant_p95_tokens_nearest_rank": 1688,
+    "assistant_maximum_tokens": 1688,
+    "all_prefixes_exact": true,
+    "all_expected_tool_fragments_present": true,
+    "training_max_length": 8192
+  },
+  "objective": {
+    "type": "advantage_weighted_assistant_only_cross_entropy",
+    "per_example_loss": "mean assistant-token cross entropy over the exact native write call",
+    "weight": "recorded verifier advantage divided by the training-split mean weight",
+    "training_mean_raw_advantage_weight": 6.198905285714285,
+    "not_dpo_reason": "no alternate historical actions were observed from an identical state"
+  },
+  "checkpointed_arms": [
+    {
+      "id": "write_awbc_lr1e6",
+      "learning_rate": 0.000001,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "weight_decay": 0.0
+    },
+    {
+      "id": "write_awbc_lr5e6",
+      "learning_rate": 0.000005,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "weight_decay": 0.0
+    },
+    {
+      "id": "write_awbc_lr2e5",
+      "learning_rate": 0.00002,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "weight_decay": 0.0
+    }
+  ],
+  "checkpoints": [
+    4,
+    8,
+    16,
+    32
+  ],
+  "selection": {
+    "validation_cross_entropy": "diagnostic only",
+    "development_panel": "docs/experiments/qwen38_opencode_write_tool_awbc_gate16_panel_20260902.json#development_selection",
+    "maximum_generation_candidates": 2,
+    "checkpoint_choice": "maximize exact native write-call validity, then training-demonstration verifier passes, then held-out official task-macro; tokens and loss break quality ties only",
+    "replication": "all candidate checkpoints use four fixed rollout seeds per task; promote only a result that survives a second fixed seed set"
+  },
+  "fresh_generation_gate": {
+    "tasks": 8,
+    "queries": 13,
+    "sampling": "matched base and at most two checkpoints, K4 fixed seeds, one native write action from the same initial stub and training-only verifier state",
+    "metrics": [
+      "native tool-call validity",
+      "write argument validity",
+      "training-demonstration pass rate",
+      "official task-macro top1/top2 scored host-side after generation",
+      "exact tasks and query hits",
+      "completion tokens and wall time"
+    ],
+    "promotion": [
+      "no base official top2 or exact-task regression",
+      "more training-verified executable writes or equal writes with at least 15 percent fewer completion tokens",
+      "at least 95 percent exact native write-call and argument validity",
+      "zero query-label, test-execution, sandbox, or provenance violations"
+    ]
+  },
+  "production_opencode_confirmation": {
+    "tasks": 8,
+    "queries": 12,
+    "panel": "docs/experiments/qwen38_opencode_write_tool_awbc_gate16_panel_20260902.json#confirmation",
+    "required_after_development_selection": true,
+    "matched_protocol": "same base model, exact OpenCode 1.18.21 harness, prompt-only test inputs, host-only execution and scoring, identical seeds, c8, and equal stage budgets",
+    "requirements": [
+      "no official top2, exact-task, or query-hit regression",
+      "at least 15 percent lower OpenCode output tokens or matched task seconds, or one additional exact task at no more than 10 percent added cost",
+      "zero increase in error queries",
+      "zero label-safety, sandbox, or provenance violations"
+    ]
+  },
+  "deployment_boundary": "No Kaggle integration or push follows from training loss, native-call validity, or the development gate alone. Only a passing task-disjoint production OpenCode confirmation can make the checkpoint notebook-eligible."
+}

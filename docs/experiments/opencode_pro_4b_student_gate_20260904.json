@@ -1,0 +1,56 @@
+{
+  "schema": "opencode-pro-single-student-gate-v1",
+  "status": "preregistered_before_student_inference_or_training",
+  "model": "Qwen/Qwen3.5-4B",
+  "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "snapshot_marker_sha256": "76656cbb063b1678442948c859afb80e78d894a70a2a5fa12789a06d7255f85c",
+  "tokenizer_sha256": {
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "tokenizer_config.json": "316230d6a809701f4db5ea8f8fc862bc3a6f3229c937c174e674ff3ca0a64ac8",
+    "chat_template.jinja": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715"
+  },
+  "ordering": "Finish the 27B compression gate before student GPU work; staging and CPU tokenization may precede it.",
+  "training": {
+    "corpus": "The first admitted 27B compact training corpus, frozen before its development scores; no scored development/confirmation examples.",
+    "learner_contract": "Same demonstration/previous-program/training-feedback input and compact explanation/program target; assistant-only loss, task-balanced weights.",
+    "dtype": "bfloat16",
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "learning_rate": 0.00002,
+    "epochs": 1,
+    "maximum_optimizer_updates": 64,
+    "gradient_accumulation_steps": 2,
+    "gradient_clip": 1.0,
+    "seed": 20260904,
+    "max_sequence_length": 16384,
+    "overlength_policy": "Reject rather than truncate; independently audit student tokenizer boundaries.",
+    "checkpoint_rule": "Deterministic halfway and final update, selected only by paired development results.",
+    "runtime_bound_seconds": 7200,
+    "memory_probe": "Longest-sequence forward/backward before optimizer updates; preserve other compute owners."
+  },
+  "diagnostics": {
+    "panels": "The unchanged 16-task development panel; keep 16 confirmation IDs reserved until selection.",
+    "replicates": 2,
+    "concurrency": 4,
+    "global_budget_seconds": 3600,
+    "student_search": {"max_repairs": 2, "max_output_tokens": 8192, "enable_thinking": false},
+    "arms": [
+      "4B base compact proposal/repair alone",
+      "4B base with fresh 27B textual rule/evidence handoff",
+      "4B compact-training adapter alone",
+      "selected 4B policy with selective original OpenCode escalation"
+    ],
+    "text_handoff": "Fresh teacher work uses demonstrations only and is charged to the same global budget. Retain a teacher rule/evidence handoff only when its accompanying program passes independent demonstration verification; do not call this proof of query generality. Student receives rule/evidence, not teacher code or query labels. Teacher budget at most 900 seconds including loading; student uses remaining time including model switch and host finalization. Report teacher handoff coverage separately.",
+    "escalation": "At most 1200 seconds for the selected student including loading; use remaining global budget for original OpenCode on unresolved tasks only. Preserve every valid student slot; query correctness labels never select escalation.",
+    "cached_handoff": "May diagnose conditional implementation ability but cannot count as an end-to-end deployment win unless teacher preparation costs are included."
+  },
+  "advancement": {
+    "protocol_regressions_allowed": 0,
+    "per_replicate_quality_regression_allowed": false,
+    "criterion": "Higher pooled task-macro correctness at the matched global cutoff, or tied correctness with at least 15 percent lower total elapsed time; compare against matched 4B base and the original OpenCode champion.",
+    "confirmation": "Freeze at most one candidate before reserved confirmation; actual four-L4 confirmation is required before promotion.",
+    "latent_bridge": "Only after ordinary text handoff shows end-to-end benefit; separately bounded to 48-72 GH200 hours.",
+    "student_sweep": false
+  }
+}

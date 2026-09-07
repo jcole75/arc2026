@@ -1,0 +1,119 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_nvarc_v2_step16_ttt_positive2_actual_l4_20260831",
+  "protocol": "architects-llada-nvarc-v2-step16-pairwise-loo-ttt-positive2-actual-l4-v1",
+  "question": "Can the exact packaged LLaDA plus rebuilt-NVARC-v2 step16 adapter reproduce its two positive hard-panel tasks on one actual Kaggle L4 with checkpoint-complete timing and memory evidence?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the two tasks solved exactly by the fixed Qwen-attempt1 plus LLaDA-attempt1 step64 policy on the horizon-selection hard8 panel",
+    "configuration_selected_on_same_panel": true,
+    "purpose": "deployment regression and timing gate only",
+    "live_training_uses_query_labels": false,
+    "live_generation_uses_query_labels": false,
+    "fixed_deployment_policy": "attempt_1 from frozen Qwen production plus attempt_1 from LLaDA at checkpoint64"
+  },
+  "panel": {
+    "task_ids": [
+      "3dc255db",
+      "c7f57c3e"
+    ],
+    "task_count": 2,
+    "query_count": 2,
+    "challenge_path": "/kaggle/input/competitions/arc-prize-2026-arc-agi-2/arc-agi_evaluation_challenges.json",
+    "labels_available_to_notebook": false
+  },
+  "model": {
+    "name": "Fraser/LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "dtype": "bfloat16",
+    "device_map": "single_cuda"
+  },
+  "initial_adapter": {
+    "source": "rebuilt balanced NVARC-v2 persistent step16 rsLoRA",
+    "adapter_model_sha256": "545cbbb9876093e09d13e2a6925c83275beec241f52d753206934f33fefba475",
+    "adapter_config_sha256": "dfa2a14932c38052d08ad92a4e6e6d8e75698334a378c8f2e02484b9c70e4757",
+    "manifest_sha256": "532eed6991669395e2758c29b9937cad0cdb3a50c037282b712450fb1ad8c934"
+  },
+  "ttt": {
+    "steps": 64,
+    "evaluation_checkpoints": [
+      0,
+      16,
+      64
+    ],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "optimizer": "torch.optim.AdamW with 32-bit optimizer state",
+    "masked_output_loss": "exact pairwise leave-one-out masked demonstration outputs",
+    "augmentation": "random dihedral transform, random color permutation, and training-pair shuffle per step",
+    "seed": 20260831
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "runtime": {
+    "machine_shape": "NvidiaL4",
+    "requested_visible_gpu_count": 4,
+    "used_gpu_indices": [
+      0
+    ],
+    "dataset_ref": "jcole75/architects-llada-recursive-nvarc-v2-step16",
+    "package_manifest_sha256": "397eae9761fd37eda7ca9fcfaa11ce4c2ab033a24c63884e46690387b4bb496b",
+    "package_sha256sums_sha256": "529874f6499c4cb23e863b2e52a8aa5651a31b4d281229889e38dba073e5851b",
+    "runtime_overlay_sha256": "6481e42c3a97301630b8066fff8cde7f76ec15479e54ac3aa18cd4b6d8399314",
+    "offline": true,
+    "runner_sha256": "796911abe2a7b18b66b4c642e8b27ac1c5ffe4eaf6918f3f736fc50a53b8afa5",
+    "runtime_overlay_receipt_sha256": "f0caa4bc7e7c95f39f7ca5ef24163db3d0233a89f63e3271b10a8efa2b2c6052",
+    "hard_timeout_seconds": 2400
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "training_data": "visible task training input-output pairs only",
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_host_process": true
+  },
+  "promotion": {
+    "requires_complete_tasks": 2,
+    "requires_complete_queries": 2,
+    "requires_zero_errors": true,
+    "requires_exact_task_ids_at_step64": [
+      "3dc255db",
+      "c7f57c3e"
+    ],
+    "requires_zero_lost_query_hits_in_fixed_merge": true,
+    "requires_cuda_reserved_bytes_at_most": 24696061952,
+    "requires_total_wall_seconds_at_most": 1800,
+    "requires_checkpoint_complete_timing": true,
+    "next_step_if_promoted": "simulate exact four-L4 12-hour Qwen-three-worker plus LLaDA-one-worker handoff and count only atomically persisted outputs"
+  }
+}

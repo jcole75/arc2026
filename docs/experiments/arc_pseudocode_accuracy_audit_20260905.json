@@ -1,0 +1,27 @@
+{
+  "training_only_audit": true,
+  "arms": [
+    {
+      "arm": "pseudocode-r0",
+      "tasks": 16,
+      "raw_first_equals_submission": 16,
+      "task_seconds_median": 27.136096477508545,
+      "task_seconds_max": 48.84568238258362,
+      "input_tokens": 92497,
+      "output_tokens": 24765,
+      "reasoning_characters": 0,
+      "hypotheses_at_1600_characters": 8
+    },
+    {
+      "arm": "pseudocode-r1",
+      "tasks": 16,
+      "raw_first_equals_submission": 16,
+      "task_seconds_median": 30.709242463111877,
+      "task_seconds_max": 46.24710249900818,
+      "input_tokens": 96076,
+      "output_tokens": 26848,
+      "reasoning_characters": 0,
+      "hypotheses_at_1600_characters": 21
+    }
+  ]
+}

@@ -1,0 +1,487 @@
+{
+  "schema": "opencode-frozen-candidate-delivery-v1",
+  "label_scope": "offline diagnostic only; no labels or scored candidates admitted to generation/training",
+  "source_sha256": {
+    "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-earlier.json": "80455a17dd8aa2c19b6cea1ce9df4c7812a24c549b7776aa0efa56c7b48d83e1",
+    "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260826T2305Z-gh200a-best44-compat-c8-complete/dashboard.json": "afcbde27dd7e9da1b6709f1e68f24a0b95c9e3a4b364409eeff2005348e51c41",
+    "data/arc-agi-2_evaluation_solutions.json": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1"
+  },
+  "results": {
+    "/media/jcole75/8T/arc2026-runs/arc-sandbox-c30-dashboard/grouped-earlier.json": {
+      "summary": {
+        "delivered_points": 13.333333333333334,
+        "oracle_points": 13.333333333333334,
+        "strict_delivered_points": 13.333333333333334,
+        "strict_oracle_points": 13.333333333333334,
+        "delivered_query_hits": 21,
+        "oracle_query_hits": 21,
+        "missing_second_slots": 50,
+        "duplicate_second_slots": 0,
+        "unclean_tasks": 0,
+        "task_count": 30,
+        "query_count": 50,
+        "selection_gap_points": 0.0,
+        "strict_selection_gap_points": 0.0,
+        "delivered_task_macro": 0.4444444444444445,
+        "oracle_task_macro": 0.4444444444444445
+      },
+      "tasks": [
+        {
+          "task_id": "16b78196",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "16de56c4",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "221dfab4",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "247ef758",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "2d0172a1",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "332f06d7",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "36a08778",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "3dc255db",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "409aa875",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "446ef5d2",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "4a21e3da",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "4c416de3",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "53fb4810",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "581f7754",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "62593bfd",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "7666fa5d",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "78332cb0",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "7b0280bc",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "7b3084d4",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "88bcf3b4",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "8f215267",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "9385bd28",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "9bbf930d",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "abc82100",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "b6f77b65",
+          "queries": 3,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "c7f57c3e",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "d35bdbdc",
+          "queries": 3,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "e12f9a14",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "f560132c",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        }
+      ],
+      "wall_seconds": 14658.01,
+      "scope": "Frozen saved precommit, pre-reconcile code, final code and delivered slots only; not every intermediate solver or cross-run union.",
+      "deadline": {
+        "status": "not_identifiable_from_this_snapshot",
+        "reason": "Per-task durations are not global candidate publication timestamps. No cutoff curve is inferred from durations.",
+        "final_snapshot_wall_seconds": 14658.01
+      }
+    },
+    "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260826T2305Z-gh200a-best44-compat-c8-complete/dashboard.json": {
+      "summary": {
+        "delivered_points": 13.666666666666666,
+        "oracle_points": 13.666666666666666,
+        "strict_delivered_points": 12.0,
+        "strict_oracle_points": 12.0,
+        "delivered_query_hits": 21,
+        "oracle_query_hits": 21,
+        "missing_second_slots": 50,
+        "duplicate_second_slots": 0,
+        "unclean_tasks": 2,
+        "task_count": 30,
+        "query_count": 50,
+        "selection_gap_points": 0.0,
+        "strict_selection_gap_points": 0.0,
+        "delivered_task_macro": 0.45555555555555555,
+        "oracle_task_macro": 0.45555555555555555
+      },
+      "tasks": [
+        {
+          "task_id": "16b78196",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": false
+        },
+        {
+          "task_id": "16de56c4",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "221dfab4",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "247ef758",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "2d0172a1",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "332f06d7",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "36a08778",
+          "queries": 2,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "3dc255db",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "409aa875",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "446ef5d2",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "4a21e3da",
+          "queries": 2,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "4c416de3",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "53fb4810",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "581f7754",
+          "queries": 2,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "62593bfd",
+          "queries": 2,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "7666fa5d",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "78332cb0",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "7b0280bc",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "7b3084d4",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "88bcf3b4",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "8f215267",
+          "queries": 1,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "9385bd28",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "9bbf930d",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "abc82100",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "b6f77b65",
+          "queries": 3,
+          "delivered_hits": 2,
+          "frozen_pool_oracle_hits": 2,
+          "protocol_clean": false
+        },
+        {
+          "task_id": "c7f57c3e",
+          "queries": 1,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "d35bdbdc",
+          "queries": 3,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "queries": 2,
+          "delivered_hits": 1,
+          "frozen_pool_oracle_hits": 1,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "e12f9a14",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        },
+        {
+          "task_id": "f560132c",
+          "queries": 2,
+          "delivered_hits": 0,
+          "frozen_pool_oracle_hits": 0,
+          "protocol_clean": true
+        }
+      ],
+      "wall_seconds": 21654.79,
+      "scope": "Frozen saved precommit, pre-reconcile code, final code and delivered slots only; not every intermediate solver or cross-run union.",
+      "deadline": {
+        "status": "not_identifiable_from_this_snapshot",
+        "reason": "Per-task durations are not global candidate publication timestamps. No cutoff curve is inferred from durations.",
+        "final_snapshot_wall_seconds": 21654.79
+      }
+    }
+  }
+}

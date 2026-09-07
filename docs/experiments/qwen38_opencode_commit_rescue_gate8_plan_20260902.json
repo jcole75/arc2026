@@ -1,0 +1,85 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-commit-rescue-gate8-v1",
+  "status": "queued_after_dpo_generation_audit",
+  "question": "Does prompting a still-unmodified OpenCode session to commit after four turns preserve official quality while reducing pre-mutation token waste?",
+  "scope": "Biased mechanism gate selected only from training-verifier timing; not an unbiased ARC-2 score estimate.",
+  "dependency": {
+    "run_only_after": "qwen38-natural-dpo-generation-gate24-20260901 terminal and audited",
+    "reason": "The remaining GH200 and its model server are owned by the active DPO sweep and frozen disjoint generation gate.",
+    "remote_service": "arc-gh200b-qwen38-opencode-commit-rescue-gate8-20260902.service",
+    "remote_root": "/home/ubuntu/arc2026/eval_out/qwen38_opencode_commit_rescue_gate8_c8_gh200b_20260902",
+    "remote_service_created": true,
+    "remote_root_created": false
+  },
+  "panel": {
+    "path": "docs/experiments/qwen38_opencode_commit_rescue_gate8_panel_20260902.json",
+    "selection_used_query_or_test_labels": false,
+    "task_count": 8,
+    "query_count": 10,
+    "task_ids": [
+      "e8686506",
+      "28a6681f",
+      "eee78d87",
+      "97d7923e",
+      "16de56c4",
+      "2b83f449",
+      "5545f144",
+      "247ef758"
+    ]
+  },
+  "shared": {
+    "model": "qwen38-nvfp4",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "concurrency": 8,
+    "stage_timeout_seconds": 1200,
+    "no_write_rescue_seconds": 600,
+    "total_agent_step_bound": 14,
+    "stop_on_training_pass": true,
+    "verified_solver_escrow_required": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "prompt_only_test_inputs": true,
+    "detailed_training_feedback": true,
+    "sandbox_network_mode": "isolated",
+    "job_order": "visible-sjf"
+  },
+  "arms": {
+    "control_turn6_rescue8": {
+      "max_unmodified_solver_steps": 6,
+      "no_write_rescue_max_steps": 8
+    },
+    "candidate_turn4_rescue10": {
+      "max_unmodified_solver_steps": 4,
+      "no_write_rescue_max_steps": 10
+    }
+  },
+  "mechanism": "Only a session whose solver.py is still byte-identical to the initial stub is interrupted at the arm-specific boundary. The same session is resumed with the existing commit-now rescue prompt. Once solver.py changes, the unmodified-step boundary is disabled. Both arms retain a 14-step combined agent bound and the same 1200+600 second maximum stage budget.",
+  "promotion_gate": {
+    "minimum_official_top2_delta": 0.0,
+    "minimum_exact_top2_delta": 0,
+    "maximum_query_hit_delta_loss": 0,
+    "maximum_error_queries": 0,
+    "protocol_clean_required": true,
+    "all_validated_watch_stops_require_matching_escrow": true,
+    "maximum_aggregate_output_tokens_ratio": 0.8,
+    "or_maximum_c8_wall_ratio": 0.8,
+    "note": "Quality gates are conjunctive. At least one cost-ratio gate must also pass. This does not promote unconditional aborting or the previously rejected one-turn cutoff."
+  },
+  "inputs": {
+    "challenges": "data/arc-agi-2_evaluation_challenges.json",
+    "challenges_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "solutions_host_only": "data/arc-agi-2_evaluation_solutions.json",
+    "solutions_host_only_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1"
+  },
+  "runtime": {
+    "runner": "scripts/run_nvarc_opencode_fallback.py",
+    "runner_sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8",
+    "protocol": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "protocol_sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64",
+    "harness": "src/modules/opencode_arc_runner.py",
+    "harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386"
+  }
+}

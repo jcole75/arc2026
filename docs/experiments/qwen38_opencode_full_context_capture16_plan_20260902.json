@@ -1,0 +1,88 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-full-context-opencode-capture16-v1",
+  "status": "prepared_not_launched",
+  "question": "Can exact production OpenCode request/response trajectories provide a fully aligned native-write training corpus that improves on the failed reconstructed-context AWBC v2 corpus?",
+  "role": "Purposeful public-task training-data collection; not an unbiased ARC score estimate.",
+  "rationale": {
+    "awbc_round_a_result": "No checkpoint passed even one task's full training demonstrations. High learning rates learned native write-tool syntax but not semantic transforms.",
+    "identified_alignment_gap": "AWBC v2 reconstructed prompts from verifier journals rather than the full production OpenCode multi-turn HTTP context.",
+    "new_mechanism": "Capture exact request entity bytes and streamed response entity bytes while running the unchanged production OpenCode policy, then pair those states/actions with host-side training verification after generation."
+  },
+  "panel": {
+    "manifest": "eval_out/qwen38_opencode_full_context_capture16_prepared_20260902/panel.json",
+    "manifest_sha256": "9a2a7f5826fad9144df05c809795ddfa34ce0f78936fc0d5097dbbfcfed60935",
+    "collection_task_count": 16,
+    "collection_query_count": 24,
+    "reserved_validation_task_count": 5,
+    "selection": "First 16 of 21 historically training-passing shortest30 tasks under a frozen salted task-id hash; remaining five are reserved from training.",
+    "unbiased_score_panel": false,
+    "test_solution_labels_used_for_selection": false
+  },
+  "generation": {
+    "model": "qwen38-nvfp4",
+    "production_container_id": "f2bb2da1877bf6d3645960dd4d5fe7b12d38330bfd03976a5b963f5e5b4d5943",
+    "upstream_endpoint": "http://127.0.0.1:8000",
+    "capturing_endpoint": "http://127.0.0.1:8001",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "concurrency": 8,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "airv_mode": "single",
+    "deadline_seconds": 4200,
+    "hard_bound_seconds": 4800
+  },
+  "capture_contract": {
+    "proxy": "scripts/capture_openai_http_traffic.py",
+    "proxy_sha256": "a463369bff4fb3b4e6736c7ce7c98cb110b850184156c4e871cdbcf31939ccab",
+    "exact_request_entity_bytes": true,
+    "exact_response_entity_bytes": true,
+    "json_or_sse_payload_rewriting": false,
+    "request_and_response_sha256": true,
+    "partial_response_preserved_on_error": true,
+    "opencode_event_logs_preserved": true,
+    "known_scope": "HTTP request line and ordered headers are recorded semantically; body/entity bytes are byte-exact. HTTP chunk framing is not treated as model data."
+  },
+  "label_safety": {
+    "solutions_in_remote_bundle": false,
+    "generation_inputs": "training pairs plus test input boards only",
+    "test_outputs_executed_during_generation": false,
+    "test_solution_feedback_to_model": false,
+    "training_pair_execution_feedback_only": true,
+    "host_side_scoring": "after generation freezes; used only to label corpus rows, never returned to this run"
+  },
+  "inputs": {
+    "challenges": "data/arc-agi-2_evaluation_challenges.json",
+    "challenges_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "empty_baseline": "eval_out/qwen38_opencode_full_context_capture16_prepared_20260902/empty_baseline.json",
+    "empty_baseline_sha256": "1324ef6c15412b48724a1cae1d3e718f3ba971f691a2e2b4bf9709981e0edd68"
+  },
+  "runtime": {
+    "runner": "scripts/run_nvarc_opencode_fallback.py",
+    "runner_sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8",
+    "protocol": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "protocol_sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64",
+    "harness": "src/modules/opencode_arc_runner.py",
+    "harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "ensemble": "src/modules/nvarc_opencode_ensemble.py",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"
+  },
+  "terminal_requirements": {
+    "all_task_records_frozen": true,
+    "capture_results_complete_or_explicitly_failed": true,
+    "production_server_never_stopped": true,
+    "production_server_healthy_and_zero_request_after_run": true,
+    "host_side_training_verification_and_failure_taxonomy": true,
+    "immutable_archive_with_sha256sums": true,
+    "no_model_promotion_from_collection_panel": true
+  }
+}

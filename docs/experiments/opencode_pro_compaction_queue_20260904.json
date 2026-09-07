@@ -1,0 +1,28 @@
+{
+  "schema": "opencode-pro-compaction-queue-v1",
+  "status": "waiting_for_collection16",
+  "recorded_at": "2026-09-05T01:32:00.187421+00:00",
+  "service": "arc-opencode-pro-compaction-20260904.service",
+  "host": "192.222.56.189",
+  "previous_turn_classification": "progress",
+  "pilot_recheck": "docs/experiments/opencode_pro_compaction_target_recheck_20260904.json",
+  "request_concurrency": 2,
+  "max_completion_tokens": 8192,
+  "maximum_explanation_words": 250,
+  "request_attempts": 1,
+  "posthoc_description_not_original_trace": true,
+  "semantics_independently_verified": false,
+  "training_approved": false,
+  "stage_hashes": {
+    "scripts/recheck_opencode_compaction_targets.py": "1724929e2ae70a634947c97ef0779a252ef5bd2d2e8aec707719241d095de9ff",
+    "scripts/generate_opencode_compact_explanations.py": "c879cdd0f1f6b15786d2f1866f78fe9b4553d63dd863dd1862bd6fafd1986d4b",
+    "scripts/queue_opencode_pro_compaction.sh": "638db0cfcdcfcc27399113fabe96e17cedb46260d8b3c7d958b173b2e1205e1c"
+  },
+  "next_steps": [
+    "verify collection16 corpus",
+    "extract and recheck target programs",
+    "generate and freeze compact teacher explanations",
+    "assemble aligned proposal/repair SFT and audit loss boundaries",
+    "train 27B adapter then matched development evaluation"
+  ]
+}

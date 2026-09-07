@@ -1,0 +1,57 @@
+{
+  "schema_version": "qwen38-canonical-sft29-gh200b-staging-v1",
+  "status": "STAGED_PREFLIGHT_PASS",
+  "created_utc": "2026-09-02T04:29:00Z",
+  "launch_status": "NOT_LAUNCHED",
+  "launcher": {
+    "path": "scripts/launch_gh200b_qwen38_canonical_sft29_sweep_20260902.sh",
+    "sha256": "4a88c89d98ffc47d619403bbfb9619436c2191e84ffd8fa8791b2c0eb094676e",
+    "validated": ["bash_n", "shellcheck"],
+    "service_installed": false
+  },
+  "dependency": "Do not launch while the DPO generation gate or commit-rescue gate owns GH200B; select this lane only from terminal official-score evidence.",
+  "remote_stage": "/home/ubuntu/arc2026-staged/qwen38-canonical-sft29-20260902",
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "snapshot_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962",
+    "precision": "BF16"
+  },
+  "corpus": {
+    "root": "eval_out/qwen38_canonical_direct_sft29_v2_20260902",
+    "manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+    "tasks": 29,
+    "train_tasks": 23,
+    "validation_tasks": 6,
+    "assistant_code_tokens": 6259,
+    "raw_predecessor_code_tokens": 35798
+  },
+  "plan_sha256": "ed452c076ef7460a3be8c81e394662eefa1140100d1d01f26ca3521a015a294d",
+  "runtime": {
+    "python": "/lambda/nfs/east-3/arc2026-drm/qwen35_27b_train/venv/bin/python",
+    "shared_environment_mutated": false,
+    "overlay": "/home/ubuntu/arc2026-staged/qwen38-canonical-sft29-20260902/runtime-overlay",
+    "jinja2_version": "3.1.6",
+    "jinja2_wheel": "jinja2-3.1.6-py3-none-any.whl",
+    "jinja2_wheel_sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+    "reason": "The shared environment has Jinja2 3.0.3; Transformers apply_chat_template requires Jinja2 >=3.1.0. The pinned overlay avoids mutating the active shared environment."
+  },
+  "preflight": {
+    "status": "PASS",
+    "cuda_touched": false,
+    "arm_id": "sft_lr5e6",
+    "training_tasks": 23,
+    "validation_tasks": 6,
+    "longest_task_id": "9968a131",
+    "longest_tokens": 1094,
+    "longest_assistant_tokens": 725,
+    "assistant_only_loss": true,
+    "checkpoints": [4, 8, 16, 32]
+  },
+  "label_safety": {
+    "public_arc2_training_only": true,
+    "evaluation_or_holdout_labels_used": false,
+    "task_disjoint_train_validation": true,
+    "fresh_generation_panel_disjoint_from_all_sft_tasks": true
+  }
+}

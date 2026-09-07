@@ -1,0 +1,134 @@
+{
+  "format_version": 2,
+  "run_id": "architects_lladamix_s175k_4bit_nvarc_v2_qlora_curve200_arc15_dev10_local3090_retry1_20260902",
+  "protocol": "architects-lladamix-s175k-4bit-nvarc-v2-qlora-curve200-arc15-dev10-retry1-v2",
+  "question": "Does the deployable 4-bit LLaDA-mix checkpoint acquire reproducible ARC capability after more than 50 balanced NVARC-v2 QLoRA steps when BF16 autocast keeps long-context inference inside 24 GiB?",
+  "failed_predecessor": {
+    "root": "/media/jcole75/8T/arc2026-runs/architects_lladamix_s175k_4bit_nvarc_v2_qlora_curve200_arc15_dev10_local3090_20260902",
+    "status": "infrastructure_invalid_before_checkpoint0",
+    "error": "torch.OutOfMemoryError requesting 8.57 GiB in SDPA on an 8478-token task",
+    "quality_evidence": false
+  },
+  "model": {
+    "path": "/media/jcole75/8T/arc2026-models/kaggle/dfranzen-lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit-v1/model",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_bytes": 3602814004,
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true
+  },
+  "dataset": {
+    "name": "nvarc_augmented_rebuilt_v2_balanced",
+    "manifest_sha256": "041a924d5b04a8dc7b7467fb9b9555b21a848f6cdcaf2e4b0d3c258ebc9f3885",
+    "sample_sha256": "be268ff4a5a613af694cf7f8da96d0a25649625dbb0893d65f374ac7c0e6f23d",
+    "sample_rows": 17920,
+    "holdout": {
+      "exact_pair_hashes_excluded": 144,
+      "excluded_arc_task_ids": 30
+    }
+  },
+  "training": {
+    "steps": 200,
+    "evaluation_checkpoints": [0, 16, 50, 100, 200],
+    "minimum_sample_rows": 16000,
+    "minimum_valid_rows": 15000,
+    "gradient_accumulation_steps": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj", "k_proj", "v_proj", "ff_proj", "up_proj", "attn_out", "ff_out", "wte"
+    ],
+    "learning_rate": 0.00002,
+    "embedding_learning_rate": 0.000002,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.5,
+    "logging_steps": 1,
+    "seed": 20260902,
+    "objective": "one randomly selected output segment partially masked across two demonstration pairs; cross entropy only on masked output tokens; random dihedral/color transform and pair order",
+    "optimizer": "torch.optim.AdamW over QLoRA parameters",
+    "checkpoint_contract": "adapters at steps 0, 16, 50, 100, and 200; optimizer, scheduler, RNG, and exact data order/cursor at final checkpoint"
+  },
+  "evaluation": {
+    "task_ids": [
+      "task_53", "task_54", "task_56", "task_58", "task_55",
+      "task_57", "task_52", "task_51", "task_60", "task_59"
+    ],
+    "panel_role": "development-only ARC-1.5 Hard task_51 through task_60; longest-context-first admission order; checkpoint selection only; not an unbiased holdout estimate",
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 1,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "seed": 20260902,
+    "context_admission": {
+      "method": "exact local tokenizer and dot-padding removal used by _encode_prompt",
+      "longest_task_id": "task_53",
+      "longest_effective_tokens": 8478,
+      "effective_tokens_by_task": {
+        "task_51": 2672,
+        "task_52": 2928,
+        "task_53": 8478,
+        "task_54": 8478,
+        "task_55": 5692,
+        "task_56": 8174,
+        "task_57": 5210,
+        "task_58": 7504,
+        "task_59": 2308,
+        "task_60": 2490
+      },
+      "require_checkpoint0_longest_task_to_complete_before_training": true
+    }
+  },
+  "confirmation": {
+    "required": true,
+    "task_ids": [
+      "task_61", "task_62", "task_63", "task_64", "task_65",
+      "task_66", "task_67", "task_68", "task_69", "task_70",
+      "task_71", "task_72", "task_73", "task_74", "task_75",
+      "task_76", "task_77", "task_78", "task_79", "task_80"
+    ],
+    "rule": "select one checkpoint by official top-2 task-macro points, then exact tasks, query hits, and lower step; confirmation must beat matched step0 without losing any step0 exact task before any deployment consideration"
+  },
+  "runtime": {
+    "runner_sha256": "1db76fb990677dfff82a2c6752212ecfe5f3a7abcb5902f73c9120232bc94ac7",
+    "llada_runner_sha256": "1ac997224af25ca294c3f706f642a5b2c10dd96c9166de052970035480c4f1ea",
+    "inference_autocast_dtype": "bfloat16",
+    "python_overlay": "/media/jcole75/8T/arc2026-runtime/lladamix-qlora-py312-cu128-v1/site-packages",
+    "package_versions": {
+      "python": "3.12.3",
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.0",
+      "peft": "0.20.0",
+      "bitsandbytes": "0.48.1",
+      "pyarrow": "21.0.0",
+      "huggingface-hub": "0.36.0",
+      "tokenizers": "0.22.1",
+      "safetensors": "0.6.2",
+      "accelerate": "1.10.1"
+    }
+  },
+  "label_safety": {
+    "runner_accepts_solution_argument": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scoring_after_generation": true
+  },
+  "decision_contract": {
+    "direct_kaggle_promotion_allowed": false,
+    "advance_to_confirmation_requires": "strict development gain over step0 with finite metrics and clean hashes",
+    "no_gain_action": "reject longer global QLoRA at this learning rate",
+    "confirmation_is_required_before_deployment": true
+  }
+}

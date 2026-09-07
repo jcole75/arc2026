@@ -1,0 +1,115 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_nvarc_v2_step16_ttt_remaining7_fixedmerge_local3090_20260831",
+  "protocol": "architects-llada-nvarc-v2-step16-pairwise-loo-ttt-remaining7-fixedmerge-local3090-v1",
+  "question": "Does the step-64 LLaDA attempt-1 candidate retain net complementary value when it replaces Qwen attempt 2 in an explicit two-attempt submission on the seven untouched holdout30 tasks?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the seven full30 tasks outside both the earlier LLaDA confirm15 panel and the later production-hard8 horizon-selection panel",
+    "configuration_selected_on_same_panel": false,
+    "live_training_uses_query_labels": false,
+    "live_generation_uses_query_labels": false,
+    "fixed_deployment_policy": "attempt_1 from frozen Qwen production plus attempt_1 from LLaDA at the selected checkpoint"
+  },
+  "panel": {
+    "task_ids": [
+      "16b78196",
+      "16de56c4",
+      "36a08778",
+      "4a21e3da",
+      "7b3084d4",
+      "9385bd28",
+      "f560132c"
+    ],
+    "task_count": 7,
+    "query_count": 12,
+    "challenge_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "horizon_selection_plan": "docs/experiments/architects_llada_nvarc_v2_step16_ttt_hard8_curve_local3090_plan_20260831.json",
+    "horizon_selection_plan_sha256": "bcfb255b2ccc3bdd824d55c1b8561c54eb42fef1399fc72bc3c4ab2dcbc021eb",
+    "earlier_confirm15_plan": "docs/experiments/architects_llada_ttt_curve_confirm15_r4_b8_gh200b_plan_20260831.json",
+    "earlier_confirm15_plan_sha256": "8997d5ff72bdc7d6611b71fb4a9267b3296b7bc3fd1ad9b2d9188ea7e4bcd19e",
+    "historical_primary_root": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260827T1047Z-gh200a-full30-pre32k-c8-complete/full30_pre32k"
+  },
+  "model": {
+    "path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "modeling_recursive_py_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "tokenizer_json_sha256": "c92a44d341cdfe70ba0a9dc6331b52d0f5e489bd35d89766885aa7927e52fceb",
+    "dtype": "bfloat16",
+    "device_map": "single_cuda"
+  },
+  "initial_adapter": {
+    "path": "work/staging/architects_llada_nvarc_v2_step16_adapter_20260831",
+    "source_step": 16,
+    "adapter_model_sha256": "545cbbb9876093e09d13e2a6925c83275beec241f52d753206934f33fefba475",
+    "adapter_config_sha256": "dfa2a14932c38052d08ad92a4e6e6d8e75698334a378c8f2e02484b9c70e4757",
+    "checkpoint_receipt_sha256": "51dd6c4937f465bacfb47035c9fa2c4f82b806696c3badb57f496feaac118932",
+    "manifest_sha256": "532eed6991669395e2758c29b9937cad0cdb3a50c037282b712450fb1ad8c934"
+  },
+  "ttt": {
+    "steps": 64,
+    "evaluation_checkpoints": [0, 16, 64],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "optimizer": "torch.optim.AdamW with 32-bit optimizer state",
+    "masked_output_loss": "exact pairwise leave-one-out masked demonstration outputs",
+    "augmentation": "random dihedral transform, random color permutation, and training-pair shuffle per step",
+    "seed": 20260831
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "runtime": {
+    "host": "local3090",
+    "python": "3.12.3",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.0",
+    "peft": "0.20.0",
+    "cuda": "12.8",
+    "overlay_receipt_sha256": "f0caa4bc7e7c95f39f7ca5ef24163db3d0233a89f63e3271b10a8efa2b2c6052",
+    "runner_sha256": "796911abe2a7b18b66b4c642e8b27ac1c5ffe4eaf6918f3f736fc50a53b8afa5",
+    "timeout_seconds": 5400
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "training_data": "visible task training input-output pairs only",
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "primary_metric": "fixed production-attempt1 plus LLaDA-attempt1 task-macro net delta over frozen production top2",
+    "requires_zero_lost_query_hits_at_step64": true,
+    "requires_nonnegative_official_delta_at_step64": true,
+    "requires_cuda_reserved_bytes_at_most": 24696061952,
+    "next_step_if_promoted": "actual-L4 checkpoint0/16/64 timing and quality smoke with the exact Kaggle artifact package"
+  }
+}

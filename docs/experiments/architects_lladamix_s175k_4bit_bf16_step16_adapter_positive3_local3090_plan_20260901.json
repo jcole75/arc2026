@@ -1,0 +1,81 @@
+{
+  "format_version": 1,
+  "run_id": "architects_lladamix_s175k_4bit_bf16_step16_adapter_positive3_local3090_20260901",
+  "protocol": "architects-lladamix-public4bit-bf16-step16-adapter-positive3-v1",
+  "question": "Does the stronger persistent BF16-trained step-16 adapter retain its positive3 coverage when loaded on the public Kaggle-deployable NF4 base?",
+  "model": {
+    "path": "/media/jcole75/8T/arc2026-models/kaggle/dfranzen-lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit-v1/model",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_bytes": 3602814004,
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true
+  },
+  "initial_adapter": {
+    "path": "work/staging/architects_llada_nvarc_v2_step16_adapter_public86_20260901",
+    "source_step": 16,
+    "source_adapter_model_sha256": "545cbbb9876093e09d13e2a6925c83275beec241f52d753206934f33fefba475",
+    "adapter_model_sha256": "7927c3f7bcc40fb06c8af547e81d0ba56c8f6eef5297e6ceba30a566ad956e59",
+    "adapter_config_sha256": "856308906134d0f5af1ccabac7ae90e782228a32140b0cece823ecb8836db7a7",
+    "conversion": "retain public base embedding/output weights; insert zero LoRA delta at new reserved token ID78; shift old adapter vocabulary deltas78:85 to79:86"
+  },
+  "panel": {
+    "task_ids": ["3dc255db", "c7f57c3e", "d35bdbdc"],
+    "role": "development-only compatibility gate selected for prior BF16 step16 positive hits; not an unbiased holdout estimate",
+    "query_count": 5
+  },
+  "ttt": {
+    "steps": 1,
+    "evaluation_checkpoints": [0, 1],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": ["q_proj", "k_proj", "v_proj", "ff_proj", "up_proj", "attn_out", "ff_out", "wte"],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 0,
+    "cosine_cycles": 0.425,
+    "seed": 20260901
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "runtime": {
+    "runner_sha256": "7010dca6b2085c6e54f4998a3e7efc191472a39a6f17de6e5c18ae5e20df62c4",
+    "package_versions": {
+      "python": "3.12.3",
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.0",
+      "peft": "0.20.0",
+      "bitsandbytes": "0.48.1",
+      "safetensors": "0.6.2",
+      "accelerate": "1.10.1"
+    }
+  },
+  "label_safety": {
+    "runner_accepts_solution_argument": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scoring_after_generation": true
+  },
+  "promotion": {
+    "requires_step0_official_top2_at_least": 2.0,
+    "requires_step0_exact_tasks": ["3dc255db", "c7f57c3e"],
+    "requires_zero_errors": true
+  }
+}

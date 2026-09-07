@@ -1,0 +1,109 @@
+{
+  "schema_version": "qwen38-canonical-sft-holdout15-confirm-retry1-v1",
+  "status": "preregistered_before_retry_generation",
+  "purpose": "Complete the matched holdout15 candidate/control confirmation after the initial infrastructure-invalid arm-level deadline interrupted the candidate with one task unfinished.",
+  "predecessor_failure": {
+    "root": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft_holdout15_confirm_c8_gh200b_20260902",
+    "service_result": "exit-code",
+    "exit_status": 124,
+    "candidate_tasks_frozen": 14,
+    "candidate_tasks_missing": ["2d0172a1"],
+    "control_started": false,
+    "quality_evidence": "invalid_unmatched_partial",
+    "cause": "The 2640-second whole-arm timeout expired; it was not a model-server, CUDA, sandbox, or label-protocol failure."
+  },
+  "dependencies": {
+    "base_plan_sha256": "97927471b4add5366c40005a212cdac7165af30813928b23f02c88e519577160",
+    "panel_sha256": "5208925ad11a8499be39016611ee86cb0b4f6ef116b0c31eb445e96c782b0e48",
+    "empty_baseline_sha256": "4f1133e57ba3254db32be13543450ebfbc961460ea7c12866b8127b028afc50c",
+    "round_b_selection_sha256": "724034f5bc5e53811716937a53c06bca7663677b0a3db437f40569ae9e69ccd8"
+  },
+  "panel": {
+    "path": "docs/experiments/qwen38_canonical_sft_holdout15_confirm_panel_20260902.json",
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "tasks": 15,
+    "queries": 25,
+    "evaluation_holdout": true,
+    "historical_panel_reuse": true,
+    "unbiased_score_estimate": false,
+    "canonical_sft29_overlap_tasks": 0
+  },
+  "model": {
+    "base": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "precision": "bfloat16",
+    "control_model_id": "qwen38-sft-base",
+    "candidate_model_id": "sft_lr1e6_s4",
+    "candidate_adapter": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft29_checkpoint_sweep_gh200b_20260902/arms/sft_lr1e6/checkpoint-4/adapter",
+    "adapter_model_sha256": "6d096659dc36acf8e85db557293d667dcd9a5b2dac87bf945737e5a728046432",
+    "adapter_config_sha256": "a1cf718ffb5b20097b994d64942a1acdd03ad50693db25b92a486ecad2d1617d"
+  },
+  "server": {
+    "vllm_image": "vllm/vllm-openai:v0.27.1",
+    "max_model_len": 65536,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "enable_lora": true,
+    "prefix_caching": false
+  },
+  "matched_confirmation": {
+    "runs_per_arm": 1,
+    "run_order": ["candidate", "control"],
+    "fresh_restart": true,
+    "reuse_partial_candidate_outputs": false,
+    "seed_limitation": "The production OpenCode path exposes no request seed. These are fresh sessions, not deterministic replay.",
+    "concurrency": 8
+  },
+  "shared_opencode_protocol": {
+    "reasoning": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "arm_deadline_seconds": 4080,
+    "arm_process_timeout_seconds": 4200,
+    "final_buffer_seconds": 60,
+    "only_change_from_base_plan": "whole-arm scheduling budget; all model, task, task-local, reasoning, verifier, sandbox, and sampling settings remain unchanged"
+  },
+  "label_safety": {
+    "generation_inputs": "evaluation challenge JSON only: supplied training pairs and prompt-only test inputs",
+    "test_execution": "host sandbox only after each task model session freezes; execution results never return to a model or adaptation",
+    "solutions": "controller scorer only after both retry arms freeze",
+    "query_labels_to_generation_or_adaptation": false
+  },
+  "decision": {
+    "quality_non_regression": "candidate official top2, exact top2, and query-hit top2 are each at least control, with no more error queries",
+    "quality_gain_path": "quality non-regression plus a strict gain in official top2, exact top2, or query hits; points/hour at least 0.90 control; shared-exact-task time no more than 1.10 control when the intersection is nonempty",
+    "efficiency_tie_path": "quality non-regression with equal primary quality; completion tokens no more than 0.90 control and shared-exact-task time no more than control",
+    "next_if_confirmed": "measure union with frozen NVARC and test Kaggle-deployable adapter/runtime packaging",
+    "next_if_not_confirmed": "do not deploy compact SFT; continue native write-tool AWBC v2",
+    "promotion": false
+  }
+}

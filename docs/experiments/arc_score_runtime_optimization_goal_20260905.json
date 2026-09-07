@@ -1,0 +1,80 @@
+{
+  "objective": "Match the original code solver's official-equivalent score on the fixed training panel in no more than half its startup-inclusive wall time, then freeze and test the selected policy on evaluation tasks.",
+  "status": "active Codex goal",
+  "numeric_target": {
+    "reference_score": "digits code solver: 14/16 and 16/16 top-1 on the same training panel",
+    "reference_time": "39m15s and 33m00s startup-inclusive",
+    "required_time": "at most 16m30s startup-inclusive per run",
+    "measurement_note": "Record concurrency, total tokens, per-task tokens, and GPU throughput because the reference ran at concurrency 4 and the pseudocode candidates run at concurrency 16."
+  },
+  "constraints": [
+    "16 training or 15 evaluation workers",
+    "Keep reasoning enabled and reserve final-answer tokens separately",
+    "No pseudocode character ceiling",
+    "No query-answer access or correctness feedback during generation; query answers are host-side scoring only",
+    "Training-only tuning; frozen candidate before evaluation; reused eval15 explicitly exploratory",
+    "Archive failures; show source, top1/top2, total and per-item tokens, startup-inclusive wall time, GPU throughput and concurrency",
+    "No rental or competition publication without authorization"
+  ],
+  "current_experiment": {
+    "name": "relaxed pseudocode prompt",
+    "change": "Ask the model only to infer the transformation as pseudocode and apply it, without prescribing a reasoning vocabulary or saying to reason mentally.",
+    "arms": ["two-stage single answer, seeds 0 and 1", "integrated single answer, seeds 0 and 1"],
+    "panel": "same frozen public training 16",
+    "concurrency": 16,
+    "cold_start_per_arm": true
+  },
+  "next_experiments": [
+    {
+      "name": "single-answer two-stage",
+      "change": "Infer one best program and render one grid; remove second-hypothesis pressure and diversity retry"
+    },
+    {
+      "name": "single-answer integrated",
+      "change": "Infer rule and construct answer in one reasoning-enabled call; avoid handoff and repeated demonstration analysis"
+    },
+    {
+      "name": "grid handoff with explicit dimensions",
+      "change": "Render committed program with numbered rows and explicit H/W; compare retaining demos against query-only handoff on training panel"
+    },
+    {
+      "name": "matched-budget ensemble",
+      "change": "Compare two independent digit passes, digits plus alternate encoding, and reversible AIRV views of the selected fast single-pass policy. Map every output back and choose at most two unique candidates by frozen label-free frequency/tie-break rules."
+    }
+  ],
+  "AIRV_assumption": "Reversible spatial/color input views, inversion of predictions, and voting; freeze exact transformations and seeds before comparison.",
+  "evidence": [
+    {
+      "panel": "development",
+      "arm": "pseudocode-r0",
+      "total_reported_tokens": 408581,
+      "second_answer_and_retry_tokens": 152857,
+      "removable_token_fraction": 0.3741167602017715,
+      "note": "Measured stages only; savings are not measured wall-time improvements. First-stage two-hypothesis cost remains."
+    },
+    {
+      "panel": "development",
+      "arm": "pseudocode-r1",
+      "total_reported_tokens": 390621,
+      "second_answer_and_retry_tokens": 130538,
+      "removable_token_fraction": 0.3341807020103886,
+      "note": "Measured stages only; savings are not measured wall-time improvements. First-stage two-hypothesis cost remains."
+    },
+    {
+      "panel": "confirmation",
+      "arm": "pseudocode-r0",
+      "total_reported_tokens": 357182,
+      "second_answer_and_retry_tokens": 114971,
+      "removable_token_fraction": 0.32188352156603633,
+      "note": "Measured stages only; savings are not measured wall-time improvements. First-stage two-hypothesis cost remains."
+    },
+    {
+      "panel": "confirmation",
+      "arm": "pseudocode-r1",
+      "total_reported_tokens": 386664,
+      "second_answer_and_retry_tokens": 142863,
+      "removable_token_fraction": 0.3694758239711998,
+      "note": "Measured stages only; savings are not measured wall-time improvements. First-stage two-hypothesis cost remains."
+    }
+  ]
+}

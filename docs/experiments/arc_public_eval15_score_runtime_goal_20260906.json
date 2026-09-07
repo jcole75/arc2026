@@ -1,0 +1,195 @@
+{
+  "status": "active",
+  "objective": "Reach at least 40% official-equivalent top-2 on the fixed 15-task ARC-AGI-2 public-evaluation sample in no more than half the matched usual OpenCode batch completion time.",
+  "evaluation_panel": {
+    "name": "eval15",
+    "source": "ARC-AGI-2 public evaluation, 15 smallest tasks outside the pre-existing holdout-30",
+    "tasks": 15,
+    "queries": 19,
+    "selection_used_query_labels": false
+  },
+  "quality_gate": {
+    "official_top2_points": 6.0,
+    "official_top2_rate": 0.4
+  },
+  "matched_baseline": {
+    "policy": "usual OpenCode digits, seed 0",
+    "official_top2_points": 6.0,
+    "official_top2_rate": 0.4,
+    "startup_inclusive_seconds": 2776.9,
+    "concurrency": 4,
+    "reported_tokens": 3889116
+  },
+  "candidate_runtime_gate_seconds": 1388.45,
+  "latest_frozen_candidate": {
+    "status": "frozen_complete",
+    "policy": "usual original structured executable OpenCode, digits, seed 20260905, no pseudocode prepass",
+    "panel": "fixed ARC-AGI-2 public-evaluation eval15",
+    "tasks": 15,
+    "queries": 19,
+    "official_top1_points": 3.0,
+    "official_top2_points": 3.0,
+    "official_top2_rate": 0.2,
+    "query_top1_hits": 4,
+    "query_top2_hits": 4,
+    "startup_inclusive_candidate_seconds": 1245.1793196201324,
+    "startup_inclusive_service_seconds": 1277.6591300964355,
+    "runtime_gate_seconds": 1388.45,
+    "quality_gate_passed": false,
+    "runtime_gate_passed": true,
+    "reported_tokens": 2639616,
+    "tokens_per_item": 175974.4,
+    "concurrency": 15,
+    "submission_sha256": "78c07d3e7553f6d147173588f298dd3a6db7c8111382bdcb288e29ff18ece1b3",
+    "selection_uses_query_labels": false,
+    "task_scores": [
+      {
+        "task_id": "20270e3b",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 2
+      },
+      {
+        "task_id": "e8686506",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "28a6681f",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "dbff022c",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "7b5033c1",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "eee78d87",
+        "top1_points": 1.0,
+        "top2_points": 1.0,
+        "query_top1_hits": 1,
+        "query_top2_hits": 1,
+        "queries": 1
+      },
+      {
+        "task_id": "b0039139",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 2
+      },
+      {
+        "task_id": "4c3d4a41",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 2
+      },
+      {
+        "task_id": "97d7923e",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "136b0064",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "bf45cf4b",
+        "top1_points": 1.0,
+        "top2_points": 1.0,
+        "query_top1_hits": 1,
+        "query_top2_hits": 1,
+        "queries": 1
+      },
+      {
+        "task_id": "f931b4a8",
+        "top1_points": 1.0,
+        "top2_points": 1.0,
+        "query_top1_hits": 2,
+        "query_top2_hits": 2,
+        "queries": 2
+      },
+      {
+        "task_id": "2b83f449",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "31f7f899",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      },
+      {
+        "task_id": "291dc1e1",
+        "top1_points": 0.0,
+        "top2_points": 0.0,
+        "query_top1_hits": 0,
+        "query_top2_hits": 0,
+        "queries": 1
+      }
+    ],
+    "audit_note": "Scored host-side only after candidate freeze; remote generation bundle had no query solutions.",
+    "written_unix": 1788731106.7608137
+  },
+  "next_candidate": {
+    "policy": "task-disjoint execution-reward training experiment; exact configuration pending corpus and trainer audit",
+    "status": "designing",
+    "constraint": "No eval15 items or query labels in training; freeze policy before eval15 scoring."
+  },
+  "existing_frozen_v3": {
+    "seed_0": {
+      "official_top2_points": 3.0,
+      "seconds": 924.6
+    },
+    "seed_1": {
+      "official_top2_points": 3.0,
+      "seconds": 925.3
+    },
+    "two_seed_top2_union_points": 5.0,
+    "interpretation": "The frozen fast policy is one complementary solve short of the goal. A candidate may use two answer slots, but its complete generation schedule must remain within the runtime gate."
+  },
+  "development_protocol": "Use task-disjoint public-training tasks and training-only executable verification. Freeze candidate policy and routing before evaluation scoring. Keep public-evaluation query outputs off the generation host.",
+  "evidence_required": [
+    "per-task prompts, reasoning, model output, programs, and predictions",
+    "official-equivalent top-1 and top-2 scored host-side as tasks complete",
+    "startup-inclusive batch wall time and concurrency",
+    "total tokens and tokens per task",
+    "input provenance, checksums, protocol-clean audit, and failed-run cleanup"
+  ]
+}

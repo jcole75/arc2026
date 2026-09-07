@@ -1,0 +1,203 @@
+{
+  "format_version": 1,
+  "inference": {
+    "batch_size": 2,
+    "infer_augs": 8,
+    "num_guesses": 2,
+    "recursions": 4,
+    "seed_scope": "global_fixed_v1",
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "initial_adapter": {
+    "adapter_config_sha256": "459fa0441678ad7060987ad46ff87f629be81de6170e707f01c958150df1b589",
+    "adapter_model_sha256": "aaf516e0611e11dd447eb7d5f043df4f588a60b6e5fd4772b9fa09b217a04e7a",
+    "checkpoint_receipt_sha256": "ba366ae016d1b5a31aa8600ead38c96661af5d0289bce5be83dbddce5302ae99",
+    "path": "work/staging/architects_llada_nvarc_v2_seed20260901_step8_adapter",
+    "source_run": "architects_llada_nvarc_v2_seed20260901_curve200_confirm15_gh200b_20260901",
+    "source_step": 8
+  },
+  "label_safety": {
+    "live_runner_accepts_solutions": false,
+    "scoring": "offline controller-only after confirmation generation is terminal",
+    "test_outputs_used_for_generation": false,
+    "test_outputs_used_for_training": false
+  },
+  "model": {
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "device_map": "single_cuda",
+    "dtype": "bfloat16",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "path": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC"
+  },
+  "panel": {
+    "challenge_sha256": "3f02f644776c53129ddd8c23dbacba97a1779c7d055075740c9dfa88f8e08bae",
+    "query_count": 11,
+    "role": "label-free visible-cell-SJF disjoint mechanism confirmation",
+    "selection": "eight smallest visible-cell tasks after excluding all documented prior LLaDA ARC-2 panels and task IDs exposed in the exact step-8 adapter examples",
+    "source_challenges_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_count": 8,
+    "task_ids": [
+      "20270e3b",
+      "e8686506",
+      "28a6681f",
+      "dbff022c",
+      "7b5033c1",
+      "eee78d87",
+      "b0039139",
+      "4c3d4a41"
+    ],
+    "unbiased_holdout_estimate": false
+  },
+  "promotion": {
+    "deployment_context": "actual-L4 occurrence-routed runtime already passed at 312.35 seconds/task",
+    "primary_metric": "official top2 task-macro gain from step0 to step16",
+    "requires_cuda_reserved_bytes_at_most": 24159191040,
+    "requires_positive_step16_delta": true,
+    "requires_zero_generation_errors": true,
+    "secondary_metrics": [
+      "exact tasks",
+      "query hits",
+      "wall seconds",
+      "early-stopped tasks"
+    ]
+  },
+  "protocol": "architects-llada-step8-ttt16-zero-agreement-arc2-sjf-disjoint8-local3090-v1",
+  "question": "Does the rebuilt-balanced-NVARC-v2 step-8 LLaDA adapter reproduce useful zero-shot or TTT16 ARC-2 coverage on the smallest panel disjoint from every documented prior LLaDA ARC-2 panel and its exact first-32 adapter examples?",
+  "run_id": "architects_llada_step8_ttt16_arc2_sjf_disjoint8_local3090_retry1_20260901",
+  "runtime": {
+    "gpu": "NVIDIA GeForce RTX 3090",
+    "host": "local3090",
+    "package_versions": {
+      "accelerate": "1.10.1",
+      "bitsandbytes": "0.48.1",
+      "peft": "0.18.1",
+      "python": "3.12.3",
+      "safetensors": "0.6.2",
+      "torch": "2.8.0+cu128",
+      "transformers": "5.5.0"
+    },
+    "runner_sha256": "95b1993592181470bd769423d1f1df197da886f1067b4faa946e347e37c287cd",
+    "timeout_seconds": 7200
+  },
+  "selection_provenance": {
+    "adapter_example_count": 32,
+    "adapter_example_puzzle_names": [
+      "symbolic_offspring-nvarc-evalmix-000090339-090339",
+      "arc2_training-9caba7c3-033",
+      "nvarc_training-1cf80156_f823c43c-002",
+      "re_arc_eval-0a1d4ef5-002856-01",
+      "nvarc_full-7491f3cf_62ab2642-012",
+      "nvarc_training-712bf12e_29623171-006",
+      "nvarc_training-aa18de87_e9c9d9a1-005",
+      "nvarc_training-c92b942c_47c1f68c-021",
+      "nvarc_full-0934a4d8_212895b5-010",
+      "nvarc_full-8e5c0c38_6d0160f0-040",
+      "code_offspring-nvarc-evalmix-000000254-000254",
+      "re_arc_eval-ba9d41b8-065336-01",
+      "nvarc_training-1cf80156_d492a647-002",
+      "nvarc_full-80a900e0_c0f76784-020",
+      "nvarc_full-271d71e2_a87f7484-031",
+      "nvarc_full-195c6913_9344f635-038",
+      "nvarc_training-3ac3eb23_58e15b12-010",
+      "re_arc_eval-0a1d4ef5-002892-01",
+      "nvarc_full-80a900e0_8eb1be9a-034",
+      "code_offspring-nvarc-evalmix-000000153-000153",
+      "nvarc_full-0934a4d8_292dd178-008",
+      "nvarc_training-39e1d7f9_770cc55f-002",
+      "arc2_training-a1aa0c1e-097",
+      "nvarc_training-f823c43c_855e0971-000",
+      "code_offspring-nvarc-evalmix-000000228-000228",
+      "nvarc_training-3aa6fb7a_5614dbcf-010",
+      "rearc_train-a2fd1cf0-089",
+      "nvarc_full-a32d8b75_017c7c7b-010",
+      "re_arc_eval-09c534e7-003164-01",
+      "nvarc_training-72ca375d_4258a5f9-022",
+      "nvarc_full-80a900e0_ac0a08a4-008",
+      "nvarc_full-7491f3cf_6fa7a44f-008"
+    ],
+    "adapter_exposed_arc2_task_ids": [
+      "0934a4d8",
+      "195c6913",
+      "271d71e2",
+      "7491f3cf",
+      "80a900e0",
+      "8e5c0c38",
+      "a32d8b75"
+    ],
+    "adapter_receipt_sha256": "ba366ae016d1b5a31aa8600ead38c96661af5d0289bce5be83dbddce5302ae99",
+    "adapter_sample_sha256": "be268ff4a5a613af694cf7f8da96d0a25649625dbb0893d65f374ac7c0e6f23d",
+    "prior_llada_arc2_panel_task_count": 30,
+    "prior_llada_plan_files": [
+      "architects_llada_batched_smoke_b1_gh200b_plan_20260831.json",
+      "architects_llada_batched_smoke_b4_gh200b_plan_20260831.json",
+      "architects_llada_batched_smoke_b8_gh200b_plan_20260831.json",
+      "architects_llada_confirm15_r4_b8_gh200b_plan_20260831.json",
+      "architects_llada_nvarc_v2_continue200_confirm15_gh200b_plan_20260831.json",
+      "architects_llada_nvarc_v2_seed20260901_curve200_confirm15_gh200b_plan_20260901.json",
+      "architects_llada_nvarc_v2_step16_ttt_confirm15_fixedmerge_gh200b_plan_20260831.json",
+      "architects_llada_nvarc_v2_step16_ttt_hard8_curve_local3090_plan_20260831.json",
+      "architects_llada_nvarc_v2_step16_ttt_hard8_dense_horizon_local3090_plan_20260901.json",
+      "architects_llada_nvarc_v2_step16_ttt_local3090_easy4_plan_20260831.json",
+      "architects_llada_nvarc_v2_step16_ttt_positive2_actual_l4_plan_20260831.json",
+      "architects_llada_nvarc_v2_step16_ttt_remaining7_fixedmerge_local3090_plan_20260831.json",
+      "architects_llada_oracle_miss9_gh200b_plan_20260830.json",
+      "architects_llada_recursion_matrix_easy4_b8_gh200b_plan_20260831.json",
+      "architects_llada_seed20260901_step8_ttt16_global20264831_full30_gh200b_plan_20260901.json",
+      "architects_llada_seed20260901_step8_ttt_nvarc_confirm8_gh200b_plan_20260901.json",
+      "architects_llada_seed20260901_step8_zero_ttt_batch2_full30_gh200b_plan_20260901.json",
+      "architects_llada_seed20260901_step8_zero_ttt_batch2_global20264831_full30_gh200b_plan_20260901.json",
+      "architects_llada_seed20260901_step8_zero_ttt_batch2_nvarc_confirm8_gh200b_plan_20260901.json",
+      "architects_llada_seed20260901_step8_zero_ttt_batch2_taskseed_full30_gh200b_plan_20260901.json",
+      "architects_llada_step16_paired_w512miss_dev6_local3090_plan_20260831.json",
+      "architects_llada_step8_ttt16_batch2_global20264831_full30_plan_20260901.json",
+      "architects_llada_ttt_curve_confirm15_r4_b8_gh200b_plan_20260831.json",
+      "architects_llada_ttt_curve_easy4_r4_b8_gh200b_plan_20260831.json",
+      "architects_llada_ttt_l4loo3_r4_b4_gh200b_plan_20260831.json",
+      "architects_llada_ttt_l4mem3_r4_b4_gh200b_plan_20260831.json",
+      "architects_lladamix_nvarc_v2_global_adapter_hard8_paired_local3090_plan_20260901.json",
+      "architects_lladamix_s175k_4bit_bf16_step16_adapter_positive3_local3090_plan_20260901.json",
+      "architects_lladamix_s175k_4bit_recursive_easy4_local3090_plan_20260901.json",
+      "architects_lladamix_s175k_4bit_ttt_hard8_curve16_gh200b_plan_20260901.json",
+      "nvarc93k_llada_fixed_second_confirm8_local3090_plan_20260901.json",
+      "nvarc93k_llada_positive3_gh200b_plan_20260901.json",
+      "nvarc93k_llada_step8_candidate2_full30_merge_audit_plan_20260901.json"
+    ],
+    "selection_used_query_labels": false
+  },
+  "ttt": {
+    "activation_checkpointing": "whole_layer",
+    "batch_size": 1,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "cosine_cycles": 0.425,
+    "early_stop_on_zero_shot_agreement": true,
+    "embedding_learning_rate": 5e-06,
+    "evaluation_checkpoints": [
+      0,
+      16
+    ],
+    "learning_rate": 5e-05,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "lora_rank": 32,
+    "seed": 20264831,
+    "steps": 16,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "training_pairs_per_step": 2,
+    "use_rslora": true,
+    "warmup_steps": 1,
+    "weight_decay": 0.01
+  }
+}

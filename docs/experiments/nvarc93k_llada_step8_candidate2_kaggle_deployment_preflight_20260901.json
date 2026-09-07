@@ -1,0 +1,56 @@
+{
+  "external_state_after_pre_window_execute_test": {
+    "competition_submission_created": false,
+    "dataset_uploaded": false,
+    "kernel_created": false,
+    "matching_dataset_rows": 0,
+    "matching_submission_count": 0
+  },
+  "format_version": 1,
+  "frozen_artifacts": {
+    "dataset_ref": "jcole75/architects-llada-recursive-nvarc-v2-seed20260901-step8",
+    "freeze_receipt_sha256": "45da62d3097af9c5ff0a52004e636e20f7437096cbbe9a5eb47f261e6332d5d6",
+    "notebook_sha256": "b9c01186a9e31cc804d6626de95be8f76a74ebdcc2a96cb9ff1e37a69c29b351",
+    "package_manifest_sha256": "e93617ee0417cf5eb6ecae589d1f6bec9e2b280f95ae8908aa98548ed6c2eef7",
+    "package_sha256sums_sha256": "4c3d307caac1a3e460108426cd2fca0fe4b607e2dd607a957433578e54b2ef62"
+  },
+  "orchestrator": {
+    "description": "NVARC93K_LLADA_STEP8_CANDIDATE2_BATCH2_20260901",
+    "idempotence": "nonblocking file lock, exact-description recovery, version-1-only kernel slug",
+    "path": "scripts/deploy_nvarc93k_llada_step8_candidate2_kaggle_20260901.py",
+    "sha256": "a4a0210dccd9c1556c3ea2c0852a7cbf91e405fec351f78e97179ff1eda791e8",
+    "submission_window": "2026-09-01T19:00:00-05:00"
+  },
+  "package_verifier": {
+    "fail_closed_fields": [
+      "dataset_ref",
+      "dataset_title",
+      "visibility",
+      "purpose",
+      "license",
+      "contains_query_labels",
+      "model_identity",
+      "adapter_provenance",
+      "runtime_provenance",
+      "payload_bytes",
+      "payload_sha256",
+      "SHA256SUMS_file_list"
+    ],
+    "path": "scripts/stage_upload_architects_llada_kaggle_artifacts.py",
+    "sha256": "436e6b0d57a6b90bc8aff678c0684116a032d211586f7b39fff32ebd3371b526"
+  },
+  "pre_window_execute_test": {
+    "command": ".venv/bin/python scripts/deploy_nvarc93k_llada_step8_candidate2_kaggle_20260901.py --execute",
+    "exit_code": 1,
+    "observed_current_time": "2026-09-01T04:55:06.136845-05:00",
+    "result": "refused_before_external_writes",
+    "window": "2026-09-01T19:00:00-05:00"
+  },
+  "tests": {
+    "package_verifier_pytest": "4 passed",
+    "py_compile": "passed",
+    "ruff": "passed",
+    "test_path": "tests/test_stage_upload_architects_llada_kaggle_artifacts.py",
+    "test_sha256": "c7f8f4e89be2c28598a4aa4fbb7853f85e259d605f0724857e30cb3fb82e75ff"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-commit-rescue-gate8-queue-receipt-v1",
+  "created_utc": "2026-09-02T03:37:46Z",
+  "status": "queued_waiting_for_dpo_generation_local_audit",
+  "remote": {
+    "host": "ubuntu@192.222.56.189",
+    "service": "arc-gh200b-qwen38-opencode-commit-rescue-gate8-20260902.service",
+    "service_state_at_receipt": "activating/start",
+    "service_main_pid_at_receipt": 4156009,
+    "root": "/home/ubuntu/arc2026/eval_out/qwen38_opencode_commit_rescue_gate8_c8_gh200b_20260902",
+    "root_created_at_receipt": false,
+    "bundle": "/home/ubuntu/arc2026-staged/qwen38-opencode-commit-rescue-gate8-20260902",
+    "bundle_sha256sums_sha256": "53e54da40cf60ee1a096987bce1bf9f7c4e0fa1dc7bf60bb4b36c04af91a9418"
+  },
+  "dependency": {
+    "remote_generation_service": "arc-gh200b-qwen38-natural-dpo-generation-gate24-20260901.service",
+    "required_remote_markers": [
+      "REMOTE_GENERATION_COMPLETE",
+      "SERVER_RESTORED",
+      "LOCAL_AUDIT_COMPLETE"
+    ],
+    "controller_generation_collector": "arc-collect-qwen38-natural-dpo-generation-gate24-20260901.service",
+    "controller_commit_rescue_collector": "arc-collect-qwen38-opencode-commit-rescue-gate8-20260902.service"
+  },
+  "hashes": {
+    "plan_sha256": "192e4a4dcf97289ae5028c5a141bb4dd6aa54dd8bd2d64d2f62fa01aa7364081",
+    "panel_sha256": "90fbbea597c530f21c915a56d14b467a9e9bb0ae7c57c19b454d8028045c1f52",
+    "service_unit_sha256": "aed093f98dd9371e2d9139ebb359a3646267e12de6df3ac79d5c6481a3d96f29",
+    "launcher_sha256": "ee4d08c0bf161cb89f3891ed4d99acf0fecc3d0ca80181a3c8a48eb88966107f",
+    "collector_sha256": "6d14c43446af59f5a13aff399c25374a38ee71ca622e3de373ca396d1835321d",
+    "auditor_sha256": "9befc879a4c4d4039b76d762f0161611b845b1b3af3f99e2e5eee5f218bdc65f",
+    "dpo_generation_collector_sha256": "1d67039a90ec92e56b160fba50ad3612cf080e4e76bc0e2f0aac2a3e95a0f8e3"
+  },
+  "safety": {
+    "query_or_test_labels_used_for_panel_selection": false,
+    "solutions_present_in_remote_bundle": false,
+    "current_gpu_job_interrupted": false,
+    "duplicate_remote_root_created": false,
+    "candidate_changes_only_unmodified_solver_rescue_timing": true
+  }
+}

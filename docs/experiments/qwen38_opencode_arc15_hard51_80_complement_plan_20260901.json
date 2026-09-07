@@ -1,0 +1,52 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-arc15-hard51-80-nvarc93k-complement-v1",
+  "run_id": "qwen38_opencode_arc15_hard51_80_complement_c8_gh200b_retry1_20260901",
+  "retry": {
+    "prior_root": "qwen38_opencode_arc15_hard51_80_complement_c8_gh200b_20260901",
+    "prior_status": "infrastructure_invalid_pre_generation",
+    "change": "Accept the generic label-free fixed-panel protocol used by this ARC-1.5 manifest; all quality-affecting settings and task IDs are unchanged."
+  },
+  "question": "Does the production Qwen3.8 OpenCode policy add deployable official task-macro coverage over the exact NVARC93k Kaggle primary on the same uncontaminated ARC-1.5 hard30 panel, at useful solves per hour?",
+  "panel": {
+    "manifest": "docs/experiments/qwen38_opencode_arc15_hard51_80_complement_panel_20260901.json",
+    "task_count": 30,
+    "query_count": 30,
+    "role": "matched complement and runtime panel; not an unbiased leaderboard estimate"
+  },
+  "generation": {
+    "model": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "concurrency": 8,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "reasoning": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "sandbox": "bubblewrap isolated network",
+    "solutions_available_to_generation": false
+  },
+  "primary": {
+    "name": "NVARC Qwen3-4B step93000 exact Kaggle runtime",
+    "submission_sha256": "f766532cff616d84735e264102f7a537cdd0dbbf9789df44ac4af3bfc22c01f3",
+    "official_top2_points": 25.0,
+    "exact_tasks": 25,
+    "query_hits": 25,
+    "wall_seconds_local3090": 6693.55
+  },
+  "offline_audit": {
+    "performed_only_after_generation": true,
+    "report_open_code_top1_top2": true,
+    "report_union_upper_bound": true,
+    "deployable_policies": [
+      "NVARC attempt1 plus OpenCode attempt1",
+      "NVARC attempt1 plus OpenCode attempt2",
+      "replace only exact canonical NVARC fallback slots"
+    ],
+    "promotion_requires": "positive deployable official top2 delta, no lost NVARC query, protocol clean, and useful wall-time economics"
+  }
+}

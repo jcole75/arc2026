@@ -1,0 +1,76 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-shortest120-timing-v1",
+  "status": "frozen_queued_after_stateful_reveal",
+  "question": "How much faster are the 30 shortest full120 ARC-2 tasks, and does restricting to the 30 shortest single-query tasks improve task throughput?",
+  "panel_role": "label-free deployment timing study; full120 solutions are unavailable to generation",
+  "selection": {
+    "metric": "exact qwen38-nvfp4 served-tokenizer count of task-dependent OpenCode prompt",
+    "constant_instruction_prefix_excluded": true,
+    "tie_breaker": "task_id",
+    "manifest": "docs/experiments/qwen38_opencode_shortest120_panels_20260901.json",
+    "manifest_sha256": "bf135353941f52c0387837f3c9ae4eaa27f9211438c79d0f81cbd139e78041e8",
+    "analysis_sha256": "9fff5c0f04fad358a9d00979a5b036a4fa712397da8241b82fd74261fec9999f",
+    "panel_overlap_tasks": 19,
+    "panel_union_tasks": 41
+  },
+  "arms": {
+    "shortest30_overall": {
+      "manifest_panel": "dev",
+      "task_count": 30,
+      "query_count": 43,
+      "mean_task_dependent_prompt_tokens": 1321.7333333333333,
+      "test_query_distribution": {"1": 19, "2": 9, "3": 2}
+    },
+    "shortest30_single_query": {
+      "manifest_panel": "confirm",
+      "task_count": 30,
+      "query_count": 30,
+      "mean_task_dependent_prompt_tokens": 1585.6
+    }
+  },
+  "historical_reference": {
+    "source_sha256": "4eee2ff53fd536bb4a2e20eb2f9469f8f956806887e75e28955341393d779106",
+    "single_query_mean_seconds": 2530.8616666666667,
+    "multi_query_mean_seconds": 3656.241111111111,
+    "single_over_multi_mean_ratio": 0.6922031643305799,
+    "single_query_median_seconds": 2110.3,
+    "multi_query_median_seconds": 2720.1,
+    "single_over_multi_median_ratio": 0.7758170655490608,
+    "spearman_prompt_tokens_vs_seconds": 0.5666295884315906,
+    "spearman_test_queries_vs_seconds": 0.18431764957978775,
+    "interpretation": "Prompt size is the stronger historical timing predictor. Single-query tasks were faster on average, but the shortest-overall panel has 16.6 percent fewer prompt tokens than the shortest-single-query panel."
+  },
+  "generation": {
+    "model": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "variant": "xhigh",
+    "concurrency": 8,
+    "stage_timeout_seconds": 1200,
+    "deadline_seconds_per_arm": 8400,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "rerun_overlap_for_actual_arm_wall_comparison": true
+  },
+  "inputs": {
+    "challenges_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "solutions_sha256_host_only": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+    "empty_baseline_sha256": "a42fee902e0db977a3afaf1566f2b8090d7efb66f0f911bca4645220328879f9"
+  },
+  "runtime": {
+    "runner_sha256": "05c087c7f20c6fbbeb0f8b12524f3ee6a5635a28d2735dfb285d4cf83deca733",
+    "protocol_sha256": "564e3884e092c6f4f236b0e2954d93aed6600366114e8a91ae5a3ce670d2b593",
+    "arc_eval_parse_sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0",
+    "ensemble_sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7",
+    "opencode_harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "arc_tools_sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3",
+    "auditor_sha256": "e6508baeee15e222cb4dc3340a069bc18bb063c0d40ba4418aeadbf532ad8ddc"
+  },
+  "promotion_use": "Use measured task throughput and official points per wall hour to decide whether a shortest-first Kaggle schedule can cover substantially more than the prior holdout-only order."
+}

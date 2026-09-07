@@ -1,0 +1,14 @@
+{
+  "status": "BORDER_EVAL_CANCELLED_BY_USER",
+  "user_instruction": "yes, we don't need to run the border case.",
+  "amended_unix": 1788650996.3659155,
+  "skipped_arms": [
+    "border_case-r0",
+    "border_case-r1"
+  ],
+  "panel": "wave2eval",
+  "preserved_completed_border_training_runs": true,
+  "prior_coordinator_manifest_sha256": "2775e03b785226485818d4146ce76d9d42d194c2aa696bbdbe2ae9d1df379dd8",
+  "active_arm_at_amendment": "digits-r0",
+  "mechanism": "Atomic next-arm dispatch wrapper; current digit process and frozen runtime untouched. Scoring excludes only arms with explicit cancellation receipts."
+}

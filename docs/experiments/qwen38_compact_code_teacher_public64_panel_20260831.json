@@ -1,0 +1,1151 @@
+{
+  "excluded_task_ids": [
+    "00576224",
+    "007bbfb7",
+    "009d5c81",
+    "00d62c1b",
+    "00dbd492",
+    "017c7c7b",
+    "025d127b",
+    "03560426",
+    "12422b43",
+    "1cf80156",
+    "31adaf00",
+    "3428a4f5",
+    "88207623",
+    "9110e3c5",
+    "dae9d2b5",
+    "ff72ca3e"
+  ],
+  "format_version": 1,
+  "protocol": "public-arc2-compact-code-teacher-generation-panel-v1",
+  "query_count": 64,
+  "role": "Teacher-corpus generation only; deliberately ease-weighted and not an unbiased evaluation panel.",
+  "selection": {
+    "features": [
+      "train pair count",
+      "test query count",
+      "input/output shape relation on training pairs",
+      "visible grid size",
+      "visible color count"
+    ],
+    "quotas": {
+      "same_canvas/train2": 12,
+      "same_canvas/train3": 12,
+      "same_canvas/train4plus": 10,
+      "shape_change/train2": 10,
+      "shape_change/train3": 10,
+      "shape_change/train4plus": 10
+    },
+    "rank": "Prefer one-query, smaller visible grids within six shape/train-count strata; SHA-256 tie break.",
+    "seed": 20260831,
+    "used_challenge_train_outputs": false,
+    "used_solution_labels": false
+  },
+  "source": {
+    "path": "/home/jcole75/arc2026/data/arc-agi-2_training_challenges.json",
+    "public_training_task_count": 1000,
+    "sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5"
+  },
+  "strata": {
+    "same_canvas/train2": 12,
+    "same_canvas/train3": 12,
+    "same_canvas/train4plus": 10,
+    "shape_change/train2": 10,
+    "shape_change/train3": 10,
+    "shape_change/train4plus": 10
+  },
+  "task_count": 64,
+  "task_features": [
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        8,
+        "05e590421002bff8700315eccd82b9cc7d76319dc040aba6e2f26e0338e8081d"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "0d3d703e",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        10,
+        318,
+        9,
+        "662c02093b56278cc50f31c38e39d8c2ea90071fb9252864231fba6accc4aeed"
+      ],
+      "max_dimension": 10,
+      "stratum": "shape_change/train2",
+      "task_id": "2013d3e2",
+      "test_queries": 1,
+      "total_visible_cells": 318,
+      "train_pairs": 2,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        144,
+        4,
+        "2ac47903596b2da3476a33dc059ef624150a9c00c6d5eb92626f5dcb7299493f"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train3",
+      "task_id": "2072aba6",
+      "test_queries": 1,
+      "total_visible_cells": 144,
+      "train_pairs": 3,
+      "visible_colors": 4
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        10,
+        "e9391bd14dd534f05a6bb4b015ecbbca3aed791da6852c0fd320bf753108f4e2"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "25d8a9c8",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 10
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        175,
+        3,
+        "5075c17e0ef23ba6001c6a922a285b91755c68883c92d4795d2deeda022e8cf9"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train3",
+      "task_id": "3618c87e",
+      "test_queries": 1,
+      "total_visible_cells": 175,
+      "train_pairs": 3,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        10,
+        275,
+        6,
+        "658453d36d7bedf3deab33ec0c1deccdf9ad0b96ac2928570a2b08d94defb69b"
+      ],
+      "max_dimension": 10,
+      "stratum": "shape_change/train2",
+      "task_id": "3979b1a8",
+      "test_queries": 1,
+      "total_visible_cells": 275,
+      "train_pairs": 2,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        7,
+        245,
+        3,
+        "92a0095f5f7e31f6240509152d12fc086656d68996b4a536c61d963d933cefa0"
+      ],
+      "max_dimension": 7,
+      "stratum": "same_canvas/train2",
+      "task_id": "3aa6fb7a",
+      "test_queries": 1,
+      "total_visible_cells": 245,
+      "train_pairs": 2,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        9,
+        "a4f6f6c1c93990689595e35bc7f5fff52520c5f79a9f76609202d5cde6d29319"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "3c9b0459",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        9,
+        189,
+        3,
+        "1b97db804b80ec956bb4bfd2f064e4d18cf73bc3f6ebf4a4049ecae8c609899b"
+      ],
+      "max_dimension": 9,
+      "stratum": "shape_change/train2",
+      "task_id": "4522001f",
+      "test_queries": 1,
+      "total_visible_cells": 189,
+      "train_pairs": 2,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        119,
+        6,
+        "26c4dbbe2d32514392d9b5288eb658e4db41553e16d9bfe81639f3d9e42494e7"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train3",
+      "task_id": "46442a0e",
+      "test_queries": 1,
+      "total_visible_cells": 119,
+      "train_pairs": 3,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        86,
+        6,
+        "42497a10484c414971e2e1c514918f5983ae3eb96af00e41bb1ddf567f7cd3b0"
+      ],
+      "max_dimension": 5,
+      "stratum": "shape_change/train3",
+      "task_id": "49d1d64f",
+      "test_queries": 1,
+      "total_visible_cells": 86,
+      "train_pairs": 3,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        156,
+        5,
+        "1e9b6bc4144d96b46092019f354ee8f351d0d4ae7a014ac48d8a74e58ddd8539"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "4c4377d9",
+      "test_queries": 1,
+      "total_visible_cells": 156,
+      "train_pairs": 4,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        4,
+        112,
+        5,
+        "1d2eb25a00850420fbfbdfbf63895fcd082de1dfc92058a5ad11d88ad414c276"
+      ],
+      "max_dimension": 4,
+      "stratum": "same_canvas/train3",
+      "task_id": "4cd1b7b2",
+      "test_queries": 1,
+      "total_visible_cells": 112,
+      "train_pairs": 3,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        63,
+        7,
+        "d20790927e8220b74c5e7463aca26a5785081e2988c348854adea4b70395e9b7"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train3",
+      "task_id": "5582e5ca",
+      "test_queries": 1,
+      "total_visible_cells": 63,
+      "train_pairs": 3,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        9,
+        261,
+        9,
+        "fdea608fd383a3c9cc98a2f51281f4b9ad1c08f3451690913e7989949b95eaba"
+      ],
+      "max_dimension": 9,
+      "stratum": "shape_change/train2",
+      "task_id": "5614dbcf",
+      "test_queries": 1,
+      "total_visible_cells": 261,
+      "train_pairs": 2,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        8,
+        150,
+        7,
+        "13b40844f03f12957de9ce77fb1b665c1266eb136a3f9447503e3d8fcf571567"
+      ],
+      "max_dimension": 8,
+      "stratum": "shape_change/train2",
+      "task_id": "60c09cac",
+      "test_queries": 1,
+      "total_visible_cells": 150,
+      "train_pairs": 2,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        45,
+        9,
+        "0239982c8a945f697aaec6731c11fe8bee8bcbbf733b0b65f29ba996a1982b41"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train2",
+      "task_id": "6150a2bd",
+      "test_queries": 1,
+      "total_visible_cells": 45,
+      "train_pairs": 2,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        144,
+        4,
+        "43c3b26879118cf91f35da33833c04a283a71b6e03580d26e7863995eb6661db"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train3",
+      "task_id": "62c24649",
+      "test_queries": 1,
+      "total_visible_cells": 144,
+      "train_pairs": 3,
+      "visible_colors": 4
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        4,
+        80,
+        9,
+        "6067b0c86723fb224d645ca0b0785bbaefa63efb9fe43441b3afcbdc44d4502b"
+      ],
+      "max_dimension": 4,
+      "stratum": "same_canvas/train2",
+      "task_id": "66e6c45b",
+      "test_queries": 1,
+      "total_visible_cells": 80,
+      "train_pairs": 2,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        189,
+        8,
+        "77e66b75a7a04922bc84329a0729fad0f4eabb5d39c819918750f9e7ecd973de"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "67e8384a",
+      "test_queries": 1,
+      "total_visible_cells": 189,
+      "train_pairs": 4,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        8,
+        212,
+        3,
+        "904e302541e17fdb2da1b0a69f66a8bab41bcd02fbfd9265127893b02f4eebc8"
+      ],
+      "max_dimension": 8,
+      "stratum": "same_canvas/train2",
+      "task_id": "6bcdb01e",
+      "test_queries": 1,
+      "total_visible_cells": 212,
+      "train_pairs": 2,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        117,
+        3,
+        "283d9a0b24c891fbc37129cc4130edcae365e00fa3cb7d02875c1e7a1992e776"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "6d0aefbc",
+      "test_queries": 1,
+      "total_visible_cells": 117,
+      "train_pairs": 4,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        99,
+        5,
+        "4f7388dc8677abcdeddf7de30b94c318eec925b961a28b6ec42661b2238279fd"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "6e02f1e3",
+      "test_queries": 1,
+      "total_visible_cells": 99,
+      "train_pairs": 5,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        117,
+        8,
+        "0ac6ed6f083a1d45307ce3d90d60a7be73ca64d02379e9375a19e8f0fba08bb4"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "6fa7a44f",
+      "test_queries": 1,
+      "total_visible_cells": 117,
+      "train_pairs": 4,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        8,
+        "972907163640b4cf2a27bd90d213eda6d349e46c433c8dddc973bea58e634c76"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "74dd1130",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        25,
+        10,
+        "522143566683f1597eae1e9ced3d404e59b6752ccaae4e3399f026c5620d04bf"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train2",
+      "task_id": "833966f4",
+      "test_queries": 1,
+      "total_visible_cells": 25,
+      "train_pairs": 2,
+      "visible_colors": 10
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        8,
+        189,
+        7,
+        "b3583b3217a2f68f3dbbe87e791526c50482d7518120735991b1ca79e6a7d194"
+      ],
+      "max_dimension": 8,
+      "stratum": "shape_change/train2",
+      "task_id": "833dafe3",
+      "test_queries": 1,
+      "total_visible_cells": 189,
+      "train_pairs": 2,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        4,
+        112,
+        8,
+        "b169835c7f2f51f350277e76fe5a0e7486619997f81efd2598eae945f0afae24"
+      ],
+      "max_dimension": 4,
+      "stratum": "same_canvas/train3",
+      "task_id": "87ab05b8",
+      "test_queries": 1,
+      "total_visible_cells": 112,
+      "train_pairs": 3,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        112,
+        5,
+        "0e817b34c13fb0c6969373fd33c1cba6cae73c3f24556cea8316c69961040bc5"
+      ],
+      "max_dimension": 5,
+      "stratum": "shape_change/train3",
+      "task_id": "88a62173",
+      "test_queries": 1,
+      "total_visible_cells": 112,
+      "train_pairs": 3,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        10,
+        185,
+        7,
+        "c4ed69bedd23daff72dc6e90ecc22bc33d03ed81ad16de9d23620e1aa4911895"
+      ],
+      "max_dimension": 10,
+      "stratum": "shape_change/train2",
+      "task_id": "8abad3cf",
+      "test_queries": 1,
+      "total_visible_cells": 185,
+      "train_pairs": 2,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        90,
+        2,
+        "d39a69abcd5e1103bc79bd2ea8a82fb11d39b7c8649c2f9690b6cf6113e378f6"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train3",
+      "task_id": "8be77c9e",
+      "test_queries": 1,
+      "total_visible_cells": 90,
+      "train_pairs": 3,
+      "visible_colors": 2
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        12,
+        352,
+        10,
+        "ce19b4e5d1eefae7ef0f260ee2ebe7a37ba954ded848eac756e014c35373d5cf"
+      ],
+      "max_dimension": 12,
+      "stratum": "shape_change/train2",
+      "task_id": "8fff9e47",
+      "test_queries": 1,
+      "total_visible_cells": 352,
+      "train_pairs": 2,
+      "visible_colors": 10
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        9,
+        189,
+        7,
+        "925926bacb67a816ada941d7bcf598e32504e76e4c51f33b8260ce275547d3fd"
+      ],
+      "max_dimension": 9,
+      "stratum": "shape_change/train2",
+      "task_id": "9172f3a0",
+      "test_queries": 1,
+      "total_visible_cells": 189,
+      "train_pairs": 2,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        6,
+        "9db0ef9c838174ec4498b5f87ad1a9f0d9eb2b57019c51d068d7df336f28d3de"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "9565186b",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        129,
+        7,
+        "75174a2d9536c60e366897a7da33836280b602353081ce56dcb91b2e1c93e3e0"
+      ],
+      "max_dimension": 6,
+      "stratum": "same_canvas/train2",
+      "task_id": "9968a131",
+      "test_queries": 1,
+      "total_visible_cells": 129,
+      "train_pairs": 2,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        138,
+        6,
+        "0c76a296555b26bb3ccceb0c7e83fff79375492619c2e62f405d1ee40427f5f1"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "9af7a82c",
+      "test_queries": 1,
+      "total_visible_cells": 138,
+      "train_pairs": 4,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        136,
+        8,
+        "bfc11bd75cc457e47f426d186c8adee83a8499470f50c76700c459b00a04733e"
+      ],
+      "max_dimension": 6,
+      "stratum": "same_canvas/train3",
+      "task_id": "9dfd6313",
+      "test_queries": 1,
+      "total_visible_cells": 136,
+      "train_pairs": 3,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        143,
+        3,
+        "bf3d584c3fb84c05e1ea49c9dedce8cb82eddad49aef97d828b4d74142afac03"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train3",
+      "task_id": "a79310a0",
+      "test_queries": 1,
+      "total_visible_cells": 143,
+      "train_pairs": 3,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        5,
+        "8a5014bdc0f5d4e601cc0d506e083d10ba63a7f9cc2f37442dadd6350eebcc2d"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "a85d4709",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        135,
+        6,
+        "c755ac63c5d7c764d24317d6e779b54fcb7a5a9cf1a2ca626771312e67575c1c"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "a9f96cdd",
+      "test_queries": 1,
+      "total_visible_cells": 135,
+      "train_pairs": 4,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        7,
+        245,
+        6,
+        "2375ae65626df7cdf69e94cf5106f5a6e27c7578fc529468990b53677b920ae1"
+      ],
+      "max_dimension": 7,
+      "stratum": "same_canvas/train2",
+      "task_id": "aabf363d",
+      "test_queries": 1,
+      "total_visible_cells": 245,
+      "train_pairs": 2,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        8,
+        320,
+        10,
+        "263ffae0ca30e2345f21b1f4222679ab294afb7341b763500686ffa2889c69ff"
+      ],
+      "max_dimension": 8,
+      "stratum": "same_canvas/train2",
+      "task_id": "aaef0977",
+      "test_queries": 1,
+      "total_visible_cells": 320,
+      "train_pairs": 2,
+      "visible_colors": 10
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        128,
+        3,
+        "0d0df57ebb38b0c69d7fb08d9cf0fb2c919effc526ca21522e448e5cd9d99a6a"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "aedd82e4",
+      "test_queries": 1,
+      "total_visible_cells": 128,
+      "train_pairs": 4,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        11,
+        281,
+        10,
+        "a4950df34a4e66638c44ad4a62d40c266d885a394a276893cad9541faa4408dd"
+      ],
+      "max_dimension": 11,
+      "stratum": "shape_change/train2",
+      "task_id": "b0722778",
+      "test_queries": 1,
+      "total_visible_cells": 281,
+      "train_pairs": 2,
+      "visible_colors": 10
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        124,
+        3,
+        "2bcf81eed03b956c856f15e96a6e0023a70c69377c0b83557ebdf861d525f9a0"
+      ],
+      "max_dimension": 6,
+      "stratum": "same_canvas/train3",
+      "task_id": "b1948b0a",
+      "test_queries": 1,
+      "total_visible_cells": 124,
+      "train_pairs": 3,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        7,
+        147,
+        7,
+        "2f6a2cd7c9d329bab94dac9157dc2c639438efeb2dd08698ec29bd43a657dfa9"
+      ],
+      "max_dimension": 7,
+      "stratum": "same_canvas/train2",
+      "task_id": "b7256dcd",
+      "test_queries": 1,
+      "total_visible_cells": 147,
+      "train_pairs": 2,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        180,
+        4,
+        "0b5a837ec3d880437532d124a7e28cc988beb850ffe01ca6fcc17d6cb54f5a84"
+      ],
+      "max_dimension": 6,
+      "stratum": "same_canvas/train2",
+      "task_id": "bdad9b1f",
+      "test_queries": 1,
+      "total_visible_cells": 180,
+      "train_pairs": 2,
+      "visible_colors": 4
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        112,
+        3,
+        "6ca7ebe254b68bdcbcc90ae716b5a0ddf1a1cc3b4c4e2a8de0cb7cc70aa935c9"
+      ],
+      "max_dimension": 5,
+      "stratum": "shape_change/train3",
+      "task_id": "be03b35f",
+      "test_queries": 1,
+      "total_visible_cells": 112,
+      "train_pairs": 3,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        105,
+        4,
+        "c2a2286e92fa2096e9197fe0ebe0c1a50ddb764a4e2c5165f11909a211829b13"
+      ],
+      "max_dimension": 6,
+      "stratum": "same_canvas/train3",
+      "task_id": "c8f0f002",
+      "test_queries": 1,
+      "total_visible_cells": 105,
+      "train_pairs": 3,
+      "visible_colors": 4
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        90,
+        2,
+        "09b23886b4136e62b57eb313bc42653dab5ab39493789f05c684da8eec5dce7c"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train3",
+      "task_id": "c9e6f938",
+      "test_queries": 1,
+      "total_visible_cells": 90,
+      "train_pairs": 3,
+      "visible_colors": 2
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        127,
+        10,
+        "982ad374edf774da169bae299d7137fc0625895d8db0da97d9c29322471d503a"
+      ],
+      "max_dimension": 5,
+      "stratum": "shape_change/train3",
+      "task_id": "ca8de6ea",
+      "test_queries": 1,
+      "total_visible_cells": 127,
+      "train_pairs": 3,
+      "visible_colors": 10
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        63,
+        7,
+        "bdbccd4e6820990f43f46faa383e4f608331e87baec8b8872628402e7417f412"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train3",
+      "task_id": "d037b0a7",
+      "test_queries": 1,
+      "total_visible_cells": 63,
+      "train_pairs": 3,
+      "visible_colors": 7
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        102,
+        9,
+        "2694dc57ed0af9262cc01a7b9c7e6bfb15020d8f92cf1ab002b1f938b9b78d26"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train3",
+      "task_id": "d511f180",
+      "test_queries": 1,
+      "total_visible_cells": 102,
+      "train_pairs": 3,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        4,
+        55,
+        6,
+        "7ef3f4f172d66987eb71f3e7d7d5dc71e7a15fa0166be9ec2f63d7c5296e61fe"
+      ],
+      "max_dimension": 4,
+      "stratum": "shape_change/train4plus",
+      "task_id": "d631b094",
+      "test_queries": 1,
+      "total_visible_cells": 55,
+      "train_pairs": 4,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        9,
+        263,
+        3,
+        "46a10020bcdd866382e60efd658da640e48a3590406ddb705c5dce486989dc74"
+      ],
+      "max_dimension": 9,
+      "stratum": "same_canvas/train2",
+      "task_id": "db3e9e38",
+      "test_queries": 1,
+      "total_visible_cells": 263,
+      "train_pairs": 2,
+      "visible_colors": 3
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        7,
+        171,
+        5,
+        "5ed34c55bf2cad3c7907c8667ffab86d7c1f35fc6a02db9cc21bdb5eb99ea66f"
+      ],
+      "max_dimension": 7,
+      "stratum": "shape_change/train4plus",
+      "task_id": "e133d23d",
+      "test_queries": 1,
+      "total_visible_cells": 171,
+      "train_pairs": 5,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        175,
+        9,
+        "37fa329bb8399ce68f33355af64f6e44d30fbf41b1caf2e80b0b0ed609137ef3"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train3",
+      "task_id": "e3fe1151",
+      "test_queries": 1,
+      "total_visible_cells": 175,
+      "train_pairs": 3,
+      "visible_colors": 9
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        111,
+        8,
+        "1108f5599f7ff3dccb6a3d82a4513e039cc818666363475cc0e5b9e8e6e900d6"
+      ],
+      "max_dimension": 5,
+      "stratum": "shape_change/train3",
+      "task_id": "e633a9e5",
+      "test_queries": 1,
+      "total_visible_cells": 111,
+      "train_pairs": 3,
+      "visible_colors": 8
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        60,
+        6,
+        "6ab257e0d4b7d24ec2f99bd9d7dccd3cdf316ed2699e3d35107bc254a5d8c512"
+      ],
+      "max_dimension": 6,
+      "stratum": "same_canvas/train2",
+      "task_id": "e9afcf9a",
+      "test_queries": 1,
+      "total_visible_cells": 60,
+      "train_pairs": 2,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        3,
+        81,
+        5,
+        "246e028938b0e4a79e7e5efea2e61c1446ade49e0bb216de37438a9344136d43"
+      ],
+      "max_dimension": 3,
+      "stratum": "same_canvas/train4plus",
+      "task_id": "ed36ccf7",
+      "test_queries": 1,
+      "total_visible_cells": 81,
+      "train_pairs": 4,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        234,
+        6,
+        "600856e173960dfaecdc05f9fc18dbc7a0b5a215ca4821aeb6835bda528c6b0d"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "ed98d772",
+      "test_queries": 1,
+      "total_visible_cells": 234,
+      "train_pairs": 5,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        7,
+        228,
+        5,
+        "f0602ef65d676707de055487056f12276da9991afe9d2a2e2c684425874017c8"
+      ],
+      "max_dimension": 7,
+      "stratum": "shape_change/train4plus",
+      "task_id": "f2829549",
+      "test_queries": 1,
+      "total_visible_cells": 228,
+      "train_pairs": 5,
+      "visible_colors": 5
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        5,
+        143,
+        6,
+        "38af95672e9f15810094567d14c23d2840ca103bdc14481c77220d9219ad3f1d"
+      ],
+      "max_dimension": 5,
+      "stratum": "same_canvas/train3",
+      "task_id": "f76d97a5",
+      "test_queries": 1,
+      "total_visible_cells": 143,
+      "train_pairs": 3,
+      "visible_colors": 6
+    },
+    {
+      "challenge_only_rank": [
+        1,
+        6,
+        153,
+        4,
+        "751f56f387b08ac40773fcfea6fa979658b039cfb229c519bebc70061bf4f0e2"
+      ],
+      "max_dimension": 6,
+      "stratum": "shape_change/train4plus",
+      "task_id": "fafffa47",
+      "test_queries": 1,
+      "total_visible_cells": 153,
+      "train_pairs": 5,
+      "visible_colors": 4
+    }
+  ],
+  "task_ids": [
+    "0d3d703e",
+    "2013d3e2",
+    "2072aba6",
+    "25d8a9c8",
+    "3618c87e",
+    "3979b1a8",
+    "3aa6fb7a",
+    "3c9b0459",
+    "4522001f",
+    "46442a0e",
+    "49d1d64f",
+    "4c4377d9",
+    "4cd1b7b2",
+    "5582e5ca",
+    "5614dbcf",
+    "60c09cac",
+    "6150a2bd",
+    "62c24649",
+    "66e6c45b",
+    "67e8384a",
+    "6bcdb01e",
+    "6d0aefbc",
+    "6e02f1e3",
+    "6fa7a44f",
+    "74dd1130",
+    "833966f4",
+    "833dafe3",
+    "87ab05b8",
+    "88a62173",
+    "8abad3cf",
+    "8be77c9e",
+    "8fff9e47",
+    "9172f3a0",
+    "9565186b",
+    "9968a131",
+    "9af7a82c",
+    "9dfd6313",
+    "a79310a0",
+    "a85d4709",
+    "a9f96cdd",
+    "aabf363d",
+    "aaef0977",
+    "aedd82e4",
+    "b0722778",
+    "b1948b0a",
+    "b7256dcd",
+    "bdad9b1f",
+    "be03b35f",
+    "c8f0f002",
+    "c9e6f938",
+    "ca8de6ea",
+    "d037b0a7",
+    "d511f180",
+    "d631b094",
+    "db3e9e38",
+    "e133d23d",
+    "e3fe1151",
+    "e633a9e5",
+    "e9afcf9a",
+    "ed36ccf7",
+    "ed98d772",
+    "f2829549",
+    "f76d97a5",
+    "fafffa47"
+  ]
+}

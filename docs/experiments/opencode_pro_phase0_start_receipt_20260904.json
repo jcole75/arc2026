@@ -1,0 +1,91 @@
+{
+  "schema": "opencode-pro-phase0-start-receipt-v1",
+  "recorded_at": "2026-09-05T01:03:26.713408+00:00",
+  "goal_status": "active",
+  "host": "192.222.56.189",
+  "service": "arc-opencode-pro-phase0-retry1-20260904.service",
+  "remote_bundle": "/home/ubuntu/arc2026-staged/opencode-pro-phase0-retry1-20260904",
+  "remote_run_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_retry1_20260904",
+  "bundle_manifest_sha256": "0f08e673ea6f2580e163a569f29355c82f4999b164be1bc8f0d78405ed1dcd02",
+  "pilot_task_ids": [
+    "e9b4f6fc",
+    "4347f46a",
+    "c35c1b4c",
+    "b9b7f026"
+  ],
+  "development_tasks": 16,
+  "confirmation_tasks": 16,
+  "teacher_model": "qwen38-nvfp4",
+  "concurrency": 4,
+  "generation_deadline_seconds": 2100,
+  "service_hard_limit_seconds": 5400,
+  "validation": {
+    "focused_tests_passed": 99,
+    "corrected_analyzer_tests_passed": 2,
+    "bash_syntax": "passed",
+    "remote_manifest": "passed",
+    "historical_source_manifest": "passed",
+    "production_panel_loader": "passed on retry1 bundle; same task IDs and split bytes"
+  },
+  "completed": [
+    "historical_16_task_training_only_reconstruction",
+    "historical_token_efficiency_audit"
+  ],
+  "historical_results": {
+    "input_tokens": 3118677,
+    "median_first_mutation_turn_among_mutated": 6,
+    "model_turns": 164,
+    "never_write_output_token_fraction": 0.10602658596508355,
+    "never_write_output_tokens": 104264,
+    "output_tokens": 983376,
+    "output_tokens_after_first_training_pass": 21070,
+    "output_tokens_before_first_mutation_or_on_never_write_tasks": 829353,
+    "post_pass_output_token_fraction": 0.021426188965360148,
+    "pre_mutation_output_token_fraction": 0.8433732366866794,
+    "tasks": 16,
+    "tasks_ever_mutated": 15,
+    "tasks_ever_training_passed": 14,
+    "tasks_never_mutated": 1
+  },
+  "erratum": "Original analyzer emitted hard-coded three-task/rescue advice from a different panel. Corrected report derives six late-mutating eventual passes from this panel; numerical token metrics unchanged. Original report retained.",
+  "not_completed": [
+    "fresh_pilot_corpus_verification",
+    "candidate_oracle_selection_gap",
+    "27B_LoRA_training",
+    "small_student_training",
+    "actual_L4_confirmation"
+  ],
+  "historical_corpus_used_for_new_training": false,
+  "other_hosts_modified": false,
+  "next_action": "Watch pilot to terminal state, verify captures and corpus, audit exclusion lineage before any gradient update; finish frozen-candidate selection/deadline diagnostic.",
+  "status": "teacher_generation_running",
+  "preserved_launch_attempts": [
+    {
+      "root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_20260904",
+      "outcome": "historical_audit_completed; pilot_rejected_before_inference",
+      "reason": "panel omitted required protocol and source metadata",
+      "server_cleanup_verified": true
+    }
+  ],
+  "verified_at": "2026-09-05T01:04:51.414439+00:00",
+  "live_evidence": {
+    "service_active": true,
+    "main_pid": 942156,
+    "opencode_tasks": 4,
+    "concurrency": 4,
+    "vllm_running_requests": 4,
+    "vllm_waiting_requests": 0,
+    "capture_proxy_running": true
+  },
+  "continuation_progress": {
+    "verified_at": "2026-09-05T01:10:32.358785+00:00",
+    "classification": "progress",
+    "candidate_delivery_diagnostic": "docs/experiments/opencode_pro_candidate_delivery_diagnostic_20260904.json",
+    "diagnostic_tests_passed": 3,
+    "publication_observer_test_passed": 1,
+    "publication_observer_unit": "arc-opencode-pro-publications-20260904.service",
+    "deadline_measurement_scope": "conservative observed availability upper bounds; started after first three task publications",
+    "pilot_completed_tasks_last_seen": 3,
+    "pilot_active_requests_last_seen": 1
+  }
+}

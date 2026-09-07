@@ -1,0 +1,119 @@
+{
+  "format_version": 1,
+  "run_id": "architects_lladamix_nvarc_v2_global_adapter_hard8_paired_local3090_20260901_retry2",
+  "protocol": "architects-lladamix-nvarc-v2-global-adapter-hard8-paired-step0-local3090-v1-retry2",
+  "retry": {
+    "predecessor_status": "retry1_infrastructure_invalid_after_three_prefix_tasks",
+    "change": "Reduce inference batch size from 4 to 2 after a measured RTX 3090 OOM; all quality-affecting settings remain frozen.",
+    "experiment_settings_changed": false
+  },
+  "question": "Does the globally trained rebuilt-NVARC-v2 step-50 QLoRA adapter add recursive LLaDA-mix coverage on the fixed hard8 panel compared with its exact step-0 adapter under the same local runtime?",
+  "panel": {
+    "task_ids": [
+      "247ef758",
+      "3dc255db",
+      "409aa875",
+      "4c416de3",
+      "62593bfd",
+      "abc82100",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "query_count": 13,
+    "role": "difficulty-selected confirmation of a global adapter trained without these labels; not an unbiased leaderboard estimate",
+    "selection_source": "frozen hard8 previously used for public-model per-task TTT, where checkpoints 0/5/16 all scored zero"
+  },
+  "model": {
+    "path": "/media/jcole75/8T/arc2026-models/kaggle/dfranzen-lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit-v1/model",
+    "source": "dfranzen/lladamix1400k-l45-m20-k1-gg2m-3uof4lei-s175k-4bit/Transformers/default/1",
+    "model_safetensors_sha256": "682c68f03ca5710877b27009a22bd239dc009eea81f47a6d76d118398d16053e",
+    "config_json_sha256": "96669d8cd683766dbed459c4a4c4c392bb4577244949a3c4d9d4ec1298bda96e",
+    "wrapper_source": "/media/jcole75/8T/1aaa-2026-arc-data/work/hf_models/Fraser__LLaDA-8B-Recursive-ARC",
+    "wrapper_modeling_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "wrapper_configuration_sha256": "3f1cf0a7112f5f17905017844b7d7a13b7c4e4b48123ff027e2bd20fb0fcd6fc",
+    "dtype": "bfloat16",
+    "device_map": "auto",
+    "disable_flash_attention": true
+  },
+  "adapters": {
+    "step0": {
+      "path": "/media/jcole75/8T/arc2026-runs/architects_lladamix_s175k_4bit_nvarc_v2_qlora_curve50_easy4_local3090_20260901/checkpoint-000000",
+      "adapter_model_sha256": "513eac6fbf9e5de120f3fb138a3fbb5e3a6f25ad16dac08fa4c911f216dd5d27",
+      "adapter_config_sha256": "ab6bb91235fd36555d7783db56079b3fbb219a2e13e774906229e378de92b09b"
+    },
+    "step50": {
+      "path": "/media/jcole75/8T/arc2026-runs/architects_lladamix_s175k_4bit_nvarc_v2_qlora_curve50_easy4_local3090_20260901/checkpoint-000050",
+      "adapter_model_sha256": "3e97f460c0c19e4ee1afa58fc9c396fe1eb7190d276669bb1fae17bd9401678d",
+      "adapter_config_sha256": "ab6bb91235fd36555d7783db56079b3fbb219a2e13e774906229e378de92b09b"
+    },
+    "training_source": {
+      "dataset": "nvarc_augmented_rebuilt_v2_balanced",
+      "sample_rows": 17920,
+      "sample_sha256": "be268ff4a5a613af694cf7f8da96d0a25649625dbb0893d65f374ac7c0e6f23d",
+      "source_archive_sha256sums_verified": true
+    }
+  },
+  "ttt": {
+    "steps": 1,
+    "evaluation_checkpoints": [0, 1],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "seed": 20260901,
+    "note": "Checkpoint zero is the preregistered global-adapter comparison. Checkpoint one is exploratory light per-task TTT and cannot replace the primary comparison."
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 2,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "seed_scope": "task_id_sha256_v1"
+  },
+  "runtime": {
+    "runner_sha256": "4f88226bb5e9e0ee7a18769c46f78043c54ee855ea88ac77b0d91bbf94b802e3",
+    "llada_runner_sha256": "9b4724268bdd0672b347ea2c8993a316a5ae835962e4498c193d135034629802",
+    "package_versions": {
+      "python": "3.12.3",
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.0",
+      "peft": "0.20.0",
+      "bitsandbytes": "0.48.1",
+      "safetensors": "0.6.2",
+      "accelerate": "1.10.1"
+    }
+  },
+  "label_safety": {
+    "runner_accepts_solution_argument": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scoring_after_both_arms": true
+  },
+  "promotion": {
+    "primary_metric": "step50 checkpoint0 official top2 minus step0 checkpoint0 official top2",
+    "requires_positive_official_top2_delta": true,
+    "requires_no_lost_step0_query": true,
+    "requires_protocol_clean": true,
+    "checkpoint1_is_exploratory": true
+  }
+}

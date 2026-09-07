@@ -1,0 +1,95 @@
+{
+  "schema_version": "qwen38-natural-rollout-dpo-design-sweep-v1",
+  "status": "preregistered_before_natural_rollout_mining",
+  "purpose": "Evaluate DPO data design, objective design, optimizer settings, and step count before accepting or rejecting the mechanism for ARC executable induction.",
+  "base_model": {
+    "name": "Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "precision": "BF16",
+    "frozen_reference": true
+  },
+  "evidence_that_invalidates_the_prior_rejection": {
+    "synthetic_mutation_pairs": 65,
+    "base_summed_preference_accuracy": 1.0,
+    "base_mean_token_preference_accuracy": 1.0,
+    "summed_margin_nonpositive": 0,
+    "summed_margin_le_2": 1,
+    "interpretation": "The prior eight-update gate used an almost perfectly separable corpus and cannot establish that DPO is ineffective."
+  },
+  "label_safety": {
+    "pair_mining_split": "ARC2 public training tasks only",
+    "generation_inputs": "training demonstrations only",
+    "chosen_selection": "host-side executable verification on public training pairs",
+    "rejected_selection": "same-task executable but incorrect natural model rollout",
+    "evaluation_or_holdout_labels_used_for_training": false,
+    "evaluation_or_holdout_labels_exposed_to_generation": false,
+    "task_disjoint_train_validation": true
+  },
+  "natural_pair_requirements": {
+    "same_task": true,
+    "same_prompt_and_protocol": true,
+    "chosen": "natural rollout that is executable and exact on every available public task pair",
+    "rejected": "natural rollout that is executable but fails at least one available public task pair",
+    "minimum_distinct_tasks": 24,
+    "target_distinct_tasks": 48,
+    "maximum_pairs_per_task": 2,
+    "deduplicate_by_code_sha256": true,
+    "exclude_host_errors_and_nonexecutables_from_primary_correctness_lane": true,
+    "synthetic_mutations": "diagnostic or optional auxiliary lane only"
+  },
+  "separate_objectives": {
+    "correctness_lane": "correct natural program preferred over same-task executable-wrong natural program",
+    "brevity_lane": "shorter correct natural program preferred over longer correct natural program",
+    "mixing_policy": "Do not mix lanes until each has an independently positive held-out result.",
+    "reason": "Summed completion log probability contains a mechanical length preference and confounds correctness with brevity."
+  },
+  "checkpointed_phase1_arms": [
+    {"id": "sum_base", "loss": "dpo_summed_logp", "beta": 0.1, "learning_rate": 0.000005, "lora_r": 8},
+    {"id": "sum_beta003", "loss": "dpo_summed_logp", "beta": 0.03, "learning_rate": 0.000005, "lora_r": 8},
+    {"id": "sum_beta030", "loss": "dpo_summed_logp", "beta": 0.3, "learning_rate": 0.000005, "lora_r": 8},
+    {"id": "sum_lr1e6", "loss": "dpo_summed_logp", "beta": 0.1, "learning_rate": 0.000001, "lora_r": 8},
+    {"id": "sum_lr2e5", "loss": "dpo_summed_logp", "beta": 0.1, "learning_rate": 0.00002, "lora_r": 8},
+    {"id": "mean_token_base", "loss": "dpo_mean_token_logp", "beta": 0.1, "learning_rate": 0.000005, "lora_r": 8}
+  ],
+  "checkpoints": [4, 8, 16, 32],
+  "phase2_only_after_phase1": {
+    "continue_best_to_updates": 64,
+    "compare_lora_r": [8, 16],
+    "optional_designs": [
+      "best correctness objective plus explicit small correct-program length regularizer",
+      "IPO on the same frozen pairs and split"
+    ],
+    "maximum_promoted_phase2_arms": 3
+  },
+  "selection_metrics": {
+    "primary_pair_metric": "task-macro held-out natural-pair preference accuracy relative to frozen base",
+    "secondary_pair_metrics": [
+      "reference-relative preference margin",
+      "chosen and rejected completion-token-normalized margins",
+      "executable-contract retention"
+    ],
+    "brevity_metrics": [
+      "held-out correct-program token reduction",
+      "held-out correctness retention"
+    ],
+    "generation_gate": [
+      "fixed-seed training-only executable solve rate",
+      "completion tokens",
+      "wall time",
+      "solves per hour"
+    ],
+    "arc_promotion_gate": [
+      "official task-macro top1/top2",
+      "exact tasks",
+      "query hits",
+      "complementary gains over frozen production sources",
+      "wall time and solves per hour",
+      "strict protocol audit"
+    ]
+  },
+  "early_stop_rules": {
+    "stop_arm": "non-finite loss, executable-contract regression, or held-out natural preference worse than base at two consecutive checkpoints",
+    "do_not_reject_mechanism": "Failure of one step count, beta, learning rate, LoRA rank, loss normalization, or pair-construction design is local evidence only.",
+    "mechanism_rejection_threshold": "Reject DPO only if the preregistered natural-pair phase1 sweep and up to three phase2 arms fail both pair-level and fixed-generation gates."
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema_version": "qwen38-canonical-sft-matched-opencode-gate8-panel-v1",
+  "status": "frozen_before_generation",
+  "scope": "Task-disjoint public-training matched OpenCode transfer gate; not an unbiased ARC-2 score estimate.",
+  "selection": {
+    "method": "ascending SHA256 of qwen38-canonical-sft-matched-opencode-gate8-20260902:<task_id>",
+    "source_pool": "ARC-AGI-2 public training challenges after exclusions",
+    "eligible_pool_tasks": 947,
+    "excluded_unique_tasks": 77,
+    "excluded_sources": [
+      "canonical direct-SFT29 train and validation tasks",
+      "correctness-DPO disjoint24 panel",
+      "compact-SFT development6 panel",
+      "commit-rescue gate8 panel",
+      "native write-tool AWBC development8 and confirmation8 panels"
+    ],
+    "solution_labels_used": false,
+    "historical_scores_used": false,
+    "task_shape_or_runtime_used": false
+  },
+  "inputs": {
+    "challenges": "data/arc-agi-2_training_challenges.json",
+    "challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "solutions_host_side_only": "data/arc-agi-2_training_solutions.json",
+    "solutions_sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
+    "canonical_sft_corpus_manifest_sha256": "b6bbbf3f1904f34a588a7bc89124b40e6769147c7d34e61e1fa36d53cee5a21d",
+    "selection_plan_sha256": "ac5f7d4060bebcd25036d874bd87ca5800dc50d58fb66a2757d875a31a29f9fa"
+  },
+  "task_ids": [
+    "aab50785",
+    "ce8d95cc",
+    "1f0c79e5",
+    "9b5080bb",
+    "6d58a25d",
+    "ddf7fa4f",
+    "44d8ac46",
+    "4b6b68e5"
+  ],
+  "task_count": 8,
+  "query_count": 8,
+  "label_safety": {
+    "model_inputs": "supplied training demonstrations plus prompt-only test inputs",
+    "test_execution": "host sandbox only after that task's model session is frozen; execution results are never returned to any model or adaptation",
+    "solutions": "controller scorer only after generation",
+    "task_ids": "provenance only, never model or router features"
+  }
+}

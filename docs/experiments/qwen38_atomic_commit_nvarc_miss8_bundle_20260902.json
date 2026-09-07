@@ -1,0 +1,46 @@
+{
+  "schema_version": "qwen38-atomic-commit-nvarc-miss8-bundle-receipt-v1",
+  "created_utc": "2026-09-02T21:35:00Z",
+  "state": "local_bundle_ready_not_staged_not_launched",
+  "capacity_policy": "GH200B is reserved for the user's other work. Do not stage, queue, or launch until the user releases it and a fresh ownership check passes.",
+  "bundle": {
+    "path": "eval_out/qwen38_atomic_commit_nvarc_miss8_bundle_20260902",
+    "size_approx_mib": 64,
+    "file_count": 3664,
+    "stage_sha256sums_sha256": "3b4971d008dfe9c76c31b59207517ca956835fe918950b362e1d4c14cb554da1",
+    "solutions_present": false,
+    "sha256_check": "PASS"
+  },
+  "frozen_inputs": {
+    "plan_sha256": "06a30747abe210387bdcdaa81eaea56b6cc5afcd00f86ef60014e396657f733f",
+    "panel_sha256": "75f766bab1d340583cd1801620b1b780b89463b6fa5b558ff3a9eba5f98bec91",
+    "empty_baseline_sha256": "8fbd900723c7650b9c4cb4e636b88f81f82389b128276712430a98e40565b7d4",
+    "challenge_sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014"
+  },
+  "implementation": {
+    "runner_sha256": "13770c362cd0fb78fb574a5bfe05dca5132d3718ec46a7af9344bdc2fe965186",
+    "protocol_sha256": "dc686a6d833072c4969c8767d0984ae74255fc2bb9c7297ef3b3652394f4d598",
+    "harness_sha256": "ea75d0c367a48bd4d9978536ccdc9ffb3028960ea7eca56d3b020b4efef27810",
+    "auditor_sha256": "6f28a8b9b06666f5e90c9fcbba985a4c791ba32bb3375c2cce2ef065c7fa165f",
+    "launcher_sha256": "1e163e8e0ea800a1746a52537bceff78193e7d520d9e3df9e7e7a13d6e901632",
+    "collector_sha256": "eb880a3e6c42513eae041a68222b90a67af9cae2a4bb509a75ae5162f12b7e55"
+  },
+  "validation": {
+    "ruff": "PASS",
+    "python_compile": "PASS",
+    "shellcheck": "PASS",
+    "bash_syntax": "PASS",
+    "unit_tests": "5 passed",
+    "full_isolated_evaluator_smoke": "PASS",
+    "full_isolated_evaluator_smoke_result_sha256": "ef120e1a7f0e2667498cd7d69b09de036ccea6346549396eba4542d90610ffb4",
+    "bundled_dependency_runtime_smoke": "PASS"
+  },
+  "launch_requirements": [
+    "Explicit user release of GH200B",
+    "Fresh service and process ownership audit",
+    "Exact production qwen38-nvfp4 container healthy and idle",
+    "No other GPU compute owner",
+    "Remote bundle target and result root absent",
+    "Remote stage manifest verification before service creation"
+  ]
+}

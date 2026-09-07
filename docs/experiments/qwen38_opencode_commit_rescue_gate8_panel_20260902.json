@@ -1,0 +1,40 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-opencode-commit-rescue-gate8-panel-v1",
+  "scope": "Biased mechanism panel selected only from training-verifier timing; not an unbiased ARC-2 score estimate.",
+  "challenge_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+  "selection": {
+    "query_or_test_labels_used": false,
+    "source": "eval_out/qwen38_opencode_state_action_efficiency_shortest30_v1_20260902/report.json",
+    "source_sha256": "614cb7da29bd7352f4dc99060424ca7dd5215da6dd23cfac0f637a80e338befe",
+    "late_mutation_tasks": "All three tasks that first mutated after turn 6 and eventually passed every visible training demonstration.",
+    "never_write_tasks": "The five smallest-visible-cell tasks among the eight tasks that never mutated solver.py.",
+    "ordering": "Ascending visible cells, then compact challenge JSON characters, then task ID."
+  },
+  "task_ids": [
+    "e8686506",
+    "28a6681f",
+    "eee78d87",
+    "97d7923e",
+    "16de56c4",
+    "2b83f449",
+    "5545f144",
+    "247ef758"
+  ],
+  "task_count": 8,
+  "query_count": 10,
+  "strata": {
+    "eventual_training_pass_after_turn_6": [
+      "97d7923e",
+      "16de56c4",
+      "247ef758"
+    ],
+    "never_mutated_solver": [
+      "e8686506",
+      "28a6681f",
+      "eee78d87",
+      "2b83f449",
+      "5545f144"
+    ]
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schema_version": "qwen38-opencode-verifier-awbc-checkpoint-plan-v1",
+  "status": "preregistered_not_queued",
+  "purpose": "Mechanism-test a compact full-source commit policy trained only on historical solver transitions that improved the supplied-training verifier.",
+  "dependency": "Do not preempt the active correctness DPO sweep or its disjoint generation gate. This selected shortest-30 corpus is a small mechanism gate, not production training data or unbiased score evidence.",
+  "base_model": {
+    "name": "Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "precision": "BF16"
+  },
+  "corpus": {
+    "root": "eval_out/qwen38_opencode_verifier_awbc_shortest30_v1_20260902",
+    "sha256sums_sha256": "8787e69e0b5db5deddc190d97c472864a940f65059efa10036eb71bb1269d1bf",
+    "manifest_sha256": "ea0a63b22228fd75c61cc3779f0ef021f564c7234a52aa6d1b04f05295379f57",
+    "source_domain": "ARC-AGI-2 evaluation challenges, supplied training demonstrations only",
+    "examples": 32,
+    "tasks": 21,
+    "train_examples": 24,
+    "train_tasks": 17,
+    "validation_examples": 8,
+    "validation_tasks": 4,
+    "new_training_pass_examples": 21,
+    "selection": "strict lexicographic improvement in training pass, passed demonstration count, then mean training cell accuracy"
+  },
+  "label_safety": {
+    "query_solutions_used": false,
+    "test_inputs_in_model_messages": false,
+    "selection_feedback": "supplied training demonstrations only",
+    "task_ids_in_model_messages": false,
+    "task_disjoint_train_validation": true,
+    "assistant_only_loss": true,
+    "source_tasks_may_not_be_used_as_unbiased_evaluation": true
+  },
+  "token_accounting": {
+    "method": "exact pinned Qwen3.8 tokenizer and chat template, enable_thinking=false, full system-user-assistant conversation",
+    "tokenizer_json_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "tokenizer_config_sha256": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27",
+    "chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "rows": 32,
+    "minimum_tokens": 2268,
+    "median_tokens": 3333,
+    "p95_tokens": 5180,
+    "maximum_tokens": 5409,
+    "assistant_minimum_tokens": 467,
+    "assistant_median_tokens": 895,
+    "assistant_maximum_tokens": 2002,
+    "training_max_length": 8192
+  },
+  "objective": {
+    "type": "advantage_weighted_assistant_only_cross_entropy",
+    "per_example_loss": "mean assistant-token cross entropy",
+    "weight": "recorded verifier advantage divided by the training-split mean weight",
+    "not_dpo_reason": "no alternate historical actions were observed from an identical state"
+  },
+  "checkpointed_arms": [
+    {
+      "id": "awbc_lr1e6",
+      "learning_rate": 0.000001,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "weight_decay": 0.0
+    },
+    {
+      "id": "awbc_lr5e6",
+      "learning_rate": 0.000005,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "weight_decay": 0.0
+    },
+    {
+      "id": "awbc_lr2e5",
+      "learning_rate": 0.00002,
+      "lora_r": 8,
+      "lora_alpha": 16,
+      "weight_decay": 0.0
+    }
+  ],
+  "checkpoints": [
+    4,
+    8,
+    16,
+    32
+  ],
+  "selection": {
+    "validation_cross_entropy": "diagnostic only",
+    "maximum_generation_candidates": 2,
+    "checkpoint_choice": "prefer JSON and commit_solver contract validity, then executable training improvement; loss only breaks ties"
+  },
+  "fresh_generation_gate": {
+    "panel": "task-disjoint public ARC-AGI-2 training tasks not present in the shortest-30 journal or either corpus split",
+    "sampling": "matched base and at most two checkpoints, fixed seeds, full-source commit JSON",
+    "promotion": [
+      "no base solve-at-4 regression",
+      "more training-verified executable commits or equal commits with at least 20 percent fewer completion tokens",
+      "at least 95 percent valid commit_solver JSON and base-sha contracts",
+      "zero query-label, test-execution, sandbox, or provenance violations"
+    ]
+  },
+  "opencode_gate": {
+    "required_after_generation": true,
+    "primary": "official task-macro and exact solves per hour",
+    "requirements": [
+      "matched NVARC-unresolved task panel",
+      "preserve primary candidates byte-for-byte",
+      "no official score or exact-task regression",
+      "at least 15 percent lower OpenCode output tokens or task seconds"
+    ]
+  },
+  "next_data_if_mechanism_passes": "Collect at most two alternative commit actions from the exact same state on public training tasks; freeze task-family splits before constructing same-state patch DPO."
+}

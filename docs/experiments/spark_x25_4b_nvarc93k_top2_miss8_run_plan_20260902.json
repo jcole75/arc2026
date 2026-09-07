@@ -1,0 +1,62 @@
+{
+  "schema_version": "spark-x25-4b-nvarc93k-top2-miss8-run-v1",
+  "status": "frozen_before_generation",
+  "purpose": "Measure Spark-X2.5-4B as a deployable OpenCode fallback only on eight independently scored NVARC93K top2 misses.",
+  "score_role": "Post-hoc residual development gate, not an unbiased ARC score estimate.",
+  "panel": {
+    "path": "docs/experiments/spark_x25_4b_nvarc93k_top2_miss8_panel_20260902.json",
+    "sha256": "75f766bab1d340583cd1801620b1b780b89463b6fa5b558ff3a9eba5f98bec91",
+    "task_ids": ["task_57", "task_61", "task_62", "task_77", "task_80", "task_82", "task_96", "task_100"],
+    "tasks": 8,
+    "queries": 8,
+    "nvarc_top2_score": 0.0
+  },
+  "runtime": {
+    "model": "XHToken/Spark-X2.5-4B",
+    "revision": "1e4c2477f330d1f11304d0dc092a9dbf4075f470",
+    "model_manifest_sha256": "02e399344cc665a91af36ec358a7389e36595622bf3a822d7c806c4a49ea2946",
+    "snapshot_receipt_sha256": "8bfe5fb14af5a8872b06e9ccedcd7439d9c7c94ad58236800c3200bb6bd1632c",
+    "image_id": "sha256:04a8bc04f26c3d87b6f4ddc2357c4fd5e90e4b6e96e8752ccde4ef61a7706099",
+    "vllm_version": "0.28.0",
+    "vllm_commit": "2cf0a6915ce544dc493a0990f2ea38d81601128a",
+    "spark_plugin_commit_provenance": "3e1040e63a5907e4c748a485d6795d739dcd5bd6",
+    "served_model": "spark25",
+    "port": 18000,
+    "dtype": "bfloat16",
+    "max_model_len": 65536,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.70
+  },
+  "prerequisite_smoke": {
+    "root": "/lambda/nfs/east-3/arc2026-drm/runs/spark_x25_4b_opencode_tool_smoke_retry3_20260902",
+    "sha256sums_sha256": "ce77072bbc5f5dc3b496f3d54a2e36c94abde6214dcb7a16c7c9a49752a62c50",
+    "result": "PASS",
+    "opencode_version": "1.18.23",
+    "opencode_sha256": "ef8514274321679d97f1c7f2ad251890d7f073f2fca743859f379bff55085ac8"
+  },
+  "opencode_policy": {
+    "reasoning": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "prompt_only_test_inputs": true,
+    "sandbox": "Bubblewrap isolated network relay",
+    "scheduler": "visible-sjf",
+    "concurrency": 8,
+    "deadline_seconds": 2880
+  },
+  "label_safety": {
+    "model_visible": "Training pairs and visible test input only.",
+    "model_hidden": "Test outputs, NVARC predictions, NVARC correctness, execution results, and all solution labels.",
+    "execution": "Each solver session freezes before host execution; no result is returned to the model."
+  },
+  "decision": {
+    "primary_metrics": ["official top1/top2", "exact tasks", "query hits", "errors", "wall seconds", "completion tokens", "points per hour"],
+    "promotion": "Require protocol-clean additive NVARC-union solves and materially better achievable fallback throughput; otherwise reject."
+  }
+}

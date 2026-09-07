@@ -1,0 +1,102 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-q8kv-65k-1replica-easy4-actual-l4-v4",
+  "question": "On an actual 24 GB NVIDIA L4, does the production one-replica Q4/Q8-KV 65K OpenCode topology finish useful executable solvers before the 1800-second task deadline?",
+  "selection_role": "Systems and quality discriminator. The four tasks were selected from historical production-primary exact tasks and are not an unbiased ARC score panel.",
+  "panel": {
+    "manifest": "docs/experiments/qwen38_q4_replica_easy4_gh200a_panel_20260830.json",
+    "name": "dev",
+    "task_ids": [
+      "16b78196",
+      "16de56c4",
+      "36a08778",
+      "4a21e3da"
+    ],
+    "task_count": 4,
+    "query_count": 7,
+    "selection_used_historical_primary_scores": true,
+    "selection_used_live_query_labels": false,
+    "unbiased_holdout_estimate": false
+  },
+  "comparators": {
+    "gh200_single_replica": {
+      "official_top2_points": 2.5,
+      "fully_solved_tasks_top2": 2,
+      "stub_solver_rate": 0.0,
+      "wall_seconds": 3834
+    },
+    "gh200_four_contending_replicas": {
+      "official_top2_points": 0.0,
+      "fully_solved_tasks_top2": 0,
+      "stub_solver_rate": 0.7142857142857143,
+      "wall_seconds": 1803
+    },
+    "actual_l4_fixed_prompt_speed": {
+      "pooled_generation_tokens_per_second": 21.122,
+      "evidence": "docs/experiments/qwen38_27b_l4_speed_gate_20260827.md"
+    }
+  },
+  "model": {
+    "family": "Qwen3.8-27B",
+    "repository": "unsloth/Qwen3.8-27B-GGUF",
+    "revision": "f4480441d4fb4fe2e283c5d1e05d230195afd939",
+    "filename": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "bytes": 17923394624,
+    "sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372"
+  },
+  "runtime": {
+    "llama_cpp_commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "llama_cpp_source_archive": "llama.cpp-fe8156f789011f6ea0baf6917ea09f88b89d9554.tar.gz",
+    "llama_cpp_source_archive_bytes": 36871166,
+    "llama_cpp_source_archive_sha256": "e26beb2d3e45ea6fc3d611fa98b69159e1c3ca15473197375bd2af8b1cd281c1",
+    "source_delivery": "hash-pinned controller-side codeload archive; no runtime GitHub clone or fetch",
+    "cuda_architecture": 89,
+    "ggml_cuda_fa_all_quants": true,
+    "replica_count": 1,
+    "parallel_per_replica": 1,
+    "context_per_replica": 65536,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "mtp_draft_tokens": 2
+  },
+  "agent": {
+    "variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1800,
+    "deadline_seconds": 7800,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "concurrency": 1,
+    "prompt_only_test_inputs": true,
+    "stop_on_training_pass": true,
+    "sandbox": "bubblewrap when namespace admission passes; otherwise Landlock filesystem and loopback-port isolation with a fail-closed proof that the generation host contains no solution or label file",
+    "sandbox_network_mode": "isolated Bubblewrap or Landlock loopback-only"
+  },
+  "label_safety": {
+    "generation_host_receives_solution_file": false,
+    "generation_uses_training_pairs_only": true,
+    "test_inputs_are_prompt_only": true,
+    "solutions_are_used_only_by_local_post_terminal_scorer": true
+  },
+  "promotion_gate": {
+    "minimum_official_top2_points": 1.0,
+    "minimum_fully_solved_tasks_top2": 1,
+    "maximum_stub_solver_rate": 0.49,
+    "minimum_generation_tokens_per_second": 15.0,
+    "maximum_generation_wall_seconds": 7800,
+    "protocol_must_be_clean": true,
+    "decision": "Promote the one-replica-per-L4 topology only if every gate passes. Otherwise the GH200 single-replica quality result is a hardware-speed upper bound, not Kaggle evidence."
+  },
+  "cost_cap": {
+    "provider": "Vast.ai",
+    "gpu_count": 1,
+    "gpu_type": "L4",
+    "maximum_incremental_charge_dollars": 0.95,
+    "maximum_total_daily_charge_dollars": 5.0,
+    "hard_wall_seconds": 9000
+  }
+}

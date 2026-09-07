@@ -1,0 +1,96 @@
+{
+  "schema_version": "qwen38-opencode-write-tool-awbc-escalation-plan-v3",
+  "status": "preregistered_not_queued",
+  "purpose": "Use a native-write AWBC adapter only as a cheap initial proposal policy, then fall back to the unchanged production base xhigh OpenCode loop when the proposal does not pass every supplied training demonstration.",
+  "dependencies": [
+    "The live canonical-SFT holdout15 confirmation must be terminal, independently scored, production-restored, and checksum-sealed.",
+    "The native write-tool AWBC v2 checkpoint sweep must pass exact tokenizer, tool-call serialization, assistant-only loss, longest-sequence, progress, rollback, and archive preflights.",
+    "A development selector may advance at most one AWBC checkpoint; loss or native-call validity alone cannot select or promote it."
+  ],
+  "motivation": {
+    "problem_with_full_loop_replacement": "The 18-action corpus teaches an immediate native write from a reconstructed verifier state; it does not contain complete production OpenCode trajectories or same-state alternatives. Applying it throughout an xhigh multi-turn loop would claim context and policy alignment that the data does not provide.",
+    "intended_transfer": "Train a low-cost proposal action that may solve easy tasks before the expensive xhigh loop. Keep the proven base policy unchanged for unresolved tasks.",
+    "why_this_is_rl_related": "Verifier advantage weights favor historically improving write actions, while the host-owned training verifier supplies the acceptance rule. The adapter is an action proposal policy, not a standalone ARC solver."
+  },
+  "training_sweep": {
+    "source_plan": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_plan_v2_20260902.json",
+    "corpus": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902",
+    "corpus_manifest_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+    "examples": 18,
+    "train_validation": "14 task-disjoint train actions and 4 validation actions",
+    "learning_rates": [
+      0.000001,
+      0.000005,
+      0.00002
+    ],
+    "checkpoints": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "note": "The sweep varies both learning rate and update count; no single arbitrary checkpoint is accepted. The 2e-5 arm is an explicit high-learning-rate overfit probe, not a favored setting."
+  },
+  "cheap_proposal_stage": {
+    "model": "selected Qwen3.8-27B native-write LoRA on the frozen BF16 base",
+    "thinking": false,
+    "rollouts_per_task": 1,
+    "maximum_output_tokens": 4096,
+    "action_contract": "exact OpenCode 1.18.21 write tool call to /workspace/solver.py with content and filePath arguments",
+    "visible_evidence": "supplied training demonstrations and current seeded solver only",
+    "test_inputs_in_model_message": false,
+    "allowed_host_feedback": "execute python3 tests.py on supplied training pairs only after the proposal turn freezes",
+    "acceptance": "exactly one deterministic transform(grid), valid native write call, protocol clean, and all supplied training demonstrations pass",
+    "accepted_artifact": "read-only host-owned verified-solver escrow with source SHA256 and verifier receipt",
+    "rejection": "Any parse, tool, syntax, runtime, timeout, sandbox, or training-verifier failure routes the task to base xhigh without exposing the failure result to the proposal model."
+  },
+  "fallback_stage": {
+    "model": "unchanged Qwen3.8-27B base",
+    "policy": "production visible-SJF OpenCode baseline",
+    "reasoning": "xhigh",
+    "context_tokens": 65536,
+    "output_tokens": 32768,
+    "stage_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_steps": 8,
+    "prompt_only_test_inputs": true,
+    "sandbox": "isolated bubblewrap",
+    "state_reset": "fresh seeded workspace and fresh model session; proposal text and verifier diagnostics are not appended to the fallback context"
+  },
+  "matched_operational_gate": {
+    "panel": "Freeze a new label-blind eight-task panel after excluding every AWBC corpus task, AWBC development task, canonical-SFT task, canonical-SFT gate task, and holdout15 confirmation task.",
+    "arms": {
+      "control": "unchanged base xhigh OpenCode only",
+      "candidate": "one cheap AWBC proposal, then unchanged base xhigh only for proposal failures"
+    },
+    "order": "two fresh-session counterbalanced replicates; OpenCode does not expose a deterministic request seed, so do not claim seeded replay",
+    "execution_boundary": "The host may execute an accepted or final fallback solver on test inputs only after that task's complete model session freezes. Test execution and solution labels never return to any model, training process, selector, or adapter.",
+    "metrics": [
+      "official task-macro top1 and top2",
+      "exact tasks and query hits",
+      "error queries and protocol failures",
+      "cheap-stage native-call, executable, and training-pass rates",
+      "fallback rate",
+      "total prompt and completion tokens across both stages",
+      "c8 critical-path wall time",
+      "aggregate task time",
+      "shared-success task time",
+      "points and exact solves per wall-hour",
+      "candidate-only and control-only coverage"
+    ],
+    "decision_rule": "Advance only with no pooled or per-replicate official, exact-task, or query-hit regression and zero increase in error queries, plus either at least 15 percent fewer total tokens or c8 wall, or at least one additional exact task at no more than 10 percent added total tokens and wall.",
+    "wall_time_rule": "Report raw arm wall, matched shared-success task time, fallback work, and points per hour separately. Never reject solely because a higher-coverage arm performs more successful work.",
+    "dynamic_lora_rule": "Dynamic-LoRA serving may be used for functional selection, but any final speed claim requires a merged-adapter server or a measured base-versus-adapter backend-overhead decomposition."
+  },
+  "deployment_boundary": "A passing matched gate only advances the mechanism to a frozen NVARC93K missing-slot union and Kaggle L4 runtime test. It does not itself authorize a notebook push or submission.",
+  "label_safety": {
+    "query_labels_in_generation_or_training": false,
+    "test_execution_returned_to_model": false,
+    "host_training_verifier_feedback_used_only_for_routing": true,
+    "task_ids_used_as_model_features": false,
+    "solutions_used_only_by_terminal_host_scorer": true
+  }
+}

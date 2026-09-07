@@ -1,0 +1,150 @@
+{
+  "format_version": 1,
+  "inference": {
+    "batch_size": 2,
+    "infer_augs": 8,
+    "num_guesses": 2,
+    "recursions": 4,
+    "seed_scope": "global_fixed_v1",
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "initial_adapter": {
+    "adapter_config_sha256": "459fa0441678ad7060987ad46ff87f629be81de6170e707f01c958150df1b589",
+    "adapter_model_sha256": "aaf516e0611e11dd447eb7d5f043df4f588a60b6e5fd4772b9fa09b217a04e7a",
+    "checkpoint_receipt_sha256": "ba366ae016d1b5a31aa8600ead38c96661af5d0289bce5be83dbddce5302ae99",
+    "path": "/home/ubuntu/arc2026/eval_out/architects_llada_nvarc_v2_seed20260901_curve200_confirm15_gh200b_20260901/checkpoint-000008",
+    "source_run": "architects_llada_nvarc_v2_seed20260901_curve200_confirm15_gh200b_20260901",
+    "source_step": 8
+  },
+  "label_safety": {
+    "live_runner_accepts_solutions": false,
+    "scoring": "offline controller-only after confirmation generation is terminal",
+    "test_outputs_used_for_generation": false,
+    "test_outputs_used_for_training": false
+  },
+  "model": {
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "device_map": "single_cuda",
+    "dtype": "bfloat16",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Fraser__LLaDA-8B-Recursive-ARC"
+  },
+  "panel": {
+    "challenge_sha256": "0d5f81a0b5655d507533f50762268c21a322d5468f1a81059eec24cc61691563",
+    "query_count": 20,
+    "role": "untouched_confirmation_only",
+    "task_count": 20,
+    "task_ids": [
+      "task_61",
+      "task_62",
+      "task_63",
+      "task_64",
+      "task_65",
+      "task_66",
+      "task_67",
+      "task_68",
+      "task_69",
+      "task_70",
+      "task_71",
+      "task_72",
+      "task_73",
+      "task_74",
+      "task_75",
+      "task_76",
+      "task_77",
+      "task_78",
+      "task_79",
+      "task_80"
+    ]
+  },
+  "promotion": {
+    "confirmation_must_not_reselect_settings": true,
+    "requires_cuda_reserved_bytes_at_most": 24696061952
+  },
+  "protocol": "architects-llada-arc15-hard61-80-confirm20-frozen-dev-winner-v1",
+  "run_id": "architects_llada_arc15_hard61_80_confirm20_ttt16_r4_a8_b2_step16_gh200b_20260901",
+  "runtime": {
+    "gpu": "NVIDIA GH200 480GB",
+    "host": "ubuntu@192.222.56.189",
+    "package_versions": {
+      "accelerate": "1.14.0",
+      "bitsandbytes": "0.48.1",
+      "peft": "0.20.0",
+      "python": "3.10.12",
+      "safetensors": "0.8.0",
+      "torch": "2.7.0",
+      "transformers": "4.57.0"
+    },
+    "runner_sha256": "4f88226bb5e9e0ee7a18769c46f78043c54ee855ea88ac77b0d91bbf94b802e3",
+    "timeout_seconds": 3600
+  },
+  "selection_provenance": {
+    "confirmation_labels_may_not_change_policy": true,
+    "dev_archive": "/media/jcole75/8T/arc2026-runs/architects_llada_arc15_hard51_60_dev10_settings_b2_gh200b_retry1_20260901",
+    "dev_plan_sha256": "d0e06abe5416fa7e16c32ab7b13f9ca0603d02beab09d005c9ccd5d231173d99",
+    "dev_summary_sha256": "dd5d7d154b0616dfc792e5e22e09a3ed3b51e567a4536fe84d4fb9fa86f11c7f",
+    "selection_rule": {
+      "confirmation": "run exactly one selected policy on task_61 through task_80",
+      "primary": "official top-2 task-macro points on dev10",
+      "requires_cuda_reserved_bytes_at_most": 24696061952,
+      "tie_breakers": [
+        "fully solved tasks top-2",
+        "query hits top-2",
+        "official top-2 points per wall hour",
+        "lower TTT step",
+        "lower inference cost"
+      ]
+    },
+    "winner": {
+      "arm": "ttt16_r4_a8_b2",
+      "arm_wall_seconds": 545.086507320404,
+      "cuda_peak_reserved_bytes": 21988638720,
+      "exact_top2_task_ids": [
+        "task_51",
+        "task_52",
+        "task_56",
+        "task_58"
+      ],
+      "fully_solved_tasks_top2": 4,
+      "official_top1_points": 4.0,
+      "official_top2_points": 4.0,
+      "official_top2_points_per_hour": 26.417825072921172,
+      "query_hits_top2": 4,
+      "step": 16
+    }
+  },
+  "ttt": {
+    "activation_checkpointing": "whole_layer",
+    "batch_size": 1,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "cosine_cycles": 0.425,
+    "embedding_learning_rate": 5e-06,
+    "evaluation_checkpoints": [
+      16
+    ],
+    "learning_rate": 5e-05,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "lora_rank": 32,
+    "seed": 20264831,
+    "steps": 16,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "training_pairs_per_step": 2,
+    "use_rslora": true,
+    "warmup_steps": 1,
+    "weight_decay": 0.01
+  }
+}

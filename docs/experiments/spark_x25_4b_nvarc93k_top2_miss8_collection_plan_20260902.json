@@ -1,0 +1,107 @@
+{
+  "schema_version": "spark-x25-4b-nvarc93k-top2-miss8-controller-collection-v1",
+  "status": "prepared_local_only_not_queued",
+  "created_utc": "2026-09-02T17:25:00Z",
+  "purpose": "Controller-side, label-safe scoring of a terminal Qwen or Spark OpenCode arm on the exact NVARC93K top-2-miss residual panel.",
+  "scope": {
+    "generation": "No generation is launched by this plan. The collector refuses non-terminal source roots.",
+    "source_mutation": false,
+    "remote_mutation": false,
+    "gpu_touch": false,
+    "quality_role": "Post-hoc residual development evidence, not an unbiased ARC-AGI-1.5 estimate."
+  },
+  "panel": {
+    "path": "docs/experiments/spark_x25_4b_nvarc93k_top2_miss8_panel_20260902.json",
+    "sha256": "75f766bab1d340583cd1801620b1b780b89463b6fa5b558ff3a9eba5f98bec91",
+    "task_ids": [
+      "task_57",
+      "task_61",
+      "task_62",
+      "task_77",
+      "task_80",
+      "task_82",
+      "task_96",
+      "task_100"
+    ],
+    "task_count": 8,
+    "query_count": 8,
+    "training_pairs_per_task": 4,
+    "selection_note": "Tasks were selected using completed controller-side NVARC top-2 misses; solution labels and prior predictions are not included in any model generation bundle.",
+    "frozen_nvarc_baseline": {
+      "official_top2_points": 0.0,
+      "exact_top2_tasks": 0,
+      "query_hits_top2": 0
+    }
+  },
+  "challenge_sources": {
+    "challenges": {
+      "path": "data/arc-agi-1-5_eval_set_100_hard_challenges.json",
+      "sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014"
+    },
+    "solutions": {
+      "path": "data/arc-agi-1-5_eval_set_100_hard_solutions.json",
+      "sha256": "a6f5e5f24c874ce39644e7d4043d6d868cc419adf7313f52d1518f0e4b65ccb4",
+      "controller_only": true,
+      "opened_only_after_terminal_generation": true
+    }
+  },
+  "nvarc_baseline": {
+    "status": "available_as_two_disjoint_submission_shards; no combined file is written",
+    "combination_policy": "The collector reads both shards, rejects overlap or missing panel rows, and builds an in-memory panel-only mapping. It reports a canonical combined hash without creating or modifying a submission artifact.",
+    "shards": [
+      {
+        "range": "hard51-80",
+        "submission_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard51_80_local3090_20260901/submission.json",
+        "submission_sha256": "f766532cff616d84735e264102f7a537cdd0dbbf9789df44ac4af3bfc22c01f3",
+        "sha256sums_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard51_80_local3090_20260901/SHA256SUMS",
+        "sha256sums_sha256": "5a59bfedb052973382d68390a3786cba6fcd61e87f8ac15ddba0d9f77d2ab2aa",
+        "panel_tasks": ["task_57", "task_61", "task_62", "task_77", "task_80"]
+      },
+      {
+        "range": "hard81-100",
+        "submission_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard81_100_local3090_20260901/submission.json",
+        "submission_sha256": "bbf1f0a8530b5f27206218be6fc14a492d30bfd1f74b49fd7f2c010704d87fc8",
+        "sha256sums_path": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_arc15_hard81_100_local3090_20260901/SHA256SUMS",
+        "sha256sums_sha256": "9f57eb9313332234d236977dd9af5d5cf931644076928e0c18d8b1d71c59eece",
+        "panel_tasks": ["task_82", "task_96", "task_100"]
+      }
+    ],
+    "combined_artifact_path": null,
+    "combined_canonical_sha256": "0e8b7742837e75eecc23fa575bad87480305d41aefd8f59f0d0de63cc0947551"
+  },
+  "collector": {
+    "path": "scripts/collect_spark_x25_opencode_residual_compare8_20260902.py",
+    "sha256": "34d0835f52efbc60c357e9b14e96e86d8f290edd9977c97496675b3f797a2b2f",
+    "terminal_markers": ["GENERATION_COMPLETE", "REMOTE_GENERATION_COMPLETE", "COMPLETE"],
+    "failure_markers": ["FAILED"],
+    "required_source_files": ["SHA256SUMS", "STARTED", "ARM_TIMING.json", "plan.json", "panel.json", "submission.json", "records.json or final.records.json"],
+    "archive_policy": "Optional separate archive only; source run roots are never changed. Archive is immutable after checksum verification."
+  },
+  "arms": {
+    "current_qwen_control": {
+      "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/spark_x25_opencode_residual_compare8_qwen_control_gh200b_20260902",
+      "panel_compatibility": "INCOMPATIBLE_WITH_THIS_PANEL; it is bound to the earlier occurrence2 panel task_81/task_82/task_83/task_84/task_85/task_93/task_97/task_100.",
+      "handling": "Score separately with its original plan/panel. Do not relabel its result as evidence on this top2-miss8 panel."
+    },
+    "future_spark": {
+      "model_id": "spark25",
+      "panel": "This exact top2-miss8 panel only",
+      "run_root_template": "/lambda/nfs/east-3/arc2026-drm/runs/spark_x25_4b_nvarc93k_top2_miss8_<arm>_20260902",
+      "expected_protocol": "prompt-only visible test input, isolated Bubblewrap execution, host-side scoring after raw generation freezes, no labels or execution feedback returned to model",
+      "required_metrics": ["official_task_macro_top1", "official_task_macro_top2", "exact_tasks", "query_hits", "error_queries", "usable_output_queries", "prompt_tokens", "completion_tokens", "wall_seconds", "points_per_hour", "nvarc_residual_union"],
+      "promotion": "No promotion from this residual panel alone; require a later task-disjoint union gate."
+    }
+  },
+  "label_safety": {
+    "solutions_sent_to_model": false,
+    "nvarc_predictions_sent_to_model": false,
+    "execution_results_sent_to_model": false,
+    "scoring_after_terminal_marker": true,
+    "query_labels_used_only_controller_side": true,
+    "raw_model_outputs_preserved": true
+  },
+  "archive_requirements": {
+    "required_files": ["collection_summary.json", "SOURCE_SHA256SUMS", "SHA256SUMS", "AUDIT_COMPLETE"],
+    "required_checks": ["source SHA256SUMS verified before scoring", "raw records and submission preserved", "protocol failures reported without normalization", "NVARC union does not overwrite valid baseline slots", "archive chmod read-only after sealing"]
+  }
+}

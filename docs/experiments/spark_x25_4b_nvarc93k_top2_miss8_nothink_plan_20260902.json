@@ -1,0 +1,50 @@
+{
+  "schema_version": "spark-x25-nvarc93k-top2-miss8-nothink-v1",
+  "purpose": "Test whether disabling Spark thinking converts the audited no-write failure into usable native OpenCode solvers.",
+  "comparison": "Matched against the terminal default-template Spark run on the identical eight-task NVARC top2-miss panel.",
+  "panel": {
+    "path": "docs/experiments/spark_x25_4b_nvarc93k_top2_miss8_panel_20260902.json",
+    "sha256": "75f766bab1d340583cd1801620b1b780b89463b6fa5b558ff3a9eba5f98bec91",
+    "task_ids": ["task_57", "task_61", "task_62", "task_77", "task_80", "task_82", "task_96", "task_100"]
+  },
+  "empty_baseline": {
+    "path": "/home/ubuntu/arc2026-staged/qwen38-opencode-arc15-occurrence2-confirm8-20260901/prepared/empty_baseline.json",
+    "sha256": "c569faf8fd497f2f770b71578dbc7a8f440c7048885fce2c99ee1e77165389d0"
+  },
+  "generation_label_safety": {
+    "solutions_sent_to_model": false,
+    "nvarc_predictions_sent_to_model": false,
+    "training_pairs_only_for_model_feedback": true,
+    "host_side_scoring_after_generation": true
+  },
+  "model": {
+    "repo": "XHToken/Spark-X2.5-4B",
+    "revision": "1e4c2477f330d1f11304d0dc092a9dbf4075f470",
+    "snapshot_receipt_sha256": "8bfe5fb14af5a8872b06e9ccedcd7439d9c7c94ad58236800c3200bb6bd1632c"
+  },
+  "runtime": {
+    "image_id": "sha256:04a8bc04f26c3d87b6f4ddc2357c4fd5e90e4b6e96e8752ccde4ef61a7706099",
+    "vllm_commit": "2cf0a6915ce544dc493a0990f2ea38d81601128a",
+    "plugin_commit": "3e1040e63a5907e4c748a485d6795d739dcd5bd6",
+    "enable_thinking": false,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8,
+    "max_num_batched_tokens": 16384
+  },
+  "opencode": {
+    "version": "1.18.23",
+    "variant": "xhigh",
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "prompt_only_test_inputs": true,
+    "sandbox_network_mode": "isolated",
+    "job_order": "visible-sjf"
+  },
+  "decision": {
+    "advance_if": "At least one solver is written, executable on all demonstrations, and yields a host-scored query hit without protocol violations.",
+    "reject_if": "Zero usable solvers or zero host-scored query hits. Do not repeat another prompt-only Spark variant."
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "format_version": 1,
+  "protocol": "nvarc93k-exact-kaggle-runtime-arc15-hard81-100-v1",
+  "run_id": "nvarc93k_exact_kaggle_runtime_arc15_hard81_100_local3090_20260901",
+  "question": "How well does the exact Kaggle NVARC93k notebook generalize to the disjoint ARC-1.5 hard81-100 panel, and what deployable top2 coverage does it add to the frozen LLaDA result?",
+  "panel": {
+    "source": "ARC-1.5 eval_set_100_hard",
+    "source_challenges_sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "source_solutions_sha256": "a6f5e5f24c874ce39644e7d4043d6d868cc419adf7313f52d1518f0e4b65ccb4",
+    "task_ids": [
+      "task_81",
+      "task_82",
+      "task_83",
+      "task_84",
+      "task_85",
+      "task_86",
+      "task_87",
+      "task_88",
+      "task_89",
+      "task_90",
+      "task_91",
+      "task_92",
+      "task_93",
+      "task_94",
+      "task_95",
+      "task_96",
+      "task_97",
+      "task_98",
+      "task_99",
+      "task_100"
+    ],
+    "task_count": 20,
+    "query_count": 20,
+    "role": "disjoint_clean_generalization_and_complementarity_panel",
+    "selection_used_solution_labels": false
+  },
+  "nvarc": {
+    "notebook": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+    "notebook_sha256": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "runner": "scripts/run_nvarc_notebook_local.py",
+    "runner_sha256": "01f20aff6515af7e6188a169cac7519a7a54d4e4c6a76055ee9ce14d702c2e33",
+    "model": "/media/jcole75/8T/arc2026-data/models/nvarc-qwen3-4b-step93000-kaggle",
+    "model_shard_sha256": [
+      "cc31de813e8b60b4171c679ae41ea2b5ad3540ebaff78709309e9b9db9f4dbab",
+      "fa7c9a84270bc2c620068842b534403770d5b4fca2a1101d4ccc005d1f157244"
+    ],
+    "settings_contract": "notebook_authoritative",
+    "train_aug_count": 32,
+    "inference_aug_count": 16,
+    "rescore_aug_count": 8,
+    "max_seq_length": 8192,
+    "end_seconds": 8400,
+    "timeout_seconds": 9000
+  },
+  "comparison": {
+    "llada_score": "/media/jcole75/8T/arc2026-runs/architects_llada_arc15_hard81_100_confirm20_ttt16_r4_a8_b2_step16_gh200b_20260901/run/independent_score.json",
+    "llada_frozen_top2_points": 11.0,
+    "report_nvarc_only_llada_only_union": true,
+    "deployment_constraint": "Report complementarity, but do not integrate LLaDA unless its Kaggle runtime is feasible."
+  },
+  "label_safety": {
+    "generation_input": "challenge file only",
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "solution_file_use": "host-side decoding validation and scoring only after candidate generation"
+  }
+}

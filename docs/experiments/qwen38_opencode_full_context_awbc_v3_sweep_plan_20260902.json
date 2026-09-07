@@ -1,0 +1,218 @@
+{
+  "schema_version": "qwen38-opencode-full-context-awbc-sweep-v3",
+  "status": "preregistered",
+  "objective": "Test whether one low-dose task-balanced epoch over exact production contexts can make verifier-improving native OpenCode mutations more reliable or cheaper without imitating long free-form reasoning or using query labels.",
+  "corpus": {
+    "path": "eval_out/qwen38_opencode_full_context_action_bc_train18_v1_20260902",
+    "objective": "full_context_native_mutation_productive_action_bc",
+    "sha256sums_sha256": "d2359f7ea490d2fcff6784cf4803016d9fbeb79b2dd6aaf73842ada6da796d9b",
+    "manifest_sha256": "9cd320a7ffa25fa0f79894f07380092244a8915fbbf90033e98d31f91cc87745",
+    "train_jsonl_sha256": "f3e19267b077ea46895f73e6ea718a5d59fddd7ea18515d744236a969a3fbf88",
+    "train_examples": 18,
+    "train_tasks": 15,
+    "validation_rows_present": false,
+    "validation_actions_present": false,
+    "validation_response_hashes_present": false,
+    "source_master_sha256s_sha256": "42c93cade2321a9a93d98453aa2bf848f1617f88e097da959b0e01b63ea0b04a"
+  },
+  "validation_generation": {
+    "path": "eval_out/qwen38_opencode_target_free_validation_context5_v1_20260902",
+    "sha256sums_sha256": "bcf4ba7cf440f5efbf0bd597cd63a9c0f2713dcb463446733f3a6e87a2760ca8",
+    "manifest_sha256": "b9b49eb20fdbc8a8f1802a2ac53dcb21ee3191f70f3c2ded8dc86133cf4563c3",
+    "contexts_jsonl_sha256": "2df7acac5612762a01e120db4fdeefc88ad844bb8c637eb5a869ed6cd2b85c1d",
+    "contexts": 5,
+    "tasks": 5,
+    "challenges_path": "data/arc-agi-2_evaluation_challenges.json",
+    "challenges_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_disjoint_from_training": true,
+    "final_assistant_responses_present": false,
+    "target_actions_present": false,
+    "mounted_by_training_process": false,
+    "host_verification_after_each_generated_response_is_frozen": true,
+    "verification_feedback_returned_to_model": false,
+    "sampling": {
+      "seeds": [
+        20260902,
+        20260903
+      ],
+      "temperature": 0.7,
+      "top_p": 0.95,
+      "top_k": 20,
+      "max_completion_tokens": 8192,
+      "reasoning_effort": "xhigh",
+      "enable_thinking": true,
+      "tool_choice": "auto",
+      "concurrency": 8,
+      "request_attempts": 1,
+      "request_timeout_seconds": 1200
+    },
+    "response_contract": {
+      "request_and_response_bytes_frozen_before_host_verification": true,
+      "accepted_native_actions": [
+        "write",
+        "edit"
+      ],
+      "all_returned_tool_calls_must_mutate_solver_py": true,
+      "assistant_content_with_native_actions_is_recorded_not_rejected": true,
+      "served_model_identity_required": true,
+      "generated_test_execution": false,
+      "host_verification_scope": "training_demonstrations_only"
+    },
+    "context_admission": {
+      "schema_version": "qwen38-opencode-full-context-awbc-context-admission-v1",
+      "normalization": "deep-copy tool-call arguments from JSON strings to objects before exact chat-template rendering",
+      "add_generation_prompt": true,
+      "enable_thinking": true,
+      "context_size": 65536,
+      "output_limit": 8192,
+      "maximum_prompt_tokens": 22364,
+      "longest_prompt_task_id": "31f7f899",
+      "margin_tokens": 34980,
+      "rows": {
+        "16de56c4": {
+          "prompt_tokens": 18147,
+          "rendered_chars": 64612,
+          "rendered_sha256": "08d3e18643af4619660d1d1bab620e9e6ed2845ddda8b4a75b297cc3107a1596",
+          "token_ids_sha256": "6c60a44be8636ed68fe41ed27a3d5852a41da60e0d4a35fcd04fd2a840c0798d"
+        },
+        "31f7f899": {
+          "prompt_tokens": 22364,
+          "rendered_chars": 72433,
+          "rendered_sha256": "e991b0c1bc6267f5325428a61ae16b51a1349cc8d1cd125d30e180e25a8fef4a",
+          "token_ids_sha256": "069dd44c1d2fe7efcb0c4ccf705b804cb18606ffe2bebcf6aeda126a0cb2cb82"
+        },
+        "3dc255db": {
+          "prompt_tokens": 17765,
+          "rendered_chars": 63809,
+          "rendered_sha256": "dc7348ed5fef60a78470c7e5352f94c9154abc3c88be9a891377246da0d3d6b5",
+          "token_ids_sha256": "22c2a82b6907a1d4d9b3ed9e720035f1f577eeb05d2dee609a7655547eaaf728"
+        },
+        "4c3d4a41": {
+          "prompt_tokens": 13665,
+          "rendered_chars": 57651,
+          "rendered_sha256": "c65f1d55e82aff07901d00ec62974b290a977cde39c36ce747359b70280936cf",
+          "token_ids_sha256": "b1a3d4cf935be1b890440918092a3f8c0d2a298a0c7b3bf4c03a38c969860987"
+        },
+        "d35bdbdc": {
+          "prompt_tokens": 20422,
+          "rendered_chars": 63184,
+          "rendered_sha256": "41eff443b87b67414db8a53086bb20c27cd1ca72de0f0f6fa5317f27c41191b3",
+          "token_ids_sha256": "fb9fb5b497916e8673111fe54e08acdedfedd000f8de4cdde34cf997c1a3c675"
+        }
+      },
+      "real_server_mixed_model_concurrency": 8,
+      "real_server_admission_required_before_validation_generation": true
+    }
+  },
+  "model": {
+    "repo": "Qwen/Qwen3.8-27B",
+    "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "snapshot_marker_sha256": "4cf6055c19b49b0b885f4b2eaa2ae3b7bf46be00cef6f18782e16b8f55d6a962",
+    "dtype": "bfloat16"
+  },
+  "tokenizer": {
+    "identity": "exact-qwen38-nvfp4-served-tokenizer-20260902",
+    "files": {
+      "tokenizer.json": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+      "tokenizer_config.json": "529f30018c36dca5387c99b5edf368287f386f2c32d3790aa7141956bc5119fa",
+      "chat_template.jinja": "12827f24b742ea4e80cdc12dbcf9622227056b9f797252a3149263d4f9aaadce"
+    },
+    "tokenization_audit_sha256": "752b4fe2a2dedb03b6422e27512f0b9e81b58c02feb8bf98a6bfbc799662da44",
+    "render_contract": {
+      "enable_thinking": true,
+      "reasoning_effort": "xhigh",
+      "preserve_thinking": true,
+      "tool_argument_transport": "byte-exact JSON string parsed to object on a deep copy",
+      "tool_schema_transport": "stable vLLM Pydantic field order",
+      "target_transform": "on a deep copy remove final response content and reasoning; retain only native write/edit tool calls and terminal boundary",
+      "tool_call_ids_supervised": false
+    }
+  },
+  "token_accounting": {
+    "rows": 18,
+    "maximum_tokens": 35957,
+    "action_maximum_tokens": 1234,
+    "over_context_rows": 0,
+    "context_limit": 65536,
+    "train_total_tokens": 397489,
+    "train_action_tokens": 13014,
+    "validation_tokens_read_by_training": 0
+  },
+  "training": {
+    "max_sequence_length": 65536,
+    "gradient_accumulation_steps": 2,
+    "checkpoints": [
+      2,
+      4,
+      9
+    ],
+    "lora_r": 4,
+    "lora_alpha": 8,
+    "lora_dropout": 0.05,
+    "weight_decay": 0.0,
+    "gradient_clip_norm": 1.0,
+    "optimizer": "AdamW",
+    "schedule": "constant",
+    "action_only_final_turn_loss": true,
+    "final_reasoning_supervised": false,
+    "task_balanced_weighting": true,
+    "selective_logits": true,
+    "advantage_weighting": "verifier weight divided by source-task frequency, then normalized by the training-split mean",
+    "example_order": "one complete 18-example epoch; short, medium, and long full-sequence buckets shuffled deterministically within bucket and interleaved round-robin",
+    "seed": 20260902,
+    "activation_checkpointing": true,
+    "longest_sequence_admission_required": true
+  },
+  "checkpointed_arms": [
+    {
+      "id": "fullctx_lr1e6",
+      "learning_rate": 1e-6
+    }
+  ],
+  "selection": {
+    "development_only": true,
+    "select_at_most_one_checkpoint": true,
+    "cross_entropy_role": "finite-loss and regression diagnostic only; never checkpoint selection",
+    "primary_metric": "task-disjoint validation native-action generation followed by immutable demonstration-only verification",
+    "eligibility": [
+      "finite training metrics and complete checkpoint receipts",
+      "valid native-call rate at least frozen base",
+      "at least three of five tasks receive a verifier-improving mutation",
+      "at least two of five tasks reach full-demonstration pass",
+      "zero verifier regressions",
+      "full-pass and improvement counts at least frozen base",
+      "either at least 15 percent fewer generated tokens or one additional full pass with no more than 5 percent extra tokens",
+      "adapter and receipt identities complete"
+    ],
+    "tie_breakers": [
+      "more full-demonstration passes",
+      "more verifier-improving mutations",
+      "fewer generated tokens",
+      "fewer optimizer updates",
+      "lower latency"
+    ],
+    "promotion": false,
+    "next_gate": "new task-disjoint matched production OpenCode generation versus frozen base; only generation evidence can promote"
+  },
+  "label_safety": {
+    "query_labels_used": false,
+    "evaluation_labels_used": false,
+    "evaluation_time_adaptation": false,
+    "training_demonstration_verifier_weights_only": true,
+    "validation_rows_mounted_by_training": false,
+    "validation_actions_mounted_by_training": false,
+    "validation_response_hashes_mounted_by_training": false,
+    "test_outputs_available_to_training": false,
+    "source_tasks_are_unbiased_evaluation": false
+  },
+  "resource_policy": {
+    "gpu_launch_authorized": false,
+    "current_gh200_state": "user_reserved",
+    "launch_requires_explicit_user_release": true,
+    "fresh_ownership_and_zero-request_check_required": true,
+    "single_arm": "fullctx_lr1e6",
+    "additional_learning_rates_or_epochs_authorized": false,
+    "hard_bound_seconds_per_arm": 10800,
+    "production_server_must_be_restored_on_every_exit": true
+  }
+}

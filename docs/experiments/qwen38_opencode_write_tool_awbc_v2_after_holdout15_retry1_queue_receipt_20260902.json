@@ -1,0 +1,26 @@
+{
+  "format_version": "qwen38-opencode-write-tool-awbc-v2-successor-queue-v1",
+  "queued_utc": "2026-09-02T12:25:20Z",
+  "host": "ubuntu@192.222.56.189",
+  "dependency_service": "arc-gh200b-qwen38-canonical-sft-holdout15-confirm-retry1-20260902.service",
+  "dependency_root": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft_holdout15_confirm_retry1_c8_gh200b_20260902",
+  "gate_service": "arc-gh200b-qwen38-write-tool-awbc-v2-after-holdout15-retry1-20260902.service",
+  "successor_service": "arc-gh200b-qwen38-write-tool-awbc-v2-sweep-20260902.service",
+  "dependency_markers": [
+    "REMOTE_GENERATION_COMPLETE",
+    "SERVER_RESTORED",
+    "LOCAL_AUDIT_COMPLETE"
+  ],
+  "fail_closed": true,
+  "gpu_handoff_at_queue": false,
+  "sha256": {
+    "queue_manifest": "ca6b9f190e6c82a948b1e5e644998e856303cff7e2f874f87cb8a40eb73cda50",
+    "queue_script": "3a9e8d0de19c0d22e2829bfa1b62734f7aa947814ae22c46b920419b9d7046ff",
+    "gate_service": "c05fd104f25c7aa229a01c5559c9f511923be51dcdc3a2994bbe6c167850b7fa",
+    "successor_service": "6e502dcfed0163e543490c378fefef675b06afd2e87dcae995a2f9392b749f5d"
+  },
+  "notes": [
+    "The gate polls the already-running predecessor and exits immediately on predecessor failure.",
+    "On success it additionally requires the controller audit marker, restored exact production server, zero requests, verified AWBC stage, and no other active ARC service before releasing the successor."
+  ]
+}

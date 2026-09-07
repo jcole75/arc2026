@@ -1,0 +1,152 @@
+{
+  "schema_version": "qwen38-atomic-commit-nvarc-miss8-v1",
+  "status": "preregistered_before_generation",
+  "created_utc": "2026-09-02T21:23:49Z",
+  "purpose": "Test whether an atomic training-only commit tool plus immediate full-pass stopping improves deployable OpenCode coverage or efficiency on frozen NVARC93K residual misses.",
+  "score_role": "Post-hoc residual-development panel selected with prior NVARC correctness. It measures complementary mechanism utility and is not an unbiased ARC score estimate.",
+  "dependencies": {
+    "panel_path": "docs/experiments/spark_x25_4b_nvarc93k_top2_miss8_panel_20260902.json",
+    "panel_sha256": "75f766bab1d340583cd1801620b1b780b89463b6fa5b558ff3a9eba5f98bec91",
+    "empty_baseline_path": "docs/experiments/qwen38_atomic_commit_nvarc_miss8_empty_baseline_20260902.json",
+    "empty_baseline_sha256": "8fbd900723c7650b9c4cb4e636b88f81f82389b128276712430a98e40565b7d4",
+    "challenge_path": "data/arc-agi-1-5_eval_set_100_hard_challenges.json",
+    "challenge_sha256": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "solution_path_controller_only": "data/arc-agi-1-5_eval_set_100_hard_solutions.json",
+    "solution_sha256_controller_only": "a6f5e5f24c874ce39644e7d4043d6d868cc419adf7313f52d1518f0e4b65ccb4",
+    "nvarc_hard51_80_submission_sha256": "f766532cff616d84735e264102f7a537cdd0dbbf9789df44ac4af3bfc22c01f3",
+    "nvarc_hard81_100_submission_sha256": "bbf1f0a8530b5f27206218be6fc14a492d30bfd1f74b49fd7f2c010704d87fc8"
+  },
+  "panel": {
+    "task_ids": [
+      "task_57",
+      "task_61",
+      "task_62",
+      "task_77",
+      "task_80",
+      "task_82",
+      "task_96",
+      "task_100"
+    ],
+    "tasks": 8,
+    "queries": 8,
+    "training_pairs_per_task": 4,
+    "nvarc_top2_baseline_points": 0.0,
+    "selection_used_prior_labels": true
+  },
+  "model": {
+    "served_model_id": "qwen38-nvfp4",
+    "model_root": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+    "runtime": "vllm/vllm-openai:v0.27.1",
+    "precision": "NVFP4"
+  },
+  "matched_crossover": {
+    "replicates": 2,
+    "replicate_order": [
+      ["control", "candidate"],
+      ["candidate", "control"]
+    ],
+    "seed_limitation": "The production OpenCode path does not expose a deterministic request seed. These are independent fresh sessions with counterbalanced order, not seeded replay.",
+    "total_task_sessions": 32,
+    "concurrency": 8
+  },
+  "shared_opencode_protocol": {
+    "runner_sha256": "13770c362cd0fb78fb574a5bfe05dca5132d3718ec46a7af9344bdc2fe965186",
+    "protocol_sha256": "dc686a6d833072c4969c8767d0984ae74255fc2bb9c7297ef3b3652394f4d598",
+    "harness_sha256": "ea75d0c367a48bd4d9978536ccdc9ffb3028960ea7eca56d3b020b4efef27810",
+    "reasoning": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "detailed_training_feedback": true,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "precommit_timeout_seconds": 1,
+    "recovery_timeout_seconds": 1,
+    "final_candidate_timeout_seconds": 1,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "opencode_sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "arm_deadline_seconds": 1320,
+    "final_buffer_seconds": 60
+  },
+  "arms": {
+    "control": {
+      "generic_read_write_edit_shell_tools": true,
+      "atomic_commit_tool": false,
+      "stop_on_training_pass": false
+    },
+    "candidate": {
+      "generic_write_edit_patch_shell_tools": false,
+      "atomic_commit_tool": true,
+      "stop_on_training_pass": true,
+      "tool": "commit_solver",
+      "tool_effect": "The host compiles and scores each complete solver only on immutable training demonstrations, returns bounded score deltas, escrows the best source, and terminates immediately on a full training pass.",
+      "atomic_tool_runtime": "runtime/opencode-node-modules"
+    },
+    "design_note": "This is a bundled deployment-policy comparison. It intentionally tests the complete atomic commit plus immediate-stop mechanism rather than estimating separate causal effects for each design element."
+  },
+  "offline_validation": {
+    "full_evaluator_smoke": "/tmp/opencode-atomic-evaluator-e2e-20260902-r3/SMOKE_RESULT.json",
+    "full_evaluator_smoke_sha256": "ef120e1a7f0e2667498cd7d69b09de036ccea6346549396eba4542d90610ffb4",
+    "expected": {
+      "status": "PASS",
+      "atomic_commits": 1,
+      "full_pass_commits": 1,
+      "model_requests": 2,
+      "top1_correct": true
+    }
+  },
+  "auditor": {
+    "path": "scripts/audit_qwen38_atomic_commit_nvarc_miss8.py",
+    "sha256": "6f28a8b9b06666f5e90c9fcbba985a4c791ba32bb3375c2cce2ef065c7fa165f"
+  },
+  "label_safety": {
+    "generation_inputs": "challenge training pairs and prompt-only test inputs",
+    "model_hidden": "solution labels, NVARC predictions and correctness, host test execution results, and scores",
+    "test_execution": "Each task solver is host-executed only after that model session freezes; no execution result returns to a model.",
+    "solutions": "Controller scorer only after all four generation arms freeze.",
+    "atomic_feedback": "Training demonstrations only; test inputs are never executed by the atomic verifier.",
+    "query_labels_to_generation_or_adaptation": false
+  },
+  "metrics": {
+    "quality": [
+      "official task-macro top1 and top2",
+      "exact tasks",
+      "query hits",
+      "error queries",
+      "NVARC93K union points"
+    ],
+    "efficiency": [
+      "completion tokens",
+      "aggregate task seconds",
+      "c8 critical-path wall seconds",
+      "points per hour",
+      "solves per hour"
+    ],
+    "mechanism": [
+      "atomic commit count",
+      "improving commit count",
+      "full-training-pass commit count",
+      "best-solver escrow integrity"
+    ],
+    "protocol": [
+      "sandbox and label integrity",
+      "zero test execution in atomic feedback",
+      "runtime and source hashes"
+    ]
+  },
+  "decision": {
+    "non_regression_scope": "Pooled and each crossover replicate must not regress official top2 points, exact tasks, query hits, or error queries.",
+    "efficiency_path": "Quality non-regression plus at least 15 percent fewer completion tokens or at least 15 percent less c8 critical-path wall time.",
+    "quality_path": "At least one additional pooled official top2 point with no other quality regression and no more than 10 percent higher token or wall cost.",
+    "both_zero": "Reject the atomic mechanism if both arms score zero regardless of nominal efficiency.",
+    "next_if_pass": "Advance to a newly frozen unbiased NVARC-union and Kaggle-L4 runtime gate; do not promote this biased-panel result directly.",
+    "next_if_fail": "Reject the atomic mechanism and preserve the current NVARC93K plus visible-SJF OpenCode notebook."
+  }
+}

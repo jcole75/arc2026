@@ -1,0 +1,80 @@
+{
+  "schema_version": "qwen38-canonical-sft-round-b-dev6-k2-v1",
+  "status": "preregistered_before_round_b_generation",
+  "purpose": "Fresh-seed replicated confirmation of the three Round-A learning-rate winners. This remains a public-training development screen, not notebook promotion evidence.",
+  "dependencies": {
+    "selection_plan_sha256": "ac5f7d4060bebcd25036d874bd87ca5800dc50d58fb66a2757d875a31a29f9fa",
+    "round_a_selection_sha256": "392ea015ebb4cdc0cb2521f1a1e9b0da433affe734785bd528c942691110afc1",
+    "round_a_archive_manifest_sha256": "3abe279ae1083bbfec8bdfd273205ba16763be60b3e5de41dcc43e6532ff3d41",
+    "required_remote_markers": ["REMOTE_GENERATION_COMPLETE", "SERVER_RESTORED", "LOCAL_AUDIT_COMPLETE"]
+  },
+  "panel": {
+    "task_ids": ["17cae0c1", "2072aba6", "87ab05b8", "94f9d214", "9968a131", "f2829549"],
+    "tasks": 6,
+    "interpretation": "teacher-success-conditioned public-training development panel"
+  },
+  "arms": {
+    "base": "qwen38-sft-base",
+    "selected_candidates": [
+      {"arm_id": "sft_lr1e6", "checkpoint": 4, "learning_rate": 0.000001, "adapter_model_sha256": "6d096659dc36acf8e85db557293d667dcd9a5b2dac87bf945737e5a728046432", "adapter_config_sha256": "a1cf718ffb5b20097b994d64942a1acdd03ad50693db25b92a486ecad2d1617d"},
+      {"arm_id": "sft_lr5e6", "checkpoint": 8, "learning_rate": 0.000005, "adapter_model_sha256": "6cd2702046a50aebeb9cadb60c5bc7639e0efa4e8d936f2a9b4fa3057e82b788", "adapter_config_sha256": "7618e2bb6d391728699ec35ba14a0a55d626ff32f8801f30fb745ec6a7650543"},
+      {"arm_id": "sft_lr1e5", "checkpoint": 4, "learning_rate": 0.00001, "adapter_model_sha256": "ccef03797cc6133f7f88b41d87283a23e2feb2a4c16a87a787645d77db9b1a05", "adapter_config_sha256": "2ffd02b38574b5576b43c2c0db2978d80c287ec0fb00437d04a85bf54d9e4614"}
+    ],
+    "total_arms": 4
+  },
+  "generation": {
+    "samples_per_task": 2,
+    "base_seed": 20265002,
+    "fresh_relative_to_round_a_seed": 20264902,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "thinking": false,
+    "context_tokens": 16384,
+    "max_tokens": 7936,
+    "concurrency": 16,
+    "expected_requests_per_arm": 12,
+    "expected_total_requests": 48,
+    "request_timeout_seconds": 900,
+    "request_retries": 2
+  },
+  "context_admission": {
+    "tokenizer_snapshot": "/media/jcole75/8T/1aaa-2026-arc-data/work/reference/tokenizers/Qwen__Qwen3.8-27B/1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+    "tokenizer_json_sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "longest_task_id": "17cae0c1",
+    "maximum_prompt_tokens": 613,
+    "requested_output_tokens": 7936,
+    "context_tokens": 16384,
+    "minimum_margin_tokens": 128,
+    "actual_margin_tokens": 7835,
+    "method": "AutoTokenizer.apply_chat_template with one user message, add_generation_prompt=true, enable_thinking=false"
+  },
+  "server": {
+    "model": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "dtype": "bfloat16",
+    "vllm_image": "vllm/vllm-openai:v0.27.1",
+    "max_model_len": 16384,
+    "max_num_seqs": 16,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "enable_lora": true,
+    "max_lora_rank": 8,
+    "max_loras_in_batch": 1,
+    "max_cpu_loras": 3
+  },
+  "label_safety": {
+    "generation_inputs": "public training challenge JSON only",
+    "solutions_opened": "controller only after every arm has GENERATION_COMPLETE",
+    "test_outputs_sent_to_model": false,
+    "evaluation_or_holdout_tasks": false
+  },
+  "selection": {
+    "selector": "scripts/select_qwen38_canonical_sft_checkpoints_v2.py",
+    "stage": "b",
+    "pooled_samples_per_task": 4,
+    "maximum_selected": 2,
+    "promotion": false,
+    "next_required_gate": "matched production OpenCode crossover, followed by untouched24"
+  }
+}

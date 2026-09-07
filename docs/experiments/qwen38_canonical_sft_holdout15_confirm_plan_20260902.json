@@ -1,0 +1,110 @@
+{
+  "schema_version": "qwen38-canonical-sft-holdout15-confirm-v1",
+  "status": "preregistered_before_generation",
+  "purpose": "Confirm whether the LR1e-6 step4 compact SFT adapter's OpenCode quality gain transfers to the longstanding evaluation holdout15, and disambiguate model throughput from extra work caused by fewer early failures.",
+  "evidence_context": {
+    "matched_gate8_result": "candidate 5/8 in each replicate versus control 3/8 and 4/8; candidate used 4.02 percent fewer completion tokens but 42.3 percent more summed arm wall time",
+    "shared_success_timing": "on the six task-replicate cases solved by both arms, candidate task time was 2545.87s versus control 3076.73s, 17.25 percent faster",
+    "why_confirmation_is_needed": "arm wall time was confounded by the candidate continuing to produce correct solvers on tasks where the control failed earlier"
+  },
+  "dependencies": {
+    "selection_plan_sha256": "ac5f7d4060bebcd25036d874bd87ca5800dc50d58fb66a2757d875a31a29f9fa",
+    "round_b_selection_sha256": "724034f5bc5e53811716937a53c06bca7663677b0a3db437f40569ae9e69ccd8",
+    "round_b_archive_manifest_sha256": "aa41aa2bd0edd6595413c3600bc542f7cec2a1126779521b2861c198758813d2",
+    "matched_gate8_archive_manifest_sha256": "163928c2a0001c1857a3ad2ec3f83c21288ed73325435fd370086741ffab27e1",
+    "panel_sha256": "5208925ad11a8499be39016611ee86cb0b4f6ef116b0c31eb445e96c782b0e48",
+    "empty_baseline_sha256": "4f1133e57ba3254db32be13543450ebfbc961460ea7c12866b8127b028afc50c"
+  },
+  "panel": {
+    "path": "docs/experiments/qwen38_canonical_sft_holdout15_confirm_panel_20260902.json",
+    "task_ids": [
+      "221dfab4", "2d0172a1", "332f06d7", "446ef5d2", "53fb4810",
+      "581f7754", "7666fa5d", "78332cb0", "7b0280bc", "88bcf3b4",
+      "8f215267", "9bbf930d", "b6f77b65", "dd6b8c4b", "e12f9a14"
+    ],
+    "tasks": 15,
+    "queries": 25,
+    "evaluation_holdout": true,
+    "historical_panel_reuse": true,
+    "unbiased_score_estimate": false,
+    "canonical_sft29_overlap_tasks": 0
+  },
+  "empty_baseline": {
+    "path": "docs/experiments/qwen38_canonical_sft_holdout15_confirm_empty_20260902.json",
+    "all_attempts_empty": true
+  },
+  "model": {
+    "base": "/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "precision": "bfloat16",
+    "control_model_id": "qwen38-sft-base",
+    "candidate_model_id": "sft_lr1e6_s4",
+    "candidate_adapter": "/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft29_checkpoint_sweep_gh200b_20260902/arms/sft_lr1e6/checkpoint-4/adapter",
+    "adapter_model_sha256": "6d096659dc36acf8e85db557293d667dcd9a5b2dac87bf945737e5a728046432",
+    "adapter_config_sha256": "a1cf718ffb5b20097b994d64942a1acdd03ad50693db25b92a486ecad2d1617d"
+  },
+  "server": {
+    "vllm_image": "vllm/vllm-openai:v0.27.1",
+    "max_model_len": 65536,
+    "max_num_seqs": 8,
+    "max_num_batched_tokens": 16384,
+    "gpu_memory_utilization": 0.95,
+    "enable_lora": true,
+    "max_lora_rank": 8,
+    "max_loras_in_batch": 1,
+    "max_cpu_loras": 1,
+    "prefix_caching": false
+  },
+  "matched_confirmation": {
+    "runs_per_arm": 1,
+    "run_order": ["candidate", "control"],
+    "order_reason": "counterbalance the first control-then-candidate order in the preceding matched gate while keeping this confirmation bounded",
+    "seed_limitation": "The production OpenCode path exposes no request seed. These are fresh sessions, not deterministic replay.",
+    "total_task_sessions": 30,
+    "concurrency": 8
+  },
+  "shared_opencode_protocol": {
+    "opencode_version": "1.18.21",
+    "runner_sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8",
+    "protocol_sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64",
+    "harness_sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386",
+    "reasoning": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "stop_on_training_pass": false,
+    "detailed_training_feedback": true,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "airv_mode": "single",
+    "structured_synthesis_prompt": true,
+    "single_code_only": true,
+    "code_only_phase2_prompt": true,
+    "job_order": "visible-sjf",
+    "prompt_only_test_inputs": true,
+    "opencode_sandbox": "bubblewrap",
+    "sandbox_network_mode": "isolated",
+    "arm_deadline_seconds": 2520,
+    "final_buffer_seconds": 60
+  },
+  "label_safety": {
+    "generation_inputs": "evaluation challenge JSON only: supplied training pairs and prompt-only test inputs",
+    "test_execution": "host sandbox only after each task's model session freezes; execution results never return to a model or adaptation",
+    "solutions": "controller scorer only after both arms freeze",
+    "query_labels_to_generation_or_adaptation": false
+  },
+  "metrics": {
+    "primary": ["official task-macro top1 and top2", "exact tasks", "query hits", "error queries"],
+    "efficiency": ["completion tokens", "aggregate task seconds", "c8 arm wall", "points per hour"],
+    "confounder_controls": ["intersection-of-exact-tasks time", "candidate-only and control-only exact task time", "vLLM generation and prompt token counter deltas", "successful and aborted request counter deltas"],
+    "protocol": ["sandbox and label integrity", "training-pass escrow integrity", "frozen adapter and runtime hashes"]
+  },
+  "decision": {
+    "quality_non_regression": "candidate official top2, exact top2, and query-hit top2 are each at least control, with no more error queries",
+    "quality_gain_path": "quality non-regression plus a strict gain in official top2, exact top2, or query hits; points/hour at least 0.90 control; shared-exact-task time no more than 1.10 control when the intersection is nonempty",
+    "efficiency_tie_path": "quality non-regression with equal primary quality; completion tokens no more than 0.90 control and shared-exact-task time no more than control",
+    "next_if_confirmed": "measure union with a frozen NVARC source and test Kaggle-deployable adapter/runtime packaging before notebook integration",
+    "next_if_not_confirmed": "do not deploy compact SFT; resume native write-tool AWBC v2",
+    "promotion": false
+  }
+}

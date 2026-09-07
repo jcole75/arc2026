@@ -1,0 +1,65 @@
+{
+  "schema_version": "mdlarc-pilot10-airv128-arc2-eval120-local3090-plan-v2",
+  "status": "terminal_rejected_pre_generation",
+  "objective": "Measure whether the frozen 10-epoch mdlARC checkpoint has any ARC-AGI-2 public-evaluation relevance before spending approximately 1-8 hours on longer local training.",
+  "model": {
+    "repo": "mvakde/mdlARC",
+    "repo_commit": "8afc20decf8f906403193e50d23030a2413c2f7a",
+    "checkpoint_path": "/media/jcole75/8T/arc2026-external/mdlARC/runs/local3090_pilot10_a8/tiny.pt",
+    "checkpoint_sha256": "05883c75e37f550c0417bf79c9f7b236d19614ab8c85054cadb958aafcf85fa7",
+    "training_epochs": 10,
+    "training_augmentation_cap": 8,
+    "parameters": 76597248
+  },
+  "runtime": {
+    "repo_path": "/media/jcole75/8T/arc2026-external/mdlARC",
+    "python": "/home/jcole75/arc2026/.venv/bin/python",
+    "eval_script": "eval_checkpoint_views.py",
+    "eval_script_sha256": "3d9fb7adb855e2205c6495f8b24d3666920de237c22668c6768111c4f9ccbf23",
+    "evaluate_module_sha256": "8280053d2f5b5045635984633cac7e016b416db3f92d55f7fd0ca4067aced8cd",
+    "disable_model_compile": true,
+    "gpu": "NVIDIA GeForce RTX 3090"
+  },
+  "evaluation": {
+    "challenge_path": "/home/jcole75/arc2026/data/arc-agi-2_evaluation_challenges.json",
+    "challenge_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "solution_path": "/home/jcole75/arc2026/data/arc-agi-2_evaluation_solutions.json",
+    "solution_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+    "tasks": 120,
+    "views": 128,
+    "batch_size": 100,
+    "run_name": "local3090_pilot10_airv128_arc2_eval120_retry1",
+    "hard_bound_seconds": 1800
+  },
+  "prior_attempt": {
+    "run_name": "local3090_pilot10_airv128_arc2_eval120",
+    "status": "pre_generation_harness_failure",
+    "cause": "The evaluator inherited the checkpoint's ARC-1 and ConceptARC task whitelist while loading the disjoint ARC-2 evaluation file.",
+    "gpu_evaluation_started": false,
+    "preserve": true
+  },
+  "retry1": {
+    "run_name": "local3090_pilot10_airv128_arc2_eval120_retry1",
+    "status": "pre_generation_architecture_guard",
+    "cause": "The checkpoint config contains 1307 learned per-task embeddings, while the disjoint ARC-2 panel has 120 unseen task identities. The repository correctly rejected the task-count mismatch; assigning the new tasks arbitrary old embedding indices would not be a valid zero-shot evaluation.",
+    "gpu_evaluation_started": false,
+    "preserve": true
+  },
+  "label_safety": {
+    "solutions_available_to_generation": false,
+    "solutions_opened_only_by_host_scorer_after_submission_generation": true,
+    "scores_returned_to_model": false,
+    "adaptation_or_training_during_evaluation": false,
+    "public_evaluation_is_unbiased_after_this_run": false
+  },
+  "decision": {
+    "continue_longer_mdlarc_training_if": [
+      "at least 2.0 official task-macro points on ARC-AGI-2 evaluation120",
+      "zero infrastructure errors",
+      "runtime is compatible with a bounded second-stage role"
+    ],
+    "outcome": "Do not run this frozen checkpoint on unseen ARC-2 tasks. A valid successor would need an architecture without learned task identity embeddings or explicit per-task adaptation that creates and trains new embeddings using demonstrations only.",
+    "otherwise": "Do not prioritize a long mdlARC replication for ARC-AGI-2; return the local GPU to LLaDA or other target-specific work.",
+    "promotion": false
+  }
+}

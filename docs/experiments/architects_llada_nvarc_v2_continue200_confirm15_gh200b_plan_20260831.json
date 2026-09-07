@@ -1,0 +1,163 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_nvarc_v2_continue200_confirm15_gh200b_20260831",
+  "protocol": "architects-llada-nvarc-v2-pairwise-continuation-confirm15-v1",
+  "question": "Does persistent pairwise masked-output LoRA continuation of the public recursive LLaDA checkpoint on the rebuilt balanced NVARC v2 corpus improve zero-shot confirm15 coverage without query-label leakage?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "panel_role": "frozen confirm15 engineering panel previously used for LLaDA inference and TTT curves",
+    "training_uses_query_labels": false,
+    "generation_uses_query_labels": false,
+    "primary_selection_metric": "official task-macro top2, then top1, then fewer continuation steps",
+    "deployment_metric": "complementary official points and exact tasks over the frozen production candidate bank"
+  },
+  "dataset": {
+    "name": "nvarc_augmented_rebuilt_v2_balanced",
+    "manifest_sha256": "041a924d5b04a8dc7b7467fb9b9555b21a848f6cdcaf2e4b0d3c258ebc9f3885",
+    "sample_sha256": "be268ff4a5a613af694cf7f8da96d0a25649625dbb0893d65f374ac7c0e6f23d",
+    "sample_rows": 17920,
+    "sample_selection": "512 deterministic physical rows from each of 32 shards plus 512-row supplements for mini, concept, and code_offspring",
+    "sources": [
+      "nvarc_full",
+      "nvarc_training",
+      "arc2_training",
+      "rearc_train",
+      "mini",
+      "concept",
+      "re_arc_eval",
+      "arc_one_point_five",
+      "symbolic_offspring",
+      "code_offspring"
+    ],
+    "holdout": {
+      "exact_pair_hashes_excluded": 144,
+      "excluded_arc_task_ids": 30
+    }
+  },
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Fraser__LLaDA-8B-Recursive-ARC",
+    "source": "Fraser/LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "tokenizer_json_sha256": "c92a44d341cdfe70ba0a9dc6331b52d0f5e489bd35d89766885aa7927e52fceb",
+    "vocab_size": 85,
+    "base_parameters": 7064438080,
+    "dtype": "bfloat16"
+  },
+  "training": {
+    "steps": 200,
+    "evaluation_checkpoints": [
+      0,
+      16,
+      64,
+      200
+    ],
+    "minimum_sample_rows": 16000,
+    "minimum_valid_rows": 15000,
+    "gradient_accumulation_steps": 4,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00002,
+    "embedding_learning_rate": 0.000002,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "warmup_steps": 10,
+    "cosine_cycles": 0.5,
+    "logging_steps": 4,
+    "seed": 20260831,
+    "objective": "two randomly selected NVARC-v2 demonstration pairs per microbatch; one randomly selected output segment partially masked; cross entropy only on masked output tokens; random dihedral/color transform and pair order per microbatch",
+    "optimizer": "torch.optim.AdamW with 32-bit states",
+    "checkpoint_contract": "adapter at every evaluation checkpoint; optimizer, scheduler, RNG, and exact data order/cursor at final checkpoint"
+  },
+  "panel": {
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "task_count": 15,
+    "query_count": 25
+  },
+  "evaluation": {
+    "task_ids": [
+      "221dfab4",
+      "2d0172a1",
+      "332f06d7",
+      "446ef5d2",
+      "53fb4810",
+      "581f7754",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "88bcf3b4",
+      "8f215267",
+      "9bbf930d",
+      "b6f77b65",
+      "dd6b8c4b",
+      "e12f9a14"
+    ],
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 8,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input",
+    "seed": 20260831
+  },
+  "runtime": {
+    "host": "ubuntu@192.222.56.189",
+    "gpu": "NVIDIA GH200 480GB",
+    "python": "3.10.12",
+    "torch": "2.7.0",
+    "transformers": "4.57.0",
+    "peft": "0.20.0",
+    "cuda": "12.8",
+    "timeout_seconds": 7200
+  },
+  "label_safety": {
+    "training_corpus_excludes_frozen_holdout_ids": true,
+    "training_corpus_excludes_frozen_holdout_pair_hashes": true,
+    "runner_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "minimum_official_top2_points": 2.0,
+    "requires_positive_top2_delta_over_step0": true,
+    "requires_zero_training_or_generation_errors": true,
+    "requires_protocol_clean": true,
+    "if_promoted": "resume exact lineage toward 1000 steps and evaluate zero-shot plus per-task TTT/AIRV at selected checkpoints",
+    "if_not_promoted": "stop this recipe and prioritize compact verified-code distillation"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "format_version": "qwen38-opencode-two-pair-reveal-dev4-recovery-plan-v1",
+  "status": "frozen_reveal_only_recovery",
+  "question": "Can two complete training pairs establish a useful solver hypothesis quickly, with additional pairs revealed only after private all-training verification fails?",
+  "host": "ubuntu@192.222.56.189",
+  "failed_predecessor_service": "arc-gh200b-qwen38-opencode-two-pair-reveal-dev4-20260901.service",
+  "failed_predecessor_root": "/home/ubuntu/arc2026/eval_out/qwen38_opencode_two_pair_reveal_dev4_gh200b_20260901",
+  "failure_class": "runner incorrectly treated one ordinary 1200-second task budget exhaustion as an infrastructure failure after three other control tasks completed",
+  "recovery_scope": "stateful_reveal arm only; never regenerate completed full-context controls",
+  "task_ids": [
+    "2d0172a1",
+    "8f215267",
+    "4c416de3",
+    "581f7754"
+  ],
+  "settings": {
+    "model": "qwen38-nvfp4",
+    "endpoint": "http://127.0.0.1:8000",
+    "opencode_variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 4,
+    "total_timeout_seconds_per_task_arm": 1200,
+    "initial_reveal_pairs": 2,
+    "probe_prediction_enabled": false,
+    "steps_per_reveal": 6,
+    "prompt_only_test_inputs": true,
+    "host_only_test_execution": true,
+    "network_isolated": true
+  },
+  "runtime": {
+    "runner_sha256": "b44d77b84c86182097f718e1dd7794608348914aa614270bbb0a7df7fb84e468",
+    "task_budget_timeout_policy": "timeouts with one or more model events preserve and host-score the latest solver",
+    "per_task_checkpointing": true
+  },
+  "inputs": {
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "label_safety": {
+    "generation_opens_solutions": false,
+    "private_verifier_uses_training_outputs_only": true,
+    "test_outputs_opened_only_after all_generation_and_host_test_execution": true,
+    "test_inputs_message_only": true
+  }
+}

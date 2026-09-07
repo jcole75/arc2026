@@ -1,0 +1,187 @@
+{
+  "schema_version": "qwen38-opencode-write-tool-awbc-checkpoint-selector-v1",
+  "status": "preregistered_not_queued",
+  "purpose": "Select at most one native-write AWBC checkpoint per learning rate using a frozen four-task validation screen, then confirm the surviving learning-rate winners over three additional fixed proposal seeds before any task-disjoint production-style gate.",
+  "selection_role": "Development-only checkpoint selection. This artifact cannot promote an adapter, replace the production OpenCode policy, authorize a Kaggle push, or authorize a Kaggle submission.",
+  "dependencies": {
+    "completed_sweep": {
+      "plan_path": "docs/experiments/qwen38_opencode_write_tool_awbc_checkpoint_plan_v2_20260902.json",
+      "plan_sha256": "ab4f9344a63a7e34871789d56097457b5c6ae18e6400517d15dd850ee09c1f49",
+      "required_status": "complete_and_checksum_sealed",
+      "required_arms": 3,
+      "required_checkpoints": [4, 8, 16, 32]
+    },
+    "corpus": {
+      "root": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902",
+      "manifest_sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267",
+      "validation_jsonl": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/validation.jsonl",
+      "validation_jsonl_sha256": "b183c68dd7b8a446c99039b5ef83416b99924c49ea1f0d027bd1ce53e369ddaf",
+      "validation_jsonl_sha256_required_from_sealed_corpus": true,
+      "source_tasks_are_development_only": true
+    },
+    "proposal_runner": {
+      "path": "scripts/run_qwen38_native_write_proposal_screen.py",
+      "sha256": "f5598e41f1d4c373a75401d29beee9d99f82b234b1610185d72b91dc46b1e15a",
+      "protocol": "qwen38-native-write-proposal-label-free-v1"
+    },
+    "native_tool_schema": {
+      "opencode_version": "1.18.21",
+      "sha256": "a59cb12c421d388a7269339505f3ff47fa9e69df4766d8abf09365695ec29ef6",
+      "tool": "write",
+      "file_path": "/workspace/solver.py",
+      "argument_names_in_order": ["content", "filePath"]
+    }
+  },
+  "validation_panel": {
+    "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/validation.jsonl",
+    "task_ids": ["16de56c4", "20270e3b", "4c3d4a41", "97d7923e"],
+    "tasks": 4,
+    "task_ids_sha256": "2b91e01f8406544752c8ec5d7aee7e5232457fe62be7dc916b464d65e813ae30",
+    "selection": "The four task IDs are the sealed AWBC corpus validation split, disjoint from the 14 corpus training tasks. Do not add, remove, reorder, or substitute tasks after this plan is bound.",
+    "labels": "Public-training labels may be opened only by the host scorer after all Round-A or Round-B raw proposal artifacts and response hashes are durable. They are never model inputs, training inputs, or adaptation feedback.",
+    "unbiased_estimate": false
+  },
+  "model_and_sampling": {
+    "base_model": {
+      "name": "Qwen3.8-27B",
+      "revision": "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0",
+      "precision": "BF16",
+      "model_path_must_be_bound_from_completed_sweep": true,
+      "model_marker_sha256_must_be_bound_before_launch": true
+    },
+    "proposal_mode": {
+      "thinking": false,
+      "max_tokens": 4096,
+      "temperature": 0.7,
+      "top_p": 0.95,
+      "top_k": 20,
+      "tool_choice": "auto",
+      "chat_template_kwargs": {"enable_thinking": false},
+      "request_attempts": 1,
+      "same_serialized_request_for_base_and_checkpoint": true
+    },
+    "fresh_session": "Start a clean model session and clean solver workspace for each task and arm. The model receives only the supplied training demonstrations, the current seeded solver stub, and training-only verifier state.",
+    "workers": 4,
+    "deadline_seconds": 9000,
+    "worker_policy": "Exactly four evaluator workers are reserved; do not increase, decrease, or dynamically resize the worker pool. A run that reaches the hard deadline is terminal and fails closed.",
+    "c8_admission": "The serving bundle must pass real mixed base/adapter c8 request admission before generation, even though the proposal evaluator itself uses four workers."
+  },
+  "proposal_contract": {
+    "request_inputs": "Training demonstrations and compact training-verifier state only; no test inputs, test outputs, query solutions, task labels, task IDs, or historical held-out scores.",
+    "assistant_response": "Exactly one assistant tool call, empty assistant content, empty reasoning content, finish_reason=tool_calls, function name write, and arguments containing exactly content and filePath.",
+    "argument_contract": {
+      "filePath": "/workspace/solver.py",
+      "content": "A string containing one deterministic input-immutable transform(grid) implementation",
+      "extra_arguments": false,
+      "extra_tool_calls": false,
+      "source_limit_bytes": 262144
+    },
+    "host_checks_after_freeze": [
+      "native tool-call and argument validity",
+      "syntax and solver contract",
+      "training-verifier execution on supplied training pairs only",
+      "all-demo-pass predicate",
+      "truncation and malformed-tool classification"
+    ],
+    "accepted_proposal": "A valid native write whose frozen source passes every supplied training demonstration under the pinned host verifier. The source is escrowed read-only with raw response, source, request, and verifier hashes.",
+    "rejected_proposal": "Keep raw evidence, but never expose rejection diagnostics or verifier results to any later proposal request. A rejected proposal is not silently normalized into a valid one."
+  },
+  "round_a": {
+    "name": "frozen-base-and-all-checkpoints-single-seed",
+    "status": "required_after_sweep_complete",
+    "task_ids": ["16de56c4", "20270e3b", "4c3d4a41", "97d7923e"],
+    "sampling_seed": 20260902,
+    "arms": {
+      "base": {
+        "id": "base_no_thinking_4k",
+        "adapter": null,
+        "proposals": 4
+      },
+      "checkpoints": {
+        "learning_rates": [0.000001, 0.000005, 0.00002],
+        "checkpoints_per_learning_rate": [4, 8, 16, 32],
+        "proposals": 48
+      }
+    },
+    "request_count": 52,
+    "scoring_order": "Persist every raw response and request/response hash first. Only then run deterministic native parsing, host training verification, and public-training validation scoring.",
+    "metrics_per_arm": {
+      "native_write_valid_count": "Count of exact native write calls among four requests.",
+      "native_write_valid_rate": "native_write_valid_count / 4.",
+      "all_demo_pass_count": "Count of task proposals whose supplied training demonstrations all pass the host verifier after the response freezes.",
+      "all_demo_pass_rate": "all_demo_pass_count / 4.",
+      "training_pair_pass_count": "Total exact supplied training-pair passes across the four tasks.",
+      "official_top1": "Host-only official task-macro top1 on these public-training validation tasks, reported after all raw proposal artifacts freeze.",
+      "official_top2": "Host-only official task-macro top2 on these public-training validation tasks, reported after all raw proposal artifacts freeze.",
+      "exact_tasks": "Number of validation tasks with an exact accepted proposal in the host scorer.",
+      "query_hits": "Number of validation queries hit by accepted proposal outputs.",
+      "completion_tokens": "Sum of frozen API completion_tokens; missing usage is an error, not zero.",
+      "truncation_rate": "Fraction with finish_reason=length or completion_tokens >= max_tokens.",
+      "malformed_tool_rate": "Fraction failing exact native tool-call or argument parsing, excluding transport errors reported separately.",
+      "request_errors": "Transport/API errors; any nonzero count is reported and is not silently retried."
+    },
+    "eligibility_within_learning_rate": {
+      "native_write_valid_count": "candidate >= base on the same four-task panel",
+      "all_demo_pass_count": "candidate >= 1 task with all supplied demonstrations passing",
+      "truncation_rate": "candidate <= base",
+      "malformed_tool_rate": "candidate <= base",
+      "transport_and_protocol": "No protocol or provenance violation; transport errors remain visible and prevent promotion."
+    },
+    "retain_at_most_one_per_learning_rate": {
+      "maximum": 1,
+      "lexicographic_key": [
+        "higher all_demo_pass_count",
+        "higher training_pair_pass_count",
+        "higher official_top1",
+        "higher official_top2",
+        "higher exact_tasks",
+        "higher query_hits",
+        "higher native_write_valid_count",
+        "lower completion_tokens",
+        "earlier checkpoint number"
+      ],
+      "tie_rule": "All key components are compared in the listed order; checkpoint number is the final deterministic tie-break. If no checkpoint for an LR is eligible, that LR produces no winner.",
+      "diagnostic_only": "Cross-entropy, loss, and training-time throughput can be archived but cannot override the eligibility predicate or lexicographic key."
+    }
+  },
+  "round_b": {
+    "name": "fresh-seed-confirmation-of-base-and-lr-winners",
+    "status": "required_after_round_a_selection",
+    "task_ids": ["16de56c4", "20270e3b", "4c3d4a41", "97d7923e"],
+    "additional_sampling_seeds": [20260903, 20260904, 20260905],
+    "arms": "Frozen base plus at most the three Round-A LR winners, with the same serialized native-write request and all four validation tasks for each additional seed.",
+    "maximum_lr_winners": 3,
+    "request_count_upper_bound": 48,
+    "pooled_observation_count_with_round_a": 100,
+    "accepted_proposal_definition": "A proposal that passes the exact native-write contract and all supplied training demonstrations under the host verifier. Count each task/seed proposal separately and retain its task ID for the distinct-task requirement.",
+    "advance_at_most_one": true,
+    "advance_predicate": {
+      "accepted_proposals": "candidate >= 4 accepted proposals over the 16 candidate task/seed opportunities from the three additional seeds plus the Round-A seed when pooled; at least two distinct validation task IDs must contribute.",
+      "official_quality": "No pooled or per-seed regression in official_top1, official_top2, exact_tasks, or query_hits versus base over the same Round-A and Round-B seed sets.",
+      "native_write_quality": "No pooled or per-seed regression in native_write_valid_count/rate versus base.",
+      "errors_and_protocol": "No increase in request errors, malformed-tool rate, truncation rate, or protocol/provenance violations versus base.",
+      "selection": "Among eligible LR winners, retain at most one using the same lexicographic quality/validity/tokens/earlier-checkpoint key, computed over the frozen pooled Round-A plus Round-B validation records.",
+      "no_candidate": "If no LR winner satisfies every predicate, advance none and archive the sweep as selection failure."
+    },
+    "label_boundary": "Do not open validation solutions until every Round-B proposal response, request hash, raw response hash, and deterministic parser record is immutable."
+  },
+  "host_scoring_and_archive": {
+    "scorer": "Independent host-only scorer using the pinned ARC verifier/runtime; no model process receives scores, labels, test execution, or selection diagnostics.",
+    "raw_evidence": "Store byte-identical API response, canonical request, parsed native-call record, completion usage, finish reason, and SHA256 for every request.",
+    "archive_root_round_a": "eval_out/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_a_20260902",
+    "archive_root_round_b": "eval_out/qwen38_opencode_write_tool_awbc_checkpoint_selector_round_b_20260902",
+    "seal": "Write SHA256SUMS only after all records, score outputs, selection output, protocol audit, and environment receipt are complete; reverify before any later gate consumes a winner.",
+    "decision_output": "Emit one deterministic selector receipt naming zero or one winner per LR and zero or one Round-B survivor, with eligibility failures and all raw metrics retained."
+  },
+  "label_safety": {
+    "query_solutions_in_generation": false,
+    "query_solutions_in_training": false,
+    "test_inputs_in_model_messages": false,
+    "test_execution_before_model_freeze": false,
+    "execution_results_returned_to_model": false,
+    "task_ids_as_model_features": false,
+    "labels_opened_only_after_raw_freeze": true,
+    "validation_is_public_training_only": true
+  },
+  "deployment_boundary": "A Round-B survivor remains a development checkpoint. It may be sent to a later fresh task-disjoint production-style OpenCode gate only after adapter identity, exact harness, rollback, and NVARC-union requirements are independently bound. It never directly authorizes Kaggle integration, push, or submission."
+}

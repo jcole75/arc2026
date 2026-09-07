@@ -1,0 +1,12 @@
+{
+  "status": "ENCODING_STOPPED_PSEUDOCODE_STARTED",
+  "time_unix": 1788652413.3787084,
+  "reason": "Explicit user correction: stop encoding trials and pursue efficiency",
+  "stopped_remote_unit": "arc-opencode-board-encoding-wave2eval-20260905.service",
+  "started_remote_unit": "arc-opencode-board-encoding-pseudodev-20260905.service",
+  "partial_encoding_data": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_board_encoding_wave2eval_20260905",
+  "partial_archive": "/media/jcole75/8T/arc2026-runs/opencode-board-encoding-wave2-20260905/cancelled_evaluation",
+  "no_completed_evaluation_claim": true,
+  "pseudocode_solver_policy_changed": false,
+  "next": "Original pseudocode trials then short-budget and screening trials"
+}

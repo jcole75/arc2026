@@ -1,0 +1,75 @@
+{
+  "format_version": 1,
+  "status": "staged_not_authorized_to_launch",
+  "question": "Does persistent successive reveal reproduce its matched points-per-task-hour benefit on a disjoint, difficulty-balanced eight-task panel?",
+  "predecessor_gate": {
+    "service": "arc-gh200b-qwen38-opencode-stateful-reveal-balanced4-retry1-20260901.service",
+    "archive": "/media/jcole75/8T/arc2026-runs/qwen38_opencode_stateful_reveal_balanced4_gh200b_20260901_retry1",
+    "required_independent_audit_status": "PASS",
+    "required_promotion": {
+      "no_official_loss": true,
+      "higher_points_per_task_hour": true,
+      "passed": true
+    },
+    "launch_without_all_requirements": false
+  },
+  "panel": {
+    "task_ids": [
+      "78332cb0",
+      "d35bdbdc",
+      "3dc255db",
+      "dd6b8c4b",
+      "16de56c4",
+      "247ef758",
+      "7b3084d4",
+      "332f06d7"
+    ],
+    "historically_exact_controls": [
+      "dd6b8c4b",
+      "16de56c4",
+      "7b3084d4",
+      "332f06d7"
+    ],
+    "historically_not_exact": [
+      "78332cb0",
+      "d35bdbdc",
+      "3dc255db",
+      "247ef758"
+    ],
+    "disjoint_from_predecessor": true,
+    "task_count": 8,
+    "query_count": 14,
+    "minimum_training_pairs": 3,
+    "selection": "four historically exact and four historically non-exact tasks, each with at least three training pairs, ordered by visible total grid-cell count",
+    "selection_uses_historical_outcomes": true,
+    "unbiased_holdout_estimate": false
+  },
+  "arms": [
+    "full_context",
+    "stateful_successive_reveal"
+  ],
+  "settings": {
+    "model": "qwen38-nvfp4",
+    "base_url": "http://127.0.0.1:8000",
+    "opencode_variant": "xhigh",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 8,
+    "total_timeout_per_task_arm_seconds": 1200,
+    "steps_per_reveal": 6,
+    "control_step_cap": "training_pair_count * 6",
+    "persistent_session": true,
+    "sandbox": "bubblewrap isolated network",
+    "test_inputs": "prompt-only",
+    "test_outputs": "host-only after all generation and host test execution"
+  },
+  "promotion": {
+    "primary_metric": "official task-macro points per task-hour",
+    "requires_no_official_top2_loss": true,
+    "requires_strictly_higher_points_per_task_hour": true,
+    "requires_independent_protocol_audit": true,
+    "requires_zero_generation_label_exposure": true,
+    "requires_zero_infrastructure_failures": true
+  },
+  "deployment_note": "A passing confirm8 is mechanism evidence only. Kaggle integration still requires an L4 runtime and quota-fit gate."
+}

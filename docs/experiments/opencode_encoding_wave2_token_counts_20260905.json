@@ -1,0 +1,58 @@
+{
+  "tokenizer_sha256": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+  "scope": "visible boards and initial prompt only; excludes chat wrappers, history, tools, and generation",
+  "panels": {
+    "wave2dev": {
+      "tasks": 16,
+      "boards": 114,
+      "challenges_sha256": "174ccc720ba0786b816f91d9149933b78642ac7f890fbfff055ae5bf7b992098",
+      "roundtrip_verified": true,
+      "counts": {
+        "digits": {
+          "board_tokens": 18478,
+          "initial_prompt_tokens": 20330,
+          "board_saved_percent": 0.0,
+          "initial_prompt_saved_percent": 0.0
+        },
+        "border_case": {
+          "board_tokens": 8339,
+          "initial_prompt_tokens": 11743,
+          "board_saved_percent": 54.87065699751055,
+          "initial_prompt_saved_percent": 42.23807181505165
+        },
+        "punctuation": {
+          "board_tokens": 6313,
+          "initial_prompt_tokens": 9493,
+          "board_saved_percent": 65.83504708301764,
+          "initial_prompt_saved_percent": 53.30545991146089
+        }
+      }
+    },
+    "wave2eval": {
+      "tasks": 15,
+      "boards": 111,
+      "challenges_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce",
+      "roundtrip_verified": true,
+      "counts": {
+        "digits": {
+          "board_tokens": 15026,
+          "initial_prompt_tokens": 16824,
+          "board_saved_percent": 0.0,
+          "initial_prompt_saved_percent": 0.0
+        },
+        "border_case": {
+          "board_tokens": 7562,
+          "initial_prompt_tokens": 10815,
+          "board_saved_percent": 49.67389857580194,
+          "initial_prompt_saved_percent": 35.71683309557775
+        },
+        "punctuation": {
+          "board_tokens": 6328,
+          "initial_prompt_tokens": 9371,
+          "board_saved_percent": 57.88633036070811,
+          "initial_prompt_saved_percent": 44.2998097955302
+        }
+      }
+    }
+  }
+}

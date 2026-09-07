@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "protocol": "w512-retrospective-source-economics-v1",
+  "question": "Which frozen complementary generation sources add the most official task-macro coverage per historical worker second and output token when the primary candidate is preserved?",
+  "inputs": {
+    "candidate_bank": "docs/experiments/w512_candidate_verifier_expanded_nvfp4_full30_bank_v1_20260830.json",
+    "candidate_bank_sha256": "93f943f5efc41a596ba5d0efe95519792e092c0248c8e7111771a4a5b9a45ea4",
+    "rankings": "/media/jcole75/8T/arc2026-runs/w512_candidate_verifier_expanded_policy_gate_v1_20260830/merged_rankings.json",
+    "rankings_sha256": "8595f5aaffdc13c53b1dd5ef5cc9234d8d02d2aa99f618709690ef4f10ed14fd",
+    "split": "/media/jcole75/8T/arc2026-runs/w512_candidate_verifier_expanded_policy_gate_v1_20260830/paired_split.json",
+    "split_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "solutions": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "selection": {
+    "primary_source": "gh200a_pre32k",
+    "formula": "seed43_input_accuracy_mean",
+    "maximum_extra_sources": 3,
+    "primary_candidate_is_always_preserved": true,
+    "second_candidate_is_frozen_label_free_ranking": true
+  },
+  "reporting": {
+    "panels": [
+      "dev15",
+      "confirm15",
+      "full30"
+    ],
+    "top_rows": 20,
+    "costs": [
+      "historical_orchestrator_wall_seconds",
+      "historical_task_worker_seconds",
+      "historical_stage_completion_tokens"
+    ],
+    "warning": "This retrospective analysis reads labels to score frozen candidates. It may identify hypotheses but cannot itself define a label-free hidden-task router. GH200 timing is not an L4 timing estimate."
+  }
+}

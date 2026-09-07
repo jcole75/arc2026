@@ -1,0 +1,98 @@
+{
+  "schema_version": "qwen38-natural-dpo-fixed-generation-gate-v1",
+  "status": "preregistered_before_adapter_selection",
+  "purpose": "Measure whether pair-level DPO improvements transfer to executable ARC program generation, completion cost, and solves per hour before any official holdout evaluation.",
+  "panel": {
+    "dataset": "ARC-AGI-2 public training",
+    "selection": "The 24 shortest compact challenge JSONs after excluding every task in the frozen 144-task natural-pair mining corpus; selected before phase1 adapter results.",
+    "task_count": 24,
+    "task_ids": [
+      "5587a8d0",
+      "995c5fa3",
+      "34b99a2b",
+      "c8b7cc0f",
+      "dc1df850",
+      "1b2d62fb",
+      "54d82841",
+      "31d5ba1a",
+      "7ec998c9",
+      "f0afb749",
+      "506d28a5",
+      "1fad071e",
+      "3cd86f4f",
+      "8fff9e47",
+      "d406998b",
+      "8ba14f53",
+      "a8610ef7",
+      "32e9702f",
+      "05269061",
+      "46c35fc7",
+      "626c0bcc",
+      "963e52fc",
+      "aa18de87",
+      "d4469b4b"
+    ],
+    "pair_corpus_overlap": 0
+  },
+  "generation": {
+    "runner": "scripts/run_arc2_direct_code_generation_only_v1.py",
+    "prompt_protocol": "arc2-direct-code-screen-v1",
+    "samples_per_task": 4,
+    "concurrency": 16,
+    "max_tokens": 7936,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "enable_thinking": false,
+    "seed": 20263901,
+    "same_seed_and_sampling_for_every_arm": true
+  },
+  "arms": {
+    "control": "Frozen Qwen3.8-27B BF16 base",
+    "candidates": "At most the three pair-level phase1 winners, each at its selected checkpoint",
+    "execution": "Serial arms under an identical vLLM topology; never compare concurrent arms."
+  },
+  "label_safety": {
+    "generation_input": "challenge JSON only",
+    "solutions_opened": "never by the generation runner; scoring is a separate local pinned process after all 96 responses for an arm are durable",
+    "test_outputs_sent_to_model": false,
+    "evaluation_or_holdout_labels_used": false,
+    "training_corpus_task_overlap": 0
+  },
+  "metrics": {
+    "primary": [
+      "official task-macro solve@1",
+      "official task-macro solve@4",
+      "exact tasks",
+      "query hits"
+    ],
+    "efficiency": [
+      "completion tokens",
+      "generation wall seconds",
+      "aggregate completion tokens per second",
+      "exact solves per hour"
+    ],
+    "contract": [
+      "raw executable rate",
+      "deterministic outer-fence recovered executable rate",
+      "request and verifier errors"
+    ]
+  },
+  "promotion": {
+    "required": [
+      "strictly more exact solve@4 tasks than base, or equal solve@4 with at least 15 percent fewer completion tokens",
+      "no reduction in solve@1 official task-macro",
+      "no new protocol failure",
+      "finite audited metrics and immutable checkpoint identity"
+    ],
+    "maximum_promoted_to_official_arc_gate": 2,
+    "pair_metrics_alone_are_sufficient": false
+  },
+  "frozen_hashes": {
+    "challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "solutions_sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
+    "runner_sha256": "1cda9abc5695670e11f50e6fb1ec1c5003416d6d03aa2bc5635ccb1879a28934",
+    "candidate_verifier_sha256": "64d9f84dc1a3d505239268f4bfb416fe5c7c4ad2d7f4ec13f6813a27b3de2ca9",
+    "pair_corpus_manifest_sha256": "0cb79d372248bed941464147c236e165d7afede283445cebe796f30ebe4a9b2a"
+  }
+}

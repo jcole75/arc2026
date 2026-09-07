@@ -1,0 +1,110 @@
+{
+  "format_version": 1,
+  "protocol": "qwen38-q4-sjf-codeonly-smoke2-vast-result-v1",
+  "status": "TERMINAL_REJECT",
+  "decision": "REJECT_CURRENT_STAGE1200_PLUS_RESCUE600_FOR_PUSH",
+  "notebook": {
+    "path": "notebooks/arc2026-opencode-qwen38-l4x4-standalone-v20-smallest-first-kaggle.ipynb",
+    "sha256_after_handoff_fixes": "92b418b3fe2db9c13ab3b028b804f391a2826fba816d42b3c0362cb681496958",
+    "pushed": false,
+    "submitted": false
+  },
+  "rental": {
+    "provider": "Vast.ai",
+    "instance_id": 49774126,
+    "label": "arc-qwen38-q4-sjf-codeonly-smoke2-20260903",
+    "gpu": "NVIDIA L4",
+    "destroyed": true,
+    "post_destroy_active_instances": [],
+    "charged_dollars_today_after_destroy": 0.523
+  },
+  "panel": {
+    "role": "systems_and_handoff_smoke_not_score_estimate",
+    "selection_used_solution_labels": false,
+    "task_ids": [
+      "78332cb0",
+      "d35bdbdc"
+    ],
+    "planned_queries": 5
+  },
+  "runtime": {
+    "model": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "context_size": 65536,
+    "output_limit": 32768,
+    "reasoning_effort": "xhigh",
+    "server_parallel": 1,
+    "job_order": "visible-sjf",
+    "stage_timeout_seconds": 1200,
+    "max_unmodified_solver_steps": 6,
+    "no_write_rescue_timeout_seconds": 600,
+    "no_write_rescue_max_steps": 8,
+    "execution_mode": "landlock_label_safe",
+    "solution_file_count_in_generation_roots": 0
+  },
+  "result": {
+    "runner_return_code": 124,
+    "planned_tasks": 2,
+    "checkpointed_tasks": 1,
+    "planned_queries": 5,
+    "checkpointed_queries": 2,
+    "usable_predictions": 0,
+    "official_task_macro_top1": 0.0,
+    "official_task_macro_top2": 0.0,
+    "protocol_rejections": 0,
+    "task_results": [
+      {
+        "task_id": "78332cb0",
+        "seconds": 1397.61,
+        "no_write_rescue_ran": true,
+        "solver_bytes_final": 3078,
+        "training_verified": false,
+        "query_errors": 2,
+        "error_summary": "Generated solver returned the wrong output shapes on all three training pairs."
+      },
+      {
+        "task_id": "d35bdbdc",
+        "checkpointed": false,
+        "solver_bytes_at_outer_cutoff": 212,
+        "error_summary": "The scheduler admitted the task without clamping its stage-plus-rescue envelope to the global time remaining; the outer timeout killed it before a task checkpoint."
+      }
+    ]
+  },
+  "handoff_findings": [
+    {
+      "finding": "task_budget_not_clamped_to_global_deadline",
+      "impact": "The second task was killed in flight and never checkpointed.",
+      "fix": "Newly dispatched single-view workers now clamp the main stage to the scheduler window and disable rescue unless its complete configured envelope fits.",
+      "fixed_source_sha256": "4f405d125768a6cd45026e27ea5cb2d0632c27091f4759dc89a2199df25a745d"
+    },
+    {
+      "finding": "landlock_agent_inherited_unreadable_conda_python_first_in_path",
+      "impact": "The second task received Permission denied for python3 and spent turns locating /usr/bin/python3.",
+      "fix": "Landlock OpenCode agents now receive PATH=/usr/bin:/bin, matching the admitted interpreter policy.",
+      "fixed_source_sha256": "8b5dd6fe6921a2465df293a3da4da25a7a1ac60310dc4fd32ca1fb89b168ed35"
+    },
+    {
+      "finding": "vast_wrapper_reported_terminal_zero_for_runner_timeout",
+      "impact": "The old wrapper wrote TERMINAL.rc=0 while runner.rc=124.",
+      "fix": "The wrapper now propagates runner_rc, writes FAILED on nonzero completion, stops telemetry and the server before hashing, and exits with runner_rc.",
+      "fixed_source_sha256": "0d530a79dcc33065e59447a75976027780e300c60aa0c8fe4f136e72dbda4a99"
+    },
+    {
+      "finding": "remote_server_log_changed_after_manifest",
+      "impact": "The copied remote SHA256SUMS validates every listed file except server.log because the live server appended after hashing.",
+      "fix": "The corrected wrapper stops the server before generating SHA256SUMS."
+    }
+  ],
+  "archive": {
+    "path": "/media/jcole75/8T/arc2026-runs/vast-qwen38-q4-sjf-codeonly-smoke2-49774126-retry3-20260903",
+    "remote_manifest_all_files_except_server_log_pass": true,
+    "server_log_expected_sha256": "b07e330c679909c1f13fbc07c0e0021714fdd4ac7e3badd056b207528516e6e4",
+    "server_log_collected_sha256": "2730151aeac6ec08dad2ef69e70307fc7c7bb9052d75d119a8b9ded09befaa2a"
+  },
+  "validation": {
+    "focused_tests": "66 passed, 1 skipped",
+    "python_compile": "PASS",
+    "bash_n": "PASS",
+    "shellcheck": "PASS"
+  },
+  "interpretation": "This smoke proves that the model server, prompt-only task handoff, visible-SJF dispatch, and first-task checkpoint path run on an actual L4. It rejects the proposed timing policy as a submission candidate: the first smallest task scored zero after 1397.61 seconds and the second produced no checkpoint. The two handoff defects found during the run are fixed locally, but those fixes have not been rerun on a paid GPU."
+}

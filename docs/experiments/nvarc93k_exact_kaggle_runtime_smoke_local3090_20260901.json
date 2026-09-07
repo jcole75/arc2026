@@ -1,0 +1,63 @@
+{
+  "schema_version": "nvarc93k-exact-kaggle-runtime-smoke-v1",
+  "run_id": "nvarc93k_exact_kaggle_runtime_smoke_c7f57c3e_local3090_20260901",
+  "purpose": "Verify finite NVARC training loss and complete query coverage under the exact successful Kaggle x86 package lock before any positive3 quality gate.",
+  "selection": {
+    "task_ids": [
+      "c7f57c3e"
+    ],
+    "query_count": 1,
+    "reason": "This task produced the sole decoded output in the infrastructure-invalid GH200 run, making it a bounded runtime discriminator rather than a score panel."
+  },
+  "runtime": {
+    "python": "3.11.13",
+    "torch": "2.8.0+cu128",
+    "transformers": "4.55.4",
+    "trl": "0.22.2",
+    "peft": "0.17.1",
+    "unsloth": "2025.9.7",
+    "unsloth_zoo": "2025.9.9",
+    "flash_attn": "2.8.2",
+    "triton": "3.4.0",
+    "runtime_root": "/home/jcole75/arc2026/work/runtime/nvarc93k-kaggle2025-py311",
+    "installed_requirements_sha256": "7cd739fccfd755840eff777f88bbb845312f87a385e1521bb236c98aafc4d420",
+    "qwen3_patch_sha256": "33ac957107cd7e4477163072ea6dff5cb2744f00067e8a7b3aea3c89c91d3ad6",
+    "patched_qwen3_source_sha256": "0c360b0a7c7ed47c05e113c300791a502c878f3087ab24dfd949855429fe0e30",
+    "verified_runtime_identity_sha256": "25e85d697ff81d5edc717ed69ba68a894e214818c2e66f3d3f04f4c34692ea3b"
+  },
+  "inputs": {
+    "notebook": "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb",
+    "notebook_sha256": "adf0ba845614ef5c830e7a8cdf0c7f4d6e28caa1aecc33cb2bc77ec8d5893b2f",
+    "runner": "scripts/run_nvarc_notebook_local.py",
+    "runner_sha256": "3039925112136068d9f505d792f8321f6acb585e41ab10f3ed90e9c3d6cc6e57",
+    "model_root": "/media/jcole75/8T/arc2026-data/models/nvarc-qwen3-4b-step93000-kaggle",
+    "model_shard_1_sha256": "cc31de813e8b60b4171c679ae41ea2b5ad3540ebaff78709309e9b9db9f4dbab",
+    "model_shard_2_sha256": "fa7c9a84270bc2c620068842b534403770d5b4fca2a1101d4ccc005d1f157244",
+    "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+  },
+  "execution": {
+    "gpu": "local RTX 3090",
+    "cuda_visible_devices": "0",
+    "end_seconds": 1800,
+    "hard_timeout_seconds": 2400,
+    "notebook_settings_authoritative": true,
+    "train_aug_count": 32,
+    "label_policy": "Generation and adaptation receive challenge training pairs and query inputs only. Solutions are available only to the host-side scorer after generation."
+  },
+  "promotion_gate": {
+    "training_group_count": 1,
+    "all_training_losses_finite": true,
+    "run_valid": true,
+    "runtime_errors": [],
+    "expected_result_keys": [
+      "c7f57c3e_0"
+    ],
+    "decoded_result_keys": [
+      "c7f57c3e_0"
+    ],
+    "result_keys": [
+      "c7f57c3e_0"
+    ]
+  }
+}

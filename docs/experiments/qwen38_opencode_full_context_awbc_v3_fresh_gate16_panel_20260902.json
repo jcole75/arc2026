@@ -1,0 +1,63 @@
+{
+  "schema_version": "qwen38-opencode-full-context-awbc-v3-fresh-gate16-panel-v1",
+  "status": "frozen_before_training",
+  "source": {
+    "path": "data/arc-agi-2_evaluation_challenges.json",
+    "sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_count": 120,
+    "solutions_read_for_selection": false
+  },
+  "selection": {
+    "method": "ascending sha256(salt + ':' + task_id) over source IDs after frozen exclusions",
+    "salt": "qwen38-full-context-awbc-v3-fresh-gate16",
+    "features_used": [
+      "task_id"
+    ],
+    "labels_scores_shapes_and_runtimes_used": false,
+    "exclusion_snapshot_path": "docs/experiments/qwen38_opencode_full_context_awbc_v3_fresh_gate_exclusions_20260902.txt",
+    "exclusion_snapshot_sha256": "c0a9123760310bdf16ade6e25a3898ec3c5e7261408f06e7bd1becb0cd5cb036",
+    "excluded_tasks": 73,
+    "eligible_tasks": 47,
+    "eligible_order_sha256": "7490605f330b49b8065597730093cb656cbf6ff8ea1365832020a823227b23d8"
+  },
+  "development": {
+    "task_ids": [
+      "800d221b",
+      "b5ca7ac4",
+      "3e6067c3",
+      "71e489b6",
+      "a25697e4",
+      "142ca369",
+      "8b9c3697",
+      "dfadab01"
+    ],
+    "tasks": 8,
+    "queries": 12,
+    "purpose": "matched frozen-base versus selected-AWBC production OpenCode transfer gate"
+  },
+  "confirmation": {
+    "task_ids": [
+      "7c66cb00",
+      "58490d8a",
+      "5dbc8537",
+      "20a9e565",
+      "de809cff",
+      "b99e7126",
+      "5961cc34",
+      "e3721c99"
+    ],
+    "tasks": 8,
+    "queries": 11,
+    "purpose": "use only if development advances; matched second gate before any deployment claim"
+  },
+  "protocol": {
+    "challenges_only_during_generation": true,
+    "solutions_controller_only_after_all_matched_arms_freeze": true,
+    "no_generation_training_or_adaptation_receives_query_labels": true,
+    "development_and_confirmation_disjoint": true,
+    "training_and_validation_corpus_tasks_excluded": true,
+    "historical_documented_panel_tasks_excluded": true,
+    "promotion_from_development_only": false,
+    "promotion_from_confirmation_without_nvarc_union": false
+  }
+}

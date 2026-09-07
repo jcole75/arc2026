@@ -1,0 +1,44 @@
+{
+  "format_version": 1,
+  "protocol": "codet5-large-per-task-ttt-oracle-miss9-gh200b-v1",
+  "question": "Can per-task CodeT5-large TTT on visible training pairs add official points on the nine holdout tasks that the 27B OpenCode candidate bank cannot solve?",
+  "interpretation": {
+    "difficulty_selected": true,
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "the nine holdout30 tasks whose frozen 177-candidate NVFP4 bank contains no gold output on every query",
+    "selection_used_historical_solution_scores": true,
+    "live_generation_uses_query_labels": false
+  },
+  "panel": {
+    "task_ids": [
+      "3dc255db",
+      "4c416de3",
+      "9bbf930d",
+      "abc82100",
+      "b6f77b65",
+      "c7f57c3e",
+      "d35bdbdc",
+      "e12f9a14",
+      "f560132c"
+    ],
+    "task_count": 9,
+    "query_count": 16
+  },
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/codet5_large_20260815",
+    "max_steps": 800,
+    "learning_rate": 2e-5,
+    "max_input_length": 2100,
+    "max_target_length": 550
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "promotion": {
+    "requires_additive_official_top2_or_exact_task": true,
+    "next_step_if_promoted": "rank the new candidates with frozen seed-43 W512 input-accuracy, preserving attempt 1"
+  }
+}

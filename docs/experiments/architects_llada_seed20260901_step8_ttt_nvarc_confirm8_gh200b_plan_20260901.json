@@ -1,0 +1,127 @@
+{
+  "format_version": 1,
+  "run_id": "architects_llada_seed20260901_step8_ttt_nvarc_confirm8_gh200b_20260901",
+  "protocol": "architects-llada-seed20260901-step8-pairwise-loo-ttt-nvarc-confirm8-gh200b-v1",
+  "question": "Can light label-safe per-task TTT make the independently trained seed-20260901 step-8 LLaDA checkpoint complementary to the exact Kaggle NVARC93k baseline?",
+  "interpretation": {
+    "unbiased_holdout_estimate": false,
+    "selection_rule": "exact deterministic NVARC93k fixed-second confirm8 panel",
+    "configuration_selected_on_same_panel": true,
+    "selection_used_historical_labels": false,
+    "live_training_uses_query_labels": false,
+    "live_generation_uses_query_labels": false,
+    "source_method": "rebuilt-balanced-NVARC-v2 seed-20260901 rank-32 rsLoRA step-8 adapter followed by independent per-task pairwise leave-one-out masked-output TTT"
+  },
+  "panel": {
+    "task_ids": [
+      "78332cb0",
+      "dd6b8c4b",
+      "7666fa5d",
+      "581f7754",
+      "53fb4810",
+      "446ef5d2",
+      "332f06d7",
+      "b6f77b65"
+    ],
+    "task_count": 8,
+    "query_count": 14,
+    "challenge_path": "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "nvarc_source_root": "/media/jcole75/8T/arc2026-runs/nvarc93k_exact_kaggle_runtime_confirm8_local3090_20260901"
+  },
+  "model": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/models/Fraser__LLaDA-8B-Recursive-ARC",
+    "model_safetensors_bytes": 13960604928,
+    "model_safetensors_sha256": "1ebfe2c41adc724c0a164e5ea1efbaabc4c89a0da6c51e74e4d51502218219e0",
+    "config_json_sha256": "5ff12df7c802e26c21394f2c9dbb8d73606eda82397a573d5ad453dddb73ead4",
+    "modeling_recursive_py_sha256": "8ff69091d768e9cc4f2e6b2fcd2e7670b9847d65158e6ac67044127a6b99741e",
+    "tokenizer_json_sha256": "c92a44d341cdfe70ba0a9dc6331b52d0f5e489bd35d89766885aa7927e52fceb",
+    "dtype": "bfloat16",
+    "device_map": "single_cuda"
+  },
+  "initial_adapter": {
+    "path": "/home/ubuntu/arc2026/eval_out/architects_llada_nvarc_v2_seed20260901_curve200_confirm15_gh200b_20260901/checkpoint-000008",
+    "source_run": "architects_llada_nvarc_v2_seed20260901_curve200_confirm15_gh200b_20260901",
+    "source_step": 8,
+    "adapter_model_sha256": "aaf516e0611e11dd447eb7d5f043df4f588a60b6e5fd4772b9fa09b217a04e7a",
+    "adapter_config_sha256": "459fa0441678ad7060987ad46ff87f629be81de6170e707f01c958150df1b589",
+    "checkpoint_receipt_sha256": "ba366ae016d1b5a31aa8600ead38c96661af5d0289bce5be83dbddce5302ae99"
+  },
+  "ttt": {
+    "steps": 32,
+    "evaluation_checkpoints": [0, 5, 16, 32],
+    "batch_size": 1,
+    "training_pairs_per_step": 2,
+    "activation_checkpointing": "whole_layer",
+    "lora_rank": 32,
+    "lora_alpha": 24,
+    "lora_dropout": 0.0,
+    "use_rslora": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "ff_proj",
+      "up_proj",
+      "attn_out",
+      "ff_out",
+      "wte"
+    ],
+    "learning_rate": 0.00005,
+    "embedding_learning_rate": 0.000005,
+    "betas": [0.9, 0.95],
+    "weight_decay": 0.01,
+    "warmup_steps": 1,
+    "cosine_cycles": 0.425,
+    "optimizer": "torch.optim.AdamW with 32-bit optimizer state",
+    "masked_output_loss": "exact pairwise leave-one-out: one visible demonstration output and one masked demonstration output per augmented step",
+    "augmentation": "random dihedral transform, random color permutation, and training-pair shuffle per step",
+    "seed": 20260901
+  },
+  "inference": {
+    "recursions": 4,
+    "infer_augs": 8,
+    "batch_size": 4,
+    "num_guesses": 2,
+    "shape_source": "symbolic_from_train_pairs_else_input"
+  },
+  "runtime": {
+    "host": "ubuntu@192.222.56.189",
+    "gpu": "NVIDIA GH200 480GB",
+    "runner_sha256": "7010dca6b2085c6e54f4998a3e7efc191472a39a6f17de6e5c18ae5e20df62c4",
+    "llada_runner_sha256": "9b4724268bdd0672b347ea2c8993a316a5ae835962e4498c193d135034629802",
+    "transformers_overlay_manifest_sha256": "cb065b7001e1e7139141c2606521c67fe026f339da25998278aca96233b7b624",
+    "bitsandbytes_wheel_sha256": "b7f440aee5ec8cb1d028b0d3b2d71e97c302766dc605232293f4a0f7e48b5c75",
+    "package_versions": {
+      "python": "3.10.12",
+      "torch": "2.7.0",
+      "transformers": "4.57.0",
+      "peft": "0.20.0",
+      "bitsandbytes": "0.48.1",
+      "safetensors": "0.8.0",
+      "accelerate": "1.14.0"
+    },
+    "timeout_seconds": 5400
+  },
+  "label_safety": {
+    "generator_solution_argument_supported": false,
+    "training_data": "visible task training input-output pairs only",
+    "test_outputs_used_for_training": false,
+    "test_outputs_used_for_generation": false,
+    "offline_scorer_is_separate_process": true
+  },
+  "reporting": {
+    "raw_checkpoint_top2": true,
+    "nvarc_fixed_second_merge": "attempt_1 from exact NVARC93k plus attempt_1 from each LLaDA TTT checkpoint",
+    "memory_and_wall": true
+  },
+  "promotion": {
+    "primary_metric": "positive official task-macro gain over exact NVARC93k top2 with zero lost query hits",
+    "matched_inference_baseline": "step_0 from the same seed-20260901 persistent adapter",
+    "requires_zero_training_or_generation_errors": true,
+    "requires_positive_nvarc_fixed_second_delta": true,
+    "requires_zero_lost_query_hits": true,
+    "requires_cuda_reserved_bytes_at_most": 24696061952,
+    "next_step_if_promoted": "package only the winning checkpoint and exact fixed-second merge into the bounded Kaggle notebook"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "format_version": 1,
+  "protocol": "arc2-label-free-paired-panels-v2",
+  "selection_contract": "First four frozen production-primary exact tasks that also appear in the failed four-replica dev15 panel. Selection used historical independent scores of the immutable 32K primary, not live query labels. Generation sees challenges only. The panel is a systems/topology gate, not an unbiased ARC score estimate.",
+  "source": {
+    "path": "/home/ubuntu/arc2026/dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json",
+    "sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "task_count": 30
+  },
+  "dev_task_ids": [
+    "16b78196",
+    "16de56c4",
+    "36a08778",
+    "4a21e3da"
+  ],
+  "task_ids": [
+    "16b78196",
+    "16de56c4",
+    "36a08778",
+    "4a21e3da"
+  ],
+  "task_count": 4,
+  "query_count": 7,
+  "selection_used_solution_labels": false,
+  "selection_used_historical_primary_scores": true,
+  "unbiased_holdout_estimate": false,
+  "role": "systems_development_gate_not_score_estimate"
+}

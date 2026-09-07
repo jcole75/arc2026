@@ -1,0 +1,15 @@
+{
+  "schema": "opencode-pro-compaction-preparation-v1",
+  "status": "executed_four_requests_prepared_not_training_approved",
+  "recorded_at": "2026-09-05T01:20:14.132372+00:00",
+  "previous_goal_turn_classification": "progress",
+  "script": "scripts/prepare_opencode_compaction_requests.py",
+  "script_sha256": "4d24aff0de2a4fd9dd77ce76c67cf5b166931fa92f0e52b769825e7812d0a96f",
+  "tests_passed": 5,
+  "requires": "successful terminal collection with complete corpus and journal hashes",
+  "training_approved": false,
+  "next_command": "python3 /home/ubuntu/arc2026-staged/prepare_opencode_compaction_requests_20260904.py --run-root /lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_retry1_20260904 --bundle /home/ubuntu/arc2026-staged/opencode-pro-phase0-retry1-20260904 --output /lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_compaction_requests_20260904",
+  "verified_requests": 4,
+  "source_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_recovery1_20260904",
+  "manifest": "docs/experiments/opencode_pro_compaction_requests_manifest_20260904.json"
+}

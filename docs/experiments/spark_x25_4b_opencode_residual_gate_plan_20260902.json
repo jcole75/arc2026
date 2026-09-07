@@ -1,0 +1,342 @@
+{
+  "schema_version": "spark-x25-4b-opencode-residual-gate-v1",
+  "status": "prepared_local_only_not_queued",
+  "created_utc": "2026-09-02T16:32:15Z",
+  "purpose": "Determine whether Spark-X2.5-4B is a protocol-clean, materially faster secondary OpenCode solver behind NVARC, without changing a production server or using hidden labels.",
+  "source_claim": {
+    "model": "Spark-X2.5-4B",
+    "post_url": "https://x.com/ModelScope2022/status/2095039252228678071",
+    "primary_sources": [
+      "https://huggingface.co/XHToken/Spark-X2.5-4B",
+      "https://github.com/XHToken/Spark-X2.5",
+      "https://github.com/XHToken/Spark-plugin",
+      "https://github.com/XHToken/llama.cpp"
+    ],
+    "source_note": "The X post is a vendor announcement. Model architecture, serving, tool-parser, and license claims must be taken from the linked official model card/repositories, not from the promotional post alone."
+  },
+  "safety": {
+    "launch_authorized": false,
+    "download_weights": false,
+    "touch_gpu_now": false,
+    "alter_live_services": false,
+    "production_endpoint_policy": "Never use port 8000 or stop/swap the preserved Qwen3.8 service for this plan. Use a separately named evaluation container and an unused loopback port after an ownership/capacity check.",
+    "label_policy": "The model may see supplied training pairs and the visible test input in its prompt, but never receives test execution results, solution labels, prior scored predictions, or hidden outputs. Host executes each frozen solver after the model session ends.",
+    "artifact_policy": "Write raw model responses, tool traces, solver snapshots, and generation receipts before any host-side scoring; seal immutable archives with SHA256SUMS and retain failed preflights."
+  },
+  "model_identity": {
+    "hf_repo": "XHToken/Spark-X2.5-4B",
+    "hf_revision": "1e4c2477f330d1f11304d0dc092a9dbf4075f470",
+    "architecture": "Spark2_5ForCausalLM",
+    "model_type": "spark2_5",
+    "parameter_count_claim": "4B",
+    "dtype": "bfloat16",
+    "license": "Apache-2.0",
+    "advertised_context_tokens": 1048576,
+    "config_context_tokens": 1048576,
+    "tokenizer_context_caveat": "The official repository/model snapshot must be checked at the pinned revision: the observed tokenizer configuration reports model_max_length=131072 while the model/config advertises 1048576. Do not claim 1M usable context until the deployed tokenizer and request accounting are verified.",
+    "attention": {
+      "layers": 36,
+      "hidden_size": 2560,
+      "attention_heads": 16,
+      "key_value_heads": 4,
+      "head_dim": 256,
+      "sliding_window_tokens": 512,
+      "layer_pattern": "three sliding-attention layers followed by one full-attention layer",
+      "inference_implication": "This may reduce long-context attention/KV pressure, but throughput and memory must be measured on the real OpenCode prompt."
+    },
+    "official_capabilities": [
+      "Transformers, vLLM, SGLang, llama.cpp, MLX, Ollama, and LM Studio deployment paths are documented.",
+      "The official vLLM route uses the Spark-plugin and parser name spark25.",
+      "The official llama.cpp route requires the XHToken fork.",
+      "Thinking is enabled by default in the documented chat template and can be disabled with chat_template_kwargs.enable_thinking=false.",
+      "The model card reports coding/tool/agent post-training and RL/MOPD, but no ARC-AGI-2 result."
+    ],
+    "vendor_benchmarks_not_arc_evidence": {
+      "reported": [
+        "SWE-Bench Pro 44.4",
+        "SWE-Bench Multilingual 53.3",
+        "MCP-Atlas 54.6",
+        "WorkspaceBench 31.2",
+        "tau3-bench 30.4"
+      ],
+      "caveat": "These are official vendor-reported numbers, in the model's thinking mode, and are not a matched ARC or Qwen3.8-27B result."
+    }
+  },
+  "runtime_pins": {
+    "vllm_primary": {
+      "plugin_repo": "https://github.com/XHToken/Spark-plugin",
+      "plugin_commit": "3e1040e63a5907e4c748a485d6795d739dcd5bd6",
+      "tool_call_parser": "spark25",
+      "tested_vllm_internal_commit": "81efe7883f30582696b69f9b9ea93c4819a8c608",
+      "compatibility_status": "UNPROVEN_WITH_CURRENT_VLLM_0_27_1",
+      "required_action": "Build or select an isolated image/environment, verify plugin registration and parser behavior, and record the exact vLLM image digest. Never install this plugin into the current production vLLM environment."
+    },
+    "llama_cpp_fallback": {
+      "repo": "https://github.com/XHToken/llama.cpp",
+      "commit": "a698f1cc3252597a541bc1fdd2a9975184ae1684",
+      "required_action": "Use only as a separately staged fallback if the vLLM plugin route fails. Require an exact GGUF conversion identity and standard OpenAI tool-call smoke; do not assume a community GGUF is equivalent."
+    },
+    "transformers_fallback": {
+      "status": "metadata_only",
+      "required_action": "Not an OpenCode serving path for the first gate; use only for offline config/tokenizer inspection in the isolated runtime."
+    },
+    "model_artifact": {
+      "local_weights_present": false,
+      "weight_download_authorized_now": false,
+      "required_identity": "At handoff, bind every weight/tokenizer/config/chat-template file hash and the exact HF revision. If the bundle cannot be reproduced offline, fail closed before GPU launch."
+    }
+  },
+  "reused_local_runtime": {
+    "existing_harness": {
+      "path": "scripts/eval_qwen38_27b_code_harness.py",
+      "sha256": "1a8fddead4767eafe340a77bf216df3f83460c7010dc7d349302a8e11e3c9896",
+      "sound_components": [
+        "OpenCode JSON event and tool tracing",
+        "workspace-confined read/write/edit/bash tools",
+        "host-side transform execution after the session freezes",
+        "prompt-only test-input mode",
+        "training-only verifier and top1/top2 scoring"
+      ],
+      "known_spark_work": "The current seed_code_workspace display label is Qwen-specific and the provider namespace is named llama.cpp. Reuse the behavior only through an isolated Spark overlay/config that changes labels and endpoint identity; do not silently edit the pinned production harness."
+    },
+    "residual_runner": {
+      "path": "scripts/run_nvarc_opencode_fallback.py",
+      "sha256": "e00939aad422e84fc55c9452770a60a659429575a8031f97324964d3ccccc0c8",
+      "sound_components": [
+        "NVARC-first whole-task residual routing",
+        "visible-size SJF scheduling",
+        "checkpoint journal and atomic merges",
+        "prompt-only test inputs",
+        "isolated Bubblewrap OpenCode sessions",
+        "host-side scoring and protocol audits"
+      ],
+      "required_spark_check": "Verify that the Spark OpenAI-compatible endpoint and tool traces satisfy the existing protocol parser before allowing residual merge. A missing/unknown tool call, malformed arguments, or provider-specific reasoning leakage is a hard failure."
+    },
+    "protocol": {
+      "path": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "0d7169910a7b7092be70872ad22df65b96dda999f046e6e5833a02d651056a64"
+    },
+    "opencode_event_runner": {
+      "path": "src/modules/opencode_arc_runner.py",
+      "sha256": "e09f137d50507b35c05b899f1cf39bb17648576de787a4f945add2c276ffc386"
+    },
+    "arc_tools": {
+      "path": "src/modules/arc_tools.py",
+      "sha256": "59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"
+    },
+    "parse": {
+      "path": "scripts/arc_eval_parse.py",
+      "sha256": "95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0"
+    }
+  },
+  "planned_artifacts": {
+    "local_plan": "docs/experiments/spark_x25_4b_opencode_residual_gate_plan_20260902.json",
+    "local_output_root": "eval_out/spark_x25_4b_opencode_residual_gate_20260902",
+    "remote_stage_root_template": "/home/ubuntu/arc2026-staged/spark_x25_4b_opencode_residual_gate_20260902",
+    "remote_run_root_template": "/lambda/nfs/east-3/arc2026-drm/runs/spark_x25_4b_opencode_residual_gate_20260902",
+    "planned_launcher": "scripts/launch_spark_x25_4b_opencode_residual_gate_20260902.sh",
+    "planned_finalizer": "scripts/finalize_spark_x25_4b_opencode_residual_gate_20260902.sh",
+    "planned_service": "scripts/arc-spark-x25-4b-opencode-residual-gate-20260902.service",
+    "planned_collector": "scripts/collect_spark_x25_4b_opencode_residual_gate_20260902.sh",
+    "not_created_or_staged": true,
+    "required_seals": [
+      "REMOTE_GENERATION_COMPLETE",
+      "SERVER_RESTORED_OR_NO_PRODUCTION_TOUCH",
+      "LOCAL_AUDIT_COMPLETE",
+      "SHA256SUMS",
+      "AUDIT_COMPLETE"
+    ]
+  },
+  "panel": {
+    "status": "must_be_frozen_before_generation",
+    "path": null,
+    "sha256": null,
+    "size": 8,
+    "queries": 8,
+    "selection": "Select exactly eight public-training tasks with one test query each by a salted task-id hash over the currently eligible pool, excluding every prior SFT, DPO, OpenCode, AWBC, LLaDA, NVARC, and model-comparison panel. Use no labels, scores, shapes, runtimes, or prior predictions for selection.",
+    "disjointness_gate": "Fail closed if any task overlaps a recorded prior panel or if the panel source challenge SHA differs at launch.",
+    "score_role": "Public-training development evidence only; never present this panel as a hidden holdout estimate."
+  },
+  "phases": [
+    {
+      "id": "P0_local_contract_review",
+      "status": "planned_only",
+      "goal": "Prove the proposed Spark runtime and OpenCode tool contract can be staged without using a GPU.",
+      "checks": [
+        "Verify the pinned HF revision metadata, architecture, tokenizer, chat template, and file inventory without downloading weights.",
+        "Verify the isolated plugin is registered as spark2_5 and exposes parser spark25; reject spark2_5 as a parser name.",
+        "Verify the exact vLLM image/plugin API pair; current vLLM 0.27.1 is not assumed compatible.",
+        "Render the actual OpenCode tools through the Spark chat template and verify assistant tool_calls can represent read_file, write_file, edit_file, bash, and run_python with valid JSON arguments.",
+        "Verify the overlay can preserve the existing Bubblewrap network isolation and workspace path restrictions.",
+        "Create no runtime, weight, panel, or server artifacts until all metadata checks pass."
+      ],
+      "fail_closed_if": [
+        "The plugin cannot be installed/reproduced offline.",
+        "The parser does not produce standard OpenAI-compatible tool calls.",
+        "The model emits tool names/arguments that cannot be mapped exactly to the current OpenCode contract.",
+        "The model context/tokenizer accounting is not bound."
+      ]
+    },
+    {
+      "id": "P1_gh200_runtime_and_tool_smoke",
+      "status": "planned_only",
+      "goal": "Measure isolated serving, concurrency, tool-call parsing, and token throughput before any ARC quality claim.",
+      "host_policy": "Use one GH200 selected only after a fresh ownership/capacity audit. A free GPU is required; do not displace Qwen, training, or an evaluator.",
+      "server_contract": {
+        "port": "unused isolated port, proposed 18000",
+        "tensor_parallel_size": 1,
+        "dtype": "bfloat16",
+        "max_model_len": 65536,
+        "max_num_seqs": 8,
+        "max_num_batched_tokens": 16384,
+        "prefix_caching": false,
+        "gpu_memory_utilization": "start at the official 0.70 example and record the measured safe value; do not tune around an OOM",
+        "served_model_name": "spark25",
+        "trust_remote_code": true,
+        "enable_auto_tool_choice": true,
+        "tool_call_parser": "spark25",
+        "reasoning_parser": "qwen3 only if accepted by the pinned image and verified in the receipt"
+      },
+      "smoke_workload": {
+        "requests": 8,
+        "overlap": "all eight requests must overlap in one c8 admission barrier",
+        "prompts": "Synthetic local-only OpenCode write/edit tasks with no ARC labels or hidden outputs",
+        "arms": [
+          "thinking default, as documented by the model card",
+          "thinking disabled via chat_template_kwargs.enable_thinking=false, speed diagnostic only"
+        ],
+        "required_observations": [
+          "HTTP success and valid finish_reason for every request",
+          "at least one parsed write/edit tool call with valid JSON arguments",
+          "raw provider response and normalized OpenCode tool trace retained",
+          "prompt/completion token accounting, aggregate output tok/s, per-request latency",
+          "no OOM, CUDA error, parser error, malformed tool call, or network escape"
+        ]
+      },
+      "smoke_is_not_quality": true,
+      "stop_conditions": [
+        "Any production endpoint is touched or any unrelated owner appears.",
+        "Any request fails tool parsing or emits a non-representable tool schema.",
+        "Any request attempts an external path/network operation.",
+        "Any OOM/CUDA/runtime failure occurs. Preserve logs and stop; do not reduce context silently."
+      ]
+    },
+    {
+      "id": "P2_gh200_matched_arc_opencode_gate",
+      "status": "planned_only",
+      "goal": "Compare Spark against a frozen Qwen OpenCode control on a new eight-task panel under identical host-side ARC scoring.",
+      "panel_binding": "Use the frozen panel object above; freeze its source and hash before generation.",
+      "arms": [
+        {
+          "id": "spark25_control_policy",
+          "model": "Spark-X2.5-4B",
+          "server": "isolated spark25 endpoint",
+          "reasoning": "thinking default first; retain a separate no-thinking speed diagnostic only if tool smoke passes"
+        },
+        {
+          "id": "qwen38_matched_control",
+          "model": "Qwen3.8-27B production-compatible control",
+          "server": "isolated endpoint or an explicitly capacity-approved preserved endpoint; never alter the production server",
+          "reasoning": "xhigh",
+          "policy": "c8, 65536 context, 32768 output, stage 1200s, max-unmodified 6, stop-on-training-pass false, detailed feedback, prompt-only test inputs, Bubblewrap isolated network, visible-SJF"
+        }
+      ],
+      "session_design": "Two fresh sessions per model in counterbalanced order if capacity permits; OpenCode has no deterministic request seed, so do not claim seeded replay.",
+      "execution_contract": [
+        "Use the existing workspace-confined OpenCode tools and exact native write/edit path.",
+        "The model sees supplied training pairs and the visible test input only in its prompt; do not write test inputs into executable workspace files.",
+        "Host runs transform/grid only after each model session freezes; execution output and labels never return to that session or any adaptation.",
+        "Retain attempt-1/attempt-2 raw candidates and tool traces byte-identically before scoring."
+      ],
+      "metrics": [
+        "official task-macro top1/top2",
+        "exact top1/top2 tasks",
+        "query hits and error queries",
+        "usable solver/tool-call rate and protocol rejections",
+        "completion tokens, prompt tokens, task seconds, c8 wall seconds",
+        "aggregate output tokens/sec and points/solves per hour",
+        "complementary task IDs relative to the Qwen and any frozen NVARC predictions"
+      ],
+      "decision": {
+        "screen_pass": "Protocol clean, zero infrastructure errors, at least one valid native write/edit tool trace per usable task, and measurable token throughput.",
+        "residual_candidate_required": "A later NVARC-union gate must show merged quality strictly above NVARC-only on the fixed panel or at least one non-duplicate exact solve while not regressing retained NVARC cells.",
+        "do_not_promote_from": "Vendor benchmarks, speed-only smoke, syntax-only outputs, or a single lucky solve."
+      }
+    },
+    {
+      "id": "P3_nvarc_residual_union_gate",
+      "status": "conditional_planned_only",
+      "goal": "Test the intended deployment role: NVARC first, Spark only on explicitly empty slots, atomically merged host-side.",
+      "precondition": "A frozen label-free NVARC submission for the exact new panel must exist. If no such source is available, report this gate unavailable rather than regenerating or using hidden labels.",
+      "runner": "Reuse scripts/run_nvarc_opencode_fallback.py only after Spark endpoint/tool trace compatibility is independently proven.",
+      "policy": [
+        "NVARC owns the primary answer and shared deadline.",
+        "Spark receives only whole tasks with explicit empty NVARC slots.",
+        "Never rerun or alter nonempty NVARC candidates.",
+        "Every accepted Spark replacement is validated and merged atomically; on error, retain the NVARC submission unchanged."
+      ],
+      "required_comparators": [
+        "NVARC-only frozen submission",
+        "NVARC plus Spark residual",
+        "Qwen residual control if available under the same panel/deadline"
+      ],
+      "promotion_gate": {
+        "quality": "Merged NVARC+Spark must exceed NVARC-only on at least one host-scored primary metric or add at least one non-duplicate exact task; no retained NVARC cell may regress.",
+        "protocol": "zero label leakage, zero sandbox violations, zero malformed accepted tool traces, and complete immutable audit",
+        "efficiency": "Spark must show a material throughput advantage on the residual workload; use the measured ratio rather than a parameter-count estimate."
+      }
+    },
+    {
+      "id": "P4_l4_four_replica_admission",
+      "status": "conditional_planned_only",
+      "goal": "Determine whether Spark can provide useful offline four-L4 breadth and remain deployable in Kaggle.",
+      "precondition": "P1 tool smoke and P2/P3 residual evidence pass; exact model/plugin/runtime bundle can be reproduced without network access.",
+      "initial_topology": {
+        "replicas": 4,
+        "gpu_assignment": "one independent TP=1 replica per L4",
+        "context": 32768,
+        "max_num_seqs": 8,
+        "max_num_batched_tokens": 16384,
+        "prefix_caching": false,
+        "speculative_decoding": false,
+        "reasoning": "use the GH200-selected mode; do not assume MTP or a provider-specific xhigh mapping"
+      },
+      "admission": [
+        "Each replica passes a real overlapping c8 request barrier.",
+        "All tool calls parse into the exact OpenCode write/edit contract.",
+        "No OOM/CUDA/driver/plugin errors and no replica starvation.",
+        "Record per-replica memory, utilization, prompt/completion tokens, and output tok/s."
+      ],
+      "bounded_quality_arm": "Run only four label-safe ARC tasks, one per replica, before any larger Kaggle use. This is a configuration/throughput gate, not a leaderboard estimate.",
+      "l4_speed_gate": {
+        "minimum_aggregate_output_tok_s_ratio_vs_qwen_control": 2.0,
+        "minimum_protocol_clean_rate": 1.0,
+        "maximum_infrastructure_error_rate": 0.0,
+        "note": "The 2x threshold is a screening criterion for a cheap residual role, not a claim that Spark will achieve it. Measure under matched prompts and context."
+      },
+      "kaggle_offline_gate": [
+        "Bundle all Spark weights, tokenizer/chat template, plugin or llama.cpp fork, OpenCode bridge, and checksums in an approved Kaggle dataset.",
+        "Verify the target Kaggle image supports the chosen runtime without network access.",
+        "Use a four-item smoke only; do not spend a full multi-hour/full-panel run on an unproven backend.",
+        "Do not push or submit a notebook from this plan without a separate explicit authorization."
+      ]
+    }
+  ],
+  "blockers_before_any_handoff": [
+    "Spark weights are not present locally and no download is authorized in this plan.",
+    "The out-of-tree Spark vLLM plugin is tied to an internal tested vLLM commit; compatibility with the current vLLM 0.27.1 production environment is unproven.",
+    "Exact Spark XML/KV tool output to native OpenCode write/edit calls has not been tested.",
+    "A new disjoint eight-task label-safe panel and, for the residual gate, a matching frozen NVARC submission are not yet bound.",
+    "Offline Kaggle packaging of the model plus custom runtime/plugin has not been verified.",
+    "There is no ARC-AGI-2 quality evidence for Spark-X2.5-4B."
+  ],
+  "current_state": {
+    "plan_written": true,
+    "weights_downloaded": false,
+    "remote_bundle_staged": false,
+    "gpu_touched": false,
+    "live_services_changed": false,
+    "queued": false,
+    "submission_pushed": false
+  }
+}

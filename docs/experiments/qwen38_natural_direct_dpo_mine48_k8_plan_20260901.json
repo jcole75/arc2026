@@ -1,0 +1,62 @@
+{
+  "schema_version": "qwen38-natural-direct-dpo-mining-v1",
+  "status": "preregistered_before_generation",
+  "purpose": "Mine naturally sampled, same-task correct-versus-executable-wrong public ARC-2 programs for a discriminative DPO design and hyperparameter sweep.",
+  "model": {
+    "served_id": "qwen38-nvfp4",
+    "base_family": "Qwen3.8-27B",
+    "endpoint_host": "ubuntu@192.222.56.189",
+    "endpoint_port": 8000,
+    "preserve_server": true
+  },
+  "generation": {
+    "runner": "scripts/run_arc2_direct_code_screen_v1.py",
+    "prompt_protocol": "arc2-direct-code-screen-v1",
+    "enable_thinking": false,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "top_k": 20,
+    "samples_per_task": 8,
+    "concurrency": 16,
+    "max_tokens": 7936,
+    "seed": 20260901
+  },
+  "panel": {
+    "selection": "Ranks 13 through 60 by compact challenge JSON size among the 72 public-training tasks with at least one previously verified exact OpenCode program. This excludes the twelve most trivial and the twelve largest tails before seeing these direct-code samples.",
+    "tasks": 48,
+    "task_ids": [
+      "3c9b0459", "74dd1130", "9565186b", "a85d4709", "ed36ccf7", "8be77c9e", "c8f0f002", "d511f180",
+      "88a62173", "be03b35f", "e633a9e5", "4cd1b7b2", "87ab05b8", "9968a131", "46442a0e", "b1948b0a",
+      "6e02f1e3", "6d0aefbc", "ca8de6ea", "60c09cac", "b7256dcd", "9dfd6313", "6fa7a44f", "a9f96cdd",
+      "2072aba6", "62c24649", "a79310a0", "f76d97a5", "aedd82e4", "9af7a82c", "bdad9b1f", "8abad3cf",
+      "9172f3a0", "4c4377d9", "833dafe3", "3618c87e", "e3fe1151", "e133d23d", "fafffa47", "dae9d2b5",
+      "67e8384a", "3aa6fb7a", "aabf363d", "5614dbcf", "db3e9e38", "f2829549", "3979b1a8", "ed98d772"
+    ]
+  },
+  "label_safety": {
+    "dataset": "ARC-AGI-2 public training only",
+    "generation_input": "challenge JSON only",
+    "solutions_opened": "only after all 384 responses are durably recorded",
+    "test_outputs_sent_to_model": false,
+    "verification": "host-side pinned CPython 3.12.3 plus NumPy 2.3.5 process-CPU executor",
+    "evaluation_or_holdout_labels_used": false
+  },
+  "frozen_hashes": {
+    "challenges_sha256": "779eaba89790ebad9af02514a7efc0aefaf2cf8236f046a31bbf8b9ec48f20f5",
+    "solutions_sha256": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
+    "runner_sha256": "8f4a5da9abb3f17900da23a90804ebdd510df86beb2318ec0407be11def5029b",
+    "candidate_verifier_sha256": "64d9f84dc1a3d505239268f4bfb416fe5c7c4ad2d7f4ec13f6813a27b3de2ca9",
+    "executor_runtime_manifest_sha256": "06bc55a7e21ff85e46740381e92216feaa4c44e0208dc095180ebbbfd5c95075",
+    "executor_verifier_sha256": "3a9f4a0074320dbafc07c05d5931301a1aebd811995b5aca272f0751876531ad",
+    "executor_sandbox_sha256": "f4a67a60adee0da4df13eb50d6cf94bebd25d61975bb95ef4c347758e5fac2e6"
+  },
+  "mining_gate": {
+    "primary_pair": "normalized natural rollout exact on every public task pair versus normalized natural rollout on the same task that is executable but not exact",
+    "minimum_mixed_tasks_to_train": 24,
+    "maximum_pairs_per_task": 2,
+    "deduplicate_by_code_sha256": true,
+    "exclude_nonexecutables_from_primary_correctness_lane": true,
+    "if_below_gate": "Do not train; broaden or retarget sampling based on the observed per-task mixed-outcome curve."
+  },
+  "relationship_to_sweep": "Input-mining gate for docs/experiments/qwen38_natural_rollout_dpo_design_sweep_plan_20260901.json; no DPO arm launches from this plan alone."
+}

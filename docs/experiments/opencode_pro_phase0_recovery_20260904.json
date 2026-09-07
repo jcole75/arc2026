@@ -1,0 +1,14 @@
+{
+  "status": "RECOVERED_CORPUS_VERIFIED",
+  "original_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_pro_phase0_retry1_20260904",
+  "original_failed_marker_preserved": true,
+  "generation_rerun": false,
+  "empty_response_orphans_excluded": 3,
+  "journal_mutations": 4,
+  "complete_captured_mutations": 4,
+  "productive_examples": 4,
+  "full_training_pass_examples": 3,
+  "records_sha256": "912bfd9da6434f1d359630ecc67fc3dc43f30ebdbb7b1c21f6e45d58cd699c29",
+  "corpus_manifest_sha256": "7a764342089bfa46b9235fb7ff444c0f6a8bd0bd9f2b66f2fb2d3a25586c8a64",
+  "query_scoring_performed": false
+}
