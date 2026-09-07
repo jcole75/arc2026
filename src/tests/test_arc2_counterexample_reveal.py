@@ -47,6 +47,20 @@ def test_smallest_pair_is_revealed_first_and_test_labels_are_absent() -> None:
     assert "output" not in visible["test"][0]
 
 
+def test_two_pair_initial_reveal_uses_frozen_size_order() -> None:
+    revealed = initial_reveal(TASK, count=2)
+    assert revealed == (1, 2)
+    visible = model_visible_probe(TASK, revealed)
+    assert visible["train"] == [TASK["train"][1], TASK["train"][2]]
+    assert visible["probe"] == {"training_index": 0, "input": [[1, 1], [1, 1]]}
+
+
+@pytest.mark.parametrize("count", [0, -1, 4, True])
+def test_initial_reveal_rejects_invalid_count(count: object) -> None:
+    with pytest.raises(ValueError, match="initial reveal count"):
+        initial_reveal(TASK, count=count)  # type: ignore[arg-type]
+
+
 def test_host_accepts_before_all_pairs_are_revealed() -> None:
     decision = next_reveal(TASK, (1,), [True, True, True], reveal_cap=3)
     assert decision.status == "accept"

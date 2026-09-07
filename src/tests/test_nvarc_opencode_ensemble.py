@@ -112,6 +112,33 @@ def test_holes_only_policy_preserves_copy_inputs_and_low_occurrence_candidates()
     assert holes_only["task"][0]["attempt_1"]["copy_input"] is True
 
 
+def test_holes_only_distinguishes_unfinished_zero_placeholder_from_decoded_zero_grid():
+    task_subset = {
+        "task": {
+            "train": [{"input": [[1]], "output": [[0]]}],
+            "test": [{"input": [[2]]}],
+        }
+    }
+    submission = {"task": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+
+    unfinished = classify_nvarc_slots(
+        submission,
+        task_subset,
+        occurrence_counts={},
+        preserve_all_valid_candidates=True,
+    )
+    assert unfinished["task"][0]["empty"] == ["attempt_1", "attempt_2"]
+
+    decoded = classify_nvarc_slots(
+        submission,
+        task_subset,
+        occurrence_counts={"task_0": {((0,),): 2}},
+        preserve_all_valid_candidates=True,
+    )
+    assert decoded["task"][0]["kept"] == ["attempt_1", "attempt_2"]
+    assert decoded["task"][0]["attempt_1"]["occurrences"] == 2
+
+
 def test_merge_emits_immutable_retained_slot_hashes():
     slot_report = classify_nvarc_slots(
         nvarc_submission(),

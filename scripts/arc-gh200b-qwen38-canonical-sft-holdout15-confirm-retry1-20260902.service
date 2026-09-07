@@ -1,0 +1,24 @@
+[Unit]
+Description=GH200B Qwen3.8 canonical SFT matched holdout15 confirmation retry1
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026
+Environment=HOLDOUT_BUNDLE=/home/ubuntu/arc2026-staged/qwen38-canonical-sft-holdout15-confirm-retry1-20260902
+Environment=HOLDOUT_ROOT=/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft_holdout15_confirm_retry1_c8_gh200b_20260902
+Environment=HOLDOUT_PLAN=/home/ubuntu/arc2026-staged/qwen38-canonical-sft-holdout15-confirm-retry1-20260902/docs/experiments/qwen38_canonical_sft_holdout15_confirm_retry1_plan_20260902.json
+Environment=HOLDOUT_EXPECTED_PLAN_SHA=60d6b0fe86ad2861c38b25a8e0d3ec0fc4d720a8f0bedd44471e84302734fa5d
+Environment=HOLDOUT_EVALUATION=qwen38-canonical-sft-holdout15-confirm-retry1-20260902
+Environment=HOLDOUT_SERVICE=arc-gh200b-qwen38-canonical-sft-holdout15-confirm-retry1-20260902.service
+Environment=HOLDOUT_ARM_TIMEOUT=4200
+Environment=HOLDOUT_ARM_DEADLINE=4080
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-canonical-sft-holdout15-confirm-retry1-20260902/scripts/launch_gh200b_qwen38_canonical_sft_holdout15_confirm_20260902.sh
+RuntimeMaxSec=9300
+TimeoutStopSec=300
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

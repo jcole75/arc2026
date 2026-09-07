@@ -37,6 +37,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--title", default=DEFAULT_TITLE)
     parser.add_argument("--timeout", type=int, default=43200)
     parser.add_argument("--min-remaining-gpu-hours", type=float, default=50.0)
+    parser.add_argument(
+        "--no-regenerate",
+        action="store_true",
+        help="Push the exact source notebook without invoking its generator.",
+    )
     parser.add_argument("--public", action="store_true")
     return parser.parse_args()
 
@@ -45,7 +50,9 @@ def main() -> int:
     args = parse_args()
     if args.public:
         raise SystemExit("NVARC/OpenCode production kernel must remain private")
-    if args.source.resolve() == DEFAULT_SOURCE.resolve():
+    if args.source.resolve() == DEFAULT_SOURCE.resolve() and not getattr(
+        args, "no_regenerate", False
+    ):
         subprocess.run([sys.executable, str(DEFAULT_GENERATOR)], check=True)
     if not args.source.is_file():
         raise SystemExit(f"notebook does not exist: {args.source}")

@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect and score Qwen3.8 canonical SFT Round-A development screen
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/jcole75/arc2026
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=30s 18000s /home/jcole75/arc2026/scripts/collect_score_qwen38_canonical_sft_round_a_dev6_k2_20260902.sh
+TimeoutStartSec=18060
+KillMode=control-group

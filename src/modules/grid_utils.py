@@ -16,7 +16,13 @@ except ImportError:
     import sys
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from config import MAX_GRID_SIZE, MAX_SYMBOLS  # type: ignore
+    try:
+        from config import MAX_GRID_SIZE, MAX_SYMBOLS  # type: ignore
+    except ImportError:
+        # Minimal, dependency-free defaults for frozen evaluation bundles that
+        # intentionally stage only grid_utils.py and the model runner.
+        MAX_GRID_SIZE = 100
+        MAX_SYMBOLS = 10
 
     SYMBOL_ENCODING = {"enabled": False, "scheme": "letters"}  # type: ignore
 

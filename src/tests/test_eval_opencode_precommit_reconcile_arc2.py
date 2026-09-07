@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -684,7 +685,7 @@ def test_run_stage_training_stop_validates_immutable_snapshot(monkeypatch, tmp_p
         return ({"event_log": "", "stderr_log": ""}, "", [])
 
     monkeypatch.setattr(module.harness, "run_opencode_agent", fake_run_agent)
-    module.run_stage(
+    stage = module.run_stage(
         tmp_path,
         name="solver",
         prompt="solve",
@@ -704,6 +705,74 @@ def test_run_stage_training_stop_validates_immutable_snapshot(monkeypatch, tmp_p
     )
 
     assert captured["stop_watch_path"] == tmp_path / "solver.py"
+    journal = stage["model_result"]["training_snapshot_journal"]
+    assert [row["passed"] for row in journal] == [True, False]
+    escrow = stage["model_result"]["verified_solver_escrow"]
+    assert Path(escrow["path"]).read_bytes() == b"def transform(grid): return [[1]]\n"
+    assert escrow["sha256"] == hashlib.sha256(
+        b"def transform(grid): return [[1]]\n"
+    ).hexdigest()
+
+
+def test_run_stage_restores_exact_verified_solver_from_host_escrow(
+    monkeypatch, tmp_path
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    (tmp_path / "README.md").write_text("training only\n")
+    (tmp_path / "arc_data.json").write_text(
+        json.dumps({"train": [{"input": [[0]], "output": [[1]]}]})
+    )
+    (tmp_path / "tests.py").write_text(
+        "import json\n"
+        "from pathlib import Path\n"
+        "from solver import transform\n"
+        "d=json.loads(Path('arc_data.json').read_text())\n"
+        "assert transform(d['train'][0]['input']) == d['train'][0]['output']\n"
+        "print('TRAINING_ONLY_VERIFICATION=true')\n"
+    )
+    (tmp_path / "opencode.json").write_text("{}\n")
+    (tmp_path / "solver.py").write_text("def transform(grid): raise NotImplementedError\n")
+    fixture = module.create_host_fixture(tmp_path)
+    verified = b"def transform(grid): return [[1]]\n"
+
+    def fake_run_agent(scratch_dir, **kwargs):
+        assert kwargs["stop_validator"](verified) is True
+        # Simulate a final buffered edit reaching the workspace after the host
+        # validated the stable snapshot but before the process fully stopped.
+        (scratch_dir / "solver.py").write_text("def transform(grid): return [[9]]\n")
+        return (
+            {
+                "event_log": "",
+                "stderr_log": "",
+                "stop_reason": "validated_watch",
+            },
+            "",
+            [],
+        )
+
+    monkeypatch.setattr(module.harness, "run_opencode_agent", fake_run_agent)
+    stage = module.run_stage(
+        tmp_path,
+        name="solver",
+        prompt="solve",
+        session_id=None,
+        stop_path=None,
+        args=SimpleNamespace(
+            base_url="http://127.0.0.1:8085",
+            model_id="qwen",
+            opencode_variant="xhigh",
+            stage_timeout=30,
+            opencode_bin="opencode",
+            opencode_sandbox=False,
+            bwrap_bin="bwrap",
+        ),
+        host_fixture=fixture,
+        stop_on_training_pass=True,
+    )
+
+    assert (tmp_path / "solver.py").read_bytes() == verified
+    assert stage["model_result"]["escrow_matches_workspace_at_stage_end"] is False
+    assert stage["model_result"]["workspace_restored_from_escrow"] is True
 
 
 def test_literal_xml_solver_write_is_replayed_and_stage_continues(monkeypatch, tmp_path):
@@ -1581,6 +1650,75 @@ def test_code_only_records_opencode_variant(tmp_path, monkeypatch):
 
     assert records[0]["attempt_1"] == [[8]]
     assert records[0]["settings"]["opencode_variant"] == "high"
+
+
+def test_code_only_can_request_bounded_second_candidate_after_solver(
+    tmp_path, monkeypatch
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8000",
+        model_id="qwen",
+        opencode_variant="xhigh",
+        context_size=65536,
+        output_limit=32768,
+        stage_timeout=30,
+        final_candidate_timeout=60,
+        post_code_second_candidate=True,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "run_stage",
+        lambda *_args, **_kwargs: {
+            "name": "solver",
+            "content": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "execute_task_solver",
+        lambda *_args, **_kwargs: {
+            "candidates": [[[8]]],
+            "training_ok": True,
+            "error": None,
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "run_direct_second_candidate",
+        lambda *_args, **_kwargs: {
+            "name": "post_code_second_candidate",
+            "candidates": [[[9]]],
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        },
+    )
+
+    records = module.evaluate_code_only_task(
+        "abc",
+        task,
+        [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}],
+        args=args,
+    )
+
+    assert records[0]["attempt_1"] == [[8]]
+    assert records[0]["attempt_1_source"] == "final_code"
+    assert records[0]["attempt_2"] == [[9]]
+    assert records[0]["attempt_2_source"] == "post_code_distinct_alternative"
+    assert records[0]["settings"]["post_code_second_candidate"] is True
+    assert [stage["name"] for stage in records[0]["stages"]] == [
+        "solver",
+        "post_code_second_candidate",
+    ]
 
 
 def test_code_only_no_write_rescue_resumes_session_with_bounded_override(

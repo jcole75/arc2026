@@ -1,0 +1,17 @@
+[Unit]
+Description=GH200B Qwen3.8 canonical SFT matched holdout15 confirmation
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=120 6600 /home/ubuntu/arc2026-staged/qwen38-canonical-sft-holdout15-confirm-20260902/scripts/launch_gh200b_qwen38_canonical_sft_holdout15_confirm_20260902.sh
+TimeoutStartSec=6720
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

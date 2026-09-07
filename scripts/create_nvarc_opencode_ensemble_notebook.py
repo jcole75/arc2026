@@ -6,10 +6,11 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import textwrap
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_NOTEBOOK = ROOT / "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb"
+SOURCE_NOTEBOOK = ROOT / "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-visible-lpt-kaggle.ipynb"
 OUTPUT_NOTEBOOK = ROOT / "notebooks/arc2026-nvarc-opencode-qwen38-l4x4-kaggle.ipynb"
 
 EMBEDDED_FILES = {
@@ -24,19 +25,20 @@ EMBEDDED_FILES = {
 INTRO = """# ARC Prize 2026 — NVARC primary + OpenCode Qwen3.8 fallback
 
 Offline sequential L4x4 submission. The proven Qwen3-4B NVARC recipe runs
-first. Every valid NVARC candidate is preserved. Remaining work is queued as
+first with label-safe visible-size LPT worker balancing and continuous partial
+submission refresh. Every valid NVARC candidate is preserved. Remaining work is queued as
 atomic tasks, never as separate test queries. Tasks containing a row with both
 attempts missing are queued first. No DRM model, training, or inference stage
 is included.
 
 After NVARC exits, four independent Qwen3.8-27B UD-Q4_K_XL llama.cpp servers
 start, one per L4. Every task uses one shared transform(grid) across all test
-inputs. The default is the strongest broadly tested GH200 protocol: one deep,
-independent whole-task precommit+code rollout per task, with four tasks running
-in parallel. It deliberately favors candidate quality over breadth; completing
-fewer tasks is acceptable. Scheduling and resume manifests use no solutions or
-labels, and no fallback candidate may replace a retained NVARC grid. The
-notebook atomically rewrites submission.json only after a complete task.
+inputs. The default is the bounded xhigh code-only protocol: one 1,200-second
+whole-task rollout per unresolved task, with four tasks running in parallel.
+This is the measured quality/speed compromise; the rejected medium-first arm
+is not used. Scheduling and resume manifests use no solutions or labels, and
+no fallback candidate may replace a retained NVARC grid. The notebook
+atomically rewrites submission.json after every complete task.
 """
 
 TIME_BLOCK = """# Sequential NVARC/OpenCode wall clock.
@@ -85,31 +87,27 @@ ENSEMBLE_OPENCODE_SERVER_COUNT = 4
 ENSEMBLE_OPENCODE_CONCURRENCY = 4
 ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True
 ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"
-## "single" is the strongest broadly tested protocol: one deep precommit+code
-## rollout per atomic task. The optional "progressive2" and "adaptive2" modes
-## trade depth for geometric-view breadth, but are not the submission default.
-## "adaptive_two_pass" is an opt-in coverage experiment: medium/tool-first
-## first, then xhigh code-only only for structurally unusable or failed-training
-## requested slots (a valid primary attempt_1 is retained).
-## Its two 900-second stage ceilings keep the per-task adaptive budget <=1800s.
+## "single" is the selected bounded xhigh code-only protocol. Retrospective
+## The full120 shortest-overall timing arm reached 13.5/30 official and 12
+## exact tasks in 3,903 wall seconds with this exact 1,200-second protocol.
+## The optional adaptive modes remain implemented but are not used.
 ENSEMBLE_OPENCODE_AIRV_MODE = "single"
-ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "medium"
+ENSEMBLE_OPENCODE_VARIANT = "xhigh"
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "xhigh"
 ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT = "xhigh"
-ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT = 900
-ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT = 900
-ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 12
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT = 1200
+ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT = 1200
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 0
 ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MAX_AGENT_STEPS = 0
-ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET = 4096
+ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET = 8192
 ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS = 60
 ENSEMBLE_OPENCODE_CONTEXT_SIZE = 65536
 ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768
-# Exact-compatible GH200 evidence found valuable solver commits well beyond
-# 1,800 seconds (including a +2/3-point task after 13,304 solver seconds).
-# The notebook-level hard wall still terminates the process before Kaggle's
-# deadline, so these per-task bounds preserve deep candidates without risking
-# the persisted submission.
-ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400
-ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400
+# Bound each task so four L4 workers can cover unresolved NVARC slots rather
+# than spending the remaining wall clock on a handful of deep generations.
+ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1200
+ENSEMBLE_OPENCODE_MAX_UNMODIFIED_SOLVER_STEPS = 6
+ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 1
 # Completed-run audit: 94 long-recovery calls across 64 task instances made
 # zero solver changes and scored zero exact points.  Fail fast and spend the
 # saved L4 slot time on a fresh task instead.
@@ -126,21 +124,23 @@ ENSEMBLE_OPENCODE_RECONCILE_AFTER_FAILED_RUNTIME_RECOVERY = False
 # and 32K output budget.
 ENSEMBLE_OPENCODE_SOLVER_TOOL_FIRST = False
 ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING = False
-ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096
-# The matched dev15 experiment favored unrestricted 32K precommit over the
-# bounded 16K arm (6.8333/15 versus 4.5/15 task-macro).  Suppressing format
-# repair reproduces the exact-compatible path used by the best c8 run.
-ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768
-ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True
+ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 0
+ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 1
+ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = False
 ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False
 ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192
 ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT = 12288
 ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET = 2048
-# llama-server uses this as its default whenever a request intentionally omits
-# a thinking budget.  The exact-compatible precommit does precisely that, so
-# -1 (the runtime's documented unrestricted value) is required here; leaving
-# the older 8192 default would silently defeat `--precommit-unrestricted-reasoning`.
-ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = -1
+ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_TIMEOUT = 600
+ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_VARIANT = "xhigh"
+ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_MAX_STEPS = 8
+ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS = False
+ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY = True
+ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT = True
+ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS = True
+# The bounded code-only arm uses an explicit 8K reasoning budget within the
+# 32K response allowance.
+ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = 8192
 ENSEMBLE_OPENCODE_SERVER_PARALLEL = 1
 ENSEMBLE_OPENCODE_SERVER_BATCH_SIZE = 2048
 ENSEMBLE_OPENCODE_SERVER_UBATCH_SIZE = 512
@@ -284,28 +284,48 @@ def _run_nvarc_cell() -> dict:
     return _code("""import json
 import subprocess
 import sys
+from pathlib import Path
 
 import settings as CFG
 
-clock = CFG.persist_ensemble_clock()
-expected_total_seconds = int(CFG.ENSEMBLE_EFFECTIVE_TOTAL_SECONDS)
-if (
-    not isinstance(clock, dict)
-    or int(clock.get("total_seconds", -1)) != expected_total_seconds
-    or float(clock.get("hard_stop", 0)) <= float(clock.get("start", 0))
-):
-    raise RuntimeError(
-        "ensemble clock does not match the effective visible/hidden run budget"
+if not CFG.is_rerun():
+    challenges = json.loads(Path(CFG.challenges_path()).read_text())
+    visible_submission = {
+        str(task_id): [
+            {"attempt_1": [[0]], "attempt_2": [[0]]}
+            for _ in task.get("test", [])
+        ]
+        for task_id, task in challenges.items()
+    }
+    visible_output = Path("/kaggle/working/submission.json")
+    temporary = visible_output.with_name(visible_output.name + ".tmp")
+    temporary.write_text(json.dumps(visible_submission) + "\\n")
+    temporary.replace(visible_output)
+    print(
+        "VISIBLE_FAST_COMPLETE: wrote structural public output without starting "
+        "NVARC or OpenCode; the competition rerun still executes the full pipeline",
+        "tasks=", len(visible_submission),
     )
-print("Ensemble clock:", json.dumps(clock, sort_keys=True))
-print("Starting NVARC primary solver")
-result = subprocess.run([sys.executable, "run_all.py"], check=False)
-print("NVARC return code:", result.returncode)
+else:
+    clock = CFG.persist_ensemble_clock()
+    expected_total_seconds = int(CFG.ENSEMBLE_EFFECTIVE_TOTAL_SECONDS)
+    if (
+        not isinstance(clock, dict)
+        or int(clock.get("total_seconds", -1)) != expected_total_seconds
+        or float(clock.get("hard_stop", 0)) <= float(clock.get("start", 0))
+    ):
+        raise RuntimeError(
+            "ensemble clock does not match the effective visible/hidden run budget"
+        )
+    print("Ensemble clock:", json.dumps(clock, sort_keys=True))
+    print("Starting NVARC primary solver")
+    result = subprocess.run([sys.executable, "run_all.py"], check=False)
+    print("NVARC return code:", result.returncode)
 """)
 
 
 def _handoff_cell() -> dict:
-    return _code(r'''import json
+    cell = _code(r'''import json
 from pathlib import Path
 
 import settings as CFG
@@ -363,6 +383,10 @@ print("NVARC slot summary:", json.dumps(summary, indent=2))
 print("OpenCode atomic task plan:", json.dumps(jobs, indent=2))
 print("Published raw NVARC fail-safe submission:", stats)
 ''')
+    return _code(
+        "import settings as CFG\n\nif CFG.is_rerun():\n"
+        + textwrap.indent(_text(cell["source"]), "    ")
+    )
 
 
 def _server_cell() -> dict:
@@ -1128,6 +1152,8 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         "--context-size", str(getattr(CFG, "ENSEMBLE_OPENCODE_CONTEXT_SIZE", 65536)),
         "--output-limit", str(getattr(CFG, "ENSEMBLE_OPENCODE_OUTPUT_LIMIT", 32768)),
         "--stage-timeout", str(getattr(CFG, "ENSEMBLE_OPENCODE_STAGE_TIMEOUT", 3600)),
+        "--max-unmodified-solver-steps",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_MAX_UNMODIFIED_SOLVER_STEPS", 0)),
         "--precommit-timeout",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT", 360)),
         "--recovery-timeout",
@@ -1148,6 +1174,12 @@ if plan.get("jobs") and remaining_seconds > int(getattr(CFG, "ENSEMBLE_FINAL_BUF
         str(getattr(CFG, "ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT", 12288)),
         "--final-candidate-reasoning-budget",
         str(getattr(CFG, "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET", 2048)),
+        "--no-write-rescue-timeout",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_TIMEOUT", 0)),
+        "--no-write-rescue-variant",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_VARIANT", "xhigh")),
+        "--no-write-rescue-max-steps",
+        str(getattr(CFG, "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_MAX_STEPS", 8)),
         "--concurrency", str(min(
             len(server_state["endpoints"]) * max(
                 1, int(getattr(CFG, "ENSEMBLE_OPENCODE_SERVER_PARALLEL", 1))
@@ -1286,10 +1318,15 @@ def _runtime_cell() -> dict:
         ("OpenCode sandbox and fallback", _fallback_cell()),
         ("OpenCode server cleanup and submission validation", _final_cell()),
     )
-    source = []
-    for title, cell in sections:
-        source.append(f"# --- {title} ---\n")
-        source.append(_text(cell["source"]).rstrip() + "\n")
+    source = ["import settings as CFG\n\n"]
+    for index, (title, cell) in enumerate(sections):
+        section = f"# --- {title} ---\n" + _text(cell["source"]).rstrip() + "\n"
+        if index < 2:
+            if index == 0:
+                source.append("if CFG.is_rerun():\n")
+            source.append(textwrap.indent(section, "    "))
+        else:
+            source.append("\n" + section)
     return _code("\n".join(source))
 
 

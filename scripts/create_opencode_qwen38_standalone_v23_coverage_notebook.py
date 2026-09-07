@@ -36,6 +36,9 @@ POLICY_DELTA = {
     "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT": 1,
     "ENSEMBLE_OPENCODE_RETRY_STAGE_TIMEOUT": 1800,
     "ENSEMBLE_OPENCODE_RETRY_RESERVE_SECONDS": 3600,
+    # Visible-side regression gate only. Competition reruns ignore this list
+    # and enumerate every task in the hidden challenge file.
+    "EVAL_ONLY_KEYS": ["16de56c4", "221dfab4", "247ef758", "4a21e3da"],
 }
 
 
@@ -58,14 +61,40 @@ def _patch_settings(source: str) -> str:
             'CORRECTION_PROFILE = '
             '"v23-coverage-standard-noprecommit-stage1200-readiness-buffer-checkpoint-v1"',
         ),
-        ("ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400", "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1200"),
-        ("ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400", "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 1"),
-        ("ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 8192", "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 0"),
-        ("ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True", "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = False"),
-        ("ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768", "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 1"),
+        (
+            "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400",
+            "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1200",
+        ),
+        (
+            "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400",
+            "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 1",
+        ),
+        (
+            "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 8192",
+            "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 0",
+        ),
+        (
+            "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True",
+            "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = False",
+        ),
+        (
+            "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768",
+            "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 1",
+        ),
     )
     for old, new in replacements:
         source = _replace_once(source, old, new)
+    source = _replace_once(
+        source,
+        'EVAL_ONLY_KEYS = [\n'
+        '    "16b78196", "16de56c4", "247ef758", "36a08778", "3dc255db",\n'
+        '    "409aa875", "4a21e3da", "4c416de3", "62593bfd", "7b3084d4",\n'
+        '    "9385bd28", "abc82100", "c7f57c3e", "d35bdbdc", "f560132c",\n'
+        ']\n',
+        '# Four-task visible actual-L4 quality gate. Selection used only frozen\n'
+        '# historical positive controls; labels are unavailable to generation.\n'
+        'EVAL_ONLY_KEYS = ["16de56c4", "221dfab4", "247ef758", "4a21e3da"]\n',
+    )
     source = _replace_once(
         source,
         "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1200\n",
@@ -203,9 +232,13 @@ def _patch_intro(source: str) -> str:
         "but caps each standard xhigh solver at 1,200 seconds and reduces the unused "
         "direct-precommit stage to a one-second, one-token stub. Four workers therefore "
         "have theoretical first-pass capacity for 128 worst-case tasks before small setup overhead, "
-        "versus only about 11 tasks under the old 14,400-second ceiling.\n\n"
-        "Prepared for inspection only; this artifact is not pushed or submitted until "
-        "the paired GH200 quality and protocol gates pass."
+        "versus only about 11 tasks under the old 14,400-second ceiling. This is "
+        "capacity evidence only, not a score projection. The visible run is restricted "
+        "to four historically positive controls for an actual-L4 quality gate; a hidden "
+        "competition rerun still enumerates every task in its challenge file.\n\n"
+        "The paired GH200 precommit gate passed and permits only the next visible "
+        "actual-L4 check. Prepared for inspection only; this artifact is not pushed "
+        "or submitted until that exact L4 quality/runtime gate passes."
     )
     return _replace_once(source, marker, replacement)
 
@@ -241,7 +274,8 @@ def build_notebook() -> dict:
     notebook.setdefault("metadata", {})["arc2026_v23_coverage"] = {
         "plan_sha256": hashlib.sha256(PLAN.read_bytes()).hexdigest(),
         "base_remote_source_sha256": "85d2e0c04c1fcd18f3ea36b1a82b08473a83e93e4eafdb23d6145d549d71d5e0",
-        "push_status": "not_pushed_pending_paired_gh200_gates",
+        "push_status": "not_pushed_pending_actual_l4_quality_gate",
+        "visible_actual_l4_gate_task_ids": POLICY_DELTA["EVAL_ONLY_KEYS"],
     }
     return notebook
 
@@ -257,7 +291,7 @@ def main() -> int:
     print("Wrote", OUTPUT_NOTEBOOK)
     print("Concatenated cell-source SHA256:", concatenated_source_sha256(notebook))
     print("Plan SHA256:", hashlib.sha256(PLAN.read_bytes()).hexdigest())
-    print("Push status: not pushed pending paired GH200 gates")
+    print("Push status: not pushed pending actual-L4 quality gate")
     return 0
 
 

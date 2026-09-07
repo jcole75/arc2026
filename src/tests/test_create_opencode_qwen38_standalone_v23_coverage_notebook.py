@@ -74,6 +74,7 @@ def test_v23_effective_coverage_policy_is_exact() -> None:
     assert values["ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT"] == "1"
     assert values["ENSEMBLE_OPENCODE_RETRY_STAGE_TIMEOUT"] == "1800"
     assert values["ENSEMBLE_OPENCODE_RETRY_RESERVE_SECONDS"] == "3600"
+    assert values["EVAL_ONLY_KEYS"] == "['16de56c4', '221dfab4', '247ef758', '4a21e3da']"
     assert values["CHECKPOINT_AFTER_EVERY_COMPLETED_ITEM"] == "True"
 
 
@@ -108,7 +109,7 @@ def test_v23_retains_standard_solver_and_has_no_shortcut_policy() -> None:
 
 def test_v23_plan_capacity_and_push_gate_are_fail_closed() -> None:
     plan = json.loads(v23.PLAN.read_text())
-    assert plan["status"] == "prepared_not_pushed_pending_paired_gh200_gates"
+    assert plan["status"] == "prepared_not_pushed_pending_actual_l4_quality_gate"
     capacity = plan["capacity_projection"]
     assert capacity["theoretical_worst_case_task_capacity"] >= capacity["target_hidden_task_count"]
     assert capacity["headroom_tasks_before_setup_overhead"] == 8
@@ -119,6 +120,7 @@ def test_v23_plan_capacity_and_push_gate_are_fail_closed() -> None:
         "maximum_dev_official_and_strict_point_loss_for_speed_path",
         "minimum_dev_fully_solved_tasks_per_hour_ratio_for_speed_path",
         "reliability",
+        "actual_l4_quality",
         "remote_validation",
     }
     assert plan["push_gate"]["maximum_confirm_task_worker_seconds_ratio"] == 0.85
@@ -129,7 +131,13 @@ def test_v23_plan_capacity_and_push_gate_are_fail_closed() -> None:
         == 1.1
     )
     metadata = v23.build_notebook()["metadata"]["arc2026_v23_coverage"]
-    assert metadata["push_status"] == "not_pushed_pending_paired_gh200_gates"
+    assert metadata["push_status"] == "not_pushed_pending_actual_l4_quality_gate"
+    assert metadata["visible_actual_l4_gate_task_ids"] == [
+        "16de56c4",
+        "221dfab4",
+        "247ef758",
+        "4a21e3da",
+    ]
 
 
 def test_v23_intro_capacity_matches_preregistered_plan() -> None:

@@ -41,7 +41,8 @@ def test_notebook_is_nvarc_then_opencode_without_drm_runtime():
     assert '"--reconcile-valid-code-discrepancy"' in source
     assert '"--reconcile-after-failed-runtime-recovery"' in source
     assert '"--solver-tool-first"' in source
-    assert "strongest broadly tested GH200 protocol" in source
+    assert "bounded xhigh code-only protocol" in source
+    assert "visible-size LPT worker balancing" in source
     assert "no solutions or" in source
     assert "merge_nvarc_with_opencode" in source
     assert "kaggle_drm_runner" not in source
@@ -58,9 +59,9 @@ def test_notebook_has_four_independent_q4_server_slots_and_progressive_output():
     assert 'ENSEMBLE_OPENCODE_SERVER_COUNT = 4' in source
     assert 'ENSEMBLE_OPENCODE_CONCURRENCY = 4' in source
     assert 'ENSEMBLE_OPENCODE_REQUIRE_L4X4 = True' in source
-    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "medium"' in source
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "xhigh"' in source
     assert 'ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT = "xhigh"' in source
-    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 12' in source
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 0' in source
     assert 'ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS = 60' in source
     assert 'ENSEMBLE_OPENCODE_REQUIRE_L4X4 requires four configured OpenCode servers' in source
     assert 'server_count = min(int(getattr(CFG, "ENSEMBLE_OPENCODE_SERVER_COUNT", 4)), gpu_count)' in source
@@ -75,7 +76,7 @@ def test_notebook_has_four_independent_q4_server_slots_and_progressive_output():
     assert 'ENSEMBLE_OPENCODE_SERVER_PARALLEL = 1' in source
     assert 'ENSEMBLE_OPENCODE_CONTEXT_SIZE = 65536' in source
     assert 'ENSEMBLE_OPENCODE_KV_CACHE_TYPE = "q8_0"' in source
-    assert 'ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = -1' in source
+    assert 'ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = 8192' in source
     assert 'env["LD_LIBRARY_PATH"]' in source
     assert 'runtime_dir = working / "qwen38-runtime"' in source
     assert 'server_state.get("bwrap_bin")' in source
@@ -86,7 +87,8 @@ def test_notebook_has_four_independent_q4_server_slots_and_progressive_output():
     assert 'abi_contract.get("verified") is not True' in source
     assert '"GLIBCXX": "3.4.30"' in source
     assert 'RUNTIME_ABI_REQUIRED_ASSETS' in source
-    assert '"llama-server",\n    "opencode",\n    "bwrap",\n    "proot",' in source
+    for runtime_asset in ('"llama-server"', '"opencode"', '"bwrap"', '"proot"'):
+        assert runtime_asset in source
     assert 'required_abi_assets = set(RUNTIME_ABI_REQUIRED_ASSETS)' in source
     assert 'name not in abi_assets' in source
     assert 'abi_assets[name].get("source")' in source
@@ -165,6 +167,7 @@ def test_notebook_settings_are_single_source_of_truth():
         "SELECTION_ALGORITHM",
         "ENSEMBLE_OPENCODE_CONTEXT_SIZE",
         "ENSEMBLE_OPENCODE_AIRV_MODE",
+        "ENSEMBLE_OPENCODE_VARIANT",
         "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT",
         "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT",
         "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT",
@@ -196,6 +199,14 @@ def test_notebook_settings_are_single_source_of_truth():
         "ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET",
         "ENSEMBLE_OPENCODE_PROOT_ALLOW_BASH",
         "ENSEMBLE_OPENCODE_SANDBOX_NETWORK_MODE",
+        "ENSEMBLE_OPENCODE_MAX_UNMODIFIED_SOLVER_STEPS",
+        "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_TIMEOUT",
+        "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_VARIANT",
+        "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_MAX_STEPS",
+        "ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS",
+        "ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY",
+        "ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT",
+        "ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS",
     )
     for name in assignments:
         count = sum(
@@ -207,24 +218,26 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "# With the defaults: 8 * 16 = 128" not in settings
     assert "ENSEMBLE_OPENCODE_OUTPUT_LIMIT = 32768" in settings
     assert 'ENSEMBLE_OPENCODE_AIRV_MODE = "single"' in settings
-    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "medium"' in settings
+    assert 'ENSEMBLE_OPENCODE_VARIANT = "xhigh"' in settings
+    assert 'ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_VARIANT = "xhigh"' in settings
     assert 'ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_VARIANT = "xhigh"' in settings
-    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT = 900" in settings
-    assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT = 900" in settings
-    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 12" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_STAGE_TIMEOUT = 1200" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_STAGE_TIMEOUT = 1200" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_MAX_AGENT_STEPS = 0" in settings
     assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MAX_AGENT_STEPS = 0" in settings
-    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET = 4096" in settings
+    assert "ENSEMBLE_OPENCODE_ADAPTIVE_FIRST_REASONING_BUDGET = 8192" in settings
     assert "ENSEMBLE_OPENCODE_ADAPTIVE_SECOND_MIN_REMAINING_SECONDS = 60" in settings
     assert 'ENSEMBLE_OPENCODE_JOB_ORDER = "visible-sjf"' in settings
-    assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 14400" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 4096" in settings
+    assert "ENSEMBLE_OPENCODE_STAGE_TIMEOUT = 1200" in settings
+    assert "ENSEMBLE_OPENCODE_MAX_UNMODIFIED_SOLVER_STEPS = 6" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_REASONING_BUDGET = 0" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_OUTPUT_LIMIT = 12288" in settings
     assert "ENSEMBLE_OPENCODE_RECONCILE_TIMEOUT = 900" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 14400" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 32768" in settings
-    assert "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = True" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_TIMEOUT = 1" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_OUTPUT_LIMIT = 1" in settings
+    assert "ENSEMBLE_OPENCODE_PRECOMMIT_UNRESTRICTED_REASONING = False" in settings
     assert "ENSEMBLE_OPENCODE_PRECOMMIT_FORMAT_REPAIR = False" in settings
-    assert "ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = -1" in settings
+    assert "ENSEMBLE_OPENCODE_AGENT_REASONING_BUDGET = 8192" in settings
     assert "ENSEMBLE_OPENCODE_DIRECT_OUTPUT_LIMIT = 8192" in settings
     assert "ENSEMBLE_OPENCODE_RECOVERY_TIMEOUT = 1" in settings
     assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_TIMEOUT = 1" in settings
@@ -234,6 +247,13 @@ def test_notebook_settings_are_single_source_of_truth():
     assert "ENSEMBLE_OPENCODE_SOLVER_USE_PRECOMMIT_REASONING = False" in settings
     assert "ENSEMBLE_OPENCODE_DIRECT_CANDIDATE_OUTPUT_LIMIT = 12288" in settings
     assert "ENSEMBLE_OPENCODE_FINAL_CANDIDATE_REASONING_BUDGET = 2048" in settings
+    assert "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_TIMEOUT = 600" in settings
+    assert 'ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_VARIANT = "xhigh"' in settings
+    assert "ENSEMBLE_OPENCODE_NO_WRITE_RESCUE_MAX_STEPS = 8" in settings
+    assert "ENSEMBLE_OPENCODE_STOP_ON_TRAINING_PASS = False" in settings
+    assert "ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY = True" in settings
+    assert "ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT = True" in settings
+    assert "ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS = True" in settings
     assert "ENSEMBLE_OPENCODE_PROOT_ALLOW_BASH = True" in settings
     assert "PRECOMMIT_FORMAT_REPAIR_REASONING_BUDGET" not in settings
     assert "ENSEMBLE_VISIBLE_SMOKE_SECONDS = 55 * 60" in settings
@@ -263,12 +283,42 @@ def test_visible_smoke_clock_is_bounded_without_changing_hidden_rerun(monkeypatc
 
 def test_nvarc_launch_uses_and_validates_effective_clock():
     launch = "".join(builder._run_nvarc_cell()["source"])
+    assert "if not CFG.is_rerun():" in launch
+    assert "VISIBLE_FAST_COMPLETE" in launch
+    assert 'Path("/kaggle/working/submission.json")' in launch
+    assert '"attempt_1": [[0]], "attempt_2": [[0]]' in launch
+    assert "else:\n    clock = CFG.persist_ensemble_clock()" in launch
     assert "clock = CFG.persist_ensemble_clock()" in launch
     assert "expected_total_seconds = int(CFG.ENSEMBLE_EFFECTIVE_TOTAL_SECONDS)" in launch
     assert 'int(clock.get("total_seconds", -1)) != expected_total_seconds' in launch
     assert "ensemble clock does not match the effective visible/hidden run budget" in launch
     assert '"total_seconds": 12 * 3600' not in launch
     assert '"hard_stop": now + 12 * 3600' not in launch
+
+
+def test_visible_fast_path_skips_handoff_and_runtime_but_keeps_final_validation():
+    handoff = "".join(builder._handoff_cell()["source"])
+    runtime = "".join(builder._runtime_cell()["source"])
+    assert handoff.startswith("import settings as CFG\n\nif CFG.is_rerun():")
+    assert runtime.startswith("import settings as CFG\n\n\nif CFG.is_rerun():")
+    assert "    # --- OpenCode server startup ---" in runtime
+    assert "    # --- OpenCode sandbox and fallback ---" in runtime
+    assert "\n# --- OpenCode server cleanup and submission validation ---" in runtime
+    assert 'submission_path = working / "submission.json"' in runtime
+
+
+def test_fallback_command_binds_the_measured_shortest120_protocol():
+    fallback = "".join(builder._fallback_cell()["source"])
+    for option in (
+        '"--max-unmodified-solver-steps"',
+        '"--no-write-rescue-timeout"',
+        '"--no-write-rescue-variant"',
+        '"--no-write-rescue-max-steps"',
+    ):
+        assert option in fallback
+    assert 'getattr(CFG, "ENSEMBLE_OPENCODE_SINGLE_CODE_ONLY", False)' in fallback
+    assert 'getattr(CFG, "ENSEMBLE_OPENCODE_CODE_ONLY_PHASE2_PROMPT", False)' in fallback
+    assert 'getattr(CFG, "ENSEMBLE_OPENCODE_PROMPT_ONLY_TEST_INPUTS", False)' in fallback
 
 
 def test_checked_in_notebook_matches_generator():

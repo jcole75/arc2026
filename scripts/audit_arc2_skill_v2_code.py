@@ -117,6 +117,7 @@ def audit(  # noqa: PLR0912
     if panel_protocol not in {
         "arc2-label-free-paired-panels-v1",
         "arc2-label-free-paired-panels-v2",
+        "arc-label-free-fixed-panels-v1",
     }:
         issues.append({"kind": "unsupported_panel_protocol", "value": panel_manifest.get("protocol")})
     source = panel_manifest.get("source") or {}

@@ -938,6 +938,7 @@ def build_dashboard_data(  # noqa: PLR0912, PLR0915
             "sandbox_network_mode",
             "code_only",
             "single_code_only",
+            "post_code_second_candidate",
             "prompt_only_test_inputs",
             "stop_on_training_pass",
             "solver_tool_first",
@@ -1209,6 +1210,7 @@ function renderSettingsAddon(){
   const toggles=[
     ["code-only","code_only"],
     ["single code-only","single_code_only"],
+    ["post-code second candidate","post_code_second_candidate"],
     ["prompt-only test inputs","prompt_only_test_inputs"],
     ["host training-pass stop","stop_on_training_pass"],
     ["tool-first","solver_tool_first"],

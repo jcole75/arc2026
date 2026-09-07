@@ -10,20 +10,33 @@ from src.modules.qwen_drm_ensemble import (
     atomic_write_json,
     classify_qwen_slots,
     combine_disjoint_drm_submissions,
+    combine_fallback_candidate_maps,
     empty_submission,
     grid_key,
+    group_fallback_targets_by_task,
     hidden_ttt_group_count,
     interactive_ttt_budget,
     is_valid_arc_grid,
+    limit_fallback_items,
     limit_task_ids,
     load_drm_progress_submissions,
+    load_json,
     load_qwen_occurrence_counts,
     merge_qwen_with_drm,
+    merge_qwen_with_fallback_candidates,
     plan_hidden_drm_tasks,
     prioritize_drm_task_ids,
+    prioritize_fallback_items,
+    refresh_slot_report_after_fallback,
     remaining_task_ids,
+    remap_itemized_fallback_candidates,
+    remap_taskwise_fallback_candidates,
     select_drm_adaptation_ids,
     summarize_slot_report,
+    write_itemized_fallback_challenges,
+    write_itemized_fallback_solutions,
+    write_taskwise_fallback_challenges,
+    write_taskwise_fallback_solutions,
     write_remaining_challenges,
 )
 
@@ -246,10 +259,27 @@ def test_qwen_copy_input_is_treated_as_empty():
     assert merged["task_a"][0]["attempt_2"] == [[5, 5], [5, 5]]
     assert merged["task_a"][1]["attempt_1"] == [[6]]
     assert merged["task_a"][1]["attempt_2"] == [[0]]
-    assert merged["task_b"][0]["attempt_1"] == [[0]]
+    # The copy-input primary remains until a non-copy replacement exists.
+    assert merged["task_b"][0]["attempt_1"] == [[9, 9]]
     assert merged["task_b"][0]["attempt_2"] == [[1, 2]]
     assert stats["filled_attempt_1"] == 2
     assert stats["skipped_copy_input"] >= 1
+
+
+def test_soft_invalid_primary_is_not_removed_before_replacement_exists():
+    challenges = _challenges()
+    qwen = {
+        "task_a": [
+            {"attempt_1": [[3, 3], [3, 3]], "attempt_2": [[5, 5], [5, 5]]},
+            {"attempt_1": [[4]], "attempt_2": [[0]]},
+        ],
+        "task_b": [{"attempt_1": [[1]], "attempt_2": [[2]]}],
+    }
+    report = classify_qwen_slots(qwen, challenges)
+    merged, stats = merge_qwen_with_fallback_candidates(qwen, {}, challenges, report)
+    assert merged == qwen
+    assert stats["filled_attempt_1"] == 0
+    assert stats["remaining_replaceable_slots"] >= 1
 
 
 def test_qwen_copy_input_vacated_even_when_decoded_often(tmp_path: Path):
@@ -357,6 +387,134 @@ def test_drm_priority_queues_both_missing_before_missing_second():
         "missing_second": ["second"],
         "ordered": ["both", "second"],
     }
+
+
+def test_item_level_priority_and_round_trip(tmp_path: Path):
+    challenges = _challenges()
+    qwen = {
+        "task_a": [
+            {"attempt_1": [[5]], "attempt_2": [[6]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ],
+        "task_b": [{"attempt_1": [[9, 9]], "attempt_2": [[7, 7]]}],
+    }
+    report = classify_qwen_slots(qwen, challenges)
+    priority = prioritize_fallback_items(report)
+    assert [(item["task_id"], item["test_index"]) for item in priority["core"]] == [("task_a", 1)]
+    assert [(item["task_id"], item["test_index"]) for item in priority["invalid"]] == [("task_b", 0)]
+    assert limit_fallback_items(priority["ordered"], ["task_a"]) == priority["core"]
+
+    challenge_path = tmp_path / "arc-agi_test_challenges.json"
+    manifest = write_itemized_fallback_challenges(
+        challenges,
+        priority["ordered"],
+        challenge_path,
+        synthetic_prefix="unit",
+    )
+    written = load_json(challenge_path)
+    assert len(written) == 2
+    assert all(len(task["test"]) == 1 for task in written.values())
+    first_id, second_id = manifest["order"]
+    assert written[first_id]["test"][0] == challenges["task_a"]["test"][1]
+    assert written[second_id]["test"][0] == challenges["task_b"]["test"][0]
+
+    solutions = {"task_a": [[[8]], [[6]]], "task_b": [[[4, 4]]]}
+    solutions_path = tmp_path / "arc-agi_evaluation_solutions.json"
+    assert write_itemized_fallback_solutions(solutions, manifest, solutions_path) == solutions_path
+    assert load_json(solutions_path) == {first_id: [[[6]]], second_id: [[[4, 4]]]}
+
+    fallback_submission = {
+        first_id: [{"attempt_1": [[6]], "attempt_2": [[7]]}],
+        second_id: [{"attempt_1": [[8, 8]], "attempt_2": [[9, 9]]}],
+    }
+    candidate_map = remap_itemized_fallback_candidates(fallback_submission, manifest)
+    assert candidate_map == {
+        "task_a_1": [[[6]], [[7]]],
+        "task_b_0": [[[8, 8]], [[9, 9]]],
+    }
+    assert combine_fallback_candidate_maps([candidate_map, {"task_a_1": [[[7]], [[8]]]}]) == {
+        "task_a_1": [[[6]], [[7]], [[8]]],
+        "task_b_0": [[[8, 8]], [[9, 9]]],
+    }
+
+    merged, stats = merge_qwen_with_fallback_candidates(qwen, candidate_map, challenges, report)
+    assert merged["task_a"][0] == qwen["task_a"][0]
+    assert merged["task_a"][1] == {"attempt_1": [[6]], "attempt_2": [[7]]}
+    assert merged["task_b"][0] == {"attempt_1": [[8, 8]], "attempt_2": [[7, 7]]}
+    assert stats["filled_attempt_1"] == 2
+    refreshed = refresh_slot_report_after_fallback(qwen, merged, challenges, report)
+    assert refreshed["task_a"][1]["kept"] == ["attempt_1", "attempt_2"]
+    assert refreshed["task_a"][1]["attempt_1"]["reason"] == "fallback"
+    assert refreshed["task_b"][0]["kept"] == ["attempt_1", "attempt_2"]
+    assert prioritize_fallback_items(refreshed)["ordered"] == []
+
+
+def test_taskwise_fallback_keeps_parent_queries_together_but_only_remaps_targets(
+    tmp_path: Path,
+):
+    challenges = _challenges()
+    targets = [
+        {"task_id": "task_a", "test_index": 1, "priority": "both_missing"},
+        {"task_id": "task_b", "test_index": 0, "priority": "both_missing"},
+        {"task_id": "task_a", "test_index": 0, "priority": "missing_second"},
+    ]
+    groups = group_fallback_targets_by_task(targets, 1)
+    assert [[target["task_id"] for target in group] for group in groups] == [
+        ["task_a", "task_a"],
+        ["task_b"],
+    ]
+
+    challenge_path = tmp_path / "arc-agi_test_challenges.json"
+    manifest = write_taskwise_fallback_challenges(
+        challenges,
+        targets[:2],
+        challenge_path,
+        synthetic_prefix="whole",
+    )
+    written = load_json(challenge_path)
+    first_id, second_id = manifest["order"]
+    assert manifest["task_count"] == 2
+    assert manifest["target_count"] == 2
+    assert manifest["test_item_count"] == 3
+    assert written[first_id] == challenges["task_a"]
+    assert written[second_id] == challenges["task_b"]
+    assert manifest["items"][first_id]["target_test_indices"] == [1]
+
+    solutions = {"task_a": [[[8]], [[6]]], "task_b": [[[4, 4]]]}
+    solutions_path = tmp_path / "arc-agi_evaluation_solutions.json"
+    assert write_taskwise_fallback_solutions(solutions, manifest, solutions_path) == solutions_path
+    assert load_json(solutions_path) == {
+        first_id: solutions["task_a"],
+        second_id: solutions["task_b"],
+    }
+
+    fallback_submission = {
+        first_id: [
+            {"attempt_1": [[99]], "attempt_2": [[98]]},
+            {"attempt_1": [[6]], "attempt_2": [[7]]},
+        ],
+        second_id: [{"attempt_1": [[8, 8]], "attempt_2": [[9, 9]]}],
+    }
+    assert remap_taskwise_fallback_candidates(fallback_submission, manifest) == {
+        "task_a_1": [[[6]], [[7]]],
+        "task_b_0": [[[8, 8]], [[9, 9]]],
+    }
+
+
+def test_taskwise_fallback_compact_ids_are_safe_for_official_architects_loader(
+    tmp_path: Path,
+):
+    manifest = write_taskwise_fallback_challenges(
+        _challenges(),
+        [{"task_id": "task_a", "test_index": 1}],
+        tmp_path / "arc-agi_test_challenges.json",
+        compact_ids=True,
+    )
+    synthetic_id = manifest["order"][0]
+    assert synthetic_id.startswith("a00000")
+    assert "_" not in synthetic_id
+    assert manifest["items"][synthetic_id]["task_id"] == "task_a"
+    assert manifest["items"][synthetic_id]["target_test_indices"] == [1]
 
 
 def test_load_and_combine_progressive_priority_submissions(tmp_path: Path):

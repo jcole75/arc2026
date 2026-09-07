@@ -1,0 +1,17 @@
+[Unit]
+Description=Finalize and audit GH200B Qwen3.8 two-pair reveal recovery
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38_opencode_two_pair_reveal_dev4_recovery1_20260901
+ExecStart=/home/ubuntu/arc2026-staged/qwen38_opencode_two_pair_reveal_dev4_recovery1_20260901/wait_finalize.sh
+TimeoutStartSec=0
+TimeoutStopSec=60
+KillMode=control-group
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

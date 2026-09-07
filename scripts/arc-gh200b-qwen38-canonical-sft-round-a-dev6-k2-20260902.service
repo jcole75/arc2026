@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen3.8 canonical SFT replicated Round-A development screen
+After=arc-gh200b-qwen38-canonical-sft29-sweep-20260902.service
+Requires=arc-gh200b-qwen38-canonical-sft29-sweep-20260902.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38-canonical-sft-round-a-retry2-20260902
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=300s 14400s /home/ubuntu/arc2026-staged/qwen38-canonical-sft-round-a-retry2-20260902/scripts/launch_gh200b_qwen38_canonical_sft_round_a_dev6_k2_20260902.sh
+TimeoutStartSec=14760
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

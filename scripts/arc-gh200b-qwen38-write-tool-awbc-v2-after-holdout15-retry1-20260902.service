@@ -1,0 +1,19 @@
+[Unit]
+Description=Release Qwen3.8 native write-tool AWBC v2 after audited holdout15 retry1 rollback
+After=network-online.target docker.service arc-gh200b-qwen38-canonical-sft-holdout15-confirm-retry1-20260902.service
+Wants=network-online.target
+OnSuccess=arc-gh200b-qwen38-write-tool-awbc-v2-sweep-20260902.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Environment=AWBC_PREDECESSOR_SERVICE=arc-gh200b-qwen38-canonical-sft-holdout15-confirm-retry1-20260902.service
+Environment=AWBC_QUEUE_SERVICE=arc-gh200b-qwen38-write-tool-awbc-v2-after-holdout15-retry1-20260902.service
+Environment=AWBC_DEPENDENCY_ROOT=/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft_holdout15_confirm_retry1_c8_gh200b_20260902
+WorkingDirectory=/home/ubuntu
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-write-tool-awbc-v2-20260902/scripts/queue_gh200b_qwen38_write_tool_awbc_v2_after_holdout15_20260902.sh
+TimeoutStartSec=11100
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

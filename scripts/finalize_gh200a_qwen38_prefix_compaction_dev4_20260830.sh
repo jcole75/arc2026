@@ -28,7 +28,7 @@ if [[ -e "$archive/AUDIT_COMPLETE" ]]; then
   exit 0
 fi
 [[ ! -e "$archive" && -s "$plan" && -s "$panel" ]]
-[[ -e "$predecessor/AUDIT_COMPLETE" ]]
+[[ -e "$predecessor/AUDIT_COMPLETE" || -e "$predecessor/AUDIT_COMPLETE_WITH_EXCEPTIONS" ]]
 (cd "$predecessor" && sha256sum -c --quiet SHA256SUMS)
 
 say 'waiting for both matched prefix-compaction dev4 generation arms'

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = ROOT / "notebooks/qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb"
+EXPECTED_NOTEBOOK_SHA256 = "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19"
 KERNEL_ID = "jcole75/nvarc93k-repeatable-n4-2-l4x4-20260901"
 TITLE = "NVARC93k Repeatable N4-2 L4x4 20260901"
 COMPETITION = "arc-prize-2026-arc-agi-2"
@@ -72,6 +74,12 @@ def main() -> int:
     args = parse_args()
     if not NOTEBOOK.is_file():
         raise SystemExit(f"missing exact fallback notebook: {NOTEBOOK}")
+    notebook_sha256 = hashlib.sha256(NOTEBOOK.read_bytes()).hexdigest()
+    if notebook_sha256 != EXPECTED_NOTEBOOK_SHA256:
+        raise SystemExit(
+            f"refusing notebook hash drift: expected={EXPECTED_NOTEBOOK_SHA256} "
+            f"actual={notebook_sha256}"
+        )
     now = datetime.now(tz=SUBMISSION_WINDOW.tzinfo)
     if not args.dry_run and now < SUBMISSION_WINDOW:
         raise SystemExit(

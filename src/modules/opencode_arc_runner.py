@@ -97,6 +97,121 @@ print("No test input was executed.")
 '''
 
 
+ATOMIC_COMMIT_TOOL_SOURCE = r"""import { tool } from "@opencode-ai/plugin/tool"
+import { createConnection } from "node:net"
+import { createHash } from "node:crypto"
+import { rename, writeFile } from "node:fs/promises"
+
+const SOCKET_PATH = "/bridge/commit.sock"
+const MAX_SOURCE_CHARS = 200_000
+
+async function requestVerification(source: string): Promise<Record<string, unknown>> {
+  return await new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    const socket = createConnection({ path: SOCKET_PATH })
+    socket.setTimeout(30_000)
+    socket.on("connect", () => socket.write(JSON.stringify({ source }) + "\n"))
+    socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)))
+    socket.on("timeout", () => socket.destroy(new Error("commit verifier timed out")))
+    socket.on("error", reject)
+    socket.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")))
+      } catch (error) {
+        reject(error)
+      }
+    })
+  })
+}
+
+export default tool({
+  description:
+    "Atomically replace solver.py, compile it, and run the immutable training-only ARC verifier. " +
+    "Returns bounded structured progress and preserves the best solver host-side. Test inputs are never executed.",
+  args: {
+    source: tool.schema
+      .string()
+      .describe("Complete Python source defining one synchronous transform(grid) function"),
+  },
+  async execute(args) {
+    const source = String(args.source ?? "")
+    if (!source.includes("def transform")) {
+      return JSON.stringify({ status: "REJECTED", error: "source must define transform(grid)" })
+    }
+    if (source.length > MAX_SOURCE_CHARS) {
+      return JSON.stringify({ status: "REJECTED", error: "source exceeds 200000 characters" })
+    }
+    const report = await requestVerification(source)
+    const sourceSha256 = createHash("sha256").update(source, "utf8").digest("hex")
+    if (report.source_sha256 !== sourceSha256) {
+      throw new Error("host verifier source hash mismatch")
+    }
+    const pending = `/workspace/.solver.py.atomic-${process.pid}`
+    await writeFile(pending, source, { encoding: "utf8", mode: 0o600 })
+    await rename(pending, "/workspace/solver.py")
+    return JSON.stringify(report)
+  },
+})
+"""
+
+
+def seed_atomic_commit_tool(
+    scratch_dir: Path,
+    *,
+    runtime_node_modules: Path | None = None,
+) -> Path:
+    """Install the one mutation-capable custom tool into an ARC workspace."""
+    tool_dir = scratch_dir / ".opencode" / "tools"
+    tool_dir.mkdir(parents=True, exist_ok=True)
+    tool_path = tool_dir / "commit_solver.ts"
+    tool_path.write_text(ATOMIC_COMMIT_TOOL_SOURCE, encoding="utf-8")
+    config_path = scratch_dir / "opencode.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    permission = config.setdefault("permission", {})
+    for tool_name in ("bash", "write", "edit", "patch", "apply_patch"):
+        permission[tool_name] = "deny"
+    permission["commit_solver"] = "allow"
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    if runtime_node_modules is None:
+        configured_runtime = os.environ.get("OPENCODE_ATOMIC_TOOL_RUNTIME")
+        runtime_node_modules = (
+            Path(configured_runtime) if configured_runtime else Path.home() / ".config" / "opencode" / "node_modules"
+        )
+    source_modules = runtime_node_modules.resolve()
+    runtime_dir = tool_dir.parent / "node_modules"
+    required = (source_modules / "@opencode-ai" / "plugin", source_modules / "zod")
+    for source in required:
+        if not source.is_dir():
+            raise FileNotFoundError(f"atomic tool runtime package is missing: {source}")
+    # OpenCode resolves custom tools through Bun and may validate/install the
+    # entire lockfile dependency graph before loading even a single tool.  A
+    # plugin+zod subset works with network access but hangs in the isolated
+    # production sandbox while Bun tries to fetch the remaining packages.
+    # Freeze the already-installed runtime tree so custom-tool discovery is
+    # fully offline and reproducible.
+    shutil.copytree(source_modules, runtime_dir, dirs_exist_ok=True)
+    for metadata_name in ("package.json", "package-lock.json"):
+        metadata_source = source_modules.parent / metadata_name
+        if not metadata_source.is_file():
+            raise FileNotFoundError(f"atomic tool runtime metadata is missing: {metadata_source}")
+        shutil.copy2(metadata_source, tool_dir.parent / metadata_name)
+    # OpenCode performs its dependency-ready check against XDG_CONFIG_HOME,
+    # even for tools discovered in the project-local .opencode directory.
+    # Point that exact sandbox-visible location at the frozen project runtime;
+    # otherwise startup attempts registry.npmjs.org forever in --unshare-net.
+    xdg_runtime = scratch_dir / ".config" / "opencode"
+    xdg_runtime.mkdir(parents=True, exist_ok=True)
+    xdg_modules = xdg_runtime / "node_modules"
+    if xdg_modules.exists() or xdg_modules.is_symlink():
+        if not xdg_modules.is_symlink() or os.readlink(xdg_modules) != "../../.opencode/node_modules":
+            raise FileExistsError(f"unexpected existing XDG atomic runtime: {xdg_modules}")
+    else:
+        xdg_modules.symlink_to("../../.opencode/node_modules")
+    for metadata_name in ("package.json", "package-lock.json"):
+        shutil.copy2(source_modules.parent / metadata_name, xdg_runtime / metadata_name)
+    return tool_path
+
+
 def grid_shape(grid: Any) -> list[int] | None:
     if not isinstance(grid, list) or not grid:
         return None
@@ -105,60 +220,91 @@ def grid_shape(grid: Any) -> list[int] | None:
     return [len(grid), len(grid[0])]
 
 
-def format_grid_compact(grid: list[list[int]]) -> str:
-    return "\n".join("".join(str(int(cell)) for cell in row) for row in grid)
+BOARD_ENCODING_ALPHABETS = {
+    "digits": "0123456789",
+    "lowercase": "abcdefghij",
+    "uppercase": "ABCDEFGHIJ",
+    "border_case": "abcdefghij",
+    "punctuation": ".,:;!?@#$%",
+}
 
 
-def build_user_prompt(task: dict[str, Any], test_index: int) -> str:
-    parts = ["Training examples (compact digit format):"]
+def board_encoding_legend(encoding: str) -> str:
+    alphabet = BOARD_ENCODING_ALPHABETS[encoding]
+    if encoding == "border_case":
+        return "Board encoding: " + ", ".join(f"{symbol}/{symbol.upper()}={color}" for color, symbol in enumerate(alphabet)) + ". Uppercase marks the outermost rows and columns; lowercase marks interior cells. Case does not change color."
+    if encoding == "punctuation":
+        return "Board encoding: " + ", ".join(f"'{symbol}'={color}" for color, symbol in enumerate(alphabet)) + ". Every punctuation character is one cell, including commas and periods; only newlines separate rows."
+    return "Board encoding: " + ", ".join(f"{symbol}={color}" for color, symbol in enumerate(alphabet)) + "."
+
+
+def board_prompt_header(encoding: str) -> list[str]:
+    if encoding == "digits":
+        return ["Training examples (compact digit format):"]
+    return [
+        "Training examples (one character per cell):",
+        board_encoding_legend(encoding),
+        ("Symbols" if encoding == "punctuation" else "Letters") + " represent colors only. Python input/output grids and verification use integers 0-9.",
+    ]
+
+
+def format_grid_compact(grid: list[list[int]], *, encoding: str = "digits") -> str:
+    alphabet = BOARD_ENCODING_ALPHABETS[encoding]
+    if encoding == "border_case":
+        return "\n".join("".join(alphabet[int(cell)].upper() if y in (0, len(grid)-1) or x in (0, len(row)-1) else alphabet[int(cell)] for x, cell in enumerate(row)) for y, row in enumerate(grid))
+    return "\n".join("".join(alphabet[int(cell)] for cell in row) for row in grid)
+
+
+def build_user_prompt(task: dict[str, Any], test_index: int, *, board_encoding: str = "digits") -> str:
+    parts = board_prompt_header(board_encoding)
     for index, pair in enumerate(task.get("train", []), start=1):
         input_grid = pair["input"]
         output_grid = pair["output"]
         parts.extend(
             [
                 f"\nExample {index} input (shape {len(input_grid)}x{len(input_grid[0])}):",
-                format_grid_compact(input_grid),
+                format_grid_compact(input_grid, encoding=board_encoding),
                 f"Example {index} output (shape {len(output_grid)}x{len(output_grid[0])}):",
-                format_grid_compact(output_grid),
+                format_grid_compact(output_grid, encoding=board_encoding),
             ]
         )
     test_input = task["test"][test_index]["input"]
     parts.extend(
         [
             f"\nTest input (shape {len(test_input)}x{len(test_input[0])}):",
-            format_grid_compact(test_input),
+            format_grid_compact(test_input, encoding=board_encoding),
             "\nTest output:",
         ]
     )
     return "\n".join(parts)
 
 
-def build_training_user_prompt(task: dict[str, Any]) -> str:
+def build_training_user_prompt(task: dict[str, Any], *, board_encoding: str = "digits") -> str:
     """Describe only the supplied training pairs for an ARC task."""
-    parts = ["Training examples (compact digit format):"]
+    parts = board_prompt_header(board_encoding)
     for index, pair in enumerate(task.get("train", []), start=1):
         input_grid = pair["input"]
         output_grid = pair["output"]
         parts.extend(
             [
                 f"\nExample {index} input (shape {len(input_grid)}x{len(input_grid[0])}):",
-                format_grid_compact(input_grid),
+                format_grid_compact(input_grid, encoding=board_encoding),
                 f"Example {index} output (shape {len(output_grid)}x{len(output_grid[0])}):",
-                format_grid_compact(output_grid),
+                format_grid_compact(output_grid, encoding=board_encoding),
             ]
         )
     return "\n".join(parts)
 
 
-def build_task_user_prompt(task: dict[str, Any]) -> str:
+def build_task_user_prompt(task: dict[str, Any], *, board_encoding: str = "digits") -> str:
     """Describe one ARC task with every test input kept in the same context."""
-    parts = [build_training_user_prompt(task)]
+    parts = [build_training_user_prompt(task, board_encoding=board_encoding)]
     for test_index, test_pair in enumerate(task.get("test", [])):
         test_input = test_pair["input"]
         parts.extend(
             [
                 f"\nTest input {test_index} (shape {len(test_input)}x{len(test_input[0])}):",
-                format_grid_compact(test_input),
+                format_grid_compact(test_input, encoding=board_encoding),
                 f"Test output {test_index}:",
             ]
         )
@@ -175,10 +321,7 @@ def seed_code_workspace(
 ) -> None:
     scratch_dir.mkdir(parents=True, exist_ok=True)
     data = {
-        "train": [
-            {"input": pair.get("input"), "output": pair.get("output")}
-            for pair in task.get("train", [])
-        ],
+        "train": [{"input": pair.get("input"), "output": pair.get("output")} for pair in task.get("train", [])],
         "test_input": task["test"][test_index].get("input"),
     }
     (scratch_dir / "arc_data.json").write_text(json.dumps(data), encoding="utf-8")
@@ -190,9 +333,7 @@ def seed_code_workspace(
         encoding="utf-8",
     )
     (scratch_dir / "solver.py").write_text(SOLVER_STUB, encoding="utf-8")
-    (scratch_dir / "tests.py").write_text(
-        TESTS_TEMPLATE.replace("__ARC_ROOT__", str(ROOT)), encoding="utf-8"
-    )
+    (scratch_dir / "tests.py").write_text(TESTS_TEMPLATE.replace("__ARC_ROOT__", str(ROOT)), encoding="utf-8")
     (scratch_dir / "opencode.json").write_text(
         json.dumps(
             {
@@ -231,14 +372,12 @@ def seed_task_code_workspace(
     base_url: str,
     model_id: str,
     include_test_inputs: bool = True,
+    board_encoding: str = "digits",
 ) -> None:
     """Seed one workspace for a task, never one workspace per test query."""
     scratch_dir.mkdir(parents=True, exist_ok=True)
     data: dict[str, Any] = {
-        "train": [
-            {"input": pair.get("input"), "output": pair.get("output")}
-            for pair in task.get("train", [])
-        ],
+        "train": [{"input": pair.get("input"), "output": pair.get("output")} for pair in task.get("train", [])],
     }
     if include_test_inputs:
         data["test_inputs"] = [pair.get("input") for pair in task.get("test", [])]
@@ -248,10 +387,9 @@ def seed_task_code_workspace(
         "Infer one shared transformation and implement `transform(grid)` in `solver.py`. "
         "The same function must be applied independently to every test input.\n\n"
         + (
-            build_task_user_prompt(task)
+            build_task_user_prompt(task, board_encoding=board_encoding)
             if include_test_inputs
-            else build_training_user_prompt(task)
-            + "\n\nTest inputs are supplied only in the initial model message. "
+            else build_training_user_prompt(task, board_encoding=board_encoding) + "\n\nTest inputs are supplied only in the initial model message. "
             "They are deliberately absent from executable workspace files. "
             "Do not copy or execute them; the host applies the final solver after you stop."
         )
@@ -259,9 +397,7 @@ def seed_task_code_workspace(
         encoding="utf-8",
     )
     (scratch_dir / "solver.py").write_text(SOLVER_STUB, encoding="utf-8")
-    (scratch_dir / "tests.py").write_text(
-        TESTS_TEMPLATE.replace("__ARC_ROOT__", str(ROOT)), encoding="utf-8"
-    )
+    (scratch_dir / "tests.py").write_text(TESTS_TEMPLATE.replace("__ARC_ROOT__", str(ROOT)), encoding="utf-8")
     (scratch_dir / "opencode.json").write_text(
         json.dumps(
             {
@@ -397,7 +533,7 @@ def read_new_opencode_step_finishes(
     return steps, new_offset, trailing
 
 
-SANDBOX_PROXY_SCRIPT = r'''#!/usr/bin/env python3
+SANDBOX_PROXY_SCRIPT = r"""#!/usr/bin/env python3
 import argparse
 import select
 import socket
@@ -445,7 +581,7 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
-'''
+"""
 
 LANDLOCK_LAUNCHER_SCRIPT = r'''#!/usr/bin/env python3
 """Apply unprivileged Landlock filesystem/network rules, then exec a command."""
@@ -614,14 +750,22 @@ def build_landlock_sandbox_command(
     launcher = sandbox_dir / "landlock_launcher.py"
     launcher.write_text(LANDLOCK_LAUNCHER_SCRIPT, encoding="utf-8")
     result = [
-        "/usr/bin/python3", str(launcher),
-        "--write", str(scratch_dir.resolve()),
-        "--write", "/dev/null",
-        "--read", "/usr",
-        "--read", "/etc",
-        "--read", "/proc/self",
-        "--read", "/dev/urandom",
-        "--read", "/dev/random",
+        "/usr/bin/python3",
+        str(launcher),
+        "--write",
+        str(scratch_dir.resolve()),
+        "--write",
+        "/dev/null",
+        "--read",
+        "/usr",
+        "--read",
+        "/etc",
+        "--read",
+        "/proc/self",
+        "--read",
+        "/dev/urandom",
+        "--read",
+        "/dev/random",
     ]
     for path in extra_read_only:
         result.extend(["--read", str(path.resolve())])
@@ -634,12 +778,10 @@ def build_landlock_sandbox_command(
 
 
 def _compact_message_size(message: dict[str, Any]) -> int:
-    return len(
-        json.dumps(message, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    )
+    return len(json.dumps(message, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
 
 
-def compact_chat_messages(
+def compact_chat_messages(  # noqa: PLR0912
     messages: list[dict[str, Any]],
     *,
     threshold_chars: int,
@@ -697,9 +839,7 @@ def compact_chat_messages(
                     "original_message_chars": original_chars,
                 }
             call_ids = {
-                str(call.get("id"))
-                for call in tool_calls
-                if isinstance(call, dict) and call.get("id") is not None
+                str(call.get("id")) for call in tool_calls if isinstance(call, dict) and call.get("id") is not None
             }
             if len(call_ids) != len(tool_calls):
                 return messages, {
@@ -789,6 +929,7 @@ def rewrite_chat_completions_http_request(
     *,
     threshold_chars: int,
     tail_chars: int,
+    sampling_seed: int | None = None,
 ) -> tuple[bytes, dict[str, Any] | None]:
     """Rewrite one framed chat-completions request and force one request/connection."""
     delimiter = b"\r\n\r\n"
@@ -819,17 +960,20 @@ def rewrite_chat_completions_http_request(
             "path": path,
             "request_sha256": hashlib.sha256(request).hexdigest(),
         }
-    compacted, event = compact_chat_messages(
-        messages,
-        threshold_chars=threshold_chars,
-        tail_chars=tail_chars,
-    )
-    if event.get("compacted"):
+    if threshold_chars > 0:
+        compacted, event = compact_chat_messages(
+            messages,
+            threshold_chars=threshold_chars,
+            tail_chars=tail_chars,
+        )
+    else:
+        compacted, event = messages, {"compacted": False, "reason": "disabled"}
+    if event.get("compacted") or sampling_seed is not None:
         payload = dict(payload)
         payload["messages"] = compacted
-        rewritten_body = json.dumps(
-            payload, ensure_ascii=False, separators=(",", ":")
-        ).encode("utf-8")
+        if sampling_seed is not None:
+            payload["seed"] = sampling_seed
+        rewritten_body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     else:
         rewritten_body = body
     rewritten_headers = [f"{method} {path} {version}"]
@@ -840,14 +984,13 @@ def rewrite_chat_completions_http_request(
         if name in {"content-length", "connection", "transfer-encoding"}:
             continue
         rewritten_headers.append(line)
-    rewritten_headers.extend(
-        [f"Content-Length: {len(rewritten_body)}", "Connection: close"]
-    )
+    rewritten_headers.extend([f"Content-Length: {len(rewritten_body)}", "Connection: close"])
     rewritten = "\r\n".join(rewritten_headers).encode("latin-1") + delimiter + rewritten_body
     event = dict(event)
     event.update(
         {
             "path": path,
+            "sampling_seed": sampling_seed,
             "original_body_sha256": hashlib.sha256(body).hexdigest(),
             "forwarded_body_sha256": hashlib.sha256(rewritten_body).hexdigest(),
             "original_request_bytes": len(request),
@@ -867,6 +1010,7 @@ class LocalModelRelay:
         context_compaction_threshold_chars: int = 0,
         context_compaction_tail_chars: int = 0,
         context_compaction_log: Path | None = None,
+        atomic_commit_handler: Callable[[bytes], dict[str, Any]] | None = None,
     ):
         parsed = urlparse(base_url)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -877,20 +1021,20 @@ class LocalModelRelay:
             raise ValueError("context compaction tail must be non-negative")
         if bool(context_compaction_threshold_chars) != bool(context_compaction_tail_chars):
             raise ValueError("context compaction threshold and tail must be enabled together")
-        if (
-            context_compaction_threshold_chars
-            and context_compaction_tail_chars >= context_compaction_threshold_chars
-        ):
+        if context_compaction_threshold_chars and context_compaction_tail_chars >= context_compaction_threshold_chars:
             raise ValueError("context compaction tail must be smaller than the threshold")
         self.host = parsed.hostname
         self.port = parsed.port or 80
         self.context_compaction_threshold_chars = int(context_compaction_threshold_chars)
         self.context_compaction_tail_chars = int(context_compaction_tail_chars)
         self.context_compaction_log = context_compaction_log
+        self.atomic_commit_handler = atomic_commit_handler
         self._context_compaction_log_lock = threading.Lock()
         self.directory: Path | None = None
         self.socket_path: Path | None = None
         self.listener: socket.socket | None = None
+        self.commit_socket_path: Path | None = None
+        self.commit_listener: socket.socket | None = None
         self.stop = threading.Event()
         self.threads: list[threading.Thread] = []
 
@@ -966,11 +1110,13 @@ class LocalModelRelay:
             client.settimeout(None)
             forwarded = request
             event: dict[str, Any] | None = None
-            if complete and self.context_compaction_threshold_chars:
+            configured_seed = os.environ.get("ARC_OPENCODE_SAMPLING_SEED")
+            if complete and (self.context_compaction_threshold_chars or configured_seed is not None):
                 forwarded, event = rewrite_chat_completions_http_request(
                     request,
                     threshold_chars=self.context_compaction_threshold_chars,
                     tail_chars=self.context_compaction_tail_chars,
+                    sampling_seed=int(configured_seed) if configured_seed is not None else None,
                 )
             upstream = socket.create_connection((self.host, self.port), timeout=30.0)
             upstream.settimeout(None)
@@ -998,6 +1144,53 @@ class LocalModelRelay:
             thread.start()
             self.threads.append(thread)
 
+    def _handle_commit(self, client: socket.socket) -> None:
+        response: dict[str, Any]
+        try:
+            client.settimeout(30.0)
+            body = bytearray()
+            while b"\n" not in body:
+                chunk = client.recv(1024 * 1024)
+                if not chunk:
+                    break
+                body.extend(chunk)
+                if len(body) > 1024 * 1024:
+                    raise ValueError("atomic commit request exceeds one MiB")
+            if b"\n" not in body:
+                raise ValueError("atomic commit request lacks newline terminator")
+            raw_request, trailing = bytes(body).split(b"\n", 1)
+            if trailing:
+                raise ValueError("atomic commit request has trailing bytes")
+            payload = json.loads(raw_request)
+            source = payload.get("source") if isinstance(payload, dict) else None
+            if not isinstance(source, str) or not source:
+                raise ValueError("atomic commit request lacks non-empty source")
+            if self.atomic_commit_handler is None:
+                raise RuntimeError("atomic commit handler is unavailable")
+            response = self.atomic_commit_handler(source.encode("utf-8"))
+            if not isinstance(response, dict):
+                raise TypeError("atomic commit handler returned a non-object")
+        except Exception as exc:  # return a bounded tool error, never kill the model relay
+            response = {
+                "status": "VERIFIER_ERROR",
+                "error": f"{type(exc).__name__}: {exc}"[:2000],
+            }
+        with contextlib.suppress(OSError):
+            client.sendall(json.dumps(response, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+        with contextlib.suppress(OSError):
+            client.close()
+
+    def _accept_commit(self) -> None:
+        assert self.commit_listener is not None
+        while not self.stop.is_set():
+            try:
+                client, _ = self.commit_listener.accept()
+            except OSError:
+                return
+            thread = threading.Thread(target=self._handle_commit, args=(client,), daemon=True)
+            thread.start()
+            self.threads.append(thread)
+
     def __enter__(self) -> LocalModelRelay:
         self.directory = Path(tempfile.mkdtemp(prefix="arc-model-relay-", dir="/tmp"))
         self.socket_path = self.directory / "model.sock"
@@ -1008,6 +1201,15 @@ class LocalModelRelay:
         thread = threading.Thread(target=self._accept, daemon=True)
         thread.start()
         self.threads.append(thread)
+        if self.atomic_commit_handler is not None:
+            self.commit_socket_path = self.directory / "commit.sock"
+            self.commit_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.commit_listener.bind(str(self.commit_socket_path))
+            os.chmod(self.commit_socket_path, 0o600)
+            self.commit_listener.listen(32)
+            commit_thread = threading.Thread(target=self._accept_commit, daemon=True)
+            commit_thread.start()
+            self.threads.append(commit_thread)
         return self
 
     def __exit__(self, *_exc: Any) -> None:
@@ -1015,6 +1217,9 @@ class LocalModelRelay:
         if self.listener is not None:
             with contextlib.suppress(OSError):
                 self.listener.close()
+        if self.commit_listener is not None:
+            with contextlib.suppress(OSError):
+                self.commit_listener.close()
         if self.directory is not None:
             shutil.rmtree(self.directory, ignore_errors=True)
 
@@ -1051,43 +1256,121 @@ def build_opencode_sandbox_command(
         proxy_path = sandbox_dir / "loopback_proxy.py"
         proxy_path.write_text(SANDBOX_PROXY_SCRIPT, encoding="utf-8")
     command = [
-        "/opt/opencode", "run", "--pure", "--dir", "/workspace", "--model", model,
-        "--variant", variant, "--auto", "--format", "json", "--title",
+        "/opt/opencode",
+        "run",
+        "--pure",
+        "--dir",
+        "/workspace",
+        "--model",
+        model,
+        "--variant",
+        variant,
+        "--auto",
+        "--format",
+        "json",
+        "--title",
         f"arc-{scratch_dir.name}",
     ]
     if session_id:
         command.extend(["--session", session_id])
     command.append(prompt)
     sandbox_command = [
-        bwrap_bin, "--die-with-parent", "--new-session", "--unshare-user",
+        bwrap_bin,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-user",
     ]
     if network_mode == "isolated":
         sandbox_command.append("--unshare-net")
-    sandbox_command.extend([
-        "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--cap-drop", "ALL",
-        "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin",
-        "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--symlink", "usr/sbin", "/sbin", "--ro-bind", "/etc", "/etc",
-        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/opt",
-        "--ro-bind", str(Path(opencode_bin).resolve()), "/opt/opencode",
-        "--dir", "/workspace",
-        "--bind", str(scratch_dir.resolve()), "/workspace", "--clearenv", "--setenv", "HOME",
-        "/workspace/.home", "--setenv", "XDG_CONFIG_HOME", "/workspace/.config",
-        "--setenv", "XDG_DATA_HOME", "/workspace/.local/share", "--setenv",
-        "XDG_CACHE_HOME", "/workspace/.cache", "--setenv", "PATH", "/usr/bin:/bin:/opt", "--setenv",
-        "LANG", "C.UTF-8", "--setenv", "NO_PROXY", "127.0.0.1,localhost",
-        "--chdir", "/workspace",
-    ])
+    sandbox_command.extend(
+        [
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--unshare-uts",
+            "--cap-drop",
+            "ALL",
+            "--ro-bind",
+            "/usr",
+            "/usr",
+            "--symlink",
+            "usr/bin",
+            "/bin",
+            "--symlink",
+            "usr/lib",
+            "/lib",
+            "--symlink",
+            "usr/lib64",
+            "/lib64",
+            "--symlink",
+            "usr/sbin",
+            "/sbin",
+            "--ro-bind",
+            "/etc",
+            "/etc",
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--tmpfs",
+            "/tmp",
+            "--dir",
+            "/opt",
+            "--ro-bind",
+            str(Path(opencode_bin).resolve()),
+            "/opt/opencode",
+            "--dir",
+            "/workspace",
+            "--bind",
+            str(scratch_dir.resolve()),
+            "/workspace",
+            "--clearenv",
+            "--setenv",
+            "HOME",
+            "/workspace/.home",
+            "--setenv",
+            "XDG_CONFIG_HOME",
+            "/workspace/.config",
+            "--setenv",
+            "XDG_DATA_HOME",
+            "/workspace/.local/share",
+            "--setenv",
+            "XDG_CACHE_HOME",
+            "/workspace/.cache",
+            "--setenv",
+            "PATH",
+            "/usr/bin:/bin:/opt",
+            "--setenv",
+            "LANG",
+            "C.UTF-8",
+            "--setenv",
+            "NO_PROXY",
+            "127.0.0.1,localhost",
+            "--chdir",
+            "/workspace",
+        ]
+    )
     if network_mode == "isolated":
         assert relay_dir is not None
         bridge_position = sandbox_command.index("--clearenv")
         sandbox_command[bridge_position:bridge_position] = [
-            "--dir", "/bridge", "--bind", str(relay_dir.resolve()), "/bridge",
+            "--dir",
+            "/bridge",
+            "--bind",
+            str(relay_dir.resolve()),
+            "/bridge",
         ]
-        sandbox_command.extend([
-            "/usr/bin/python3", "/workspace/.sandbox/loopback_proxy.py",
-            "--unix-path", "/bridge/model.sock", "--port", str(port), "--", *command,
-        ])
+        sandbox_command.extend(
+            [
+                "/usr/bin/python3",
+                "/workspace/.sandbox/loopback_proxy.py",
+                "--unix-path",
+                "/bridge/model.sock",
+                "--port",
+                str(port),
+                "--",
+                *command,
+            ]
+        )
     else:
         # Kaggle's outer runtime is offline. Sharing its network namespace lets
         # the filesystem sandbox reach only the notebook's localhost model
@@ -1201,35 +1484,23 @@ def _verify_runtime_tree_read_only(prefix: Path, *, uid: int, gids: set[int]) ->
     for directory, names, filenames in os.walk(prefix, followlinks=False):
         directory_path = Path(directory)
         if directory_path.stat().st_uid == uid:
-            raise PermissionError(
-                f"PRoot Python runtime directory is owned by sandbox identity: {directory_path}"
-            )
+            raise PermissionError(f"PRoot Python runtime directory is owned by sandbox identity: {directory_path}")
         if _identity_can_write(directory_path, uid=uid, gids=gids):
-            raise PermissionError(
-                f"PRoot Python runtime directory is writable by sandbox identity: {directory_path}"
-            )
+            raise PermissionError(f"PRoot Python runtime directory is writable by sandbox identity: {directory_path}")
         for name in [*names, *filenames]:
             candidate = directory_path / name
             if candidate.is_symlink():
                 try:
                     target = candidate.resolve(strict=True)
                 except OSError as exc:
-                    raise RuntimeError(
-                        f"PRoot Python runtime contains an unresolved symlink: {candidate}"
-                    ) from exc
+                    raise RuntimeError(f"PRoot Python runtime contains an unresolved symlink: {candidate}") from exc
                 if not _path_is_within(target, prefix):
-                    raise ValueError(
-                        f"PRoot Python runtime symlink escapes its prefix: {candidate} -> {target}"
-                    )
+                    raise ValueError(f"PRoot Python runtime symlink escapes its prefix: {candidate} -> {target}")
                 continue
             if candidate.stat().st_uid == uid:
-                raise PermissionError(
-                    f"PRoot Python runtime path is owned by sandbox identity: {candidate}"
-                )
+                raise PermissionError(f"PRoot Python runtime path is owned by sandbox identity: {candidate}")
             if _identity_can_write(candidate, uid=uid, gids=gids):
-                raise PermissionError(
-                    f"PRoot Python runtime path is writable by sandbox identity: {candidate}"
-                )
+                raise PermissionError(f"PRoot Python runtime path is writable by sandbox identity: {candidate}")
     _VERIFIED_PROOT_RUNTIME_TREES.add(cache_key)
 
 
@@ -1260,9 +1531,7 @@ def _trusted_python_runtime(
     if not prefix.is_dir() or not str(prefix).startswith("/opt/"):
         raise ValueError(f"PRoot trusted Python prefix must be an existing /opt subtree: {prefix}")
     if not executable.is_file() or not _path_is_within(executable, prefix):
-        raise ValueError(
-            f"PRoot trusted Python binary must resolve inside its prefix: {executable}"
-        )
+        raise ValueError(f"PRoot trusted Python binary must resolve inside its prefix: {executable}")
     return executable, prefix
 
 
@@ -1277,9 +1546,7 @@ def _prepare_workspace_for_dropped_identity(scratch: Path, *, uid: int, gid: int
     current = scratch.parent
     while current != current.parent:
         if not _identity_can_execute(current, uid=uid, gids={gid}):
-            raise PermissionError(
-                f"dropped PRoot identity cannot traverse workspace parent: {current}"
-            )
+            raise PermissionError(f"dropped PRoot identity cannot traverse workspace parent: {current}")
         current = current.parent
 
 
@@ -1308,8 +1575,10 @@ def _proot_launcher_prefix(scratch: Path) -> tuple[list[str], int, set[int]]:
     return (
         [
             str(setpriv),
-            "--reuid", str(nobody.pw_uid),
-            "--regid", str(nobody.pw_gid),
+            "--reuid",
+            str(nobody.pw_uid),
+            "--regid",
+            str(nobody.pw_gid),
             "--clear-groups",
             "--no-new-privs",
         ],
@@ -1389,13 +1658,9 @@ def build_proot_sandbox_command(  # noqa: PLR0912
     if python_runtime is not None:
         python_executable, python_prefix = python_runtime
         if python_executable.stat().st_uid == tracee_uid:
-            raise PermissionError(
-                f"PRoot Python executable is owned by sandbox identity: {python_executable}"
-            )
+            raise PermissionError(f"PRoot Python executable is owned by sandbox identity: {python_executable}")
         if _identity_can_write(python_executable, uid=tracee_uid, gids=tracee_gids):
-            raise PermissionError(
-                f"PRoot Python executable is writable by sandbox identity: {python_executable}"
-            )
+            raise PermissionError(f"PRoot Python executable is writable by sandbox identity: {python_executable}")
         if python_prefix is not None:
             _verify_runtime_tree_read_only(
                 python_prefix,
@@ -1604,6 +1869,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     proot_python_prefix: str | Path | None = None,
     context_compaction_threshold_chars: int = 0,
     context_compaction_tail_chars: int = 0,
+    atomic_commit_handler: Callable[[bytes], dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], str, list[dict[str, Any]]]:
     if _OPENCODE_SHUTDOWN.is_set():
         raise RuntimeError("OpenCode evaluator is shutting down")
@@ -1622,15 +1888,12 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
         raise ValueError("context compaction budgets must be non-negative")
     if bool(context_compaction_threshold_chars) != bool(context_compaction_tail_chars):
         raise ValueError("context compaction threshold and tail must be enabled together")
-    if (
-        context_compaction_threshold_chars
-        and context_compaction_tail_chars >= context_compaction_threshold_chars
-    ):
+    if context_compaction_threshold_chars and context_compaction_tail_chars >= context_compaction_threshold_chars:
         raise ValueError("context compaction tail must be smaller than the threshold")
-    if context_compaction_threshold_chars and (
-        not sandbox or sandbox_network_mode != "isolated"
-    ):
+    if context_compaction_threshold_chars and (not sandbox or sandbox_network_mode != "isolated"):
         raise ValueError("context compaction requires the isolated model relay")
+    if atomic_commit_handler is not None and (not sandbox or sandbox_network_mode != "isolated"):
+        raise ValueError("atomic commit requires the isolated model relay")
     sandbox_dir = scratch_dir / ".sandbox"
     sandbox_dir.mkdir(parents=True, exist_ok=True)
     context_compaction_log = sandbox_dir / "context_compaction.jsonl"
@@ -1640,9 +1903,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     if sandbox and sandbox_network_mode == "proot":
         parsed = urlparse(base_url)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError(
-                "PRoot shares the outer offline network and requires a loopback HTTP model endpoint"
-            )
+            raise ValueError("PRoot shares the outer offline network and requires a loopback HTTP model endpoint")
     if sandbox and sandbox_network_mode == "isolated":
         parsed = urlparse(base_url)
         port = parsed.port or 80
@@ -1650,14 +1911,24 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             base_url,
             context_compaction_threshold_chars=context_compaction_threshold_chars,
             context_compaction_tail_chars=context_compaction_tail_chars,
-            context_compaction_log=(
-                context_compaction_log if context_compaction_threshold_chars else None
-            ),
+            context_compaction_log=(context_compaction_log if context_compaction_threshold_chars else None),
+            atomic_commit_handler=atomic_commit_handler,
         )
     elif not sandbox:
         command = [
-            opencode_bin, "run", "--pure", "--dir", str(scratch_dir), "--model", model,
-            "--variant", variant, "--auto", "--format", "json", "--title",
+            opencode_bin,
+            "run",
+            "--pure",
+            "--dir",
+            str(scratch_dir),
+            "--model",
+            model,
+            "--variant",
+            variant,
+            "--auto",
+            "--format",
+            "json",
+            "--title",
             f"arc-{scratch_dir.name}",
         ]
         if session_id:
@@ -1688,9 +1959,20 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 for relative in (".home", ".cache", ".local/share", ".config", ".tmp"):
                     (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
                 agent_command = [
-                    str(Path(opencode_bin).resolve()), "run", "--pure", "--dir", str(scratch_dir),
-                    "--model", model, "--variant", variant, "--auto", "--format", "json",
-                    "--title", f"arc-{scratch_dir.name}",
+                    str(Path(opencode_bin).resolve()),
+                    "run",
+                    "--pure",
+                    "--dir",
+                    str(scratch_dir),
+                    "--model",
+                    model,
+                    "--variant",
+                    variant,
+                    "--auto",
+                    "--format",
+                    "json",
+                    "--title",
+                    f"arc-{scratch_dir.name}",
                 ]
                 if session_id:
                     agent_command.extend(["--session", session_id])
@@ -1701,6 +1983,10 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     allow_connect_ports=(port,),
                     extra_read_only=(Path(opencode_bin),),
                     env={
+                        # Use only interpreters admitted by the Landlock read
+                        # policy. Host Conda paths may lead PATH but remain
+                        # intentionally unreadable inside the sandbox.
+                        "PATH": "/usr/bin:/bin",
                         "HOME": str(scratch_dir / ".home"),
                         "XDG_CONFIG_HOME": str(scratch_dir / ".config"),
                         "XDG_DATA_HOME": str(scratch_dir / ".local/share"),
@@ -1722,15 +2008,24 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 for relative in (".home", ".cache", ".local/share", ".config/opencode"):
                     (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
                 agent_command = [
-                    "/opt/opencode", "run", "--pure", "--dir", "/workspace",
-                    "--model", model, "--variant", variant, "--auto", "--format", "json",
-                    "--title", f"arc-{scratch_dir.name}",
+                    "/opt/opencode",
+                    "run",
+                    "--pure",
+                    "--dir",
+                    "/workspace",
+                    "--model",
+                    model,
+                    "--variant",
+                    variant,
+                    "--auto",
+                    "--format",
+                    "json",
+                    "--title",
+                    f"arc-{scratch_dir.name}",
                 ]
                 if session_id:
                     agent_command.extend(["--session", session_id])
-                agent_command.append(
-                    prompt + "\n\n" + proot_tool_notice(shell_allowed=proot_stage_bash_allowed)
-                )
+                agent_command.append(prompt + "\n\n" + proot_tool_notice(shell_allowed=proot_stage_bash_allowed))
                 command = build_proot_sandbox_command(
                     scratch_dir=scratch_dir,
                     command=agent_command,
@@ -1800,28 +2095,18 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                             stop_reason = "artifact"
                             os.killpg(process.pid, signal.SIGTERM)
                             break
-                    if (
-                        stop_watch_path is not None
-                        and stop_validator is not None
-                        and stop_watch_path.is_file()
-                    ):
+                    if stop_watch_path is not None and stop_validator is not None and stop_watch_path.is_file():
                         watched_stat = stop_watch_path.stat()
                         current_watched_state = (
                             watched_stat.st_size,
                             watched_stat.st_mtime_ns,
                         )
-                        if (
-                            watched_stat.st_size > 2
-                            and current_watched_state == watched_state
-                        ):
+                        if watched_stat.st_size > 2 and current_watched_state == watched_state:
                             watched_stable_since = watched_stable_since or now
                         else:
                             watched_state = current_watched_state
                             watched_stable_since = now
-                        if (
-                            watched_stable_since is not None
-                            and now - watched_stable_since >= 0.75
-                        ):
+                        if watched_stable_since is not None and now - watched_stable_since >= 0.75:
                             source = stop_watch_path.read_bytes()
                             source_sha256 = hashlib.sha256(source).hexdigest()
                             if source_sha256 != last_validated_sha256:
@@ -1854,13 +2139,8 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                             and stop_watch_path.is_file()
                         ):
                             with contextlib.suppress(OSError):
-                                current_sha256 = hashlib.sha256(
-                                    stop_watch_path.read_bytes()
-                                ).hexdigest()
-                                if (
-                                    initial_watch_sha256 is not None
-                                    and current_sha256 == initial_watch_sha256
-                                ):
+                                current_sha256 = hashlib.sha256(stop_watch_path.read_bytes()).hexdigest()
+                                if initial_watch_sha256 is not None and current_sha256 == initial_watch_sha256:
                                     stopped_after_unmodified_step_cap = True
                                     stop_reason = "unmodified_step_cap"
                                     os.killpg(process.pid, signal.SIGTERM)
@@ -1908,9 +2188,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     if timed_out:
         stage_error = f"opencode timed out after {timeout_s}s"
     elif returncode != 0 and not (
-        stopped_after_artifact
-        or stopped_after_step_cap
-        or stopped_after_unmodified_step_cap
+        stopped_after_artifact or stopped_after_step_cap or stopped_after_unmodified_step_cap
     ):
         stage_error = stderr[-4000:] or f"opencode exited with status {returncode}"
     return (
@@ -1922,24 +2200,16 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             "events": len(events),
             "sandboxed": sandbox,
             "sandbox_network_mode": sandbox_network_mode if sandbox else "none",
-            "sandbox_network_policy": (
-                PROOT_NETWORK_POLICY if sandbox and sandbox_network_mode == "proot" else None
-            ),
+            "sandbox_network_policy": (PROOT_NETWORK_POLICY if sandbox and sandbox_network_mode == "proot" else None),
             "sandbox_arbitrary_shell_allowed": (
-                proot_stage_bash_allowed
-                if sandbox and sandbox_network_mode == "proot"
-                else True
+                proot_stage_bash_allowed if sandbox and sandbox_network_mode == "proot" else True
             ),
             "stopped_after_artifact": stopped_after_artifact,
             "stopped_after_step_cap": stopped_after_step_cap,
             "stopped_after_unmodified_step_cap": stopped_after_unmodified_step_cap,
             "stop_reason": stop_reason,
             "max_steps": int(max_steps) if max_steps is not None else None,
-            "max_unmodified_steps": (
-                int(max_unmodified_steps)
-                if max_unmodified_steps is not None
-                else None
-            ),
+            "max_unmodified_steps": (int(max_unmodified_steps) if max_unmodified_steps is not None else None),
             "unmodified_watch_sha256": initial_watch_sha256,
             "observed_steps_at_stop": observed_steps,
             "timed_out": timed_out,
@@ -1949,17 +2219,14 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 "enabled": bool(context_compaction_threshold_chars),
                 "threshold_chars": int(context_compaction_threshold_chars),
                 "tail_chars": int(context_compaction_tail_chars),
-                "log": (
-                    str(context_compaction_log)
-                    if context_compaction_threshold_chars
-                    else None
-                ),
+                "log": (str(context_compaction_log) if context_compaction_threshold_chars else None),
             },
             "usage": usage,
             "error": stage_error,
         },
         content,
-        trace or [
+        trace
+        or [
             {
                 "name": "opencode_harness",
                 # The launcher command contains trusted host asset paths.  It

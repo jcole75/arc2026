@@ -8,6 +8,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 import copy
 import hashlib
 import json
+import math
 from pathlib import Path
 import signal
 import sys
@@ -123,14 +124,13 @@ def load_task_panel(
     if manifest.get("protocol") not in {
         "arc2-label-free-paired-panels-v1",
         "arc2-label-free-paired-panels-v2",
+        "arc-label-free-fixed-panels-v1",
     }:
         raise SystemExit("unsupported task panel manifest protocol")
     source = manifest.get("source") or {}
     challenge_sha256 = hashlib.sha256(challenges_path.read_bytes()).hexdigest()
     if source.get("sha256") != challenge_sha256:
-        raise SystemExit(
-            "task panel challenge SHA-256 mismatch; refusing a drifting panel"
-        )
+        raise SystemExit("task panel challenge SHA-256 mismatch; refusing a drifting panel")
     key = f"{panel}_task_ids"
     task_ids = manifest.get(key)
     if not isinstance(task_ids, list) or not task_ids:
@@ -140,9 +140,7 @@ def load_task_panel(
         raise SystemExit(f"task panel {panel} contains duplicate task IDs")
     missing = sorted(set(normalized) - set(challenges))
     if missing:
-        raise SystemExit(
-            "task panel contains IDs absent from challenges: " + ",".join(missing)
-        )
+        raise SystemExit("task panel contains IDs absent from challenges: " + ",".join(missing))
     if int(source.get("task_count", -1)) != len(challenges):
         raise SystemExit("task panel source task count does not match challenges")
     provenance = {
@@ -163,10 +161,7 @@ def _evaluate_job(
 ) -> list[dict[str, Any]]:
     task_id = str(job["task_id"])
     query_specs = list(job.get("queries") or [])
-    needs_two_candidates = any(
-        set(spec.get("empty_slots") or []) == {"attempt_1", "attempt_2"}
-        for spec in query_specs
-    )
+    needs_two_candidates = any(set(spec.get("empty_slots") or []) == {"attempt_1", "attempt_2"} for spec in query_specs)
     if args.airv_mode == "adaptive_two_pass":
         worker_args = copy.copy(args)
         worker_args.base_url = endpoint
@@ -179,18 +174,14 @@ def _evaluate_job(
     else:
         views = route_airv_views(job, args.airv_mode)
     if args.airv_mode == "single":
-        worker_args = copy.copy(args)
-        worker_args.base_url = endpoint
+        worker_args = _bounded_worker_args(args, endpoint)
         evaluator = (
             protocol.evaluate_code_only_task
-            if bool(getattr(args, "single_code_only", False))
-            or not needs_two_candidates
+            if bool(getattr(args, "single_code_only", False)) or not needs_two_candidates
             else protocol.evaluate_task
         )
         records = evaluator(task_id, challenges[task_id], query_specs, args=worker_args)
-        _validated, validation_errors = validate_airv_view_records(
-            task_id, query_specs, records
-        )
+        _validated, validation_errors = validate_airv_view_records(task_id, query_specs, records)
         if validation_errors:
             records = [
                 {
@@ -199,10 +190,7 @@ def _evaluate_job(
                     "test_index": int(spec["test_index"]),
                     "attempt_1": None,
                     "attempt_2": None,
-                    "error": (
-                        "single-view whole-task result failed closed: "
-                        + ",".join(validation_errors)
-                    ),
+                    "error": ("single-view whole-task result failed closed: " + ",".join(validation_errors)),
                     "audit": {
                         "protocol_clean": False,
                         "task_grouped": True,
@@ -222,8 +210,7 @@ def _evaluate_job(
             if getattr(args, "stop_at_unix", float("inf")) <= time.time():
                 records_by_view[view] = []
                 continue
-            view_args = copy.copy(args)
-            view_args.base_url = endpoint
+            view_args = _bounded_worker_args(args, endpoint)
             view_args.scratch_root = args.scratch_root / "airv_views" / task_id / view
             transformed_task = transform_task_for_view(challenges[task_id], view)
             try:
@@ -246,9 +233,7 @@ def _evaluate_job(
                     }
                     for spec in query_specs
                 ]
-        records = aggregate_airv_view_records(
-            task_id, query_specs, views, records_by_view
-        )
+        records = aggregate_airv_view_records(task_id, query_specs, views, records_by_view)
     for record in records:
         record["fallback_priority"] = int(job["priority"])
         record["endpoint"] = endpoint
@@ -261,6 +246,44 @@ def _evaluate_job(
             [],
         )
     return records
+
+
+def _bounded_worker_args(args: argparse.Namespace, endpoint: str) -> argparse.Namespace:
+    """Clamp a newly dispatched task to the remaining scheduler window.
+
+    ``stop_at_unix`` previously prevented only *new* dispatch after the global
+    deadline. A task admitted shortly before that boundary could still consume
+    its complete solver plus no-write-rescue envelope, leaving the outer
+    notebook watchdog to kill it before the task-level checkpoint was written.
+    Keep a small publication allowance, bound the main stage to what remains,
+    and run the optional rescue only when its full configured envelope fits.
+    """
+
+    worker_args = copy.copy(args)
+    worker_args.base_url = endpoint
+    stop_at = float(getattr(args, "stop_at_unix", float("inf")))
+    if not math.isfinite(stop_at):
+        return worker_args
+
+    publication_allowance = 10.0
+    remaining = max(1.0, stop_at - time.time() - publication_allowance)
+    configured_stage = max(1.0, float(getattr(args, "stage_timeout", 1.0)))
+    configured_rescue = max(
+        0.0,
+        float(getattr(args, "no_write_rescue_timeout", 0.0) or 0.0),
+    )
+    worker_args.stage_timeout = min(configured_stage, remaining)
+    worker_args.no_write_rescue_timeout = (
+        configured_rescue
+        if configured_stage + configured_rescue <= remaining
+        else 0.0
+    )
+    worker_args.scheduler_remaining_seconds_at_dispatch = remaining
+    worker_args.scheduler_deadline_clamped = (
+        worker_args.stage_timeout < configured_stage
+        or worker_args.no_write_rescue_timeout < configured_rescue
+    )
+    return worker_args
 
 
 def _evaluate_progressive_view(
@@ -278,15 +301,9 @@ def _evaluate_progressive_view(
     view_args.base_url = endpoint
     view_args.scratch_root = args.scratch_root / "airv_views" / task_id / view
     repair_variant = getattr(args, "progressive_repair_opencode_variant", None)
-    view_args.opencode_variant = (
-        repair_variant
-        if view == "rot90" and repair_variant
-        else args.opencode_variant
-    )
+    view_args.opencode_variant = repair_variant if view == "rot90" and repair_variant else args.opencode_variant
     transformed_task = transform_task_for_view(challenges[task_id], view)
-    rows = protocol.evaluate_code_only_task(
-        task_id, transformed_task, query_specs, args=view_args
-    )
+    rows = protocol.evaluate_code_only_task(task_id, transformed_task, query_specs, args=view_args)
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
@@ -329,23 +346,13 @@ def _annotate_progressive_aggregate(
     endpoint: str,
 ) -> list[dict[str, Any]]:
     job = plan_item["job"]
-    planned_views = (
-        ["identity", "rot90"]
-        if int(job["priority"]) == 0
-        else ["identity"]
-    )
-    completed_views = (
-        ["identity"]
-        if plan_item["view"] == "identity"
-        else ["identity", "rot90"]
-    )
+    planned_views = ["identity", "rot90"] if int(job["priority"]) == 0 else ["identity"]
+    completed_views = ["identity"] if plan_item["view"] == "identity" else ["identity", "rot90"]
     upgrade_pending = "rot90" in planned_views and "rot90" not in completed_views
     for row in rows:
         row["endpoint"] = endpoint
         row["progressive_phase"] = plan_item["phase"]
-        row["progressive_checkpoint"] = (
-            "identity" if plan_item["view"] == "identity" else "identity+rot90"
-        )
+        row["progressive_checkpoint"] = "identity" if plan_item["view"] == "identity" else "identity+rot90"
         row["airv_planned_views"] = planned_views
         row["airv_completed_views"] = completed_views
         row["airv_upgrade_pending"] = upgrade_pending
@@ -372,42 +379,25 @@ def _compact_published_progressive_attempt(
     raw_rows: list[dict[str, Any]],
     resume_manifest: dict[str, Any],
 ) -> None:
-    audits = [
-        row.get("audit") or {}
-        for row in raw_rows
-        if isinstance(row, dict)
-    ]
+    audits = [row.get("audit") or {} for row in raw_rows if isinstance(row, dict)]
     attempt.pop("raw_records", None)
     attempt["raw_record_count"] = len(raw_rows)
     attempt["raw_records_sha256"] = _canonical_sha256(raw_rows)
-    attempt["generation_settings_sha256"] = _canonical_sha256(
-        resume_manifest.get("settings") or {}
-    )
+    attempt["generation_settings_sha256"] = _canonical_sha256(resume_manifest.get("settings") or {})
     attempt["audit_summary"] = {
-        "protocol_clean_count": sum(
-            bool(audit.get("protocol_clean")) for audit in audits
-        ),
-        "task_grouped_count": sum(
-            bool(audit.get("task_grouped")) for audit in audits
-        ),
-        "shared_solver_count": sum(
-            bool(audit.get("shared_solver_across_test_inputs"))
-            for audit in audits
-        ),
+        "protocol_clean_count": sum(bool(audit.get("protocol_clean")) for audit in audits),
+        "task_grouped_count": sum(bool(audit.get("task_grouped")) for audit in audits),
+        "shared_solver_count": sum(bool(audit.get("shared_solver_across_test_inputs")) for audit in audits),
         "error_row_count": sum(bool(row.get("error")) for row in raw_rows),
     }
 
 
-def _progressive_completed_views(
-    records: list[dict[str, Any]], job: dict[str, Any]
-) -> set[str]:
+def _progressive_completed_views(records: list[dict[str, Any]], job: dict[str, Any]) -> set[str]:
     task_id = str(job["task_id"])
     task_records = _task_rows(records, task_id)
     completed: set[str] = set()
     for view in ("identity", "rot90"):
-        _rows, errors = reconstruct_airv_view_records(
-            task_id, list(job.get("queries") or []), task_records, view
-        )
+        _rows, errors = reconstruct_airv_view_records(task_id, list(job.get("queries") or []), task_records, view)
         if not errors:
             completed.add(view)
     return completed
@@ -432,18 +422,14 @@ def _update_progressive_completion_metadata(
             rot90_tasks.append(task_id)
     attempts = list(metadata.get("progressive_view_attempts") or [])
     useful = _progressive_useful_identity_coverage(records, jobs, challenges)
-    published_useful = _progressive_useful_published_coverage(
-        records, jobs, challenges
-    )
+    published_useful = _progressive_useful_published_coverage(records, jobs, challenges)
     metadata["progressive_completion"] = {
         "identity_completed_task_count": len(identity_tasks),
         "identity_completed_task_ids": identity_tasks,
         "rot90_completed_task_count": len(rot90_tasks),
         "rot90_completed_task_ids": rot90_tasks,
         "clean_attempt_count": sum(bool(row.get("clean")) for row in attempts),
-        "failed_or_unclean_attempt_count": sum(
-            not bool(row.get("clean")) for row in attempts
-        ),
+        "failed_or_unclean_attempt_count": sum(not bool(row.get("clean")) for row in attempts),
         **useful,
         **published_useful,
         "last_event": last_event,
@@ -484,8 +470,7 @@ def _progressive_useful_identity_coverage(
             row = raw_by_index.get(test_index)
             visible_input = (
                 challenges.get(task_id, {}).get("test", [{}])[test_index].get("input")
-                if test_index
-                < len(challenges.get(task_id, {}).get("test", []))
+                if test_index < len(challenges.get(task_id, {}).get("test", []))
                 else None
             )
             candidates: list[list[list[int]]] = []
@@ -526,8 +511,7 @@ def _progressive_useful_identity_coverage(
         "identity_expected_query_count": expected_query_count,
         "identity_unusable_queries": unusable_queries,
         "identity_useful_barrier_complete": (
-            len(useful_task_ids) == len(jobs)
-            and useful_query_count == expected_query_count
+            len(useful_task_ids) == len(jobs) and useful_query_count == expected_query_count
         ),
     }
 
@@ -600,10 +584,7 @@ def _progressive_useful_published_coverage(
         "coverage_useful_query_count": useful_query_count,
         "coverage_expected_query_count": expected_query_count,
         "coverage_unusable_queries": unusable_queries,
-        "coverage_barrier_complete": (
-            len(useful_task_ids) == len(jobs)
-            and useful_query_count == expected_query_count
-        ),
+        "coverage_barrier_complete": (len(useful_task_ids) == len(jobs) and useful_query_count == expected_query_count),
     }
 
 
@@ -616,10 +597,7 @@ def _label_free_challenge_projection(challenges: dict[str, Any]) -> dict[str, An
     """Strip any accidental test labels before checkpoint identity is computed."""
     return {
         task_id: {
-            "train": [
-                {"input": pair.get("input"), "output": pair.get("output")}
-                for pair in task.get("train", [])
-            ],
+            "train": [{"input": pair.get("input"), "output": pair.get("output")} for pair in task.get("train", [])],
             "test": [{"input": pair.get("input")} for pair in task.get("test", [])],
         }
         for task_id, task in challenges.items()
@@ -645,9 +623,7 @@ def _resume_manifest(
                 }
                 for query in job.get("queries") or []
             ],
-            "all_test_indices": [
-                int(test_index) for test_index in job.get("all_test_indices") or []
-            ],
+            "all_test_indices": [int(test_index) for test_index in job.get("all_test_indices") or []],
             "priority": int(job.get("priority", 1)),
             "task_order": int(job.get("task_order", 0)),
         }
@@ -665,9 +641,7 @@ def _resume_manifest(
             if args.airv_mode == "adaptive_two_pass"
             else "nvarc-opencode-progressive-airv-v3"
         ),
-        "challenges_sha256": _canonical_sha256(
-            _label_free_challenge_projection(challenges)
-        ),
+        "challenges_sha256": _canonical_sha256(_label_free_challenge_projection(challenges)),
         "nvarc_submission_sha256": _canonical_sha256(nvarc_submission),
         "slot_report_sha256": _canonical_sha256(slot_report),
         "selected_jobs": selected_job_projection,
@@ -675,108 +649,57 @@ def _resume_manifest(
         "settings": {
             "model_id": args.model_id,
             "opencode_variant": args.opencode_variant,
-            "progressive_repair_opencode_variant": (
-                getattr(args, "progressive_repair_opencode_variant", None)
-            ),
-            "adaptive_first_variant": str(
-                getattr(args, "adaptive_first_variant", "medium") or "medium"
-            ),
-            "adaptive_second_variant": str(
-                getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"
-            ),
-            "adaptive_first_stage_timeout": float(
-                getattr(args, "adaptive_first_stage_timeout", 900)
-            ),
-            "adaptive_second_stage_timeout": float(
-                getattr(args, "adaptive_second_stage_timeout", 900)
-            ),
-            "adaptive_first_max_agent_steps": int(
-                getattr(args, "adaptive_first_max_agent_steps", 12)
-            ),
-            "adaptive_second_max_agent_steps": int(
-                getattr(args, "adaptive_second_max_agent_steps", 0)
-            ),
-            "adaptive_first_reasoning_budget": int(
-                getattr(args, "adaptive_first_reasoning_budget", 4096)
-            ),
-            "adaptive_second_min_remaining_seconds": float(
-                getattr(args, "adaptive_second_min_remaining_seconds", 60)
-            ),
+            "progressive_repair_opencode_variant": (getattr(args, "progressive_repair_opencode_variant", None)),
+            "adaptive_first_variant": str(getattr(args, "adaptive_first_variant", "medium") or "medium"),
+            "adaptive_second_variant": str(getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"),
+            "adaptive_first_stage_timeout": float(getattr(args, "adaptive_first_stage_timeout", 900)),
+            "adaptive_second_stage_timeout": float(getattr(args, "adaptive_second_stage_timeout", 900)),
+            "adaptive_first_max_agent_steps": int(getattr(args, "adaptive_first_max_agent_steps", 12)),
+            "adaptive_second_max_agent_steps": int(getattr(args, "adaptive_second_max_agent_steps", 0)),
+            "adaptive_first_reasoning_budget": int(getattr(args, "adaptive_first_reasoning_budget", 4096)),
+            "adaptive_second_min_remaining_seconds": float(getattr(args, "adaptive_second_min_remaining_seconds", 60)),
             "airv_mode": args.airv_mode,
             "job_order": getattr(args, "job_order", "challenge"),
             "airv_two_empty_views": ["identity", "rot90"],
-            "progressive_phase_order": [
-                {"phase": phase, "view": view} for phase, view, _ in PROGRESSIVE_PHASES
-            ],
-            "progressive_sjf_policy": (
-                "visible_cells_then_visible_pairs_then_test_count_then_manifest_order"
-            ),
+            "progressive_phase_order": [{"phase": phase, "view": view} for phase, view, _ in PROGRESSIVE_PHASES],
+            "progressive_sjf_policy": ("visible_cells_then_visible_pairs_then_test_count_then_manifest_order"),
             "context_size": args.context_size,
             "output_limit": args.output_limit,
             "stage_timeout": args.stage_timeout,
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
-            "max_unmodified_solver_steps": int(
-                getattr(args, "max_unmodified_solver_steps", 0)
-            ),
+            "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "recovery_timeout": args.recovery_timeout,
             "final_candidate_timeout": args.final_candidate_timeout,
             "direct_output_limit": args.direct_output_limit,
             "direct_candidate_output_limit": args.direct_candidate_output_limit,
             "final_candidate_reasoning_budget": args.final_candidate_reasoning_budget,
-            "precommit_unrestricted_reasoning": bool(
-                args.precommit_unrestricted_reasoning
-            ),
+            "precommit_unrestricted_reasoning": bool(args.precommit_unrestricted_reasoning),
             "precommit_format_repair": bool(args.precommit_format_repair),
             "solver_tool_first": bool(args.solver_tool_first),
-            "structured_synthesis_prompt": bool(
-                getattr(args, "structured_synthesis_prompt", False)
-            ),
+            "structured_synthesis_prompt": bool(getattr(args, "structured_synthesis_prompt", False)),
             "arc2_agent_skill_version": (
-                protocol.ARC2_AGENT_SKILL_VERSION
-                if bool(getattr(args, "structured_synthesis_prompt", False))
-                else None
+                protocol.ARC2_AGENT_SKILL_VERSION if bool(getattr(args, "structured_synthesis_prompt", False)) else None
             ),
             "arc2_agent_skill_sha256": (
-                protocol.ARC2_AGENT_SKILL_SHA256
-                if bool(getattr(args, "structured_synthesis_prompt", False))
-                else None
+                protocol.ARC2_AGENT_SKILL_SHA256 if bool(getattr(args, "structured_synthesis_prompt", False)) else None
             ),
-            "wikiskill_process_addendum_sha256": getattr(
-                args, "wikiskill_process_addendum_sha256", None
-            ),
-            "detailed_training_feedback": bool(
-                getattr(args, "detailed_training_feedback", False)
-            ),
-            "no_write_rescue_timeout": float(
-                getattr(args, "no_write_rescue_timeout", 0) or 0
-            ),
-            "no_write_rescue_variant": str(
-                getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"
-            ),
-            "no_write_rescue_max_steps": int(
-                getattr(args, "no_write_rescue_max_steps", 8) or 0
-            ),
-            "stop_on_training_pass": bool(
-                getattr(args, "stop_on_training_pass", False)
-            ),
+            "wikiskill_process_addendum_sha256": getattr(args, "wikiskill_process_addendum_sha256", None),
+            "detailed_training_feedback": bool(getattr(args, "detailed_training_feedback", False)),
+            "no_write_rescue_timeout": float(getattr(args, "no_write_rescue_timeout", 0) or 0),
+            "no_write_rescue_variant": str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
+            "no_write_rescue_max_steps": int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
+            "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
+            "atomic_commit_tool": bool(getattr(args, "atomic_commit_tool", False)),
+            "atomic_tool_runtime_node_modules": path_setting("atomic_tool_runtime_node_modules"),
             "single_code_only": bool(getattr(args, "single_code_only", False)),
-            "code_only_phase2_prompt": bool(
-                getattr(args, "code_only_phase2_prompt", False)
-            ),
-            "prompt_only_test_inputs": bool(
-                getattr(args, "prompt_only_test_inputs", False)
-            ),
-            "solver_use_precommit_reasoning": bool(
-                args.solver_use_precommit_reasoning
-            ),
+            "code_only_phase2_prompt": bool(getattr(args, "code_only_phase2_prompt", False)),
+            "post_code_second_candidate": bool(getattr(args, "post_code_second_candidate", False)),
+            "prompt_only_test_inputs": bool(getattr(args, "prompt_only_test_inputs", False)),
+            "solver_use_precommit_reasoning": bool(args.solver_use_precommit_reasoning),
             "opencode_sandbox": bool(args.opencode_sandbox),
             "sandbox_network_mode": args.sandbox_network_mode,
-            "context_compaction_threshold_chars": int(
-                getattr(args, "context_compaction_threshold_chars", 0) or 0
-            ),
-            "context_compaction_tail_chars": int(
-                getattr(args, "context_compaction_tail_chars", 0) or 0
-            ),
+            "context_compaction_threshold_chars": int(getattr(args, "context_compaction_threshold_chars", 0) or 0),
+            "context_compaction_tail_chars": int(getattr(args, "context_compaction_tail_chars", 0) or 0),
             "proot_allow_bash": bool(args.proot_allow_bash),
             "opencode_bin": path_setting("opencode_bin"),
             "bwrap_bin": path_setting("bwrap_bin"),
@@ -891,12 +814,9 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                 metadata["resume_manifest"],
             )
     metadata["progressive_phase_order"] = [
-        {"phase": phase, "view": view, "purpose": purpose}
-        for phase, view, purpose in PROGRESSIVE_PHASES
+        {"phase": phase, "view": view, "purpose": purpose} for phase, view, purpose in PROGRESSIVE_PHASES
     ]
-    metadata["progressive_sjf_policy"] = (
-        "visible_cells_then_visible_pairs_then_test_count_then_manifest_order"
-    )
+    metadata["progressive_sjf_policy"] = "visible_cells_then_visible_pairs_then_test_count_then_manifest_order"
     metadata["progressive_planned_views"] = [
         {
             key: item[key]
@@ -912,12 +832,8 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
         }
         for item in plan
     ]
-    metadata["progressive_planned_identity_view_count"] = sum(
-        item["view"] == "identity" for item in plan
-    )
-    metadata["progressive_planned_rot90_view_count"] = sum(
-        item["view"] == "rot90" for item in plan
-    )
+    metadata["progressive_planned_identity_view_count"] = sum(item["view"] == "identity" for item in plan)
+    metadata["progressive_planned_rot90_view_count"] = sum(item["view"] == "rot90" for item in plan)
     # At most one active view per distinct endpoint.  This packs four one-slot
     # L4 servers without accidentally multiplexing two rollouts onto one model.
     worker_endpoints = progressive_worker_endpoints(
@@ -926,15 +842,9 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
         multiplex=bool(args.progressive_multiplex_endpoints),
     )
     metadata["progressive_worker_endpoints"] = worker_endpoints
-    metadata["progressive_endpoint_multiplexing"] = bool(
-        args.progressive_multiplex_endpoints
-    )
-    metadata["progressive_no_new_work_after_unix"] = (
-        stop_at if stop_at != float("inf") else None
-    )
-    _update_progressive_completion_metadata(
-        metadata, records, jobs, challenges, last_event=None
-    )
+    metadata["progressive_endpoint_multiplexing"] = bool(args.progressive_multiplex_endpoints)
+    metadata["progressive_no_new_work_after_unix"] = stop_at if stop_at != float("inf") else None
+    _update_progressive_completion_metadata(metadata, records, jobs, challenges, last_event=None)
     merge_stats: dict[str, Any] = {}
 
     for phase, view, _purpose in PROGRESSIVE_PHASES:
@@ -942,46 +852,28 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
             break
         repair_task_ids: set[str] = set()
         if view == "rot90":
-            coverage = _progressive_useful_identity_coverage(
-                records, jobs, challenges
-            )
+            coverage = _progressive_useful_identity_coverage(records, jobs, challenges)
             if not coverage["identity_useful_barrier_complete"]:
-                metadata["progressive_rotation_blocked_by_useful_identity_barrier"] = (
-                    True
-                )
+                metadata["progressive_rotation_blocked_by_useful_identity_barrier"] = True
                 metadata["progressive_rotation_blocked_identity_coverage"] = coverage
                 useful_task_ids = set(coverage["identity_useful_task_ids"])
-                repair_task_ids = {
-                    str(job["task_id"])
-                    for job in jobs
-                    if str(job["task_id"]) not in useful_task_ids
-                }
-                metadata["progressive_identity_gap_repair_task_ids"] = sorted(
-                    repair_task_ids
-                )
+                repair_task_ids = {str(job["task_id"]) for job in jobs if str(job["task_id"]) not in useful_task_ids}
+                metadata["progressive_identity_gap_repair_task_ids"] = sorted(repair_task_ids)
                 metadata["progressive_rotation_restricted_to_identity_gaps"] = True
         phase_items = [item for item in plan if item["phase"] == phase]
         runnable: list[dict[str, Any]] = []
         for item in phase_items:
-            completed = _progressive_completed_views(
-                records, job_by_task[item["task_id"]]
-            )
+            completed = _progressive_completed_views(records, job_by_task[item["task_id"]])
             if view in completed:
                 continue
             # A rotation can only upgrade a clean, already committed identity.
             if view == "rot90" and "identity" not in completed:
                 continue
-            if (
-                view == "rot90"
-                and repair_task_ids
-                and item["task_id"] not in repair_task_ids
-            ):
+            if view == "rot90" and repair_task_ids and item["task_id"] not in repair_task_ids:
                 continue
             runnable.append(item)
         pending = iter(runnable)
-        active: dict[
-            Future[list[dict[str, Any]]], tuple[dict[str, Any], str]
-        ] = {}
+        active: dict[Future[list[dict[str, Any]]], tuple[dict[str, Any], str]] = {}
         with ThreadPoolExecutor(max_workers=max(1, len(worker_endpoints))) as executor:
             for endpoint in worker_endpoints:
                 if time.time() >= stop_at:
@@ -990,9 +882,7 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                     item = next(pending)
                 except StopIteration:
                     break
-                active[executor.submit(
-                    _evaluate_progressive_view, item, challenges, args, endpoint
-                )] = (item, endpoint)
+                active[executor.submit(_evaluate_progressive_view, item, challenges, args, endpoint)] = (item, endpoint)
 
             while active:
                 completed_futures, _ = wait(active, return_when=FIRST_COMPLETED)
@@ -1007,9 +897,7 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                     except Exception as exc:
                         worker_error = f"{type(exc).__name__}: {exc}"
                         raw_rows = []
-                    _validated, validation_errors = validate_airv_view_records(
-                        task_id, query_specs, raw_rows
-                    )
+                    _validated, validation_errors = validate_airv_view_records(task_id, query_specs, raw_rows)
                     clean = not validation_errors and worker_error is None
                     attempt = {
                         "attempt_index": len(attempts),
@@ -1018,8 +906,7 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                         "view": view,
                         "opencode_variant": (
                             args.progressive_repair_opencode_variant
-                            if view == "rot90"
-                            and args.progressive_repair_opencode_variant
+                            if view == "rot90" and args.progressive_repair_opencode_variant
                             else args.opencode_variant
                         ),
                         "phase_order": item["phase_order"],
@@ -1037,13 +924,9 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                         aggregate = aggregate_airv_view_records(
                             task_id, query_specs, ["identity"], {"identity": raw_rows}
                         )
-                        _rows, aggregate_errors = validate_airv_view_records(
-                            task_id, query_specs, aggregate
-                        )
+                        _rows, aggregate_errors = validate_airv_view_records(task_id, query_specs, aggregate)
                         if not aggregate_errors:
-                            aggregate = _annotate_progressive_aggregate(
-                                aggregate, item, endpoint
-                            )
+                            aggregate = _annotate_progressive_aggregate(aggregate, item, endpoint)
                             records = _replace_task_rows(records, task_id, aggregate)
                             published = True
                         else:
@@ -1062,13 +945,9 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                                 ["identity", "rot90"],
                                 {"identity": identity_rows, "rot90": raw_rows},
                             )
-                            _rows, aggregate_errors = validate_airv_view_records(
-                                task_id, query_specs, aggregate
-                            )
+                            _rows, aggregate_errors = validate_airv_view_records(task_id, query_specs, aggregate)
                             if not aggregate_errors:
-                                aggregate = _annotate_progressive_aggregate(
-                                    aggregate, item, endpoint
-                                )
+                                aggregate = _annotate_progressive_aggregate(aggregate, item, endpoint)
                                 records = _replace_task_rows(records, task_id, aggregate)
                                 published = True
                             else:
@@ -1123,13 +1002,15 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
                         next_item = next(pending)
                     except StopIteration:
                         continue
-                    active[executor.submit(
-                        _evaluate_progressive_view,
-                        next_item,
-                        challenges,
-                        args,
-                        endpoint,
-                    )] = (next_item, endpoint)
+                    active[
+                        executor.submit(
+                            _evaluate_progressive_view,
+                            next_item,
+                            challenges,
+                            args,
+                            endpoint,
+                        )
+                    ] = (next_item, endpoint)
     metadata["progressive_cutoff_reached"] = time.time() >= stop_at
     metadata["progressive_completion"]["terminal_state"] = (
         "cutoff" if metadata["progressive_cutoff_reached"] else "queue_exhausted"
@@ -1152,6 +1033,12 @@ def parse_args() -> argparse.Namespace:
         help="Comma-separated endpoints. Worker slots are assigned round-robin across them.",
     )
     parser.add_argument("--model-id", default="qwen3.8-27b-ud-q4-k-xl")
+    parser.add_argument(
+        "--board-encoding",
+        choices=sorted(protocol.harness.BOARD_ENCODING_ALPHABETS),
+        default="digits",
+        help="Model-facing one-character ARC color encoding; execution remains integer grids.",
+    )
     parser.add_argument(
         "--opencode-variant",
         default="xhigh",
@@ -1274,10 +1161,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--stop-on-training-pass",
         action="store_true",
-        help=(
-            "Stop each code agent when a stable solver snapshot passes the "
-            "immutable training-only verifier."
-        ),
+        help=("Stop each code agent when a stable solver snapshot passes the immutable training-only verifier."),
+    )
+    parser.add_argument(
+        "--atomic-commit-tool",
+        action="store_true",
+        help=("Use the isolated host-verified commit_solver custom tool instead of generic mutation and shell tools."),
+    )
+    parser.add_argument(
+        "--atomic-tool-runtime-node-modules",
+        type=Path,
+        help="Frozen offline OpenCode custom-tool node_modules tree.",
     )
     parser.add_argument(
         "--solver-use-precommit-reasoning",
@@ -1292,8 +1186,7 @@ def parse_args() -> argparse.Namespace:
         "--precommit-unrestricted-reasoning",
         action="store_true",
         help=(
-            "Compatibility mode: omit all reasoning/thinking budget fields from "
-            "the primary no-tools precommit request."
+            "Compatibility mode: omit all reasoning/thinking budget fields from the primary no-tools precommit request."
         ),
     )
     parser.add_argument(
@@ -1353,6 +1246,15 @@ def parse_args() -> argparse.Namespace:
         help=(
             "With --single-code-only, use the exact independent Phase-2 solver "
             "prompt from the precommit+code protocol while skipping precommit."
+        ),
+    )
+    parser.add_argument(
+        "--post-code-second-candidate",
+        action="store_true",
+        help=(
+            "With --single-code-only, preserve top-2 coverage by requesting one "
+            "bounded distinct candidate only after the executable solver finishes. "
+            "This never runs the expensive precommit-before-code branch."
         ),
     )
     parser.add_argument(
@@ -1466,22 +1368,29 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         not args.opencode_sandbox or args.sandbox_network_mode != "isolated"
     ):
         raise SystemExit("context compaction requires --opencode-sandbox and isolated mode")
+    if args.atomic_commit_tool and (
+        not args.opencode_sandbox
+        or args.sandbox_network_mode != "isolated"
+        or not args.prompt_only_test_inputs
+        or not args.single_code_only
+    ):
+        raise SystemExit(
+            "atomic commit requires --single-code-only, --prompt-only-test-inputs, "
+            "--opencode-sandbox, and isolated mode"
+        )
     if args.no_write_rescue_timeout < 0:
         raise SystemExit("--no-write-rescue-timeout must be non-negative")
     if args.no_write_rescue_max_steps < 0:
         raise SystemExit("--no-write-rescue-max-steps must be non-negative")
     if args.progressive_repair_opencode_variant is not None:
-        args.progressive_repair_opencode_variant = str(
-            args.progressive_repair_opencode_variant
-        ).strip()
+        args.progressive_repair_opencode_variant = str(args.progressive_repair_opencode_variant).strip()
         if not args.progressive_repair_opencode_variant:
-            raise SystemExit(
-                "--progressive-repair-opencode-variant must be non-empty"
-            )
+            raise SystemExit("--progressive-repair-opencode-variant must be non-empty")
     if args.single_code_only and args.airv_mode != "single":
         raise SystemExit("--single-code-only requires --airv-mode single")
-    if args.code_only_phase2_prompt and not args.single_code_only:
-        raise SystemExit("--code-only-phase2-prompt requires --single-code-only")
+    if (args.code_only_phase2_prompt or args.post_code_second_candidate) and not args.single_code_only:
+        option = "--code-only-phase2-prompt" if args.code_only_phase2_prompt else "--post-code-second-candidate"
+        raise SystemExit(f"{option} requires --single-code-only")
     previous_sigterm = signal.getsignal(signal.SIGTERM)
 
     def _hard_stop(signum: int, _frame: Any) -> None:
@@ -1493,9 +1402,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     signal.signal(signal.SIGTERM, _hard_stop)
     args.concurrency = max(1, int(args.concurrency))
     endpoints = [
-        endpoint.strip().rstrip("/")
-        for endpoint in (args.base_urls or args.base_url).split(",")
-        if endpoint.strip()
+        endpoint.strip().rstrip("/") for endpoint in (args.base_urls or args.base_url).split(",") if endpoint.strip()
     ]
     if not endpoints:
         raise SystemExit("at least one model endpoint is required")
@@ -1519,13 +1426,9 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     if not isinstance(challenges, dict) or not isinstance(nvarc_submission, dict):
         raise SystemExit("challenges and NVARC submission must both be JSON objects")
     if bool(args.task_panel_manifest) != bool(args.task_panel):
-        raise SystemExit(
-            "--task-panel-manifest and --task-panel must be supplied together"
-        )
+        raise SystemExit("--task-panel-manifest and --task-panel must be supplied together")
     if args.task_panel_manifest is not None and args.allowed_task_ids:
-        raise SystemExit(
-            "--task-panel-manifest cannot be combined with --allowed-task-ids"
-        )
+        raise SystemExit("--task-panel-manifest cannot be combined with --allowed-task-ids")
     allowed_task_ids = _parse_task_ids(args.allowed_task_ids)
     task_panel_metadata = None
     if args.task_panel_manifest is not None:
@@ -1540,9 +1443,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     slot_report = _load_saved_slot_report(args.slot_report)
     if slot_report is None:
         occurrence_counts = (
-            load_nvarc_occurrence_counts(args.nvarc_output_dir)
-            if args.nvarc_output_dir is not None
-            else {}
+            load_nvarc_occurrence_counts(args.nvarc_output_dir) if args.nvarc_output_dir is not None else {}
         )
         slot_report = classify_nvarc_slots(
             nvarc_submission,
@@ -1559,13 +1460,9 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     if args.max_items > 0:
         if args.airv_mode == "progressive2":
             identity_plan = [
-                item
-                for item in build_progressive_view_plan(jobs, challenges)
-                if item["view"] == "identity"
+                item for item in build_progressive_view_plan(jobs, challenges) if item["view"] == "identity"
             ]
-            selected = {
-                item["task_id"] for item in identity_plan[: args.max_items]
-            }
+            selected = {item["task_id"] for item in identity_plan[: args.max_items]}
             jobs = [job for job in jobs if str(job["task_id"]) in selected]
         else:
             jobs = jobs[: args.max_items]
@@ -1598,8 +1495,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             audit = record.get("audit") or {}
             task_test_count = len(challenges.get(key[0], {}).get("test", []))
             grouped_or_single = task_test_count <= 1 or (
-                audit.get("task_grouped")
-                and audit.get("shared_solver_across_test_inputs")
+                audit.get("task_grouped") and audit.get("shared_solver_across_test_inputs")
             )
             adaptive_state = record.get("adaptive_two_pass") or {}
             adaptive_needs_resume = bool(
@@ -1607,28 +1503,17 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                 and adaptive_state.get("unresolved_slots")
                 and not adaptive_state.get("second_pass_ran")
             )
-            if (
-                grouped_or_single
-                and not adaptive_needs_resume
-                and (not args.retry_errors or not record.get("error"))
-            ):
+            if grouped_or_single and not adaptive_needs_resume and (not args.retry_errors or not record.get("error")):
                 done.add(key)
         pending_jobs = [
             job
             for job in jobs
-            if not all(
-                (str(job["task_id"]), int(spec["test_index"])) in done
-                for spec in job.get("queries") or []
-            )
+            if not all((str(job["task_id"]), int(spec["test_index"])) in done for spec in job.get("queries") or [])
         ]
         pending_task_ids = {str(job["task_id"]) for job in pending_jobs}
         # A partial task cannot be resumed query-by-query because that would use a
         # different transform. Remove its old rows until the whole task reruns.
-        records = [
-            record
-            for record in records
-            if str(record.get("task_id")) not in pending_task_ids
-        ]
+        records = [record for record in records if str(record.get("task_id")) not in pending_task_ids]
         jobs = pending_jobs
 
     started = time.time()
@@ -1641,33 +1526,15 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     metadata = {
         "model_id": args.model_id,
         "opencode_variant": args.opencode_variant,
-        "progressive_repair_opencode_variant": (
-            args.progressive_repair_opencode_variant
-        ),
-        "adaptive_first_variant": str(
-            getattr(args, "adaptive_first_variant", "medium") or "medium"
-        ),
-        "adaptive_second_variant": str(
-            getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"
-        ),
-        "adaptive_first_stage_timeout": float(
-            getattr(args, "adaptive_first_stage_timeout", 900)
-        ),
-        "adaptive_second_stage_timeout": float(
-            getattr(args, "adaptive_second_stage_timeout", 900)
-        ),
-        "adaptive_first_max_agent_steps": int(
-            getattr(args, "adaptive_first_max_agent_steps", 12)
-        ),
-        "adaptive_second_max_agent_steps": int(
-            getattr(args, "adaptive_second_max_agent_steps", 0)
-        ),
-        "adaptive_first_reasoning_budget": int(
-            getattr(args, "adaptive_first_reasoning_budget", 4096)
-        ),
-        "adaptive_second_min_remaining_seconds": float(
-            getattr(args, "adaptive_second_min_remaining_seconds", 60)
-        ),
+        "progressive_repair_opencode_variant": (args.progressive_repair_opencode_variant),
+        "adaptive_first_variant": str(getattr(args, "adaptive_first_variant", "medium") or "medium"),
+        "adaptive_second_variant": str(getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"),
+        "adaptive_first_stage_timeout": float(getattr(args, "adaptive_first_stage_timeout", 900)),
+        "adaptive_second_stage_timeout": float(getattr(args, "adaptive_second_stage_timeout", 900)),
+        "adaptive_first_max_agent_steps": int(getattr(args, "adaptive_first_max_agent_steps", 12)),
+        "adaptive_second_max_agent_steps": int(getattr(args, "adaptive_second_max_agent_steps", 0)),
+        "adaptive_first_reasoning_budget": int(getattr(args, "adaptive_first_reasoning_budget", 4096)),
+        "adaptive_second_min_remaining_seconds": float(getattr(args, "adaptive_second_min_remaining_seconds", 60)),
         "base_urls": endpoints,
         "context_size": args.context_size,
         "output_limit": args.output_limit,
@@ -1679,47 +1546,30 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "final_candidate_timeout": args.final_candidate_timeout,
         "reconcile_output_limit": args.reconcile_output_limit,
         "reconcile_timeout": args.reconcile_timeout,
-        "reconcile_valid_code_discrepancy": bool(
-            args.reconcile_valid_code_discrepancy
-        ),
-        "reconcile_after_failed_runtime_recovery": bool(
-            args.reconcile_after_failed_runtime_recovery
-        ),
+        "reconcile_valid_code_discrepancy": bool(args.reconcile_valid_code_discrepancy),
+        "reconcile_after_failed_runtime_recovery": bool(args.reconcile_after_failed_runtime_recovery),
         "solver_tool_first": bool(args.solver_tool_first),
         "structured_synthesis_prompt": bool(args.structured_synthesis_prompt),
-        "arc2_agent_skill_version": (
-            protocol.ARC2_AGENT_SKILL_VERSION
-            if args.structured_synthesis_prompt
-            else None
-        ),
-        "arc2_agent_skill_sha256": (
-            protocol.ARC2_AGENT_SKILL_SHA256
-            if args.structured_synthesis_prompt
-            else None
-        ),
-        "wikiskill_process_addendum_sha256": getattr(
-            args, "wikiskill_process_addendum_sha256", None
-        ),
+        "arc2_agent_skill_version": (protocol.ARC2_AGENT_SKILL_VERSION if args.structured_synthesis_prompt else None),
+        "arc2_agent_skill_sha256": (protocol.ARC2_AGENT_SKILL_SHA256 if args.structured_synthesis_prompt else None),
+        "wikiskill_process_addendum_sha256": getattr(args, "wikiskill_process_addendum_sha256", None),
         "detailed_training_feedback": bool(args.detailed_training_feedback),
         "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
         "no_write_rescue_variant": str(args.no_write_rescue_variant),
         "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
-        "stop_on_training_pass": bool(
-            getattr(args, "stop_on_training_pass", False)
+        "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
+        "atomic_commit_tool": bool(getattr(args, "atomic_commit_tool", False)),
+        "atomic_tool_runtime_node_modules": (
+            str(args.atomic_tool_runtime_node_modules.resolve())
+            if args.atomic_tool_runtime_node_modules is not None
+            else None
         ),
         "single_code_only": bool(getattr(args, "single_code_only", False)),
-        "code_only_phase2_prompt": bool(
-            getattr(args, "code_only_phase2_prompt", False)
-        ),
-        "prompt_only_test_inputs": bool(
-            getattr(args, "prompt_only_test_inputs", False)
-        ),
-        "solver_use_precommit_reasoning": bool(
-            args.solver_use_precommit_reasoning
-        ),
-        "precommit_unrestricted_reasoning": bool(
-            args.precommit_unrestricted_reasoning
-        ),
+        "code_only_phase2_prompt": bool(getattr(args, "code_only_phase2_prompt", False)),
+        "post_code_second_candidate": bool(getattr(args, "post_code_second_candidate", False)),
+        "prompt_only_test_inputs": bool(getattr(args, "prompt_only_test_inputs", False)),
+        "solver_use_precommit_reasoning": bool(args.solver_use_precommit_reasoning),
+        "precommit_unrestricted_reasoning": bool(args.precommit_unrestricted_reasoning),
         "precommit_format_repair": bool(args.precommit_format_repair),
         "precommit_reasoning_budget": args.precommit_reasoning_budget,
         "precommit_output_limit": args.precommit_output_limit,
@@ -1728,14 +1578,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "final_candidate_reasoning_budget": args.final_candidate_reasoning_budget,
         "sandboxed": bool(args.opencode_sandbox),
         "sandbox_network_mode": args.sandbox_network_mode,
-        "context_compaction_threshold_chars": int(
-            args.context_compaction_threshold_chars
-        ),
+        "context_compaction_threshold_chars": int(args.context_compaction_threshold_chars),
         "context_compaction_tail_chars": int(args.context_compaction_tail_chars),
         "proot_allow_bash": bool(args.proot_allow_bash),
-        "sandbox_python_bin": str(args.sandbox_python_bin.resolve())
-        if args.sandbox_python_bin is not None
-        else None,
+        "sandbox_python_bin": str(args.sandbox_python_bin.resolve()) if args.sandbox_python_bin is not None else None,
         "sandbox_python_prefix": str(args.sandbox_python_prefix.resolve())
         if args.sandbox_python_prefix is not None
         else None,
@@ -1751,17 +1597,12 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "resume_manifest": resume_manifest,
         "slot_summary": slot_summary,
         "planned_task_count": len(planned_jobs),
-        "planned_query_count": sum(
-            len(job.get("queries") or [])
-            for job in planned_jobs
-        ),
+        "planned_query_count": sum(len(job.get("queries") or []) for job in planned_jobs),
         "task_panel": task_panel_metadata,
         "started_unix": started,
     }
     if args.airv_mode == "progressive2":
-        metadata["progressive_view_attempts"] = list(
-            saved_metadata.get("progressive_view_attempts") or []
-        )
+        metadata["progressive_view_attempts"] = list(saved_metadata.get("progressive_view_attempts") or [])
     merge_stats = publish_progress(
         records=records,
         nvarc_submission=nvarc_submission,
@@ -1823,19 +1664,14 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                                 "test_index": int(spec["test_index"]),
                                 "attempt_1": None,
                                 "attempt_2": None,
-                                "error": (
-                                    "fallback worker failed: "
-                                    f"{type(exc).__name__}: {exc}"
-                                ),
+                                "error": (f"fallback worker failed: {type(exc).__name__}: {exc}"),
                                 "audit": {
                                     "protocol_clean": False,
                                     "task_grouped": True,
                                     "shared_solver_across_test_inputs": False,
                                 },
                                 "fallback_priority": job["priority"],
-                                "nvarc_empty_slots": list(
-                                    spec.get("empty_slots") or []
-                                ),
+                                "nvarc_empty_slots": list(spec.get("empty_slots") or []),
                                 "endpoint": endpoint,
                             }
                             for spec in job.get("queries") or []
@@ -1865,10 +1701,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                     )
                     metadata["last_completed_task_checkpoint"] = {
                         "task_id": str(job.get("task_id")),
-                        "test_indices": sorted(
-                            int(spec.get("test_index", -1))
-                            for spec in job.get("queries") or []
-                        ),
+                        "test_indices": sorted(int(spec.get("test_index", -1)) for spec in job.get("queries") or []),
                         "record_count": len(task_records),
                     }
                     merge_stats = publish_progress(

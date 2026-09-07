@@ -25,6 +25,7 @@ from src.modules.opencode_arc_runner import (
     build_proot_python_runtime_probe_command,
     build_proot_sandbox_command,
     build_task_user_prompt,
+    format_grid_compact,
     compact_chat_messages,
     enforce_proot_agent_permissions,
     landlock_abi_version,
@@ -52,6 +53,67 @@ def _tool_round(call_id: str, *, payload: str) -> list[dict]:
         },
         {"role": "tool", "tool_call_id": call_id, "content": payload},
     ]
+
+
+def test_board_encodings_preserve_rows_and_publish_integer_legend():
+    grid = [[0, 2, 2, 0], [9, 1, 8, 3]]
+    assert format_grid_compact(grid) == "0220\n9183"
+    assert format_grid_compact(grid, encoding="lowercase") == "acca\njbid"
+    prompt = build_task_user_prompt(
+        {"train": [{"input": grid, "output": grid}], "test": [{"input": grid}]},
+        board_encoding="lowercase",
+    )
+    assert "a=0" in prompt and "j=9" in prompt
+    assert prompt.count("acca\njbid") == 3
+
+
+def test_border_case_and_punctuation_roundtrip_and_degenerate_shapes():
+    for height, width in ((1, 1), (1, 10), (10, 1), (2, 5), (5, 2), (5, 10), (30, 30)):
+        grid = [[(y * width + x) % 10 for x in range(width)] for y in range(height)]
+        for encoding, alphabet in (("border_case", "abcdefghij"), ("punctuation", ".,:;!?@#$%")):
+            rows = format_grid_compact(grid, encoding=encoding).splitlines()
+            assert len(rows) == height and all(len(row) == width for row in rows)
+            assert [[alphabet.index(c.lower()) for c in row] for row in rows] == grid
+            if encoding == "border_case":
+                assert all(c.isupper() == (y in (0, height-1) or x in (0, width-1)) for y, row in enumerate(rows) for x, c in enumerate(row))
+
+
+def test_new_encoding_workspaces_keep_integer_training_and_exclude_queries(tmp_path):
+    task = {"train": [{"input": [[0, 2]], "output": [[2, 0]]}], "test": [{"input": [[9, 8]]}]}
+    for encoding in ("border_case", "punctuation"):
+        folder = tmp_path / encoding
+        seed_task_code_workspace(task, folder, base_url="http://localhost:8000", model_id="qwen", include_test_inputs=False, board_encoding=encoding)
+        assert json.loads((folder / "arc_data.json").read_text()) == {"train": task["train"]}
+        assert "Test input 0" not in (folder / "README.md").read_text()
+        prompt = build_task_user_prompt(task, board_encoding=encoding)
+        assert format_grid_compact(task['test'][0]['input'], encoding=encoding) in prompt
+
+
+def test_letter_workspace_keeps_integer_fixtures_and_prompt_only_queries(tmp_path):
+    task = {"train": [{"input": [[0, 2]], "output": [[2, 0]]}],
+            "test": [{"input": [[9, 8]]}]}
+    seed_task_code_workspace(task, tmp_path, base_url="http://localhost:8000",
+                             model_id="qwen", include_test_inputs=False,
+                             board_encoding="lowercase")
+    assert json.loads((tmp_path / "arc_data.json").read_text()) == {"train": task["train"]}
+    readme = (tmp_path / "README.md").read_text()
+    assert "ac\n" in readme and "ca\n" in readme
+    assert "ji" not in readme and "Test input 0" not in readme
+    assert build_task_user_prompt(task).startswith("Training examples (compact digit format):\n\nExample 1")
+    assert "Board encoding:" not in build_task_user_prompt(task)
+
+
+def test_explicit_sampling_seed_preserves_messages_and_http_framing():
+    payload = {"messages": [{"role": "user", "content": "unchanged board"}],
+               "temperature": 0.6, "seed": 1}
+    body = json.dumps(payload).encode()
+    request = b"POST /v1/chat/completions HTTP/1.1\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
+    forwarded, event = rewrite_chat_completions_http_request(
+        request, threshold_chars=0, tail_chars=0, sampling_seed=20260905)
+    headers, actual = forwarded.split(b"\r\n\r\n", 1)
+    assert json.loads(actual) == {**payload, "seed": 20260905}
+    assert f"Content-Length: {len(actual)}".encode() in headers
+    assert event["sampling_seed"] == 20260905
 
 
 def test_context_compaction_preserves_instructions_users_and_complete_recent_rounds():
@@ -904,6 +966,7 @@ def test_landlock_agent_uses_workspace_local_temp_directory(tmp_path):
         "tmp.mkdir(parents=True, exist_ok=True)\n"
         "(tmp / 'probe').write_text('ok')\n"
         "Path('temp-env.json').write_text(json.dumps({\n"
+        "    'PATH': os.environ['PATH'],\n"
         "    'TMPDIR': os.environ['TMPDIR'],\n"
         "    'TMP': os.environ['TMP'],\n"
         "    'TEMP': os.environ['TEMP'],\n"
@@ -926,6 +989,7 @@ def test_landlock_agent_uses_workspace_local_temp_directory(tmp_path):
 
     assert result["returncode"] == 0
     assert env == {
+        "PATH": "/usr/bin:/bin",
         "TMPDIR": str(tmp_path / ".tmp"),
         "TMP": str(tmp_path / ".tmp"),
         "TEMP": str(tmp_path / ".tmp"),

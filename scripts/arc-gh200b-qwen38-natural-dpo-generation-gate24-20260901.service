@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen3.8 natural DPO disjoint24 generation gate after phase1
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=300s 32000s /home/ubuntu/arc2026-staged/qwen38-natural-dpo-sweep-20260901/scripts/launch_gh200b_qwen38_natural_dpo_generation_gate24_after_phase1_20260901.sh
+TimeoutStopSec=360
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

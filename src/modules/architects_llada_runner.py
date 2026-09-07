@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+from collections import Counter
+from contextlib import nullcontext
 import copy
+from dataclasses import dataclass
 import gc
 import json
-import os
-from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 import random
 import time
@@ -185,7 +185,16 @@ def _shape_from_task(task: dict[str, Any], *, allow_constant_output: bool, fallb
 def _candidate_transforms(count: int, *, seed: int, permute: bool = True) -> list[list[str]]:
     rng = random.Random(seed)
     transforms: list[list[str]] = [[]]
-    geom = [[], ["tp"], ["rt"], ["rt", "rt"], ["rt", "rt", "rt"], ["tp", "rt"], ["tp", "rt", "rt"], ["tp", "rt", "rt", "rt"]]
+    geom = [
+        [],
+        ["tp"],
+        ["rt"],
+        ["rt", "rt"],
+        ["rt", "rt", "rt"],
+        ["tp", "rt"],
+        ["tp", "rt", "rt"],
+        ["tp", "rt", "rt", "rt"],
+    ]
     for idx in range(max(0, count - 1)):
         t = list(geom[(idx + 1) % len(geom)])
         if permute:
@@ -208,7 +217,7 @@ class _LoadedLLaDA:
 
 def _load_model(model_path: str, general: dict[str, Any], inference: dict[str, Any]) -> _LoadedLLaDA:
     import torch
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoConfig, AutoModel, AutoTokenizer
 
     model_path = model_path or DEFAULT_MODEL_PATH
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, local_files_only=True)
@@ -217,12 +226,22 @@ def _load_model(model_path: str, general: dict[str, Any], inference: dict[str, A
     mask_token_id = int(vocab.get(MASK_TOKEN, getattr(tokenizer, "mask_token_id", 78)))
     dot_token_id = int(vocab.get(".", 5))
     dtype_name = str(general.get("architects_llada_dtype") or inference.get("architects_llada_dtype") or "bf16").lower()
-    dtype = torch.bfloat16 if dtype_name in {"bf16", "bfloat16"} else torch.float16 if dtype_name in {"fp16", "float16"} else torch.float32
+    dtype = (
+        torch.bfloat16
+        if dtype_name in {"bf16", "bfloat16"}
+        else torch.float16
+        if dtype_name in {"fp16", "float16"}
+        else torch.float32
+    )
     kwargs: dict[str, Any] = {
         "trust_remote_code": True,
         "local_files_only": True,
         "torch_dtype": dtype,
     }
+    config = AutoConfig.from_pretrained(model_path, trust_remote_code=True, local_files_only=True)
+    if _as_bool(general.get("architects_llada_disable_flash_attention"), False):
+        config.flash_attention = False
+    kwargs["config"] = config
     if _as_bool(general.get("architects_llada_load_in_4bit"), False):
         from transformers import BitsAndBytesConfig
 
@@ -232,13 +251,55 @@ def _load_model(model_path: str, general: dict[str, Any], inference: dict[str, A
             bnb_4bit_use_double_quant=True,
             bnb_4bit_compute_dtype=dtype,
         )
+    manual_single_cuda = False
     if torch.cuda.is_available():
-        device_map = str(general.get("architects_llada_device_map") or "auto").strip().lower()
+        device_map = str(general.get("architects_llada_device_map") or "single_cuda").strip().lower()
         if device_map == "cpu":
             kwargs["device_map"] = {"": "cpu"}
+        elif device_map in {"single_cuda", "cuda", "cuda:0"}:
+            manual_single_cuda = True
         elif device_map not in {"", "none", "false", "off"}:
             kwargs["device_map"] = device_map
-    model = AutoModel.from_pretrained(model_path, **kwargs)
+    if manual_single_cuda:
+        # Transformers 5 initializes every `from_pretrained` model on meta. This
+        # checkpoint's custom rotary code mixes a meta tensor with a CPU tensor
+        # in its constructor, so `device_map` and `low_cpu_mem_usage` cannot fix
+        # it. Build the custom class normally, assign the exact safetensors state,
+        # then move the complete module to the single GPU.
+        from safetensors.torch import load_file
+
+        model = AutoModel.from_config(config, trust_remote_code=True, torch_dtype=dtype)
+        state_dict = load_file(str(Path(model_path) / "model.safetensors"), device="cpu")
+        model.load_state_dict(state_dict, strict=True, assign=True)
+        del state_dict
+        model.tie_weights()
+        model = model.to(torch.device("cuda:0"))
+    else:
+        model = AutoModel.from_pretrained(model_path, **kwargs)
+    wrapper_source = str(general.get("architects_llada_recursive_wrapper_source") or "").strip()
+    if wrapper_source:
+        from transformers.dynamic_module_utils import get_class_from_dynamic_module
+
+        recursive_class = get_class_from_dynamic_module(
+            "modeling_recursive.RecursiveMaskedLM",
+            wrapper_source,
+            local_files_only=True,
+        )
+        model = recursive_class.from_base_model(
+            model,
+            num_recursions=_as_int(
+                inference.get("architects_llada_recursions"),
+                _as_int(general.get("architects_llada_recursions"), 4),
+            ),
+            normalization="softmax",
+            loss_weight="linear",
+            mask_token_id=mask_token_id,
+            schedule="linear",
+            causal_strength=1.0,
+            use_recursion_checkpointing=False,
+            soft_embedding_method="softmax",
+            soft_embedding_ema_step=1.0,
+        )
     model.eval()
     device = next(model.parameters()).device
     return _LoadedLLaDA(model, tokenizer, device, mask_token_id, dot_token_id, digit_token_to_value)
@@ -254,42 +315,142 @@ def _encode_prompt(loaded: _LoadedLLaDA, prompt: str):
     position_ids = torch.arange(input_ids.numel(), dtype=torch.long)
     keep = attention_mask.bool()
     return {
-        "input_ids": input_ids[keep].unsqueeze(0).to(loaded.device),
-        "attention_mask": attention_mask[keep].unsqueeze(0).to(loaded.device),
-        "position_ids": position_ids[keep].unsqueeze(0).to(loaded.device),
+        "input_ids": input_ids[keep],
+        "attention_mask": attention_mask[keep],
+        "position_ids": position_ids[keep],
     }
 
 
-def _generate_one(
-    loaded: _LoadedLLaDA,
-    task: dict[str, Any],
-    shape: tuple[int, int],
-    transforms: list[str],
-    *,
-    recursions: int,
-) -> list[list[int]] | None:
+def _encode_prompts(loaded: _LoadedLLaDA, prompts: list[str]) -> dict[str, Any]:
     import torch
 
-    prompt = _build_prompt(task, shape, transforms)
-    batch = _encode_prompt(loaded, prompt)
-    mask_pos = batch["input_ids"][0] == loaded.mask_token_id
-    if int(mask_pos.sum().item()) != int(np.prod(_apply_transform(np.zeros(shape, dtype=int), transforms).shape)):
-        return None
-    with torch.inference_mode():
-        output = loaded.model.generate(**batch, num_recursions=recursions)
-    token_ids = output[0][mask_pos].detach().cpu().tolist()
-    values: list[int] = []
-    for tok in token_ids:
-        if int(tok) not in loaded.digit_token_to_value:
-            return None
-        values.append(loaded.digit_token_to_value[int(tok)])
-    aug_shape = _apply_transform(np.zeros(shape, dtype=int), transforms).shape
-    aug_grid = np.asarray(values, dtype=int).reshape(aug_shape)
-    grid = _apply_transform(aug_grid, transforms, invert=True)
-    return _to_grid(grid)
+    if not prompts:
+        raise ValueError("cannot encode an empty LLaDA request batch")
+    rows = [_encode_prompt(loaded, prompt) for prompt in prompts]
+    max_length = max(int(row["input_ids"].numel()) for row in rows)
+    input_ids = torch.full(
+        (len(rows), max_length),
+        loaded.dot_token_id,
+        dtype=torch.long,
+    )
+    attention_mask = torch.zeros((len(rows), max_length), dtype=torch.long)
+    position_ids = torch.zeros((len(rows), max_length), dtype=torch.long)
+    for index, row in enumerate(rows):
+        length = int(row["input_ids"].numel())
+        input_ids[index, :length] = row["input_ids"]
+        attention_mask[index, :length] = row["attention_mask"]
+        position_ids[index, :length] = row["position_ids"]
+    return {
+        "input_ids": input_ids.to(loaded.device),
+        "attention_mask": attention_mask.to(loaded.device),
+        "position_ids": position_ids.to(loaded.device),
+        "sequence_lengths": [int(row["input_ids"].numel()) for row in rows],
+    }
 
 
-def run_architects_llada_subset(
+@dataclass(frozen=True)
+class _GenerationRequest:
+    task_key: str
+    task: dict[str, Any]
+    shape: tuple[int, int]
+    transforms: list[str]
+
+
+def _generate_many(
+    loaded: _LoadedLLaDA,
+    requests: list[_GenerationRequest],
+    *,
+    recursions: int,
+) -> tuple[list[list[list[int]] | None], dict[str, Any]]:
+    import torch
+
+    if not requests:
+        return [], {"batch_size": 0, "duration_seconds": 0.0}
+    prompts = [_build_prompt(request.task, request.shape, request.transforms) for request in requests]
+    batch = _encode_prompts(loaded, prompts)
+    mask_positions = batch["input_ids"] == loaded.mask_token_id
+    expected_masks = [
+        int(np.prod(_apply_transform(np.zeros(request.shape, dtype=int), request.transforms).shape))
+        for request in requests
+    ]
+    observed_masks = [int(value) for value in mask_positions.sum(dim=1).detach().cpu().tolist()]
+    if observed_masks != expected_masks:
+        raise ValueError(f"LLaDA mask-count mismatch: observed={observed_masks}, expected={expected_masks}")
+    cuda_device = loaded.device if getattr(loaded.device, "type", None) == "cuda" else None
+    if cuda_device is not None:
+        torch.cuda.synchronize(cuda_device)
+        torch.cuda.reset_peak_memory_stats(cuda_device)
+        free_before, total_memory = torch.cuda.mem_get_info(cuda_device)
+    else:
+        free_before, total_memory = None, None
+    started = time.time()
+    # Quantized LLaDA checkpoints retain a few floating-point modules in fp32.
+    # Without autocast those values promote Q/K/V to fp32, which disables the
+    # fused CUDA SDPA kernel and materializes the quadratic attention matrix.
+    # The configured inference contract is bf16, so keep the entire generation
+    # forward in bf16 on CUDA.  This is especially important for 8K-token ARC
+    # prompts on 24 GiB L4/RTX 3090 devices.
+    autocast = (
+        torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+        if cuda_device is not None
+        else nullcontext()
+    )
+    with torch.inference_mode(), autocast:
+        output = loaded.model.generate(
+            input_ids=batch["input_ids"],
+            attention_mask=batch["attention_mask"],
+            position_ids=batch["position_ids"],
+            num_recursions=recursions,
+        )
+    if cuda_device is not None:
+        torch.cuda.synchronize(cuda_device)
+    duration = time.time() - started
+    grids: list[list[list[int]] | None] = []
+    invalid_token_counts: list[int] = []
+    for index, request in enumerate(requests):
+        token_ids = output[index][mask_positions[index]].detach().cpu().tolist()
+        values: list[int] = []
+        invalid_tokens = 0
+        for token_id in token_ids:
+            value = loaded.digit_token_to_value.get(int(token_id))
+            if value is None:
+                invalid_tokens += 1
+            else:
+                values.append(value)
+        invalid_token_counts.append(invalid_tokens)
+        if invalid_tokens:
+            grids.append(None)
+            continue
+        aug_shape = _apply_transform(np.zeros(request.shape, dtype=int), request.transforms).shape
+        aug_grid = np.asarray(values, dtype=int).reshape(aug_shape)
+        grid = _apply_transform(aug_grid, request.transforms, invert=True)
+        grids.append(_to_grid(grid))
+    metrics: dict[str, Any] = {
+        "batch_size": len(requests),
+        "duration_seconds": duration,
+        "sequence_lengths": batch["sequence_lengths"],
+        "max_sequence_length": max(batch["sequence_lengths"]),
+        "mask_tokens": observed_masks,
+        "recursions": recursions,
+        "recursive_forwards": len(requests) * recursions,
+        "inference_autocast_dtype": "bfloat16" if cuda_device is not None else None,
+        "invalid_output_token_counts": invalid_token_counts,
+    }
+    if cuda_device is not None:
+        free_after, _ = torch.cuda.mem_get_info(cuda_device)
+        metrics.update(
+            {
+                "cuda_total_memory_bytes": int(total_memory),
+                "cuda_free_before_bytes": int(free_before),
+                "cuda_free_after_bytes": int(free_after),
+                "cuda_peak_allocated_bytes": int(torch.cuda.max_memory_allocated(cuda_device)),
+                "cuda_peak_reserved_bytes": int(torch.cuda.max_memory_reserved(cuda_device)),
+            }
+        )
+    return grids, metrics
+
+
+def run_architects_llada_subset(  # noqa: PLR0912, PLR0915
     *,
     model_path: str,
     all_task_data: dict[str, Any],
@@ -304,13 +465,21 @@ def run_architects_llada_subset(
     training = settings.get("training") if isinstance(settings.get("training"), dict) else {}
     inference = settings.get("inference") if isinstance(settings.get("inference"), dict) else {}
     if _as_bool(general.get("ttt_enabled"), False):
-        print("[ARChitects LLaDA runner] TTT is not wired yet; using the public recursive demasking checkpoint directly.", flush=True)
+        print(
+            "[ARChitects LLaDA runner] TTT is not wired yet; using the public recursive demasking checkpoint directly.",
+            flush=True,
+        )
 
     artifact_root = Path("artifacts") / "architects_llada_runner" / f"{run_id}_run{run_num + 1}"
     artifact_root.mkdir(parents=True, exist_ok=True)
-    recursions = _as_int(inference.get("architects_llada_recursions"), _as_int(general.get("architects_llada_recursions"), 32))
+    recursions = _as_int(
+        inference.get("architects_llada_recursions"), _as_int(general.get("architects_llada_recursions"), 32)
+    )
     aug_count = _as_int(inference.get("architects_llada_infer_augs"), 1)
-    return_top_k = _as_int(inference.get("architects_llada_num_guesses"), _as_int(inference.get("num_return_sequences"), 2))
+    batch_size = max(1, _as_int(inference.get("architects_llada_batch_size"), 1))
+    return_top_k = _as_int(
+        inference.get("architects_llada_num_guesses"), _as_int(inference.get("num_return_sequences"), 2)
+    )
     allow_constant_shape = _as_bool(inference.get("architects_llada_allow_constant_output_shape"), False)
     shape_source = str(inference.get("architects_llada_shape_source") or "symbolic").strip().lower()
     shape_fallback = str(inference.get("architects_llada_shape_fallback") or "input").strip().lower()
@@ -318,13 +487,18 @@ def run_architects_llada_subset(
 
     raw_pred: dict[str, list[dict[str, Any]]] = {}
     per_task: dict[str, Any] = {}
+    request_counters: dict[str, Counter[tuple[tuple[int, ...], ...]]] = {}
+    requests: list[_GenerationRequest] = []
+    generation_batches: list[dict[str, Any]] = []
+    generation_errors: list[dict[str, Any]] = []
+    model_load_started = time.time()
     loaded = _load_model(model_path, general, inference)
+    model_load_seconds = time.time() - model_load_started
     try:
         for offset, task_key in enumerate(selected_keys):
             if end_time is not None and time.time() > float(end_time) - 30.0:
                 per_task[str(task_key)] = {"skipped": True, "reason": "deadline"}
-                break
-            task_started = time.time()
+                continue
             task = copy.deepcopy(all_task_data.get(task_key) or {})
             if shape_source == "solutions":
                 shape = solution_shapes.get(str(task_key))
@@ -333,35 +507,77 @@ def run_architects_llada_subset(
             if shape is None:
                 per_task[str(task_key)] = {"skipped": True, "reason": "no_output_shape"}
                 continue
-            counter: Counter[tuple[tuple[int, ...], ...]] = Counter()
             transform_list = _candidate_transforms(aug_count, seed=_as_int(training.get("seed"), 42) + offset)
-            errors: list[str] = []
-            for transforms in transform_list:
-                try:
-                    grid = _generate_one(loaded, task, shape, transforms, recursions=recursions)
-                    if grid is not None:
-                        counter[tuple(tuple(int(c) for c in row) for row in grid)] += 1
-                except Exception as exc:
-                    errors.append(str(exc))
-                    traceback.print_exc()
-            selected = [_to_grid(np.asarray(grid, dtype=int)) for grid, _ in counter.most_common(return_top_k)]
-            selected = [grid for grid in selected if grid is not None]
+            request_counters[str(task_key)] = Counter()
             per_task[str(task_key)] = {
-                "duration_seconds": time.time() - task_started,
                 "shape": list(shape),
                 "shape_source": shape_source,
                 "recursions": recursions,
                 "augmentations": len(transform_list),
-                "decoded_candidates": sum(counter.values()),
-                "unique_candidates": len(counter),
-                "errors": errors[:3],
+                "request_count": len(transform_list),
+                "completed_requests": 0,
+                "decoded_candidates": 0,
+                "unique_candidates": 0,
+                "shared_generation_seconds": 0.0,
+                "errors": [],
             }
+            for transforms in transform_list:
+                requests.append(
+                    _GenerationRequest(
+                        task_key=str(task_key),
+                        task=task,
+                        shape=shape,
+                        transforms=transforms,
+                    )
+                )
+
+        generation_started = time.time()
+        for batch_index, start in enumerate(range(0, len(requests), batch_size)):
+            chunk = requests[start : start + batch_size]
+            if end_time is not None and time.time() > float(end_time) - 30.0:
+                for request in chunk:
+                    task_metrics = per_task[request.task_key]
+                    task_metrics["errors"].append("deadline_before_batch")
+                continue
+            task_keys = [request.task_key for request in chunk]
+            try:
+                grids, batch_metrics = _generate_many(loaded, chunk, recursions=recursions)
+                batch_metrics.update({"batch_index": batch_index, "task_keys": task_keys})
+                generation_batches.append(batch_metrics)
+                shared_seconds = float(batch_metrics["duration_seconds"])
+                for request, grid in zip(chunk, grids, strict=True):
+                    task_metrics = per_task[request.task_key]
+                    task_metrics["completed_requests"] += 1
+                    task_metrics["shared_generation_seconds"] += shared_seconds
+                    if grid is not None:
+                        request_counters[request.task_key][tuple(tuple(int(cell) for cell in row) for row in grid)] += 1
+            except Exception as exc:
+                error = {
+                    "batch_index": batch_index,
+                    "task_keys": task_keys,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+                generation_errors.append(error)
+                for request in chunk:
+                    per_task[request.task_key]["errors"].append(error["error"])
+                traceback.print_exc()
+
+        generation_seconds = time.time() - generation_started
+        for task_key, counter in request_counters.items():
+            selected = [_to_grid(np.asarray(grid, dtype=int)) for grid, _ in counter.most_common(return_top_k)]
+            selected = [grid for grid in selected if grid is not None]
+            per_task[task_key]["decoded_candidates"] = sum(counter.values())
+            per_task[task_key]["unique_candidates"] = len(counter)
+            per_task[task_key]["duration_seconds"] = per_task[task_key]["shared_generation_seconds"]
+            per_task[task_key]["errors"] = per_task[task_key]["errors"][:3]
             if selected:
-                raw_pred[str(task_key)] = [
+                raw_pred[task_key] = [
                     {
                         "prompt": "[architects_llada_runner]",
                         "texts": [grid_to_nvarc_string(grid) for grid in selected],
-                        "decoder": {"architects_llada_votes": [count for _, count in counter.most_common(return_top_k)]},
+                        "decoder": {
+                            "architects_llada_votes": [count for _, count in counter.most_common(return_top_k)]
+                        },
                         "predecoded_grids": selected,
                     }
                 ]
@@ -378,6 +594,20 @@ def run_architects_llada_subset(
     return raw_pred, {
         "architects_llada_runner": {
             "artifact_dir": str(artifact_root),
+            "model_load_seconds": model_load_seconds,
+            "generation_seconds": generation_seconds if "generation_seconds" in locals() else 0.0,
+            "requested_batch_size": batch_size,
+            "request_count": len(requests),
+            "completed_request_count": sum(
+                int(task_metrics.get("completed_requests") or 0) for task_metrics in per_task.values()
+            ),
+            "decoded_request_count": sum(
+                int(task_metrics.get("decoded_candidates") or 0) for task_metrics in per_task.values()
+            ),
+            "generation_batch_count": len(generation_batches),
+            "generation_batches": generation_batches,
+            "generation_errors": generation_errors,
+            "recursive_forwards": sum(int(batch.get("recursive_forwards") or 0) for batch in generation_batches),
             "selected_keys": list(selected_keys),
             "normalized_result_keys": sorted(raw_pred.keys()),
             "duration_seconds": time.time() - started,

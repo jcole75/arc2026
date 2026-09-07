@@ -1,0 +1,18 @@
+[Unit]
+Description=Collect and audit GH200B Qwen3.8 native write-tool AWBC v2 sweep
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jcole75
+Environment=SSH_AUTH_SOCK=/run/user/1000/keyring/ssh
+WorkingDirectory=/home/jcole75/arc2026
+ExecStart=/home/jcole75/arc2026/scripts/collect_audit_qwen38_write_tool_awbc_v2_sweep_20260902.sh
+TimeoutStartSec=32400
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

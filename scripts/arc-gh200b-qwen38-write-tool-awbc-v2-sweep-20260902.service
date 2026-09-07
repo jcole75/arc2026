@@ -1,0 +1,16 @@
+[Unit]
+Description=Qwen3.8 native OpenCode write-tool AWBC v2 checkpoint sweep
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-write-tool-awbc-v2-20260902/scripts/launch_gh200b_qwen38_write_tool_awbc_v2_sweep_20260902.sh
+RuntimeMaxSec=28800
+TimeoutStopSec=420
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

@@ -61,7 +61,9 @@ def test_standalone_notebook_is_task_grouped_progressive_and_offline():  # noqa:
     assert 'abi_contract.get("verified") is not True' in source
     assert '"GLIBCXX": "3.4.30"' in source
     assert 'RUNTIME_ABI_REQUIRED_ASSETS' in source
-    assert '"llama-server",\n    "opencode",\n    "bwrap",\n    "proot",' in source
+    required_assets = source[source.index("RUNTIME_REQUIRED_ASSETS") :]
+    for asset in ("llama-server", "opencode", "bwrap", "proot"):
+        assert f'"{asset}"' in required_assets
     assert 'required_abi_assets = set(RUNTIME_ABI_REQUIRED_ASSETS)' in source
     assert 'name not in abi_assets' in source
     assert 'abi_assets[name].get("source")' in source

@@ -1,0 +1,20 @@
+[Unit]
+Description=Qwen3.8 native OpenCode AWBC checkpoint selector Round-A
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+# simple keeps RuntimeMaxSec effective while the launcher remains active; its
+# EXIT/TERM trap performs the bounded production rollback before KillMode=mixed
+# removes any residual evaluation children.
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38-awbc-checkpoint-selector-round-a-20260902
+ExecStart=/usr/bin/bash /home/ubuntu/arc2026-staged/qwen38-awbc-checkpoint-selector-round-a-20260902/scripts/launch_gh200b_qwen38_awbc_checkpoint_selector_round_a_20260902.sh
+RuntimeMaxSec=20000
+TimeoutStartSec=infinity
+TimeoutStopSec=1200
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

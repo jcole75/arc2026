@@ -1,0 +1,17 @@
+[Unit]
+Description=GH200B Qwen3.8 matched full-context versus two-pair progressive reveal dev4
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38_opencode_two_pair_reveal_dev4_20260901
+ExecStart=/home/ubuntu/arc2026-staged/qwen38_opencode_two_pair_reveal_dev4_20260901/wait_launch.sh
+TimeoutStartSec=0
+TimeoutStopSec=90
+KillMode=control-group
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

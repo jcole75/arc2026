@@ -1,0 +1,13 @@
+[Unit]
+Description=Collect and audit GH200B Qwen3.8 canonical SFT29 checkpoint sweep
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /home/jcole75/arc2026/scripts/collect_audit_qwen38_canonical_sft29_sweep_20260902.sh
+TimeoutStopSec=60
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

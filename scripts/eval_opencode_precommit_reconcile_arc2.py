@@ -36,13 +36,9 @@ from src.modules import opencode_arc_runner as harness  # noqa: E402
 
 
 DEFAULT_CHALLENGES = (
-    ROOT
-    / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json"
+    ROOT / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_challenges.json"
 )
-DEFAULT_SOLUTIONS = (
-    ROOT
-    / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json"
-)
+DEFAULT_SOLUTIONS = ROOT / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi-2_evaluation_holdout30_solutions.json"
 DEFAULT_ITEMS = "221dfab4:0,78332cb0:1"
 
 TRAIN_ONLY_TESTS = harness.TESTS_TEMPLATE
@@ -118,6 +114,110 @@ print("TRAINING_ONLY_VERIFICATION=true")
 print("No test input was executed.")
 '''
 
+ATOMIC_TRAINING_SCORE_SCRIPT = r'''"""Score one candidate only on immutable training pairs."""
+import json
+from pathlib import Path
+
+
+def normalized_grid(value):
+    if not isinstance(value, (list, tuple)):
+        raise TypeError(f"grid must be list/tuple, got {type(value).__name__}")
+    rows = [list(row) for row in value]
+    if rows and any(len(row) != len(rows[0]) for row in rows):
+        raise ValueError("grid rows must have equal width")
+    return rows
+
+
+def shape(value):
+    return [len(value), len(value[0]) if value else 0]
+
+
+report = {
+    "compile_ok": False,
+    "exact_pairs": 0,
+    "total_pairs": 0,
+    "minimum_pair_accuracy": 0.0,
+    "mean_pair_accuracy": 0.0,
+    "input_mutations": 0,
+    "first_differences": [],
+    "errors": [],
+    "training_only": True,
+    "test_inputs_executed": False,
+}
+data = json.loads(Path("arc_data.json").read_text())
+pairs = data["train"]
+report["total_pairs"] = len(pairs)
+try:
+    solver_path = Path("solver.py")
+    source = solver_path.read_text()
+    compiled = compile(source, str(solver_path), "exec")
+    namespace = {
+        "__name__": "atomic_candidate_solver",
+        "__file__": str(solver_path),
+    }
+    exec(compiled, namespace)
+    report["compile_ok"] = True
+    transform = namespace["transform"]
+    if not callable(transform):
+        raise TypeError("transform is not callable")
+except BaseException as exc:
+    report["errors"].append(f"compile_or_import:{type(exc).__name__}:{exc}"[:500])
+else:
+    accuracies = []
+    for pair_index, pair in enumerate(pairs):
+        original = normalized_grid(pair["input"])
+        supplied = [list(row) for row in original]
+        expected = normalized_grid(pair["output"])
+        try:
+            actual = normalized_grid(transform(supplied))
+        except BaseException as exc:
+            accuracies.append(0.0)
+            report["errors"].append(
+                f"pair{pair_index}:{type(exc).__name__}:{exc}"[:500]
+            )
+            continue
+        if supplied != original:
+            report["input_mutations"] += 1
+        if actual == expected and supplied == original:
+            report["exact_pairs"] += 1
+            accuracies.append(1.0)
+            continue
+        if shape(actual) != shape(expected):
+            accuracies.append(0.0)
+            if len(report["first_differences"]) < 12:
+                report["first_differences"].append(
+                    {
+                        "pair": pair_index,
+                        "kind": "shape",
+                        "expected": shape(expected),
+                        "actual": shape(actual),
+                    }
+                )
+            continue
+        matches = 0
+        total = sum(len(row) for row in expected)
+        for row_index, expected_row in enumerate(expected):
+            for column_index, expected_cell in enumerate(expected_row):
+                actual_cell = actual[row_index][column_index]
+                if actual_cell == expected_cell:
+                    matches += 1
+                elif len(report["first_differences"]) < 12:
+                    report["first_differences"].append(
+                        [pair_index, row_index, column_index, expected_cell, actual_cell]
+                    )
+        accuracies.append(matches / max(1, total))
+    if accuracies:
+        report["minimum_pair_accuracy"] = round(min(accuracies), 6)
+        report["mean_pair_accuracy"] = round(sum(accuracies) / len(accuracies), 6)
+report["full_pass"] = bool(
+    report["compile_ok"]
+    and report["total_pairs"] > 0
+    and report["exact_pairs"] == report["total_pairs"]
+    and report["input_mutations"] == 0
+)
+print("ATOMIC_COMMIT_RESULT=" + json.dumps(report, sort_keys=True, separators=(",", ":")))
+'''
+
 PRECOMMIT_PROMPT = """Solve this ARC task directly before any solver is written or executed.
 
 Reason from the training examples and infer one transformation that applies to every test
@@ -159,6 +259,16 @@ input. Do not run solver.transform on test inputs or print test predictions. Ite
 every training pair passes. Then write
 `{"training_verified": true}` to solver_done.json and stop. A separate host sandbox will
 execute the final shared solver on all test inputs only after your turn ends.
+"""
+
+ATOMIC_COMMIT_PROMPT_ADDENDUM = """This treatment uses one atomic mutation tool.
+
+Read the workspace normally, but change solver.py only by calling `commit_solver` with the
+complete Python source. Generic write, edit, patch, and shell tools are disabled. Each commit
+is compiled and evaluated only against the supplied training demonstrations in a separate
+host sandbox. Use the returned exact-pair, cell-accuracy, and bounded-difference deltas to
+refine the shared transform. The host preserves the best-scoring solver and stops the stage
+immediately on a full demonstration pass. Never execute or infer feedback from test outputs.
 """
 
 SOLVER_TOOL_FIRST_REQUIREMENT = """After the initial workspace reads,
@@ -206,9 +316,7 @@ status, remaining ambiguity, and reusable tactics. Re-run the immutable training
 let the host execute tests.
 """
 
-ARC2_AGENT_SKILL_SHA256 = hashlib.sha256(
-    STRUCTURED_SYNTHESIS_REQUIREMENT.encode("utf-8")
-).hexdigest()
+ARC2_AGENT_SKILL_SHA256 = hashlib.sha256(STRUCTURED_SYNTHESIS_REQUIREMENT.encode("utf-8")).hexdigest()
 
 NO_WRITE_RESCUE_PROMPT = """The initial exploration budget ended before solver.py was changed.
 
@@ -308,9 +416,13 @@ def solver_prompt(
             "A separate no-tools analysis was frozen before this executable phase. ",
             1,
         )
-        prompt = prompt.rstrip() + "\n\n" + PRECOMMIT_HYPOTHESIS_CONTEXT.format(
-            reasoning=str(precommit_stage.get("reasoning") or "<none>"),
-            content=str(precommit_stage.get("content") or "<none>"),
+        prompt = (
+            prompt.rstrip()
+            + "\n\n"
+            + PRECOMMIT_HYPOTHESIS_CONTEXT.format(
+                reasoning=str(precommit_stage.get("reasoning") or "<none>"),
+                content=str(precommit_stage.get("content") or "<none>"),
+            )
         )
     if bool(getattr(args, "solver_tool_first", False)):
         prompt = prompt.rstrip() + "\n\n" + SOLVER_TOOL_FIRST_REQUIREMENT
@@ -330,9 +442,7 @@ def configure_wikiskill_process_addendum(args: argparse.Namespace) -> None:
         args.wikiskill_process_addendum_sha256 = None
         return
     if not bool(getattr(args, "structured_synthesis_prompt", False)):
-        raise SystemExit(
-            "--wikiskill-process-addendum-file requires --arc2-agent-skill"
-        )
+        raise SystemExit("--wikiskill-process-addendum-file requires --arc2-agent-skill")
     path = Path(path)
     if not path.is_file():
         raise SystemExit(f"WikiSkill process addendum is not a file: {path}")
@@ -351,10 +461,7 @@ def configure_wikiskill_process_addendum(args: argparse.Namespace) -> None:
     )
     missing = [fragment for fragment in required if fragment not in text]
     if missing:
-        raise SystemExit(
-            "WikiSkill process addendum is missing its safety contract: "
-            + ", ".join(missing)
-        )
+        raise SystemExit("WikiSkill process addendum is missing its safety contract: " + ", ".join(missing))
     args.wikiskill_process_addendum_text = text
     args.wikiskill_process_addendum_sha256 = hashlib.sha256(raw).hexdigest()
 
@@ -376,9 +483,7 @@ def valid_grid(value: Any) -> bool:
         return False
     width = len(value[0])
     return all(
-        isinstance(row, list)
-        and len(row) == width
-        and all(isinstance(cell, int) and 0 <= cell <= 9 for cell in row)
+        isinstance(row, list) and len(row) == width and all(isinstance(cell, int) and 0 <= cell <= 9 for cell in row)
         for row in value
     )
 
@@ -585,9 +690,7 @@ def _direct_chat_stage(
     timeout_s: float | None = None,
 ) -> dict[str, Any]:
     """Run one no-tools chat request with controls understood by vLLM and llama.cpp."""
-    normalized_thinking_budget = (
-        None if thinking_budget is None else max(0, int(thinking_budget))
-    )
+    normalized_thinking_budget = None if thinking_budget is None else max(0, int(thinking_budget))
     payload = {
         "model": args.model_id,
         "messages": [{"role": "user", "content": prompt}],
@@ -614,13 +717,10 @@ def _direct_chat_stage(
                 **(
                     {
                         "reasoning_effort": str(
-                            reasoning_effort
-                            or getattr(args, "direct_reasoning_effort", "xhigh")
-                            or "xhigh"
+                            reasoning_effort or getattr(args, "direct_reasoning_effort", "xhigh") or "xhigh"
                         )
                     }
-                    if normalized_thinking_budget is not None
-                    and normalized_thinking_budget > 0
+                    if normalized_thinking_budget is not None and normalized_thinking_budget > 0
                     else {}
                 ),
             }
@@ -633,11 +733,7 @@ def _direct_chat_stage(
     )
     started = time.time()
     try:
-        request_timeout = (
-            float(timeout_s)
-            if timeout_s is not None
-            else float(getattr(args, "stage_timeout", 1800))
-        )
+        request_timeout = float(timeout_s) if timeout_s is not None else float(getattr(args, "stage_timeout", 1800))
         with urllib_request.urlopen(request, timeout=request_timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
         choices = result.get("choices") or []
@@ -655,20 +751,11 @@ def _direct_chat_stage(
                 "usage": result.get("usage") or {},
                 "thinking_token_budget": normalized_thinking_budget,
                 "reasoning_effort": (
-                    str(
-                        reasoning_effort
-                        or getattr(args, "direct_reasoning_effort", "xhigh")
-                        or "xhigh"
-                    )
-                    if normalized_thinking_budget is not None
-                    and normalized_thinking_budget > 0
+                    str(reasoning_effort or getattr(args, "direct_reasoning_effort", "xhigh") or "xhigh")
+                    if normalized_thinking_budget is not None and normalized_thinking_budget > 0
                     else None
                 ),
-                "reasoning_budget_mode": (
-                    "unrestricted"
-                    if normalized_thinking_budget is None
-                    else "bounded"
-                ),
+                "reasoning_budget_mode": ("unrestricted" if normalized_thinking_budget is None else "bounded"),
                 "max_tokens": max_tokens,
                 "enable_thinking": bool(enable_thinking),
                 "timeout_seconds": request_timeout,
@@ -687,26 +774,15 @@ def _direct_chat_stage(
                 "error": f"{type(exc).__name__}: {exc}",
                 "thinking_token_budget": normalized_thinking_budget,
                 "reasoning_effort": (
-                    str(
-                        reasoning_effort
-                        or getattr(args, "direct_reasoning_effort", "xhigh")
-                        or "xhigh"
-                    )
-                    if normalized_thinking_budget is not None
-                    and normalized_thinking_budget > 0
+                    str(reasoning_effort or getattr(args, "direct_reasoning_effort", "xhigh") or "xhigh")
+                    if normalized_thinking_budget is not None and normalized_thinking_budget > 0
                     else None
                 ),
-                "reasoning_budget_mode": (
-                    "unrestricted"
-                    if normalized_thinking_budget is None
-                    else "bounded"
-                ),
+                "reasoning_budget_mode": ("unrestricted" if normalized_thinking_budget is None else "bounded"),
                 "max_tokens": max_tokens,
                 "enable_thinking": bool(enable_thinking),
                 "timeout_seconds": (
-                    float(timeout_s)
-                    if timeout_s is not None
-                    else float(getattr(args, "stage_timeout", 1800))
+                    float(timeout_s) if timeout_s is not None else float(getattr(args, "stage_timeout", 1800))
                 ),
             },
         }
@@ -750,15 +826,10 @@ def audit_seeded_workspace(
 ) -> dict[str, Any]:
     """Fail closed if a fresh agent workspace contains labels or stale run artifacts."""
     expected_data: dict[str, Any] = {
-        "train": [
-            {"input": pair.get("input"), "output": pair.get("output")}
-            for pair in task.get("train", [])
-        ],
+        "train": [{"input": pair.get("input"), "output": pair.get("output")} for pair in task.get("train", [])],
     }
     if not prompt_only_test_inputs:
-        expected_data["test_inputs"] = [
-            pair.get("input") for pair in task.get("test", [])
-        ]
+        expected_data["test_inputs"] = [pair.get("input") for pair in task.get("test", [])]
     actual_data = json.loads((scratch_dir / "arc_data.json").read_text())
     if actual_data != expected_data:
         raise RuntimeError("seeded arc_data.json does not match the label-free task projection")
@@ -796,9 +867,7 @@ def audit_seeded_workspace(
         "label_free_test_projection": True,
         "agent_workspace_test_inputs_present": not prompt_only_test_inputs,
         "test_input_delivery": (
-            "model_prompt_only_host_execution"
-            if prompt_only_test_inputs
-            else "label_free_workspace_projection"
+            "model_prompt_only_host_execution" if prompt_only_test_inputs else "label_free_workspace_projection"
         ),
         "seed_files": files,
         "arc_data_sha256": hashlib.sha256(serialized).hexdigest(),
@@ -861,9 +930,7 @@ def create_agent_stage_host_fixture(
     mutation.  Any change made after this snapshot is still detected and
     restored before host execution.
     """
-    if bool(getattr(args, "opencode_sandbox", False)) and getattr(
-        args, "sandbox_network_mode", "isolated"
-    ) == "proot":
+    if bool(getattr(args, "opencode_sandbox", False)) and getattr(args, "sandbox_network_mode", "isolated") == "proot":
         harness.enforce_proot_agent_permissions(
             scratch_dir,
             allow_hardened_shell=bool(getattr(args, "proot_allow_bash", False)),
@@ -891,9 +958,7 @@ def protected_fixture_mutations(
             observed_hash = _sha256_file(path)
             if observed_hash != expected_hash:
                 if name == "opencode.json":
-                    fixture_dir = Path(
-                        str(host_fixture.get("host_fixture_dir") or "")
-                    ).resolve()
+                    fixture_dir = Path(str(host_fixture.get("host_fixture_dir") or "")).resolve()
                     expected_path = fixture_dir / name
                     try:
                         expected_config = json.loads(expected_path.read_text())
@@ -906,8 +971,7 @@ def protected_fixture_mutations(
                         # deterministic startup normalization; any other config
                         # delta remains a protected-file mutation.
                         if (
-                            observed_config.pop("$schema", None)
-                            == "https://opencode.ai/config.json"
+                            observed_config.pop("$schema", None) == "https://opencode.ai/config.json"
                             and observed_config == expected_config
                         ):
                             continue
@@ -1101,8 +1165,7 @@ def parse_literal_tool_calls(text: str) -> list[dict[str, Any]]:
         if function is None:
             continue
         arguments = {
-            parameter.group("name"): parameter.group("value")
-            for parameter in _LITERAL_TOOL_PARAMETER.finditer(body)
+            parameter.group("name"): parameter.group("value") for parameter in _LITERAL_TOOL_PARAMETER.finditer(body)
         }
         calls.append(
             {
@@ -1163,9 +1226,7 @@ def _run_literal_workspace_bash(
         )
     mode = getattr(args, "sandbox_network_mode", "isolated")
     if mode != "isolated":
-        raise RuntimeError(
-            f"literal bash replay is disabled for sandbox mode {mode!r}"
-        )
+        raise RuntimeError(f"literal bash replay is disabled for sandbox mode {mode!r}")
     bwrap_bin = str(getattr(args, "bwrap_bin", "/usr/bin/bwrap"))
     full_command = [
         bwrap_bin,
@@ -1256,9 +1317,7 @@ def replay_literal_tool_calls(
             elif name == "glob":
                 pattern = str(arguments.get("pattern") or "*").strip()
                 matches = sorted(
-                    str(path.relative_to(scratch_dir))
-                    for path in scratch_dir.glob(pattern)
-                    if path.is_file()
+                    str(path.relative_to(scratch_dir)) for path in scratch_dir.glob(pattern) if path.is_file()
                 )
                 output = "\n".join(matches[:500])
             elif name == "write":
@@ -1282,9 +1341,7 @@ def replay_literal_tool_calls(
                 source = path.read_text()
                 occurrences = source.count(old)
                 if not old or occurrences != 1:
-                    raise ValueError(
-                        f"edit requires exactly one oldString match, found {occurrences}"
-                    )
+                    raise ValueError(f"edit requires exactly one oldString match, found {occurrences}")
                 path.write_text(source.replace(old, new, 1))
                 output = f"edited /workspace/{path.relative_to(scratch_dir)}"
             elif name == "bash":
@@ -1335,7 +1392,33 @@ def _file_sha256_if_exists(path: Path) -> str | None:
         return None
 
 
-def run_stage(
+def _native_mutation_feedback(report: dict[str, Any]) -> str:
+    """Render bounded training-only evidence for the next native-tool turn."""
+    differences = list(report.get("first_differences") or [])[:8]
+    errors = [str(value)[:240] for value in list(report.get("errors") or [])[:2]]
+    lines = [
+        "HOST_TRAIN_VERIFY",
+        f"source_sha256={report.get('source_sha256')}",
+        f"compile_ok={str(bool(report.get('compile_ok'))).lower()}",
+        f"exact_pairs={int(report.get('exact_pairs') or 0)}/{int(report.get('total_pairs') or 0)}",
+        f"minimum_pair_accuracy={float(report.get('minimum_pair_accuracy') or 0.0):.6f}",
+        f"mean_pair_accuracy={float(report.get('mean_pair_accuracy') or 0.0):.6f}",
+        f"delta_exact_pairs={int(report.get('delta_exact_pairs') or 0):+d}",
+        f"status={report.get('status')}",
+        f"first_differences={json.dumps(differences, separators=(',', ':'))}",
+    ]
+    if errors:
+        lines.append(f"errors={json.dumps(errors, separators=(',', ':'))}")
+    lines.extend(
+        [
+            "This is deterministic training-only verification; no test input was executed.",
+            "Do not rerun tests.py for this unchanged source. Repair solver.py with native write/edit tools.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
     scratch_dir: Path,
     *,
     name: str,
@@ -1351,14 +1434,21 @@ def run_stage(
     max_unmodified_solver_steps_override: int | None = None,
 ) -> dict[str, Any]:
     started = time.time()
+    training_snapshot_journal: list[dict[str, Any]] = []
+    verified_solver_escrow: dict[str, Any] | None = None
+    atomic_commit_journal: list[dict[str, Any]] = []
+    native_mutation_journal: list[dict[str, Any]] = []
+    native_mutation_seen_sha256s: set[str] = set()
+    pending_native_mutation_report: dict[str, Any] | None = None
+    atomic_best_solver_escrow: dict[str, Any] | None = None
+    atomic_best_rank: tuple[int, float, float, int] = (0, 0.0, 0.0, 0)
 
     def validate_training_snapshot(solver_source: bytes) -> bool:
+        nonlocal verified_solver_escrow
         if host_fixture is None:
             return False
         fixture_dir = Path(str(host_fixture.get("host_fixture_dir") or "")).resolve()
-        validation_dir = Path(
-            tempfile.mkdtemp(prefix="training-stop-", dir=str(fixture_dir.parent))
-        )
+        validation_dir = Path(tempfile.mkdtemp(prefix="training-stop-", dir=str(fixture_dir.parent)))
         try:
             for protected_name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
                 shutil.copy2(fixture_dir / protected_name, validation_dir / protected_name)
@@ -1380,14 +1470,182 @@ def run_stage(
                 sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
                 timeout_s=15,
             )
-            return (
-                result.returncode == 0
-                and "TRAINING_ONLY_VERIFICATION=true" in result.stdout
-            )
+            verifier_passed = result.returncode == 0 and "TRAINING_ONLY_VERIFICATION=true" in result.stdout
+            source_sha256 = hashlib.sha256(solver_source).hexdigest()
+            journal_row = {
+                "snapshot_index": len(training_snapshot_journal),
+                "elapsed_seconds": round(time.time() - started, 3),
+                "solver_sha256": source_sha256,
+                "solver_bytes": len(solver_source),
+                "verifier_returncode": result.returncode,
+                "training_only_marker": ("TRAINING_ONLY_VERIFICATION=true" in result.stdout),
+                "passed": verifier_passed,
+            }
+            if verifier_passed:
+                escrow_path = fixture_dir / f"verified-{name}-solver.py"
+                pending_path = escrow_path.with_name(f".{escrow_path.name}.pending-{os.getpid()}")
+                try:
+                    pending_path.write_bytes(solver_source)
+                    os.chmod(pending_path, 0o444)
+                    os.replace(pending_path, escrow_path)
+                    if hashlib.sha256(escrow_path.read_bytes()).hexdigest() != source_sha256:
+                        raise RuntimeError("verified solver escrow hash mismatch")
+                except OSError as exc:
+                    pending_path.unlink(missing_ok=True)
+                    journal_row["escrow_error"] = f"{type(exc).__name__}: {exc}"
+                    journal_row["passed"] = False
+                    verifier_passed = False
+                else:
+                    verified_solver_escrow = {
+                        "path": str(escrow_path),
+                        "sha256": source_sha256,
+                        "bytes": len(solver_source),
+                        "mode": "0444",
+                        "training_only_verified": True,
+                    }
+                    journal_row["escrow_path"] = str(escrow_path)
+            training_snapshot_journal.append(journal_row)
+            return verifier_passed
         except (OSError, RuntimeError, subprocess.SubprocessError):
             return False
         finally:
             shutil.rmtree(validation_dir, ignore_errors=True)
+
+    def evaluate_atomic_commit(
+        solver_source: bytes,
+        *,
+        record_in_atomic_journal: bool = True,
+    ) -> dict[str, Any]:
+        nonlocal atomic_best_rank, atomic_best_solver_escrow
+        source_sha256 = hashlib.sha256(solver_source).hexdigest()
+        base_report: dict[str, Any] = {
+            "commit_index": len(atomic_commit_journal),
+            "source_sha256": source_sha256,
+            "source_bytes": len(solver_source),
+            "training_only": True,
+            "test_inputs_executed": False,
+        }
+        if host_fixture is None:
+            report = {
+                **base_report,
+                "status": "VERIFIER_ERROR",
+                "error": "host fixture is unavailable",
+            }
+            if record_in_atomic_journal:
+                atomic_commit_journal.append(report)
+            return report
+        fixture_dir = Path(str(host_fixture.get("host_fixture_dir") or "")).resolve()
+        validation_dir = Path(tempfile.mkdtemp(prefix="atomic-commit-", dir=str(fixture_dir.parent)))
+        try:
+            for protected_name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
+                shutil.copy2(fixture_dir / protected_name, validation_dir / protected_name)
+            (validation_dir / "solver.py").write_bytes(solver_source)
+            (validation_dir / "atomic_training_score.py").write_text(
+                ATOMIC_TRAINING_SCORE_SCRIPT,
+                encoding="utf-8",
+            )
+            python_bin = _solver_python_bin(
+                sandbox=bool(args.opencode_sandbox),
+                sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+                sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+            )
+            result = _run_solver_command(
+                validation_dir,
+                [python_bin, "atomic_training_score.py"],
+                bwrap_bin=args.bwrap_bin,
+                sandbox=bool(args.opencode_sandbox),
+                sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+                proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+                proot_lib_dir=getattr(args, "proot_lib_dir", None),
+                sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+                sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+                timeout_s=15,
+            )
+            marker = "ATOMIC_COMMIT_RESULT="
+            encoded = next(
+                (line[len(marker) :] for line in result.stdout.splitlines() if line.startswith(marker)),
+                None,
+            )
+            if result.returncode != 0 or encoded is None:
+                raise RuntimeError(
+                    "atomic verifier produced no valid result: "
+                    + (result.stdout + "\n" + result.stderr).strip()[-1200:]
+                )
+            scored = json.loads(encoded)
+            rank = (
+                int(scored.get("exact_pairs") or 0),
+                float(scored.get("minimum_pair_accuracy") or 0.0),
+                float(scored.get("mean_pair_accuracy") or 0.0),
+                int(bool(scored.get("compile_ok"))),
+            )
+            previous_rank = atomic_best_rank
+            improved = rank > previous_rank
+            regressed = rank < previous_rank
+            if improved:
+                best_path = fixture_dir / f"atomic-best-{name}-solver.py"
+                pending_path = best_path.with_name(f".{best_path.name}.pending-{os.getpid()}")
+                pending_path.write_bytes(solver_source)
+                os.chmod(pending_path, 0o444)
+                os.replace(pending_path, best_path)
+                if hashlib.sha256(best_path.read_bytes()).hexdigest() != source_sha256:
+                    raise RuntimeError("atomic best-solver escrow hash mismatch")
+                atomic_best_rank = rank
+                atomic_best_solver_escrow = {
+                    "path": str(best_path),
+                    "sha256": source_sha256,
+                    "bytes": len(solver_source),
+                    "mode": "0444",
+                    "rank": list(rank),
+                    "training_only_verified": True,
+                }
+            status = (
+                "FULL_PASS"
+                if scored.get("full_pass")
+                else "IMPROVED"
+                if improved
+                else "REGRESSED"
+                if regressed
+                else "NO_IMPROVEMENT"
+            )
+            report = {
+                **base_report,
+                **scored,
+                "status": status,
+                "best_so_far": improved,
+                "delta_exact_pairs": rank[0] - previous_rank[0],
+                "best_solver_sha256": (atomic_best_solver_escrow or {}).get("sha256"),
+                "verifier_returncode": result.returncode,
+            }
+        except (OSError, RuntimeError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
+            report = {
+                **base_report,
+                "status": "VERIFIER_ERROR",
+                "error": f"{type(exc).__name__}: {exc}"[:2000],
+            }
+        finally:
+            shutil.rmtree(validation_dir, ignore_errors=True)
+        if record_in_atomic_journal:
+            atomic_commit_journal.append(report)
+        return report
+
+    def validate_native_mutation(solver_source: bytes) -> bool:
+        """Stop after each new native mutation and prepare verifier feedback."""
+        nonlocal pending_native_mutation_report
+        source_sha256 = hashlib.sha256(solver_source).hexdigest()
+        if source_sha256 in native_mutation_seen_sha256s:
+            return False
+        native_mutation_seen_sha256s.add(source_sha256)
+        report = evaluate_atomic_commit(solver_source, record_in_atomic_journal=False)
+        report = {
+            **report,
+            "mutation_index": len(native_mutation_journal),
+            "automatic_native_mutation": True,
+        }
+        if report.get("status") == "FULL_PASS":
+            report["verified_solver_escrowed"] = validate_training_snapshot(solver_source)
+        native_mutation_journal.append(report)
+        pending_native_mutation_report = report
+        return True
 
     sandbox_dir = scratch_dir / ".sandbox"
     stage_budget = float(args.stage_timeout if timeout_s is None else timeout_s)
@@ -1398,12 +1656,14 @@ def run_stage(
     segment_results: list[dict[str, Any]] = []
     saved_event_paths: list[str] = []
     saved_stderr_paths: list[str] = []
-    max_replays = max(0, int(getattr(args, "raw_tool_recovery_rounds", 4)))
+    max_replays = (
+        0
+        if bool(getattr(args, "atomic_commit_tool", False))
+        else max(0, int(getattr(args, "raw_tool_recovery_rounds", 4)))
+    )
     raw_replays = 0
     max_agent_steps = int(
-        (getattr(args, "max_agent_steps", 0) or 0)
-        if max_agent_steps_override is None
-        else max_agent_steps_override
+        (getattr(args, "max_agent_steps", 0) or 0) if max_agent_steps_override is None else max_agent_steps_override
     )
     max_unmodified_solver_steps = int(
         (getattr(args, "max_unmodified_solver_steps", 0) or 0)
@@ -1411,30 +1671,24 @@ def run_stage(
         else max_unmodified_solver_steps_override
     )
     initial_solver_path = scratch_dir / "solver.py"
-    initial_solver_sha256 = (
-        _file_sha256_if_exists(initial_solver_path)
-        if max_unmodified_solver_steps > 0
-        else None
-    )
+    initial_solver_sha256 = _file_sha256_if_exists(initial_solver_path) if max_unmodified_solver_steps > 0 else None
+    native_mutation_auto_verify = bool(getattr(args, "native_mutation_auto_verify", False))
+    if native_mutation_auto_verify and initial_solver_path.is_file():
+        initial_native_sha256 = _file_sha256_if_exists(initial_solver_path)
+        if initial_native_sha256 is not None:
+            native_mutation_seen_sha256s.add(initial_native_sha256)
     stage_steps_used = 0
     model_result: dict[str, Any] = {}
     saved_event_path = sandbox_dir / f"{name}.events.jsonl"
     saved_stderr_path = sandbox_dir / f"{name}.stderr.log"
     while True:
-        remaining_steps = (
-            max_agent_steps - stage_steps_used if max_agent_steps > 0 else None
-        )
+        remaining_steps = max_agent_steps - stage_steps_used if max_agent_steps > 0 else None
         if remaining_steps is not None and remaining_steps <= 0:
             break
         remaining_unmodified_steps = (
-            max_unmodified_solver_steps - stage_steps_used
-            if max_unmodified_solver_steps > 0
-            else None
+            max_unmodified_solver_steps - stage_steps_used if max_unmodified_solver_steps > 0 else None
         )
-        if (
-            remaining_unmodified_steps is not None
-            and remaining_unmodified_steps <= 0
-        ):
+        if remaining_unmodified_steps is not None and remaining_unmodified_steps <= 0:
             if (
                 initial_solver_sha256 is not None
                 and _file_sha256_if_exists(initial_solver_path) == initial_solver_sha256
@@ -1457,11 +1711,10 @@ def run_stage(
             proot_allow_bash=bool(getattr(args, "proot_allow_bash", False)),
             proot_python_bin=getattr(args, "sandbox_python_bin", None),
             proot_python_prefix=getattr(args, "sandbox_python_prefix", None),
-            context_compaction_threshold_chars=int(
-                getattr(args, "context_compaction_threshold_chars", 0) or 0
-            ),
-            context_compaction_tail_chars=int(
-                getattr(args, "context_compaction_tail_chars", 0) or 0
+            context_compaction_threshold_chars=int(getattr(args, "context_compaction_threshold_chars", 0) or 0),
+            context_compaction_tail_chars=int(getattr(args, "context_compaction_tail_chars", 0) or 0),
+            atomic_commit_handler=(
+                evaluate_atomic_commit if bool(getattr(args, "atomic_commit_tool", False)) else None
             ),
             prompt=current_prompt,
             session_id=current_session,
@@ -1472,31 +1725,31 @@ def run_stage(
             # six-step checkpoint is configured.
             stop_watch_path=(
                 scratch_dir / "solver.py"
-                if stop_on_training_pass or max_unmodified_solver_steps > 0
+                if stop_on_training_pass or max_unmodified_solver_steps > 0 or native_mutation_auto_verify
                 else None
             ),
-            stop_validator=(validate_training_snapshot if stop_on_training_pass else None),
+            stop_validator=(
+                validate_native_mutation
+                if native_mutation_auto_verify
+                else validate_training_snapshot
+                if stop_on_training_pass
+                else None
+            ),
             max_steps=remaining_steps,
-            max_unmodified_steps=(
-                remaining_unmodified_steps if max_unmodified_solver_steps > 0 else None
-            ),
-            unmodified_watch_sha256=(
-                initial_solver_sha256 if max_unmodified_solver_steps > 0 else None
-            ),
+            max_unmodified_steps=(remaining_unmodified_steps if max_unmodified_solver_steps > 0 else None),
+            unmodified_watch_sha256=(initial_solver_sha256 if max_unmodified_solver_steps > 0 else None),
         )
         segment_index = len(segment_results)
         event_path = Path(str(model_result.get("event_log") or ""))
         stderr_path = Path(str(model_result.get("stderr_log") or ""))
-        saved_event_path = sandbox_dir / (
-            f"{name}.events.jsonl"
-            if segment_index == 0
-            else f"{name}.literal-recovery-{segment_index}.events.jsonl"
-        )
-        saved_stderr_path = sandbox_dir / (
-            f"{name}.stderr.log"
-            if segment_index == 0
-            else f"{name}.literal-recovery-{segment_index}.stderr.log"
-        )
+        if segment_index == 0:
+            segment_suffix = ""
+        elif native_mutation_auto_verify:
+            segment_suffix = f".native-mutation-resume-{segment_index}"
+        else:
+            segment_suffix = f".literal-recovery-{segment_index}"
+        saved_event_path = sandbox_dir / f"{name}{segment_suffix}.events.jsonl"
+        saved_stderr_path = sandbox_dir / f"{name}{segment_suffix}.stderr.log"
         if event_path.is_file():
             shutil.copy2(event_path, saved_event_path)
             saved_event_paths.append(str(saved_event_path))
@@ -1508,7 +1761,30 @@ def run_stage(
         contents.append(content)
         combined_trace.extend(tool_trace)
         segment_results.append(model_result)
-        stage_steps_used += int((model_result.get("usage") or {}).get("steps") or 0)
+        segment_steps = int((model_result.get("usage") or {}).get("steps") or 0)
+        native_mutation_stopped = bool(
+            native_mutation_auto_verify
+            and model_result.get("stop_reason") == "validated_watch"
+            and pending_native_mutation_report is not None
+        )
+        stage_steps_used += max(1, segment_steps) if native_mutation_stopped else segment_steps
+
+        if native_mutation_stopped:
+            report = pending_native_mutation_report
+            pending_native_mutation_report = None
+            if report.get("status") == "FULL_PASS" and report.get("verified_solver_escrowed"):
+                break
+            if current_session is None:
+                model_result = {
+                    **model_result,
+                    "error": "native mutation verification could not resume: session id unavailable",
+                    "stop_reason": "native_mutation_session_missing",
+                }
+                break
+            if time.time() - started >= stage_budget:
+                break
+            current_prompt = _native_mutation_feedback(report)
+            continue
 
         if model_result.get("stop_reason") in {"step_cap", "unmodified_step_cap"}:
             break
@@ -1540,14 +1816,33 @@ def run_stage(
             "OpenCode did not dispatch them. The host replayed those calls inside the same "
             "offline workspace. Continue from the results below. Use OpenCode's native tools; "
             "do not print <tool_call> XML yourself. Replace or repair solver.py now and run "
-            "python3 tests.py as soon as possible.\n\n"
-            + replay_feedback
+            "python3 tests.py as soon as possible.\n\n" + replay_feedback
         )
 
     discovered_session = current_session
-    usage = _sum_stage_usage(
-        [result.get("usage") or {} for result in segment_results]
-    )
+    usage = _sum_stage_usage([result.get("usage") or {} for result in segment_results])
+    escrow_matches_workspace_at_stage_end: bool | None = None
+    workspace_restored_from_escrow = False
+    if verified_solver_escrow is not None:
+        escrow_path = Path(str(verified_solver_escrow["path"]))
+        escrow_source = escrow_path.read_bytes()
+        workspace_solver = scratch_dir / "solver.py"
+        workspace_source = workspace_solver.read_bytes() if workspace_solver.is_file() else None
+        escrow_matches_workspace_at_stage_end = workspace_source == escrow_source
+        if not escrow_matches_workspace_at_stage_end:
+            workspace_solver.write_bytes(escrow_source)
+            workspace_restored_from_escrow = True
+    atomic_best_matches_workspace_at_stage_end: bool | None = None
+    workspace_restored_from_atomic_best = False
+    if verified_solver_escrow is None and atomic_best_solver_escrow is not None:
+        best_path = Path(str(atomic_best_solver_escrow["path"]))
+        best_source = best_path.read_bytes()
+        workspace_solver = scratch_dir / "solver.py"
+        workspace_source = workspace_solver.read_bytes() if workspace_solver.is_file() else None
+        atomic_best_matches_workspace_at_stage_end = workspace_source == best_source
+        if not atomic_best_matches_workspace_at_stage_end:
+            workspace_solver.write_bytes(best_source)
+            workspace_restored_from_atomic_best = True
     return {
         "name": name,
         "seconds": round(time.time() - started, 2),
@@ -1563,6 +1858,16 @@ def run_stage(
             "usage": usage,
             "literal_tool_replays": raw_replays,
             "segments": len(segment_results),
+            "training_snapshot_journal": training_snapshot_journal,
+            "verified_solver_escrow": verified_solver_escrow,
+            "escrow_matches_workspace_at_stage_end": (escrow_matches_workspace_at_stage_end),
+            "workspace_restored_from_escrow": workspace_restored_from_escrow,
+            "atomic_commit_journal": atomic_commit_journal,
+            "native_mutation_auto_verify": native_mutation_auto_verify,
+            "native_mutation_journal": native_mutation_journal,
+            "atomic_best_solver_escrow": atomic_best_solver_escrow,
+            "atomic_best_matches_workspace_at_stage_end": (atomic_best_matches_workspace_at_stage_end),
+            "workspace_restored_from_atomic_best": workspace_restored_from_atomic_best,
         },
     }
 
@@ -1575,12 +1880,8 @@ def run_direct_precommit(
 ) -> dict[str, Any]:
     """Freeze a manual candidate with one model request and no agent tools."""
     prompt = PRECOMMIT_PROMPT + "\n\n" + harness.build_user_prompt(task, test_index)
-    unrestricted_reasoning = bool(
-        getattr(args, "precommit_unrestricted_reasoning", False)
-    )
-    precommit_reasoning_effort = str(
-        getattr(args, "precommit_reasoning_effort", "xhigh") or "xhigh"
-    )
+    unrestricted_reasoning = bool(getattr(args, "precommit_unrestricted_reasoning", False))
+    precommit_reasoning_effort = str(getattr(args, "precommit_reasoning_effort", "xhigh") or "xhigh")
     payload = {
         "model": args.model_id,
         "messages": [{"role": "user", "content": prompt}],
@@ -1631,9 +1932,7 @@ def run_direct_precommit(
                 "backend": "direct-openai-compatible-no-tools",
                 "finish_reason": choices[0].get("finish_reason") if choices else None,
                 "usage": result.get("usage") or {},
-                "reasoning_budget_mode": (
-                    "unrestricted" if unrestricted_reasoning else "bounded"
-                ),
+                "reasoning_budget_mode": ("unrestricted" if unrestricted_reasoning else "bounded"),
             },
         }
     except (OSError, TimeoutError, urllib_error.URLError, json.JSONDecodeError) as exc:
@@ -1648,9 +1947,7 @@ def run_direct_precommit(
             "model_result": {
                 "backend": "direct-openai-compatible-no-tools",
                 "error": f"{type(exc).__name__}: {exc}",
-                "reasoning_budget_mode": (
-                    "unrestricted" if unrestricted_reasoning else "bounded"
-                ),
+                "reasoning_budget_mode": ("unrestricted" if unrestricted_reasoning else "bounded"),
             },
         }
 
@@ -1662,7 +1959,9 @@ def run_direct_task_precommit(
 ) -> dict[str, Any]:
     """Freeze all manual candidates for a task in one no-tools request."""
     expected_count = len(task.get("test", []))
-    task_prompt = harness.build_task_user_prompt(task)
+    task_prompt = harness.build_task_user_prompt(
+        task, board_encoding=getattr(args, "board_encoding", "digits")
+    )
     prompt = (
         PRECOMMIT_PROMPT
         + f"\nExpected test output count: {expected_count}. "
@@ -1680,25 +1979,17 @@ def run_direct_task_precommit(
         ),
         max_tokens=getattr(args, "precommit_output_limit", args.output_limit),
         timeout_s=getattr(args, "precommit_timeout", 600),
-        reasoning_effort=str(
-            getattr(args, "precommit_reasoning_effort", "xhigh") or "xhigh"
-        ),
+        reasoning_effort=str(getattr(args, "precommit_reasoning_effort", "xhigh") or "xhigh"),
     )
     candidates = parse_task_outputs(primary.get("content") or "", expected_count)
     format_repair_enabled = bool(getattr(args, "precommit_format_repair", True))
     format_repair: dict[str, Any] = (
-        {"attempted": False}
-        if format_repair_enabled
-        else {"attempted": False, "disabled": True}
+        {"attempted": False} if format_repair_enabled else {"attempted": False, "disabled": True}
     )
     # A reasoning model may hit its generation ceiling before emitting visible
     # content. Feed both channels to a mechanical no-thinking formatter while
     # the solver workspace is still untouched.
-    if (
-        format_repair_enabled
-        and candidates is None
-        and (primary.get("content") or primary.get("reasoning"))
-    ):
+    if format_repair_enabled and candidates is None and (primary.get("content") or primary.get("reasoning")):
         repair_prompt = (
             PRECOMMIT_FORMAT_REPAIR_PROMPT.format(expected_count=expected_count)
             + "\n\nOriginal ARC task:\n"
@@ -1745,7 +2036,9 @@ def _direct_outputs_with_repair(
 ) -> dict[str, Any]:
     """Generate a task output set and guarantee a no-thinking formatting retry."""
     expected_count = len(task.get("test", []))
-    task_prompt = harness.build_task_user_prompt(task)
+    task_prompt = harness.build_task_user_prompt(
+        task, board_encoding=getattr(args, "board_encoding", "digits")
+    )
     primary = _direct_chat_stage(
         name=name,
         prompt=prompt + "\n\n" + task_prompt,
@@ -1753,9 +2046,7 @@ def _direct_outputs_with_repair(
         thinking_budget=thinking_budget,
         max_tokens=getattr(args, "direct_candidate_output_limit", args.output_limit),
         seed=seed,
-        reasoning_effort=str(
-            getattr(args, "final_candidate_reasoning_effort", "xhigh") or "xhigh"
-        ),
+        reasoning_effort=str(getattr(args, "final_candidate_reasoning_effort", "xhigh") or "xhigh"),
         timeout_s=getattr(args, "final_candidate_timeout", 600),
     )
     candidates = parse_task_outputs(primary.get("content") or "", expected_count)
@@ -1816,7 +2107,9 @@ def run_direct_two_guesses(
 ) -> dict[str, Any]:
     """Generate two direct task-level sets when executable code has holes."""
     expected_count = len(task.get("test", []))
-    task_prompt = harness.build_task_user_prompt(task)
+    task_prompt = harness.build_task_user_prompt(
+        task, board_encoding=getattr(args, "board_encoding", "digits")
+    )
     prompt = TWO_GUESSES_PROMPT.format(code_error=code_error or "invalid or missing output")
     primary = _direct_chat_stage(
         name="post_code_two_guesses",
@@ -1825,9 +2118,7 @@ def run_direct_two_guesses(
         thinking_budget=getattr(args, "final_candidate_reasoning_budget", 8192),
         max_tokens=getattr(args, "direct_candidate_output_limit", args.output_limit),
         seed=2,
-        reasoning_effort=str(
-            getattr(args, "final_candidate_reasoning_effort", "xhigh") or "xhigh"
-        ),
+        reasoning_effort=str(getattr(args, "final_candidate_reasoning_effort", "xhigh") or "xhigh"),
         timeout_s=getattr(args, "final_candidate_timeout", 600),
     )
     candidate_sets = parse_two_task_output_sets(primary.get("content") or "", expected_count)
@@ -1853,9 +2144,7 @@ def run_direct_two_guesses(
             enable_thinking=False,
             timeout_s=getattr(args, "final_candidate_timeout", 600),
         )
-        candidate_sets = parse_two_task_output_sets(
-            repaired.get("content") or "", expected_count
-        )
+        candidate_sets = parse_two_task_output_sets(repaired.get("content") or "", expected_count)
         repaired_top_guess = parse_task_outputs(repaired.get("content") or "", expected_count)
         if repaired_top_guess is not None:
             top_guess_set = repaired_top_guess
@@ -1885,9 +2174,7 @@ def run_direct_primary_candidate(
     """Generate only the attempt-1 set needed by the coverage-first code pass."""
     return _direct_outputs_with_repair(
         name="post_code_primary_candidate",
-        prompt=PRIMARY_GUESS_PROMPT.format(
-            code_error=code_error or "invalid or missing output"
-        ),
+        prompt=PRIMARY_GUESS_PROMPT.format(code_error=code_error or "invalid or missing output"),
         task=task,
         args=args,
         seed=2,
@@ -2146,9 +2433,9 @@ def execute_solver(
     return {
         "candidate": candidate,
         "training_ok": True,
-        "error": None if result.returncode == 0 and candidate is not None else (
-            (result.stdout + "\n" + result.stderr).strip()[-6000:] or "invalid solver output"
-        ),
+        "error": None
+        if result.returncode == 0 and candidate is not None
+        else ((result.stdout + "\n" + result.stderr).strip()[-6000:] or "invalid solver output"),
     }
 
 
@@ -2171,9 +2458,7 @@ def execute_task_solver(
     That makes the task projection and training verifier immutable to the agent
     while retaining a writable ``solver.py`` for executable induction.
     """
-    fixture_restore = (
-        restore_host_fixture(scratch_dir, host_fixture) if host_fixture is not None else None
-    )
+    fixture_restore = restore_host_fixture(scratch_dir, host_fixture) if host_fixture is not None else None
     python_bin = _solver_python_bin(
         sandbox=sandbox,
         sandbox_network_mode=sandbox_network_mode,
@@ -2198,13 +2483,8 @@ def execute_task_solver(
             "protected_fixture_restore": fixture_restore,
         }
     if test_inputs is None:
-        input_loader = (
-            "data=json.loads(Path('arc_data.json').read_text())\n"
-            "test_inputs=data['test_inputs']\n"
-        )
-        expected_count = len(
-            json.loads((scratch_dir / "arc_data.json").read_text())["test_inputs"]
-        )
+        input_loader = "data=json.loads(Path('arc_data.json').read_text())\ntest_inputs=data['test_inputs']\n"
+        expected_count = len(json.loads((scratch_dir / "arc_data.json").read_text())["test_inputs"])
     else:
         encoded_test_inputs = json.dumps(test_inputs, separators=(",", ":"))
         input_loader = "test_inputs=json.loads(" + repr(encoded_test_inputs) + ")\n"
@@ -2212,9 +2492,7 @@ def execute_task_solver(
     runner = (
         "import json\n"
         "from pathlib import Path\n"
-        "from solver import transform\n"
-        + input_loader
-        + "values=[]\n"
+        "from solver import transform\n" + input_loader + "values=[]\n"
         "errors=[]\n"
         "for test_index,test_input in enumerate(test_inputs):\n"
         " try:\n"
@@ -2257,14 +2535,9 @@ def execute_task_solver(
                     solver_errors = value
     error = None
     if result.returncode != 0 or candidates is None:
-        error = (
-            (result.stdout + "\n" + result.stderr).strip()[-6000:]
-            or "invalid grouped solver outputs"
-        )
+        error = (result.stdout + "\n" + result.stderr).strip()[-6000:] or "invalid grouped solver outputs"
     elif solver_errors:
-        error = "partial grouped solver failures: " + json.dumps(
-            solver_errors, separators=(",", ":")
-        )
+        error = "partial grouped solver failures: " + json.dumps(solver_errors, separators=(",", ":"))
     return {
         "candidates": candidates,
         "training_ok": True,
@@ -2303,9 +2576,7 @@ _HEREDOC_START = re.compile(
     r"<<-?\s*(?P<quote>['\"]?)(?P<delimiter>[A-Za-z_][A-Za-z0-9_]*)"
     r"(?P=quote)"
 )
-_SHELL_HEREDOC_INTERPRETER = re.compile(
-    r"\b(?:bash|sh|dash|zsh|ksh)(?:\s|$)", re.IGNORECASE
-)
+_SHELL_HEREDOC_INTERPRETER = re.compile(r"\b(?:bash|sh|dash|zsh|ksh)(?:\s|$)", re.IGNORECASE)
 
 
 def _iter_heredoc_sections(command: str):
@@ -2367,16 +2638,8 @@ def tool_call_has_network_access(name: str, arguments: Any) -> bool:
     not treat Python identifiers embedded in heredocs (notably ``nc`` column
     variables) as netcat invocations.
     """
-    command = (
-        str(arguments.get("command") or "")
-        if isinstance(arguments, dict)
-        else str(arguments)
-    )
-    argument_text = (
-        json.dumps(arguments, sort_keys=True)
-        if isinstance(arguments, dict)
-        else str(arguments)
-    )
+    command = str(arguments.get("command") or "") if isinstance(arguments, dict) else str(arguments)
+    argument_text = json.dumps(arguments, sort_keys=True) if isinstance(arguments, dict) else str(arguments)
     shell_commands = _shell_without_heredoc_bodies(command)
     return (
         name.lower() in {"webfetch", "websearch"}
@@ -2433,14 +2696,8 @@ def audit_precommit_protocol(  # noqa: PLR0912
         evidence that the sensitive access was blocked, so it remains a
         fail-closed successful-or-suspicious trace event.
         """
-        lines = [
-            line.strip().lower()
-            for line in (output + "\n" + error_text).splitlines()
-            if line.strip()
-        ]
-        return bool(lines) and all(
-            any(marker in line for marker in blocked_markers) for line in lines
-        )
+        lines = [line.strip().lower() for line in (output + "\n" + error_text).splitlines() if line.strip()]
+        return bool(lines) and all(any(marker in line for marker in blocked_markers) for line in lines)
 
     for stage in stages:
         for call in stage.get("tool_trace") or []:
@@ -2513,9 +2770,7 @@ def audit_precommit_protocol(  # noqa: PLR0912
                 "observed_error_tail": error_text[-1000:],
             }
             if solver_output_inspection:
-                solver_output_inspection_attempts.append(
-                    {**row, "reasons": ["solver_output_inspection"]}
-                )
+                solver_output_inspection_attempts.append({**row, "reasons": ["solver_output_inspection"]})
             if not reasons:
                 continue
             denied_payload = clearly_denied_payload(output, error_text)
@@ -2585,9 +2840,8 @@ def task_reconciliation_prompt(
             f"runtime-recovery turn. Error: {code_error or 'missing or invalid output'}"
         )
         if precommits is not None:
-            discrepancy += (
-                "\n\nFrozen generated answers (reference only):\n"
-                + compact_grid({"test_outputs": precommits})
+            discrepancy += "\n\nFrozen generated answers (reference only):\n" + compact_grid(
+                {"test_outputs": precommits}
             )
     else:
         discrepancy = (
@@ -2626,15 +2880,9 @@ def _task_query_records(
     for spec in query_specs:
         test_index = int(spec["test_index"])
         code_candidate = (
-            code_candidates[test_index]
-            if code_candidates is not None and test_index < len(code_candidates)
-            else None
+            code_candidates[test_index] if code_candidates is not None and test_index < len(code_candidates) else None
         )
-        precommit = (
-            precommits[test_index]
-            if precommits is not None and test_index < len(precommits)
-            else None
-        )
+        precommit = precommits[test_index] if precommits is not None and test_index < len(precommits) else None
         attempt_1 = (
             attempt_1_candidates[test_index]
             if attempt_1_candidates is not None and test_index < len(attempt_1_candidates)
@@ -2733,13 +2981,8 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
     attempt_1 = list(code)
     attempt_2 = list(frozen)
     source_1: list[str | None] = ["final_code" if value is not None else None for value in code]
-    source_2: list[str | None] = [
-        "frozen_precommit" if value is not None else None for value in frozen
-    ]
-    test_inputs = [
-        pair.get("input") if isinstance(pair, dict) else None
-        for pair in task.get("test", [])
-    ]
+    source_2: list[str | None] = ["frozen_precommit" if value is not None else None for value in frozen]
+    test_inputs = [pair.get("input") if isinstance(pair, dict) else None for pair in task.get("test", [])]
     rejected_copy_input_indices: set[int] = set()
 
     def usable_candidate(value: Any, index: int) -> bool:
@@ -2776,14 +3019,9 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
             _append_stage_with_nested_repair(stages, primary_stage)
             finalization["primary_guess_request_ran"] = True
             primary_candidates = primary_stage.get("candidates")
-            if (
-                isinstance(primary_candidates, list)
-                and len(primary_candidates) == test_count
-            ):
+            if isinstance(primary_candidates, list) and len(primary_candidates) == test_count:
                 for index in range(test_count):
-                    if attempt_1[index] is None and usable_candidate(
-                        primary_candidates[index], index
-                    ):
+                    if attempt_1[index] is None and usable_candidate(primary_candidates[index], index):
                         attempt_1[index] = primary_candidates[index]
                         source_1[index] = "post_code_direct_primary_guess"
         else:
@@ -2818,9 +3056,7 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
                 top_guess_set = guesses_stage.get("top_guess_set")
                 if isinstance(top_guess_set, list) and len(top_guess_set) == test_count:
                     for index in range(test_count):
-                        if attempt_1[index] is None and usable_candidate(
-                            top_guess_set[index], index
-                        ):
+                        if attempt_1[index] is None and usable_candidate(top_guess_set[index], index):
                             attempt_1[index] = top_guess_set[index]
                             source_1[index] = "post_code_direct_top_guess"
 
@@ -2829,11 +3065,7 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
             attempt_2[index] = None
             source_2[index] = None
     needed_second = (
-        [
-            index
-            for index in range(test_count)
-            if attempt_2[index] is None or attempt_2[index] == attempt_1[index]
-        ]
+        [index for index in range(test_count) if attempt_2[index] is None or attempt_2[index] == attempt_1[index]]
         if require_two_candidates
         else []
     )
@@ -2870,16 +3102,10 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
                     finalization["replacement_request_filled_attempt_2_indices"].append(index)
 
     finalization["rejected_copy_input_indices"] = sorted(rejected_copy_input_indices)
-    finalization["missing_attempt_1_indices"] = [
-        index for index, value in enumerate(attempt_1) if value is None
-    ]
-    finalization["missing_attempt_2_indices"] = [
-        index for index, value in enumerate(attempt_2) if value is None
-    ]
+    finalization["missing_attempt_1_indices"] = [index for index, value in enumerate(attempt_1) if value is None]
+    finalization["missing_attempt_2_indices"] = [index for index, value in enumerate(attempt_2) if value is None]
     finalization["duplicate_attempt_indices"] = [
-        index
-        for index in range(test_count)
-        if attempt_1[index] is not None and attempt_1[index] == attempt_2[index]
+        index for index in range(test_count) if attempt_1[index] is not None and attempt_1[index] == attempt_2[index]
     ]
     return attempt_1, attempt_2, source_1, source_2, finalization
 
@@ -2897,27 +3123,18 @@ def evaluate_code_only_task(
     scratch_dir = args.scratch_root / f"scratch_{task_id}"
     if scratch_dir.exists():
         shutil.rmtree(scratch_dir)
-    prompt_only_test_inputs = bool(
-        getattr(args, "prompt_only_test_inputs", False)
-    )
-    host_test_inputs = (
-        [pair.get("input") for pair in task.get("test", [])]
-        if prompt_only_test_inputs
-        else None
-    )
+    prompt_only_test_inputs = bool(getattr(args, "prompt_only_test_inputs", False))
+    host_test_inputs = [pair.get("input") for pair in task.get("test", [])] if prompt_only_test_inputs else None
     harness.seed_task_code_workspace(
         task,
         scratch_dir,
         base_url=args.base_url,
         model_id=args.model_id,
         include_test_inputs=not prompt_only_test_inputs,
+        board_encoding=getattr(args, "board_encoding", "digits"),
     )
-    detailed_training_feedback = bool(
-        getattr(args, "detailed_training_feedback", False)
-    )
-    tests_source = (
-        DETAILED_TRAIN_ONLY_TESTS if detailed_training_feedback else TRAIN_ONLY_TESTS
-    )
+    detailed_training_feedback = bool(getattr(args, "detailed_training_feedback", False))
+    tests_source = DETAILED_TRAIN_ONLY_TESTS if detailed_training_feedback else TRAIN_ONLY_TESTS
     (scratch_dir / "tests.py").write_text(tests_source.replace("__ARC_ROOT__", str(ROOT)))
     workspace_preflight = audit_seeded_workspace(
         task,
@@ -2934,12 +3151,20 @@ def evaluate_code_only_task(
         output_limit=args.output_limit,
         model_id=args.model_id,
     )
+    atomic_commit_tool = bool(getattr(args, "atomic_commit_tool", False))
+    if atomic_commit_tool:
+        if not prompt_only_test_inputs:
+            raise RuntimeError("atomic commit requires prompt-only test inputs")
+        if not bool(args.opencode_sandbox) or getattr(args, "sandbox_network_mode", "isolated") != "isolated":
+            raise RuntimeError("atomic commit requires the isolated bubblewrap sandbox")
+        harness.seed_atomic_commit_tool(
+            scratch_dir,
+            runtime_node_modules=getattr(args, "atomic_tool_runtime_node_modules", None),
+        )
     host_fixture = create_agent_stage_host_fixture(scratch_dir, args)
     solver_done_path = scratch_dir / "solver_done.json"
     solver_done_path.unlink(missing_ok=True)
-    code_only_phase2_prompt = bool(
-        getattr(args, "code_only_phase2_prompt", False)
-    )
+    code_only_phase2_prompt = bool(getattr(args, "code_only_phase2_prompt", False))
     solver_prompt_used = solver_prompt(
         SOLVER_PROMPT if code_only_phase2_prompt else CODE_ONLY_PROMPT,
         args,
@@ -2950,8 +3175,12 @@ def evaluate_code_only_task(
             "visible in this model message only. Do not copy them into workspace "
             "files or execute transform on them. Infer and training-verify one shared "
             "solver; the host will apply it after this agent stops.\n\n"
-            + harness.build_task_user_prompt(task)
+            + harness.build_task_user_prompt(
+                task, board_encoding=getattr(args, "board_encoding", "digits")
+            )
         )
+    if atomic_commit_tool:
+        solver_prompt_used += "\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM
     solver_stage = run_stage(
         scratch_dir,
         name="solver",
@@ -2963,46 +3192,34 @@ def evaluate_code_only_task(
         stop_on_training_pass=bool(getattr(args, "stop_on_training_pass", False)),
     )
     stages.append(solver_stage)
-    no_write_rescue_timeout = float(
-        getattr(args, "no_write_rescue_timeout", 0) or 0
-    )
+    no_write_rescue_timeout = float(getattr(args, "no_write_rescue_timeout", 0) or 0)
     no_write_rescue_ran = False
     no_write_rescue_stage: dict[str, Any] | None = None
     no_write_rescue_source_sha256: str | None = None
     no_write_rescue_session_reused = False
-    if (
-        no_write_rescue_timeout > 0
-        and harness.solver_source_is_stub(harness.load_solver_source(scratch_dir))
-    ):
+    if no_write_rescue_timeout > 0 and harness.solver_source_is_stub(harness.load_solver_source(scratch_dir)):
         no_write_rescue_ran = True
         solver_done_path.unlink(missing_ok=True)
         no_write_rescue_stage = run_stage(
             scratch_dir,
             name="no_write_rescue",
-            prompt=NO_WRITE_RESCUE_PROMPT,
+            prompt=(NO_WRITE_RESCUE_PROMPT + ("\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM if atomic_commit_tool else "")),
             session_id=solver_stage.get("session_id"),
             stop_path=solver_done_path,
             args=args,
             timeout_s=no_write_rescue_timeout,
             host_fixture=host_fixture,
             stop_on_training_pass=bool(getattr(args, "stop_on_training_pass", False)),
-            variant=str(
-                getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"
-            ),
-            max_agent_steps_override=int(
-                getattr(args, "no_write_rescue_max_steps", 8) or 0
-            ),
+            variant=str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
+            max_agent_steps_override=int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
             max_unmodified_solver_steps_override=0,
         )
         stages.append(no_write_rescue_stage)
         rescued_source = harness.load_solver_source(scratch_dir)
-        no_write_rescue_source_sha256 = hashlib.sha256(
-            rescued_source.encode()
-        ).hexdigest()
+        no_write_rescue_source_sha256 = hashlib.sha256(rescued_source.encode()).hexdigest()
         solver_session_id = solver_stage.get("session_id")
         no_write_rescue_session_reused = bool(
-            solver_session_id
-            and no_write_rescue_stage.get("session_id") == solver_session_id
+            solver_session_id and no_write_rescue_stage.get("session_id") == solver_session_id
         )
     code_initial = execute_task_solver(
         scratch_dir,
@@ -3021,8 +3238,7 @@ def evaluate_code_only_task(
         no_write_rescue_ran
         and code_initial.get("training_ok")
         and not harness.solver_source_is_stub(solver_source_initial)
-        and no_write_rescue_source_sha256
-        == hashlib.sha256(solver_source_initial.encode()).hexdigest()
+        and no_write_rescue_source_sha256 == hashlib.sha256(solver_source_initial.encode()).hexdigest()
     )
     runtime_recovery_ran = False
     runtime_recovery_snapshot_restored = False
@@ -3033,8 +3249,12 @@ def evaluate_code_only_task(
         recovery_stage = run_stage(
             scratch_dir,
             name="runtime_recovery",
-            prompt=recovery_prompt(
-                code_initial.get("error") or "missing or invalid executable output", args
+            prompt=(
+                recovery_prompt(
+                    code_initial.get("error") or "missing or invalid executable output",
+                    args,
+                )
+                + ("\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM if atomic_commit_tool else "")
             ),
             session_id=None,
             stop_path=solver_done_path,
@@ -3056,9 +3276,7 @@ def evaluate_code_only_task(
             host_fixture=host_fixture,
             test_inputs=host_test_inputs,
         )
-        if repair_preserves_known_candidates(
-            code_initial, recovered_code, test_count
-        ):
+        if repair_preserves_known_candidates(code_initial, recovered_code, test_count):
             code_final = recovered_code
         else:
             (scratch_dir / "solver.py").write_text(solver_source_initial)
@@ -3076,15 +3294,14 @@ def evaluate_code_only_task(
         code_error=code_final.get("error") or code_initial.get("error"),
         args=args,
         stages=stages,
-        require_two_candidates=False,
+        require_two_candidates=bool(getattr(args, "post_code_second_candidate", False)),
     )
     audit = audit_precommit_protocol(
         stages,
         allowed_workspace=scratch_dir,
         filesystem_sandboxed=bool(args.opencode_sandbox),
         network_isolated=(
-            bool(args.opencode_sandbox)
-            and getattr(args, "sandbox_network_mode", "isolated") == "isolated"
+            bool(args.opencode_sandbox) and getattr(args, "sandbox_network_mode", "isolated") == "isolated"
         ),
     )
     audit.update(
@@ -3126,9 +3343,7 @@ def evaluate_code_only_task(
         "code_candidates_initial": code_initial.get("candidates"),
         "runtime_recovery_ran": runtime_recovery_ran,
         "no_write_rescue_ran": no_write_rescue_ran,
-        "no_write_rescue_training_ok_immediate": (
-            no_write_rescue_training_ok_immediate
-        ),
+        "no_write_rescue_training_ok_immediate": (no_write_rescue_training_ok_immediate),
         "no_write_rescue_source_sha256": no_write_rescue_source_sha256,
         "no_write_rescue_session_reused": no_write_rescue_session_reused,
         "runtime_recovery_snapshot_restored": runtime_recovery_snapshot_restored,
@@ -3142,72 +3357,46 @@ def evaluate_code_only_task(
         "seconds": round(time.time() - started, 2),
         "backend": "opencode-code-only-task-group",
         "usage": {},
-        "content": "\n\n".join(
-            f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages
-        ),
+        "content": "\n\n".join(f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages),
         "reasoning": "",
         "prompt": solver_prompt_used,
         "tool_trace": [
-            {**call, "stage": stage.get("name")}
-            for stage in stages
-            for call in (stage.get("tool_trace") or [])
+            {**call, "stage": stage.get("name")} for stage in stages for call in (stage.get("tool_trace") or [])
         ],
         "workspace": str(scratch_dir),
         "stages": stages,
         "audit": audit,
         "settings": {
             "opencode_variant": getattr(args, "opencode_variant", "xhigh"),
-            "precommit_unrestricted_reasoning": bool(
-                getattr(args, "precommit_unrestricted_reasoning", False)
-            ),
-            "precommit_format_repair": bool(
-                getattr(args, "precommit_format_repair", True)
-            ),
+            "precommit_unrestricted_reasoning": bool(getattr(args, "precommit_unrestricted_reasoning", False)),
+            "precommit_format_repair": bool(getattr(args, "precommit_format_repair", True)),
             "context_size": args.context_size,
             "output_limit": args.output_limit,
             "stage_timeout": args.stage_timeout,
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
-            "max_unmodified_solver_steps": int(
-                getattr(args, "max_unmodified_solver_steps", 0)
-            ),
+            "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "recovery_timeout": getattr(args, "recovery_timeout", 600),
             "final_candidate_timeout": getattr(args, "final_candidate_timeout", 600),
             "solver_tool_first": bool(getattr(args, "solver_tool_first", False)),
-            "structured_synthesis_prompt": bool(
-                getattr(args, "structured_synthesis_prompt", False)
-            ),
+            "structured_synthesis_prompt": bool(getattr(args, "structured_synthesis_prompt", False)),
             "arc2_agent_skill_version": (
-                ARC2_AGENT_SKILL_VERSION
-                if bool(getattr(args, "structured_synthesis_prompt", False))
-                else None
+                ARC2_AGENT_SKILL_VERSION if bool(getattr(args, "structured_synthesis_prompt", False)) else None
             ),
             "arc2_agent_skill_sha256": (
-                ARC2_AGENT_SKILL_SHA256
-                if bool(getattr(args, "structured_synthesis_prompt", False))
-                else None
+                ARC2_AGENT_SKILL_SHA256 if bool(getattr(args, "structured_synthesis_prompt", False)) else None
             ),
-            "wikiskill_process_addendum_sha256": getattr(
-                args, "wikiskill_process_addendum_sha256", None
-            ),
+            "wikiskill_process_addendum_sha256": getattr(args, "wikiskill_process_addendum_sha256", None),
             "detailed_training_feedback": detailed_training_feedback,
             "no_write_rescue_timeout": no_write_rescue_timeout,
-            "no_write_rescue_variant": str(
-                getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"
-            ),
-            "no_write_rescue_max_steps": int(
-                getattr(args, "no_write_rescue_max_steps", 8) or 0
-            ),
-            "raw_tool_recovery_rounds": int(
-                getattr(args, "raw_tool_recovery_rounds", 4)
-            ),
-            "stop_on_training_pass": bool(
-                getattr(args, "stop_on_training_pass", False)
-            ),
+            "no_write_rescue_variant": str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
+            "no_write_rescue_max_steps": int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
+            "raw_tool_recovery_rounds": int(getattr(args, "raw_tool_recovery_rounds", 4)),
+            "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
+            "atomic_commit_tool": atomic_commit_tool,
             "prompt_only_test_inputs": prompt_only_test_inputs,
             "code_only_phase2_prompt": code_only_phase2_prompt,
-            "solver_use_precommit_reasoning": bool(
-                getattr(args, "solver_use_precommit_reasoning", False)
-            ),
+            "post_code_second_candidate": bool(getattr(args, "post_code_second_candidate", False)),
+            "solver_use_precommit_reasoning": bool(getattr(args, "solver_use_precommit_reasoning", False)),
             "reconcile_after_failed_runtime_recovery": bool(
                 getattr(args, "reconcile_after_failed_runtime_recovery", False)
             ),
@@ -3405,12 +3594,8 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
     eligible for filling.
     """
     base_root = Path(args.scratch_root) / "adaptive_two_pass"
-    first_variant = str(
-        getattr(args, "adaptive_first_variant", "medium") or "medium"
-    ).strip()
-    second_variant = str(
-        getattr(args, "adaptive_second_variant", "xhigh") or "xhigh"
-    ).strip()
+    first_variant = str(getattr(args, "adaptive_first_variant", "medium") or "medium").strip()
+    second_variant = str(getattr(args, "adaptive_second_variant", "xhigh") or "xhigh").strip()
     first_timeout = max(
         1.0,
         float(
@@ -3443,9 +3628,7 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
     )
     second_steps = max(
         0,
-        int(
-            getattr(args, "adaptive_second_max_agent_steps", 0)
-        ),
+        int(getattr(args, "adaptive_second_max_agent_steps", 0)),
     )
     first_budget = max(
         0,
@@ -3480,64 +3663,40 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
     else:
         try:
             raw_first = evaluate_task(task_id, task, query_specs, args=first_args)
-            first_records = [
-                dict(row) for row in raw_first
-                if isinstance(row, Mapping)
-            ]
+            first_records = [dict(row) for row in raw_first if isinstance(row, Mapping)]
         except Exception as exc:  # preserve a deterministic second-pass chance
             first_records = []
             first_error = f"{type(exc).__name__}: {exc}"
     expected_indices = {int(spec["test_index"]) for spec in query_specs}
-    first_by_index, first_structure_errors = _adaptive_record_map(
-        first_records, query_specs
-    )
-    first_clean = _adaptive_protocol_clean(
-        first_by_index, expected_indices, first_structure_errors
-    )
+    first_by_index, first_structure_errors = _adaptive_record_map(first_records, query_specs)
+    first_clean = _adaptive_protocol_clean(first_by_index, expected_indices, first_structure_errors)
     # Training verification is an allowed local signal, but it is not a hidden
     # label or a score.  A failed/missing verifier result is task-group atomic:
     # it triggers a higher-effort fallback for the second slot while a valid
     # first candidate remains eligible for attempt_1.
     first_training_ok = bool(
-        first_clean
-        and all(
-            first_by_index[index].get("training_ok_final") is True
-            for index in expected_indices
-        )
+        first_clean and all(first_by_index[index].get("training_ok_final") is True for index in expected_indices)
     )
     first_training_failure = not first_training_ok
-    test_inputs = [
-        pair.get("input") if isinstance(pair, Mapping) else None
-        for pair in task.get("test", [])
-    ]
+    test_inputs = [pair.get("input") if isinstance(pair, Mapping) else None for pair in task.get("test", [])]
     unresolved_by_index: dict[int, list[str]] = {}
     unresolved_reasons_by_index: dict[int, dict[str, str]] = {}
     for spec in query_specs:
         index = int(spec["test_index"])
-        requested = [
-            attempt
-            for attempt in ("attempt_1", "attempt_2")
-            if attempt in set(spec.get("empty_slots") or [])
-        ]
+        requested = [attempt for attempt in ("attempt_1", "attempt_2") if attempt in set(spec.get("empty_slots") or [])]
         row = first_by_index.get(index)
         unresolved: list[str] = []
         unresolved_reasons: dict[str, str] = {}
         for attempt in requested:
             value = row.get(attempt) if row is not None else None
-            other = (
-                row.get("attempt_2" if attempt == "attempt_1" else "attempt_1")
-                if row is not None
-                else None
-            )
+            other = row.get("attempt_2" if attempt == "attempt_1" else "attempt_1") if row is not None else None
             query_input = test_inputs[index] if index < len(test_inputs) else None
             if not first_clean:
                 unresolved.append(attempt)
                 unresolved_reasons[attempt] = "unclean_or_missing_task_group"
             elif not _adaptive_usable_candidate(value, query_input, other=other):
                 unresolved.append(attempt)
-                unresolved_reasons[attempt] = (
-                    "invalid_placeholder_copy_or_duplicate_candidate"
-                )
+                unresolved_reasons[attempt] = "invalid_placeholder_copy_or_duplicate_candidate"
             elif first_training_failure and attempt == "attempt_2":
                 # Do not overwrite a valid medium primary.  The xhigh result
                 # is allowed to fill or upgrade only the second candidate.
@@ -3562,9 +3721,7 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
     remaining_before_second = stop_at - time.time()
     if not second_specs:
         second_skipped_reason = (
-            "no_unresolved_slots"
-            if not first_training_failure
-            else "training_failed_but_no_second_slot_requested"
+            "no_unresolved_slots" if not first_training_failure else "training_failed_but_no_second_slot_requested"
         )
     elif remaining_before_second <= min_remaining:
         second_skipped_reason = "insufficient_remaining_time"
@@ -3586,19 +3743,12 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
             code_only=True,
         )
         try:
-            raw_second = evaluate_code_only_task(
-                task_id, task, second_specs, args=second_args
-            )
-            second_records = [
-                dict(row) for row in raw_second
-                if isinstance(row, Mapping)
-            ]
+            raw_second = evaluate_code_only_task(task_id, task, second_specs, args=second_args)
+            second_records = [dict(row) for row in raw_second if isinstance(row, Mapping)]
         except Exception as exc:
             second_error = f"{type(exc).__name__}: {exc}"
 
-    second_by_index, second_structure_errors = _adaptive_record_map(
-        second_records, second_specs
-    )
+    second_by_index, second_structure_errors = _adaptive_record_map(second_records, second_specs)
     second_clean = bool(
         second_specs
         and _adaptive_protocol_clean(
@@ -3611,18 +3761,10 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
     combined: list[dict[str, Any]] = []
     for spec in query_specs:
         index = int(spec["test_index"])
-        requested = [
-            attempt
-            for attempt in ("attempt_1", "attempt_2")
-            if attempt in set(spec.get("empty_slots") or [])
-        ]
+        requested = [attempt for attempt in ("attempt_1", "attempt_2") if attempt in set(spec.get("empty_slots") or [])]
         unresolved = list(unresolved_by_index.get(index, []))
         first_row = first_by_index.get(index)
-        row = (
-            _adaptive_empty_record(task_id, index)
-            if first_row is None
-            else copy.deepcopy(dict(first_row))
-        )
+        row = _adaptive_empty_record(task_id, index) if first_row is None else copy.deepcopy(dict(first_row))
         query_input = test_inputs[index] if index < len(test_inputs) else None
         # An unclean first task group cannot contribute a candidate.  Clear all
         # candidate fields before allowing a clean second pass to take over.
@@ -3643,15 +3785,10 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
             # it, but a failed/partial fallback must not erase usable work.
             for attempt in unresolved:
                 reason = unresolved_reasons_by_index.get(index, {}).get(attempt)
-                if (
-                    reason == "training_failed_attempt_2_upgrade"
-                    and _adaptive_usable_candidate(
-                        row.get(attempt),
-                        query_input,
-                        other=row.get(
-                            "attempt_2" if attempt == "attempt_1" else "attempt_1"
-                        ),
-                    )
+                if reason == "training_failed_attempt_2_upgrade" and _adaptive_usable_candidate(
+                    row.get(attempt),
+                    query_input,
+                    other=row.get("attempt_2" if attempt == "attempt_1" else "attempt_1"),
                 ):
                     continue
                 row[attempt] = None
@@ -3660,9 +3797,7 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
         row_filled: list[str] = []
         if second_clean and second_row is not None:
             for attempt in unresolved:
-                other = row.get(
-                    "attempt_2" if attempt == "attempt_1" else "attempt_1"
-                )
+                other = row.get("attempt_2" if attempt == "attempt_1" else "attempt_1")
                 selected: tuple[str, Any] | None = None
                 for field, value in _adaptive_second_candidate_values(second_row):
                     if _adaptive_usable_candidate(value, query_input, other=other):
@@ -3679,23 +3814,18 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
             first_stages = row.get("stages") or [] if first_clean else []
             second_stages = second_row.get("stages") or []
             row["stages"] = list(first_stages) + list(second_stages)
-            row["tool_trace"] = (
-                list(row.get("tool_trace") or []) if first_clean else []
-            ) + list(second_row.get("tool_trace") or [])
+            row["tool_trace"] = (list(row.get("tool_trace") or []) if first_clean else []) + list(
+                second_row.get("tool_trace") or []
+            )
             row["seconds"] = round(
-                float(row.get("seconds") or 0.0)
-                + float(second_row.get("seconds") or 0.0),
+                float(row.get("seconds") or 0.0) + float(second_row.get("seconds") or 0.0),
                 2,
             )
             if not row.get("error"):
                 row["error"] = second_row.get("error")
-            row["adaptive_second_audit"] = copy.deepcopy(
-                second_row.get("audit") or {}
-            )
+            row["adaptive_second_audit"] = copy.deepcopy(second_row.get("audit") or {})
             if first_training_failure and second_clean:
-                row["training_ok_final"] = bool(
-                    second_row.get("training_ok_final")
-                )
+                row["training_ok_final"] = bool(second_row.get("training_ok_final"))
         row["task_id"] = task_id
         row["task_group_id"] = task_id
         row["backend"] = "opencode-adaptive-two-pass-task-group"
@@ -3718,22 +3848,13 @@ def evaluate_adaptive_two_pass_task(  # noqa: PLR0912, PLR0915
             "second_pass_error": second_error,
             "second_pass_skipped_reason": second_skipped_reason,
             "second_pass_remaining_seconds": (
-                None
-                if remaining_before_second == float("inf")
-                else round(max(0.0, remaining_before_second), 2)
+                None if remaining_before_second == float("inf") else round(max(0.0, remaining_before_second), 2)
             ),
             "first_pass_workspace": str((base_root / "first").resolve()),
             "second_pass_workspace": str((base_root / "second").resolve()),
-            "unresolved_slots": {
-                str(key): list(value) for key, value in unresolved_by_index.items()
-            },
-            "unresolved_reasons": {
-                str(key): dict(value)
-                for key, value in unresolved_reasons_by_index.items()
-            },
-            "filled_slots": {
-                str(key): list(value) for key, value in filled_by_index.items()
-            },
+            "unresolved_slots": {str(key): list(value) for key, value in unresolved_by_index.items()},
+            "unresolved_reasons": {str(key): dict(value) for key, value in unresolved_reasons_by_index.items()},
+            "filled_slots": {str(key): list(value) for key, value in filled_by_index.items()},
             "task_grouped_full_task": True,
             "shared_solver_across_test_inputs": True,
             "routing_uses_labels": False,
@@ -3773,20 +3894,15 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
     scratch_dir = args.scratch_root / f"scratch_{task_id}"
     if scratch_dir.exists():
         shutil.rmtree(scratch_dir)
-    prompt_only_test_inputs = bool(
-        getattr(args, "prompt_only_test_inputs", False)
-    )
-    host_test_inputs = (
-        [pair.get("input") for pair in task.get("test", [])]
-        if prompt_only_test_inputs
-        else None
-    )
+    prompt_only_test_inputs = bool(getattr(args, "prompt_only_test_inputs", False))
+    host_test_inputs = [pair.get("input") for pair in task.get("test", [])] if prompt_only_test_inputs else None
     harness.seed_task_code_workspace(
         task,
         scratch_dir,
         base_url=args.base_url,
         model_id=args.model_id,
         include_test_inputs=not prompt_only_test_inputs,
+        board_encoding=getattr(args, "board_encoding", "digits"),
     )
     (scratch_dir / "tests.py").write_text(TRAIN_ONLY_TESTS.replace("__ARC_ROOT__", str(ROOT)))
     workspace_preflight = audit_seeded_workspace(
@@ -3796,12 +3912,9 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
     )
     stages: list[dict[str, Any]] = []
     protected_paths = [
-        scratch_dir / name
-        for name in ("README.md", "arc_data.json", "solver.py", "tests.py", "opencode.json")
+        scratch_dir / name for name in ("README.md", "arc_data.json", "solver.py", "tests.py", "opencode.json")
     ]
-    protected_hashes = {
-        path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in protected_paths
-    }
+    protected_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in protected_paths}
     precommit_path = scratch_dir / "generated_answers.json"
     precommit_stage = run_direct_task_precommit(task, args=args)
     _append_stage_with_nested_repair(stages, precommit_stage)
@@ -3809,17 +3922,10 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
     protected_mutations = [
         path.name
         for path in protected_paths
-        if not path.is_file()
-        or hashlib.sha256(path.read_bytes()).hexdigest() != protected_hashes[path.name]
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != protected_hashes[path.name]
     ]
-    solver_untouched_during_precommit = harness.solver_source_is_stub(
-        harness.load_solver_source(scratch_dir)
-    )
-    frozen_hash = (
-        hashlib.sha256(compact_grid(precommits).encode()).hexdigest()
-        if precommits is not None
-        else None
-    )
+    solver_untouched_during_precommit = harness.solver_source_is_stub(harness.load_solver_source(scratch_dir))
+    frozen_hash = hashlib.sha256(compact_grid(precommits).encode()).hexdigest() if precommits is not None else None
     set_workspace_phase(
         scratch_dir,
         bash_allowed=True,
@@ -3843,7 +3949,9 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             "visible in this model message only. Do not copy them into workspace "
             "files or execute transform on them. Infer and training-verify one shared "
             "solver; the host will apply it after this agent stops.\n\n"
-            + harness.build_task_user_prompt(task)
+            + harness.build_task_user_prompt(
+                task, board_encoding=getattr(args, "board_encoding", "digits")
+            )
         )
     solver_stage = run_stage(
         scratch_dir,
@@ -3878,9 +3986,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         recovery_stage = run_stage(
             scratch_dir,
             name="runtime_recovery",
-            prompt=recovery_prompt(
-                code_initial.get("error") or "missing or invalid executable output", args
-            ),
+            prompt=recovery_prompt(code_initial.get("error") or "missing or invalid executable output", args),
             session_id=None,
             stop_path=solver_done_path,
             args=args,
@@ -3913,12 +4019,8 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
     candidates_before = code_before.get("candidates")
     discrepancy = precommits is not None and candidates_before != precommits
     valid_code_before_reconcile = complete_valid_code_result(code_before, test_count)
-    reconcile_valid_discrepancy = bool(
-        getattr(args, "reconcile_valid_code_discrepancy", False)
-    )
-    reconcile_failed_runtime_recovery = bool(
-        getattr(args, "reconcile_after_failed_runtime_recovery", False)
-    )
+    reconcile_valid_discrepancy = bool(getattr(args, "reconcile_valid_code_discrepancy", False))
+    reconcile_failed_runtime_recovery = bool(getattr(args, "reconcile_after_failed_runtime_recovery", False))
     reconciliation_trigger = None
     if not valid_code_before_reconcile and reconcile_failed_runtime_recovery:
         reconciliation_trigger = "missing_or_invalid_code_after_runtime_recovery"
@@ -3927,9 +4029,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
     reconciliation_ran = False
     if precommits is not None:
         precommit_path.write_text(compact_grid({"test_outputs": precommits}) + "\n")
-    if reconciliation_trigger is not None and (
-        precommits is not None or not valid_code_before_reconcile
-    ):
+    if reconciliation_trigger is not None and (precommits is not None or not valid_code_before_reconcile):
         # Default production behavior never edits valid code merely because the
         # independently frozen direct answer disagrees. The opt-in discrepancy
         # mode is retained for controlled experiments, but known code candidates
@@ -3945,9 +4045,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             model_id=args.model_id,
         )
         reconcile_started_path = scratch_dir / "reconcile_started.json"
-        reconcile_started_path.write_text(
-            json.dumps({"stage": "reconcile", "started_unix": time.time()}) + "\n"
-        )
+        reconcile_started_path.write_text(json.dumps({"stage": "reconcile", "started_unix": time.time()}) + "\n")
         reconcile_done_path = scratch_dir / "reconcile_done.json"
         reconcile_done_path.unlink(missing_ok=True)
         try:
@@ -4011,9 +4109,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         post_reconcile_recovery_stage = run_stage(
             scratch_dir,
             name="post_reconcile_runtime_recovery",
-            prompt=recovery_prompt(
-                code_final.get("error") or "missing or invalid executable output", args
-            ),
+            prompt=recovery_prompt(code_final.get("error") or "missing or invalid executable output", args),
             session_id=None,
             stop_path=solver_done_path,
             args=args,
@@ -4033,9 +4129,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             test_inputs=host_test_inputs,
         )
     reconciliation_snapshot_restored = False
-    if reconciliation_ran and not repair_preserves_known_candidates(
-        code_before, code_final, test_count
-    ):
+    if reconciliation_ran and not repair_preserves_known_candidates(code_before, code_final, test_count):
         (scratch_dir / "solver.py").write_text(solver_source_before_reconcile)
         code_final = code_before
         reconciliation_snapshot_restored = True
@@ -4045,14 +4139,10 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
     if runtime_recovery_ran:
         fixture_executions.append(("runtime_recovery", code_before))
     if reconciliation_ran:
-        fixture_executions.append(
-            ("final_after_reconcile", code_final_before_post_reconcile_recovery)
-        )
+        fixture_executions.append(("final_after_reconcile", code_final_before_post_reconcile_recovery))
     if post_reconcile_runtime_recovery_ran:
         fixture_executions.append(("post_reconcile_runtime_recovery", code_final))
-    fixture_execution_checks, fixture_mutations = summarize_fixture_execution_checks(
-        fixture_executions
-    )
+    fixture_execution_checks, fixture_mutations = summarize_fixture_execution_checks(fixture_executions)
     attempt_1, attempt_2, source_1, source_2, finalization = _finalize_submission_attempts(
         task=task,
         code_candidates=candidates_final,
@@ -4062,17 +4152,13 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         stages=stages,
         require_two_candidates=True,
     )
-    frozen_unchanged = (
-        precommits is None
-        or load_generated_answers(precommit_path, test_count) == precommits
-    )
+    frozen_unchanged = precommits is None or load_generated_answers(precommit_path, test_count) == precommits
     audit = audit_precommit_protocol(
         stages,
         allowed_workspace=scratch_dir,
         filesystem_sandboxed=bool(args.opencode_sandbox),
         network_isolated=(
-            bool(args.opencode_sandbox)
-            and getattr(args, "sandbox_network_mode", "isolated") == "isolated"
+            bool(args.opencode_sandbox) and getattr(args, "sandbox_network_mode", "isolated") == "isolated"
         ),
     )
     audit.update(
@@ -4090,12 +4176,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             "workspace_preflight": workspace_preflight,
         }
     )
-    if (
-        protected_mutations
-        or fixture_mutations
-        or not solver_untouched_during_precommit
-        or not frozen_unchanged
-    ):
+    if protected_mutations or fixture_mutations or not solver_untouched_during_precommit or not frozen_unchanged:
         audit["protocol_clean"] = False
     if not solver_untouched_during_precommit:
         audit["solver_modified_before_answer_freeze"] = True
@@ -4136,13 +4217,9 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         ),
     )
     combined_trace = [
-        {**call, "stage": stage.get("name")}
-        for stage in stages
-        for call in (stage.get("tool_trace") or [])
+        {**call, "stage": stage.get("name")} for stage in stages for call in (stage.get("tool_trace") or [])
     ]
-    combined_content = "\n\n".join(
-        f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages
-    )
+    combined_content = "\n\n".join(f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages)
     common = {
         "precommit_sha256": frozen_hash,
         "code_candidates_initial": code_initial.get("candidates"),
@@ -4177,19 +4254,13 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         "audit": audit,
         "settings": {
             "opencode_variant": getattr(args, "opencode_variant", "xhigh"),
-            "precommit_unrestricted_reasoning": bool(
-                getattr(args, "precommit_unrestricted_reasoning", False)
-            ),
-            "precommit_format_repair": bool(
-                getattr(args, "precommit_format_repair", True)
-            ),
+            "precommit_unrestricted_reasoning": bool(getattr(args, "precommit_unrestricted_reasoning", False)),
+            "precommit_format_repair": bool(getattr(args, "precommit_format_repair", True)),
             "context_size": args.context_size,
             "output_limit": args.output_limit,
             "stage_timeout": args.stage_timeout,
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
-            "max_unmodified_solver_steps": int(
-                getattr(args, "max_unmodified_solver_steps", 0)
-            ),
+            "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "precommit_timeout": getattr(args, "precommit_timeout", 600),
             "recovery_timeout": getattr(args, "recovery_timeout", 600),
             "final_candidate_timeout": getattr(args, "final_candidate_timeout", 600),
@@ -4198,41 +4269,24 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             "reconcile_valid_code_discrepancy": reconcile_valid_discrepancy,
             "reconcile_after_failed_runtime_recovery": reconcile_failed_runtime_recovery,
             "solver_tool_first": bool(getattr(args, "solver_tool_first", False)),
-            "structured_synthesis_prompt": bool(
-                getattr(args, "structured_synthesis_prompt", False)
-            ),
+            "structured_synthesis_prompt": bool(getattr(args, "structured_synthesis_prompt", False)),
             "arc2_agent_skill_version": (
-                ARC2_AGENT_SKILL_VERSION
-                if bool(getattr(args, "structured_synthesis_prompt", False))
-                else None
+                ARC2_AGENT_SKILL_VERSION if bool(getattr(args, "structured_synthesis_prompt", False)) else None
             ),
             "arc2_agent_skill_sha256": (
-                ARC2_AGENT_SKILL_SHA256
-                if bool(getattr(args, "structured_synthesis_prompt", False))
-                else None
+                ARC2_AGENT_SKILL_SHA256 if bool(getattr(args, "structured_synthesis_prompt", False)) else None
             ),
-            "wikiskill_process_addendum_sha256": getattr(
-                args, "wikiskill_process_addendum_sha256", None
-            ),
-            "detailed_training_feedback": bool(
-                getattr(args, "detailed_training_feedback", False)
-            ),
-            "raw_tool_recovery_rounds": int(
-                getattr(args, "raw_tool_recovery_rounds", 4)
-            ),
-            "stop_on_training_pass": bool(
-                getattr(args, "stop_on_training_pass", False)
-            ),
+            "wikiskill_process_addendum_sha256": getattr(args, "wikiskill_process_addendum_sha256", None),
+            "detailed_training_feedback": bool(getattr(args, "detailed_training_feedback", False)),
+            "raw_tool_recovery_rounds": int(getattr(args, "raw_tool_recovery_rounds", 4)),
+            "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
+            "atomic_commit_tool": bool(getattr(args, "atomic_commit_tool", False)),
             "prompt_only_test_inputs": prompt_only_test_inputs,
-            "solver_use_precommit_reasoning": bool(
-                getattr(args, "solver_use_precommit_reasoning", False)
-            ),
+            "solver_use_precommit_reasoning": bool(getattr(args, "solver_use_precommit_reasoning", False)),
             "precommit_reasoning_budget": getattr(args, "precommit_reasoning_budget", 8192),
             "precommit_output_limit": getattr(args, "precommit_output_limit", args.output_limit),
             "direct_output_limit": getattr(args, "direct_output_limit", 16384),
-            "final_candidate_reasoning_budget": getattr(
-                args, "final_candidate_reasoning_budget", 8192
-            ),
+            "final_candidate_reasoning_budget": getattr(args, "final_candidate_reasoning_budget", 8192),
             "model_id": args.model_id,
             "base_url": args.base_url,
             "sandboxed": bool(args.opencode_sandbox),
@@ -4277,6 +4331,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--items", default=DEFAULT_ITEMS)
     parser.add_argument("--challenges", type=Path, default=DEFAULT_CHALLENGES)
+    parser.add_argument(
+        "--board-encoding",
+        choices=sorted(harness.BOARD_ENCODING_ALPHABETS),
+        default="digits",
+        help="Model-facing one-character ARC color encoding; execution grids remain integers.",
+    )
     parser.add_argument("--solutions", type=Path, default=DEFAULT_SOLUTIONS)
     parser.add_argument("--base-url", default="http://127.0.0.1:8085")
     parser.add_argument("--model-id", default="qwen3.8-27b-ud-q4-k-xl")
@@ -4430,6 +4490,34 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--atomic-commit-tool",
+        action="store_true",
+        help=(
+            "Replace generic solver mutation/testing tools with the custom commit_solver "
+            "tool. It verifies each complete source in the immutable training-only host "
+            "fixture, returns bounded progress deltas, and restores the best solver. "
+            "Requires --prompt-only-test-inputs, --opencode-sandbox, and isolated networking."
+        ),
+    )
+    parser.add_argument(
+        "--native-mutation-auto-verify",
+        action="store_true",
+        help=(
+            "Keep OpenCode's native write/edit tools, interrupt after each new stable "
+            "solver.py mutation, score it only on the immutable training fixture, and "
+            "resume the same session with bounded verifier feedback. This is mutually "
+            "exclusive with --atomic-commit-tool."
+        ),
+    )
+    parser.add_argument(
+        "--atomic-tool-runtime-node-modules",
+        type=Path,
+        help=(
+            "Frozen offline OpenCode custom-tool node_modules tree. Required by "
+            "remote atomic gates whose XDG runtime has no installed plugin package."
+        ),
+    )
+    parser.add_argument(
         "--solver-use-precommit-reasoning",
         action="store_true",
         help=(
@@ -4442,8 +4530,7 @@ def parse_args() -> argparse.Namespace:
         "--precommit-unrestricted-reasoning",
         action="store_true",
         help=(
-            "Compatibility mode: omit all reasoning/thinking budget fields from "
-            "the primary no-tools precommit request."
+            "Compatibility mode: omit all reasoning/thinking budget fields from the primary no-tools precommit request."
         ),
     )
     parser.add_argument(
@@ -4563,7 +4650,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0912
     args = parse_args()
     configure_wikiskill_process_addendum(args)
     args.opencode_variant = str(args.opencode_variant).strip()
@@ -4586,6 +4673,27 @@ def main() -> int:
         not args.opencode_sandbox or args.sandbox_network_mode != "isolated"
     ):
         raise SystemExit("context compaction requires --opencode-sandbox and isolated mode")
+    if args.atomic_commit_tool and (
+        not args.opencode_sandbox
+        or args.sandbox_network_mode != "isolated"
+        or not args.prompt_only_test_inputs
+        or not args.code_only
+    ):
+        raise SystemExit(
+            "atomic commit requires --code-only, --prompt-only-test-inputs, --opencode-sandbox, and isolated mode"
+        )
+    if args.native_mutation_auto_verify and args.atomic_commit_tool:
+        raise SystemExit("native mutation auto-verification is mutually exclusive with atomic commit")
+    if args.native_mutation_auto_verify and (
+        not args.opencode_sandbox
+        or args.sandbox_network_mode != "isolated"
+        or not args.prompt_only_test_inputs
+        or not args.code_only
+    ):
+        raise SystemExit(
+            "native mutation auto-verification requires --code-only, --prompt-only-test-inputs, "
+            "--opencode-sandbox, and isolated mode"
+        )
     if args.no_write_rescue_timeout < 0:
         raise SystemExit("--no-write-rescue-timeout must be non-negative")
     if args.no_write_rescue_max_steps < 0:
@@ -4647,10 +4755,7 @@ def main() -> int:
             flush=True,
         )
 
-    scored = [
-        score_record(record, solutions[record["task_id"]][int(record["test_index"])])
-        for record in records
-    ]
+    scored = [score_record(record, solutions[record["task_id"]][int(record["test_index"])]) for record in records]
     summary = {
         "protocol": (
             "opencode-code-only-task-group-v2"
@@ -4674,43 +4779,29 @@ def main() -> int:
         "recovery_timeout": args.recovery_timeout,
         "final_candidate_timeout": args.final_candidate_timeout,
         "reconcile_timeout": args.reconcile_timeout,
-        "reconcile_valid_code_discrepancy": bool(
-            args.reconcile_valid_code_discrepancy
-        ),
-        "reconcile_after_failed_runtime_recovery": bool(
-            args.reconcile_after_failed_runtime_recovery
-        ),
+        "reconcile_valid_code_discrepancy": bool(args.reconcile_valid_code_discrepancy),
+        "reconcile_after_failed_runtime_recovery": bool(args.reconcile_after_failed_runtime_recovery),
         "solver_tool_first": bool(args.solver_tool_first),
         "structured_synthesis_prompt": bool(args.structured_synthesis_prompt),
-        "arc2_agent_skill_version": (
-            ARC2_AGENT_SKILL_VERSION if args.structured_synthesis_prompt else None
-        ),
-        "arc2_agent_skill_sha256": (
-            ARC2_AGENT_SKILL_SHA256 if args.structured_synthesis_prompt else None
-        ),
-        "wikiskill_process_addendum_sha256": getattr(
-            args, "wikiskill_process_addendum_sha256", None
-        ),
+        "arc2_agent_skill_version": (ARC2_AGENT_SKILL_VERSION if args.structured_synthesis_prompt else None),
+        "arc2_agent_skill_sha256": (ARC2_AGENT_SKILL_SHA256 if args.structured_synthesis_prompt else None),
+        "wikiskill_process_addendum_sha256": getattr(args, "wikiskill_process_addendum_sha256", None),
         "detailed_training_feedback": bool(args.detailed_training_feedback),
+        "atomic_commit_tool": bool(args.atomic_commit_tool),
+        "native_mutation_auto_verify": bool(args.native_mutation_auto_verify),
         "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
         "no_write_rescue_variant": str(args.no_write_rescue_variant),
         "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
         "raw_tool_recovery_rounds": int(args.raw_tool_recovery_rounds),
         "max_agent_steps": int(args.max_agent_steps),
         "max_unmodified_solver_steps": int(args.max_unmodified_solver_steps),
-        "stop_on_training_pass": bool(
-            getattr(args, "stop_on_training_pass", False)
-        ),
-        "precommit_unrestricted_reasoning": bool(
-            args.precommit_unrestricted_reasoning
-        ),
+        "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
+        "precommit_unrestricted_reasoning": bool(args.precommit_unrestricted_reasoning),
         "precommit_format_repair": bool(args.precommit_format_repair),
         "precommit_reasoning_budget": args.precommit_reasoning_budget,
         "sandboxed": bool(args.opencode_sandbox),
         "sandbox_network_mode": args.sandbox_network_mode,
-        "context_compaction_threshold_chars": int(
-            args.context_compaction_threshold_chars
-        ),
+        "context_compaction_threshold_chars": int(args.context_compaction_threshold_chars),
         "context_compaction_tail_chars": int(args.context_compaction_tail_chars),
     }
     payload = {"summary": summary, "records": scored}

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ast
 import json
+import os
 
 from scripts.create_qwen93k_drm_ensemble_notebook import OUTPUT_NOTEBOOK, build_notebook
 
@@ -22,7 +24,7 @@ def test_qwen93k_drm_notebook_contract():
     assert 'SELECTION_ALGORITHM = "score_kgmon"' in source
     assert "ENSEMBLE_DRM_RESERVE_SECONDS" in source
     assert "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2 = 1" in source
-    assert "ENSEMBLE_DRM_GROUP_SIZE = 3" in source
+    assert "ENSEMBLE_DRM_GROUP_SIZE = 1" in source
     assert "ENSEMBLE_DRM_TTT_MAX_STEPS = 1750" in source
     assert "ENSEMBLE_DRM_TTT_EPOCHS_PER_PARENT = 3500" in source
     assert "ENSEMBLE_DRM_TTT_BATCH_SIZE = 12" in source
@@ -31,11 +33,11 @@ def test_qwen93k_drm_notebook_contract():
     assert "arc2026-drm-w1280-step1600k" in source
     assert "arc2026-drm-w1280-code-20260817" in source
     assert "DRM_AIRV_AUGMENTATIONS_PER_TEST_ITEM" in source
-    assert "merge_qwen_with_drm" in source
+    assert "merge_qwen_with_fallback_candidates" in source
     assert "def as_arc_grid" in source
-    assert "treats a Qwen copy of the query input as empty" in source
-    assert "prioritize_drm_task_ids" in source
-    assert '"priority_order": ["both_missing", "missing_second"]' in source
+    assert "No primary grid is removed before a distinct valid replacement" in source
+    assert "prioritize_fallback_items" in source
+    assert '"priority_order": ["both_missing", "missing_second", "missing_first", "invalid"]' in source
     assert 'DRM_NUM_GPUS"] = "auto"' in source
     assert 'DRM_TASK_GROUP_SIZE"] = str(group_size)' in source
     assert 'DRM_TTT_SAMPLING_MODE"] = "materialized_epochs"' in source
@@ -44,16 +46,21 @@ def test_qwen93k_drm_notebook_contract():
     assert 'DRM_TTT_EMA_RATE"] = "0.999"' in source
     assert 'DRM_TTT_DETERMINISTIC"] = "true"' in source
     assert "optimizer=adam_atan2 lr=6e-5" in source
-    assert "limit_task_ids" in source
+    assert "limit_fallback_items" in source
+    assert "write_itemized_fallback_challenges" in source
+    assert "remap_itemized_fallback_candidates" in source
     assert "DRM code preflight failed:" in source
-    assert source.index("DRM code preflight failed:") < source.index("Starting Qwen 93k primary solver...")
+    assert source.index("Starting Qwen 93k primary solver...") < source.index("DRM code preflight failed:")
+    assert source.index("Saved Qwen backup:") < source.index("DRM code preflight failed:")
+    assert 'return bool(os.getenv("KAGGLE_IS_COMPETITION_RERUN"))' not in source
+    assert '{"1", "true", "t", "yes", "y", "on"}' in source
+    assert 'os.replace(tmp_path, CFG.SUBMISSION_PATH)' in source
     assert "_find_drm_root" in source
     assert "DRM code not found under" in source
     assert "DRM_AIRV_TASK_IDS" in source
     assert "cohort_commit" in source
     assert "Published progressive ensemble:" in source
-    assert "load_drm_progress_submissions" in source
-    assert "combine_disjoint_drm_submissions" in source
+    assert "combine_fallback_candidate_maps" in source
     assert "final_notebook_cell" in source
     assert '"wandb"' not in source.split("module_requirements")[1].split("}", 1)[0]
     assert "EVAL_ONLY_KEYS" in source
@@ -83,3 +90,27 @@ def test_qwen93k_drm_notebook_code_cells_compile():
         if text.startswith("%%"):
             text = "\n".join(text.splitlines()[1:])
         compile(text, f"ensemble-cell-{index}", "exec")
+
+
+def test_qwen93k_rerun_detector_parses_false_and_true_values(monkeypatch):
+    notebook = build_notebook()
+    settings_source = "".join(notebook["cells"][2]["source"])
+    settings_source = "\n".join(settings_source.splitlines()[1:])
+    tree = ast.parse(settings_source)
+    function = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "is_rerun"
+    )
+    namespace = {"os": os}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), "is-rerun", "exec"), namespace)
+
+    for value in (None, "", "0", "false", "False", "no", "off"):
+        if value is None:
+            monkeypatch.delenv("KAGGLE_IS_COMPETITION_RERUN", raising=False)
+        else:
+            monkeypatch.setenv("KAGGLE_IS_COMPETITION_RERUN", value)
+        assert namespace["is_rerun"]() is False
+    for value in ("1", "true", "TRUE", "yes", "on"):
+        monkeypatch.setenv("KAGGLE_IS_COMPETITION_RERUN", value)
+        assert namespace["is_rerun"]() is True

@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen3.8 OpenCode cheap-first low32K one-task smoke retry2
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38_opencode_cheap_first_low32k_smoke1_retry2_20260901
+ExecStart=/bin/bash /home/ubuntu/arc2026-staged/qwen38_opencode_cheap_first_low32k_smoke1_retry2_20260901/scripts/launch_gh200b_qwen38_opencode_cheap_first_low32k_smoke1_retry2_20260901.sh
+TimeoutStartSec=540
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

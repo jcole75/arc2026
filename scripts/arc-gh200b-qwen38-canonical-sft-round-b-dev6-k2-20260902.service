@@ -1,0 +1,16 @@
+[Unit]
+Description=Qwen3.8 canonical SFT replicated Round-B development confirmation
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38-canonical-sft-round-b-20260902
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=300s 14400s /home/ubuntu/arc2026-staged/qwen38-canonical-sft-round-b-20260902/scripts/launch_gh200b_qwen38_canonical_sft_round_b_dev6_k2_20260902.sh
+TimeoutStartSec=infinity
+TimeoutStopSec=360
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

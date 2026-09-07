@@ -1,0 +1,17 @@
+[Unit]
+Description=GH200B bounded Qwen3.8 verified-public LoRA-DPO step8 gate
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=300s 7200s /home/ubuntu/arc2026-staged/qwen38-dpo-step8-20260901/scripts/launch_gh200b_qwen38_verified_public_dpo_step8_20260901.sh
+TimeoutStartSec=7500
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

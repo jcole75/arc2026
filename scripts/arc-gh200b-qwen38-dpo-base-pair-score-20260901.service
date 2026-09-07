@@ -1,0 +1,14 @@
+[Unit]
+Description=GH200B Qwen3.8 public DPO base-pair discrimination score
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=300s 4500s /bin/bash /home/ubuntu/arc2026-staged/qwen38-dpo-base-pair-score-20260901/scripts/launch_gh200b_qwen38_verified_public_dpo_base_pair_score_20260901.sh
+TimeoutStartSec=4800
+
+[Install]
+WantedBy=multi-user.target

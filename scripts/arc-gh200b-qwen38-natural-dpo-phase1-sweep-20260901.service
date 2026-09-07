@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen3.8 natural-rollout DPO checkpointed phase1 sweep on GH200B
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/timeout --signal=TERM --kill-after=300s 24000s /home/ubuntu/arc2026-staged/qwen38-natural-dpo-sweep-20260901/scripts/launch_gh200b_qwen38_natural_dpo_phase1_sweep_20260901.sh
+TimeoutStopSec=360
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

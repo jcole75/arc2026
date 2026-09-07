@@ -1,0 +1,9 @@
+FROM vllm/vllm-openai:v0.28.0
+
+COPY Spark-plugin /opt/Spark-plugin
+RUN python3 -m pip install --no-deps --no-build-isolation /opt/Spark-plugin \
+    && python3 -m pytest /opt/Spark-plugin/tests/test_smoke.py -q \
+    && python3 -c "from importlib.metadata import entry_points; assert any(e.name == 'spark2_5' for e in entry_points(group='vllm.general_plugins'))"
+
+ENV VLLM_PLUGINS=spark2_5
+ENV SPARK2_5_PLUGIN_OVERRIDE=1

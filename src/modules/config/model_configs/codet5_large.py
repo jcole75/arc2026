@@ -94,6 +94,10 @@ MODEL_CONFIG: dict[str, Any] = {
     "training": {
         "self_ensemble_count": env_mod.SE,
         "task_group_size": env_mod.GROUP_SIZE,
+        "group_itemized_test_items": _env_bool(
+            "CODET5_GROUP_ITEMIZED_TEST_ITEMS", False
+        ),
+        "deduplicate_ttt_keys": _env_bool("CODET5_DEDUPLICATE_TTT_KEYS", True),
         "model_averaging": False,
         "learning_rate": _env_float("CODET5_LEARNING_RATE", 2e-5),
         "weight_decay": 0.03,

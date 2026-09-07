@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen3.8 canonical SFT29 checkpoint sweep after audited commit-rescue gate
+After=network-online.target docker.service arc-gh200b-qwen38-opencode-commit-rescue-gate8-20260902.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-canonical-sft29-queue-20260902/wait_launch_gh200b_qwen38_canonical_sft29_after_commit_rescue_20260902.sh
+TimeoutStopSec=420
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

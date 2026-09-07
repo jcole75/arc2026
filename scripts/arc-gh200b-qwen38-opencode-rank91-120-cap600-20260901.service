@@ -1,0 +1,15 @@
+[Unit]
+Description=GH200B Qwen3.8 OpenCode visible-SJF ranks 91-120 cap600
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026
+ExecStart=/home/ubuntu/arc2026-staged/qwen38-opencode-rank91-120-cap600-20260901/launch.sh
+TimeoutStartSec=5100
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

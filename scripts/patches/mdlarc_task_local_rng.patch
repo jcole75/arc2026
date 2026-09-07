@@ -1,0 +1,70 @@
+--- a/ttt_airv.py
++++ b/ttt_airv.py
+@@ -28,7 +28,10 @@
+ import evaluate  # noqa: E402
+ import train  # noqa: E402
+ import utils  # noqa: E402
+-from common import build_augmentor, create_dataloader  # noqa: E402
++from common import build_augmentor, create_dataloader, set_seed  # noqa: E402
++
++
++TASK_RNG_SCOPE = "reset torch and CUDA RNG to base seed plus sorted task index before each task"
+ 
+ 
+ def _sha256(path: Path) -> str:
+@@ -116,9 +119,9 @@
+         checkpoint_task_ids = list(checkpoint.get("task_ids", []))
+         new_task_ids = list(getattr(dataset, "new_task_ids", []))
+         requested = (
+-            [value for value in cli.task_ids.split(",") if value]
++            sorted(value for value in cli.task_ids.split(",") if value)
+             if cli.task_ids
+-            else new_task_ids
++            else sorted(new_task_ids)
+         )
+         if not requested or not set(requested) <= set(new_task_ids):
+             raise ValueError("TTT task ids must be unseen ids appended to the checkpoint")
+@@ -148,6 +151,8 @@
+         task_receipts = []
+         for task_index, task_id in enumerate(requested):
+             task_started = perf_counter()
++            task_seed = cli.seed + task_index
++            set_seed(task_seed)
+             model.to(dtype=torch.float32)
+             model.load_state_dict(base_state, strict=True)
+             support_indices = [
+@@ -169,7 +174,7 @@
+                 max_augments=cli.ttt_max_augments,
+                 enable_color=True,
+                 enable_dihedral=True,
+-                seed=cli.seed + task_index,
++                seed=task_seed,
+                 color_apply_to_test_split=False,
+                 dihedral_apply_to_test_split=False,
+             )
+@@ -226,7 +231,7 @@
+             selections = evaluate.run_aaivr_on_results(
+                 results,
+                 top_k=2,
+-                rng=random.Random(cli.seed + task_index),
++                rng=random.Random(task_seed),
+                 is_dihedral_augmented=dihedral_augmented,
+                 color_mappings_by_task=color_maps,
+             )
+@@ -236,6 +241,7 @@
+             submission[task_id] = task_submission[task_id]
+             receipt = {
+                 "task_id": task_id,
++                "task_seed": task_seed,
+                 "support_examples": len(support_indices),
+                 "ttt_steps": cli.ttt_steps,
+                 "generated_views": sum(item.num_generated for item in selections),
+@@ -275,6 +281,8 @@
+             "ttt_normuon_lr": cli.ttt_normuon_lr,
+             "ttt_adamw_lr": cli.ttt_adamw_lr,
+             "ttt_ema_rate": cli.ttt_ema_rate,
++            "task_rng_scope": TASK_RNG_SCOPE,
++            "task_rng_base_seed": cli.seed,
+             "airv_views": cli.airv_views,
+             "eval_batch_size": cli.eval_batch_size,
+             "score": score,

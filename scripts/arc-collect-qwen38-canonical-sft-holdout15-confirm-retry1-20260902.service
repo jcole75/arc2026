@@ -1,0 +1,25 @@
+[Unit]
+Description=Collect and audit GH200B Qwen3.8 SFT holdout15 confirmation retry1
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jcole75
+Environment=SSH_AUTH_SOCK=/run/user/1000/keyring/ssh
+Environment=HOLDOUT_REMOTE=/lambda/nfs/east-3/arc2026-drm/runs/qwen38_canonical_sft_holdout15_confirm_retry1_c8_gh200b_20260902
+Environment=HOLDOUT_ARCHIVE=/media/jcole75/8T/arc2026-runs/qwen38_canonical_sft_holdout15_confirm_retry1_c8_gh200b_20260902
+Environment=HOLDOUT_LOCAL_PLAN=/home/jcole75/arc2026/docs/experiments/qwen38_canonical_sft_holdout15_confirm_retry1_plan_20260902.json
+Environment=HOLDOUT_EXPECTED_PLAN_SHA=60d6b0fe86ad2861c38b25a8e0d3ec0fc4d720a8f0bedd44471e84302734fa5d
+Environment=HOLDOUT_EXPECTED_LAUNCHER_SHA=8530cbd169b55e342014e279c80ac606c30370b3c222e370672ec2c652a2fbef
+Environment=HOLDOUT_LOCAL_SERVICE=/home/jcole75/arc2026/scripts/arc-gh200b-qwen38-canonical-sft-holdout15-confirm-retry1-20260902.service
+Environment=HOLDOUT_EXPECTED_SERVICE_SHA=c8ac50ec06fb922c3c8c229ba8bf676ca5d18f5ade2f4ca321ab54e3a8f7d755
+WorkingDirectory=/home/jcole75/arc2026
+ExecStart=/home/jcole75/arc2026/scripts/collect_audit_qwen38_canonical_sft_holdout15_confirm_20260902.sh
+TimeoutStartSec=10800
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

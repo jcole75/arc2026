@@ -34,23 +34,23 @@ INTRO_MARKDOWN = """# ARC Prize 2026 — Qwen 93k + DRM W1280 safe ensemble
 
 Sequential L4x4 ensemble. The 93k Qwen3-4B notebook (29.03) runs first with
 its original LoRA 64/128, no embed/lm_head, train-aug 4 / eval-aug 2, and
-`score_kgmon` recipe. Width-1280 DRM then uses the executed 5.5/30 recipe:
-clean three-parent cohorts, 1750 optimizer steps, batch 12, 3500 materialized
+`score_kgmon` recipe. Width-1280 DRM then runs one synthetic single-query
+fallback task per NVARC hole: 1750 optimizer steps, batch 12, 3500 materialized
 parent epochs, Adam-Atan2/cosine 6e-5 with 1/7 warmup, EMA 0.999, and AIRV-8.
-The four L4s process independent cohorts concurrently. Cohorts with a query
-missing both Qwen attempts are queued first; only afterward are tasks with a
-real attempt_1 but no attempt_2 queued. Already-answered tasks are excluded.
+The four L4s process independent item cohorts concurrently. Items missing both
+attempts are queued first, then single-slot holes, then label-free invalid
+outputs such as query copies. Already-answered sibling items are excluded.
 
 NVARC_REQUIRE_UNSLOTH_UTILITY_SOURCE and `pip-install-unsloth-flash-patch`
 are required so this kernel stays on the Unsloth L4 runtime.
 
 Qwen already abstains when DFS cannot decode a valid grid under
 `MAX_SCORE = -log(0.2)`. The ensemble keeps every real Qwen attempt_1,
-treats a Qwen copy of the query input as empty, and optionally vacates
-only genuinely absent attempt_2 grids; singleton Qwen seconds are preserved.
-After every completed three-task DRM cohort, a supervisor atomically merges
-the new candidates into `submission.json`. DRM copy-input fallbacks are never
-written into those holes.
+treats a Qwen copy of the query input as replaceable, and preserves singleton
+Qwen seconds. No primary grid is removed before a distinct valid replacement
+is committed. After every completed DRM item, a supervisor atomically merges
+new candidates into `submission.json`. DRM copy-input fallbacks are never
+written into those slots.
 """
 
 
@@ -72,8 +72,8 @@ SETTINGS_FILTER_BLOCK = """
 # placeholder, or copy-input candidates are vacated.
 ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_1 = 1
 ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2 = 1
-# Executed W1280 step-1.6M g3/s1750 top-2 recipe (5.5/30 holdout points).
-ENSEMBLE_DRM_GROUP_SIZE = 3
+# The fallback contract is item-exact: one synthetic query per DRM cohort.
+ENSEMBLE_DRM_GROUP_SIZE = 1
 ENSEMBLE_DRM_TTT_MAX_STEPS = 1750
 ENSEMBLE_DRM_TTT_EPOCHS_PER_PARENT = 3500
 ENSEMBLE_DRM_TTT_BATCH_SIZE = 12
@@ -161,7 +161,35 @@ def apply_runtime_environment() -> None:
     if "from pathlib import Path" not in source:
         source = source.replace("import time\n", "from pathlib import Path\nimport time\n", 1)
     source = source.replace(old_apply, new_apply, 1)
+
+    old_rerun = '''def is_rerun() -> bool:
+    return bool(os.getenv("KAGGLE_IS_COMPETITION_RERUN"))
+'''
+    new_rerun = '''def is_rerun() -> bool:
+    value = os.getenv("KAGGLE_IS_COMPETITION_RERUN")
+    return str(value or "").strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+'''
+    if old_rerun not in source:
+        raise RuntimeError("Could not find Qwen rerun detector to patch")
+    source = source.replace(old_rerun, new_rerun, 1)
     return source
+
+
+def _patch_make_submission(source: str) -> str:
+    """Make the Qwen exception fallback as atomic as its normal write."""
+    old_fallback = '''        with open(CFG.SUBMISSION_PATH, "w") as f:
+            json.dump(submission, f)
+        print(f"*** Wrote fallback {CFG.SUBMISSION_PATH}.")
+'''
+    new_fallback = '''        tmp_path = f"{CFG.SUBMISSION_PATH}.tmp"
+        with open(tmp_path, "w") as f:
+            json.dump(submission, f)
+        os.replace(tmp_path, CFG.SUBMISSION_PATH)
+        print(f"*** Wrote fallback {CFG.SUBMISSION_PATH}.")
+'''
+    if old_fallback not in source:
+        raise RuntimeError("Could not find Qwen fallback submission write to patch")
+    return source.replace(old_fallback, new_fallback, 1)
 
 
 def _module_writefile_cell() -> dict:
@@ -230,13 +258,13 @@ def _preflight_code_dataset() -> Path:
 
 
 try:
-    _preflight_code_dataset()
+    DRM_PREFLIGHT_ROOT = _preflight_code_dataset()
+    DRM_PREFLIGHT_OK = True
 except Exception as exc:
+    DRM_PREFLIGHT_ROOT = None
+    DRM_PREFLIGHT_OK = False
     print("DRM code preflight failed:", exc)
-    if CFG.is_rerun():
-        print("Hidden rerun will still run Qwen and keep that submission if DRM cannot start.")
-    else:
-        raise
+    print("DRM will be skipped if it cannot start; the committed NVARC submission remains live.")
 """
     return {
         "cell_type": "code",
@@ -285,16 +313,16 @@ from pathlib import Path
 
 import settings as CFG
 from qwen_drm_ensemble import (
-    apply_qwen_slot_filter,
     atomic_write_json,
     classify_qwen_slots,
     empty_submission,
-    limit_task_ids,
+    limit_fallback_items,
     load_json,
     load_qwen_occurrence_counts,
-    prioritize_drm_task_ids,
+    prioritize_fallback_items,
     summarize_slot_report,
-    write_remaining_challenges,
+    write_itemized_fallback_challenges,
+    write_itemized_fallback_solutions,
 )
 
 WORKING = Path("/kaggle/working")
@@ -324,21 +352,28 @@ slot_report = classify_qwen_slots(
     min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2", 1)),
 )
 summary = summarize_slot_report(slot_report)
-priority = prioritize_drm_task_ids(slot_report)
+priority = prioritize_fallback_items(slot_report)
 print("Qwen slot summary:", json.dumps(summary, indent=2))
-print("DRM priority queues:", json.dumps(priority, indent=2))
+print(
+    "DRM item priority counts:",
+    json.dumps(
+        {
+            name: len(priority[name])
+            for name in ("both_missing", "missing_second", "missing_first", "invalid")
+        },
+        indent=2,
+    ),
+)
 atomic_write_json(WORKING / "qwen_slot_report.json", {"summary": summary, "slots": slot_report})
 
-# This is a complete, valid fallback before DRM starts. It preserves every
-# genuine Qwen second candidate because the occurrence floor is one.
-filtered_qwen = apply_qwen_slot_filter(qwen_submission, challenges, slot_report)
-atomic_write_json(WORKING / "qwen_filtered_submission.json", filtered_qwen)
-atomic_write_json(FINAL_SUBMISSION, filtered_qwen)
+# Keep the exact NVARC submission live until a distinct valid fallback is
+# available. In particular, a query-copy candidate is not vacated early.
+atomic_write_json(FINAL_SUBMISSION, qwen_submission)
 
 allowed = None if CFG.is_rerun() else getattr(CFG, "EVAL_ONLY_KEYS", None)
 priority_queues = {
-    "both_missing": limit_task_ids(priority["both_missing"], allowed),
-    "missing_second": limit_task_ids(priority["missing_second"], allowed),
+    name: limit_fallback_items(priority[name], allowed)
+    for name in ("both_missing", "missing_second", "missing_first", "invalid")
 }
 solutions = None
 if not CFG.is_rerun() and os.path.exists(CFG.solutions_path()):
@@ -346,28 +381,35 @@ if not CFG.is_rerun() and os.path.exists(CFG.solutions_path()):
 
 REMAINING_DIR.mkdir(parents=True, exist_ok=True)
 phases = []
-for index, name in enumerate(("both_missing", "missing_second")):
-    task_ids = priority_queues[name]
-    if not task_ids:
+for index, name in enumerate(("both_missing", "missing_second", "missing_first", "invalid")):
+    targets = priority_queues[name]
+    if not targets:
         continue
     phase_root = REMAINING_DIR / f"priority_{index}_{name}"
     filename = "arc-agi_test_challenges.json" if CFG.is_rerun() else "arc-agi_evaluation_challenges.json"
     challenge_path = phase_root / filename
-    write_remaining_challenges(challenges, task_ids, challenge_path)
+    manifest = write_itemized_fallback_challenges(
+        challenges,
+        targets,
+        challenge_path,
+        manifest_destination=phase_root / "item_manifest.json",
+        synthetic_prefix=f"drm_{index}_{name}",
+    )
     if solutions is not None:
-        selected_solutions = {task_id: solutions[task_id] for task_id in task_ids if task_id in solutions}
-        if selected_solutions:
-            atomic_write_json(
-                challenge_path.with_name("arc-agi_evaluation_solutions.json"),
-                selected_solutions,
-            )
+        write_itemized_fallback_solutions(
+            solutions,
+            manifest,
+            challenge_path.with_name("arc-agi_evaluation_solutions.json"),
+        )
     phases.append(
         {
             "index": index,
             "name": name,
-            "task_ids": task_ids,
-            "task_count": len(task_ids),
+            "task_ids": manifest["order"],
+            "task_count": len(manifest["order"]),
+            "target_count": len(targets),
             "challenge_path": str(challenge_path),
+            "manifest_path": manifest["manifest_path"],
             "output_dir": str(DRM_OUTPUT / f"priority_{index}_{name}"),
         }
     )
@@ -381,11 +423,11 @@ if CLOCK_PATH.is_file():
 hard_stop = float(clock.get("hard_stop") or (time.time() + 3.5 * 3600))
 final_buffer = int(getattr(CFG, "ENSEMBLE_FINAL_BUFFER_SECONDS", 600))
 remaining_seconds = max(0, int(hard_stop - time.time() - final_buffer))
-group_size = int(getattr(CFG, "ENSEMBLE_DRM_GROUP_SIZE", 3))
+group_size = int(getattr(CFG, "ENSEMBLE_DRM_GROUP_SIZE", 1))
 plan = {
     "format_version": 1,
     "status": "ready" if phases and remaining_seconds > 90 else "skipped",
-    "priority_order": ["both_missing", "missing_second"],
+    "priority_order": ["both_missing", "missing_second", "missing_first", "invalid"],
     "phases": phases,
     "group_size": group_size,
     "gpu_count": 4,
@@ -494,25 +536,26 @@ def _drm_cell() -> dict:
     new_entrypoint = r"""def ensemble_drm_main() -> int:
     from qwen_drm_ensemble import (
         atomic_write_json,
-        combine_disjoint_drm_submissions,
-        load_drm_progress_submissions,
+        combine_fallback_candidate_maps,
         load_json,
-        merge_qwen_with_drm,
+        merge_qwen_with_fallback_candidates,
+        remap_itemized_fallback_candidates,
     )
     import settings as CFG
     import time as ensemble_time
 
     working = Path("/kaggle/working")
     final_submission = working / "submission.json"
-    filtered_path = working / "qwen_filtered_submission.json"
+    primary_path = working / "qwen_submission.json"
     slot_report_path = working / "qwen_slot_report.json"
     output_root = working / "drm-output"
     progress_path = working / "ensemble_merge_stats.json"
+    pre_drm_candidates_path = working / "pre_drm_fallback_candidates.json"
     plan_path = Path(os.environ["DRM_PRIORITY_PLAN_PATH"])
 
     plan = load_json(plan_path)
     challenges = load_json(CFG.challenges_path())
-    filtered_qwen = load_json(filtered_path)
+    primary_qwen = load_json(primary_path)
     saved_report = load_json(slot_report_path)
     slot_report = saved_report["slots"]
     output_root.mkdir(parents=True, exist_ok=True)
@@ -521,11 +564,30 @@ def _drm_cell() -> dict:
 
     def publish_progress(trigger: str, phase_name: str | None) -> dict:
         nonlocal revision
-        phase_submissions = load_drm_progress_submissions(output_root)
-        combined_drm = combine_disjoint_drm_submissions(phase_submissions)
-        merged, stats = merge_qwen_with_drm(
-            filtered_qwen,
-            combined_drm,
+        candidate_maps = []
+        if pre_drm_candidates_path.is_file():
+            try:
+                candidate_maps.append(load_json(pre_drm_candidates_path))
+            except Exception as exc:
+                print("Ignoring incomplete pre-DRM candidate snapshot:", exc, flush=True)
+        committed_phase_count = 0
+        for phase in plan.get("phases", []):
+            phase_submission = Path(phase["output_dir"]) / "submission.json"
+            manifest_path = Path(phase["manifest_path"])
+            if not phase_submission.is_file() or not manifest_path.is_file():
+                continue
+            try:
+                phase_payload = load_json(phase_submission)
+                candidate_maps.append(
+                    remap_itemized_fallback_candidates(phase_payload, manifest_path)
+                )
+                committed_phase_count += 1
+            except Exception as exc:
+                print("Ignoring incomplete DRM progress snapshot:", phase_submission, exc, flush=True)
+        combined_candidates = combine_fallback_candidate_maps(candidate_maps)
+        merged, stats = merge_qwen_with_fallback_candidates(
+            primary_qwen,
+            combined_candidates,
             challenges,
             slot_report,
         )
@@ -535,8 +597,8 @@ def _drm_cell() -> dict:
                 "progress_revision": revision,
                 "trigger": trigger,
                 "phase": phase_name,
-                "drm_priority_submission_count": len(phase_submissions),
-                "drm_task_count_observed": len(combined_drm),
+                "drm_priority_submission_count": committed_phase_count,
+                "drm_item_count_observed": len(combined_candidates),
                 "published_unix": ensemble_time.time(),
             }
         )
@@ -549,7 +611,7 @@ def _drm_cell() -> dict:
             f"revision={revision}",
             f"trigger={trigger}",
             f"phase={phase_name}",
-            f"DRM_tasks={len(combined_drm)}",
+            f"DRM_items={len(combined_candidates)}",
             flush=True,
         )
         return stats
@@ -598,7 +660,7 @@ def _drm_cell() -> dict:
             "Starting DRM priority phase:",
             phase_name,
             f"tasks={phase['task_count']}",
-            "group_size=3",
+            f"group_size={plan.get('group_size', 1)}",
             "GPUs=auto",
             f"deadline_seconds={remaining_seconds}",
             flush=True,
@@ -673,25 +735,24 @@ import settings as CFG
 from qwen_drm_ensemble import (
     atomic_write_json,
     classify_qwen_slots,
-    combine_disjoint_drm_submissions,
+    combine_fallback_candidate_maps,
     empty_submission,
-    load_drm_progress_submissions,
     load_json,
     load_qwen_occurrence_counts,
-    merge_qwen_with_drm,
+    merge_qwen_with_fallback_candidates,
+    remap_itemized_fallback_candidates,
 )
 
 WORKING = Path("/kaggle/working")
-QWEN_FILTERED = WORKING / "qwen_filtered_submission.json"
 QWEN_BACKUP = WORKING / "qwen_submission.json"
 SLOT_REPORT_PATH = WORKING / "qwen_slot_report.json"
 DRM_OUTPUT = WORKING / "drm-output"
 FINAL_SUBMISSION = WORKING / "submission.json"
+PLAN_PATH = WORKING / "drm_priority_plan.json"
+PRE_DRM_CANDIDATES = WORKING / "pre_drm_fallback_candidates.json"
 
 challenges = load_json(CFG.challenges_path())
-if QWEN_FILTERED.is_file():
-    qwen_submission = load_json(QWEN_FILTERED)
-elif QWEN_BACKUP.is_file():
+if QWEN_BACKUP.is_file():
     qwen_submission = load_json(QWEN_BACKUP)
 elif FINAL_SUBMISSION.is_file():
     qwen_submission = load_json(FINAL_SUBMISSION)
@@ -709,11 +770,35 @@ if not slot_report:
         min_occurrences_attempt_1=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_1", 1)),
         min_occurrences_attempt_2=int(getattr(CFG, "ENSEMBLE_QWEN_MIN_OCCURRENCES_ATTEMPT_2", 1)),
     )
-phase_submissions = load_drm_progress_submissions(DRM_OUTPUT)
-drm_submission = combine_disjoint_drm_submissions(phase_submissions)
-merged, stats = merge_qwen_with_drm(qwen_submission, drm_submission, challenges, slot_report)
-stats["drm_priority_submission_count"] = len(phase_submissions)
-stats["drm_task_count_observed"] = len(drm_submission)
+plan = load_json(PLAN_PATH) if PLAN_PATH.is_file() else {"phases": []}
+candidate_maps = []
+if PRE_DRM_CANDIDATES.is_file():
+    try:
+        candidate_maps.append(load_json(PRE_DRM_CANDIDATES))
+    except Exception as exc:
+        print("Ignoring incomplete pre-DRM candidate snapshot:", exc)
+committed_phase_count = 0
+for phase in plan.get("phases", []):
+    phase_submission = Path(phase["output_dir"]) / "submission.json"
+    manifest_path = Path(phase["manifest_path"])
+    if not phase_submission.is_file() or not manifest_path.is_file():
+        continue
+    try:
+        candidate_maps.append(
+            remap_itemized_fallback_candidates(load_json(phase_submission), manifest_path)
+        )
+        committed_phase_count += 1
+    except Exception as exc:
+        print("Ignoring incomplete final DRM snapshot:", phase_submission, exc)
+combined_candidates = combine_fallback_candidate_maps(candidate_maps)
+merged, stats = merge_qwen_with_fallback_candidates(
+    qwen_submission,
+    combined_candidates,
+    challenges,
+    slot_report,
+)
+stats["drm_priority_submission_count"] = committed_phase_count
+stats["drm_item_count_observed"] = len(combined_candidates)
 stats["trigger"] = "final_notebook_cell"
 atomic_write_json(FINAL_SUBMISSION, merged)
 atomic_write_json(WORKING / "ensemble_merge_stats.json", stats)
@@ -750,12 +835,13 @@ def build_notebook() -> dict:
         "source": _lines(INTRO_MARKDOWN),
     }
     cells[2]["source"] = _lines(_patch_settings(_as_text(cells[2]["source"])))
+    cells[7]["source"] = _lines(_patch_make_submission(_as_text(cells[7]["source"])))
     cells[9] = _module_writefile_cell()
     cells.extend(
         [
-            _drm_preflight_cell(),
             _run_qwen_cell(),
             _handoff_cell(),
+            _drm_preflight_cell(),
             _drm_cell(),
             _merge_cell(),
         ]

@@ -1,0 +1,128 @@
+--- a/src/common.py
++++ b/src/common.py
+@@ -772,6 +772,88 @@
+     }
+ 
+ 
++def collate_examples_padded(
++    batch: List[SequenceExample],
++    pad_token_id: int = END_TOKEN_ID,
++    augment_selector: Optional[
++        Callable[[SequenceExample], Tuple[Optional[torch.Tensor], Optional[int]]]
++    ] = None,
++) -> Dict[str, torch.Tensor]:
++    """Right-pad a training batch for the SDPA fallback path.
++
++    Packed batches require the optional flash-attn varlen extension.  This
++    equivalent collation path keeps task-local TTT usable on CUDA systems that
++    provide PyTorch SDPA but not that extension.
++    """
++    if not batch:
++        raise ValueError("Empty batch encountered during collation.")
++
++    selected = []
++    for example in batch:
++        tokens = example.tokens
++        sep_index = example.sep_index
++        cached_positions = getattr(example, "cached_positions", None)
++        mapping = None
++        transform_index = None
++        dihedral_id = 0
++        if augment_selector is not None:
++            mapping, transform_index = augment_selector(example)
++        if transform_index is not None:
++            if transform_index < 0 or transform_index >= 8:
++                raise ValueError(
++                    f"Invalid dihedral index {transform_index} for example {example.task_id}."
++                )
++            dihedral_id = int(transform_index)
++            tokens_by_dihedral = getattr(example, "tokens_by_dihedral", None)
++            if tokens_by_dihedral:
++                tokens = tokens_by_dihedral[transform_index]
++                cached_by_dihedral = getattr(example, "cached_positions_by_dihedral", None)
++                if cached_by_dihedral:
++                    cached_positions = cached_by_dihedral[transform_index]
++                sep_by_dihedral = getattr(example, "sep_index_by_dihedral", None)
++                if sep_by_dihedral:
++                    sep_index = sep_by_dihedral[transform_index]
++        if mapping is not None:
++            tokens = mapping[tokens]
++        selected.append(
++            (example, tokens, cached_positions, int(tokens.size(0)), sep_index, dihedral_id)
++        )
++
++    batch_size = len(selected)
++    max_len = max(item[3] for item in selected)
++    input_ids = torch.full((batch_size, max_len), pad_token_id, dtype=torch.long)
++    attention_mask = torch.zeros((batch_size, max_len), dtype=torch.bool)
++    example_ids = torch.zeros(batch_size, dtype=torch.long)
++    dihedral_ids = torch.zeros(batch_size, dtype=torch.long)
++    sep_indices = torch.zeros(batch_size, dtype=torch.long)
++    positions_3d = torch.zeros((batch_size, max_len, 3), dtype=torch.long)
++
++    for idx, (example, tokens, cached_positions, seq_len, sep_index, dihedral_id) in enumerate(selected):
++        input_ids[idx, :seq_len] = tokens
++        attention_mask[idx, :seq_len] = True
++        example_ids[idx] = example.example_id
++        dihedral_ids[idx] = dihedral_id
++        sep_indices[idx] = sep_index
++        if cached_positions is None:
++            fake_batch = tokens.unsqueeze(0)
++            mask = torch.ones_like(fake_batch, dtype=torch.bool)
++            cached_positions = compute_positions_3d(fake_batch, mask).squeeze(0)
++        positions_3d[idx, :seq_len] = cached_positions
++
++    return {
++        "input_ids": input_ids,
++        "attention_mask": attention_mask,
++        "has_padding": any(item[3] != max_len for item in selected),
++        "example_ids": example_ids,
++        "dihedral_ids": dihedral_ids,
++        "sep_indices": sep_indices,
++        "positions_3d": positions_3d,
++        "task_ids": [example.task_id for example in batch],
++        "splits": [example.split for example in batch],
++        "has_output": [example.has_output for example in batch],
++    }
++
++
+ def create_dataloader(
+     dataset: ARCExampleDataset,
+     batch_size: int,
+@@ -781,14 +863,16 @@
+         Callable[[SequenceExample], Tuple[Optional[torch.Tensor], Optional[int]]]
+     ] = None,
+     use_length_bucketing: bool = True,
++    use_packed_collation: bool = True,
+ ) -> DataLoader:
++    collator = collate_examples if use_packed_collation else collate_examples_padded
+     if augment_selector is not None:
+         collate_fn = functools.partial(
+-            collate_examples,
++            collator,
+             augment_selector=augment_selector,
+         )
+     else:
+-        collate_fn = collate_examples
++        collate_fn = collator
+ 
+     if use_length_bucketing:
+         lengths = getattr(dataset, "sequence_lengths", None)
+--- a/ttt_airv.py
++++ b/ttt_airv.py
+@@ -179,6 +179,7 @@
+                 shuffle=True,
+                 augment_selector=ttt_augmentor.select_for_example,
+                 use_length_bucketing=False,
++                use_packed_collation=False,
+             )
+             optimizer = train._build_optimizer(
+                 _optimizer_args(cli),
+@@ -269,6 +270,7 @@
+             "evaluated_task_count": len(requested),
+             "ttt_steps_per_task": cli.ttt_steps,
+             "ttt_complete_task_batch_cap": cli.ttt_batch_size,
++            "ttt_attention_backend": "padded_sdpa",
+             "ttt_max_augments": cli.ttt_max_augments,
+             "ttt_normuon_lr": cli.ttt_normuon_lr,
+             "ttt_adamw_lr": cli.ttt_adamw_lr,

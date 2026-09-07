@@ -1,0 +1,18 @@
+[Unit]
+Description=Qwen3.8 full-context native-action AWBC v3 training and validation gate
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38-full-context-awbc-v3-20260902
+EnvironmentFile=/home/ubuntu/arc2026-staged/qwen38-full-context-awbc-v3-20260902/ownership.env
+ExecStart=/usr/bin/bash /home/ubuntu/arc2026-staged/qwen38-full-context-awbc-v3-20260902/scripts/launch_gh200b_qwen38_full_context_awbc_v3_20260902.sh
+TimeoutStartSec=21600
+TimeoutStopSec=600
+KillSignal=SIGTERM
+SuccessExitStatus=0
+
+[Install]
+WantedBy=multi-user.target

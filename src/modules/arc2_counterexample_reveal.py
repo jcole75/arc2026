@@ -136,6 +136,16 @@ def next_reveal(
     )
 
 
-def initial_reveal(task: dict[str, Any]) -> tuple[int, ...]:
-    """Return the single smallest deterministic training pair."""
-    return (stable_pair_order(task)[0],)
+def initial_reveal(task: dict[str, Any], count: int = 1) -> tuple[int, ...]:
+    """Return ``count`` smallest deterministic training pairs.
+
+    The one-pair default preserves the original protocol.  A two-pair start is
+    useful for testing whether a minimally informative initial hypothesis can
+    avoid the long corrective conversations observed in the one-pair arm.
+    """
+    order = stable_pair_order(task)
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("initial reveal count must be a positive integer")
+    if count > len(order):
+        raise ValueError("initial reveal count exceeds training-pair count")
+    return order[:count]

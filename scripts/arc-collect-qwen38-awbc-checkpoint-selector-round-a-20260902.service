@@ -1,0 +1,19 @@
+[Unit]
+Description=Collect and independently score Qwen3.8 AWBC checkpoint selector Round-A
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# simple keeps RuntimeMaxSec effective for the controller-side wait/collection
+# process; normal completion still leaves the service inactive.
+Type=simple
+User=jcole75
+WorkingDirectory=/home/jcole75/arc2026
+ExecStart=/usr/bin/bash /home/jcole75/arc2026/scripts/collect_audit_qwen38_awbc_checkpoint_selector_round_a_20260902.sh
+RuntimeMaxSec=172800
+TimeoutStartSec=infinity
+TimeoutStopSec=300
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

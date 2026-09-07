@@ -89,6 +89,35 @@ def test_default_push_regenerates_notebook_before_export(
         assert command[command.index("--docker-image-pinning-type") + 1] == "original"
 
 
+def test_nvarc_push_can_preserve_exact_frozen_notebook(monkeypatch):
+    module = _load_script("push_nvarc_opencode_kernel")
+    monkeypatch.setattr(
+        module,
+        "parse_args",
+        lambda: SimpleNamespace(
+            source=module.DEFAULT_SOURCE,
+            kernel_id="jcole75/test-kernel",
+            title="test",
+            timeout=60,
+            min_remaining_gpu_hours=1.0,
+            no_regenerate=True,
+            public=False,
+        ),
+    )
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+
+    assert module.main() == 0
+    assert len(calls) == 1
+    assert calls[0][0][1] == str(module.ROOT / "scripts/push_kaggle_kernel.py")
+    assert calls[0][1] == {"check": False}
+
+
 @pytest.mark.parametrize(
     "script_name",
     [

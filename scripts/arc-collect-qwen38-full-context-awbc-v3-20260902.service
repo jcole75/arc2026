@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect and independently audit Qwen3.8 full-context AWBC v3
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jcole75
+WorkingDirectory=/home/jcole75/arc2026
+EnvironmentFile=/home/jcole75/arc2026/eval_out/qwen38_opencode_full_context_awbc_v3_postrelease_ownership.env
+ExecStart=/usr/bin/bash /home/jcole75/arc2026/scripts/collect_audit_qwen38_full_context_awbc_v3_20260902.sh
+TimeoutStartSec=28800
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

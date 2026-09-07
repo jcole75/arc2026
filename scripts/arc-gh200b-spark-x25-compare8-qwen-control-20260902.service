@@ -1,0 +1,16 @@
+[Unit]
+Description=Qwen3.8 control for Spark-X2.5 OpenCode residual compare8
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/spark-x25-compare8-qwen-control-20260902
+ExecStart=/home/ubuntu/arc2026-staged/spark-x25-compare8-qwen-control-20260902/launch_gh200b_spark_x25_compare8_qwen_control_20260902.sh
+TimeoutStartSec=3600
+TimeoutStopSec=180
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

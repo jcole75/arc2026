@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rent one verified two-L4 Vast offer under exact daily/account limits."""
+"""Rent one verified L4 Vast offer under exact daily/account limits."""
 
 from __future__ import annotations
 
@@ -43,6 +43,7 @@ def main() -> int:
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--label", required=True)
+    parser.add_argument("--num-gpus", type=int, choices=(1, 2, 4), default=2)
     parser.add_argument("--daily-limit", type=float, default=5.0)
     parser.add_argument("--reserve-dollars", type=float, default=2.1)
     parser.add_argument("--max-dph", type=float, default=0.70)
@@ -109,7 +110,7 @@ def main() -> int:
 
     offers_payload = {
         "gpu_name": {"in": ["L4"]},
-        "num_gpus": {"eq": 2},
+        "num_gpus": {"eq": args.num_gpus},
         "gpu_ram": {"gte": 23000},
         "reliability": {"gte": args.min_reliability},
         "verified": {"eq": True},
@@ -133,7 +134,9 @@ def main() -> int:
         key=lambda row: (float(row.get("dph_total") or 1e9), -float(row.get("reliability") or 0)),
     )
     if not eligible:
-        raise SystemExit("no verified two-L4 offer satisfies the frozen price/network filters")
+        raise SystemExit(
+            f"no verified {args.num_gpus}-L4 offer satisfies the frozen price/network filters"
+        )
     offer = eligible[0]
     result = post_json(
         f"{API_ROOT}/v0/asks/{int(offer['id'])}/",

@@ -174,6 +174,7 @@ def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
     assert args.task_panel_manifest is None
     assert args.task_panel is None
     assert args.wikiskill_process_addendum_file is None
+    assert args.post_code_second_candidate is False
 
 
 def test_visible_sjf_orders_within_priority_without_test_labels():
@@ -256,6 +257,64 @@ def test_task_panel_manifest_pins_challenges_and_selected_ids(tmp_path):
             challenges_path=challenges_path,
             challenges={**challenges, "c": challenges["a"]},
         )
+
+
+def test_vast_sjf_smoke2_panel_is_accepted_and_pins_smallest_tasks():
+    challenges_path = (
+        ROOT
+        / "dist/kaggle-datasets/arc2-holdout30-drm-test"
+        / "arc-agi-2_evaluation_holdout30_challenges.json"
+    )
+    manifest_path = (
+        ROOT
+        / "docs/experiments"
+        / "qwen38_q4_sjf_codeonly_smoke2_vast_panel_20260903.json"
+    )
+    challenges = json.loads(challenges_path.read_text())
+
+    task_ids, provenance = runner.load_task_panel(
+        manifest_path,
+        panel="dev",
+        challenges_path=challenges_path,
+        challenges=challenges,
+    )
+
+    assert task_ids == ["78332cb0", "d35bdbdc"]
+    assert provenance["protocol"] == "arc-label-free-fixed-panels-v1"
+    assert provenance["task_ids"] == task_ids
+
+
+def test_worker_budget_is_clamped_to_remaining_scheduler_window(monkeypatch):
+    args = SimpleNamespace(
+        stage_timeout=1200.0,
+        no_write_rescue_timeout=600.0,
+        stop_at_unix=2000.0,
+    )
+    monkeypatch.setattr(runner.time, "time", lambda: 1000.0)
+
+    bounded = runner._bounded_worker_args(args, "http://model")
+
+    assert bounded.base_url == "http://model"
+    assert bounded.stage_timeout == 990.0
+    assert bounded.no_write_rescue_timeout == 0.0
+    assert bounded.scheduler_deadline_clamped is True
+    assert args.stage_timeout == 1200.0
+    assert args.no_write_rescue_timeout == 600.0
+
+
+def test_worker_budget_preserves_full_stage_and_rescue_when_they_fit(monkeypatch):
+    args = SimpleNamespace(
+        stage_timeout=1200.0,
+        no_write_rescue_timeout=600.0,
+        stop_at_unix=4000.0,
+    )
+    monkeypatch.setattr(runner.time, "time", lambda: 1000.0)
+
+    bounded = runner._bounded_worker_args(args, "http://model")
+
+    assert bounded.stage_timeout == 1200.0
+    assert bounded.no_write_rescue_timeout == 600.0
+    assert bounded.scheduler_deadline_clamped is False
 
 
 def test_adaptive_airv_runs_two_label_free_whole_task_views_and_inverts(
@@ -424,6 +483,7 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
         stop_on_training_pass=False,
         single_code_only=False,
         code_only_phase2_prompt=False,
+        post_code_second_candidate=False,
         prompt_only_test_inputs=False,
         solver_use_precommit_reasoning=False,
         opencode_sandbox=True,
@@ -475,6 +535,7 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
     assert manifest["settings"]["precommit_format_repair"] is True
     assert manifest["settings"]["single_code_only"] is False
     assert manifest["settings"]["code_only_phase2_prompt"] is False
+    assert manifest["settings"]["post_code_second_candidate"] is False
     assert manifest["settings"]["prompt_only_test_inputs"] is False
     assert manifest["settings"]["stop_on_training_pass"] is False
     assert manifest["settings"]["max_agent_steps"] == 0
@@ -510,6 +571,15 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
     changed_code_only_prompt.code_only_phase2_prompt = True
     assert runner._resume_manifest(
         changed_code_only_prompt,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    ) != manifest
+
+    changed_post_code_second = SimpleNamespace(**vars(args))
+    changed_post_code_second.post_code_second_candidate = True
+    assert runner._resume_manifest(
+        changed_post_code_second,
         challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
         selected_jobs=manifest["selected_jobs"],
         **kwargs,

@@ -1,0 +1,15 @@
+[Unit]
+Description=Qwen3.8 OpenCode cheap-first plus fresh xhigh fallback dev4
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/arc2026-staged/qwen38_opencode_cheap_first_fallback_dev4_20260901
+ExecStart=/bin/bash /home/ubuntu/arc2026-staged/qwen38_opencode_cheap_first_fallback_dev4_20260901/scripts/launch_gh200b_qwen38_opencode_cheap_first_fallback_dev4_20260901.sh
+TimeoutStartSec=1900
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
