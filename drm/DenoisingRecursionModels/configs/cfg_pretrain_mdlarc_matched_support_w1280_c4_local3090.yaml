@@ -1,0 +1,29 @@
+# Random-init, puzzle-ID-free DRM comparison against mdlARC on its frozen data.
+defaults:
+  - cfg_pretrain_support_idfree_w1280_c4
+  - _self_
+
+global_batch_size: 16
+epochs: 1000
+max_steps: 1700
+online_train_steps: 1700
+support_complete_puzzles: true
+
+lr: 1e-4
+lr_min_ratio: 0.1
+lr_warmup_steps: 100
+checkpoint_interval_steps: 170
+checkpoint_keep: 4
+save_optimizer_state: true
+
+# mdlARC uses D4 and non-background color permutations, but no translations.
+augment_train: true
+augment_dihedral: true
+augment_color: true
+augment_color_include_black: false
+augment_translate: false
+
+disable_compile: true
+eval_interval: null
+data_paths_test: []
+evaluators: []

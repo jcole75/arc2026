@@ -1,0 +1,6 @@
+# Learned puzzle-ID control matched to the support-conditioned W1280-C4 trunk.
+defaults:
+  - drm_width_1280
+  - _self_
+
+L_cycles: 4

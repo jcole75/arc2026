@@ -182,6 +182,37 @@ def test_nonaggregated_begin_eval_clears_view_product_state(tmp_path) -> None:
     assert evaluator._local_view_products == {}
 
 
+def test_evaluator_allows_training_only_ids_outside_query_contract(tmp_path) -> None:
+    root = tmp_path / "data"
+    puzzles = {
+        "query_task": {
+            "train": [],
+            "test": [{"input": [[0]], "output": [[0]]}],
+        }
+    }
+    _write_evaluator_contract(
+        root,
+        identifiers=["<blank>", "training_only", "query_task"],
+        test_puzzles=puzzles,
+    )
+    (root / "test").mkdir()
+    np.save(
+        root / "test/all__puzzle_identifiers.npy",
+        np.asarray([2], dtype=np.int32),
+    )
+
+    evaluator = ARC(
+        data_path=str(root),
+        eval_metadata=SimpleNamespace(
+            blank_identifier_id=0,
+            num_puzzle_identifiers=3,
+            sets=["all"],
+        ),
+    )
+
+    assert evaluator.identifier_map[2] == "query_task"
+
+
 def test_evaluator_rebinds_identifier_map_without_losing_ensemble_votes(
     tmp_path,
 ) -> None:

@@ -130,7 +130,7 @@ class ARC:
             self.test_puzzles,
             self.query_labels_available,
         ) = self._load_data_contract(data_path)
-        self._validate_identifier_contract(eval_metadata)
+        self._validate_identifier_contract(data_path, eval_metadata)
         if self.save_support_view_outcomes and not self.query_labels_available:
             raise ValueError(
                 "support-view correctness diagnostics require real query labels"
@@ -210,8 +210,38 @@ class ARC:
                 )
         return identifiers, test_puzzles, query_labels_available
 
+    @staticmethod
+    def _active_evaluation_identifier_ids(
+        data_path: str,
+        eval_metadata: PuzzleDatasetMetadata,
+    ) -> Optional[set[int]]:
+        """Return IDs present in the test split when serialized arrays exist.
+
+        A transductive dataset may intentionally share one global identifier
+        table between a broad training pool and a smaller evaluation subset.
+        Training-only identifiers need not resolve to query tasks, but every ID
+        actually present in the test arrays still must.
+        """
+
+        set_names = getattr(eval_metadata, "sets", None)
+        if not set_names:
+            return None
+        active: set[int] = set()
+        for set_name in set_names:
+            path = os.path.join(
+                data_path,
+                "test",
+                f"{set_name}__puzzle_identifiers.npy",
+            )
+            if not os.path.isfile(path):
+                return None
+            active.update(int(value) for value in np.load(path, mmap_mode="r"))
+        return active
+
     def _validate_identifier_contract(
-        self, eval_metadata: PuzzleDatasetMetadata
+        self,
+        data_path: str,
+        eval_metadata: PuzzleDatasetMetadata,
     ) -> None:
         blank_identifier_id = eval_metadata.blank_identifier_id
         if (
@@ -229,9 +259,20 @@ class ARC:
             raise ValueError(
                 "ARC evaluator identifier count disagrees with dataset metadata"
             )
-        for identifier_id, identifier in enumerate(self.identifier_map):
+        active_ids = self._active_evaluation_identifier_ids(
+            data_path, eval_metadata
+        )
+        identifiers_to_validate = (
+            range(len(self.identifier_map)) if active_ids is None else active_ids
+        )
+        for identifier_id in identifiers_to_validate:
+            if not 0 <= identifier_id < len(self.identifier_map):
+                raise ValueError(
+                    "ARC test split contains an identifier outside identifiers.json"
+                )
             if identifier_id == blank_identifier_id:
                 continue
+            identifier = self.identifier_map[identifier_id]
             original_name, _inverse_fn = inverse_aug(identifier)
             if original_name not in self.test_puzzles:
                 raise ValueError(
@@ -258,7 +299,7 @@ class ARC:
                 "rebound ARC dataset changes query-label availability"
             )
         self.identifier_map = identifiers
-        self._validate_identifier_contract(eval_metadata)
+        self._validate_identifier_contract(data_path, eval_metadata)
 
     def _task_group(self, name: str) -> Optional[str]:
         matches = [

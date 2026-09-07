@@ -1,0 +1,12 @@
+defaults:
+  - cfg_pretrain_mdlarc_matched_support_w1280_c4_local3090
+  - _self_
+
+evaluators:
+  - name: arc@ARC
+    submission_K: 2
+    pass_Ks: [1, 2, 5, 10]
+    aggregated_voting: true
+
+eval_seed: 42
+eval_trajectory_mode: "off"

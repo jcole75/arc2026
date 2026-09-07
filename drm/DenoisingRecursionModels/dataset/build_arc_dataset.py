@@ -27,6 +27,10 @@ class DataProcessConfig(BaseModel):
     color_permutation_mode: Literal[
         "black_fixed_random", "full_palette_balanced"
     ] = "black_fixed_random"
+    # Preserve the historical builder behavior by default.  Experiments that
+    # need top-left-aligned source examples can disable the one-time serialized
+    # translation and still opt into fresh online translation during training.
+    translate_train_serialization: bool = True
 
 ARCMaxGridSize = 30
 ARCAugmentRetriesFactor = 5
@@ -400,7 +404,9 @@ def convert_dataset(config: DataProcessConfig):
         os.makedirs(os.path.join(config.output_dir, split_name), exist_ok=True)
 
         # Translational augmentations
-        enable_translational_augment = split_name == "train"
+        enable_translational_augment = (
+            split_name == "train" and config.translate_train_serialization
+        )
 
         # Statistics
         total_examples = 0

@@ -1,0 +1,31 @@
+# Random-init learned-ID DRM control on the frozen mdlARC data snapshot.
+defaults:
+  - cfg_pretrain_80_15_5
+  - override arch: drm_id_w1280_c4
+  - _self_
+
+global_batch_size: 32
+# Eleven iterator epochs are required because this grouped sampler yields only
+# 1,614 batches for a ten-epoch chunk. max_steps still stops at exactly 1,700.
+epochs: 11
+max_steps: 1700
+checkpoint_interval_steps: 170
+checkpoint_keep: 4
+save_optimizer_state: true
+
+lr: 1e-4
+lr_min_ratio: 0.1
+lr_warmup_steps: 100
+
+support_context: false
+support_max_examples: 8
+augment_train: true
+augment_dihedral: true
+augment_color: true
+augment_color_include_black: false
+augment_translate: false
+
+disable_compile: true
+eval_interval: null
+data_paths_test: []
+evaluators: []
