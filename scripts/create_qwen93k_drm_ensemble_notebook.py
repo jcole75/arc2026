@@ -19,6 +19,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from create_drm_w1280_best_submission_notebook import build_code as build_drm_code  # noqa: E402
+from kaggle_ensemble_storage import audit_nvarc_storage_policy, patch_drm_cell  # noqa: E402
 
 
 SOURCE_NOTEBOOK = ROOT / "notebooks" / "qwen-4b-93k-final-l64-128-noemb-n4-2-kaggle.ipynb"
@@ -717,6 +718,7 @@ else:
     drm_code = drm_code.replace(old_entrypoint, new_entrypoint, 1)
     if "def ensemble_drm_main()" not in drm_code:
         raise RuntimeError("Failed to wrap DRM notebook entrypoint for ensemble use")
+    drm_code = patch_drm_cell(drm_code)
     return {
         "cell_type": "code",
         "execution_count": None,
@@ -867,6 +869,7 @@ def build_notebook() -> dict:
         "nbformat": 4,
         "nbformat_minor": 5,
     }
+    audit_nvarc_storage_policy(notebook)
     return notebook
 
 

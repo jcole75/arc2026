@@ -41,3 +41,14 @@ def test_encoding_masks_prompt_and_keeps_assistant_loss():
     boundary = next(index for index, label in enumerate(example.labels) if label != -100)
     assert all(label == -100 for label in example.labels[:boundary])
     assert example.labels[boundary:] == example.input_ids[boundary:]
+
+
+def test_load_rows_accepts_verified_reasoning_trajectory(tmp_path):
+    row = _row()
+    row["schema"] = "qwen-reasoning-pseudocode-code-distill-corpus-v2"
+    row["messages"][1]["content"] = (
+        "<think>\nCompare the objects.\n</think>\n\n" + row["messages"][1]["content"]
+    )
+    path = tmp_path / "reasoning.jsonl"
+    path.write_text(__import__("json").dumps(row) + "\n")
+    assert load_rows(path) == [row]

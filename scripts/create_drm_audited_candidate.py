@@ -3,7 +3,8 @@ import ast
 import json
 from pathlib import Path
 
-from create_drm_w1280_best_submission_notebook import build_code, _replace_once
+from create_drm_w1280_best_submission_notebook import _replace_once, build_code
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / 'notebooks/arc-2026-drm-audited-candidate.ipynb'
@@ -34,7 +35,8 @@ def build():
     start = code.index('# Proven width-1280')
     end = code.index('USER_CONFIG =', start)
     code = code[:start] + '# Provisional g3 candidate; not a proven explanation of the score gap.\n' + code[end:]
-    plan = json.loads((Path('/media/jcole75/8T/arc2026-runs/drm569_local_reproduction_20260904') / 'plan.json').read_text())
+    plan_path = Path('/media/jcole75/8T/arc2026-runs/drm569_local_reproduction_20260904') / 'plan.json'
+    plan = json.loads(plan_path.read_text())
     code += '\nEXPECTED_RUNTIME_HASHES = ' + repr(plan['runtime_sha256']) + '\n'
     code += 'EXPECTED_CHECKPOINT_SHA = "d4127c1c82f2c207594c25a8ac6acbabd2696edcacf41a5c165699e9bf292c00"\n'
     code += (ROOT / 'scripts/drm_submission_coverage.py').read_text() + '\n'
@@ -83,18 +85,26 @@ if __name__ == "__main__":
     return code
 
 
-def main():
-    code = build()
-    doc = {'nbformat': 4, 'nbformat_minor': 5,
-           'metadata': {'kernelspec': {'display_name': 'Python 3', 'language': 'python', 'name': 'python3'},
-                        'kaggle': {'accelerator': 'nvidiaL4', 'isGpuEnabled': True, 'isInternetEnabled': False}},
-           'cells': [{'cell_type': 'markdown', 'metadata': {}, 'id': 'status',
-                      'source': ['DRM W1280: group3, 1750-update cap, 3500 epochs, pool0 plus online augmentation, AIRV128/batch32. Best-guess candidate; score gap unresolved. Public structural smoke only; full hidden rerun.']},
-                     {'cell_type': 'code', 'metadata': {}, 'id': 'runner', 'outputs': [],
-                      'execution_count': None, 'source': code.splitlines(keepends=True)}]}
-    DEST.write_text(json.dumps(doc, indent=2) + '\n')
-    print(DEST)
+def main() -> int:
+    """Write the corrected fixed eval12 candidate at the legacy destination.
+
+    ``build()`` intentionally remains the frozen base consumed by
+    ``create_drm_eval12_candidate``.  Only the command-line entrypoint moves
+    to that builder so invoking this historical script cannot recreate its
+    obsolete visible-smoke notebook.
+    """
+    from create_drm_eval12_candidate import _write_variant
+
+    _write_variant(
+        "fixed",
+        output_dir=DEST.parent,
+        runtime_code_slug=None,
+        runtime_manifest=None,
+        output=DEST,
+        compile_enabled=True,
+    )
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

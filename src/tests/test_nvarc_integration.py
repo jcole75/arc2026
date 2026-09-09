@@ -2428,6 +2428,7 @@ def test_causal_notebook_runner_can_use_vllm_backend_for_global_inference(monkey
     import importlib.util
     import src.modules.nvarc_notebook_runner as runner
 
+    monkeypatch.setenv("NVARC_NOTEBOOK_CLEANUP_TRANSIENT_ADAPTER", "1")
     np = __import__("numpy")
     torch_module = __import__("torch")
 
@@ -2601,6 +2602,10 @@ def test_causal_notebook_runner_can_use_vllm_backend_for_global_inference(monkey
     assert call_log["score_calls"] == 0
     assert metrics["nvarc_notebook_runner"]["runner_mode"] == "causal_combined"
     assert metrics["nvarc_notebook_runner"]["inference_backend"] == "vllm"
+    cleanup = metrics["nvarc_notebook_runner"]["transient_vllm_adapter_cleanup"]
+    assert cleanup["removed"] is True
+    assert cleanup["reason"] == "cleanup_complete"
+    assert not (tmp_path / "artifacts" / "nvarc_notebook_runner" / "testrun_run1" / "vllm_adapter").exists()
 
 
 def test_causal_notebook_runner_inference_only_skips_ttt(monkeypatch, tmp_path):

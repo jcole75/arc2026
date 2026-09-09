@@ -9,6 +9,7 @@ import os
 import pickle
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -132,6 +133,159 @@ def _validate_cuda_runtime_arch(device_name: str, capability: tuple[int, int], s
 
 def _env_truthy(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+
+
+def _nvarc_transient_adapter_cleanup_enabled(inference: dict[str, Any]) -> bool:
+    """Return whether run-local vLLM adapter files should be removed after use.
+
+    A TTT adapter written below the run's artifact directory is only a bridge
+    between the in-process trainer and vLLM.  It is safe to remove once the
+    generated files have been decoded.  Keep an explicit opt-out for local
+    investigations that intentionally reload this transient artifact.
+    """
+
+    configured = inference.get("nvarc_notebook_cleanup_transient_adapter")
+    if configured in (None, ""):
+        configured = os.getenv("NVARC_NOTEBOOK_CLEANUP_TRANSIENT_ADAPTER")
+    if configured in (None, ""):
+        # Keep workstation/research runs unchanged.  A published Kaggle
+        # kernel is disposable, so its run-local bridge files can be cleaned
+        # by default; callers can still override this explicitly.
+        run_type = os.getenv("KAGGLE_KERNEL_RUN_TYPE", "").strip().lower()
+        configured = _env_truthy("KAGGLE_IS_COMPETITION_RERUN") or run_type in {
+            "batch",
+            "hidden",
+            "submission",
+        }
+    return _bool_setting(configured, False)
+
+
+def cleanup_nvarc_transient_adapter(
+    adapter_path: Path | None,
+    *,
+    artifact_root: Path,
+    global_adapter_path: Path | None = None,
+    enabled: bool = True,
+) -> dict[str, Any]:
+    """Remove only the run-owned vLLM adapter directory.
+
+    ``save_pretrained`` is required for vLLM LoRA requests, but the resulting
+    adapter is not a durable model artifact.  This function is deliberately
+    narrow: it accepts only ``<artifact_root>/vllm_adapter`` and refuses to
+    delete a configured global adapter or any other path.  Callers should run
+    it after generated outputs have been decoded so a retry still has all
+    prediction evidence available while the adapter is in use.
+    """
+
+    result: dict[str, Any] = {
+        "enabled": bool(enabled),
+        "path": str(adapter_path) if adapter_path is not None else None,
+        "removed": False,
+        "preserved": False,
+        "reason": "not_created",
+    }
+    if adapter_path is None:
+        return result
+
+    root = Path(artifact_root).expanduser().resolve()
+    # Keep a lexical path alongside the resolved path.  Resolving a symlink
+    # before checking it would make an external target look like the owned
+    # ``vllm_adapter`` directory and allow rmtree to escape the run root.
+    candidate_lexical = Path(os.path.abspath(os.fspath(Path(adapter_path).expanduser())))
+    expected = root / "vllm_adapter"
+    global_resolved = (
+        Path(global_adapter_path).expanduser().resolve()
+        if global_adapter_path is not None
+        else None
+    )
+    candidate_resolved = candidate_lexical.resolve(strict=False)
+    if global_resolved is not None and candidate_resolved == global_resolved:
+        result.update({"preserved": True, "reason": "configured_global_adapter"})
+        return result
+    if candidate_lexical != expected:
+        result.update(
+            {
+                "preserved": True,
+                "reason": "refused_unexpected_path",
+                "expected_path": str(expected),
+            }
+        )
+        return result
+    if candidate_lexical.is_symlink():
+        result.update({"preserved": True, "reason": "refused_symlink"})
+        return result
+    candidate = candidate_resolved
+    if candidate != expected or candidate.parent != root:
+        result.update(
+            {
+                "preserved": True,
+                "reason": "refused_unexpected_path",
+                "expected_path": str(expected),
+            }
+        )
+        return result
+    if not enabled:
+        result.update({"preserved": True, "reason": "disabled_by_policy"})
+        return result
+    if not candidate.exists():
+        result.update({"removed": True, "reason": "already_absent"})
+        return result
+    if not candidate.is_dir():
+        result.update({"preserved": True, "reason": "refused_non_directory"})
+        return result
+
+    try:
+        shutil.rmtree(candidate)
+    except OSError as exc:
+        result.update(
+            {
+                "preserved": True,
+                "reason": "cleanup_error",
+                "error_type": type(exc).__name__,
+                "error_message": str(exc),
+            }
+        )
+        return result
+    result.update({"removed": True, "reason": "cleanup_complete"})
+    return result
+
+
+def _validate_nvarc_no_save_training_policy(train_args: dict[str, Any]) -> dict[str, Any]:
+    """Enforce the notebook trainer's no-checkpoint policy before training."""
+
+    expected = {
+        "save_strategy": "no",
+        "eval_strategy": "no",
+        "logging_strategy": "no",
+    }
+    mismatches = {
+        key: {"actual": train_args.get(key), "expected": value}
+        for key, value in expected.items()
+        if train_args.get(key) != value
+    }
+    if mismatches:
+        raise RuntimeError(f"NVARC notebook trainer save policy changed: {mismatches}")
+
+    optional_save_steps = train_args.get("save_steps")
+    if optional_save_steps not in (None, 0):
+        raise RuntimeError(
+            "NVARC notebook trainer save_steps must be zero when checkpoint saving is disabled: "
+            f"{optional_save_steps!r}"
+        )
+    forbidden = [
+        key
+        for key in ("save_model", "save_checkpoint", "save_state", "save_pretrained")
+        if bool(train_args.get(key))
+    ]
+    if forbidden:
+        raise RuntimeError(f"NVARC notebook trainer has explicit save hooks: {forbidden}")
+    return {
+        "save_strategy": "no",
+        "eval_strategy": "no",
+        "logging_strategy": "no",
+        "save_steps": optional_save_steps,
+        "explicit_save_hooks": [],
+    }
 
 
 def _seq2seq_cuda_required() -> bool:
@@ -3782,6 +3936,7 @@ def _run_causal_combined_notebook_subset(
         dataloader_num_workers=0,
         gradient_checkpointing=use_gradient_checkpointing,
     )
+    trainer_storage_policy = _validate_nvarc_no_save_training_policy(train_args)
 
     print(
         "[NVARC notebook][causal_combined] "
@@ -3865,6 +4020,14 @@ def _run_causal_combined_notebook_subset(
     start_ts = time.time()
     interrupted = False
     worker_exc: BaseException | None = None
+    transient_vllm_adapter_path: Path | None = None
+    transient_adapter_cleanup: dict[str, Any] = {
+        "enabled": _nvarc_transient_adapter_cleanup_enabled(inference),
+        "path": None,
+        "removed": False,
+        "preserved": False,
+        "reason": "not_created",
+    }
     combined_train_rows = 0
     combined_train_steps = 0
     combined_loss_mean: float | None = None
@@ -4046,6 +4209,16 @@ def _run_causal_combined_notebook_subset(
                 assert model is not None
                 tuned_weights = _clone_peft_weights(arc_solver, model)
                 adapter_dir = artifact_root / "vllm_adapter"
+                if adapter_dir.is_symlink():
+                    raise RuntimeError(
+                        "NVARC transient vLLM adapter path is a symlink; refusing to write outside the run root."
+                    )
+                if global_adapter_path is not None and adapter_dir.resolve() == global_adapter_path.resolve():
+                    raise RuntimeError(
+                        "NVARC transient vLLM adapter path overlaps configured global_adapter_path; "
+                        "refusing to overwrite the durable adapter."
+                    )
+                transient_vllm_adapter_path = adapter_dir
                 adapter_dir.mkdir(parents=True, exist_ok=True)
                 model.save_pretrained(str(adapter_dir))
             if model is not None:
@@ -4346,15 +4519,32 @@ def _run_causal_combined_notebook_subset(
 
     elapsed_seconds = time.time() - start_ts
     final_decode_start = time.time()
-    raw_pred, decode_metrics = _decode_output_dir(
-        arc_loader=arc_loader,
-        arc_decoder=arc_decoder,
-        output_dir=output_dir,
-        subset_path=subset_path,
-        selected_keys=selected_keys,
-        settings=settings,
-        result_key_map=result_key_map,
-    )
+    try:
+        raw_pred, decode_metrics = _decode_output_dir(
+            arc_loader=arc_loader,
+            arc_decoder=arc_decoder,
+            output_dir=output_dir,
+            subset_path=subset_path,
+            selected_keys=selected_keys,
+            settings=settings,
+            result_key_map=result_key_map,
+        )
+    except BaseException:
+        transient_adapter_cleanup = {
+            "enabled": bool(transient_adapter_cleanup.get("enabled", True)),
+            "path": str(transient_vllm_adapter_path) if transient_vllm_adapter_path is not None else None,
+            "removed": False,
+            "preserved": transient_vllm_adapter_path is not None,
+            "reason": "preserved_decode_failure" if transient_vllm_adapter_path is not None else "not_created",
+        }
+        raise
+    else:
+        transient_adapter_cleanup = cleanup_nvarc_transient_adapter(
+            transient_vllm_adapter_path,
+            artifact_root=artifact_root,
+            global_adapter_path=global_adapter_path,
+            enabled=bool(transient_adapter_cleanup.get("enabled", True)),
+        )
     phase_timings["final_decode_seconds"] = time.time() - final_decode_start
     output_file_metrics = _collect_output_file_metrics(
         output_dir=output_dir,
@@ -4378,6 +4568,8 @@ def _run_causal_combined_notebook_subset(
             "rerank_score_mode": rerank_score_mode,
             "generation_score_rerank": generation_score_rerank,
             "global_adapter_path": str(global_adapter_path) if global_adapter_path is not None else None,
+            "trainer_storage_policy": trainer_storage_policy,
+            "transient_vllm_adapter_cleanup": transient_adapter_cleanup,
             "selected_task_count": len(selected_keys),
             "elapsed_seconds": elapsed_seconds,
             "artifact_dir": str(artifact_root),

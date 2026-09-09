@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -18,6 +19,7 @@ import select
 import shutil
 import signal
 import socket
+import sqlite3
 import stat
 import subprocess
 import tempfile
@@ -28,6 +30,173 @@ from urllib.parse import urlparse
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# Native OpenCode compaction is normally run with ``--pure``.  This exact
+# project-local hook is the only supported exception.  Keep the path and
+# digest contract here, at the runner boundary, so a caller cannot accidentally
+# enable a different local/global plugin while trying this treatment.
+NATIVE_COMPACTION_CONTINUE_PLUGIN_RELATIVE = ".opencode/plugins/arc-compaction-continue.js"
+NATIVE_COMPACTION_CONTINUE_PLUGIN_SCOPE = "Exact marked synthetic continuation only; no query labels"
+
+
+def _native_compaction_plugin_path(scratch_dir: Path) -> Path:
+    """Return the exact project plugin path without traversing symlinked parents."""
+    scratch = Path(scratch_dir)
+    if scratch.is_symlink() or not scratch.is_dir():
+        raise ValueError(f"native compaction plugin requires a regular workspace: {scratch}")
+    current = scratch
+    relative = Path(NATIVE_COMPACTION_CONTINUE_PLUGIN_RELATIVE)
+    for component in relative.parts[:-1]:
+        current = current / component
+        if current.is_symlink():
+            raise ValueError(f"native compaction plugin has an unsafe symlinked parent: {current}")
+        if current.exists() and not current.is_dir():
+            raise ValueError(f"native compaction plugin parent is not a directory: {current}")
+    return scratch / relative
+
+
+def _validate_native_compaction_continue_plugin(
+    scratch_dir: Path,
+    expected_sha256: str | None,
+    *,
+    sandbox: bool = True,
+    sandbox_network_mode: str = "isolated",
+) -> str | None:  # noqa: PLR0912
+    """Validate the one opt-in plugin and its isolated OpenCode configuration.
+
+    OpenCode's ``--pure`` flag disables project plugins, so this treatment is
+    deliberately explicit.  It is only safe in the bubblewrap isolated mode,
+    where the command builder can mount the validated file read-only and clear
+    all ambient global configuration.  Every other mode fails closed instead
+    of silently ignoring the requested treatment.
+    """
+    if expected_sha256 is None:
+        return None
+    if isinstance(expected_sha256, bool) or not isinstance(expected_sha256, str):
+        raise ValueError("native compaction plugin SHA-256 must be a 64-character hexadecimal string")
+    expected = expected_sha256.strip().lower()
+    if len(expected) != 64 or any(character not in "0123456789abcdef" for character in expected):
+        raise ValueError("native compaction plugin SHA-256 must be a 64-character hexadecimal string")
+    if not sandbox or sandbox_network_mode != "isolated":
+        raise ValueError(
+            "native compaction continuation requires sandbox=True and sandbox_network_mode='isolated'"
+        )
+
+    scratch = Path(scratch_dir)
+    plugin_path = _native_compaction_plugin_path(scratch)
+    plugin_dir = plugin_path.parent
+    if plugin_dir.is_symlink() or not plugin_dir.is_dir():
+        raise ValueError(f"native compaction plugin directory is missing or unsafe: {plugin_dir}")
+    entries = sorted(plugin_dir.iterdir(), key=lambda path: path.name)
+    unexpected = [entry for entry in entries if entry.name != plugin_path.name]
+    if unexpected:
+        raise ValueError(
+            "native compaction continuation rejects extra project plugins: "
+            + ", ".join(str(path) for path in unexpected)
+        )
+    if plugin_path.is_symlink() or not plugin_path.is_file():
+        raise ValueError(f"native compaction plugin must be one regular file: {plugin_path}")
+    observed = hashlib.sha256(plugin_path.read_bytes()).hexdigest()
+    if observed != expected:
+        raise ValueError(
+            f"native compaction plugin SHA-256 mismatch: expected {expected}, observed {observed}"
+        )
+
+    # A project config-level plugin entry could load a second plugin even when
+    # the directory itself is clean.  Reject the entry rather than attempting
+    # to interpret OpenCode's evolving plugin configuration syntax.
+    config_path = scratch / "opencode.json"
+    if config_path.is_symlink() or not config_path.is_file():
+        raise ValueError("native compaction continuation requires a regular project opencode.json")
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("native compaction continuation requires valid project opencode.json") from exc
+    if not isinstance(config, dict):
+        raise ValueError("native compaction continuation requires an object project opencode.json")
+    if "plugin" in config or "plugins" in config:
+        raise ValueError("native compaction continuation rejects project config plugin entries")
+
+    # The bubblewrap command sets these paths inside the workspace and clears
+    # the inherited environment.  Reject symlink escapes and global plugin
+    # files/config entries staged in those isolated roots.  Dependency files
+    # under node_modules are allowed; they are not OpenCode plugin discovery
+    # paths and are needed by the separately audited custom tools.
+    for relative in (".home", ".config", ".cache", ".local", ".tmp"):
+        root = scratch / relative
+        if root.is_symlink():
+            raise ValueError(f"native compaction continuation rejects symlinked isolated global root: {root}")
+        if root.exists() and not root.is_dir():
+            raise ValueError(f"native compaction continuation requires isolated global directory: {root}")
+    for global_root in (scratch / ".home", scratch / ".config", scratch / ".local", scratch / ".cache"):
+        if not global_root.is_dir():
+            continue
+        for candidate in global_root.rglob("*"):
+            if candidate.is_symlink():
+                # The atomic-tool runtime uses one known relative node_modules
+                # link.  It is dependency data, not global plugin discovery.
+                if candidate == scratch / ".config/opencode/node_modules":
+                    if os.readlink(candidate) != "../../.opencode/node_modules":
+                        raise ValueError(
+                            "native compaction continuation rejects unsafe global runtime link: "
+                            f"{candidate}"
+                        )
+                    continue
+                raise ValueError(f"native compaction continuation rejects global symlink: {candidate}")
+            if "node_modules" in candidate.parts:
+                continue
+            if candidate.is_dir() and candidate.name == "plugins":
+                if any(candidate.iterdir()):
+                    raise ValueError(f"native compaction continuation rejects global plugins: {candidate}")
+                continue
+            if candidate.is_file() and candidate.suffix in {".js", ".ts"}:
+                raise ValueError(f"native compaction continuation rejects global plugin file: {candidate}")
+            if candidate.is_file() and candidate.suffix == ".json":
+                try:
+                    global_config = json.loads(candidate.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ValueError(
+                        "native compaction continuation rejects invalid global config: "
+                        f"{candidate}"
+                    ) from exc
+                if isinstance(global_config, dict) and (
+                    "plugin" in global_config or "plugins" in global_config
+                ):
+                    raise ValueError(f"native compaction continuation rejects global config plugin entry: {candidate}")
+    return observed
+
+
+def recover_opencode_reasoning(scratch_dir: Path, session_ids: set[str]) -> dict[str, Any]:
+    """Read persisted reasoning omitted by OpenCode's JSON event stream.
+
+    Restrict to sessions observed in this invocation; never substitute another
+    session's analysis. SQLite reads the WAL as well as the main database.
+    """
+    result: dict[str, Any] = {"status": "unavailable", "text": "", "characters": 0}
+    database = scratch_dir / ".local/share/opencode/opencode.db"
+    if not session_ids or not database.is_file():
+        return result
+    try:
+        with contextlib.closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=0.2)) as connection:
+            connection.execute("PRAGMA query_only=ON")
+            placeholders = ",".join("?" for _ in session_ids)
+            rows = connection.execute(
+                f"SELECT data FROM part WHERE session_id IN ({placeholders}) ORDER BY time_created, id",
+                sorted(session_ids),
+            )
+            texts = []
+            for (raw,) in rows:
+                part = json.loads(raw)
+                if part.get("type") == "reasoning" and isinstance(part.get("text"), str) and part["text"]:
+                    texts.append(part["text"])
+            text = "\n\n".join(texts)
+        result.update(status="recovered" if text else "no_persisted_reasoning", text=text,
+                      characters=sum(map(len, texts)), source="opencode_sqlite_with_wal",
+                      token_count=None, partial_last_turn_possible=True)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+    return result
+
 
 _ACTIVE_OPENCODE_PROCESS_GROUPS: set[int] = set()
 _ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK = threading.Lock()
@@ -352,8 +521,14 @@ def seed_code_workspace(
                     }
                 },
                 "permission": {
+                    # Preserve the historical tool policy.  The nested
+                    # external-directory rules are path-specific: OpenCode
+                    # asks for the parent pattern with a trailing ``*``.
                     "*": "allow",
-                    "external_directory": "deny",
+                    "external_directory": {
+                        "*": "deny",
+                        "/tmp/opencode/*": "allow",
+                    },
                     "webfetch": "deny",
                     "websearch": "deny",
                 },
@@ -417,7 +592,10 @@ def seed_task_code_workspace(
                 },
                 "permission": {
                     "*": "allow",
-                    "external_directory": "deny",
+                    "external_directory": {
+                        "*": "deny",
+                        "/tmp/opencode/*": "allow",
+                    },
                     "webfetch": "deny",
                     "websearch": "deny",
                 },
@@ -466,15 +644,18 @@ def extract_opencode_tool_trace(events: list[dict[str, Any]]) -> list[dict[str, 
         if not isinstance(part, dict) or part.get("type") != "tool":
             continue
         state = part.get("state") if isinstance(part.get("state"), dict) else {}
-        trace.append(
-            {
-                "name": part.get("tool") or part.get("name") or "unknown",
-                "arguments": state.get("input") or {},
-                "output": state.get("output") or "",
-                "status": state.get("status"),
-                "call_id": part.get("callID") or part.get("call_id"),
-            }
-        )
+        trace_entry = {
+            "name": part.get("tool") or part.get("name") or "unknown",
+            "arguments": state.get("input") or {},
+            "output": state.get("output") or "",
+            "status": state.get("status"),
+            "call_id": part.get("callID") or part.get("call_id"),
+        }
+        # Preserve the native diagnostic when the provider emits one, while
+        # keeping the historical success schema byte-for-byte equivalent.
+        if "error" in state and state["error"] is not None:
+            trace_entry["error"] = state["error"]
+        trace.append(trace_entry)
     return trace
 
 
@@ -531,6 +712,56 @@ def read_new_opencode_step_finishes(
             if isinstance(event, dict) and event.get("type") == "step_finish":
                 steps += 1
     return steps, new_offset, trailing
+
+
+def extract_native_compaction_continue_events(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Count distinct native synthetic continuation parts in a JSON stream.
+
+    OpenCode can re-emit the same persisted part at more than one event or
+    follow-up request.  Prefer the native part ID as the identity and use a
+    stable event fingerprint only for older streams that omitted the ID.  This
+    telemetry is intentionally independent of wrapper compaction accounting.
+    """
+    seen: set[str] = set()
+    part_ids: list[str] = []
+    duplicate_events = 0
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        part = event.get("part") if isinstance(event.get("part"), dict) else event
+        if not isinstance(part, dict) or part.get("type") != "text":
+            continue
+        metadata = part.get("metadata")
+        if (
+            part.get("synthetic") is not True
+            or not isinstance(metadata, dict)
+            or metadata.get("compaction_continue") is not True
+        ):
+            continue
+        part_id = part.get("id") or part.get("partID") or part.get("part_id")
+        if isinstance(part_id, str) and part_id:
+            identity = f"part:{part_id}"
+        else:
+            identity_payload = {
+                "message_id": event.get("messageID") or event.get("message_id"),
+                "text": part.get("text"),
+                "metadata": metadata,
+            }
+            identity = "anonymous:" + hashlib.sha256(
+                json.dumps(identity_payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+        if identity in seen:
+            duplicate_events += 1
+            continue
+        seen.add(identity)
+        if isinstance(part_id, str) and part_id:
+            part_ids.append(part_id)
+    return {
+        "count": len(seen),
+        "distinct_part_ids": part_ids,
+        "duplicate_events_ignored": duplicate_events,
+        "source": "opencode.events.jsonl.part.synthetic.metadata.compaction_continue",
+    }
 
 
 SANDBOX_PROXY_SCRIPT = r"""#!/usr/bin/env python3
@@ -734,6 +965,17 @@ def landlock_abi_version() -> int:
     return int(value) if value >= 0 else 0
 
 
+def resolve_landlock_ripgrep() -> Path | None:
+    """Resolve the native glob backend before entering the Landlock sandbox."""
+    candidate = shutil.which("rg")
+    if not candidate:
+        return None
+    path = Path(candidate).resolve()
+    if not path.is_file() or not os.access(path, os.X_OK):
+        return None
+    return path
+
+
 def build_landlock_sandbox_command(
     *,
     scratch_dir: Path,
@@ -930,6 +1172,7 @@ def rewrite_chat_completions_http_request(
     threshold_chars: int,
     tail_chars: int,
     sampling_seed: int | None = None,
+    prompt_image_context: dict[str, Any] | None = None,
 ) -> tuple[bytes, dict[str, Any] | None]:
     """Rewrite one framed chat-completions request and force one request/connection."""
     delimiter = b"\r\n\r\n"
@@ -968,7 +1211,47 @@ def rewrite_chat_completions_http_request(
         )
     else:
         compacted, event = messages, {"compacted": False, "reason": "disabled"}
-    if event.get("compacted") or sampling_seed is not None:
+    image_count = 0
+    if prompt_image_context:
+        marker = prompt_image_context["marker"]
+        compacted = list(compacted)
+        image_owner = None
+        fallback_owner = None
+        for index, message in enumerate(compacted):
+            if message.get("role") != "user":
+                continue
+            if fallback_owner is None:
+                fallback_owner = index
+            content = message.get("content")
+            parts = ([{"type": "text", "text": content}] if isinstance(content, str)
+                     else content if isinstance(content, list) else [])
+            if any(
+                isinstance(part, dict) and part.get("type") == "text"
+                and marker in str(part.get("text", "")) for part in parts
+            ):
+                image_owner = index
+                break
+        restored_after_summary = image_owner is None and fallback_owner is not None
+        if restored_after_summary:
+            # Native OpenCode compaction replaces the original user prompt.
+            # Restore the same immutable supplied boards on the surviving
+            # root user message; never silently switch a visual arm to text.
+            image_owner = fallback_owner
+        if image_owner is not None:
+            message = compacted[image_owner]
+            content = message.get("content")
+            parts = ([{"type": "text", "text": content}] if isinstance(content, str)
+                     else list(content) if isinstance(content, list) else [])
+            if restored_after_summary:
+                parts.append({"type": "text", "text": marker +
+                    "\nThe same supplied training boards and query-input boards remain attached. "
+                    "Image labels identify the example and input/output role."})
+            compacted[image_owner] = {**message, "content": parts + prompt_image_context["parts"]}
+            image_count = len(prompt_image_context["sha256"])
+        event = {**event, "root_images_attached": image_count,
+                 "root_images_restored_after_summary": restored_after_summary,
+                 "root_image_sha256": prompt_image_context["sha256"] if image_count else []}
+    if event.get("compacted") or sampling_seed is not None or image_count:
         payload = dict(payload)
         payload["messages"] = compacted
         if sampling_seed is not None:
@@ -1011,10 +1294,24 @@ class LocalModelRelay:
         context_compaction_tail_chars: int = 0,
         context_compaction_log: Path | None = None,
         atomic_commit_handler: Callable[[bytes], dict[str, Any]] | None = None,
+        rlm_budget_path: Path | None = None,
+        rlm_deadline_unix: float = 0,
+        prompt_image_context: dict[str, Any] | None = None,
+        helper_base_url: str | None = None,
+        helper_model_id: str | None = None,
     ):
         parsed = urlparse(base_url)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError(f"sandbox requires a loopback HTTP endpoint, got {base_url!r}")
+        if (helper_base_url is None) != (helper_model_id is None):
+            raise ValueError("helper_base_url and helper_model_id must be provided together")
+        helper_parsed = None
+        if helper_base_url is not None:
+            helper_parsed = urlparse(helper_base_url)
+            if helper_parsed.scheme != "http" or helper_parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+                raise ValueError(f"helper endpoint must be a loopback HTTP endpoint, got {helper_base_url!r}")
+            if not isinstance(helper_model_id, str) or not helper_model_id.strip():
+                raise ValueError("helper_model_id must be a non-empty string")
         if context_compaction_threshold_chars < 0:
             raise ValueError("context compaction threshold must be non-negative")
         if context_compaction_tail_chars < 0:
@@ -1029,6 +1326,13 @@ class LocalModelRelay:
         self.context_compaction_tail_chars = int(context_compaction_tail_chars)
         self.context_compaction_log = context_compaction_log
         self.atomic_commit_handler = atomic_commit_handler
+        self.rlm_budget_path = rlm_budget_path
+        self.rlm_deadline_unix = rlm_deadline_unix
+        self.prompt_image_context = prompt_image_context
+        self.helper_base_url = helper_base_url
+        self.helper_model_id = helper_model_id.strip() if isinstance(helper_model_id, str) else None
+        self.helper_host = helper_parsed.hostname if helper_parsed is not None else None
+        self.helper_port = (helper_parsed.port or 80) if helper_parsed is not None else None
         self._context_compaction_log_lock = threading.Lock()
         self.directory: Path | None = None
         self.socket_path: Path | None = None
@@ -1093,6 +1397,53 @@ class LocalModelRelay:
             return raw_headers + delimiter + body_prefix, False
         return raw_headers + delimiter + body_prefix, True
 
+    @staticmethod
+    def _force_request_model(request: bytes, model_id: str) -> bytes:
+        """Set the helper model after the agent request reaches the host relay.
+
+        The helper endpoint is host-selected from the request path.  Replacing
+        the payload model here prevents a mounted agent from selecting the root
+        model (or another served model) while still using the helper route.
+        """
+        delimiter = b"\r\n\r\n"
+        if delimiter not in request:
+            raise ValueError("helper request is missing HTTP headers")
+        raw_headers, body = request.split(delimiter, 1)
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("helper request has invalid JSON") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("helper request JSON must be an object")
+        payload["model"] = model_id
+        rewritten_body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+        try:
+            header_lines = raw_headers.decode("latin-1").split("\r\n")
+        except UnicodeDecodeError as exc:  # pragma: no cover - latin-1 accepts all bytes
+            raise ValueError("helper request has invalid HTTP headers") from exc
+        content_length_replaced = False
+        for index, line in enumerate(header_lines):
+            if ":" not in line:
+                continue
+            name, _value = line.split(":", 1)
+            if name.strip().lower() == "content-length":
+                header_lines[index] = f"{name}: {len(rewritten_body)}"
+                content_length_replaced = True
+                break
+        if not content_length_replaced:
+            header_lines.append(f"Content-Length: {len(rewritten_body)}")
+        return "\r\n".join(header_lines).encode("latin-1") + delimiter + rewritten_body
+
+    @staticmethod
+    def _send_helper_request_error(client: socket.socket, message: str) -> None:
+        body = json.dumps({"error": message}, separators=(",", ":")).encode("utf-8")
+        client.sendall(
+            b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Type: application/json\r\n"
+            + f"Content-Length: {len(body)}\r\n\r\n".encode()
+            + body
+        )
+
     def _write_context_compaction_event(self, event: dict[str, Any]) -> None:
         if self.context_compaction_log is None:
             return
@@ -1109,16 +1460,54 @@ class LocalModelRelay:
             request, complete = self._read_initial_http_request(client)
             client.settimeout(None)
             forwarded = request
+            helper_request = request.startswith(b'POST /v1/arc-rlm/chat/completions ')
+            if helper_request:
+                allowed = False
+                if complete and self.rlm_budget_path is not None and time.time() < self.rlm_deadline_unix:
+                    # Host-owned counter is outside every mounted agent
+                    # workspace and survives native session continuations.
+                    self.rlm_budget_path.parent.mkdir(parents=True, exist_ok=True)
+                    with self.rlm_budget_path.open('a+') as budget:
+                        fcntl.flock(budget, fcntl.LOCK_EX)
+                        budget.seek(0)
+                        try:
+                            count = int(budget.read() or '0')
+                        except ValueError:
+                            count = 2
+                        if 0 <= count < 2:
+                            budget.seek(0); budget.truncate(); budget.write(str(count+1)); budget.flush()
+                            allowed = True
+                if not allowed:
+                    body = b'{"error":"RLM helper budget or deadline exhausted"}'
+                    client.sendall(b'HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Type: application/json\r\n'
+                                   + f'Content-Length: {len(body)}\r\n\r\n'.encode() + body)
+                    client.close()
+                    return
+                forwarded = request.replace(b'POST /v1/arc-rlm/chat/completions ', b'POST /v1/chat/completions ', 1)
+            target_host = self.host
+            target_port = self.port
+            if helper_request and self.helper_base_url is not None:
+                try:
+                    assert self.helper_host is not None and self.helper_port is not None
+                    forwarded = self._force_request_model(forwarded, self.helper_model_id or "")
+                except (AssertionError, ValueError) as exc:
+                    self._send_helper_request_error(client, str(exc))
+                    client.close()
+                    return
+                target_host = self.helper_host
+                target_port = self.helper_port
             event: dict[str, Any] | None = None
             configured_seed = os.environ.get("ARC_OPENCODE_SAMPLING_SEED")
-            if complete and (self.context_compaction_threshold_chars or configured_seed is not None):
+            if complete and (self.context_compaction_threshold_chars or configured_seed is not None
+                             or self.prompt_image_context):
                 forwarded, event = rewrite_chat_completions_http_request(
-                    request,
+                    forwarded,
                     threshold_chars=self.context_compaction_threshold_chars,
                     tail_chars=self.context_compaction_tail_chars,
                     sampling_seed=int(configured_seed) if configured_seed is not None else None,
+                    prompt_image_context=None if helper_request else self.prompt_image_context,
                 )
-            upstream = socket.create_connection((self.host, self.port), timeout=30.0)
+            upstream = socket.create_connection((target_host, target_port), timeout=30.0)
             upstream.settimeout(None)
             upstream.sendall(forwarded)
             if event is not None:
@@ -1224,6 +1613,21 @@ class LocalModelRelay:
             shutil.rmtree(self.directory, ignore_errors=True)
 
 
+def native_bash_timeout_env(timeout_ms: int | None) -> dict[str, str]:
+    """Expose only an explicit host-owned timeout, never ambient settings.
+
+    This changes the native tool's default, not a timeout explicitly requested
+    by the model or any outer task/stage deadline. None preserves OpenCode's
+    existing default. Reserve the native tool's 100 ms termination margin
+    within the JavaScript timer range.
+    """
+    if timeout_ms is None:
+        return {}
+    if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int) or not 0 < timeout_ms <= 2_147_483_547:
+        raise ValueError("native Bash timeout must be a positive integer in milliseconds within the JavaScript timer range")
+    return {"OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS": str(timeout_ms)}
+
+
 def build_opencode_sandbox_command(
     *,
     scratch_dir: Path,
@@ -1236,7 +1640,10 @@ def build_opencode_sandbox_command(
     variant: str = "xhigh",
     session_id: str | None = None,
     network_mode: str = "isolated",
+    bash_default_timeout_ms: int | None = None,
+    native_compaction_continue_plugin_sha256: str | None = None,
 ) -> list[str]:
+    native_env = native_bash_timeout_env(bash_default_timeout_ms)
     if network_mode not in {"isolated", "host"}:
         raise ValueError(f"unsupported sandbox network mode: {network_mode!r}")
     if not Path(bwrap_bin).is_file() and shutil.which(bwrap_bin) is None:
@@ -1246,9 +1653,24 @@ def build_opencode_sandbox_command(
     variant = str(variant).strip()
     if not variant:
         raise ValueError("OpenCode variant must be non-empty")
+    native_plugin_sha256 = _validate_native_compaction_continue_plugin(
+        scratch_dir,
+        native_compaction_continue_plugin_sha256,
+        sandbox=True,
+        sandbox_network_mode=network_mode,
+    )
+    native_plugin_path = (
+        _native_compaction_plugin_path(scratch_dir)
+        if native_plugin_sha256 is not None
+        else None
+    )
     sandbox_dir = scratch_dir / ".sandbox"
     sandbox_dir.mkdir(parents=True, exist_ok=True)
-    for relative in (".home", ".cache", ".local/share", ".config/opencode"):
+    # Keep language/runtime temporary files inside the task-owned mount.  The
+    # guest still receives an isolated tmpfs at /tmp, while explicit external
+    # directory access remains denied; this only makes ordinary tempfile users
+    # follow the same workspace path already used by the PRoot backend.
+    for relative in (".home", ".cache", ".local/share", ".config/opencode", ".tmp"):
         (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
     if network_mode == "isolated":
         if relay_dir is None:
@@ -1258,7 +1680,7 @@ def build_opencode_sandbox_command(
     command = [
         "/opt/opencode",
         "run",
-        "--pure",
+        *([] if native_plugin_sha256 is not None else ["--pure"]),
         "--dir",
         "/workspace",
         "--model",
@@ -1323,6 +1745,15 @@ def build_opencode_sandbox_command(
             "--bind",
             str(scratch_dir.resolve()),
             "/workspace",
+            *(
+                [
+                    "--ro-bind",
+                    str(native_plugin_path.resolve()),
+                    f"/workspace/{NATIVE_COMPACTION_CONTINUE_PLUGIN_RELATIVE}",
+                ]
+                if native_plugin_path is not None
+                else []
+            ),
             "--clearenv",
             "--setenv",
             "HOME",
@@ -1343,12 +1774,23 @@ def build_opencode_sandbox_command(
             "LANG",
             "C.UTF-8",
             "--setenv",
+            "TMPDIR",
+            "/workspace/.tmp",
+            "--setenv",
+            "TMP",
+            "/workspace/.tmp",
+            "--setenv",
+            "TEMP",
+            "/workspace/.tmp",
+            "--setenv",
             "NO_PROXY",
             "127.0.0.1,localhost",
             "--chdir",
             "/workspace",
         ]
     )
+    for key, value in native_env.items():
+        sandbox_command.extend(["--setenv", key, value])
     if network_mode == "isolated":
         assert relay_dir is not None
         bridge_position = sandbox_command.index("--clearenv")
@@ -1395,17 +1837,34 @@ PROOT_HARDENED_SHELL_TOOL_NOTICE = """
 
 Kaggle PRoot hardened-shell note: this stage's shell permission is preserved only
 because the notebook startup hardening probe verified that the bundled PRoot blocks
-foreign `/proc/<pid>` access and the outer runtime is offline. Use shell, read, edit,
-and write tools only within the current workspace. The process starts there; prefer
-relative workspace paths if a tool reports an impossible miss for an absolute
-`/workspace/...` path. The `python3` command is the verified read-only interpreter.
-The host evaluator will still rerun tests.py and solver.py
-independently in a proc-free sandbox and return any error in a repair turn.
+foreign `/proc/<pid>` access and the outer runtime is offline. Native read is
+disabled because Bun's file-stat path cannot reliably see existing bind-mounted
+workspace files in this runtime. Use shell to read workspace files and native write
+or the atomic commit tool to mutate them, only within the current workspace. Avoid
+the native edit tool for this path-compatibility reason. This is a diagnostic
+workaround rather than a security boundary; external-directory and web tools remain
+denied. The process starts there; prefer relative workspace paths. The `python3`
+command is the verified read-only interpreter. The host evaluator will still rerun
+tests.py and solver.py independently in a proc-free sandbox and return any error in
+a repair turn.
 """.strip()
 
 
-def proot_tool_notice(*, shell_allowed: bool) -> str:
+PROOT_NATIVE_TOOLS_VERIFIED_NOTICE = """
+PRoot native-tools note: the bundled PRoot startup hardening probe and the
+native read/write/bash smoke test both passed for this stage. Use the native
+read and write tools for the current workspace, and use bash only for
+small workspace-local checks. External-directory and web tools remain denied.
+The host evaluator will rerun tests.py and solver.py independently in a
+proc-free sandbox and return any training-only error in a repair turn. The
+process starts in the current workspace; prefer relative workspace paths.
+""".strip()
+
+
+def proot_tool_notice(*, shell_allowed: bool, native_tools_verified: bool = False) -> str:
     """Describe the effective tool policy without overstating the opt-in."""
+    if native_tools_verified and shell_allowed:
+        return PROOT_NATIVE_TOOLS_VERIFIED_NOTICE
     return PROOT_HARDENED_SHELL_TOOL_NOTICE if shell_allowed else PROOT_TOOL_NOTICE
 
 
@@ -1813,17 +2272,23 @@ def enforce_proot_agent_permissions(
     scratch_dir: Path,
     *,
     allow_hardened_shell: bool = False,
+    proot_native_tools_verified: bool = False,
 ) -> bool:
     """Protect OpenCode before exposing procfs and report stage shell access.
 
     OpenCode/Bun requires host procfs to start under PRoot.  PRoot does not
-    provide a PID namespace.  The default therefore denies arbitrary shell
-    execution.  ``allow_hardened_shell=True`` only preserves an explicit stage
-    ``bash`` policy; it never elevates a denied stage.  The caller may opt in
-    only after its startup hardening probe proves that the bundled PRoot rejects
-    foreign ``/proc/<pid>`` trees and the outer runtime is offline.  Read/edit
-    remain available; external-directory and web tools are always denied.
+    provide a PID namespace. The default therefore denies arbitrary shell
+    execution. The hardened-shell opt-in only preserves an explicit stage bash
+    policy; it never elevates a denied stage. The additional native-tools-
+    verified opt-in is required before preserving native read in a hardened-
+    shell stage; its independent native-tools smoke must have passed for the
+    exact runtime first. Without that opt-in, the historical hardened-shell
+    workaround denies native read and directs the model to use bash for
+    reading. This is a path-compatibility workaround, not a security boundary.
+    External-directory and web tools are always denied.
     """
+    if proot_native_tools_verified and not allow_hardened_shell:
+        raise ValueError("proot_native_tools_verified requires allow_hardened_shell")
     config_path = scratch_dir / "opencode.json"
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -1836,11 +2301,178 @@ def enforce_proot_agent_permissions(
         permission["bash"] = "deny"
     elif permission.get("bash") not in {"allow", "deny"}:
         raise RuntimeError("hardened PRoot shell mode requires an explicit stage bash policy")
+    elif permission.get("bash") == "allow" and not proot_native_tools_verified:
+        # PRoot's path bind is visible to bash and to native writes, but Bun's
+        # stat path used by native read reports existing bind-mounted files as
+        # missing. Keep this fallback scoped to the already opt-in hardened
+        # shell mode; retain edit because OpenCode gates native write under that
+        # permission. The prompt steers the model away from native edit.
+        permission["read"] = "deny"
     permission["external_directory"] = "deny"
     permission["webfetch"] = "deny"
     permission["websearch"] = "deny"
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     return permission.get("bash") == "allow"
+
+
+@contextlib.contextmanager
+def _temporary_landlock_relay_configs(scratch_dir: Path, relay_url: str):
+    """Point the child model and RLM configs at a temporary bridge endpoint.
+
+    Landlock admits only the bridge port.  Restore the exact original bytes on
+    exit so host fixture hashes and later stages retain their configured model
+    endpoint.  The relay itself remains host-owned; only URL configuration is
+    projected into the child workspace.
+    """
+    backups: dict[Path, tuple[bytes, os.stat_result]] = {}
+    expected: dict[Path, bytes] = {}
+    temporary_stats: dict[Path, os.stat_result] = {}
+    audit_path = scratch_dir / ".sandbox" / "landlock_config_audit.json"
+
+    def lstat(path: Path) -> os.stat_result | None:
+        with contextlib.suppress(FileNotFoundError):
+            return os.lstat(path)
+        return None
+
+    def write_exact(path: Path, content: bytes, mode: int) -> None:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(path, flags, mode)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            raise
+
+    def preserve_evidence(path: Path, content: bytes | None, metadata: dict[str, Any]) -> str:
+        evidence = audit_path.with_name(f"landlock_config_mutation.{path.name}.bin")
+        if content is not None:
+            write_exact(evidence, content, 0o600)
+        else:
+            evidence = evidence.with_suffix(".json")
+            write_exact(evidence, json.dumps(metadata, sort_keys=True).encode() + b"\n", 0o600)
+        return str(evidence)
+
+    try:
+        opencode_path = scratch_dir / "opencode.json"
+        if not opencode_path.is_file() or opencode_path.is_symlink():
+            raise RuntimeError("Landlock RLM bridge requires a regular opencode.json")
+        opencode_stat = lstat(opencode_path)
+        assert opencode_stat is not None and stat.S_ISREG(opencode_stat.st_mode)
+        original = opencode_path.read_bytes()
+        config = json.loads(original)
+        provider_root = config.get("provider")
+        if not isinstance(provider_root, dict):
+            raise RuntimeError("Landlock RLM bridge requires a provider object")
+        provider = provider_root.get("llama.cpp", {})
+        if not isinstance(provider, dict):
+            raise RuntimeError("Landlock RLM bridge requires a llama.cpp provider")
+        options = provider.get("options", {})
+        if not isinstance(options, dict):
+            raise RuntimeError("Landlock RLM bridge requires llama.cpp provider options")
+        options["baseURL"] = relay_url.rstrip("/") + "/v1"
+        provider["options"] = options
+        provider_root["llama.cpp"] = provider
+        backups[opencode_path] = (original, opencode_stat)
+        opencode_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        expected[opencode_path] = opencode_path.read_bytes()
+        temporary_stat = lstat(opencode_path)
+        assert temporary_stat is not None
+        temporary_stats[opencode_path] = temporary_stat
+
+        rlm_path = scratch_dir / "rlm_config.json"
+        if rlm_path.is_file():
+            if rlm_path.is_symlink():
+                raise RuntimeError("Landlock RLM bridge requires a regular rlm_config.json")
+            rlm_stat = lstat(rlm_path)
+            assert rlm_stat is not None and stat.S_ISREG(rlm_stat.st_mode)
+            original = rlm_path.read_bytes()
+            rlm_config = json.loads(original)
+            if not isinstance(rlm_config, dict):
+                raise RuntimeError("Landlock RLM bridge requires an object rlm_config.json")
+            rlm_config["base_url"] = relay_url
+            backups[rlm_path] = (original, rlm_stat)
+            rlm_path.write_text(json.dumps(rlm_config, indent=2) + "\n", encoding="utf-8")
+            expected[rlm_path] = rlm_path.read_bytes()
+            temporary_stat = lstat(rlm_path)
+            assert temporary_stat is not None
+            temporary_stats[rlm_path] = temporary_stat
+        yield relay_url
+    finally:
+        entries: list[dict[str, Any]] = []
+        violations: list[str] = []
+        restore_errors: list[str] = []
+        for path, (original, original_stat) in backups.items():
+            current_stat = lstat(path)
+            current_bytes: bytes | None = None
+            if current_stat is not None and stat.S_ISREG(current_stat.st_mode):
+                try:
+                    current_bytes = path.read_bytes()
+                except OSError:
+                    current_bytes = None
+            temporary_stat = temporary_stats.get(path)
+            unchanged = bool(
+                current_stat is not None
+                and stat.S_ISREG(current_stat.st_mode)
+                and temporary_stat is not None
+                and temporary_stat.st_dev == current_stat.st_dev
+                and temporary_stat.st_ino == current_stat.st_ino
+                and current_bytes == expected.get(path)
+            )
+            entry: dict[str, Any] = {
+                "path": str(path),
+                "unchanged": unchanged,
+                "temporary_inode": temporary_stat.st_ino if temporary_stat is not None else None,
+                "current_inode": current_stat.st_ino if current_stat is not None else None,
+                "current_is_regular": bool(current_stat is not None and stat.S_ISREG(current_stat.st_mode)),
+            }
+            if not unchanged:
+                violations.append(str(path))
+                entry["evidence_path"] = preserve_evidence(
+                    path,
+                    current_bytes,
+                    {"path": str(path), "current_stat": repr(current_stat), "reason": "replacement_or_symlink"},
+                )
+            entries.append(entry)
+            try:
+                if current_stat is not None:
+                    os.unlink(path)
+                write_exact(path, original, stat.S_IMODE(original_stat.st_mode))
+            except OSError as exc:
+                restore_errors.append(f"{path}: {type(exc).__name__}: {exc}")
+        audit = {
+            "schema": "landlock-rlm-config-audit-v1",
+            "status": "clean" if not violations and not restore_errors else "violation",
+            "files": entries,
+            "violations": violations,
+            "restore_errors": restore_errors,
+        }
+        try:
+            audit_path.parent.mkdir(parents=True, exist_ok=True)
+            temp_path = audit_path.with_suffix(".tmp")
+            temp_path.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            os.replace(temp_path, audit_path)
+        except OSError as exc:
+            restore_errors.append(f"audit: {type(exc).__name__}: {exc}")
+        if violations or restore_errors:
+            raise RuntimeError(
+                "Landlock protected configuration mutation or restore failure: "
+                + "; ".join(violations + restore_errors)
+            )
+
+
+def _landlock_rlm_bridge(socket_path: Path):
+    """Load the opt-in bridge lazily so old non-RLM bundles stay compatible."""
+    try:
+        from src.modules.landlock_rlm_relay_20260908 import LandlockRLMRelayBridge
+    except ImportError as exc:  # pragma: no cover - only stale remote bundles hit this
+        raise RuntimeError("Landlock RLM bridge module is not staged") from exc
+    return LandlockRLMRelayBridge(socket_path)
 
 
 def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
@@ -1865,17 +2497,35 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     proot_bin: str = "/usr/bin/proot",
     proot_lib_dir: str | Path | None = None,
     proot_allow_bash: bool = False,
+    proot_native_tools_verified: bool = False,
     proot_python_bin: str | Path | None = None,
     proot_python_prefix: str | Path | None = None,
+    landlock_rlm_bridge: bool = False,
     context_compaction_threshold_chars: int = 0,
     context_compaction_tail_chars: int = 0,
     atomic_commit_handler: Callable[[bytes], dict[str, Any]] | None = None,
+    rlm_budget_path: Path | None = None,
+    rlm_deadline_unix: float = 0,
+    prompt_image_context: dict[str, Any] | None = None,
+    rlm_helper_base_url: str | None = None,
+    rlm_helper_model_id: str | None = None,
+    bash_default_timeout_ms: int | None = None,
+    native_compaction_continue_plugin_sha256: str | None = None,
 ) -> tuple[dict[str, Any], str, list[dict[str, Any]]]:
+    native_env = native_bash_timeout_env(bash_default_timeout_ms)
     if _OPENCODE_SHUTDOWN.is_set():
         raise RuntimeError("OpenCode evaluator is shutting down")
     variant = str(variant).strip()
     if not variant:
         raise ValueError("OpenCode variant must be non-empty")
+    if sandbox_network_mode not in {"isolated", "host", "landlock", "proot"}:
+        raise ValueError(f"unsupported sandbox network mode: {sandbox_network_mode!r}")
+    native_plugin_sha256 = _validate_native_compaction_continue_plugin(
+        scratch_dir,
+        native_compaction_continue_plugin_sha256,
+        sandbox=sandbox,
+        sandbox_network_mode=sandbox_network_mode,
+    )
     if max_steps is not None and int(max_steps) <= 0:
         raise ValueError("max_steps must be a positive integer when supplied")
     if max_unmodified_steps is not None and int(max_unmodified_steps) <= 0:
@@ -1890,10 +2540,55 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
         raise ValueError("context compaction threshold and tail must be enabled together")
     if context_compaction_threshold_chars and context_compaction_tail_chars >= context_compaction_threshold_chars:
         raise ValueError("context compaction tail must be smaller than the threshold")
-    if context_compaction_threshold_chars and (not sandbox or sandbox_network_mode != "isolated"):
-        raise ValueError("context compaction requires the isolated model relay")
+    if landlock_rlm_bridge and (not sandbox or sandbox_network_mode != "landlock"):
+        raise ValueError("Landlock RLM bridge requires sandbox_network_mode='landlock'")
+    if landlock_rlm_bridge and landlock_abi_version() < 4:
+        raise RuntimeError("Landlock RLM bridge requires Landlock ABI 4 TCP destination rules")
+    relay_available = sandbox and (
+        sandbox_network_mode == "isolated" or (sandbox_network_mode == "landlock" and landlock_rlm_bridge)
+    )
+    # A helper route is meaningful only through the host-owned relay.  Reject
+    # direct/host-network calls instead of silently accepting parameters that
+    # no LocalModelRelay instance could enforce.  Pair validation is repeated
+    # after the protected RLM config is loaded because one field may be
+    # supplied by the caller and the other by that config.
+    if (rlm_helper_base_url is not None or rlm_helper_model_id is not None) and (
+        not relay_available or rlm_budget_path is None
+    ):
+        raise ValueError(
+            "helper route requires the isolated model relay and an RLM host budget"
+        )
+    if context_compaction_threshold_chars and not relay_available:
+        raise ValueError("context compaction requires the isolated model relay or opt-in Landlock bridge")
     if atomic_commit_handler is not None and (not sandbox or sandbox_network_mode != "isolated"):
         raise ValueError("atomic commit requires the isolated model relay")
+    if prompt_image_context and not relay_available:
+        raise ValueError("Root board images require the isolated model relay or opt-in Landlock bridge")
+    # The evaluator may pass these explicitly, but reading the protected RLM
+    # config here keeps the agent-facing endpoint as the relay URL.  The
+    # helper upstream is selected by the host relay; the sandbox receives no
+    # network permission for that endpoint.
+    native_repl_tool_enabled = False
+    rlm_config_path = scratch_dir / "rlm_config.json"
+    if rlm_budget_path is not None and rlm_config_path.is_file():
+        try:
+            rlm_config = json.loads(rlm_config_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("invalid rlm_config.json") from exc
+        if isinstance(rlm_config, dict):
+            native_repl_tool_enabled = rlm_config.get("native_repl_tool") is True
+            if rlm_helper_base_url is None:
+                rlm_helper_base_url = rlm_config.get("helper_base_url")
+            if rlm_helper_model_id is None:
+                rlm_helper_model_id = rlm_config.get("helper_model_id")
+    if (rlm_helper_base_url is None) != (rlm_helper_model_id is None):
+        raise ValueError("rlm helper route fields must be provided together")
+    if (rlm_helper_base_url is not None or rlm_helper_model_id is not None) and (
+        not relay_available or rlm_budget_path is None
+    ):
+        raise ValueError(
+            "helper route requires the isolated model relay and an RLM host budget"
+        )
     sandbox_dir = scratch_dir / ".sandbox"
     sandbox_dir.mkdir(parents=True, exist_ok=True)
     context_compaction_log = sandbox_dir / "context_compaction.jsonl"
@@ -1911,8 +2606,25 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             base_url,
             context_compaction_threshold_chars=context_compaction_threshold_chars,
             context_compaction_tail_chars=context_compaction_tail_chars,
-            context_compaction_log=(context_compaction_log if context_compaction_threshold_chars else None),
+            context_compaction_log=(context_compaction_log if context_compaction_threshold_chars or prompt_image_context else None),
             atomic_commit_handler=atomic_commit_handler,
+            rlm_budget_path=rlm_budget_path,
+            rlm_deadline_unix=rlm_deadline_unix,
+            prompt_image_context=prompt_image_context,
+            helper_base_url=rlm_helper_base_url,
+            helper_model_id=rlm_helper_model_id,
+        )
+    elif sandbox and sandbox_network_mode == "landlock" and landlock_rlm_bridge:
+        relay_context = LocalModelRelay(
+            base_url,
+            context_compaction_threshold_chars=context_compaction_threshold_chars,
+            context_compaction_tail_chars=context_compaction_tail_chars,
+            context_compaction_log=(context_compaction_log if context_compaction_threshold_chars or prompt_image_context else None),
+            rlm_budget_path=rlm_budget_path,
+            rlm_deadline_unix=rlm_deadline_unix,
+            prompt_image_context=prompt_image_context,
+            helper_base_url=rlm_helper_base_url,
+            helper_model_id=rlm_helper_model_id,
         )
     elif not sandbox:
         command = [
@@ -1951,11 +2663,21 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     ):
         initial_watch_sha256 = hashlib.sha256(stop_watch_path.read_bytes()).hexdigest()
     proot_stage_bash_allowed = False
-    with relay_context as relay:
+    landlock_bridge_port: int | None = None
+    landlock_ripgrep_path: Path | None = None
+    with contextlib.ExitStack() as relay_stack:
+        relay = relay_stack.enter_context(relay_context)
+        if sandbox and sandbox_network_mode == "landlock" and landlock_rlm_bridge:
+            if relay is None or relay.socket_path is None:
+                raise RuntimeError("Landlock RLM bridge requires a running LocalModelRelay")
+            bridge = relay_stack.enter_context(_landlock_rlm_bridge(relay.socket_path))
+            landlock_bridge_port = bridge.port
+            relay_stack.enter_context(_temporary_landlock_relay_configs(scratch_dir, bridge.relay_url))
         if sandbox:
             parsed = urlparse(base_url)
-            port = parsed.port or 80
+            port = landlock_bridge_port or parsed.port or 80
             if sandbox_network_mode == "landlock":
+                landlock_ripgrep_path = resolve_landlock_ripgrep()
                 for relative in (".home", ".cache", ".local/share", ".config", ".tmp"):
                     (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
                 agent_command = [
@@ -1981,12 +2703,20 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     scratch_dir=scratch_dir,
                     command=agent_command,
                     allow_connect_ports=(port,),
-                    extra_read_only=(Path(opencode_bin),),
+                    extra_read_only=tuple(
+                        path for path in (Path(opencode_bin), landlock_ripgrep_path) if path is not None
+                    ),
                     env={
-                        # Use only interpreters admitted by the Landlock read
-                        # policy. Host Conda paths may lead PATH but remain
-                        # intentionally unreadable inside the sandbox.
-                        "PATH": "/usr/bin:/bin",
+                        # Use only interpreters and native tools admitted by
+                        # the Landlock read policy. Host paths may lead PATH
+                        # but remain intentionally unreadable inside the
+                        # sandbox unless explicitly whitelisted above.
+                        "PATH": ":".join(
+                            dict.fromkeys(
+                                ([str(landlock_ripgrep_path.parent)] if landlock_ripgrep_path else [])
+                                + ["/usr/bin", "/bin"]
+                            )
+                        ),
                         "HOME": str(scratch_dir / ".home"),
                         "XDG_CONFIG_HOME": str(scratch_dir / ".config"),
                         "XDG_DATA_HOME": str(scratch_dir / ".local/share"),
@@ -1998,12 +2728,14 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                         "HTTP_PROXY": "",
                         "HTTPS_PROXY": "",
                         "ALL_PROXY": "",
+                        **native_env,
                     },
                 )
             elif sandbox_network_mode == "proot":
                 proot_stage_bash_allowed = enforce_proot_agent_permissions(
                     scratch_dir,
                     allow_hardened_shell=proot_allow_bash,
+                    proot_native_tools_verified=proot_native_tools_verified,
                 )
                 for relative in (".home", ".cache", ".local/share", ".config/opencode"):
                     (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
@@ -2025,7 +2757,14 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 ]
                 if session_id:
                     agent_command.extend(["--session", session_id])
-                agent_command.append(prompt + "\n\n" + proot_tool_notice(shell_allowed=proot_stage_bash_allowed))
+                agent_command.append(
+                    prompt
+                    + "\n\n"
+                    + proot_tool_notice(
+                        shell_allowed=proot_stage_bash_allowed,
+                        native_tools_verified=proot_native_tools_verified,
+                    )
+                )
                 command = build_proot_sandbox_command(
                     scratch_dir=scratch_dir,
                     command=agent_command,
@@ -2035,6 +2774,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     expose_host_proc_to_trusted_command=True,
                     trusted_python_bin=proot_python_bin,
                     trusted_python_prefix=proot_python_prefix,
+                    env=native_env,
                 )
             else:
                 relay_dir = None
@@ -2052,11 +2792,15 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     variant=variant,
                     session_id=session_id,
                     network_mode=sandbox_network_mode,
+                    bash_default_timeout_ms=bash_default_timeout_ms,
+                    native_compaction_continue_plugin_sha256=native_plugin_sha256,
                 )
         with raw_stdout.open("w") as stdout_handle, raw_stderr.open("w") as stderr_handle:
             process_env = None if not sandbox else {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
             if sandbox and sandbox_network_mode == "proot":
                 process_env = proot_launcher_env(proot_lib_dir)
+            if not sandbox and native_env:
+                process_env = {**os.environ, **native_env}
             process = subprocess.Popen(
                 command,
                 cwd=str(scratch_dir),
@@ -2161,6 +2905,12 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     os.killpg(process.pid, signal.SIGKILL)
                     returncode = process.wait(timeout=15)
             finally:
+                if native_repl_tool_enabled:
+                    # The task-local REPL inherits this owned stage process
+                    # group. Keep its state across calls and native compactions,
+                    # then release it even when OpenCode exits naturally.
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGTERM)
                 with _ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK:
                     _ACTIVE_OPENCODE_PROCESS_GROUPS.discard(process.pid)
     stdout = raw_stdout.read_text(encoding="utf-8", errors="replace")
@@ -2178,12 +2928,16 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             if isinstance(event, dict):
                 events.append(event)
     trace = extract_opencode_tool_trace(events)
+    native_compaction_events = extract_native_compaction_continue_events(events)
     event_log = sandbox_dir / "opencode.events.jsonl"
     stderr_log = sandbox_dir / "opencode.stderr.log"
     event_log.write_text(stdout, encoding="utf-8")
     stderr_log.write_text(stderr, encoding="utf-8")
     content = extract_opencode_text(events) or stdout or stderr
     usage = extract_opencode_usage(events)
+    reasoning_capture = recover_opencode_reasoning(
+        scratch_dir.resolve(), {str(e["sessionID"]) for e in events if e.get("sessionID")}
+    )
     stage_error = None
     if timed_out:
         stage_error = f"opencode timed out after {timeout_s}s"
@@ -2195,14 +2949,39 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
         {
             "backend": "opencode",
             "opencode_variant": variant,
+            "bash_default_timeout_ms": bash_default_timeout_ms,
+            "native_compaction_continue_plugin_enabled": native_plugin_sha256 is not None,
+            "native_compaction_continue_plugin_sha256": native_plugin_sha256,
+            "native_compaction_continue_plugin_path": (
+                NATIVE_COMPACTION_CONTINUE_PLUGIN_RELATIVE if native_plugin_sha256 is not None else None
+            ),
+            "native_compaction_continue_plugin_scope": (
+                NATIVE_COMPACTION_CONTINUE_PLUGIN_SCOPE if native_plugin_sha256 is not None else None
+            ),
+            "native_compaction_continue_plugin_isolated_globals": (
+                native_plugin_sha256 is not None and sandbox and sandbox_network_mode == "isolated"
+            ),
+            "native_compaction_continue_events": native_compaction_events,
+            "native_compaction_continue_event_count": native_compaction_events["count"],
+            "native_compaction_continue_distinct_part_ids": native_compaction_events["distinct_part_ids"],
+            **({"native_repl_stage_cleanup": "owned_process_group_sigterm"}
+               if native_repl_tool_enabled else {}),
             "returncode": returncode,
             "stderr": stderr[-4000:],
             "events": len(events),
             "sandboxed": sandbox,
             "sandbox_network_mode": sandbox_network_mode if sandbox else "none",
             "sandbox_network_policy": (PROOT_NETWORK_POLICY if sandbox and sandbox_network_mode == "proot" else None),
+            "landlock_rlm_bridge": bool(landlock_rlm_bridge),
+            "landlock_relay_port": landlock_bridge_port,
+            "landlock_ripgrep_path": (
+                str(landlock_ripgrep_path) if landlock_ripgrep_path is not None else None
+            ),
             "sandbox_arbitrary_shell_allowed": (
                 proot_stage_bash_allowed if sandbox and sandbox_network_mode == "proot" else True
+            ),
+            "proot_native_tools_verified": bool(
+                proot_native_tools_verified if sandbox and sandbox_network_mode == "proot" else False
             ),
             "stopped_after_artifact": stopped_after_artifact,
             "stopped_after_step_cap": stopped_after_step_cap,
@@ -2222,6 +3001,13 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 "log": (str(context_compaction_log) if context_compaction_threshold_chars else None),
             },
             "usage": usage,
+            "reasoning_capture": reasoning_capture,
+            "reasoning": reasoning_capture["text"],
+            "usage_accounting": {
+                "scope": "completed_steps_only",
+                "reasoning_tokens_separately_reported": bool(usage.get("reasoning_tokens")),
+                "interrupted_generation_tokens_included": False,
+            },
             "error": stage_error,
         },
         content,

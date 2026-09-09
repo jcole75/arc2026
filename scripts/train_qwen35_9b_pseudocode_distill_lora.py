@@ -64,7 +64,10 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
         messages = row.get("messages")
         verification = row.get("verification") or {}
         if (
-            row.get("schema") != "qwen-pseudocode-code-distill-corpus-v1"
+            row.get("schema") not in {
+                "qwen-pseudocode-code-distill-corpus-v1",
+                "qwen-reasoning-pseudocode-code-distill-corpus-v2",
+            }
             or not isinstance(row.get("task_id"), str)
             or not isinstance(messages, list)
             or len(messages) != 2
@@ -116,6 +119,10 @@ def collate(rows: list[Example], pad_token_id: int) -> dict[str, torch.Tensor]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-path", required=True)
+    parser.add_argument(
+        "--adapter-path", type=Path, default=None,
+        help="Continue training an existing LoRA adapter instead of initializing a new one.",
+    )
     parser.add_argument("--corpus", type=Path, required=True)
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -152,22 +159,34 @@ def main() -> int:
     if not examples:
         raise RuntimeError(f"no examples after tokenization: {stats}")
     random.Random(args.seed).shuffle(examples)
+    from peft import LoraConfig, PeftModel, TaskType, get_peft_model
+
+    initial_adapter = None
+    if args.adapter_path is not None:
+        weights = args.adapter_path / "adapter_model.safetensors"
+        config = args.adapter_path / "adapter_config.json"
+        if not weights.is_file() or not config.is_file():
+            raise SystemExit("--adapter-path must contain adapter_model.safetensors and adapter_config.json")
+        model = PeftModel.from_pretrained(model, args.adapter_path, is_trainable=True)
+        initial_adapter = {
+            "path": str(args.adapter_path.resolve()),
+            "weights_sha256": sha256_file(weights),
+            "config_sha256": sha256_file(config),
+        }
+    else:
+        targets = _language_linear_target_modules(model)
+        model = get_peft_model(
+            model,
+            LoraConfig(
+                r=args.lora_r,
+                lora_alpha=args.lora_alpha,
+                lora_dropout=0.0,
+                bias="none",
+                task_type=TaskType.CAUSAL_LM,
+                target_modules=targets,
+            ),
+        )
     model.to(torch.device("cuda"))
-
-    from peft import LoraConfig, TaskType, get_peft_model
-
-    targets = _language_linear_target_modules(model)
-    model = get_peft_model(
-        model,
-        LoraConfig(
-            r=args.lora_r,
-            lora_alpha=args.lora_alpha,
-            lora_dropout=0.0,
-            bias="none",
-            task_type=TaskType.CAUSAL_LM,
-            target_modules=targets,
-        ),
-    )
     _enable_checkpointing(model)
     loader = DataLoader(
         examples,
@@ -222,6 +241,7 @@ def main() -> int:
         "schema": SCHEMA,
         "status": "complete",
         "model_path": str(Path(args.model_path).resolve()),
+        "initial_adapter": initial_adapter,
         "corpus": {"path": str(args.corpus.resolve()), "sha256": sha256_file(args.corpus)},
         "plan": {"path": str(args.plan.resolve()), "sha256": sha256_file(args.plan)},
         "benchmark_overlap": sorted(benchmark_ids & corpus_ids),

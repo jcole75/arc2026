@@ -1367,7 +1367,12 @@ def build_notebook(kind: str) -> dict:
     ]
     if kind in {"codet5", "architects"}:
         extension.append(_drm_preflight_cell())
-    extension.append(_extract_solution_code_cell())
+    extraction_cell = _extract_solution_code_cell()
+    if kind == "giotto":
+        from kaggle_giotto_storage import patch_giotto_setup_cell
+
+        extraction_cell["source"] = _lines(patch_giotto_setup_cell(_as_text(extraction_cell["source"])))
+    extension.append(extraction_cell)
     extension.append(
         _architects_official_supervisor_cell()
         if kind == "architects"
@@ -1377,7 +1382,7 @@ def build_notebook(kind: str) -> dict:
         extension.extend([_prepare_drm_after_secondary_cell(kind), _drm_cell()])
     extension.append(_merge_cell())
     cells.extend(extension)
-    return {
+    notebook = {
         "cells": cells,
         "metadata": {
             "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
@@ -1394,6 +1399,12 @@ def build_notebook(kind: str) -> dict:
         "nbformat": 4,
         "nbformat_minor": 5,
     }
+    # All variants share the NVARC primary; reject accidental adapter saving
+    # before packaging a notebook for the constrained Kaggle filesystem.
+    from kaggle_ensemble_storage import audit_nvarc_storage_policy
+
+    audit_nvarc_storage_policy(notebook)
+    return notebook
 
 
 def main() -> None:

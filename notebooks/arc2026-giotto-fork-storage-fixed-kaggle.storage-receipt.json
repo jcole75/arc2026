@@ -1,0 +1,10 @@
+{
+  "source_code_sha256": "99ac7f7a042ebc44f717fcbb266008992c737a17e44f030dff6c787491947835",
+  "repaired_code_sha256": "3df52a8f014ac058ee84ee44fdb2e16a78df522c238f08f529adfe1634783c45",
+  "changed_cells": [
+    4
+  ],
+  "solver_recipe_changed": false,
+  "competition_submitted": false,
+  "policy": "cleanup_after_durable_prediction_and_training_child_exit"
+}

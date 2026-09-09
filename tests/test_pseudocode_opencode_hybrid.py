@@ -23,6 +23,7 @@ RUNTIME_V41 = ROOT / "eval_out/opencode_pseudocode_opencode_runtime_v41_9b_outer
 RUNTIME_V42 = ROOT / "eval_out/opencode_pseudocode_opencode_runtime_v42_9b_outer_airv_unbounded_20260906"
 RUNTIME_V43 = ROOT / "eval_out/opencode_pseudocode_opencode_runtime_v43_9b_outer_airv_unverified_focus_20260906"
 RUNTIME_V45 = ROOT / "eval_out/opencode_pseudocode_joint_runtime_v45_9b_distill_20260906"
+RUNTIME_V51 = ROOT / "eval_out/opencode_pseudocode_joint_runtime_v51_bounded_outer_airv_20260907"
 QWEN9B_BUNDLE = ROOT / "eval_out/opencode_qwen35_9b_comparison_20260906"
 
 
@@ -374,6 +375,46 @@ def test_v45_outer_airv_prefills_more_workers_than_tasks(tmp_path, monkeypatch):
     assert len(started) == 5
     assert {task_id for task_id, _ in started} == {"a", "b"}
     assert max(sample_index for _, sample_index in started) >= 2
+
+
+def test_v51_outer_airv_stops_at_per_task_sample_limit(tmp_path, monkeypatch):
+    path = RUNTIME_V51 / "scripts/run_nvarc_opencode_fallback.py"
+    sys.path.insert(0, str(path.parent))
+    sys.path.insert(0, str(RUNTIME_V51))
+    spec = importlib.util.spec_from_file_location("outer_airv_v51_bounded_test", path)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    completed = []
+
+    def evaluate(item, challenges, args, endpoint):
+        completed.append((item["task_id"], item["sample_index"]))
+        return [{
+            "task_id": item["task_id"], "test_index": 0,
+            "attempt_1": None, "attempt_2": None, "training_ok_final": False,
+            "audit": {"protocol_clean": True, "task_grouped": True,
+                      "shared_solver_across_test_inputs": True},
+        }]
+
+    monkeypatch.setattr(runner, "_evaluate_progressive_view", evaluate)
+    monkeypatch.setattr(runner, "publish_progress", lambda **kwargs: {"remaining_empty_slots": 2})
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[0]]}]}
+    jobs = [{"task_id": task_id, "priority": 0,
+             "queries": [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}]}
+            for task_id in ("a", "b")]
+    metadata = {"resume_manifest": {"settings": {}}}
+    runner._run_outer_airv(
+        args=SimpleNamespace(scratch_root=tmp_path,
+                             progressive_repair_opencode_variant=None,
+                             opencode_variant="xhigh", allow_unclean_protocol=False,
+                             outer_airv_max_samples_per_task=2),
+        challenges={"a": task, "b": task}, jobs=jobs,
+        endpoints=[f"http://worker-{i}" for i in range(5)], records=[],
+        nvarc_submission={}, slot_report={}, output_path=tmp_path / "submission.json",
+        records_path=tmp_path / "records.json", metadata=metadata, stop_at=float("inf"),
+    )
+    assert sorted(completed) == [("a", 0), ("a", 1), ("b", 0), ("b", 1)]
+    assert len(metadata["outer_airv_attempts"]) == 4
+    assert metadata["outer_airv_completion"]["terminal_state"] == "queue_exhausted"
 
 
 def test_v2_requires_writing_solver_before_analysis():

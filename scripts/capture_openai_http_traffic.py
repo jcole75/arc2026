@@ -3,9 +3,14 @@
 
 The proxy deliberately records the exact request body bytes received from the
 client and the exact response entity bytes returned by the upstream HTTP
-library.  It does not parse or rewrite JSON/SSE payloads.  Hop-by-hop headers
-are removed and downstream responses are emitted with HTTP/1.1 chunked
-transfer encoding so streaming clients receive data as it arrives.
+library.  By default it forwards JSON/SSE payloads without rewriting them;
+usage metadata is parsed separately into a sidecar.  The
+opt-in ``--include-usage`` mode adds the OpenAI streaming usage request field
+without changing the original captured request and writes a usage sidecar
+while the response is streamed.  Usage parsing is independent of the
+retained-response byte limit.  Hop-by-hop headers are removed and downstream
+responses are emitted with HTTP/1.1 chunked transfer encoding so streaming
+clients receive data as it arrives.
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ import os
 from pathlib import Path
 import threading
 import time
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 HOP_BY_HOP = {
@@ -33,10 +38,206 @@ HOP_BY_HOP = {
     "transfer-encoding",
     "upgrade",
 }
+STREAM_READ_BYTES = 64 * 1024
+USAGE_CAPTURE_PATHS = {"/v1/chat/completions", "/v1/responses"}
+CHAT_USAGE_REQUEST_PATH = "/v1/chat/completions"
+JSON_USAGE_BUFFER_BYTES = 8 * 1024 * 1024
+SSE_BUFFER_MAX_BYTES = 8 * 1024 * 1024
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def prepare_usage_request(
+    request_body: bytes,
+    *,
+    method: str,
+    path: str,
+    enabled: bool,
+) -> tuple[bytes, dict[str, Any]]:
+    """Add streaming usage opt-in while preserving the original request body.
+
+    The original bytes are always retained as ``request.body``.  Only the
+    forwarded copy is changed only for streaming Chat Completions requests.
+    Responses requests are captured unchanged because their usage is emitted
+    in ``response.completed.response.usage`` events rather than through the
+    Chat Completions ``stream_options`` field. All existing JSON fields,
+    including prompt/messages, model, sampling and thinking fields, are copied
+    unchanged; ``stream_options.include_usage`` is the only field written by
+    this function.
+    """
+    info: dict[str, Any] = {
+        "requested": bool(enabled),
+        "eligible": method.upper() == "POST" and path.split("?", 1)[0] in USAGE_CAPTURE_PATHS,
+        "injected": False,
+        "reason": "disabled" if not enabled else None,
+        "preserved_fields": [],
+    }
+    if not enabled:
+        return request_body, info
+    if not info["eligible"]:
+        info["reason"] = "path_not_eligible"
+        return request_body, info
+    if path.split("?", 1)[0] != CHAT_USAGE_REQUEST_PATH:
+        info["reason"] = "responses_nested_usage"
+        return request_body, info
+    try:
+        payload = json.loads(request_body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        info["reason"] = "request_body_not_json"
+        return request_body, info
+    if not isinstance(payload, dict):
+        info["reason"] = "request_body_not_object"
+        return request_body, info
+    if payload.get("stream") is not True:
+        info["reason"] = "streaming_not_requested"
+        return request_body, info
+    options = payload.get("stream_options")
+    if options is None:
+        options = {}
+    elif not isinstance(options, dict):
+        info["reason"] = "stream_options_not_object"
+        return request_body, info
+    options["include_usage"] = True
+    payload["stream_options"] = options
+    forwarded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    info.update(
+        {
+            "injected": True,
+            "reason": "injected",
+            "preserved_fields": [
+                key
+                for key in (
+                    "messages",
+                    "prompt",
+                    "input",
+                    "model",
+                    "seed",
+                    "temperature",
+                    "top_p",
+                    "top_k",
+                    "reasoning_effort",
+                    "thinking",
+                    "max_tokens",
+                    "max_completion_tokens",
+                )
+                if key in payload
+            ],
+        }
+    )
+    return forwarded, info
+
+
+class UsageCapture:
+    """Parse usage events from a streamed response without retaining its body."""
+
+    def __init__(self) -> None:
+        self._sse_buffer = bytearray()
+        self._json_buffer = bytearray()
+        self._event_index = 0
+        self._response_bytes = 0
+        self._content_type = ""
+        self._usage_events: list[dict[str, Any]] = []
+        self._parse_errors: list[str] = []
+        self._sse_buffer_truncated = False
+
+    @staticmethod
+    def _event_usage(event: Any) -> dict[str, Any] | None:
+        if not isinstance(event, dict):
+            return None
+        usage = event.get("usage")
+        if isinstance(usage, dict):
+            return usage
+        response = event.get("response")
+        if isinstance(response, dict) and isinstance(response.get("usage"), dict):
+            return response["usage"]
+        return None
+
+    def _consume_sse_event(self, raw_event: bytes) -> None:
+        lines = raw_event.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
+        data_lines = [line[5:].lstrip() for line in lines if line.startswith(b"data:")]
+        if not data_lines:
+            return
+        data = b"\n".join(data_lines).strip()
+        if not data or data == b"[DONE]":
+            return
+        try:
+            event = json.loads(data)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self._parse_errors.append(f"sse_event_{self._event_index}: {type(exc).__name__}")
+            self._event_index += 1
+            return
+        self._event_index += 1
+        usage = self._event_usage(event)
+        if isinstance(usage, dict):
+            self._usage_events.append(
+                {
+                    "event_index": self._event_index,
+                    "response_bytes": self._response_bytes,
+                    "observed_unix": time.time(),
+                    "usage": usage,
+                }
+            )
+
+    def feed(self, chunk: bytes) -> None:
+        self._response_bytes += len(chunk)
+        self._sse_buffer.extend(chunk)
+        if len(self._sse_buffer) > SSE_BUFFER_MAX_BYTES:
+            del self._sse_buffer[: len(self._sse_buffer) - SSE_BUFFER_MAX_BYTES]
+            if not self._sse_buffer_truncated:
+                self._parse_errors.append("sse_buffer_limit_exceeded")
+            self._sse_buffer_truncated = True
+        if len(self._json_buffer) < JSON_USAGE_BUFFER_BYTES:
+            self._json_buffer.extend(chunk[: JSON_USAGE_BUFFER_BYTES - len(self._json_buffer)])
+        while True:
+            candidates = [
+                (self._sse_buffer.find(b"\n\n"), 2),
+                (self._sse_buffer.find(b"\r\n\r\n"), 4),
+            ]
+            candidates = [(offset, width) for offset, width in candidates if offset >= 0]
+            if not candidates:
+                return
+            offset, width = min(candidates)
+            event = bytes(self._sse_buffer[:offset])
+            del self._sse_buffer[: offset + width]
+            self._consume_sse_event(event)
+
+    def finalize(self, content_type: str | None = None) -> None:
+        self._content_type = content_type or ""
+        if self._sse_buffer.strip():
+            self._consume_sse_event(bytes(self._sse_buffer))
+            self._sse_buffer.clear()
+        if self._usage_events or "event-stream" in self._content_type.lower():
+            return
+        try:
+            payload = json.loads(bytes(self._json_buffer))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return
+        usage = self._event_usage(payload)
+        if isinstance(usage, dict):
+            self._usage_events.append(
+                {
+                    "event_index": None,
+                    "response_bytes": self._response_bytes,
+                    "observed_unix": time.time(),
+                    "usage": usage,
+                }
+            )
+
+    def snapshot(self) -> dict[str, Any]:
+        latest = self._usage_events[-1]["usage"] if self._usage_events else None
+        return {
+            "schema": "opencode-http-usage.v1",
+            "content_type": self._content_type,
+            "response_bytes_seen": self._response_bytes,
+            "events_seen": self._event_index,
+            "usage_events": self._usage_events,
+            "usage": latest,
+            "usage_observed": latest is not None,
+            "parse_errors": self._parse_errors,
+            "sse_buffer_truncated": self._sse_buffer_truncated,
+        }
 
 
 def atomic_json(path: Path, payload: object) -> None:
@@ -57,12 +258,18 @@ class CaptureServer(ThreadingHTTPServer):
         upstream_port: int,
         capture_root: Path,
         connect_timeout: float,
+        include_usage: bool = False,
+        response_body_max_bytes: int | None = None,
     ) -> None:
         super().__init__(address, handler)
+        if response_body_max_bytes is not None and response_body_max_bytes < 0:
+            raise ValueError("response_body_max_bytes must be non-negative or None")
         self.upstream_host = upstream_host
         self.upstream_port = upstream_port
         self.capture_root = capture_root
         self.connect_timeout = connect_timeout
+        self.include_usage = bool(include_usage)
+        self.response_body_max_bytes = response_body_max_bytes
         self._sequence = 0
         self._sequence_lock = threading.Lock()
 
@@ -108,21 +315,36 @@ class CaptureHandler(BaseHTTPRequestHandler):
             raise ValueError("negative Content-Length")
         return self.rfile.read(size)
 
-    def _proxy(self) -> None:
+    def _proxy(self) -> None:  # noqa: PLR0912, PLR0915
         started = time.time()
         sequence, capture_dir = self.server.next_capture_dir(self.command, self.path)
         response_tmp = capture_dir / "response.body.partial"
         request_body = b""
+        forwarded_body = b""
+        usage_injection: dict[str, Any] = {}
         upstream_status: int | None = None
         upstream_reason: str | None = None
-        response_bytes = 0
+        content_type = ""
+        response_body_bytes = 0
+        upstream_response_bytes = 0
         response_hash = hashlib.sha256()
         complete = False
         error: str | None = None
+        connection: http.client.HTTPConnection | None = None
+        upstream: http.client.HTTPResponse | None = None
+        usage_capture = UsageCapture()
 
         try:
             request_body = self._read_request_body()
+            forwarded_body, usage_injection = prepare_usage_request(
+                request_body,
+                method=self.command,
+                path=self.path,
+                enabled=self.server.include_usage,
+            )
             (capture_dir / "request.body").write_bytes(request_body)
+            if forwarded_body != request_body:
+                (capture_dir / "forwarded_request.body").write_bytes(forwarded_body)
             atomic_json(
                 capture_dir / "request.json",
                 {
@@ -134,6 +356,9 @@ class CaptureHandler(BaseHTTPRequestHandler):
                     "headers": list(self.headers.raw_items()),
                     "body_bytes": len(request_body),
                     "body_sha256": sha256_bytes(request_body),
+                    "forwarded_body_bytes": len(forwarded_body),
+                    "forwarded_body_sha256": sha256_bytes(forwarded_body),
+                    "usage_injection": usage_injection,
                 },
             )
 
@@ -143,8 +368,8 @@ class CaptureHandler(BaseHTTPRequestHandler):
                 if key.lower() not in HOP_BY_HOP and key.lower() not in {"host", "content-length"}
             }
             forwarded_headers["Host"] = f"{self.server.upstream_host}:{self.server.upstream_port}"
-            if request_body:
-                forwarded_headers["Content-Length"] = str(len(request_body))
+            if forwarded_body:
+                forwarded_headers["Content-Length"] = str(len(forwarded_body))
 
             connection = http.client.HTTPConnection(
                 self.server.upstream_host,
@@ -154,12 +379,13 @@ class CaptureHandler(BaseHTTPRequestHandler):
             connection.request(
                 self.command,
                 self.path,
-                body=request_body if request_body else None,
+                body=forwarded_body if forwarded_body else None,
                 headers=forwarded_headers,
             )
             upstream = connection.getresponse()
             upstream_status = upstream.status
             upstream_reason = upstream.reason
+            content_type = upstream.getheader("Content-Type", "") or ""
 
             self.send_response_only(upstream.status, upstream.reason)
             for key, value in upstream.getheaders():
@@ -169,14 +395,34 @@ class CaptureHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
             with response_tmp.open("wb") as response_file:
+                # ``HTTPResponse.read(n)`` on a chunked response keeps reading
+                # complete upstream chunks until it has collected ``n`` bytes
+                # (or sees EOF).  SSE responses often emit a few hundred bytes
+                # and then pause, so that behavior can hold every event behind
+                # the next model token.  ``read1`` returns after one underlying
+                # socket read while still honoring HTTPResponse framing.  Keep
+                # the old method as a compatibility fallback for test doubles
+                # and older response implementations without read1.
+                read1 = getattr(upstream, "read1", None)
                 while True:
-                    chunk = upstream.read(64 * 1024)
+                    chunk = (
+                        read1(STREAM_READ_BYTES)
+                        if callable(read1)
+                        else upstream.read(STREAM_READ_BYTES)
+                    )
                     if not chunk:
                         break
-                    response_file.write(chunk)
-                    response_file.flush()
-                    response_hash.update(chunk)
-                    response_bytes += len(chunk)
+                    upstream_response_bytes += len(chunk)
+                    usage_capture.feed(chunk)
+                    retained = chunk
+                    if self.server.response_body_max_bytes is not None:
+                        remaining = self.server.response_body_max_bytes - response_body_bytes
+                        retained = chunk[: max(0, remaining)]
+                    if retained:
+                        response_file.write(retained)
+                        response_file.flush()
+                        response_hash.update(retained)
+                        response_body_bytes += len(retained)
                     self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii"))
                     self.wfile.write(chunk)
                     self.wfile.write(b"\r\n")
@@ -186,13 +432,25 @@ class CaptureHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             os.replace(response_tmp, capture_dir / "response.body")
             complete = True
-            connection.close()
         except Exception as exc:  # preserve partial evidence and fail visibly
             error = f"{type(exc).__name__}: {exc}"
             if not self.wfile.closed:
                 with contextlib.suppress(Exception):
                     self.send_error(502, error)
         finally:
+            usage_capture.finalize(content_type)
+            usage_snapshot = usage_capture.snapshot()
+            atomic_json(capture_dir / "usage.json", usage_snapshot)
+            # Closing the upstream response and socket is essential when the
+            # downstream client abandons a timed-out generation. vLLM observes
+            # the disconnect and can cancel that request instead of spending a
+            # sequence slot on output nobody will consume.
+            if upstream is not None:
+                with contextlib.suppress(Exception):
+                    upstream.close()
+            if connection is not None:
+                with contextlib.suppress(Exception):
+                    connection.close()
             atomic_json(
                 capture_dir / "result.json",
                 {
@@ -204,10 +462,23 @@ class CaptureHandler(BaseHTTPRequestHandler):
                     "path": self.path,
                     "request_body_bytes": len(request_body),
                     "request_body_sha256": sha256_bytes(request_body),
+                    "forwarded_body_bytes": len(forwarded_body),
+                    "forwarded_body_sha256": sha256_bytes(forwarded_body),
+                    "usage_injection": usage_injection,
                     "upstream_status": upstream_status,
                     "upstream_reason": upstream_reason,
-                    "response_body_bytes": response_bytes,
+                    "response_body_bytes": response_body_bytes,
                     "response_body_sha256": response_hash.hexdigest(),
+                    "upstream_response_bytes": upstream_response_bytes,
+                    "response_body_retention_limit_bytes": self.server.response_body_max_bytes,
+                    "response_body_truncated": (
+                        self.server.response_body_max_bytes is not None
+                        and upstream_response_bytes > response_body_bytes
+                    ),
+                    "usage_path": str(capture_dir / "usage.json"),
+                    "usage": usage_snapshot.get("usage"),
+                    "usage_events": len(usage_snapshot.get("usage_events") or []),
+                    "usage_observed": bool(usage_snapshot.get("usage_observed")),
                     "complete": complete,
                     "error": error,
                 },
@@ -230,6 +501,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--upstream-port", type=int, default=8000)
     parser.add_argument("--capture-root", type=Path, required=True)
     parser.add_argument("--connect-timeout", type=float, default=1800.0)
+    parser.add_argument(
+        "--include-usage",
+        action="store_true",
+        help="request stream_options.include_usage=true and capture parsed usage sidecars",
+    )
+    parser.add_argument(
+        "--response-body-max-bytes",
+        type=int,
+        default=None,
+        help="optional retained response-body limit; usage parsing still sees the full stream",
+    )
     return parser.parse_args()
 
 
@@ -245,6 +527,8 @@ def main() -> None:
             "upstream_port": args.upstream_port,
             "started_unix": time.time(),
             "pid": os.getpid(),
+            "include_usage": bool(args.include_usage),
+            "response_body_max_bytes": args.response_body_max_bytes,
         },
     )
     server = CaptureServer(
@@ -254,6 +538,8 @@ def main() -> None:
         upstream_port=args.upstream_port,
         capture_root=args.capture_root,
         connect_timeout=args.connect_timeout,
+        include_usage=args.include_usage,
+        response_body_max_bytes=args.response_body_max_bytes,
     )
     print(
         json.dumps(

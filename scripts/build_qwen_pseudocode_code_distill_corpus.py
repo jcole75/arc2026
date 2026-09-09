@@ -77,10 +77,10 @@ def iter_attempts(payload: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def stage_content(record: dict[str, Any], name: str) -> str:
+def stage_text(record: dict[str, Any], name: str, field: str = "content") -> str:
     for stage in record.get("stages") or []:
-        if stage.get("name") == name and isinstance(stage.get("content"), str):
-            return stage["content"]
+        if stage.get("name") == name and isinstance(stage.get(field), str):
+            return stage[field]
     return ""
 
 
@@ -101,14 +101,59 @@ def prompt_for_task(task: dict[str, Any]) -> str:
     )
 
 
-def assistant_target(pseudocode: str, source: str) -> str:
-    return f"PSEUDOCODE\n{pseudocode}\n\nPYTHON\n```python\n{source.rstrip()}\n```"
+def assistant_target(pseudocode: str, source: str, reasoning: str = "") -> str:
+    answer = f"PSEUDOCODE\n{pseudocode}\n\nPYTHON\n```python\n{source.rstrip()}\n```"
+    if not reasoning:
+        return answer
+    clean_reasoning = reasoning.replace("<think>", "").replace("</think>", "").strip()
+    return f"<think>\n{clean_reasoning}\n</think>\n\n{answer}"
 
 
 def panel_ids(path: Path) -> set[str]:
     value = json.loads(path.read_text())
     keys = ("development_ids", "confirmation_ids", "dev_task_ids", "confirm_task_ids")
     return {str(task_id) for key in keys for task_id in value.get(key, [])}
+
+
+def transform_grid(grid: list[list[int]], view: str) -> list[list[int]]:
+    """Apply the same geometric view used by outer AIRV generation."""
+    value = [list(row) for row in grid]
+    if view == "identity":
+        return value
+    if view == "rot90":
+        return [list(row) for row in zip(*value[::-1], strict=False)]
+    if view == "rot180":
+        return [row[::-1] for row in value[::-1]]
+    if view == "rot270":
+        return [list(row) for row in zip(*value, strict=False)][::-1]
+    if view == "hmirror":
+        return value[::-1]
+    if view == "vmirror":
+        return [row[::-1] for row in value]
+    if view == "dmirror":
+        return [list(row) for row in zip(*value, strict=False)]
+    if view == "cmirror":
+        return [
+            list(row)
+            for row in zip(*(row[::-1] for row in value[::-1]), strict=False)
+        ]
+    raise ValueError(f"unknown AIRV view: {view}")
+
+
+def transform_task(task: dict[str, Any], view: str) -> dict[str, Any]:
+    return {
+        "train": [
+            {
+                "input": transform_grid(row["input"], view),
+                "output": transform_grid(row["output"], view),
+            }
+            for row in task["train"]
+        ],
+        "test": [
+            {"input": transform_grid(row["input"], view)}
+            for row in task["test"]
+        ],
+    }
 
 
 def main() -> int:  # noqa: PLR0912,PLR0915
@@ -120,11 +165,25 @@ def main() -> int:  # noqa: PLR0912,PLR0915
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--timeout-seconds", type=float, default=30.0)
     parser.add_argument("--max-per-task", type=int, default=2)
+    parser.add_argument(
+        "--include-reasoning", action="store_true",
+        help="Train on the teacher's sanitized pseudocode-stage reasoning before its visible answer.",
+    )
+    parser.add_argument(
+        "--prefer-later-records", action="store_true",
+        help="Prefer exact candidates from later --records inputs using one global source-order rule.",
+    )
+    parser.add_argument(
+        "--reasoning-from-pseudocode", action="store_true",
+        help="Use the verified concise pseudocode as the hidden reasoning target instead of the long teacher trace.",
+    )
     args = parser.parse_args()
     if args.output_dir.exists():
         raise SystemExit(f"refusing to overwrite {args.output_dir}")
     if args.max_per_task < 1:
         raise SystemExit("--max-per-task must be positive")
+    if args.include_reasoning and args.reasoning_from_pseudocode:
+        raise SystemExit("choose either --include-reasoning or --reasoning-from-pseudocode")
 
     challenges = json.loads(args.challenges.read_text())
     solutions = json.loads(args.solutions.read_text())
@@ -135,10 +194,10 @@ def main() -> int:  # noqa: PLR0912,PLR0915
         raise AssertionError("invalid forbidden set")
 
     counts: Counter[str] = Counter()
-    candidates: dict[tuple[str, str], dict[str, Any]] = {}
+    candidates: dict[tuple[str, str, str], dict[str, Any]] = {}
     provenance = []
     rejections: list[dict[str, Any]] = []
-    for record_path in args.records:
+    for record_index, record_path in enumerate(args.records):
         payload = json.loads(record_path.read_text())
         provenance.append({"path": str(record_path.resolve()), "sha256": sha256(record_path)})
         for attempt in iter_attempts(payload):
@@ -146,6 +205,7 @@ def main() -> int:  # noqa: PLR0912,PLR0915
             task_id = str(attempt.get("task_id") or "")
             rows = attempt.get("raw_records") or []
             record = rows[0] if rows and isinstance(rows[0], dict) else {}
+            view = str(attempt.get("view") or record.get("airv_view") or "identity")
             reason = None
             if task_id not in challenges:
                 reason = "outside_collection"
@@ -155,15 +215,28 @@ def main() -> int:  # noqa: PLR0912,PLR0915
                 reason = "training_not_verified"
             elif (record.get("audit") or {}).get("protocol_clean") is not True:
                 reason = "protocol_not_clean"
-            pseudocode = trim_pseudocode(stage_content(record, "pseudocode_prepass"))
+            pseudocode = trim_pseudocode(stage_text(record, "pseudocode_prepass"))
             if reason is None and len(pseudocode) < 20:
                 reason = "missing_pseudocode"
+            reasoning = trim_pseudocode(stage_text(record, "pseudocode_prepass", "reasoning"))
+            if args.reasoning_from_pseudocode:
+                reasoning = pseudocode
+            if reason is None and (args.include_reasoning or args.reasoning_from_pseudocode) and len(reasoning) < 20:
+                reason = "missing_reasoning"
             source = str(record.get("solver_source_final") or "")
             canonical = None
             static_reasons: list[str] = []
             if reason is None:
+                try:
+                    view_solutions = [
+                        transform_grid(output, view) for output in solutions[task_id]
+                    ]
+                    prompt_task = transform_task(challenges[task_id], view)
+                except ValueError:
+                    reason = "unknown_airv_view"
+            if reason is None:
                 canonical, static_reasons = canonicalize_and_audit(
-                    source, task_id=task_id, public_test_outputs=solutions[task_id]
+                    source, task_id=task_id, public_test_outputs=view_solutions
                 )
                 if canonical is None:
                     reason = "static_audit"
@@ -177,21 +250,31 @@ def main() -> int:  # noqa: PLR0912,PLR0915
                 })
                 continue
             assert canonical is not None
-            key = (task_id, text_sha256(canonical))
-            candidates.setdefault(key, {
+            key = (task_id, view, text_sha256(canonical))
+            candidate = {
                 "task_id": task_id,
+                "airv_view": view,
+                "prompt_task": prompt_task,
                 "pseudocode": pseudocode,
+                "reasoning": reasoning,
                 "source": canonical,
-                "source_sha256": key[1],
+                "source_sha256": key[2],
                 "attempt_index": attempt.get("attempt_index"),
-            })
+                "record_index": record_index,
+                "record_sha256": provenance[-1]["sha256"],
+            }
+            if key not in candidates or (args.prefer_later_records and record_index > candidates[key]["record_index"]):
+                candidates[key] = candidate
 
     verified: list[dict[str, Any]] = []
     for candidate in candidates.values():
         task_id = candidate["task_id"]
-        task = challenges[task_id]
+        task = candidate["prompt_task"]
         train_outputs = [row["output"] for row in task["train"]]
-        query_outputs = solutions[task_id]
+        query_outputs = [
+            transform_grid(output, candidate["airv_view"])
+            for output in solutions[task_id]
+        ]
         inputs = [row["input"] for row in task["train"]] + [row["input"] for row in task["test"]]
         execution = execute_canonical_solver(
             candidate["source"], inputs=inputs, timeout_seconds=args.timeout_seconds
@@ -215,26 +298,36 @@ def main() -> int:  # noqa: PLR0912,PLR0915
                 "comparison": comparison,
             })
 
+    reasoning_target = args.include_reasoning or args.reasoning_from_pseudocode
     by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in verified:
         by_task[row["task_id"]].append(row)
     selected = []
     for task_id, rows in sorted(by_task.items()):
-        selected.extend(sorted(rows, key=lambda row: (len(row["source"]), row["source_sha256"]))[: args.max_per_task])
+        if args.prefer_later_records:
+            ranking = lambda row: (-row["record_index"], len(assistant_target(row["pseudocode"], row["source"], row["reasoning"] if reasoning_target else "")), row["source_sha256"])
+        else:
+            ranking = lambda row: (len(row["source"]), row["source_sha256"])
+        selected.extend(sorted(rows, key=ranking)[: args.max_per_task])
 
     args.output_dir.mkdir(parents=True)
     with (args.output_dir / "sft.jsonl").open("w") as handle:
         for row in selected:
             value = {
-                "schema": SCHEMA,
+                "schema": "qwen-reasoning-pseudocode-code-distill-corpus-v2" if reasoning_target else SCHEMA,
                 "task_id": row["task_id"],
                 "messages": [
                     {"role": "user", "content": prompt_for_task(challenges[row["task_id"]])},
-                    {"role": "assistant", "content": assistant_target(row["pseudocode"], row["source"])},
+                    {"role": "assistant", "content": assistant_target(row["pseudocode"], row["source"], row["reasoning"] if reasoning_target else "")},
                 ],
+                "airv_view": row["airv_view"],
                 "solver_sha256": row["source_sha256"],
                 "verification": row["verification"],
             }
+            # Replace the original task with its frozen AIRV view. Keeping the
+            # source and pseudocode in the coordinate system in which they were
+            # generated avoids teaching contradictory directional rules.
+            value["messages"][0]["content"] = prompt_for_task(row["prompt_task"])
             handle.write(json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n")
     with (args.output_dir / "accepted.jsonl").open("w") as handle:
         for row in selected:
@@ -257,6 +350,10 @@ def main() -> int:  # noqa: PLR0912,PLR0915
             "host_reexecution_required": True,
             "all_demonstrations_and_queries_exact": True,
             "max_per_task": args.max_per_task,
+            "include_sanitized_teacher_reasoning": args.include_reasoning,
+            "reasoning_from_verified_pseudocode": args.reasoning_from_pseudocode,
+            "prefer_later_records": args.prefer_later_records,
+            "candidate_quality_order": "later record source, then shortest full target" if args.prefer_later_records else "shortest canonical source",
         },
         "counts": dict(sorted(counts.items())),
         "selected_rows": len(selected),

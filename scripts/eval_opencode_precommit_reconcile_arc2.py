@@ -11,6 +11,7 @@ import copy
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -19,9 +20,10 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib import error as urllib_error
 from urllib import request as urllib_request
+from urllib.parse import urlparse
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +44,358 @@ DEFAULT_SOLUTIONS = ROOT / "dist/kaggle-datasets/arc2-holdout30-drm-test/arc-agi
 DEFAULT_ITEMS = "221dfab4:0,78332cb0:1"
 
 TRAIN_ONLY_TESTS = harness.TESTS_TEMPLATE
+
+
+_RLM_HELPER_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+DEFAULT_RLM_HELPER_WALL_SECONDS = 90.0
+DEFAULT_RLM_HELPER_MAX_TOKENS = 8192
+MAX_RLM_HELPER_MAX_TOKENS = 32768
+
+
+def parse_rlm_helper_wall_seconds(value: str | float | int | None) -> float | None:
+    """Parse the opt-in helper wall budget; ``none`` explicitly uncaps it."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"none", "inf", "infinity", "uncapped"}:
+            return None
+        value = normalized
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            "helper wall seconds must be a positive number or none"
+        ) from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError(
+            "helper wall seconds must be a positive number or none"
+        )
+    return seconds
+
+
+def rlm_helper_wall_seconds(args: argparse.Namespace) -> float | None:
+    """Canonicalize the helper wall setting for config and resume identity.
+
+    Older test/programmatic Namespaces may not contain the new field.  Treat
+    that absence as the historical 90-second default, while preserving an
+    explicit ``None`` as the uncapped experiment setting.
+    """
+    values = vars(args) if hasattr(args, "__dict__") else {}
+    if "rlm_helper_wall_seconds" not in values:
+        return DEFAULT_RLM_HELPER_WALL_SECONDS
+    raw = values["rlm_helper_wall_seconds"]
+    if raw is None:
+        return None
+    try:
+        return parse_rlm_helper_wall_seconds(raw)
+    except argparse.ArgumentTypeError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def parse_opencode_bash_timeout_ms(value: str | int) -> int:
+    try:
+        if isinstance(value, bool):
+            raise ValueError("boolean is not a timeout")
+        milliseconds = int(str(value).strip())
+        harness.native_bash_timeout_env(milliseconds)
+        return milliseconds
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def native_bash_timeout_identity(args: argparse.Namespace) -> dict[str, int]:
+    raw = getattr(args, "opencode_bash_default_timeout_ms", None)
+    if raw is None:
+        return {}
+    return {"opencode_bash_default_timeout_ms": parse_opencode_bash_timeout_ms(raw)}
+
+
+def early_runnable_hypothesis_identity(args: argparse.Namespace) -> dict[str, Any]:
+    """Return the content-bound identity for the opt-in early checkpoint.
+
+    The treatment is meaningful only on top of the autonomous artifact
+    contract.  Rejecting the invalid combination here keeps direct evaluator
+    callers fail-closed as well as the two command-line launchers.
+    """
+    values = vars(args) if hasattr(args, "__dict__") else {}
+    enabled = values.get("early_runnable_hypothesis", False)
+    if type(enabled) is not bool:
+        raise ValueError("early_runnable_hypothesis must be a boolean")
+    if not enabled:
+        return {}
+    if not bool(getattr(args, "autonomous_artifact_contract", False)):
+        raise ValueError(
+            "--early-runnable-hypothesis requires --autonomous-artifact-contract"
+        )
+    from arc_opencode_autonomous_contract import (
+        EARLY_RUNNABLE_HYPOTHESIS_SCHEMA,
+        EARLY_RUNNABLE_HYPOTHESIS_SHA256,
+        effective_autonomous_artifact_contract,
+    )
+
+    effective_sha256 = hashlib.sha256(
+        effective_autonomous_artifact_contract(early_runnable_hypothesis=True).encode("utf-8")
+    ).hexdigest()
+    return {
+        "early_runnable_hypothesis": True,
+        "early_runnable_hypothesis_schema": EARLY_RUNNABLE_HYPOTHESIS_SCHEMA,
+        "early_runnable_hypothesis_sha256": EARLY_RUNNABLE_HYPOTHESIS_SHA256,
+        "early_runnable_hypothesis_effective_prompt_sha256": effective_sha256,
+    }
+
+
+def autonomous_artifact_identity(args: argparse.Namespace) -> dict[str, Any]:
+    early_identity = early_runnable_hypothesis_identity(args)
+    if not getattr(args, "autonomous_artifact_contract", False):
+        return {}
+    from arc_opencode_autonomous_contract import AUTONOMOUS_ARTIFACT_CONTRACT, CONTRACT_SCHEMA
+    identity: dict[str, Any] = {
+        "autonomous_artifact_contract": CONTRACT_SCHEMA,
+        "autonomous_artifact_contract_sha256": hashlib.sha256(
+            AUTONOMOUS_ARTIFACT_CONTRACT.encode("utf-8")
+        ).hexdigest(),
+    }
+    identity.update(early_identity)
+    return identity
+
+
+def native_repl_tool_identity(args: argparse.Namespace) -> dict[str, Any]:
+    if not getattr(args, "rlm_native_repl_tool", False):
+        return {}
+    from arc_opencode_repl_tool import TOOL_SOURCE, TOOL_INSTRUCTION, DIRECT_CELL_PROMPT, _runtime_root
+    from arc_opencode_repl_runtime import runtime_manifest
+    runtime_sha256 = getattr(args, '_native_repl_runtime_sha256', None)
+    if runtime_sha256 is None:
+        runtime_sha256 = runtime_manifest(_runtime_root(None))['sha256']
+        args._native_repl_runtime_sha256 = runtime_sha256
+    identity = {
+        "rlm_native_repl_tool": True,
+        "rlm_native_repl_runtime_sha256": runtime_sha256,
+        "rlm_native_repl_tool_sha256": hashlib.sha256(TOOL_SOURCE.encode()).hexdigest(),
+        "rlm_native_repl_instruction_sha256": hashlib.sha256(TOOL_INSTRUCTION.encode()).hexdigest(),
+    }
+    prompt_mode = getattr(args, 'rlm_native_repl_prompt', 'append')
+    if prompt_mode not in ('append', 'direct'):
+        raise ValueError('Unknown native REPL prompt mode')
+    if prompt_mode == 'direct':
+        identity.update({
+            'rlm_native_repl_prompt': 'direct',
+            'rlm_native_repl_cell_prompt_sha256': hashlib.sha256(DIRECT_CELL_PROMPT.encode()).hexdigest(),
+        })
+    return identity
+
+
+def native_compaction_continue_identity(args: argparse.Namespace) -> dict[str, Any]:
+    """Return the content-bound identity for the optional continuation plugin.
+
+    The plugin is deliberately not enabled by changing ``opencode.json``.  A
+    caller stages the exact source into the task workspace and the backend
+    mounts that one file read-only.  Computing the digest here also binds
+    resume manifests before any per-task workspace exists.
+    """
+    if not bool(getattr(args, "native_compaction_continue", False)):
+        return {}
+    if not bool(getattr(args, "opencode_sandbox", False)) or getattr(
+        args, "sandbox_network_mode", "isolated"
+    ) != "isolated":
+        raise ValueError(
+            "--native-compaction-continue requires --opencode-sandbox and isolated mode"
+        )
+    from arc_opencode_compaction_continue import ARC_CONTINUE, DEFAULT_CONTINUE, plugin_source
+
+    expected_sha256 = hashlib.sha256(plugin_source().encode("utf-8")).hexdigest()
+    configured_sha256 = getattr(args, "_native_compaction_continue_plugin_sha256", None)
+    if configured_sha256 is not None and configured_sha256 != expected_sha256:
+        raise ValueError("native compaction continuation plugin digest does not match the pinned source")
+    args._native_compaction_continue_plugin_sha256 = expected_sha256
+    return {
+        "native_compaction_continue": True,
+        "native_compaction_continue_plugin_sha256": expected_sha256,
+        "native_compaction_continue_plugin_path": ".opencode/plugins/arc-compaction-continue.js",
+        "native_compaction_continue_plugin_scope": (
+            "Exact marked synthetic continuation only; no query labels"
+        ),
+        "native_compaction_continue_default_sha256": hashlib.sha256(
+            DEFAULT_CONTINUE.encode("utf-8")
+        ).hexdigest(),
+        "native_compaction_continue_replacement_sha256": hashlib.sha256(
+            ARC_CONTINUE.encode("utf-8")
+        ).hexdigest(),
+    }
+
+
+def stage_native_compaction_continue_plugin(
+    scratch_dir: Path,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Stage the pinned project plugin before the runner freezes the workspace."""
+    identity = native_compaction_continue_identity(args)
+    if not identity:
+        return {}
+    from arc_opencode_compaction_continue import seed_compaction_continue_plugin
+
+    plugin_parent = scratch_dir / ".opencode/plugins"
+    for parent in (scratch_dir / ".opencode", plugin_parent):
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            raise RuntimeError(f"unsafe native compaction continuation plugin parent: {parent}")
+    plugin_path = plugin_parent / "arc-compaction-continue.js"
+    if plugin_path.is_symlink() or (plugin_path.exists() and not plugin_path.is_file()):
+        raise RuntimeError(f"unsafe existing native compaction continuation plugin: {plugin_path}")
+    receipt = seed_compaction_continue_plugin(scratch_dir)
+    if plugin_path.is_symlink() or not plugin_path.is_file():
+        raise RuntimeError("native compaction continuation plugin was not staged as a regular file")
+    observed_sha256 = hashlib.sha256(plugin_path.read_bytes()).hexdigest()
+    if observed_sha256 != identity["native_compaction_continue_plugin_sha256"]:
+        raise RuntimeError(
+            "staged native compaction continuation plugin digest does not match the pinned source"
+        )
+    if receipt.get("sha256") != observed_sha256:
+        raise RuntimeError("native compaction continuation receipt digest mismatch")
+    return {**identity, **receipt, "staged": True}
+
+
+def configure_autonomous_artifact(scratch_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
+    """Opt in without replacing the native provider prompt or changing budgets."""
+    identity = autonomous_artifact_identity(args)
+    if not identity:
+        return {}
+    from arc_opencode_autonomous_contract import (
+        effective_autonomous_artifact_contract,
+        write_autonomous_artifact_config,
+    )
+    instruction_name = "autonomous-artifact-contract.txt"
+    effective_contract = effective_autonomous_artifact_contract(
+        early_runnable_hypothesis=bool(getattr(args, "early_runnable_hypothesis", False))
+    )
+    (scratch_dir / instruction_name).write_text(
+        effective_contract + "\n", encoding="utf-8"
+    )
+    receipt = write_autonomous_artifact_config(
+        scratch_dir / "opencode.json",
+        contract=effective_contract,
+        instruction_path="./" + instruction_name,
+    )
+    return {**identity, "config_receipt": receipt}
+
+
+def parse_rlm_helper_max_tokens(value: str | float | int | None) -> int:
+    """Parse the explicit depth-one helper output-token cap.
+
+    The historical 8192-token cap remains the default.  ``32768`` is the
+    largest supported opt-in because the serving admission plan must reserve
+    the full prompt plus output allowance before a run starts.
+    """
+    if value is None:
+        return DEFAULT_RLM_HELPER_MAX_TOKENS
+    if isinstance(value, bool):
+        raise argparse.ArgumentTypeError(
+            f"helper max tokens must be an integer from 1 through {MAX_RLM_HELPER_MAX_TOKENS}"
+        )
+    if isinstance(value, float) and not value.is_integer():
+        raise argparse.ArgumentTypeError(
+            f"helper max tokens must be an integer from 1 through {MAX_RLM_HELPER_MAX_TOKENS}"
+        )
+    try:
+        normalized = int(str(value).strip())
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            f"helper max tokens must be an integer from 1 through {MAX_RLM_HELPER_MAX_TOKENS}"
+        ) from exc
+    if not 0 < normalized <= MAX_RLM_HELPER_MAX_TOKENS:
+        raise argparse.ArgumentTypeError(
+            f"helper max tokens must be an integer from 1 through {MAX_RLM_HELPER_MAX_TOKENS}"
+        )
+    return normalized
+
+
+def rlm_helper_max_tokens(args: argparse.Namespace) -> int:
+    """Canonicalize the helper output cap for config and resume identity."""
+    values = vars(args) if hasattr(args, "__dict__") else {}
+    raw = values.get("rlm_helper_max_tokens", DEFAULT_RLM_HELPER_MAX_TOKENS)
+    try:
+        return parse_rlm_helper_max_tokens(raw)
+    except argparse.ArgumentTypeError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def rlm_runtime_budget_notice(args: argparse.Namespace) -> str:
+    """Expose opted-in runtime limits without changing historical prompts."""
+    tokens = rlm_helper_max_tokens(args)
+    wall = rlm_helper_wall_seconds(args)
+    bash = native_bash_timeout_identity(args).get('opencode_bash_default_timeout_ms')
+    if (tokens == DEFAULT_RLM_HELPER_MAX_TOKENS
+            and wall == DEFAULT_RLM_HELPER_WALL_SECONDS and bash is None):
+        return ''
+    wall_text = 'no helper-specific wall cap' if wall is None else f'{wall:g} seconds'
+    notice = (f'Current runtime settings: each helper has an output cap of {tokens} tokens '
+              f'and {wall_text}.')
+    if bash is not None:
+        notice += (f' The native Bash default timeout is {bash / 1000:g} seconds when '
+                   'the tool call omits timeout. A per-call timeout overrides that default; '
+                   'a shorter timeout can end the command before the helper returns.')
+    notice += ' Task deadlines and transport limits still apply.'
+    return notice
+
+
+def rlm_helper_identity(args: argparse.Namespace) -> dict[str, str]:
+    """Validate and canonicalize the optional depth-one helper endpoint.
+
+    The helper is reachable only through the host-owned loopback relay.  Keep
+    this validation at the evaluator boundary as well as in the relay so a
+    malformed or non-RLM resume cannot silently acquire a second model path.
+    An empty result is intentional: old runs without the opt-in retain their
+    previous checkpoint identity and metadata shape.
+    """
+    raw_base_url = getattr(args, "rlm_helper_base_url", None)
+    raw_model_id = getattr(args, "rlm_helper_model_id", None)
+    if raw_base_url is None and raw_model_id is None:
+        return {}
+    if (raw_base_url is None) != (raw_model_id is None):
+        raise ValueError(
+            "--rlm-helper-base-url and --rlm-helper-model-id must be supplied together"
+        )
+    if not bool(getattr(args, "rlm_training_context", False)):
+        raise ValueError("RLM helper endpoint requires --rlm-training-context")
+    base_url = str(raw_base_url).strip().rstrip("/")
+    model_id = str(raw_model_id).strip()
+    if not base_url:
+        raise ValueError("--rlm-helper-base-url must be non-empty")
+    if not model_id:
+        raise ValueError("--rlm-helper-model-id must be non-empty")
+    parsed = urlparse(base_url)
+    try:
+        parsed_port = parsed.port
+    except ValueError as exc:
+        raise ValueError("--rlm-helper-base-url must contain a valid port") from exc
+    if (
+        parsed.scheme.lower() != "http"
+        or parsed.hostname not in _RLM_HELPER_LOOPBACK_HOSTS
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or not parsed.netloc
+        or parsed.path not in {"", "/", "/v1", "/v1/"}
+        or parsed_port == 0
+    ):
+        raise ValueError(
+            "--rlm-helper-base-url must be an HTTP loopback endpoint "
+            "(127.0.0.1, localhost, or ::1) with no arbitrary path"
+        )
+    # LocalModelRelay connects to the host/port and supplies the API path
+    # itself.  Canonicalize equivalent root or /v1 spellings so checkpoint
+    # identity reflects the endpoint that is actually contacted.
+    host = parsed.hostname or ""
+    authority = f"[{host}]" if ":" in host else host
+    if parsed_port is not None:
+        authority += f":{parsed_port}"
+    canonical_base_url = f"http://{authority}"
+    return {
+        "rlm_helper_base_url": canonical_base_url,
+        "rlm_helper_model_id": model_id,
+    }
+
 
 DETAILED_TRAIN_ONLY_TESTS = r'''"""Verify solver.transform on training pairs with bounded diagnostics.
 
@@ -261,6 +615,15 @@ every training pair passes. Then write
 execute the final shared solver on all test inputs only after your turn ends.
 """
 
+EARLY_SOURCE_PROMPT_ADDENDUM = (
+    "Keep a runnable version of your current transformation hypothesis in solver.py during "
+    "exploration, even while some training examples fail. Check and refine it with python3 "
+    "tests.py, updating solver.py as your hypothesis improves."
+)
+EARLY_SOURCE_PROMPT_SHA256 = hashlib.sha256(
+    EARLY_SOURCE_PROMPT_ADDENDUM.encode("utf-8")
+).hexdigest()
+
 ATOMIC_COMMIT_PROMPT_ADDENDUM = """This treatment uses one atomic mutation tool.
 
 Read the workspace normally, but change solver.py only by calling `commit_solver` with the
@@ -276,6 +639,8 @@ your next tool phase must replace the stub in `solver.py` with a rough executabl
 and run `python3 tests.py`. Keep refining `solver.py`; do not spend multiple analysis rounds
 only creating auxiliary scripts. Work from the current workspace using relative file paths;
 do not probe absolute host paths.
+For temporary analysis files, create `./.tmp` and keep them there so all tools
+can access the same files inside this task's workspace.
 """
 
 ARC2_AGENT_SKILL_VERSION = "arc2-executable-induction-v1"
@@ -327,6 +692,104 @@ rule supported across all demonstrations; do not create auxiliary analysis scrip
 the solver on test inputs, and do not print test predictions. When all training pairs pass, write
 `{"training_verified": true, "no_write_rescue": true}` to solver_done.json and stop.
 """
+
+TERMINAL_ARTIFACT_RECOVERY_PROMPT = """This is the final autonomous code stage and no interactive user is available.
+
+Save the best current general transformation hypothesis now in solver.py. Use the native
+workspace read, write, edit, and bash tools; do not answer with a code block in place of
+editing the file. Run the unchanged training-only verifier `python3 tests.py` exactly once,
+report its result briefly, and stop. Do not begin another repair or exploration cycle. Do not
+inspect, execute, copy, or specialize on query inputs, task IDs, query answers, labels, or
+scores. Do not ask for clarification.
+"""
+
+
+def _terminal_artifact_recovery_settings(args: argparse.Namespace) -> dict[str, Any]:
+    """Validate and identify the opt-in unbounded terminal artifact recovery.
+
+    The recovery is deliberately admitted only for a single-code run with no
+    task/scheduler deadline.  It must never silently turn a bounded fallback
+    worker into an unbounded one.
+    """
+    if not bool(getattr(args, "terminal_artifact_recovery", False)):
+        return {}
+    if not bool(getattr(args, "single_code_only", False)):
+        raise ValueError("--terminal-artifact-recovery requires --single-code-only")
+    if not bool(getattr(args, "no_task_timeout", False)):
+        raise ValueError("--terminal-artifact-recovery requires --no-task-timeout")
+    stage_timeout = getattr(args, "stage_timeout", None)
+    try:
+        stage_is_unbounded = math.isinf(float(stage_timeout)) and float(stage_timeout) > 0
+    except (TypeError, ValueError):
+        stage_is_unbounded = False
+    if not stage_is_unbounded:
+        raise ValueError("--terminal-artifact-recovery requires an unbounded stage timeout")
+    def scheduler_float(name: str, raw: Any) -> float:
+        try:
+            value = float(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"--terminal-artifact-recovery requires a valid {name}") from exc
+        if math.isnan(value) or value == float("-inf"):
+            raise ValueError(f"--terminal-artifact-recovery rejects invalid {name}")
+        return value
+
+    deadline_seconds = scheduler_float("scheduler deadline", getattr(args, "deadline_seconds", 0))
+    if math.isfinite(deadline_seconds) and deadline_seconds != 0:
+        raise ValueError("--terminal-artifact-recovery forbids a finite scheduler deadline")
+    stop_at_unix = scheduler_float("scheduler stop time", getattr(args, "stop_at_unix", float("inf")))
+    if stop_at_unix != float("inf"):
+        raise ValueError("--terminal-artifact-recovery requires no finite scheduler stop time")
+    if bool(getattr(args, "scheduler_deadline_clamped", False)):
+        raise ValueError("--terminal-artifact-recovery cannot run under a clamped scheduler deadline")
+    remaining = getattr(args, "scheduler_remaining_seconds_at_dispatch", None)
+    if remaining is not None:
+        remaining_seconds = scheduler_float("dispatch window", remaining)
+        if remaining_seconds != float("inf"):
+            raise ValueError("--terminal-artifact-recovery requires no finite dispatch window")
+    if float(getattr(args, "no_write_rescue_timeout", 0) or 0) > 0:
+        raise ValueError("--terminal-artifact-recovery is mutually exclusive with --no-write-rescue-timeout")
+    if float(getattr(args, "code_delivery_reserve_seconds", 0) or 0) > 0:
+        raise ValueError("--terminal-artifact-recovery is mutually exclusive with reserved code delivery")
+    return {
+        "terminal_artifact_recovery": True,
+        "terminal_artifact_recovery_mode": "normal_solver_stage_once",
+        "terminal_artifact_recovery_timeout": "unbounded",
+        "terminal_artifact_recovery_max_agent_steps": 0,
+        "terminal_artifact_recovery_max_unmodified_solver_steps": 0,
+    }
+
+
+def _normal_solver_stage_termination(stage: Any) -> tuple[bool, str]:
+    """Return whether a solver stage ended normally and can be resumed safely."""
+    if not isinstance(stage, dict):
+        return False, "missing_solver_stage"
+    model_result = stage.get("model_result")
+    if not isinstance(model_result, dict):
+        return False, "missing_model_result"
+    audit = stage.get("audit")
+    for evidence in (stage, model_result, audit if isinstance(audit, dict) else None):
+        if not isinstance(evidence, dict):
+            continue
+        if evidence.get("protocol_breach") is True or evidence.get("protocol_clean") is False:
+            return False, "protocol_breach"
+    if model_result.get("backend") != "opencode":
+        return False, "non_native_or_unknown_backend"
+    if model_result.get("timed_out") is not False:
+        return False, "timeout_status_unknown_or_true"
+    if model_result.get("returncode") != 0:
+        return False, "native_solver_returncode_not_zero"
+    if model_result.get("error") not in (None, ""):
+        return False, "native_solver_error_present"
+    if model_result.get("stop_reason") is not None:
+        return False, f"native_solver_stop_reason_{model_result.get('stop_reason')}"
+    if any(
+        bool(model_result.get(field))
+        for field in ("stopped_after_artifact", "stopped_after_step_cap", "stopped_after_unmodified_step_cap")
+    ):
+        return False, "native_solver_intentional_or_capped_stop"
+    if not stage.get("session_id"):
+        return False, "missing_solver_session_id"
+    return True, "normal_successful_native_solver_termination"
 
 RECOVERY_TOOL_FIRST_REQUIREMENT = """Before doing any further analysis, inspect the current
 `solver.py`, immediately write or edit a concrete repair, and run `python3 tests.py`. Keep
@@ -398,6 +861,20 @@ HOST FAILURE (contains no labels): {code_error}
 """
 
 
+def early_source_prompt_identity(args: argparse.Namespace) -> dict[str, Any]:
+    """Return the opt-in early-source prompt identity, preserving old metadata shape."""
+    if not bool(getattr(args, "early_source_prompt", False)):
+        return {}
+    if not bool(getattr(args, "single_code_only", False)):
+        raise ValueError("--early-source-prompt requires --single-code-only")
+    if getattr(args, "early_source_queue", None) is None:
+        raise ValueError("--early-source-prompt requires --early-source-queue")
+    return {
+        "early_source_prompt": True,
+        "early_source_prompt_sha256": EARLY_SOURCE_PROMPT_SHA256,
+    }
+
+
 def solver_prompt(
     base_prompt: str,
     args: argparse.Namespace,
@@ -431,6 +908,8 @@ def solver_prompt(
     wikiskill_addendum = getattr(args, "wikiskill_process_addendum_text", None)
     if wikiskill_addendum:
         prompt = prompt.rstrip() + "\n\n" + str(wikiskill_addendum).strip()
+    if early_source_prompt_identity(args):
+        prompt = prompt.rstrip() + "\n\n" + EARLY_SOURCE_PROMPT_ADDENDUM
     return prompt
 
 
@@ -677,6 +1156,40 @@ def parse_two_task_output_sets(
     return None
 
 
+def _read_streamed_chat(response, deadline, partial):
+    """Preserve SSE deltas even if the wall budget expires before a final reply."""
+    while True:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            raise TimeoutError('Streaming stage wall budget exhausted')
+        sock = getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
+        if sock is not None:
+            sock.settimeout(remaining)
+        line = response.readline()
+        if not line:
+            if partial.get('finish_reason') is None:
+                raise OSError('Stream ended without completion marker')
+            break
+        if not line.startswith(b'data:'):
+            continue
+        data = line[5:].strip()
+        if data == b'[DONE]':
+            break
+        event = json.loads(data)
+        if event.get('usage'):
+            partial['usage'] = event['usage']
+        for choice in event.get('choices', []):
+            delta = choice.get('delta') or {}
+            partial['content'].append(delta.get('content') or '')
+            partial['reasoning'].append(delta.get('reasoning_content') or delta.get('reasoning') or '')
+            if choice.get('finish_reason'):
+                partial['finish_reason'] = choice['finish_reason']
+    return {'choices': [{'message': {'content': ''.join(partial['content']),
+                                     'reasoning_content': ''.join(partial['reasoning'])},
+                         'finish_reason': partial.get('finish_reason')}],
+            'usage': partial.get('usage') or {}}
+
+
 def _direct_chat_stage(
     *,
     name: str,
@@ -688,6 +1201,7 @@ def _direct_chat_stage(
     enable_thinking: bool = True,
     reasoning_effort: str | None = None,
     timeout_s: float | None = None,
+    image_data_urls: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run one no-tools chat request with controls understood by vLLM and llama.cpp."""
     normalized_thinking_budget = None if thinking_budget is None else max(0, int(thinking_budget))
@@ -698,10 +1212,18 @@ def _direct_chat_stage(
         "temperature": 1.0,
         "top_p": 0.95,
         "top_k": 20,
+        "min_p": 0.0,
         "seed": seed,
         "stream": False,
         "chat_template_kwargs": {"enable_thinking": bool(enable_thinking)},
     }
+    if image_data_urls:
+        if any(not url.startswith("data:image/png;base64,") for url in image_data_urls):
+            raise ValueError("Visual stages require inline PNG data URLs")
+        payload["messages"][0]["content"] = [
+            {"type": "text", "text": prompt},
+            *[{"type": "image_url", "image_url": {"url": url}} for url in image_data_urls],
+        ]
     if normalized_thinking_budget is not None:
         # vLLM exposes thinking_token_budget; llama.cpp currently accepts the
         # reasoning_budget spellings. Sending both keeps the offline notebooks portable.
@@ -725,6 +1247,10 @@ def _direct_chat_stage(
                 ),
             }
         )
+    streamed = bool(getattr(args, 'stream_stages', False))
+    if streamed:
+        payload.update(stream=True, stream_options={'include_usage': True})
+    partial = {'content': [], 'reasoning': []}
     request = urllib_request.Request(
         args.base_url.rstrip("/") + "/v1/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
@@ -735,7 +1261,10 @@ def _direct_chat_stage(
     try:
         request_timeout = float(timeout_s) if timeout_s is not None else float(getattr(args, "stage_timeout", 1800))
         with urllib_request.urlopen(request, timeout=request_timeout) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            if streamed and 'text/event-stream' in response.headers.get('Content-Type', ''):
+                result = _read_streamed_chat(response, started + request_timeout, partial)
+            else:
+                result = json.loads(response.read().decode("utf-8"))
         choices = result.get("choices") or []
         message = choices[0].get("message") or {} if choices else {}
         return {
@@ -749,6 +1278,7 @@ def _direct_chat_stage(
                 "backend": "direct-openai-compatible-no-tools-task",
                 "finish_reason": choices[0].get("finish_reason") if choices else None,
                 "usage": result.get("usage") or {},
+                "streamed": streamed,
                 "thinking_token_budget": normalized_thinking_budget,
                 "reasoning_effort": (
                     str(reasoning_effort or getattr(args, "direct_reasoning_effort", "xhigh") or "xhigh")
@@ -766,12 +1296,16 @@ def _direct_chat_stage(
             "name": name,
             "seconds": round(time.time() - started, 2),
             "session_id": None,
-            "content": "",
-            "reasoning": "",
+            "content": ''.join(partial['content']),
+            "reasoning": ''.join(partial['reasoning']),
             "tool_trace": [],
             "model_result": {
                 "backend": "direct-openai-compatible-no-tools-task",
                 "error": f"{type(exc).__name__}: {exc}",
+                "streamed": streamed,
+                "finish_reason": "interrupted",
+                "usage": partial.get('usage') or {},
+                "usage_incomplete": True,
                 "thinking_token_budget": normalized_thinking_budget,
                 "reasoning_effort": (
                     str(reasoning_effort or getattr(args, "direct_reasoning_effort", "xhigh") or "xhigh")
@@ -885,6 +1419,22 @@ def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+
+def _protected_path(root: Path, name: str, *, create_parents: bool = False) -> Path:
+    """Resolve a fixture member without traversing agent-controlled symlinks."""
+    relative = Path(name)
+    if relative.is_absolute() or not relative.parts or '..' in relative.parts:
+        raise RuntimeError(f"unsafe protected fixture member: {name}")
+    parent = root
+    for part in relative.parts[:-1]:
+        parent = parent / part
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            raise RuntimeError(f"unsafe protected fixture parent: {parent}")
+        if create_parents:
+            parent.mkdir(exist_ok=True)
+    return root / relative
+
+
 def create_host_fixture(scratch_dir: Path) -> dict[str, Any]:
     """Snapshot immutable task/verifier files outside the agent-visible workspace.
 
@@ -903,16 +1453,24 @@ def create_host_fixture(scratch_dir: Path) -> dict[str, Any]:
         shutil.rmtree(fixture_dir)
     fixture_dir.mkdir(parents=True, exist_ok=False)
     hashes: dict[str, str] = {}
-    for name in HOST_FIXTURE_FILES:
-        source = scratch / name
+    protected_names = list(HOST_FIXTURE_FILES)
+    if (scratch / 'autonomous-artifact-contract.txt').exists():
+        protected_names.append('autonomous-artifact-contract.txt')
+    if (scratch / 'rlm_config.json').exists():
+        protected_names.extend(('rlm_config.json', 'arc_rlm_support.py', 'arc_training_repl.py'))
+        if (scratch / '.opencode/tools/arc_training_repl.ts').exists():
+            from arc_opencode_repl_tool import PROTECTED_FILES
+            protected_names.extend(name for name in PROTECTED_FILES if name not in protected_names)
+    for name in protected_names:
+        source = _protected_path(scratch, name)
         if not source.is_file() or source.is_symlink():
             raise RuntimeError(f"cannot snapshot unsafe protected fixture: {source}")
-        destination = fixture_dir / name
+        destination = _protected_path(fixture_dir, name, create_parents=True)
         shutil.copy2(source, destination)
         hashes[name] = _sha256_file(destination)
     return {
         "host_fixture_dir": str(fixture_dir),
-        "protected_files": list(HOST_FIXTURE_FILES),
+        "protected_files": protected_names,
         "sha256": hashes,
     }
 
@@ -930,10 +1488,14 @@ def create_agent_stage_host_fixture(
     mutation.  Any change made after this snapshot is still detected and
     restored before host execution.
     """
+    # Capture the trusted opt-in as part of the immutable fixture, otherwise
+    # later verification would mistake our own config addition for tampering.
+    configure_autonomous_artifact(scratch_dir, args)
     if bool(getattr(args, "opencode_sandbox", False)) and getattr(args, "sandbox_network_mode", "isolated") == "proot":
         harness.enforce_proot_agent_permissions(
             scratch_dir,
             allow_hardened_shell=bool(getattr(args, "proot_allow_bash", False)),
+            proot_native_tools_verified=bool(getattr(args, "proot_native_tools_verified", False)),
         )
     return create_host_fixture(scratch_dir)
 
@@ -947,7 +1509,11 @@ def protected_fixture_mutations(
     mutations: list[dict[str, Any]] = []
     for name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
         expected_hash = expected.get(name)
-        path = scratch_dir / name
+        try:
+            path = _protected_path(scratch_dir, name)
+        except RuntimeError:
+            mutations.append({"file": name, "reason": "unsafe_parent", "expected_sha256": expected_hash})
+            continue
         if not path.exists():
             mutations.append({"file": name, "reason": "missing", "expected_sha256": expected_hash})
         elif path.is_symlink():
@@ -983,6 +1549,23 @@ def protected_fixture_mutations(
                         "observed_sha256": observed_hash,
                     }
                 )
+    manifest_name = "native-repl-runtime-manifest.json"
+    if manifest_name in expected:
+        try:
+            from arc_opencode_repl_runtime import runtime_manifest
+            fixture_dir = Path(host_fixture["host_fixture_dir"])
+            manifest = json.loads((fixture_dir / manifest_name).read_text())
+            xdg_link = _protected_path(scratch_dir, ".config/opencode/node_modules")
+            if not xdg_link.is_symlink() or os.readlink(xdg_link) != "../../.opencode/node_modules":
+                raise RuntimeError("XDG tool runtime no longer refers to frozen workspace dependencies")
+            actual_runtime = runtime_manifest(_protected_path(scratch_dir, ".opencode/node_modules"))
+            if manifest["sha256"] != actual_runtime["sha256"]:
+                mutations.append({"file": ".opencode/node_modules", "reason": "runtime_manifest_mismatch",
+                                  "expected_sha256": manifest["sha256"],
+                                  "observed_sha256": actual_runtime["sha256"]})
+        except (ValueError, OSError, RuntimeError, KeyError) as exc:
+            mutations.append({"file": ".opencode/node_modules", "reason": "runtime_manifest_unavailable",
+                              "error": str(exc)})
     return mutations
 
 
@@ -997,7 +1580,7 @@ def restore_host_fixture(
     mutations = protected_fixture_mutations(scratch_dir, host_fixture)
     for name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
         source = fixture_dir / name
-        destination = scratch_dir / name
+        destination = _protected_path(scratch_dir, name, create_parents=True)
         if not source.is_file() or source.is_symlink():
             raise RuntimeError(f"unsafe protected fixture source: {source}")
         if destination.is_symlink() or destination.is_file():
@@ -1110,10 +1693,14 @@ def set_workspace_phase(
 ) -> None:
     config_path = scratch_dir / "opencode.json"
     config = json.loads(config_path.read_text())
+    previous_model_id = config['model'].split('/', 1)[1]
     config["model"] = f"llama.cpp/{model_id}"
     model = config["provider"]["llama.cpp"]["options"]
     model["baseURL"] = model["baseURL"].rstrip("/")
-    model_config = config["provider"]["llama.cpp"]["models"].pop(next(iter(config["provider"]["llama.cpp"]["models"])))
+    models = config["provider"]["llama.cpp"]["models"]
+    # A hidden compaction agent can have its own alias. Never take the first
+    # arbitrary model and overwrite it when re-entering a solver phase.
+    model_config = models[model_id] if model_id in models else models.pop(previous_model_id)
     model_config["name"] = "Qwen3.8-27B local precommit-reconcile"
     model_config["limit"] = {"context": context_size, "output": output_limit}
     config["provider"]["llama.cpp"]["models"][model_id] = model_config
@@ -1432,9 +2019,13 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
     variant: str | None = None,
     max_agent_steps_override: int | None = None,
     max_unmodified_solver_steps_override: int | None = None,
+    source_snapshot_sink: Callable[[bytes, dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     started = time.time()
+    if source_snapshot_sink is None:
+        source_snapshot_sink = getattr(args, '_source_snapshot_sink', None)
     training_snapshot_journal: list[dict[str, Any]] = []
+    source_snapshot_journal: list[dict[str, Any]] = []
     verified_solver_escrow: dict[str, Any] | None = None
     atomic_commit_journal: list[dict[str, Any]] = []
     native_mutation_journal: list[dict[str, Any]] = []
@@ -1451,7 +2042,8 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         validation_dir = Path(tempfile.mkdtemp(prefix="training-stop-", dir=str(fixture_dir.parent)))
         try:
             for protected_name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
-                shutil.copy2(fixture_dir / protected_name, validation_dir / protected_name)
+                shutil.copy2(fixture_dir / protected_name,
+                             _protected_path(validation_dir, protected_name, create_parents=True))
             (validation_dir / "solver.py").write_bytes(solver_source)
             python_bin = _solver_python_bin(
                 sandbox=bool(args.opencode_sandbox),
@@ -1538,7 +2130,8 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         validation_dir = Path(tempfile.mkdtemp(prefix="atomic-commit-", dir=str(fixture_dir.parent)))
         try:
             for protected_name in host_fixture.get("protected_files") or HOST_FIXTURE_FILES:
-                shutil.copy2(fixture_dir / protected_name, validation_dir / protected_name)
+                shutil.copy2(fixture_dir / protected_name,
+                             _protected_path(validation_dir, protected_name, create_parents=True))
             (validation_dir / "solver.py").write_bytes(solver_source)
             (validation_dir / "atomic_training_score.py").write_text(
                 ATOMIC_TRAINING_SCORE_SCRIPT,
@@ -1647,6 +2240,40 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         pending_native_mutation_report = report
         return True
 
+    def observe_source_snapshot(solver_source: bytes) -> bool:
+        """Enqueue source evidence independently of model stopping/feedback.
+
+        The sink receives no query inputs, predictions or correctness. Its
+        return value is deliberately ignored: publication must never control
+        the solver. A worker must execute and score outside this callback.
+        """
+        event = {
+            'snapshot_index': len(source_snapshot_journal),
+            'stage': name,
+            'source_sha256': hashlib.sha256(solver_source).hexdigest(),
+            'source_bytes': len(solver_source),
+            'observed_unix': time.time(),
+            'elapsed_stage_seconds': time.time() - started,
+            'lifecycle_evidence': 'in_process_stage_callback',
+            'stage_returned_at_observation': False,
+            'test_inputs_executed_in_callback': False,
+        }
+        try:
+            if source_snapshot_sink is not None:
+                source_snapshot_sink(solver_source, dict(event))
+            event['enqueue_status'] = 'accepted'
+        except Exception as exc:
+            # A publication failure is recorded, never relayed to the model
+            # or allowed to masquerade as a successful capture.
+            event['enqueue_status'] = 'failed'
+            event['error_type'] = type(exc).__name__
+        source_snapshot_journal.append(event)
+        if native_mutation_auto_verify:
+            return validate_native_mutation(solver_source)
+        if stop_on_training_pass:
+            return validate_training_snapshot(solver_source)
+        return False
+
     sandbox_dir = scratch_dir / ".sandbox"
     stage_budget = float(args.stage_timeout if timeout_s is None else timeout_s)
     current_prompt = prompt
@@ -1678,9 +2305,27 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         if initial_native_sha256 is not None:
             native_mutation_seen_sha256s.add(initial_native_sha256)
     stage_steps_used = 0
+    rlm_options = {}
+    if bool(getattr(args, 'rlm_training_context', False)):
+        if host_fixture is None:
+            raise ValueError('RLM requires host-owned budget fixture')
+        fixture_dir = Path(host_fixture['host_fixture_dir'])
+        config = json.loads((fixture_dir/'rlm_config.json').read_text())
+        rlm_options = {'rlm_budget_path': fixture_dir/'rlm_call_budget',
+                       'rlm_deadline_unix': float(config['deadline_unix']) if config['deadline_unix'] is not None else float('inf')}
+        rlm_options.update({
+            'rlm_helper_base_url': config.get('helper_base_url'),
+            'rlm_helper_model_id': config.get('helper_model_id'),
+        })
+        if bool(getattr(args, 'landlock_rlm_bridge', False)):
+            rlm_options['landlock_rlm_bridge'] = True
+        if host_fixture.get('root_board_images'):
+            from arc_rlm_visual_context import load_visual_context
+            rlm_options['prompt_image_context'] = load_visual_context(host_fixture['root_board_images'])
     model_result: dict[str, Any] = {}
     saved_event_path = sandbox_dir / f"{name}.events.jsonl"
     saved_stderr_path = sandbox_dir / f"{name}.stderr.log"
+    autonomous_receipt = configure_autonomous_artifact(scratch_dir, args)
     while True:
         remaining_steps = max_agent_steps - stage_steps_used if max_agent_steps > 0 else None
         if remaining_steps is not None and remaining_steps <= 0:
@@ -1698,6 +2343,9 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         remaining = max(1.0, stage_budget - (time.time() - started))
         model_result, content, tool_trace = harness.run_opencode_agent(
             scratch_dir,
+            **rlm_options,
+            **({"bash_default_timeout_ms": native_bash_timeout_identity(args)["opencode_bash_default_timeout_ms"]}
+               if native_bash_timeout_identity(args) else {}),
             base_url=args.base_url,
             model=f"llama.cpp/{args.model_id}",
             timeout_s=remaining,
@@ -1709,10 +2357,16 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
             proot_lib_dir=getattr(args, "proot_lib_dir", None),
             proot_allow_bash=bool(getattr(args, "proot_allow_bash", False)),
+            proot_native_tools_verified=bool(getattr(args, "proot_native_tools_verified", False)),
             proot_python_bin=getattr(args, "sandbox_python_bin", None),
             proot_python_prefix=getattr(args, "sandbox_python_prefix", None),
             context_compaction_threshold_chars=int(getattr(args, "context_compaction_threshold_chars", 0) or 0),
             context_compaction_tail_chars=int(getattr(args, "context_compaction_tail_chars", 0) or 0),
+            native_compaction_continue_plugin_sha256=(
+                native_compaction_continue_identity(args).get(
+                    "native_compaction_continue_plugin_sha256"
+                )
+            ),
             atomic_commit_handler=(
                 evaluate_atomic_commit if bool(getattr(args, "atomic_commit_tool", False)) else None
             ),
@@ -1725,11 +2379,13 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             # six-step checkpoint is configured.
             stop_watch_path=(
                 scratch_dir / "solver.py"
-                if stop_on_training_pass or max_unmodified_solver_steps > 0 or native_mutation_auto_verify
+                if stop_on_training_pass or max_unmodified_solver_steps > 0 or native_mutation_auto_verify or source_snapshot_sink is not None
                 else None
             ),
             stop_validator=(
-                validate_native_mutation
+                observe_source_snapshot
+                if source_snapshot_sink is not None
+                else validate_native_mutation
                 if native_mutation_auto_verify
                 else validate_training_snapshot
                 if stop_on_training_pass
@@ -1848,6 +2504,7 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         "seconds": round(time.time() - started, 2),
         "session_id": discovered_session,
         "content": "\n\n".join(contents),
+        "reasoning": "\n\n".join(r.get("reasoning", "") for r in segment_results if r.get("reasoning")),
         "tool_trace": combined_trace,
         "model_result": {
             **model_result,
@@ -1857,8 +2514,10 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             "stderr_logs": saved_stderr_paths,
             "usage": usage,
             "literal_tool_replays": raw_replays,
+            **({"autonomous_artifact": autonomous_receipt} if autonomous_receipt else {}),
             "segments": len(segment_results),
             "training_snapshot_journal": training_snapshot_journal,
+            "source_snapshot_journal": source_snapshot_journal,
             "verified_solver_escrow": verified_solver_escrow,
             "escrow_matches_workspace_at_stage_end": (escrow_matches_workspace_at_stage_end),
             "workspace_restored_from_escrow": workspace_restored_from_escrow,
@@ -2639,6 +3298,8 @@ def tool_call_has_network_access(name: str, arguments: Any) -> bool:
     variables) as netcat invocations.
     """
     command = str(arguments.get("command") or "") if isinstance(arguments, dict) else str(arguments)
+    if name == "arc_training_repl" and isinstance(arguments, dict):
+        command = "python3 <<'ARC_REPL_CELL'\n" + str(arguments.get("code") or "") + "\nARC_REPL_CELL"
     argument_text = json.dumps(arguments, sort_keys=True) if isinstance(arguments, dict) else str(arguments)
     shell_commands = _shell_without_heredoc_bodies(command)
     return (
@@ -2704,6 +3365,8 @@ def audit_precommit_protocol(  # noqa: PLR0912
             name = str(call.get("name") or "")
             arguments = call.get("arguments") or {}
             command = str(arguments.get("command") or "") if isinstance(arguments, dict) else str(arguments)
+            if name == "arc_training_repl" and isinstance(arguments, dict):
+                command = str(arguments.get("code") or "")
             argument_text = json.dumps(arguments, sort_keys=True) if isinstance(arguments, dict) else str(arguments)
             lowered_arguments = argument_text.lower()
             status = str(call.get("status") or "")
@@ -2715,7 +3378,7 @@ def audit_precommit_protocol(  # noqa: PLR0912
             lowered_command = command.lower()
             solver_output_inspection = (
                 stage.get("name") in {"solver", "runtime_recovery", "post_reconcile_runtime_recovery"}
-                and name == "bash"
+                and name in {"bash", "arc_training_repl"}
                 and any(marker in lowered_command for marker in ("test_input", "test_inputs"))
                 and any(
                     marker in lowered_command
@@ -3013,6 +3676,11 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
         "replacement_request_filled_attempt_2_indices": [],
     }
 
+    if bool(getattr(args, "disable_direct_candidates", False)):
+        finalization["direct_candidates_disabled"] = True
+        finalization["rejected_copy_input_indices"] = sorted(rejected_copy_input_indices)
+        return attempt_1, attempt_2, source_1, source_2, finalization
+
     if any(value is None for value in attempt_1):
         if not require_two_candidates:
             primary_stage = run_direct_primary_candidate(task, code_error, args=args)
@@ -3110,6 +3778,152 @@ def _finalize_submission_attempts(  # noqa: PLR0912, PLR0915
     return attempt_1, attempt_2, source_1, source_2, finalization
 
 
+def _extract_delivery_python(content: str) -> str:
+    candidates = re.findall(r"```(?:python|py)?\s*\n(.*?)```", content, re.DOTALL)
+    if not candidates:
+        candidates = [content]
+    for source in candidates:
+        try:
+            parsed = ast.parse(source.strip())
+        except SyntaxError:
+            continue
+        if any(isinstance(node, ast.FunctionDef) and node.name == "transform" for node in parsed.body):
+            return source.strip() + "\n"
+    return ""
+
+
+def _is_nonstub_solver_source(source: str | None) -> bool:
+    """Return whether ``source`` is a real executable delivery.
+
+    A seeded ``solver.py`` is deliberately a stub.  Treating its presence on
+    disk as successful delivery made the dashboard report false positives when
+    an agent timed out before writing any code.
+    """
+    return bool(source and not harness.solver_source_is_stub(source))
+
+
+def _code_delivery_budget(stage_timeout: float, requested_reserve: float) -> tuple[float, float]:
+    """Split the fixed task deadline into analysis and code-delivery time.
+
+    The ten second tail is reserved for host-side verification and record
+    writing.  The returned pair is ``(delivery_reserve, analysis_timeout)``;
+    both are derived from the same total budget so a continuation cannot
+    silently extend the task deadline.
+    """
+    total = float(stage_timeout)
+    requested = max(0.0, float(requested_reserve))
+    if total == float("inf"):
+        return (float("inf") if requested else 0.0), total
+    if not requested:
+        return 0.0, total
+    if total <= 30:
+        raise ValueError("Insufficient time for analysis, delivery, and verification")
+    reserve = min(requested, (total - 10.0) / 3.0)
+    return reserve, total - reserve - 10.0
+
+
+def _delivery_remaining_seconds(
+    started_at: float,
+    stage_timeout: float,
+    *,
+    now: float | None = None,
+    host_tail_seconds: float = 10.0,
+) -> float:
+    """Return the remaining delivery budget under the original task deadline."""
+    observed = time.time() if now is None else float(now)
+    deadline = float(started_at) + float(stage_timeout) - float(host_tail_seconds)
+    return max(0.0, deadline - observed)
+
+
+def _reserved_delivery_prompt(repair_error: str | None = None) -> str:
+    """Prompt for the native-tool code handoff in the existing OpenCode session."""
+    repair = ""
+    if repair_error:
+        repair = (
+            " The host's training-only verifier reported the following error; repair the implementation "
+            "rather than merely explaining it:\n\n"
+            + str(repair_error)[-6000:]
+            + "\n"
+        )
+    return (
+        "Continue from the current ARC analysis in this OpenCode workspace and implement the solution now. "
+        "Use the native workspace read, write, edit, and bash tools. Write a complete general deterministic "
+        "transform(grid) to solver.py, then run `python3 tests.py` and repair it until the training pairs pass."
+        + repair
+        + " Do not answer with a code block as a substitute for editing solver.py. Do not inspect, execute, "
+        "copy, or specialize on query answers, task IDs, or complete-grid lookup tables. The host will apply "
+        "the resulting transform to queries only after this training-only handoff. Stop once solver.py is "
+        "written and the unchanged training verifier passes."
+    )
+
+
+def _run_reserved_delivery_stage(
+    scratch_dir: Path,
+    *,
+    prompt: str,
+    session_id: str | None,
+    args: argparse.Namespace,
+    timeout_s: float,
+    host_fixture: dict[str, Any],
+    name: str = "reserved_code_delivery",
+) -> dict[str, Any]:
+    """Run one bounded native-tool handoff, reusing the analysis session when available."""
+    return run_stage(
+        scratch_dir,
+        name=name,
+        prompt=prompt,
+        session_id=session_id,
+        # The analysis phase may have left a stale completion artifact.  The
+        # training watcher is the only completion condition for this handoff.
+        stop_path=None,
+        args=args,
+        timeout_s=max(0.1, float(timeout_s)),
+        host_fixture=host_fixture,
+        stop_on_training_pass=True,
+        variant=str(getattr(args, "opencode_variant", "xhigh") or "xhigh"),
+    )
+
+
+def install_initial_solver(scratch_dir, task_id, source_file):
+    """Seed only executable source from the preceding inference phase."""
+    if source_file is None:
+        return None
+    sources = json.loads(Path(source_file).read_text())
+    source = sources.get(task_id)
+    if source is None:
+        return None
+    if not isinstance(source, str) or not _extract_delivery_python(source):
+        raise ValueError('Initial solver must define a complete transform function')
+    (scratch_dir / 'solver.py').write_text(source)
+    return {'sha256': hashlib.sha256(source.encode()).hexdigest(), 'characters': len(source)}
+
+
+def prepare_task_snapshot_sink(task_id, task, scratch_dir, args):
+    """Create a task-owned durable producer, with no execution or scoring."""
+    queue_root = getattr(args, 'early_source_queue', None)
+    if queue_root is None:
+        return None
+    if not getattr(args, 'prompt_only_test_inputs', False) or not args.opencode_sandbox:
+        raise ValueError('Early source capture requires sandboxed prompt-only queries')
+    from opencode_early_snapshot_queue import create_task_sink
+    challenges = Path(args.challenges).resolve()
+    provenance = Path(getattr(args, 'early_source_provenance', None) or challenges).resolve()
+    queue_provenance = {
+        'producer': 'evaluate_code_only_task',
+        'stage_capture': 'all_code_stages',
+        **autonomous_artifact_identity(args),
+        **early_source_prompt_identity(args),
+    }
+    return create_task_sink(
+        queue_root=Path(queue_root), scratch_root=scratch_dir,
+        task_id=task_id, task=task,
+        run_id=getattr(args, 'early_source_run_id', None) or Path(queue_root).resolve().parent.name,
+        challenge_path=str(challenges), challenge_sha256=_sha256_file(challenges),
+        provenance_path=str(provenance), provenance_sha256=_sha256_file(provenance),
+        provenance=queue_provenance,
+    )
+
+
 def evaluate_code_only_task(
     task_id: str,
     task: dict[str, Any],
@@ -3119,6 +3933,21 @@ def evaluate_code_only_task(
 ) -> list[dict[str, Any]]:
     """Infer one executable transform and apply it to every test input in a task."""
     started = time.time()
+    # Validate the opt-in before any model request or workspace mutation.  The
+    # CLI performs the same gate, but this function is also used directly by
+    # the checkpointed fallback worker.
+    native_compaction_continue_identity(args)
+    helper_settings = rlm_helper_identity(args)
+    terminal_artifact_recovery_settings = _terminal_artifact_recovery_settings(args)
+    pseudocode_entry = None
+    if getattr(args, 'pseudocode_handoff', None) is not None:
+        entries = getattr(args, '_pseudocode_entries', {})
+        expected_task = getattr(args, '_pseudocode_task_sha256', {}).get(task_id)
+        actual_task = hashlib.sha256(json.dumps(task, sort_keys=True,
+            separators=(',', ':')).encode()).hexdigest()
+        if task_id not in entries or expected_task != actual_task:
+            raise ValueError('Coder task differs from the validated pseudocode handoff')
+        pseudocode_entry = entries[task_id]
     test_count = len(task.get("test", []))
     scratch_dir = args.scratch_root / f"scratch_{task_id}"
     if scratch_dir.exists():
@@ -3136,12 +3965,32 @@ def evaluate_code_only_task(
     detailed_training_feedback = bool(getattr(args, "detailed_training_feedback", False))
     tests_source = DETAILED_TRAIN_ONLY_TESTS if detailed_training_feedback else TRAIN_ONLY_TESTS
     (scratch_dir / "tests.py").write_text(tests_source.replace("__ARC_ROOT__", str(ROOT)))
+    initial_solver = install_initial_solver(scratch_dir, task_id, getattr(args, 'initial_solver_sources', None))
     workspace_preflight = audit_seeded_workspace(
         task,
         scratch_dir,
         prompt_only_test_inputs=prompt_only_test_inputs,
     )
+    source_sink = prepare_task_snapshot_sink(task_id, task, scratch_dir, args)
+    if source_sink is not None:
+        # The outer runner shares one Namespace across concurrent tasks. Keep
+        # this callback local while also carrying it through rescue stages.
+        args = copy.copy(args)
+        args._source_snapshot_sink = source_sink
+        workspace_preflight['early_source_capture'] = {
+            'enabled': True, 'scope': 'all_code_stages',
+            'queue_root': str(Path(args.early_source_queue).resolve()),
+            'execution_performed_by_capture': False,
+        }
     stages: list[dict[str, Any]] = []
+    workspace_preflight['initial_solver'] = initial_solver
+    if pseudocode_entry is not None:
+        workspace_preflight['pseudocode_handoff'] = {
+            'handoff_sha256': args.pseudocode_handoff_sha256,
+            'pseudocode_sha256': pseudocode_entry['pseudocode_sha256'],
+            'task_sha256': expected_task,
+            'payload': 'per-task pseudocode text',
+        }
     set_workspace_phase(
         scratch_dir,
         bash_allowed=True,
@@ -3161,7 +4010,119 @@ def evaluate_code_only_task(
             scratch_dir,
             runtime_node_modules=getattr(args, "atomic_tool_runtime_node_modules", None),
         )
+    rlm_enabled = bool(getattr(args, 'rlm_training_context', False))
+    landlock_bridge = bool(getattr(args, 'landlock_rlm_bridge', False))
+    sandbox_mode = getattr(args, 'sandbox_network_mode', 'isolated')
+    if landlock_bridge and (not rlm_enabled or not args.opencode_sandbox
+                            or sandbox_mode != 'landlock'):
+        raise ValueError('Landlock RLM bridge requires RLM training context and Landlock sandbox')
+    rlm_vision = bool(getattr(args, 'rlm_vision', False))
+    rlm_state_ledger = bool(getattr(args, 'rlm_state_ledger', False))
+    native_repl_tool = bool(getattr(args, 'rlm_native_repl_tool', False))
+    native_repl_prompt = getattr(args, 'rlm_native_repl_prompt', 'append')
+    if native_repl_prompt not in ('append', 'direct'):
+        raise ValueError('Unknown native REPL prompt mode')
+    if native_repl_prompt == 'direct' and not native_repl_tool:
+        raise ValueError('Direct REPL prompt requires the native REPL tool')
+    if native_repl_tool and not rlm_enabled:
+        raise ValueError('Native REPL tool requires --rlm-training-context')
+    if rlm_state_ledger and not rlm_enabled:
+        raise ValueError('REPL state ledger requires --rlm-training-context')
+    compaction_policy = getattr(args, 'rlm_compaction_policy', 'default')
+    if compaction_policy not in ('default', 'qwen27_nonthinking', 'qwen27_nonthinking_matched'):
+        raise ValueError('Unknown RLM compaction policy')
+    if compaction_policy != 'default' and not rlm_enabled:
+        raise ValueError('Experimental compaction policy requires RLM training context')
+    if rlm_vision and not rlm_enabled:
+        raise ValueError('RLM vision requires --rlm-training-context')
+    if rlm_enabled:
+        if (not prompt_only_test_inputs or not args.opencode_sandbox
+                or not (sandbox_mode == 'isolated' or (sandbox_mode == 'landlock' and landlock_bridge))):
+            raise ValueError('RLM training context requires isolated sandbox and prompt-only queries, or an explicit Landlock RLM bridge with prompt-only queries')
+        from arc_rlm_support import CONFIG_NAME, RLM_PROMPT, external_context_readme
+        if getattr(args, 'no_task_timeout', False):
+            RLM_PROMPT = RLM_PROMPT.replace(', within your existing task deadline', '')
+        if rlm_state_ledger:
+            from arc_rlm_support import RLM_STATE_PROMPT
+            RLM_PROMPT += '\n\n' + RLM_STATE_PROMPT
+        if native_repl_prompt == 'direct':
+            from arc_opencode_repl_tool import direct_native_repl_prompt
+            RLM_PROMPT = direct_native_repl_prompt(RLM_PROMPT)
+        budget_notice = rlm_runtime_budget_notice(args)
+        if budget_notice:
+            RLM_PROMPT += '\n\n' + budget_notice
+        for filename in ('arc_training_repl.py', 'arc_rlm_support.py'):
+            source = Path(__file__).with_name(filename).read_text()
+            (scratch_dir / filename).write_text(source)
+            workspace_preflight[filename + '_sha256'] = hashlib.sha256(source.encode()).hexdigest()
+        rlm_config = {
+            'base_url': args.base_url, 'model_id': args.model_id,
+            'deadline_unix': (None if getattr(args, 'no_task_timeout', False)
+                              else started + float(args.stage_timeout) - 10),
+            'seed': int(os.environ.get('ARC_OPENCODE_SAMPLING_SEED', '20260909')),
+            'helper_thinking_budget': getattr(args, 'rlm_helper_thinking_budget', None),
+            'helper_reasoning_effort': getattr(args, 'rlm_helper_reasoning_effort', None),
+            'helper_max_tokens': rlm_helper_max_tokens(args),
+            'helper_wall_seconds': rlm_helper_wall_seconds(args),
+            'repl_state_ledger': rlm_state_ledger,
+            **({'native_repl_tool': True} if native_repl_tool else {}),
+        }
+        # Keep the upstream helper identity in the protected fixture.  The
+        # sandbox still sees only base_url; LocalModelRelay rewrites helper
+        # requests to this host-owned endpoint.
+        if helper_settings:
+            rlm_config.update({
+                'helper_base_url': helper_settings['rlm_helper_base_url'],
+                'helper_model_id': helper_settings['rlm_helper_model_id'],
+            })
+        (scratch_dir / CONFIG_NAME).write_text(json.dumps(rlm_config))
+        (scratch_dir / 'README.md').write_text('# ARC task workspace\n\n' + RLM_PROMPT + '\n')
+        workspace_preflight['training_context_externalized'] = True
+        workspace_preflight['rlm_state_ledger'] = rlm_state_ledger
+        if native_repl_tool:
+            from arc_opencode_repl_tool import seed_native_repl_tool, TOOL_INSTRUCTION
+            workspace_preflight['native_repl_tool'] = seed_native_repl_tool(scratch_dir)
+            RLM_PROMPT += '\n\n' + TOOL_INSTRUCTION
+            (scratch_dir / 'README.md').write_text('# ARC task workspace\n\n' + RLM_PROMPT + '\n')
+        if landlock_bridge:
+            # Native OpenCode inserts this field into a config that lacks it.
+            # Seed it before freezing the protected fixture so the bridge can
+            # continue rejecting every in-flight configuration mutation.
+            native_config_path = scratch_dir / 'opencode.json'
+            native_config = json.loads(native_config_path.read_text())
+            native_config.setdefault('$schema', 'https://opencode.ai/config.json')
+            native_config_path.write_text(json.dumps(native_config, indent=2) + '\n')
+            workspace_preflight['landlock_rlm_bridge'] = True
+        workspace_preflight['rlm_max_depth'] = 1
+        workspace_preflight['rlm_max_calls'] = 2
+        workspace_preflight['rlm_helper_thinking_budget'] = getattr(args, 'rlm_helper_thinking_budget', None)
+        workspace_preflight['rlm_helper_reasoning_effort'] = getattr(args, 'rlm_helper_reasoning_effort', None)
+        workspace_preflight['rlm_helper_max_tokens'] = rlm_helper_max_tokens(args)
+        workspace_preflight['rlm_helper_wall_seconds'] = rlm_helper_wall_seconds(args)
+        workspace_preflight.update(helper_settings)
+        if compaction_policy != 'default':
+            from qwen38_compaction_routing import apply_compaction_policy, apply_compaction_thinking_only_policy
+            config_path = scratch_dir / 'opencode.json'
+            apply_policy = (apply_compaction_thinking_only_policy
+                            if compaction_policy == 'qwen27_nonthinking_matched' else apply_compaction_policy)
+            policy_config = apply_policy(json.loads(config_path.read_text()), provider_id='llama.cpp')
+            config_path.write_text(json.dumps(policy_config, indent=2) + '\n')
+            workspace_preflight['compaction_policy'] = {
+                'name': compaction_policy, 'solver_context': args.context_size,
+                'solver_output_limit': args.output_limit,
+                'compaction_agent': policy_config['agent']['compaction'],
+            }
+    native_compaction_receipt = stage_native_compaction_continue_plugin(scratch_dir, args)
+    if native_compaction_receipt:
+        workspace_preflight['native_compaction_continue'] = native_compaction_receipt
     host_fixture = create_agent_stage_host_fixture(scratch_dir, args)
+    if rlm_vision:
+        from arc_rlm_visual_context import prepare_visual_context
+        host_fixture['root_board_images'] = prepare_visual_context(
+            task, Path(host_fixture['host_fixture_dir']),
+            cell_size=int(getattr(args, 'rlm_vision_cell_size', 32)),
+        )
+        workspace_preflight['root_board_images'] = host_fixture['root_board_images']
     solver_done_path = scratch_dir / "solver_done.json"
     solver_done_path.unlink(missing_ok=True)
     code_only_phase2_prompt = bool(getattr(args, "code_only_phase2_prompt", False))
@@ -3169,18 +4130,64 @@ def evaluate_code_only_task(
         SOLVER_PROMPT if code_only_phase2_prompt else CODE_ONLY_PROMPT,
         args,
     )
+    if getattr(args, 'allow_training_analysis', False) or getattr(args, 'training_repl', False) or rlm_enabled:
+        solver_prompt_used = solver_prompt_used.replace(
+            'Run only `python3 tests.py`;',
+            'You may use Python to inspect the training examples and test transformation hypotheses. '
+            'Keep tests.py unchanged. Verify solver.py with `python3 tests.py`;')
+    if rlm_enabled:
+        solver_prompt_used += '\n\n' + RLM_PROMPT
+        if rlm_vision:
+            from arc_rlm_visual_context import IMAGE_PROMPT
+            solver_prompt_used += '\n\n' + IMAGE_PROMPT
+    elif getattr(args, 'training_repl', False):
+        if not prompt_only_test_inputs or not args.opencode_sandbox:
+            raise ValueError('Training REPL requires sandboxed prompt-only query execution')
+        repl_source = Path(__file__).with_name('arc_training_repl.py').read_text()
+        (scratch_dir / 'arc_training_repl.py').write_text(repl_source)
+        workspace_preflight['training_repl_sha256'] = hashlib.sha256(repl_source.encode()).hexdigest()
+        solver_prompt_used += ('\n\nA persistent Python REPL is available for training-data inspection. '
+            'The variable train is a list of dictionaries; each pair has keys input and output containing integer grids. '
+            'Use pair["input"] and pair["output"] to access them. Variables and imports persist between calls. '
+            'Run cells with a shell heredoc: python3 arc_training_repl.py <<\'PY\'\n'
+            'for i, pair in enumerate(train):\n    print(i, len(pair["input"]), len(pair["input"][0]), len(pair["output"]), len(pair["output"][0]))\nPY\n'
+            'You may import numpy or scipy and retain intermediate arrays. In an RLM workspace, every REPL cell '
+            'uses the configured helper-cell allowance (100 seconds with the default 90-second helper wall setting; '
+            'a finite setting scales it). A null helper wall with no task deadline has no fixed cell alarm, while '
+            'the helper transport retains its 1800-second per-connect/read safety ceiling. Non-RLM workspaces retain '
+            'the historical 10-second cell limit. Each cell returns at most 24000 characters. Keep query inputs out of REPL cells. '
+            'Save the final general transform(grid) to solver.py and verify it with the unchanged tests.py.')
+    if initial_solver:
+        solver_prompt_used += ('\n\nsolver.py already contains a fallible candidate from the preceding reasoning phase. '
+                              'Inspect it and run the training verifier before revising it. '
+                              'Use the training feedback to improve or replace its general transformation rule.')
+    if pseudocode_entry is not None:
+        solver_prompt_used += ('\n\nImplement the proposed transformation below as transform(grid). '
+            'Check it against the supplied training pairs, correcting the rule when needed.\n\n'
+            'PSEUDOCODE FROM THE PRECEDING MODEL:\n' + pseudocode_entry['pseudocode'])
     if prompt_only_test_inputs:
+        host_application = (
+            "solver; the host may independently apply saved candidates. "
+            "Host test execution results are not returned to you.\n\n"
+            if source_sink is not None else
+            "solver; the host will apply it after this agent stops.\n\n"
+        )
         solver_prompt_used += (
             "\n\nSTRICT NO-TEST-EXECUTION MODE: the following test inputs are "
             "visible in this model message only. Do not copy them into workspace "
             "files or execute transform on them. Infer and training-verify one shared "
-            "solver; the host will apply it after this agent stops.\n\n"
+            + host_application
             + harness.build_task_user_prompt(
-                task, board_encoding=getattr(args, "board_encoding", "digits")
+                {'train': [], 'test': task.get('test', [])} if rlm_enabled else task,
+                board_encoding=getattr(args, "board_encoding", "digits")
             )
         )
     if atomic_commit_tool:
         solver_prompt_used += "\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM
+    delivery_reserve, solver_timeout = _code_delivery_budget(
+        float(args.stage_timeout),
+        float(getattr(args, "code_delivery_reserve_seconds", 0) or 0),
+    )
     solver_stage = run_stage(
         scratch_dir,
         name="solver",
@@ -3189,9 +4196,47 @@ def evaluate_code_only_task(
         stop_path=solver_done_path,
         args=args,
         host_fixture=host_fixture,
+        timeout_s=solver_timeout,
         stop_on_training_pass=bool(getattr(args, "stop_on_training_pass", False)),
     )
     stages.append(solver_stage)
+    delivery_receipt = {
+        "enabled": bool(delivery_reserve),
+        "attempted": False,
+        "reserved_seconds": None if delivery_reserve == float("inf") else delivery_reserve,
+        "analysis_seconds": None if solver_timeout == float("inf") else solver_timeout,
+        "no_task_timeout": bool(getattr(args, "no_task_timeout", False)),
+        "source_written": False,
+        "training_verified": False,
+        "session_reused": False,
+        "repair_attempted": False,
+    }
+    delivery_stage: dict[str, Any] | None = None
+    delivery_deadline: float | None = None
+    if delivery_reserve and harness.solver_source_is_stub(harness.load_solver_source(scratch_dir)):
+        delivery_deadline = started + float(args.stage_timeout) - 10.0
+        remaining = _delivery_remaining_seconds(started, float(args.stage_timeout))
+        if remaining > 0:
+            delivery_receipt["attempted"] = True
+            delivery_session_id = solver_stage.get("session_id")
+            delivery_receipt["session_reused"] = bool(delivery_session_id)
+            delivery_stage = _run_reserved_delivery_stage(
+                scratch_dir,
+                prompt=_reserved_delivery_prompt(),
+                session_id=delivery_session_id,
+                args=args,
+                timeout_s=min(delivery_reserve, remaining),
+                host_fixture=host_fixture,
+            )
+            stages.append(delivery_stage)
+            delivered_source = harness.load_solver_source(scratch_dir)
+            delivery_receipt["source_written"] = _is_nonstub_solver_source(delivered_source)
+            delivery_receipt["stage_seconds"] = delivery_stage.get("seconds")
+            delivery_receipt["delivery_session_id"] = delivery_stage.get("session_id")
+        else:
+            delivery_receipt["skip_reason"] = "deadline_exhausted"
+    elif delivery_reserve:
+        delivery_receipt["skip_reason"] = "solver_already_written"
     no_write_rescue_timeout = float(getattr(args, "no_write_rescue_timeout", 0) or 0)
     no_write_rescue_ran = False
     no_write_rescue_stage: dict[str, Any] | None = None
@@ -3221,6 +4266,49 @@ def evaluate_code_only_task(
         no_write_rescue_session_reused = bool(
             solver_session_id and no_write_rescue_stage.get("session_id") == solver_session_id
         )
+    terminal_artifact_recovery_ran = False
+    terminal_artifact_recovery_stage: dict[str, Any] | None = None
+    terminal_artifact_recovery_source_sha256: str | None = None
+    terminal_artifact_recovery_session_reused = False
+    terminal_artifact_recovery_training_ok_immediate = False
+    terminal_artifact_recovery_skip_reason = "disabled"
+    if terminal_artifact_recovery_settings:
+        current_source = harness.load_solver_source(scratch_dir)
+        if not harness.solver_source_is_stub(current_source):
+            terminal_artifact_recovery_skip_reason = "solver_already_nonstub"
+        else:
+            normal_end, normal_reason = _normal_solver_stage_termination(solver_stage)
+            if not normal_end:
+                terminal_artifact_recovery_skip_reason = normal_reason
+            else:
+                terminal_artifact_recovery_ran = True
+                terminal_artifact_recovery_skip_reason = None
+                solver_done_path.unlink(missing_ok=True)
+                terminal_artifact_recovery_stage = run_stage(
+                    scratch_dir,
+                    name="terminal_artifact_recovery",
+                    prompt=(TERMINAL_ARTIFACT_RECOVERY_PROMPT
+                            + ("\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM if atomic_commit_tool else "")),
+                    session_id=solver_stage.get("session_id"),
+                    stop_path=solver_done_path,
+                    args=args,
+                    timeout_s=float("inf"),
+                    host_fixture=host_fixture,
+                    stop_on_training_pass=True,
+                    variant=str(getattr(args, "opencode_variant", "xhigh") or "xhigh"),
+                    max_agent_steps_override=0,
+                    max_unmodified_solver_steps_override=0,
+                )
+                stages.append(terminal_artifact_recovery_stage)
+                recovered_source = harness.load_solver_source(scratch_dir)
+                if isinstance(recovered_source, str):
+                    terminal_artifact_recovery_source_sha256 = hashlib.sha256(
+                        recovered_source.encode()
+                    ).hexdigest()
+                terminal_artifact_recovery_session_reused = bool(
+                    solver_stage.get("session_id")
+                    and terminal_artifact_recovery_stage.get("session_id") == solver_stage.get("session_id")
+                )
     code_initial = execute_task_solver(
         scratch_dir,
         bwrap_bin=args.bwrap_bin,
@@ -3233,7 +4321,59 @@ def evaluate_code_only_task(
         host_fixture=host_fixture,
         test_inputs=host_test_inputs,
     )
+    # A failed first handoff gets at most one more native-tool continuation,
+    # using only the unused portion of the original delivery reserve.  The
+    # verifier above fails before query execution when training does not pass.
+    if delivery_stage is not None:
+        delivery_receipt["training_verified"] = bool(
+            code_initial.get("training_ok") and _is_nonstub_solver_source(harness.load_solver_source(scratch_dir))
+        )
+        repair_remaining = (
+            _delivery_remaining_seconds(started, float(args.stage_timeout))
+            if delivery_deadline is not None
+            else 0.0
+        )
+        if not delivery_receipt["training_verified"] and repair_remaining > 1.0:
+            delivery_receipt["repair_attempted"] = True
+            repair_session_id = delivery_stage.get("session_id") or solver_stage.get("session_id")
+            repair_stage = _run_reserved_delivery_stage(
+                scratch_dir,
+                name="reserved_code_delivery_repair",
+                prompt=_reserved_delivery_prompt(code_initial.get("error") or "training verification failed"),
+                session_id=repair_session_id,
+                args=args,
+                timeout_s=min(delivery_reserve, repair_remaining),
+                host_fixture=host_fixture,
+            )
+            stages.append(repair_stage)
+            code_initial = execute_task_solver(
+                scratch_dir,
+                bwrap_bin=args.bwrap_bin,
+                sandbox=bool(args.opencode_sandbox),
+                sandbox_network_mode=getattr(args, "sandbox_network_mode", "isolated"),
+                proot_bin=getattr(args, "proot_bin", "/usr/bin/proot"),
+                proot_lib_dir=getattr(args, "proot_lib_dir", None),
+                sandbox_python_bin=getattr(args, "sandbox_python_bin", None),
+                sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
+                host_fixture=host_fixture,
+                test_inputs=host_test_inputs,
+            )
+            delivery_receipt["repair_stage_seconds"] = repair_stage.get("seconds")
+            delivery_receipt["repair_session_id"] = repair_stage.get("session_id")
+            delivery_receipt["source_written"] = _is_nonstub_solver_source(
+                harness.load_solver_source(scratch_dir)
+            )
+            delivery_receipt["training_verified"] = bool(
+                code_initial.get("training_ok") and delivery_receipt["source_written"]
+            )
     solver_source_initial = harness.load_solver_source(scratch_dir)
+    terminal_artifact_recovery_training_ok_immediate = bool(
+        terminal_artifact_recovery_ran
+        and code_initial.get("training_ok")
+        and _is_nonstub_solver_source(solver_source_initial)
+        and terminal_artifact_recovery_source_sha256
+        == hashlib.sha256(solver_source_initial.encode()).hexdigest()
+    )
     no_write_rescue_training_ok_immediate = bool(
         no_write_rescue_ran
         and code_initial.get("training_ok")
@@ -3243,7 +4383,7 @@ def evaluate_code_only_task(
     runtime_recovery_ran = False
     runtime_recovery_snapshot_restored = False
     code_final = code_initial
-    if not complete_valid_code_result(code_initial, test_count):
+    if not bool(getattr(args, "disable_runtime_recovery", False)) and not complete_valid_code_result(code_initial, test_count):
         runtime_recovery_ran = True
         solver_done_path.unlink(missing_ok=True)
         recovery_stage = run_stage(
@@ -3283,6 +4423,11 @@ def evaluate_code_only_task(
             code_final = code_initial
             runtime_recovery_snapshot_restored = True
     solver_source_final = harness.load_solver_source(scratch_dir)
+    source_written = _is_nonstub_solver_source(solver_source_final)
+    training_verified = bool(code_final.get("training_ok") and source_written)
+    if delivery_stage is not None:
+        delivery_receipt["final_source_written"] = source_written
+        delivery_receipt["final_training_verified"] = training_verified
     fixture_executions = [("initial", code_initial)]
     if runtime_recovery_ran:
         fixture_executions.append(("runtime_recovery", code_final))
@@ -3339,6 +4484,9 @@ def evaluate_code_only_task(
             True,
         ),
     )
+    if rlm_enabled:
+        from arc_rlm_support import helper_stages
+        stages.extend(helper_stages(scratch_dir))
     common = {
         "code_candidates_initial": code_initial.get("candidates"),
         "runtime_recovery_ran": runtime_recovery_ran,
@@ -3346,11 +4494,22 @@ def evaluate_code_only_task(
         "no_write_rescue_training_ok_immediate": (no_write_rescue_training_ok_immediate),
         "no_write_rescue_source_sha256": no_write_rescue_source_sha256,
         "no_write_rescue_session_reused": no_write_rescue_session_reused,
+        "terminal_artifact_recovery_ran": terminal_artifact_recovery_ran,
+        "terminal_artifact_recovery_training_ok_immediate": (
+            terminal_artifact_recovery_training_ok_immediate
+        ),
+        "terminal_artifact_recovery_source_sha256": terminal_artifact_recovery_source_sha256,
+        "terminal_artifact_recovery_session_reused": terminal_artifact_recovery_session_reused,
+        "terminal_artifact_recovery_skip_reason": terminal_artifact_recovery_skip_reason,
         "runtime_recovery_snapshot_restored": runtime_recovery_snapshot_restored,
         "host_execution_feedback": execution_feedback,
         "protected_fixture_mutations": fixture_mutations,
         "solver_source_initial": solver_source_initial,
         "solver_source_final": solver_source_final,
+        # A seeded stub can exist on disk without any code having been
+        # delivered. Keep this independent from training verification.
+        "source_written": source_written,
+        "training_verified": training_verified,
         "final_candidate_generation": finalization,
         "training_ok_final": bool(code_final.get("training_ok")),
         "error": code_final.get("error"),
@@ -3358,7 +4517,12 @@ def evaluate_code_only_task(
         "backend": "opencode-code-only-task-group",
         "usage": {},
         "content": "\n\n".join(f"## {stage.get('name')}\n{stage.get('content') or ''}" for stage in stages),
-        "reasoning": "",
+        "reasoning": "\n\n".join(stage.get("reasoning") or "" for stage in stages),
+        "code_delivery": delivery_receipt,
+        "rlm": {'enabled': rlm_enabled, 'max_depth': 1 if rlm_enabled else 0,
+                'helper_calls': sum(stage.get('depth') == 1 for stage in stages),
+                'helper_usage_incomplete': sum(bool(stage.get('usage_incomplete')) for stage in stages
+                                               if stage.get('depth') == 1)},
         "prompt": solver_prompt_used,
         "tool_trace": [
             {**call, "stage": stage.get("name")} for stage in stages for call in (stage.get("tool_trace") or [])
@@ -3367,12 +4531,16 @@ def evaluate_code_only_task(
         "stages": stages,
         "audit": audit,
         "settings": {
+            **early_source_prompt_identity(args),
+            "rlm_state_ledger": rlm_state_ledger,
+            **({'pseudocode_handoff_sha256': args.pseudocode_handoff_sha256}
+               if pseudocode_entry is not None else {}),
             "opencode_variant": getattr(args, "opencode_variant", "xhigh"),
             "precommit_unrestricted_reasoning": bool(getattr(args, "precommit_unrestricted_reasoning", False)),
             "precommit_format_repair": bool(getattr(args, "precommit_format_repair", True)),
             "context_size": args.context_size,
             "output_limit": args.output_limit,
-            "stage_timeout": args.stage_timeout,
+            "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
             "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "recovery_timeout": getattr(args, "recovery_timeout", 600),
@@ -3390,6 +4558,10 @@ def evaluate_code_only_task(
             "no_write_rescue_timeout": no_write_rescue_timeout,
             "no_write_rescue_variant": str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
             "no_write_rescue_max_steps": int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
+            **terminal_artifact_recovery_settings,
+            **({
+                "terminal_artifact_recovery_skip_reason": terminal_artifact_recovery_skip_reason,
+            } if terminal_artifact_recovery_settings else {}),
             "raw_tool_recovery_rounds": int(getattr(args, "raw_tool_recovery_rounds", 4)),
             "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
             "atomic_commit_tool": atomic_commit_tool,
@@ -3400,12 +4572,24 @@ def evaluate_code_only_task(
             "reconcile_after_failed_runtime_recovery": bool(
                 getattr(args, "reconcile_after_failed_runtime_recovery", False)
             ),
+            **({"rlm_helper_wall_seconds": rlm_helper_wall_seconds(args)} if rlm_enabled else {}),
+            **({"rlm_helper_max_tokens": rlm_helper_max_tokens(args)} if rlm_enabled else {}),
+            **native_bash_timeout_identity(args),
+            **autonomous_artifact_identity(args),
+            **native_repl_tool_identity(args),
+            **helper_settings,
             "model_id": args.model_id,
             "base_url": args.base_url,
             "sandboxed": bool(args.opencode_sandbox),
             "sandbox_network_mode": getattr(args, "sandbox_network_mode", "isolated"),
             "sandbox_python_bin": str(getattr(args, "sandbox_python_bin", "") or "") or None,
             "sandbox_python_prefix": str(getattr(args, "sandbox_python_prefix", "") or "") or None,
+            "native_compaction_continue": bool(
+                getattr(args, "native_compaction_continue", False)
+            ),
+            "native_compaction_continue_plugin_sha256": getattr(
+                args, "_native_compaction_continue_plugin_sha256", None
+            ),
         },
     }
     return _task_query_records(
@@ -3890,6 +5074,11 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
 ) -> list[dict[str, Any]]:
     """Run direct-precommit, code, and reconciliation once for a complete task."""
     started = time.time()
+    native_compaction_continue_identity(args)
+    # Keep the protected identity available for the common task record even
+    # when this legacy non-RLM path is used.  RLM-enabled code-only stages set
+    # the same identity in evaluate_code_only_task.
+    helper_settings = rlm_helper_identity(args)
     test_count = len(task.get("test", []))
     scratch_dir = args.scratch_root / f"scratch_{task_id}"
     if scratch_dir.exists():
@@ -3935,6 +5124,9 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         output_limit=args.output_limit,
         model_id=args.model_id,
     )
+    native_compaction_receipt = stage_native_compaction_continue_plugin(scratch_dir, args)
+    if native_compaction_receipt:
+        workspace_preflight['native_compaction_continue'] = native_compaction_receipt
     host_fixture = create_agent_stage_host_fixture(scratch_dir, args)
     solver_done_path = scratch_dir / "solver_done.json"
     solver_done_path.unlink(missing_ok=True)
@@ -4258,7 +5450,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             "precommit_format_repair": bool(getattr(args, "precommit_format_repair", True)),
             "context_size": args.context_size,
             "output_limit": args.output_limit,
-            "stage_timeout": args.stage_timeout,
+            "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
             "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "precommit_timeout": getattr(args, "precommit_timeout", 600),
@@ -4287,12 +5479,20 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             "precommit_output_limit": getattr(args, "precommit_output_limit", args.output_limit),
             "direct_output_limit": getattr(args, "direct_output_limit", 16384),
             "final_candidate_reasoning_budget": getattr(args, "final_candidate_reasoning_budget", 8192),
+            **autonomous_artifact_identity(args),
+            **helper_settings,
             "model_id": args.model_id,
             "base_url": args.base_url,
             "sandboxed": bool(args.opencode_sandbox),
             "sandbox_network_mode": getattr(args, "sandbox_network_mode", "isolated"),
             "sandbox_python_bin": str(getattr(args, "sandbox_python_bin", "") or "") or None,
             "sandbox_python_prefix": str(getattr(args, "sandbox_python_prefix", "") or "") or None,
+            "native_compaction_continue": bool(
+                getattr(args, "native_compaction_continue", False)
+            ),
+            "native_compaction_continue_plugin_sha256": getattr(
+                args, "_native_compaction_continue_plugin_sha256", None
+            ),
         },
     }
     return _task_query_records(
@@ -4500,6 +5700,14 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--native-compaction-continue",
+        action="store_true",
+        help=(
+            "Opt into the exact project-local native compaction continuation plugin. "
+            "Requires the isolated bubblewrap sandbox; disabled by default."
+        ),
+    )
+    parser.add_argument(
         "--native-mutation-auto-verify",
         action="store_true",
         help=(
@@ -4570,12 +5778,84 @@ def parse_args() -> argparse.Namespace:
         help="Run only the executable OpenCode branch (the normal one-empty-slot fallback).",
     )
     parser.add_argument(
+        "--single-code-only",
+        action="store_true",
+        help=(
+            "Require the single executable code-only rollout; required by the unbounded "
+            "terminal artifact recovery opt-in."
+        ),
+    )
+    parser.add_argument(
+        "--no-task-timeout",
+        action="store_true",
+        help="Disable the task wall-clock deadline; requires --single-code-only.",
+    )
+    parser.add_argument(
+        "--terminal-artifact-recovery",
+        action="store_true",
+        help=(
+            "After a normal successful native solver exit that leaves a stub, resume the "
+            "same session once without a recovery timeout or step cap. Requires both "
+            "--single-code-only and --no-task-timeout."
+        ),
+    )
+    parser.add_argument(
         "--prompt-only-test-inputs",
         action="store_true",
         help=(
             "Keep test grids out of executable workspace files, show them only in "
             "the model prompt, and apply the solver host-side after the agent stops."
         ),
+    )
+    parser.add_argument(
+        "--rlm-training-context",
+        action="store_true",
+        help="Externalize training context in the REPL and enable bounded depth-one helper calls.",
+    )
+    parser.add_argument(
+        "--rlm-helper-wall-seconds",
+        type=parse_rlm_helper_wall_seconds,
+        default=DEFAULT_RLM_HELPER_WALL_SECONDS,
+        help=(
+            "Depth-one helper wall deadline in seconds (90 by default). "
+            "Use 'none' for no helper-specific wall cap; task deadline, token "
+            "limit, and the transport safety ceiling remain active."
+        ),
+    )
+    parser.add_argument(
+        "--opencode-bash-default-timeout-ms", type=parse_opencode_bash_timeout_ms,
+        default=None,
+        help="Opt-in native Bash default in milliseconds; explicit tool and outer task deadlines still apply.",
+    )
+    parser.add_argument(
+        "--autonomous-artifact-contract", action="store_true",
+        help="Add a persistent autonomous solver-artifact instruction while preserving the native system prompt.",
+    )
+    parser.add_argument(
+        "--early-runnable-hypothesis", action="store_true",
+        help=(
+            "Opt in to the early runnable solver.py checkpoint addendum; requires "
+            "--autonomous-artifact-contract."
+        ),
+    )
+    parser.add_argument(
+        "--rlm-helper-max-tokens",
+        type=parse_rlm_helper_max_tokens,
+        default=DEFAULT_RLM_HELPER_MAX_TOKENS,
+        help=(
+            "Depth-one helper output-token cap (8192 by default; up to 32768 "
+            "for an explicitly admitted long-output experiment)."
+        ),
+    )
+    parser.add_argument(
+        "--rlm-helper-base-url",
+        default=None,
+        help="Optional host-loopback HTTP endpoint for depth-one RLM helper calls; requires --rlm-helper-model-id.",
+    )
+    parser.add_argument(
+        "--rlm-helper-model-id",
+        default=None,
+        help="Optional model identifier sent to the host-loopback RLM helper endpoint; requires --rlm-helper-base-url.",
     )
     parser.add_argument("--opencode-bin", default=str(Path.home() / ".opencode/bin/opencode"))
     parser.add_argument("--bwrap-bin", default="/usr/bin/bwrap")
@@ -4645,14 +5925,61 @@ def parse_args() -> argparse.Namespace:
             "hardening probe passes and the outer runtime is verified offline."
         ),
     )
+    parser.add_argument(
+        "--proot-native-tools-verified",
+        action="store_true",
+        help=(
+            "Opt into native PRoot read/edit/write tools after the exact runtime's "
+            "startup-hardening and native-tools smoke tests pass; requires --proot-allow-bash."
+        ),
+    )
     parser.add_argument("--scratch-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.early_runnable_hypothesis and not args.autonomous_artifact_contract:
+        parser.error("--early-runnable-hypothesis requires --autonomous-artifact-contract")
+    return args
 
 
 def main() -> int:  # noqa: PLR0912
     args = parse_args()
+    # ``--single-code-only`` is the explicit admission flag for future
+    # unbounded code-only treatments; retain ``--code-only`` compatibility.
+    args.code_only = bool(args.code_only or args.single_code_only)
+    if args.no_task_timeout:
+        if not args.single_code_only:
+            raise SystemExit("--no-task-timeout requires --single-code-only")
+        args.stage_timeout = float("inf")
+    try:
+        _terminal_artifact_recovery_settings(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     configure_wikiskill_process_addendum(args)
+    try:
+        rlm_helper_identity(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        rlm_helper_wall_seconds(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        rlm_helper_max_tokens(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        autonomous_artifact_identity(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    if args.proot_native_tools_verified and (
+        not args.opencode_sandbox
+        or args.sandbox_network_mode != "proot"
+        or not args.proot_allow_bash
+    ):
+        raise SystemExit(
+            "--proot-native-tools-verified requires --opencode-sandbox, "
+            "--sandbox-network-mode proot, and --proot-allow-bash"
+        )
     args.opencode_variant = str(args.opencode_variant).strip()
     if not args.opencode_variant:
         raise SystemExit("--opencode-variant must be non-empty")
@@ -4681,6 +6008,12 @@ def main() -> int:  # noqa: PLR0912
     ):
         raise SystemExit(
             "atomic commit requires --code-only, --prompt-only-test-inputs, --opencode-sandbox, and isolated mode"
+        )
+    if args.native_compaction_continue and (
+        not args.opencode_sandbox or args.sandbox_network_mode != "isolated"
+    ):
+        raise SystemExit(
+            "--native-compaction-continue requires --opencode-sandbox and isolated mode"
         )
     if args.native_mutation_auto_verify and args.atomic_commit_tool:
         raise SystemExit("native mutation auto-verification is mutually exclusive with atomic commit")
@@ -4764,6 +6097,8 @@ def main() -> int:  # noqa: PLR0912
         ),
         "model": args.model_id,
         "opencode_variant": args.opencode_variant,
+        **autonomous_artifact_identity(args),
+        **native_compaction_continue_identity(args),
         "split": "ARC-2 holdout30 selected misses",
         "items": len(scored),
         "query_top1": sum(bool(record.get("top1_correct")) for record in scored),
@@ -4774,7 +6109,7 @@ def main() -> int:  # noqa: PLR0912
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "context_size": args.context_size,
         "output_limit": args.output_limit,
-        "stage_timeout": args.stage_timeout,
+        "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
         "precommit_timeout": args.precommit_timeout,
         "recovery_timeout": args.recovery_timeout,
         "final_candidate_timeout": args.final_candidate_timeout,
@@ -4792,6 +6127,7 @@ def main() -> int:  # noqa: PLR0912
         "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
         "no_write_rescue_variant": str(args.no_write_rescue_variant),
         "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
+        **_terminal_artifact_recovery_settings(args),
         "raw_tool_recovery_rounds": int(args.raw_tool_recovery_rounds),
         "max_agent_steps": int(args.max_agent_steps),
         "max_unmodified_solver_steps": int(args.max_unmodified_solver_steps),

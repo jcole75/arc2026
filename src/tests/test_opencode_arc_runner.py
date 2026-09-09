@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 import src.modules.opencode_arc_runner as runner
 from src.modules.opencode_arc_runner import (
     PROOT_HARDENED_SHELL_TOOL_NOTICE,
+    PROOT_NATIVE_TOOLS_VERIFIED_NOTICE,
     PROOT_NETWORK_POLICY,
     PROOT_TOOL_NOTICE,
     PROOT_TRUSTED_PYTHON_GUEST_BIN,
@@ -53,6 +55,45 @@ def _tool_round(call_id: str, *, payload: str) -> list[dict]:
         },
         {"role": "tool", "tool_call_id": call_id, "content": payload},
     ]
+
+
+def test_extract_opencode_tool_trace_retains_native_error_only_when_present():
+    events = [
+        {
+            "part": {
+                "type": "tool",
+                "tool": "glob",
+                "callID": "glob-1",
+                "state": {
+                    "input": {"pattern": "*.py"},
+                    "output": "",
+                    "status": "error",
+                    "error": "ripgrep execution failed",
+                    "time": {"start": 1, "end": 2},
+                },
+            }
+        },
+        {
+            "part": {
+                "type": "tool",
+                "tool": "read",
+                "callID": "read-1",
+                "state": {
+                    "input": {"filePath": "solver.py"},
+                    "output": "ok",
+                    "status": "completed",
+                    "error": None,
+                },
+            }
+        },
+    ]
+
+    trace = runner.extract_opencode_tool_trace(events)
+
+    assert trace[0]["error"] == "ripgrep execution failed"
+    assert trace[0]["output"] == ""
+    assert "error" not in trace[1]
+    assert set(trace[1]) == {"name", "arguments", "output", "status", "call_id"}
 
 
 def test_board_encodings_preserve_rows_and_publish_integer_legend():
@@ -467,6 +508,9 @@ def test_sandbox_command_binds_workspace_but_not_repo_or_kaggle_input(tmp_path):
     assert "--unshare-net" in command
     assert "--pure" in command
     assert command[command.index("--variant") + 1] == "xhigh"
+    assert (scratch / ".tmp").is_dir()
+    for variable in ("TMPDIR", "TMP", "TEMP"):
+        assert command[command.index(variable) + 1] == "/workspace/.tmp"
 
 
 def test_sandbox_command_accepts_high_opencode_variant(tmp_path):
@@ -489,6 +533,117 @@ def test_sandbox_command_accepts_high_opencode_variant(tmp_path):
     )
 
     assert command[command.index("--variant") + 1] == "high"
+
+
+def _native_compaction_plugin_workspace(tmp_path, *, config=None):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    plugin = scratch / runner.NATIVE_COMPACTION_CONTINUE_PLUGIN_RELATIVE
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text("export default async function ArcCompactionContinue() { return {}; }\n")
+    (scratch / "opencode.json").write_text(json.dumps(config or {"provider": {}}))
+    digest = hashlib.sha256(plugin.read_bytes()).hexdigest()
+    return scratch, plugin, digest
+
+
+def test_native_compaction_plugin_opt_in_is_exact_and_read_only_mounted(tmp_path):
+    scratch, plugin, digest = _native_compaction_plugin_workspace(tmp_path)
+    relay = tmp_path / "relay"
+    relay.mkdir()
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+    command = build_opencode_sandbox_command(
+        scratch_dir=scratch,
+        relay_dir=relay,
+        model="llama.cpp/qwen",
+        port=8085,
+        opencode_bin=str(opencode),
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="solve",
+        native_compaction_continue_plugin_sha256=digest,
+    )
+    assert "--pure" not in command
+    ro_bind = next(
+        index for index, value in enumerate(command)
+        if value == "--ro-bind" and command[index + 1] == str(plugin.resolve())
+    )
+    assert command[ro_bind + 1] == str(plugin.resolve())
+    assert command[ro_bind + 2] == "/workspace/" + runner.NATIVE_COMPACTION_CONTINUE_PLUGIN_RELATIVE
+    assert "--clearenv" in command
+    assert command[command.index("HOME") + 1] == "/workspace/.home"
+    assert command[command.index("XDG_CONFIG_HOME") + 1] == "/workspace/.config"
+
+
+def test_native_compaction_plugin_wrong_hash_fails_closed(tmp_path):
+    scratch, _plugin, _digest = _native_compaction_plugin_workspace(tmp_path)
+    relay = tmp_path / "relay"
+    relay.mkdir()
+    opencode = tmp_path / "opencode"
+    opencode.write_text("binary")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        build_opencode_sandbox_command(
+            scratch_dir=scratch,
+            relay_dir=relay,
+            model="llama.cpp/qwen",
+            port=8085,
+            opencode_bin=str(opencode),
+            bwrap_bin="/usr/bin/bwrap",
+            prompt="solve",
+            native_compaction_continue_plugin_sha256="0" * 64,
+        )
+
+
+def test_native_compaction_plugin_rejects_extra_project_plugin(tmp_path):
+    scratch, _plugin, digest = _native_compaction_plugin_workspace(tmp_path)
+    (scratch / ".opencode/plugins/other.js").write_text("export default {};\n")
+    with pytest.raises(ValueError, match="extra project plugins"):
+        runner._validate_native_compaction_continue_plugin(scratch, digest)
+
+
+def test_native_compaction_plugin_rejects_project_config_plugin_entry(tmp_path):
+    scratch, _plugin, digest = _native_compaction_plugin_workspace(tmp_path, config={"plugin": ["other"]})
+    with pytest.raises(ValueError, match="project config plugin entries"):
+        runner._validate_native_compaction_continue_plugin(scratch, digest)
+
+
+def test_native_compaction_plugin_rejects_nonisolated_runner_modes(tmp_path):
+    scratch, _plugin, digest = _native_compaction_plugin_workspace(tmp_path)
+    with pytest.raises(ValueError, match=r"sandbox=True.*isolated"):
+        runner._validate_native_compaction_continue_plugin(
+            scratch,
+            digest,
+            sandbox=True,
+            sandbox_network_mode="landlock",
+        )
+    with pytest.raises(ValueError, match=r"sandbox=True.*isolated"):
+        runner.run_opencode_agent(
+            scratch,
+            base_url="http://127.0.0.1:8085",
+            model="llama.cpp/test",
+            timeout_s=1,
+            opencode_bin=str(tmp_path / "missing-opencode"),
+            sandbox=False,
+            bwrap_bin="/usr/bin/bwrap",
+            prompt="solve",
+            native_compaction_continue_plugin_sha256=digest,
+        )
+
+
+def test_native_compaction_event_counter_deduplicates_reemitted_part_ids():
+    events = [
+        {"type": "text", "part": {"type": "text", "id": "part-1", "synthetic": True,
+          "metadata": {"compaction_continue": True}, "text": "continue"}},
+        {"type": "text", "part": {"type": "text", "id": "part-1", "synthetic": True,
+          "metadata": {"compaction_continue": True}, "text": "continue"}},
+        {"type": "text", "part": {"type": "text", "id": "part-2", "synthetic": True,
+          "metadata": {"compaction_continue": True}, "text": "continue"}},
+        {"type": "text", "part": {"type": "text", "id": "manual", "synthetic": False,
+          "metadata": {"compaction_continue": True}, "text": "continue"}},
+    ]
+    telemetry = runner.extract_native_compaction_continue_events(events)
+    assert telemetry["count"] == 2
+    assert telemetry["distinct_part_ids"] == ["part-1", "part-2"]
+    assert telemetry["duplicate_events_ignored"] == 1
 
 
 def test_host_network_mode_keeps_filesystem_sandbox_without_relay(tmp_path):
@@ -853,8 +1008,12 @@ def test_proot_tool_notice_matches_effective_stage_shell_policy():
     assert allowed == PROOT_HARDENED_SHELL_TOOL_NOTICE
     assert "shell permission is preserved" in allowed
     assert "startup hardening probe verified" in allowed
-    assert "prefer\nrelative workspace paths" in allowed
-    assert "`python3` command is the verified read-only interpreter" in allowed
+    assert "Native read is\ndisabled" in allowed
+    assert "Use shell to read workspace files" in allowed
+    assert "native write" in allowed
+    assert "Avoid\nthe native edit tool" in allowed
+    assert "prefer relative workspace paths" in allowed
+    assert "`python3`\ncommand is the verified read-only interpreter" in allowed
     assert "proc-free sandbox" in allowed
 
 
@@ -890,6 +1049,8 @@ def test_proot_agent_permission_guard_preserves_explicit_shell_after_hardening(t
                 "permission": {
                     "*": "allow",
                     "bash": "allow",
+                    "read": "allow",
+                    "edit": "allow",
                     "external_directory": "allow",
                     "webfetch": "allow",
                     "websearch": "allow",
@@ -901,9 +1062,55 @@ def test_proot_agent_permission_guard_preserves_explicit_shell_after_hardening(t
     permission = json.loads((tmp_path / "opencode.json").read_text())["permission"]
     assert allowed is True
     assert permission["bash"] == "allow"
+    assert permission["read"] == "deny"
+    # OpenCode 1.18.21 exposes native write under its edit permission.  Keep
+    # that mutation path available while the prompt steers the model away from
+    # native edit, which uses the broken stat path.
+    assert permission["edit"] == "allow"
     assert permission["external_directory"] == "deny"
     assert permission["webfetch"] == "deny"
     assert permission["websearch"] == "deny"
+
+
+def test_proot_native_tools_verified_preserves_native_read_with_hardened_shell(tmp_path):
+    (tmp_path / "opencode.json").write_text(
+        json.dumps(
+            {
+                "permission": {
+                    "*": "allow",
+                    "bash": "allow",
+                    "read": "allow",
+                    "edit": "allow",
+                    "external_directory": "allow",
+                    "webfetch": "allow",
+                    "websearch": "allow",
+                }
+            }
+        )
+    )
+    allowed = enforce_proot_agent_permissions(
+        tmp_path,
+        allow_hardened_shell=True,
+        proot_native_tools_verified=True,
+    )
+    permission = json.loads((tmp_path / "opencode.json").read_text())["permission"]
+    assert allowed is True
+    assert permission["bash"] == "allow"
+    assert permission["read"] == "allow"
+    assert permission["edit"] == "allow"
+    assert permission["external_directory"] == "deny"
+    assert permission["webfetch"] == "deny"
+    assert permission["websearch"] == "deny"
+    notice = proot_tool_notice(shell_allowed=True, native_tools_verified=True)
+    assert notice == PROOT_NATIVE_TOOLS_VERIFIED_NOTICE
+    assert "file-stat" not in notice
+    assert "Avoid" not in notice
+
+
+def test_proot_native_tools_verified_requires_hardened_shell(tmp_path):
+    (tmp_path / "opencode.json").write_text(json.dumps({"permission": {"bash": "allow"}}))
+    with pytest.raises(ValueError, match="requires allow_hardened_shell"):
+        enforce_proot_agent_permissions(tmp_path, proot_native_tools_verified=True)
 
 
 def test_proot_proc_bind_requires_explicit_trusted_command_opt_in(tmp_path):
@@ -988,13 +1195,63 @@ def test_landlock_agent_uses_workspace_local_temp_directory(tmp_path):
     env = json.loads((tmp_path / "temp-env.json").read_text())
 
     assert result["returncode"] == 0
+    rg_path = runner.resolve_landlock_ripgrep()
+    expected_path = ":".join(
+        dict.fromkeys(
+            ([str(rg_path.parent)] if rg_path else [])
+            + ["/usr/bin", "/bin"]
+        )
+    )
     assert env == {
-        "PATH": "/usr/bin:/bin",
+        "PATH": expected_path,
         "TMPDIR": str(tmp_path / ".tmp"),
         "TMP": str(tmp_path / ".tmp"),
         "TEMP": str(tmp_path / ".tmp"),
     }
     assert (tmp_path / ".tmp" / "probe").read_text() == "ok"
+
+
+def test_landlock_agent_exposes_resolved_ripgrep_to_native_children(tmp_path):
+    if landlock_abi_version() < 1:
+        return
+    rg_path = runner.resolve_landlock_ripgrep()
+    if rg_path is None:
+        pytest.skip("ripgrep is not installed for the host runtime")
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, shutil, subprocess\n"
+        "from pathlib import Path\n"
+        "probe = subprocess.run(['rg', '--version'], capture_output=True, text=True)\n"
+        "Path('rg-probe.json').write_text(json.dumps({\n"
+        "    'path': shutil.which('rg'),\n"
+        "    'returncode': probe.returncode,\n"
+        "    'stdout': probe.stdout,\n"
+        "    'stderr': probe.stderr,\n"
+        "    'PATH': os.environ.get('PATH'),\n"
+        "}))\n"
+    )
+    fake_opencode.chmod(0o755)
+
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=True,
+        bwrap_bin="/usr/bin/bwrap",
+        sandbox_network_mode="landlock",
+        prompt="no-op",
+    )
+    probe = json.loads((tmp_path / "rg-probe.json").read_text())
+
+    assert result["returncode"] == 0
+    assert result["landlock_ripgrep_path"] == str(rg_path)
+    assert probe["path"] == str(rg_path)
+    assert probe["returncode"] == 0
+    assert probe["stderr"] == ""
+    assert str(rg_path.parent) in probe["PATH"].split(":")
 
 
 def test_agent_stops_as_soon_as_requested_artifact_is_stable(tmp_path):

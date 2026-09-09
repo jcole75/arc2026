@@ -8,6 +8,7 @@ import math
 import os
 import pickle
 import select
+import signal
 import shutil
 import subprocess
 import sys
@@ -173,6 +174,93 @@ def _use_accelerate_launcher_for_training(num_processes: int, train_args: dict[s
     if "use_accelerate_for_single_process" in train_args:
         return _truthy(train_args.get("use_accelerate_for_single_process"), False)
     return _truthy(os.environ.get("ARC_USE_ACCELERATE_FOR_SINGLE_PROCESS_TRAINING"), False)
+
+
+def _training_process_spawn_kwargs() -> dict[str, Any]:
+    """Isolate one-shot training launchers so their descendants share one group."""
+    if os.name == "posix":
+        return {"start_new_session": True}
+    return {}
+
+
+def _spawn_training_process(*args, **kwargs) -> tuple[Any, int | None]:
+    """Start a training launcher and return it with its owned process-group id."""
+    popen_kwargs = dict(kwargs)
+    popen_kwargs.update(_training_process_spawn_kwargs())
+    process = subprocess.Popen(*args, **popen_kwargs)
+    process_group_id: int | None = None
+    if os.name == "posix":
+        with contextlib.suppress(TypeError, ValueError):
+            process_group_id = int(process.pid)
+    return process, process_group_id
+
+
+def _training_process_group_exists(process_group_id: int) -> bool:
+    """Probe an owned POSIX process group without sending it a signal."""
+    try:
+        os.killpg(process_group_id, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # The group still exists; a later SIGKILL should not be skipped.
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _wait_for_training_process_group(process: Any, process_group_id: int, timeout: float) -> bool:
+    """Wait for the launcher and every process in its owned group to exit."""
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while True:
+        with contextlib.suppress(Exception):
+            process.wait(timeout=0.05)
+        if not _training_process_group_exists(process_group_id):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return False
+        time.sleep(min(0.05, remaining))
+
+
+def _stop_training_process_group(
+    process: Any,
+    process_group_id: int | None,
+    *,
+    grace_seconds: float = 10.0,
+) -> None:
+    """Stop a one-shot training launcher and any descendants it owns.
+
+    POSIX launchers are created with ``start_new_session=True``.  Sending
+    signals to that process group prevents an accelerate child from outliving
+    a timeout/error and writing into a reload directory after its caller has
+    begun cleanup.  The fallback retains the prior single-process behavior on
+    platforms without POSIX process groups.
+    """
+    if process is None:
+        return
+    if os.name == "posix" and process_group_id is not None:
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(process_group_id, signal.SIGTERM)
+        if _wait_for_training_process_group(process, process_group_id, grace_seconds):
+            return
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(process_group_id, signal.SIGKILL)
+        _wait_for_training_process_group(process, process_group_id, max(1.0, min(5.0, grace_seconds)))
+        return
+
+    with contextlib.suppress(Exception):
+        if process.poll() is None:
+            process.terminate()
+    try:
+        process.wait(timeout=max(0.0, float(grace_seconds)))
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(Exception):
+            process.kill()
+        with contextlib.suppress(Exception):
+            process.wait(timeout=5.0)
+    except Exception:
+        pass
 
 
 def _unique_train_data_disk_path(reload_path: str, train_args: dict[str, Any] | None = None) -> str:
@@ -561,29 +649,34 @@ class PersistentLoraTrainingSession:
         train_args["timeout"] = int(max(30, timeout - 15))
 
         train_data_disk_path = _unique_train_data_disk_path(reload_path, train_args)
-        if os.path.exists(train_data_disk_path):
-            shutil.rmtree(train_data_disk_path, ignore_errors=True)
-        os.makedirs(os.path.dirname(os.path.abspath(train_data_disk_path)) or ".", exist_ok=True)
-        dataset.save_to_disk(train_data_disk_path)
-
-        if config.PRESERVE_FINETUNED_MODEL:
-            os.makedirs(reload_path, exist_ok=True)
-            print(f"{stdout_prefix}Preserving {reload_path} (overwrite files)")
-        else:
-            if os.path.exists(reload_path):
-                shutil.rmtree(reload_path, ignore_errors=True)
-            os.makedirs(reload_path, exist_ok=True)
-
-        metrics_path = train_args.get("metrics_output")
-        if not metrics_path:
-            metrics_path = os.path.join(reload_path, "training_metrics.json")
-            train_args["metrics_output"] = metrics_path
-        else:
-            metrics_path = str(metrics_path)
-
-        argv = _training_worker_argv(model_path, train_data_disk_path, reload_path, train_args)
-        job_id = f"{int(time.time() * 1000)}_{os.getpid()}"
+        dispatch_started = False
         try:
+            # Keep every preparation step inside the cleanup scope. In particular,
+            # Dataset.save_to_disk can leave a partial directory when storage is
+            # exhausted before it raises.
+            if os.path.exists(train_data_disk_path):
+                shutil.rmtree(train_data_disk_path, ignore_errors=True)
+            os.makedirs(os.path.dirname(os.path.abspath(train_data_disk_path)) or ".", exist_ok=True)
+            dataset.save_to_disk(train_data_disk_path)
+
+            if config.PRESERVE_FINETUNED_MODEL:
+                os.makedirs(reload_path, exist_ok=True)
+                print(f"{stdout_prefix}Preserving {reload_path} (overwrite files)")
+            else:
+                if os.path.exists(reload_path):
+                    shutil.rmtree(reload_path, ignore_errors=True)
+                os.makedirs(reload_path, exist_ok=True)
+
+            metrics_path = train_args.get("metrics_output")
+            if not metrics_path:
+                metrics_path = os.path.join(reload_path, "training_metrics.json")
+                train_args["metrics_output"] = metrics_path
+            else:
+                metrics_path = str(metrics_path)
+
+            argv = _training_worker_argv(model_path, train_data_disk_path, reload_path, train_args)
+            job_id = f"{int(time.time() * 1000)}_{os.getpid()}"
+
             self._ensure_started(train_args)
             if self.process is None or self.process.stdin is None:
                 raise RuntimeError("Persistent LoRA worker did not start.")
@@ -591,6 +684,10 @@ class PersistentLoraTrainingSession:
                 _truthy(os.environ.get("ARC_PERSISTENT_LORA_INFERENCE", "1"), True)
                 and not self.inference_cuda_visible_devices()
             )
+            # A setup/serialization failure above must leave a resident worker
+            # available for the next group. Once a command write is attempted,
+            # the worker may have consumed a partial request and must be reset.
+            dispatch_started = True
             self.process.stdin.write(
                 json.dumps(
                     {
@@ -612,7 +709,8 @@ class PersistentLoraTrainingSession:
             print(f"{stdout_prefix}Persistent LoRA training completed.")
             self._last_reload_path = str(reload_path)
         except Exception:
-            self._kill()
+            if dispatch_started:
+                self._kill()
             raise
         finally:
             if os.path.exists(train_data_disk_path):
@@ -976,8 +1074,9 @@ def train_distributed_flax(
                 env["XLA_FLAGS"] = combined_flags
 
     process = None
+    process_group_id: int | None = None
     try:
-        process = subprocess.Popen(
+        process, process_group_id = _spawn_training_process(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -996,16 +1095,15 @@ def train_distributed_flax(
         print(f"Flax training on {device_label} completed!")
     except subprocess.TimeoutExpired as err:
         print(f"Flax training on {device_label} timed out after {timeout}s.")
-        if process:
-            process.kill()
-            process.wait()
+        _stop_training_process_group(process, process_group_id)
         raise RuntimeError(f"Flax training on {device_label} timed out after {timeout}s.") from err
     except Exception as e:
         print(f"Flax training on {device_label} failed: {e}")
-        if process and process.returncode is None:
-            process.kill()
-            process.wait()
+        _stop_training_process_group(process, process_group_id)
         raise RuntimeError(f"Flax training on {device_label} failed: {e}") from e
+    except BaseException:
+        _stop_training_process_group(process, process_group_id)
+        raise
     finally:
         for f in [train_csv, config_path]:
             if os.path.exists(f):
@@ -1298,10 +1396,11 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
             env.pop(rank_env, None)
 
     process = None
+    process_group_id: int | None = None
     metrics_data: dict[str, Any] | None = None
     output_tail: deque[str] = deque(maxlen=80)
     try:
-        process = subprocess.Popen(
+        process, process_group_id = _spawn_training_process(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -1323,16 +1422,15 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         _training_log("Training completed.")
     except subprocess.TimeoutExpired as err:
         _training_log(f"Training timed out after {timeout}s.")
-        if process:
-            process.kill()
-            process.wait()
+        _stop_training_process_group(process, process_group_id)
         raise RuntimeError(f"Training timed out after {timeout}s.") from err
     except Exception as e:
         _training_log(f"Training failed: {e}")
-        if process and process.returncode is None:
-            process.kill()
-            process.wait()
+        _stop_training_process_group(process, process_group_id)
         raise RuntimeError(f"Training failed: {e}") from e
+    except BaseException:
+        _stop_training_process_group(process, process_group_id)
+        raise
     finally:
         if process and process.stdout and not process.stdout.closed:
             process.stdout.close()

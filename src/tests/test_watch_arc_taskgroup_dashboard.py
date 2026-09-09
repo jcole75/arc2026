@@ -35,6 +35,17 @@ def test_dashboard_output_paths_normalizes_suffix_free_stems():
     )
 
 
+def test_render_html_links_opt_in_vast_panel_from_overview():
+    from watch_arc_taskgroup_dashboard import render_html
+
+    html = render_html(
+        {"related_dashboards": [{"href": "grouped-vastl4fix4.html", "label": "Vast L4 fix4"}]},
+        refresh_seconds=0,
+    )
+
+    assert '<a href="grouped-vastl4fix4.html">Vast L4 fix4</a>' in html
+
+
 def test_matched_expectation_flags_only_sufficient_nonhard_deficit():
     reference = {
         "source": "best.json",

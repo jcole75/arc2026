@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+from pathlib import Path
 import re
 import time
 from types import SimpleNamespace
@@ -31,17 +32,20 @@ from src.modules.pipeline_orchestrator import (
     ModelContext,
     TaskLoadResult,
     _build_train_args,
+    _cleanup_giotto_storage_after_persist,
     _directory_has_model_weights,
     _effective_buffer_seconds,
     _infer_for_payload,
     _is_oom_like_error,
     _limit_giotto_ttt_items,
     _maybe_enable_test_mode_via_env_or_taskid,
+    _persist_submission_snapshot,
     _resolve_model_runtime_budget,
     _resolve_giotto_runtime_settings,
     _run_giotto_task_ttt,
     _run_giotto_mode,
     _run_giotto_mode_multiprocess,
+    _verify_submission_snapshot_durable,
     prepare_initial_state,
 )
 
@@ -72,6 +76,33 @@ def test_parse_output_roundtrip_snake():
     serialized = serialize_output_target(grid, "snake")
     tokenizer, token_ids = _tokenizer_for_text(serialized)
     assert parse_output_token_ids(tokenizer, token_ids, "snake") == grid
+
+
+def test_snake_matches_released_giotto_formatter_boundaries():
+    # Independent fixture from giotto-ai/giotto-arc-agi-model GridFormatter:
+    # odd rows reverse both the pixels and start_row/end_row delimiters.
+    grid = [[1, 2], [3, 4], [5, 6]]
+    upstream = (
+        "<|start_output|>"
+        "<|start_row|><|color_1|><|color_2|><|end_row|>"
+        "<|end_row|><|color_4|><|color_3|><|start_row|>"
+        "<|start_row|><|color_5|><|color_6|><|end_row|>"
+        "<|end_output|><|end_example|>"
+    )
+    assert serialize_output_target(grid, "snake") == upstream
+    tokenizer, token_ids = _tokenizer_for_text(upstream)
+    assert parse_output_token_ids(tokenizer, token_ids, "snake") == grid
+
+
+def test_snake_parser_can_still_read_earlier_local_fixed_boundaries():
+    earlier_output = (
+        "<|start_output|>"
+        "<|start_row|><|color_1|><|color_2|><|end_row|>"
+        "<|start_row|><|color_4|><|color_3|><|end_row|>"
+        "<|end_output|><|end_example|>"
+    )
+    tokenizer, token_ids = _tokenizer_for_text(earlier_output)
+    assert parse_output_token_ids(tokenizer, token_ids, "snake") == [[1, 2], [3, 4]]
 
 
 def test_build_giotto_payload_and_filters():
@@ -1777,6 +1808,258 @@ def test_directory_has_model_weights_accepts_adapter_only_checkpoint(tmp_path):
     assert _directory_has_model_weights(str(checkpoint_dir)) is True
 
 
+def test_giotto_storage_cleanup_waits_for_snapshot_and_stays_in_reload_root(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "RELOAD_PATH", str(tmp_path / "model_fine_tuned"))
+    monkeypatch.setattr(po.config, "PRESERVE_FINETUNED_MODEL", False)
+    monkeypatch.setenv("GIOTTO_CLEANUP_AFTER_PERSIST", "true")
+
+    reload_path = po._build_giotto_reload_path("task/0", 0)
+    reload_dir = tmp_path / "model_fine_tuned_giotto" / "run_1" / "task_0"
+    reload_dir.mkdir(parents=True)
+    (reload_dir / "model.safetensors").write_bytes(b"weights")
+    (reload_dir / "optimizer.pt").write_bytes(b"optimizer")
+    prepared_dir = reload_dir.parent / "task_0__train_dataset_prepared__pid12__34"
+    prepared_dir.mkdir()
+    (prepared_dir / "state.arrow").write_bytes(b"dataset")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "must-keep.bin").write_bytes(b"keep")
+
+    deferred = _cleanup_giotto_storage_after_persist(
+        "task/0",
+        0,
+        predictions_persisted=False,
+        model_path=reload_path,
+        reason="before atomic snapshot",
+    )
+    assert deferred["status"] == "deferred"
+    assert reload_dir.exists()
+    assert prepared_dir.exists()
+
+    cleaned = _cleanup_giotto_storage_after_persist(
+        "task/0",
+        0,
+        predictions_persisted=True,
+        model_path=reload_path,
+        reason="after atomic snapshot",
+    )
+    assert cleaned["status"] == "cleaned"
+    assert cleaned["removed_bytes"] >= len(b"weights") + len(b"optimizer") + len(b"dataset")
+    assert cleaned["retained_bytes"] == 0
+    assert not reload_dir.exists()
+    assert not prepared_dir.exists()
+    assert (outside / "must-keep.bin").is_file()
+
+
+def test_giotto_storage_cleanup_preserves_artifacts_when_opted_out(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "RELOAD_PATH", str(tmp_path / "model_fine_tuned"))
+    monkeypatch.setattr(po.config, "PRESERVE_FINETUNED_MODEL", False)
+    monkeypatch.setenv("GIOTTO_CLEANUP_AFTER_PERSIST", "false")
+    reload_dir = tmp_path / "model_fine_tuned_giotto" / "run_1" / "task_0"
+    reload_dir.mkdir(parents=True)
+    (reload_dir / "model.safetensors").write_bytes(b"weights")
+
+    result = _cleanup_giotto_storage_after_persist(
+        "task_0",
+        0,
+        predictions_persisted=True,
+        reason="explicit retention test",
+    )
+
+    assert result["status"] == "disabled"
+    assert result["removed_bytes"] == 0
+    assert result["retained_bytes"] == len(b"weights")
+    assert reload_dir.exists()
+
+
+def test_giotto_storage_cleanup_retains_failed_artifact_without_prediction(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "RELOAD_PATH", str(tmp_path / "model_fine_tuned"))
+    monkeypatch.setattr(po.config, "PRESERVE_FINETUNED_MODEL", False)
+    monkeypatch.setenv("GIOTTO_CLEANUP_AFTER_PERSIST", "true")
+    reload_dir = tmp_path / "model_fine_tuned_giotto" / "run_1" / "task_0"
+    reload_dir.mkdir(parents=True)
+    (reload_dir / "optimizer.pt").write_bytes(b"failed")
+
+    result = _cleanup_giotto_storage_after_persist(
+        "task_0",
+        0,
+        predictions_persisted=True,
+        cleanup_allowed=False,
+        reason="inference produced no prediction",
+    )
+
+    assert result["status"] == "retained_failed"
+    assert result["removed_bytes"] == 0
+    assert result["retained_bytes"] == len(b"failed")
+    assert reload_dir.exists()
+
+
+def test_giotto_failed_task_cleanup_is_terminal_after_durable_snapshot(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "RELOAD_PATH", str(tmp_path / "model_fine_tuned"))
+    monkeypatch.setattr(po.config, "PRESERVE_FINETUNED_MODEL", False)
+    monkeypatch.delenv("GIOTTO_CLEANUP_AFTER_PERSIST", raising=False)
+    reload_dir = tmp_path / "model_fine_tuned_giotto" / "run_1" / "task_0"
+    reload_dir.mkdir(parents=True)
+    (reload_dir / "optimizer.pt").write_bytes(b"failed")
+
+    # Local research runs retain failed checkpoints even at a task terminal
+    # boundary unless the deployment explicitly enables cleanup.
+    preserved = _cleanup_giotto_storage_after_persist(
+        "task_0",
+        0,
+        predictions_persisted=True,
+        cleanup_allowed=False,
+        terminal_stage=True,
+        reason="local terminal snapshot",
+    )
+    assert preserved["status"] == "disabled"
+    assert reload_dir.exists()
+
+    monkeypatch.setenv("GIOTTO_CLEANUP_AFTER_PERSIST", "true")
+    cleaned = _cleanup_giotto_storage_after_persist(
+        "task_0",
+        0,
+        predictions_persisted=True,
+        cleanup_allowed=False,
+        terminal_stage=True,
+        reason="Kaggle terminal snapshot",
+    )
+    assert cleaned["status"] == "cleaned"
+    assert cleaned["removed_bytes"] == len(b"failed")
+    assert cleaned["retained_bytes"] == 0
+    assert not reload_dir.exists()
+
+
+def test_giotto_final_sweep_retains_tasks_without_confirmed_completion(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "RELOAD_PATH", str(tmp_path / "model_fine_tuned"))
+    monkeypatch.setattr(po.config, "PRESERVE_FINETUNED_MODEL", False)
+    monkeypatch.setenv("GIOTTO_CLEANUP_AFTER_PERSIST", "true")
+    reload_dir = tmp_path / "model_fine_tuned_giotto" / "run_1" / "task_0"
+    reload_dir.mkdir(parents=True)
+    (reload_dir / "optimizer.pt").write_bytes(b"failed")
+    unconfirmed = reload_dir.parent / "unconfirmed"
+    unconfirmed.mkdir()
+    (unconfirmed / "optimizer.pt").write_bytes(b"possibly active")
+
+    result = po._cleanup_giotto_run_storage_after_persist(
+        [
+            {"base_key": "task_0", "task_keys": ["task_0"]},
+            {"base_key": "unconfirmed", "task_keys": ["unconfirmed"]},
+        ],
+        0,
+        predictions_persisted=True,
+        eligible_task_keys={"task_0"},
+        terminal_stage=False,
+        reason="verified final submission",
+    )
+
+    assert result["status"] == "retained_failed"
+    assert result["removed_bytes"] == len(b"failed")
+    assert result["retained_bytes"] == len(b"possibly active")
+    assert not reload_dir.exists()
+    assert (unconfirmed / "optimizer.pt").read_bytes() == b"possibly active"
+
+
+def test_submission_snapshot_empty_key_is_a_successful_noop(monkeypatch):
+    import src.modules.pipeline_orchestrator as po
+
+    def _unexpected_writer(*_args, **_kwargs):
+        raise AssertionError("empty submission snapshot must not invoke a writer")
+
+    monkeypatch.setattr(po, "make_submission", _unexpected_writer)
+    monkeypatch.setattr(po, "make_submission_with_consensus", _unexpected_writer)
+
+    assert _persist_submission_snapshot(SimpleNamespace(), [], reason="empty Giotto wave") is True
+    assert _persist_submission_snapshot(
+        SimpleNamespace(),
+        [],
+        reason="empty Giotto durable wave",
+        verify_durable=True,
+    ) is False
+
+
+def test_durable_snapshot_rejects_missing_temp_write(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    target = tmp_path / "submission.json"
+    previous = {"task_a": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    target.write_text(json.dumps(previous), encoding="utf-8")
+    monkeypatch.setattr(po.config, "SUBMISSION_PATH", str(target))
+    monkeypatch.setattr(
+        po,
+        "make_submission",
+        lambda *_args, **_kwargs: (
+            {"task_a": [{"attempt_1": [[1]], "attempt_2": [[1]]}]},
+            {},
+        ),
+    )
+    monkeypatch.setattr(po, "get_nested_setting", lambda *args, **kwargs: {})
+
+    assert _persist_submission_snapshot(
+        SimpleNamespace(aggregated_predictions={}),
+        ["task_a"],
+        reason="simulated disk-full writer",
+        verify_durable=True,
+    ) is False
+    assert json.loads(target.read_text(encoding="utf-8")) == previous
+    assert list(tmp_path.glob(".submission.json.giotto-*.tmp")) == []
+
+
+def test_durable_snapshot_accepts_real_make_submission_dict(monkeypatch, tmp_path):
+    import src.modules.pipeline_orchestrator as po
+
+    target = tmp_path / "submission.json"
+    monkeypatch.setattr(po.config, "SUBMISSION_PATH", str(target))
+    # Keep this on the production make_submission path.  The consensus branch
+    # returns a tuple, while make_submission returns the dict being verified.
+    monkeypatch.setattr(po, "get_nested_setting", lambda *args, **kwargs: {})
+
+    assert _persist_submission_snapshot(
+        SimpleNamespace(aggregated_predictions={"task_a_0": [[[1]]]}),
+        ["task_a_0"],
+        reason="real dict writer",
+        verify_durable=True,
+    ) is True
+    assert json.loads(target.read_text(encoding="utf-8")) == {
+        "task_a": [{"attempt_1": [[1]], "attempt_2": [[0]]}],
+    }
+
+
+def test_durable_snapshot_verifier_rejects_missing_file(tmp_path):
+    expected = {"task_a": [{"attempt_1": [[1]], "attempt_2": [[0]]}]}
+
+    assert _verify_submission_snapshot_durable(expected, tmp_path / "missing.json") is False
+
+
+def test_durable_snapshot_verifier_rejects_different_file(tmp_path):
+    expected = {"task_a": [{"attempt_1": [[1]], "attempt_2": [[0]]}]}
+    target = tmp_path / "submission.json"
+    target.write_text(
+        json.dumps({"task_a": [{"attempt_1": [[9]], "attempt_2": [[0]]}]}),
+        encoding="utf-8",
+    )
+
+    assert _verify_submission_snapshot_durable(expected, target) is False
+
+
+def test_durable_snapshot_verifier_rejects_partial_json_file(tmp_path):
+    expected = {"task_a": [{"attempt_1": [[1]], "attempt_2": [[0]]}]}
+    target = tmp_path / "submission.json"
+    target.write_text('{"task_a": [', encoding="utf-8")
+
+    assert _verify_submission_snapshot_durable(expected, target) is False
+
+
 def test_run_giotto_task_ttt_saves_adapter_only_checkpoint(monkeypatch, tmp_path):
     import src.modules.pipeline_orchestrator as po
 
@@ -2013,8 +2296,10 @@ def test_resolve_model_runtime_budget_supports_explicit_and_proportional_limits(
     assert budget["deadline"] is not None
 
 
-def test_run_giotto_mode_persists_submission_after_each_task(monkeypatch):
+def test_run_giotto_mode_persists_submission_after_each_task(monkeypatch, tmp_path):
     import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "SUBMISSION_PATH", str(tmp_path / "submission.json"))
 
     tasks = TaskLoadResult(
         all_task_data={
@@ -2110,8 +2395,10 @@ def test_run_giotto_mode_persists_submission_after_each_task(monkeypatch):
     submission_snapshots = []
 
     def _fake_make_submission(predictions, task_keys, output_path):
-        submission_snapshots.append({key: list(predictions.get(key, [])) for key in task_keys})
-        return {}
+        payload = {key: list(predictions.get(key, [])) for key in task_keys}
+        submission_snapshots.append(payload)
+        Path(output_path).write_text(json.dumps(payload), encoding="utf-8")
+        return payload, {}
 
     def _fake_postprocess(raw_pred, mc_arg, state_arg, model_idx, run_num, averaged_mode=False):
         task_key = next(iter(raw_pred))
@@ -2145,8 +2432,10 @@ def test_run_giotto_mode_persists_submission_after_each_task(monkeypatch):
     assert submission_snapshots[2]["task_b_0"] == [[[1]]]
 
 
-def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypatch):
+def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypatch, tmp_path):
     import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "SUBMISSION_PATH", str(tmp_path / "submission.json"))
 
     tasks = TaskLoadResult(
         all_task_data={
@@ -2248,7 +2537,9 @@ def test_run_giotto_mode_falls_back_to_base_inference_after_ttt_timeout(monkeypa
     infer_model_paths: list[str] = []
 
     def _fake_make_submission(predictions, task_keys, output_path):
-        return {}
+        payload = {key: list(predictions.get(key, [])) for key in task_keys}
+        Path(output_path).write_text(json.dumps(payload), encoding="utf-8")
+        return payload, {}
 
     def _fake_ttt(_mc, _settings, task_key, _run_num, _train_ds, **_kwargs):
         ttt_calls.append(task_key)
@@ -2410,9 +2701,11 @@ def test_run_giotto_mode_decode_only_uses_base_model_without_task_ttt(monkeypatc
     assert state.aggregated_predictions["task_a_0"] == [[[1]]]
 
 
-def test_giotto_multiprocess_persists_partial_wave_before_stop(monkeypatch):
+def test_giotto_multiprocess_persists_partial_wave_before_stop(monkeypatch, tmp_path):
     import torch.multiprocessing as torch_mp
     import src.modules.pipeline_orchestrator as po
+
+    monkeypatch.setattr(po.config, "SUBMISSION_PATH", str(tmp_path / "submission.json"))
 
     tasks = TaskLoadResult(
         all_task_data={
@@ -2571,8 +2864,10 @@ def test_giotto_multiprocess_persists_partial_wave_before_stop(monkeypatch):
     submission_snapshots = []
 
     def _fake_make_submission(predictions, task_keys, output_path):
-        submission_snapshots.append({key: list(predictions.get(key, [])) for key in task_keys})
-        return {}
+        payload = {key: list(predictions.get(key, [])) for key in task_keys}
+        submission_snapshots.append(payload)
+        Path(output_path).write_text(json.dumps(payload), encoding="utf-8")
+        return payload, {}
 
     def _fake_postprocess(raw_pred, mc_arg, state_arg, model_idx, run_num, averaged_mode=False):
         assert "task_a_0" in raw_pred

@@ -1,0 +1,23 @@
+{
+  "source_code_sha256": "9dbbd8160047484cad2b6dedffe4859c422c0a9cadfb3f648f3975f2c6c91b59",
+  "repaired_code_sha256": "0c3e266185f2885716283e84b8be8fe98ea6b33bef32d2c95c89a858383c4370",
+  "changed_drm_cells": [
+    17
+  ],
+  "changed_giotto_cells": [
+    19
+  ],
+  "nvarc_storage_audit": {
+    "status": "PASS",
+    "trainer_policy": {
+      "save_strategy": "no",
+      "eval_strategy": "no",
+      "logging_strategy": "no"
+    },
+    "explicit_model_save_calls": [],
+    "solver_source_sha256": "a1908497aca673ad77681c96fff1e515c866e0429104cdf41bcb0a9e0a05345e",
+    "interpretation": "Embedded NVARC adapters remain in memory; no model checkpoint writes"
+  },
+  "solver_recipe_changed": false,
+  "competition_submitted": false
+}

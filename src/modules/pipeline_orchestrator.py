@@ -388,21 +388,131 @@ def _giotto_runtime_budget_seconds(
     )
 
 
-def _persist_submission_snapshot(state, all_task_keys_for_submission: list[str], *, reason: str) -> None:
-    if not all_task_keys_for_submission:
-        return
-    print(f"Updating submission ({reason})…")
-    consensus_cfg = get_nested_setting("consensus_synthesis", "inference", default_value={})
-    if isinstance(consensus_cfg, dict) and consensus_cfg.get("enabled"):
-        make_submission_with_consensus(
-            state.aggregated_predictions,
-            all_task_keys_for_submission,
-            config.SUBMISSION_PATH,
-            consensus_settings=consensus_cfg,
-            solutions_path=get_solutions_path(config.DATA_PATH),
-        )
+def _verify_submission_snapshot_durable(
+    writer_result: Any,
+    output_path: str | os.PathLike[str] | None = None,
+) -> bool:
+    """Check the on-disk submission against the writer's returned payload.
+
+    The submission helpers intentionally catch ``OSError`` and return their
+    in-memory result.  Giotto cleanup therefore needs this second check to
+    distinguish a committed file from a swallowed disk-full/partial-write
+    failure.  ``make_submission`` returns the submission dictionary directly,
+    while the consensus writer returns ``(submission, metadata)``; a missing
+    or malformed result is a failed durable boundary.
+    """
+    if isinstance(writer_result, dict):
+        expected = writer_result
+    elif isinstance(writer_result, tuple) and writer_result:
+        expected = writer_result[0]
     else:
-        make_submission(state.aggregated_predictions, all_task_keys_for_submission, config.SUBMISSION_PATH)
+        return False
+    if not isinstance(expected, dict):
+        return False
+    output_path = output_path or getattr(config, "SUBMISSION_PATH", None)
+    if not output_path:
+        return False
+    path = Path(str(output_path))
+    if not path.is_file():
+        return False
+    try:
+        with path.open(encoding="utf-8") as handle:
+            actual = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return False
+    return actual == expected
+
+
+def _persist_submission_snapshot(
+    state,
+    all_task_keys_for_submission: list[str],
+    *,
+    reason: str,
+    verify_durable: bool = False,
+) -> bool:
+    """Persist a submission snapshot and expose the durable boundary to callers.
+
+    Legacy callers keep the writer's direct path.  Giotto passes
+    ``verify_durable=True`` so the writer targets a fresh sibling, whose full
+    JSON is validated, fsynced, and atomically renamed into place.  An empty
+    task list is a safe legacy no-op but cannot authorize Giotto cleanup.
+    """
+    if not all_task_keys_for_submission:
+        # A durable Giotto cleanup boundary needs an actual submission file;
+        # an empty wave is a safe no-op for legacy callers but cannot authorize
+        # deletion of a task artifact.
+        return not verify_durable
+    print(f"Updating submission ({reason})…")
+    target_path = str(getattr(config, "SUBMISSION_PATH", "") or "")
+    target = Path(target_path) if target_path else None
+    temporary: Path | None = None
+    writer_path = target_path
+    if verify_durable:
+        if target is None or not target.name:
+            print(
+                f"Submission snapshot verification failed ({reason}): output path is empty; "
+                "retaining Giotto artifacts.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return False
+        temporary = target.with_name(f".{target.name}.giotto-{os.getpid()}-{time.time_ns()}.tmp")
+        writer_path = str(temporary)
+    consensus_cfg = get_nested_setting("consensus_synthesis", "inference", default_value={})
+    try:
+        if isinstance(consensus_cfg, dict) and consensus_cfg.get("enabled"):
+            writer_result = make_submission_with_consensus(
+                state.aggregated_predictions,
+                all_task_keys_for_submission,
+                writer_path,
+                consensus_settings=consensus_cfg,
+                solutions_path=get_solutions_path(config.DATA_PATH),
+            )
+        else:
+            writer_result = make_submission(
+                state.aggregated_predictions,
+                all_task_keys_for_submission,
+                writer_path,
+            )
+    except BaseException:
+        if temporary is not None:
+            with suppress(OSError):
+                temporary.unlink()
+        raise
+    if verify_durable and temporary is not None:
+        try:
+            # The submission helpers catch OSError and return their in-memory
+            # payload.  Validate the sibling before replacing the last valid
+            # submission.  Writers return either the dict or (dict, metadata).
+            if not _verify_submission_snapshot_durable(writer_result, temporary):
+                raise OSError("submission sibling is missing or differs from writer payload")
+            with temporary.open("rb") as handle:
+                os.fsync(handle.fileno())
+            os.replace(temporary, target)
+            temporary = None
+            try:
+                directory_fd = os.open(str(target.parent), os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                # The file has already been atomically replaced.  A directory
+                # fsync is best effort on filesystems without directory fds.
+                pass
+        except (OSError, TypeError, ValueError) as exc:
+            print(
+                f"Submission snapshot verification failed ({reason}): {exc}; "
+                "retaining Giotto artifacts.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return False
+        finally:
+            if temporary is not None:
+                with suppress(OSError):
+                    temporary.unlink()
+    return True
 
 
 def _record_runtime_error(
@@ -5857,6 +5967,224 @@ def _build_giotto_reload_path(task_key: str, run_num: int) -> str:
     return os.path.join(root, f"run_{run_num + 1}", _sanitize_task_dirname(task_key))
 
 
+def _giotto_reload_root_path() -> Path:
+    """Return the private root used for task-local Giotto training artifacts."""
+    return Path(f"{config.RELOAD_PATH}_giotto").expanduser().resolve()
+
+
+def _giotto_storage_size_bytes(path: Path) -> int:
+    """Measure a Giotto artifact without following symlinks outside its root."""
+    try:
+        if path.is_symlink():
+            return 0
+        if path.is_file():
+            return int(path.stat().st_size)
+        if not path.is_dir():
+            return 0
+        total = 0
+        for root, _dirs, files in os.walk(path, followlinks=False):
+            for name in files:
+                child = Path(root) / name
+                with suppress(OSError):
+                    if not child.is_symlink():
+                        total += int(child.stat().st_size)
+        return total
+    except OSError:
+        return 0
+
+
+def _giotto_storage_cleanup_enabled() -> bool:
+    """Resolve the explicit deployment cleanup policy."""
+    if bool(getattr(config, "PRESERVE_FINETUNED_MODEL", False)):
+        return False
+    # The Giotto cascade sets this explicitly.  When absent, retain the
+    # historical local worker cleanup and leave failed paths available for
+    # research recovery.
+    return _env_truthy("GIOTTO_CLEANUP_AFTER_PERSIST", False)
+
+
+def _giotto_storage_paths(
+    task_key: str,
+    run_num: int,
+    *,
+    model_path: str | None = None,
+) -> list[Path]:
+    """Resolve only task checkpoints and their sibling prepared-data spill dirs.
+
+    The guard is deliberately stricter than ``cleanup_directories``: a custom
+    model path is accepted only when it is a descendant of the Giotto root,
+    and symlinks are never removed.  Diagnostics live below ``artifacts/`` and
+    are therefore outside this set and remain available for later inspection.
+    """
+    root = _giotto_reload_root_path()
+    expected = Path(_build_giotto_reload_path(task_key, run_num)).expanduser()
+    candidates = [expected]
+    if model_path:
+        candidates.append(Path(str(model_path)).expanduser())
+
+    resolved: list[Path] = []
+
+    def add_if_safe(candidate: Path) -> None:
+        if candidate.is_symlink():
+            return
+        try:
+            candidate_resolved = candidate.resolve()
+            candidate_resolved.relative_to(root)
+        except (OSError, ValueError):
+            return
+        if not candidate_resolved.exists():
+            return
+        if candidate_resolved == root or candidate_resolved in resolved:
+            return
+        resolved.append(candidate_resolved)
+
+    for candidate in candidates:
+        add_if_safe(candidate)
+
+    # ``Dataset.save_to_disk`` creates this sibling before spawning the
+    # training worker.  The executor normally removes it in its own finally,
+    # but the bounded sweep catches a process killed during that handoff.
+    parent = expected.parent
+    temp_prefix = f"{expected.name}__train_dataset_prepared__pid"
+    try:
+        for candidate in parent.glob(f"{temp_prefix}*"):
+            add_if_safe(candidate)
+    except OSError:
+        pass
+    return resolved
+
+
+def _cleanup_giotto_storage_after_persist(
+    task_key: str,
+    run_num: int,
+    *,
+    predictions_persisted: bool,
+    cleanup_allowed: bool = True,
+    terminal_stage: bool = False,
+    model_path: str | None = None,
+    reason: str = "",
+) -> dict[str, Any]:
+    """Remove task-local Giotto artifacts after a durable submission snapshot.
+
+    A failed or interrupted persistence call leaves artifacts in place until a
+    durable snapshot exists.  At a completed task boundary, the deployment
+    cleanup policy may then remove even failed task-local artifacts.  The
+    ``PRESERVE_FINETUNED_MODEL`` setting and explicit Giotto cleanup opt-out
+    are honored before any filesystem change.
+    """
+    paths = _giotto_storage_paths(task_key, run_num, model_path=model_path)
+    retained_before = sum(_giotto_storage_size_bytes(path) for path in paths)
+    result: dict[str, Any] = {
+        "task_key": str(task_key),
+        "run_num": int(run_num),
+        "reason": str(reason or ""),
+        "paths": [str(path) for path in paths],
+        "removed_bytes": 0,
+        "retained_bytes": retained_before,
+    }
+    if not predictions_persisted:
+        result["status"] = "deferred"
+        return result
+    if not cleanup_allowed and not terminal_stage:
+        # A committed snapshot can still represent an earlier partial run.  A
+        # task with no new prediction keeps its failed checkpoint for recovery.
+        result["status"] = "retained_failed"
+        return result
+    if not _giotto_storage_cleanup_enabled():
+        result["status"] = "preserved" if bool(getattr(config, "PRESERVE_FINETUNED_MODEL", False)) else "disabled"
+        return result
+    if not paths:
+        result["status"] = "nothing_to_clean"
+        result["retained_bytes"] = 0
+        return result
+
+    try:
+        cleanup_directories([str(path) for path in paths])
+    except Exception as exc:  # pragma: no cover - cleanup helper is defensive
+        result["error"] = f"{type(exc).__name__}: {exc}"
+
+    retained_after = sum(_giotto_storage_size_bytes(path) for path in paths)
+    result["removed_bytes"] = max(0, retained_before - retained_after)
+    result["retained_bytes"] = retained_after
+    result["status"] = "cleaned" if retained_after == 0 else "partial_error"
+    if result["status"] == "partial_error":
+        result.setdefault("error", "one or more Giotto artifacts remain after cleanup")
+    print(
+        "[Giotto] Storage cleanup: "
+        + json.dumps(
+            {
+                "task_key": str(task_key),
+                "run_num": int(run_num),
+                "status": result["status"],
+                "removed_bytes": result["removed_bytes"],
+                "retained_bytes": result["retained_bytes"],
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
+    return result
+
+
+def _cleanup_giotto_run_storage_after_persist(
+    work_units: list[dict[str, Any]],
+    run_num: int,
+    *,
+    predictions_persisted: bool,
+    eligible_task_keys: set[str] | None = None,
+    terminal_stage: bool = False,
+    reason: str = "",
+) -> dict[str, Any]:
+    """Sweep every unit in a completed Giotto run for crash leftovers."""
+    records: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for unit in work_units or []:
+        if not isinstance(unit, dict):
+            continue
+        task_key = str(unit.get("base_key") or "")
+        if not task_key:
+            keys = [str(key) for key in (unit.get("task_keys") or []) if str(key)]
+            task_key = keys[0] if keys else ""
+        if not task_key or task_key in seen:
+            continue
+        seen.add(task_key)
+        cleanup_allowed = eligible_task_keys is None or task_key in eligible_task_keys
+        records.append(
+            _cleanup_giotto_storage_after_persist(
+                task_key,
+                run_num,
+                predictions_persisted=predictions_persisted,
+                cleanup_allowed=cleanup_allowed,
+                terminal_stage=terminal_stage,
+                reason=reason,
+            )
+        )
+    statuses = [str(record.get("status")) for record in records]
+    if not records:
+        status = "nothing_to_clean"
+    elif any(status == "partial_error" for status in statuses):
+        status = "partial_error"
+    elif any(status == "deferred" for status in statuses):
+        status = "deferred"
+    elif any(status == "retained_failed" for status in statuses):
+        status = "retained_failed"
+    elif any(status == "cleaned" for status in statuses):
+        status = "cleaned"
+    elif any(status == "preserved" for status in statuses):
+        status = "preserved"
+    elif any(status == "disabled" for status in statuses):
+        status = "disabled"
+    else:
+        status = "nothing_to_clean"
+    return {
+        "status": status,
+        "run_num": int(run_num),
+        "records": records,
+        "removed_bytes": sum(int(record.get("removed_bytes", 0) or 0) for record in records),
+        "retained_bytes": sum(int(record.get("retained_bytes", 0) or 0) for record in records),
+    }
+
+
 def _build_giotto_diagnostics_dir(run_id: str | None, run_num: int) -> str | None:
     if not run_id:
         return None
@@ -6165,6 +6493,7 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
     raw_predictions: dict[str, Any] = {}
     errors: list[dict[str, Any]] = []
     completed_keys: list[str] = []
+    completed_artifacts: list[dict[str, Any]] = []
     stop_requested = False
     active_unit: dict[str, Any] | None = None
 
@@ -6175,6 +6504,7 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
                 "stats": dict(rank_stats),
                 "errors": list(errors),
                 "completed_keys": list(completed_keys),
+                "completed_artifacts": list(completed_artifacts),
                 "stop_requested": stop_requested,
                 "active_unit": dict(active_unit) if isinstance(active_unit, dict) else None,
                 "last_heartbeat": time.time(),
@@ -6460,9 +6790,39 @@ def _giotto_task_wave_worker(rank: int, payload: dict[str, Any], shared_dict, wo
             if stop_requested:
                 break
         finally:
-            if model_for_run != mc.model_path and os.path.exists(model_for_run):
-                if not config.PRESERVE_FINETUNED_MODEL:
-                    cleanup_directories([model_for_run])
+            if _giotto_storage_cleanup_enabled():
+                # The parent process owns submission persistence.  Publish the
+                # deterministic candidate path here and let the parent remove
+                # it only after its atomic snapshot succeeds.  This also
+                # records a partially written TTT directory when training
+                # raised before it returned a model path.
+                artifact_task_key = base_key or (item_keys[0] if item_keys else "")
+                artifact_model_path = model_for_run if model_for_run != mc.model_path else None
+                expected_artifact_path = _build_giotto_reload_path(
+                    artifact_task_key,
+                    run_num,
+                ) if artifact_task_key else ""
+                prediction_keys = [key for key in item_keys if key in raw_predictions]
+                if artifact_task_key and (
+                    artifact_model_path is not None or os.path.exists(expected_artifact_path)
+                ):
+                    completed_artifacts.append(
+                        {
+                            "task_key": artifact_task_key,
+                            "run_num": run_num,
+                            "model_path": artifact_model_path,
+                            "cleanup_allowed": bool(prediction_keys),
+                            "prediction_keys": prediction_keys,
+                        }
+                    )
+                _publish_rank_state()
+            else:
+                # Preserve the historical local behavior unless the copied
+                # Kaggle runtime explicitly opts into the durable boundary.
+                if model_for_run != mc.model_path and os.path.exists(model_for_run):
+                    if not config.PRESERVE_FINETUNED_MODEL:
+                        cleanup_directories([model_for_run])
+                _publish_rank_state()
             _safe_gpu_clear()
 
     _publish_rank_state()
@@ -6629,6 +6989,7 @@ def _run_giotto_mode_multiprocess(
                 state,
                 all_task_keys_for_submission,
                 reason=f"before Giotto x4 run {run_num + 1} stop",
+                verify_durable=True,
             )
             print(
                 f"Giotto deadline guard reached before x4 run {run_num + 1}. Stopping. "
@@ -6682,6 +7043,8 @@ def _run_giotto_mode_multiprocess(
                 "worker_count": worker_count,
             }
             processed_prediction_keys: set[str] = set()
+            seen_artifact_keys: dict[tuple[str, int], bool] = {}
+            eligible_artifact_keys: set[str] = set()
             seen_error_keys: set[tuple[int, str, str, str]] = set()
             last_stats_by_rank: dict[int, dict[str, int]] = {}
             handled_worker_exits: set[tuple[int, int]] = set()
@@ -6704,6 +7067,7 @@ def _run_giotto_mode_multiprocess(
             def _collect_queue_outputs(reason: str) -> None:
                 merged_raw_pred: dict[str, Any] = {}
                 completed_now: list[str] = []
+                artifacts_now: list[dict[str, Any]] = []
                 for rank in range(nprocs):
                     out = shared_dict.get(rank)
                     if not isinstance(out, dict):
@@ -6754,14 +7118,78 @@ def _run_giotto_mode_multiprocess(
                             merged_raw_pred[task_key] = predictions
                             completed_now.append(task_key)
 
-                if not merged_raw_pred:
+                    for artifact in out.get("completed_artifacts") or []:
+                        if not isinstance(artifact, dict):
+                            continue
+                        task_key = str(artifact.get("task_key") or "")
+                        if not task_key:
+                            continue
+                        try:
+                            artifact_run_num = int(artifact.get("run_num", run_num))
+                        except (TypeError, ValueError):
+                            artifact_run_num = run_num
+                        if artifact_run_num != run_num:
+                            continue
+                        artifact_key = (task_key, artifact_run_num)
+                        cleanup_allowed = bool(artifact.get("cleanup_allowed", False))
+                        prior_cleanup_allowed = seen_artifact_keys.get(artifact_key)
+                        if prior_cleanup_allowed is True or (
+                            prior_cleanup_allowed is False and not cleanup_allowed
+                        ):
+                            continue
+                        seen_artifact_keys[artifact_key] = cleanup_allowed
+                        # Publication occurs only after this task's child
+                        # training process has stopped, including failures.
+                        eligible_artifact_keys.add(task_key)
+                        artifacts_now.append(
+                            {
+                                "task_key": task_key,
+                                "run_num": artifact_run_num,
+                                "model_path": artifact.get("model_path"),
+                                "cleanup_allowed": cleanup_allowed,
+                                "prediction_keys": [
+                                    str(key)
+                                    for key in (artifact.get("prediction_keys") or [])
+                                    if str(key)
+                                ],
+                            }
+                        )
+
+                if not merged_raw_pred and not artifacts_now:
                     return
-                _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=merged_raw_pred)
-                delta = _postprocess_and_aggregate(merged_raw_pred, mc, state, model_idx, run_num)
-                for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
-                    run_stats[key] += int(delta.get(key, 0))
-                suffix = f" ({len(completed_now)} task(s): {', '.join(completed_now)})" if completed_now else ""
-                _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"{reason}{suffix}")
+                if merged_raw_pred:
+                    _accumulate_ttrl_candidates_for_raw_pred(state, model_path=mc.model_path, raw_pred=merged_raw_pred)
+                    delta = _postprocess_and_aggregate(merged_raw_pred, mc, state, model_idx, run_num)
+                    for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
+                        run_stats[key] += int(delta.get(key, 0))
+                suffix_parts: list[str] = []
+                if completed_now:
+                    suffix_parts.append(f"{len(completed_now)} task(s): {', '.join(completed_now)}")
+                if artifacts_now:
+                    suffix_parts.append(f"{len(artifacts_now)} artifact(s) ready for cleanup")
+                suffix = f" ({'; '.join(suffix_parts)})" if suffix_parts else ""
+                snapshot_persisted = _persist_submission_snapshot(
+                    state,
+                    all_task_keys_for_submission,
+                    reason=f"{reason}{suffix}",
+                    verify_durable=True,
+                )
+                for artifact in artifacts_now:
+                    _cleanup_giotto_storage_after_persist(
+                        str(artifact["task_key"]),
+                        int(artifact["run_num"]),
+                        predictions_persisted=bool(snapshot_persisted),
+                        cleanup_allowed=bool(artifact.get("cleanup_allowed", False)),
+                        # The worker has completed this task and the durable
+                        # snapshot above is the handoff boundary.  Once the
+                        # distributed executor has joined its child writers,
+                        # failed TTT artifacts are disposable too; retaining
+                        # them until the run-wide sweep can exhaust Kaggle's
+                        # disk when many tasks fail.
+                        terminal_stage=True,
+                        model_path=artifact.get("model_path"),
+                        reason=f"{reason} durable snapshot",
+                    )
 
             def _handle_failed_queue_workers(context: _GiottoProcessContext, shared_dict: Any, work_queue: Any) -> None:
                 for rank, proc in enumerate(list(context.processes)):
@@ -6864,6 +7292,7 @@ def _run_giotto_mode_multiprocess(
                                 state,
                                 all_task_keys_for_submission,
                                 reason="before Giotto queue global deadline stop",
+                                verify_durable=True,
                             )
                             print(
                                 "Giotto queue deadline guard reached. "
@@ -6880,6 +7309,19 @@ def _run_giotto_mode_multiprocess(
                     for proc in context.processes:
                         with suppress(Exception):
                             proc.join(timeout=1.0)
+                    workers_still_alive = False
+                    for proc in context.processes:
+                        with suppress(Exception):
+                            if proc.is_alive():
+                                workers_still_alive = True
+                                break
+                    if workers_still_alive:
+                        # A deadline/exception can leave a worker in its
+                        # training subprocess after the short join above.
+                        # Finish the process boundary before any final
+                        # filesystem sweep touches its checkpoint or spill
+                        # directory.
+                        _terminate_process_context(context)
                     _collect_queue_outputs("Giotto queue final collect")
 
                 for rank, proc in enumerate(context.processes):
@@ -6897,7 +7339,22 @@ def _run_giotto_mode_multiprocess(
                             exc=RuntimeError(f"Giotto worker rank {rank} exited with code {exitcode}"),
                         )
 
-        _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"Giotto run {run_num + 1} complete")
+        snapshot_persisted = _persist_submission_snapshot(
+            state,
+            all_task_keys_for_submission,
+            reason=f"Giotto run {run_num + 1} complete",
+            verify_durable=True,
+        )
+        _cleanup_giotto_run_storage_after_persist(
+            work_units_for_run,
+            run_num,
+            predictions_persisted=bool(snapshot_persisted),
+            eligible_task_keys=eligible_artifact_keys,
+            # A dead worker can leave an unreported training child alive.
+            # Sweep only tasks whose completion was actually published.
+            terminal_stage=False,
+            reason=f"Giotto run {run_num + 1} final sweep",
+        )
         _score_and_log(
             runtime,
             mc,
@@ -7011,6 +7468,7 @@ def _run_giotto_mode(
                 state,
                 all_task_keys_for_submission,
                 reason=f"before Giotto run {run_num + 1} stop",
+                verify_durable=True,
             )
             print(
                 f"Giotto deadline guard reached before run {run_num + 1}. Stopping. "
@@ -7044,6 +7502,7 @@ def _run_giotto_mode(
             f"{'whole-set' if giotto_settings.group_all_tasks else 'challenge-level'} TTT unit(s).",
             flush=True,
         )
+        eligible_task_keys: set[str] = set()
         for task_pos, unit in enumerate(work_units_for_run, start=1):
             base_key = str(unit.get("base_key") or "")
             item_keys = [str(key) for key in (unit.get("task_keys") or []) if str(key)]
@@ -7054,6 +7513,7 @@ def _run_giotto_mode(
                     state,
                     all_task_keys_for_submission,
                     reason=f"before Giotto task {base_key or ','.join(item_keys)} stop",
+                    verify_durable=True,
                 )
                 print(
                     f"Giotto deadline guard reached before task {base_key or item_keys}. Stopping. "
@@ -7162,6 +7622,8 @@ def _run_giotto_mode(
             ttt_budget_seconds = max(0.0, task_budget_seconds - inference_reserve_seconds)
             task_stage = "ttt"
             model_for_run = mc.model_path
+            snapshot_persisted = False
+            task_predictions_persisted = False
             try:
                 ttt_items: list[dict[str, Any]] = []
                 train_ds = None
@@ -7332,10 +7794,12 @@ def _run_giotto_mode(
                 delta = _postprocess_and_aggregate(raw_pred, mc, state, model_idx, run_num)
                 for key in ("raw_outputs", "parsed_outputs", "valid_outputs"):
                     run_stats[key] += int(delta.get(key, 0))
-                _persist_submission_snapshot(
+                task_predictions_persisted = bool(raw_pred)
+                snapshot_persisted = _persist_submission_snapshot(
                     state,
                     all_task_keys_for_submission,
                     reason=f"Giotto task {base_key} complete",
+                    verify_durable=True,
                 )
             except BaseException as exc:
                 bucket = "training_errors" if task_stage == "ttt" else "inference_errors"
@@ -7348,10 +7812,11 @@ def _run_giotto_mode(
                     stage=f"giotto_{task_stage}",
                     exc=exc,
                 )
-                _persist_submission_snapshot(
+                snapshot_persisted = _persist_submission_snapshot(
                     state,
                     all_task_keys_for_submission,
                     reason=f"Giotto task {base_key} {task_stage} error",
+                    verify_durable=True,
                 )
                 if task_stage == "ttt" and _is_timeout_like_error(exc):
                     print(
@@ -7374,12 +7839,42 @@ def _run_giotto_mode(
                 )
                 traceback.print_exc(file=sys.stderr)
             finally:
-                if model_for_run != mc.model_path and os.path.exists(model_for_run):
+                eligible_task_keys.add(base_key or item_keys[0])
+                if _giotto_storage_cleanup_enabled():
+                    _cleanup_giotto_storage_after_persist(
+                        base_key or item_keys[0],
+                        run_num,
+                        predictions_persisted=snapshot_persisted,
+                        cleanup_allowed=task_predictions_persisted,
+                        # This task's training/inference call has returned or
+                        # raised, so its child writers are gone.  Clean the
+                        # task-local failed artifact immediately after the
+                        # verified per-task snapshot.
+                        terminal_stage=True,
+                        model_path=model_for_run,
+                        reason=f"Giotto task {base_key or item_keys[0]} snapshot",
+                    )
+                elif model_for_run != mc.model_path and os.path.exists(model_for_run):
+                    # Preserve historical local behavior unless the copied
+                    # Kaggle runtime opts into the durable cleanup boundary.
                     if not config.PRESERVE_FINETUNED_MODEL:
                         cleanup_directories([model_for_run])
                 _safe_gpu_clear()
 
-        _persist_submission_snapshot(state, all_task_keys_for_submission, reason=f"Giotto run {run_num + 1} complete")
+        final_snapshot_persisted = _persist_submission_snapshot(
+            state,
+            all_task_keys_for_submission,
+            reason=f"Giotto run {run_num + 1} complete",
+            verify_durable=True,
+        )
+        _cleanup_giotto_run_storage_after_persist(
+            work_units_for_run,
+            run_num,
+            predictions_persisted=bool(final_snapshot_persisted),
+            eligible_task_keys=eligible_task_keys,
+            terminal_stage=False,
+            reason=f"Giotto run {run_num + 1} final sweep",
+        )
         _score_and_log(
             runtime,
             mc,

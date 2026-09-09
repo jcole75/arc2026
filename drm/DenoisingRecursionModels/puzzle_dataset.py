@@ -727,6 +727,7 @@ class PuzzleDataset(IterableDataset):
                 "labels": IGNORE_LABEL_ID,
                 "label_padding_mask": False,
                 "puzzle_identifiers": self.metadata.blank_identifier_id,
+                "base_task_identifiers": self.metadata.blank_identifier_id,
                 "support_inputs": self.metadata.pad_id,
                 "support_labels": self.metadata.pad_id,
                 "support_mask": False,

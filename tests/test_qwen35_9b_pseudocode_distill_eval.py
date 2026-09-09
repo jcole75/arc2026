@@ -83,3 +83,36 @@ def test_epoch1_gate_compares_bounded_reasoning_with_direct_decoding():
     assert "--concurrency 32" in source
     for script in ("run_checkpoint.sh", "run_all.sh"):
         subprocess.run(["bash", "-n", str(bundle / script)], check=True)
+
+def test_v49_runtime_exposes_joint_mode_full_slot_prefill_and_seed_offset():
+    root = Path(__file__).parents[1] / "eval_out/opencode_pseudocode_joint_runtime_v49_seed_offset_fullslots_20260907/scripts"
+    runner = (root / "run_nvarc_opencode_fallback.py").read_text()
+    evaluator = (root / "eval_opencode_precommit_reconcile_arc2.py").read_text()
+    assert '"--joint-pseudocode-code"' in runner
+    assert "while len(high) + len(low) < len(endpoints)" in runner
+    assert 'ARC_DIRECT_SAMPLING_SEED_OFFSET' in evaluator
+    assert 'enable_thinking=int(getattr(args, "precommit_reasoning_budget", 8192)) > 0' in evaluator
+    assert 'You solve ARC tasks by inferring one general executable rule.' in evaluator
+    assert 'if joint_pseudocode_code else None' in evaluator
+
+def test_v49_direct_request_preserves_system_role_and_no_thinking(monkeypatch):
+    runtime = ROOT / "eval_out/opencode_pseudocode_joint_runtime_v49_seed_offset_fullslots_20260907"
+    path = runtime / "scripts/eval_opencode_precommit_reconcile_arc2.py"
+    spec = importlib.util.spec_from_file_location("v49_request_contract", path)
+    protocol = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(protocol)
+    captured = {}
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self): return b'{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{}}'
+    def urlopen(request, timeout):
+        captured.update(json.loads(request.data.decode()))
+        return Response()
+    monkeypatch.setattr(protocol.urllib_request, "urlopen", urlopen)
+    args = type("Args", (), {"base_url":"http://localhost:1","model_id":"m","stage_timeout":5,"direct_reasoning_effort":"xhigh"})()
+    result = protocol._direct_chat_stage(name="x", prompt="u", args=args, thinking_budget=0, max_tokens=9, enable_thinking=False, system_prompt="system")
+    assert result["content"] == "ok"
+    assert captured["messages"] == [{"role":"system","content":"system"},{"role":"user","content":"u"}]
+    assert captured["chat_template_kwargs"] == {"enable_thinking":False}
+    assert captured["thinking_token_budget"] == 0

@@ -1153,6 +1153,7 @@ def render_html(data: dict[str, Any], *, refresh_seconds: int) -> str:
     <a href="grouped.html">Latest experiment</a>
     <a href="grouped-slow-unbounded-20260826.html">Stopped slow run</a>
     <a data-run="earlier" href="grouped-earlier.html">Earlier completed grouped run</a>
+    __RELATED_NAV__
   </nav>
   <header id="summary"></header>
   <section class="phase-strip" id="phase-strip"></section>
@@ -1279,7 +1280,16 @@ history.scrollRestoration="manual";renderSummary();renderPhases();applyFilter();
         if refresh_seconds > 0
         else ""
     )
-    return template.replace("__REFRESH_META__", refresh_meta).replace("__DATA__", embedded)
+    related_nav = "".join(
+        f'<a href="{escape(str(item.get("href")))}">{escape(str(item.get("label") or "Related run"))}</a>'
+        for item in (data.get("related_dashboards") or [])
+        if isinstance(item, dict) and item.get("href")
+    )
+    return (
+        template.replace("__REFRESH_META__", refresh_meta)
+        .replace("__RELATED_NAV__", related_nav)
+        .replace("__DATA__", embedded)
+    )
 
 
 def _run_index_throughput_html(metrics: dict[str, Any]) -> str:
@@ -1486,7 +1496,7 @@ def _payload_finished(payload: dict[str, Any] | None) -> bool:
     )
 
 
-def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
+def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:  # noqa: PLR0912
     is_local = args.host.lower() == "local"
     if is_local:
         state = local_state(
@@ -1595,6 +1605,27 @@ def update_dashboard(args: argparse.Namespace) -> dict[str, Any]:
             )
         data["expectation"] = matched_expectation(data, reference_payload)
     html_output, json_output = dashboard_output_paths(args.output)
+    vast_config = getattr(args, "vast_config", None)
+    if vast_config:
+        # Keep the existing GH200 dashboard as the source of truth and make the
+        # Vast panel an explicitly opt-in sibling page.  The adapter reads only
+        # the status/config path and the archive path named by that file.
+        from watch_vast_l4fix4_dashboard import write_panel
+
+        vast_output = getattr(args, "vast_panel_output", None)
+        if vast_output is None:
+            vast_output = html_output.parent / "grouped-vastl4fix4.html"
+        vast_snapshot = write_panel(
+            Path(vast_config),
+            Path(vast_output),
+            refresh_seconds=args.refresh,
+        )
+        data["related_dashboards"] = [
+            {
+                "href": os.path.relpath(Path(vast_output), html_output.parent),
+                "label": str(vast_snapshot.get("title") or "Vast L4 fix4"),
+            }
+        ]
     atomic_write(html_output, render_html(data, refresh_seconds=args.refresh))
     atomic_write(json_output, json.dumps(data, indent=2))
     update_run_index(html_output.parent)
@@ -1654,6 +1685,19 @@ def parse_args() -> argparse.Namespace:
             "Optional local Prometheus /metrics endpoint used only with --host local; "
             "accepts vLLM or llama.cpp request gauges."
         ),
+    )
+    parser.add_argument(
+        "--vast-config",
+        type=Path,
+        help=(
+            "Optional local Vast L4 status/config JSON. When supplied, write a "
+            "grouped-vastl4fix4.html sibling panel and link it from this overview."
+        ),
+    )
+    parser.add_argument(
+        "--vast-panel-output",
+        type=Path,
+        help="Optional output path for the opt-in Vast L4 detail panel.",
     )
     parser.add_argument("--refresh", type=int, default=30)
     parser.add_argument("--once", action="store_true")

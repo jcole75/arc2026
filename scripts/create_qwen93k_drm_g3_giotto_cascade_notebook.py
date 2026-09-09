@@ -19,6 +19,8 @@ if str(SCRIPTS) not in sys.path:
 import create_nvarc93k_canonical_opencode_residual_notebook as canonical  # noqa: E402
 import create_qwen93k_drm_ensemble_notebook as qwen_drm  # noqa: E402
 import create_qwen93k_secondary_fallback_notebooks as secondary  # noqa: E402
+from kaggle_ensemble_storage import audit_nvarc_storage_policy  # noqa: E402
+from kaggle_giotto_storage import patch_giotto_setup_cell  # noqa: E402
 
 
 OUTPUT_NOTEBOOK = ROOT / "notebooks" / "arc2026-qwen93k-drm-g3-giotto-cascade-kaggle.ipynb"
@@ -607,7 +609,7 @@ else:
     SECONDARY_RUNTIME_READY = False
     print("VISIBLE_SMOKE: Giotto runtime extraction skipped")
 """.replace("__BODY__", textwrap.indent(body, "    "))
-    return _code(wrapped)
+    return _code(patch_giotto_setup_cell(wrapped))
 
 
 def _giotto_supervisor_cell() -> dict:
@@ -921,12 +923,14 @@ def build_notebook() -> dict:
     metadata.setdefault("kaggle", {})["accelerator"] = "nvidiaL4"
     metadata["kaggle"]["isGpuEnabled"] = True
     metadata["kaggle"]["isInternetEnabled"] = False
-    return {
+    notebook = {
         "cells": cells,
         "metadata": metadata,
         "nbformat": source["nbformat"],
         "nbformat_minor": source["nbformat_minor"],
     }
+    audit_nvarc_storage_policy(notebook)
+    return notebook
 
 
 def main() -> int:

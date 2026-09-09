@@ -971,11 +971,14 @@ def serialize_grid_tokens(grid: list[list[int]], traversal: str = "row_by_row") 
     tokens: list[str] = []
     for row_idx, row in enumerate(grid):
         cells = list(row)
+        start_row, end_row = START_ROW, END_ROW
         if traversal == "snake" and row_idx % 2 == 1:
             cells = list(reversed(cells))
-        tokens.append(START_ROW)
+            # The released Giotto formatter reverses the row boundaries too.
+            start_row, end_row = END_ROW, START_ROW
+        tokens.append(start_row)
         tokens.extend(COLOR_TOKENS[int(cell)] for cell in cells)
-        tokens.append(END_ROW)
+        tokens.append(end_row)
     return tokens
 
 
@@ -1076,6 +1079,7 @@ def parse_output_token_ids(tokenizer, token_ids: list[int], traversal: str = "ro
     rows: list[list[int]] = []
     current_row: list[int] = []
     started = False
+    snake_row_end: str | None = None
     for token in tokens:
         if token in {"<pad>", "</s>"}:
             continue
@@ -1084,7 +1088,19 @@ def parse_output_token_ids(tokenizer, token_ids: list[int], traversal: str = "ro
         if token == START_OUTPUT:
             started = True
             current_row = []
+            snake_row_end = None
             continue
+        if traversal == "snake" and token in {START_ROW, END_ROW}:
+            # Accept the official alternating boundaries and earlier local
+            # outputs with fixed boundaries; normalize before parsing rows.
+            if snake_row_end is None:
+                snake_row_end = END_ROW if token == START_ROW else START_ROW
+                token = START_ROW
+            elif token == snake_row_end:
+                snake_row_end = None
+                token = END_ROW
+            else:
+                return None
         if token == START_ROW:
             started = True
             current_row = []
@@ -1755,6 +1771,57 @@ def _next_scoring_batch(
     return batch or [records[start]]
 
 
+def _encoder_reuse_component_loglikelihoods(
+    model, tokenizer, device, records: list[dict[str, Any]], settings: GiottoSettings,
+) -> list[float]:
+    """Score one target at a time, reusing exact encoder inputs within this call.
+
+    Only tokenized inputs are retained across groups; a single group's encoder
+    state lives on the accelerator. No state survives adaptation or another call.
+    """
+    from transformers.modeling_outputs import BaseModelOutput
+
+    if model.training:
+        raise ValueError("Giotto encoder reuse requires model.eval()")
+    started = time.perf_counter()
+    by_text = {}
+    groups = {}
+    with torch.inference_mode():
+        for index, record in enumerate(records):
+            text = str(record["prompt_text"])
+            if text not in by_text:
+                encoded = _encode_text(tokenizer, text, settings.max_input_length,
+                                       "cpu", settings.serialization_format)
+                key = tuple((name, tuple(value.shape), tuple(value.flatten().tolist()))
+                            for name, value in sorted(encoded.items()))
+                by_text[text] = key
+                groups.setdefault(key, (encoded, []))
+            groups[by_text[text]][1].append((index, str(record["target_text"])))
+        print(f"[Giotto] Encoder reuse scoring: {len(records)} component(s), "
+              f"{len(groups)} encoder input(s), decoder_batch_size=1", flush=True)
+        scores = [0.0] * len(records)
+        for encoded_cpu, targets in groups.values():
+            encoded = {key: value.to(device) for key, value in encoded_cpu.items()}
+            hidden = model.get_encoder()(**encoded, return_dict=True).last_hidden_state
+            for index, target_text in targets:
+                label_inputs = tokenizer(target_text, return_tensors="pt", truncation=True,
+                                         max_length=settings.max_target_length)
+                labels = label_inputs["input_ids"].to(device).clone()
+                pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+                labels[labels == pad_id] = -100
+                outputs = model(encoder_outputs=BaseModelOutput(last_hidden_state=hidden),
+                                attention_mask=encoded.get("attention_mask"), labels=labels)
+                safe_labels = labels.masked_fill(labels < 0, 0)
+                log_probs = torch.log_softmax(outputs.logits, dim=-1)
+                gathered = log_probs.gather(-1, safe_labels.unsqueeze(-1)).squeeze(-1)
+                scores[index] = float((gathered * labels.ne(-100)).sum().item())
+                del outputs, log_probs, gathered, labels, safe_labels
+            del hidden, encoded
+    print(f"[Giotto] Encoder reuse scoring complete: components={len(records)}; "
+          f"encoder_calls={len(groups)}; elapsed={time.perf_counter() - started:.3f}s", flush=True)
+    return scores
+
+
 def _batched_component_loglikelihoods(
     model,
     tokenizer,
@@ -1764,6 +1831,17 @@ def _batched_component_loglikelihoods(
 ) -> list[float]:
     if not records:
         return []
+    if os.environ.get("GIOTTO_SCORING_ENCODER_REUSE", "false").lower() in {"1", "true", "yes"}:
+        if settings.scoring_batch_size != 1 or settings.scoring_max_tokens_per_batch > 0:
+            raise ValueError("Giotto encoder reuse currently requires scalar decoder scoring")
+        try:
+            return _encoder_reuse_component_loglikelihoods(model, tokenizer, device, records, settings)
+        except torch.cuda.OutOfMemoryError:
+            # Leave the exception scope before retrying so its traceback cannot
+            # keep the failed encoder/decoder tensors alive during the retry.
+            print("[Giotto] Encoder reuse OOM; retrying complete call with scalar scoring", flush=True)
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     if settings.scoring_batch_size <= 1 and settings.scoring_max_tokens_per_batch <= 0:
         return [
             teacher_forced_loglikelihood(

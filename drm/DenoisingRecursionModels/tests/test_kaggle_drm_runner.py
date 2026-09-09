@@ -9,14 +9,14 @@ import shutil
 from types import SimpleNamespace
 
 from dataset.build_arc_submission_dataset import build_submission_dataset, select_tasks
+from drm_runtime_retention import cleanup_completed_cohort_storage
 import kaggle_drm_runner
 from kaggle_drm_runner import (
     Cohort,
     CommandProgress,
-    _adapted_checkpoint_sequence,
-    _salvage_airv_submission,
-    _adaptation_budget_arguments,
     _adapt_resume_arguments,
+    _adaptation_budget_arguments,
+    _adapted_checkpoint_sequence,
     _base_worker_env,
     _cohort_data_paths,
     _estimate_run_plan,
@@ -28,6 +28,7 @@ from kaggle_drm_runner import (
     _progress_message,
     _progress_snapshot,
     _resolve_warmup_steps,
+    _salvage_airv_submission,
     _training_prior_overrides,
     fallback_submission,
     parse_args,
@@ -35,11 +36,11 @@ from kaggle_drm_runner import (
     parse_task_id_list,
     partition_balanced_task_ids,
     partition_task_ids,
-    resolve_cohort_airv_task_ids,
-    resolve_challenges_path,
-    resolve_solutions_path,
-    resolve_cohort_max_steps,
     repair_submission,
+    resolve_challenges_path,
+    resolve_cohort_airv_task_ids,
+    resolve_cohort_max_steps,
+    resolve_solutions_path,
     score_submission,
     validate_submission,
 )
@@ -585,6 +586,153 @@ def test_ttt_and_airv_datasets_share_storage_only_for_matching_view_counts(
     )
     assert split.ttt == cohort.root / "data" / "ttt"
     assert split.airv == cohort.root / "data" / "airv"
+
+
+def test_completed_cohort_cleanup_reclaims_payloads_and_keeps_audit_outputs(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "cohort_0000"
+    data_payload = root / "data" / "ttt" / "train" / "all__inputs.npy"
+    final_checkpoint = root / "runs" / "fingerprint" / "adapt" / "step_1750"
+    recovery_checkpoint = (
+        root
+        / "runs"
+        / "fingerprint"
+        / "adapt"
+        / "training_state_step_1500.pt"
+    )
+    cache_payload = root / "cache" / "numba" / "kernel.nbc"
+    for path in (data_payload, final_checkpoint, recovery_checkpoint, cache_payload):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * 32)
+
+    run_root = root / "runs" / "fingerprint"
+    (run_root / "run_spec.json").write_text("{}\n", encoding="utf-8")
+    (run_root / "adapt" / "finetune_report.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
+    (run_root / "adapt" / "latest_checkpoint.json").write_text(
+        '{"checkpoint":"step_1750"}\n', encoding="utf-8"
+    )
+    (run_root / "adapt" / "step_1750.json").write_text(
+        '{"checkpoint":"step_1750"}\n', encoding="utf-8"
+    )
+    inference_output = run_root / "eval" / "evaluators" / "submission.json"
+    inference_output.parent.mkdir(parents=True, exist_ok=True)
+    inference_output.write_text("{}\n", encoding="utf-8")
+    (root / "logs" / "ttt.log").parent.mkdir(parents=True, exist_ok=True)
+    (root / "logs" / "ttt.log").write_text("completed\n", encoding="utf-8")
+    cache_metadata = root / "cache" / "numba" / "metadata.json"
+    cache_metadata.write_text("{}\n", encoding="utf-8")
+
+    result = cleanup_completed_cohort_storage(
+        root,
+        status="complete",
+        enabled=True,
+    )
+
+    assert result["status"] == "cleaned"
+    assert result["removed_file_count"] == 4
+    assert result["removed_bytes"] == 4 * 32
+    assert not data_payload.exists()
+    assert not final_checkpoint.exists()
+    assert not recovery_checkpoint.exists()
+    assert not cache_payload.exists()
+    assert (run_root / "run_spec.json").is_file()
+    assert (run_root / "adapt" / "finetune_report.json").is_file()
+    assert (run_root / "adapt" / "latest_checkpoint.json").is_file()
+    assert (run_root / "adapt" / "step_1750.json").is_file()
+    assert inference_output.is_file()
+    assert (root / "logs" / "ttt.log").is_file()
+    assert cache_metadata.is_file()
+
+
+def test_multiwave_cleanup_bounds_success_storage_and_preserves_failures(
+    tmp_path: Path,
+) -> None:
+    successful_payload_bytes = 0
+    failed_root = tmp_path / "cohort_0007"
+    for index in range(12):
+        root = tmp_path / f"cohort_{index:04d}"
+        checkpoint = root / "runs" / "fingerprint" / "adapt" / f"step_{index + 1}"
+        array = root / "data" / "ttt" / "train" / "all__inputs.npy"
+        for path in (checkpoint, array):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"p" * 64)
+        (root / "runs" / "fingerprint" / "submission.json").write_text(
+            "{}\n", encoding="utf-8"
+        )
+        status = "failed" if index == 7 else "complete"
+        result = cleanup_completed_cohort_storage(
+            root,
+            status=status,
+            enabled=True,
+        )
+        if status == "complete":
+            successful_payload_bytes += 128
+            assert result["status"] == "cleaned"
+            assert result["removed_bytes"] == 128
+            assert not checkpoint.exists()
+            assert not array.exists()
+        else:
+            failed_root = root
+            assert result["status"] == "skipped"
+            assert checkpoint.is_file()
+            assert array.is_file()
+
+    retained_payload_bytes = sum(
+        path.stat().st_size
+        for path in failed_root.rglob("*")
+        if path.is_file()
+        and (
+            path.name.startswith("step_")
+            or path.name.endswith(".npy")
+        )
+    )
+    assert successful_payload_bytes == 11 * 128
+    assert retained_payload_bytes == 128
+
+
+def test_cleanup_unlink_failure_is_reported_without_touching_commit_marker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "cohort_0000"
+    blocked = root / "runs" / "fingerprint" / "adapt" / "step_2"
+    removable = root / "runs" / "fingerprint" / "adapt" / "step_1"
+    marker = root / "runs" / "fingerprint" / "submission.json"
+    for path in (blocked, removable, marker):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * 8)
+
+    original_unlink = Path.unlink
+
+    def flaky_unlink(path: Path, *args: object, **kwargs: object) -> None:
+        if path == blocked:
+            raise OSError("simulated low-space unlink failure")
+        original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", flaky_unlink)
+    result = cleanup_completed_cohort_storage(
+        root,
+        status="complete",
+        enabled=True,
+    )
+
+    assert result["status"] == "error"
+    assert result["removed_bytes"] == 8
+    assert blocked.is_file()
+    assert not removable.exists()
+    assert marker.is_file()
+
+
+def test_cleanup_flag_defaults_off_and_can_be_enabled_explicitly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DRM_CLEANUP_COMPLETED_COHORTS", raising=False)
+    assert parse_args(["--checkpoint", "/tmp/checkpoint"]).cleanup_completed_cohorts is False
+    monkeypatch.setenv("DRM_CLEANUP_COMPLETED_COHORTS", "true")
+    assert parse_args(["--checkpoint", "/tmp/checkpoint"]).cleanup_completed_cohorts is True
 
 
 def test_distinct_ttt_and_airv_view_budgets_build_matched_datasets(
@@ -1595,6 +1743,12 @@ def test_partial_worker_failure_preserves_full_submission(
     )
 
     def fake_run(cohort, **_kwargs):
+        adapt_dir = cohort.root / "runs" / "fake" / "adapt"
+        adapt_dir.mkdir(parents=True, exist_ok=True)
+        (adapt_dir / "step_1").write_bytes(b"checkpoint")
+        data_dir = cohort.root / "data" / "ttt" / "train"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        (data_dir / "all__inputs.npy").write_bytes(b"array")
         if cohort.task_ids == ("task_b",):
             raise RuntimeError("simulated worker crash")
         return {
@@ -1625,6 +1779,7 @@ def test_partial_worker_failure_preserves_full_submission(
             "0",
             "--minimum-group-seconds",
             "0",
+            "--cleanup-completed-cohorts",
         ]
     )
 
@@ -1637,6 +1792,91 @@ def test_partial_worker_failure_preserves_full_submission(
     assert report["status"] == "partial"
     assert report["completed_task_count"] == 1
     assert report["fallback_task_count"] == 1
+    completed_root = output_dir / "cohorts" / "cohort_0000"
+    failed_root = output_dir / "cohorts" / "cohort_0001"
+    assert not (completed_root / "runs" / "fake" / "adapt" / "step_1").exists()
+    assert not (
+        completed_root / "data" / "ttt" / "train" / "all__inputs.npy"
+    ).exists()
+    assert (failed_root / "runs" / "fake" / "adapt" / "step_1").is_file()
+    assert (
+        failed_root / "data" / "ttt" / "train" / "all__inputs.npy"
+    ).is_file()
+    assert report["cohorts"]["cohort_0000"]["storage_cleanup"]["status"] == (
+        "cleaned"
+    )
+    assert report["cohorts"]["cohort_0001"]["status"] == "failed"
+
+
+def test_cleanup_exception_does_not_reclassify_committed_cohort(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    challenges = _challenges()
+    challenges_path = tmp_path / "arc-agi_evaluation_challenges.json"
+    challenges_path.write_text(json.dumps(challenges), encoding="utf-8")
+    checkpoint = tmp_path / "step_10"
+    checkpoint.write_bytes(b"checkpoint")
+    output_dir = tmp_path / "run"
+    submission_path = tmp_path / "submission.json"
+
+    monkeypatch.setattr(kaggle_drm_runner, "detect_gpu_count", lambda: 1)
+    monkeypatch.setattr(
+        kaggle_drm_runner,
+        "_prepare_cohort_data",
+        lambda cohort, **_kwargs: {"task_ids": list(cohort.task_ids)},
+    )
+
+    def fake_run(cohort, **_kwargs):
+        selected = {task_id: challenges[task_id] for task_id in cohort.task_ids}
+        return fallback_submission(selected), {
+            "status": "complete",
+            "gpu": 0,
+            "seconds": 0.01,
+        }
+
+    def fail_cleanup(*_args, **_kwargs):
+        raise OSError("simulated unlink failure")
+
+    monkeypatch.setattr(kaggle_drm_runner, "run_cohort", fake_run)
+    monkeypatch.setattr(
+        kaggle_drm_runner,
+        "cleanup_completed_cohort_storage",
+        fail_cleanup,
+    )
+    result = kaggle_drm_runner.main(
+        [
+            "--challenges",
+            str(challenges_path),
+            "--checkpoint",
+            str(checkpoint),
+            "--output-dir",
+            str(output_dir),
+            "--submission-path",
+            str(submission_path),
+            "--group-size",
+            "1",
+            "--num-gpus",
+            "1",
+            "--deadline-seconds",
+            "60",
+            "--deadline-buffer-seconds",
+            "0",
+            "--minimum-group-seconds",
+            "0",
+            "--cleanup-completed-cohorts",
+        ]
+    )
+
+    assert result == 0
+    report = json.loads((output_dir / "run_report.json").read_text())
+    assert report["status"] == "complete"
+    assert all(
+        details["status"] == "complete"
+        and details["storage_cleanup"]["status"] == "error"
+        for details in report["cohorts"].values()
+    )
+    validate_submission(json.loads(submission_path.read_text()), challenges)
 
 
 def test_all_non_deadline_failures_return_error_but_keep_fallback(

@@ -604,6 +604,80 @@ def _label_free_challenge_projection(challenges: dict[str, Any]) -> dict[str, An
     }
 
 
+def shared_slot_identity(args):
+    """Explicit scheduling provenance; absent by default for old checkpoints."""
+    root = getattr(args, 'shared_slot_pool', None)
+    names = ('shared_slot_capacity', 'shared_slot_server_fingerprint',
+             'shared_slot_run_id', 'shared_slot_arm')
+    if root is None:
+        if any(getattr(args, name, None) for name in names):
+            raise ValueError('Shared-slot options require --shared-slot-pool')
+        return {}
+    if not all(getattr(args, name, None) for name in names):
+        raise ValueError('Shared-slot pool requires capacity, server fingerprint, run ID and arm')
+    if int(args.shared_slot_capacity) < 1:
+        raise ValueError('Shared-slot capacity must be positive')
+    fingerprint = str(args.shared_slot_server_fingerprint)
+    if len(fingerprint) != 64 or any(c not in '0123456789abcdef' for c in fingerprint):
+        raise ValueError('Shared-slot server fingerprint must be SHA256')
+    if not args.single_code_only or args.airv_mode != 'single':
+        raise ValueError('Shared-slot scheduling currently requires single-code-only and single AIRV')
+    return {'shared_slots': {
+        'pool_root': str(Path(root).resolve()), 'capacity': int(args.shared_slot_capacity),
+        'server_fingerprint': fingerprint, 'run_id': args.shared_slot_run_id,
+        'arm': args.shared_slot_arm, 'policy': 'whole_task_lease_until_checkpoint_v1',
+    }}
+
+
+def _run_shared_slot_jobs(*, args, challenges, jobs, endpoints, records,
+                          nvarc_submission, slot_report, records_path, metadata, stop_at):
+    from opencode_shared_slots import SharedSlotPool
+    from opencode_shared_dispatch import dispatch_shared_jobs
+    identity = shared_slot_identity(args)['shared_slots']
+    pool = SharedSlotPool(Path(identity['pool_root']), pool_id=identity['server_fingerprint'],
+                          capacity=identity['capacity'], model_identity=args.model_id,
+                          server_fingerprint=identity['server_fingerprint'])
+    current = list(records)
+
+    def publish(job, task_records, endpoint, timing, error):
+        if error is not None:
+            task_records = [{
+                'task_id': job['task_id'], 'task_group_id': job['task_id'],
+                'test_index': int(spec['test_index']), 'attempt_1': None, 'attempt_2': None,
+                'error': f'fallback worker failed: {type(error).__name__}: {error}',
+                'audit': {'protocol_clean': False, 'task_grouped': True,
+                          'shared_solver_across_test_inputs': False},
+                'endpoint': endpoint,
+            } for spec in job.get('queries') or []]
+        for row in task_records:
+            row['shared_slot_timing'] = dict(timing)
+        keys = {(str(row.get('task_id')), int(row.get('test_index', -1))) for row in task_records}
+        current[:] = [row for row in current
+                      if (str(row.get('task_id')), int(row.get('test_index', -1))) not in keys]
+        current.extend(task_records)
+        current.sort(key=lambda row: (str(row.get('task_id')), int(row.get('test_index', -1))))
+        metadata['last_completed_task_checkpoint'] = {
+            'task_id': str(job['task_id']), 'record_count': len(task_records),
+            'test_indices': sorted(int(spec['test_index']) for spec in job.get('queries') or []),
+        }
+        publish_progress(records=current, nvarc_submission=nvarc_submission, challenges=challenges,
+                         slot_report=slot_report, output_path=args.output, records_path=records_path,
+                         metadata=metadata, require_clean_protocol=not args.allow_unclean_protocol)
+        print(json.dumps({'task_id': job['task_id'], 'shared_slot_timing': timing,
+                          'checkpoint': metadata.get('checkpoint_sequence')}), flush=True)
+
+    def abort():
+        protocol.harness.terminate_active_opencode_process_groups(signal.SIGTERM)
+        time.sleep(2)
+        protocol.harness.terminate_active_opencode_process_groups(signal.SIGKILL)
+
+    metadata['shared_dispatch'] = dispatch_shared_jobs(jobs=jobs, endpoints=endpoints, pool=pool,
+                         owner={'run_id': identity['run_id'], 'arm': identity['arm']},
+                         evaluate=lambda job, endpoint: _evaluate_job(job, challenges, args, endpoint),
+                         publish=publish, stop_at=stop_at, abort=abort)
+    return current
+
+
 def _resume_manifest(
     args: argparse.Namespace,
     *,
@@ -647,6 +721,20 @@ def _resume_manifest(
         "selected_jobs": selected_job_projection,
         "selected_jobs_sha256": _canonical_sha256(selected_job_projection),
         "settings": {
+            **shared_slot_identity(args),
+            **({'rlm_state_ledger': True} if getattr(args, 'rlm_state_ledger', False) else {}),
+            **({'pseudocode_handoff_sha256': args.pseudocode_handoff_sha256}
+               if getattr(args, 'pseudocode_handoff_sha256', None) else {}),
+            **protocol.rlm_helper_identity(args),
+            **protocol.native_bash_timeout_identity(args),
+            **protocol.autonomous_artifact_identity(args),
+            **protocol.native_repl_tool_identity(args),
+            **protocol.native_compaction_continue_identity(args),
+            **({"rlm_helper_wall_seconds": protocol.rlm_helper_wall_seconds(args)}
+               if getattr(args, "rlm_training_context", False) else {}),
+            **({"rlm_helper_max_tokens": protocol.rlm_helper_max_tokens(args)}
+               if getattr(args, "rlm_training_context", False) else {}),
+            **protocol.early_source_prompt_identity(args),
             "model_id": args.model_id,
             "opencode_variant": args.opencode_variant,
             "progressive_repair_opencode_variant": (getattr(args, "progressive_repair_opencode_variant", None)),
@@ -665,7 +753,8 @@ def _resume_manifest(
             "progressive_sjf_policy": ("visible_cells_then_visible_pairs_then_test_count_then_manifest_order"),
             "context_size": args.context_size,
             "output_limit": args.output_limit,
-            "stage_timeout": args.stage_timeout,
+            "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
+            "no_task_timeout": bool(getattr(args, "no_task_timeout", False)),
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
             "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "recovery_timeout": args.recovery_timeout,
@@ -701,6 +790,7 @@ def _resume_manifest(
             "context_compaction_threshold_chars": int(getattr(args, "context_compaction_threshold_chars", 0) or 0),
             "context_compaction_tail_chars": int(getattr(args, "context_compaction_tail_chars", 0) or 0),
             "proot_allow_bash": bool(args.proot_allow_bash),
+            "proot_native_tools_verified": bool(getattr(args, "proot_native_tools_verified", False)),
             "opencode_bin": path_setting("opencode_bin"),
             "bwrap_bin": path_setting("bwrap_bin"),
             "proot_bin": path_setting("proot_bin"),
@@ -710,6 +800,27 @@ def _resume_manifest(
             "task_panel": getattr(args, "task_panel_metadata", None),
         },
     }
+
+
+def bind_pseudocode_handoff(args, challenges):
+    """Load a frozen teacher payload once; coders receive only their task text."""
+    path = getattr(args, 'pseudocode_handoff', None)
+    if path is None:
+        return
+    if (not args.single_code_only or args.airv_mode != 'single'
+            or not args.prompt_only_test_inputs or not args.opencode_sandbox
+            or getattr(args, 'initial_solver_sources', None)):
+        raise ValueError('Pseudocode handoff requires sandboxed single-code-only, prompt-only queries and no initial solver sources')
+    from opencode_rlm_pseudocode_handoff import validate_handoff_payload, sha256_bytes
+    raw_panel = Path(args.challenges).read_bytes()
+    if json.loads(raw_panel) != challenges:
+        raise ValueError('Challenge file changed before pseudocode handoff binding')
+    raw_handoff = Path(path).read_bytes()
+    payload = validate_handoff_payload(json.loads(raw_handoff), raw_panel)
+    args.pseudocode_handoff_sha256 = sha256_bytes(raw_handoff)
+    args._pseudocode_entries = {row['task_id']: dict(row) for row in payload['entries']}
+    args._pseudocode_task_sha256 = {task_id: _canonical_sha256(task)
+                                   for task_id, task in challenges.items()}
 
 
 def publish_progress(
@@ -1100,6 +1211,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--context-size", type=int, default=65536)
     parser.add_argument("--output-limit", type=int, default=32768)
     parser.add_argument("--stage-timeout", type=float, default=3600)
+    parser.add_argument("--no-task-timeout", action="store_true",
+                        help="Disable root analysis and delivery wall-clock deadlines (single-code-only).")
     parser.add_argument(
         "--max-agent-steps",
         type=int,
@@ -1159,6 +1272,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-write-rescue-variant", default="xhigh")
     parser.add_argument("--no-write-rescue-max-steps", type=int, default=8)
     parser.add_argument(
+        "--terminal-artifact-recovery",
+        action="store_true",
+        help=(
+            "After a normal successful native solver exit that leaves a stub, resume the "
+            "same session once without a recovery timeout or step cap. Requires "
+            "--single-code-only and --no-task-timeout."
+        ),
+    )
+    parser.add_argument(
         "--stop-on-training-pass",
         action="store_true",
         help=("Stop each code agent when a stable solver snapshot passes the immutable training-only verifier."),
@@ -1167,6 +1289,14 @@ def parse_args() -> argparse.Namespace:
         "--atomic-commit-tool",
         action="store_true",
         help=("Use the isolated host-verified commit_solver custom tool instead of generic mutation and shell tools."),
+    )
+    parser.add_argument(
+        "--native-compaction-continue",
+        action="store_true",
+        help=(
+            "Opt into the exact project-local native compaction continuation plugin. "
+            "Requires the isolated bubblewrap sandbox; disabled by default."
+        ),
     )
     parser.add_argument(
         "--atomic-tool-runtime-node-modules",
@@ -1201,6 +1331,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--direct-candidate-output-limit", type=int, default=24576)
     parser.add_argument("--final-candidate-reasoning-budget", type=int, default=8192)
     parser.add_argument("--concurrency", type=int, default=1)
+    parser.add_argument('--shared-slot-pool', type=Path)
+    parser.add_argument('--shared-slot-capacity', type=int, default=0)
+    parser.add_argument('--shared-slot-server-fingerprint')
+    parser.add_argument('--shared-slot-run-id')
+    parser.add_argument('--shared-slot-arm')
     parser.add_argument(
         "--progressive-multiplex-endpoints",
         action="store_true",
@@ -1240,6 +1375,69 @@ def parse_args() -> argparse.Namespace:
             "one executable code-only rollout even when both candidate slots are empty."
         ),
     )
+    parser.add_argument("--code-delivery-reserve-seconds", type=float, default=0,
+                        help="Within the code-only stage budget, reserve a code-generation interval for an unchanged stub.")
+    parser.add_argument('--training-repl', action='store_true',
+                        help='Provide persistent training-only Python inspection via arc_training_repl.py')
+    parser.add_argument('--rlm-training-context', action='store_true',
+                        help='Externalize training context in the REPL and enable two bounded depth-one model helper calls')
+    parser.add_argument('--rlm-native-repl-tool', action='store_true',
+                        help='Expose the persistent training-only Python REPL as a native OpenCode tool; requires offline tool dependencies')
+    parser.add_argument('--rlm-native-repl-prompt', choices=('append', 'direct'), default='append',
+                        help='Direct mode teaches the native cell API in place of the Bash REPL example')
+    parser.add_argument('--rlm-state-ledger', action='store_true',
+                        help='Opt in to a compact live REPL variable inventory and solver hash for recovery after compaction')
+    parser.add_argument('--landlock-rlm-bridge', action='store_true',
+                        help='Opt in to the host model relay over a Landlock-confined TCP bridge (requires ABI 4, RLM and prompt-only queries).')
+    parser.add_argument('--rlm-vision', action='store_true',
+                        help='Attach deterministic board images to the RLM root via the host-only isolated relay')
+    parser.add_argument('--rlm-vision-cell-size', type=int, default=32,
+                        help='Pixels per cell for RLM board images (default: 32)')
+    parser.add_argument('--rlm-helper-thinking-budget', type=int, default=None,
+                        help='Optional helper thinking-token budget within the configured helper output cap')
+    parser.add_argument('--rlm-helper-reasoning-effort', choices=['low', 'medium', 'xhigh'], default=None,
+                        help='Optional helper reasoning effort; omission preserves the model default')
+    parser.add_argument('--rlm-helper-base-url', default=None,
+                        help='Optional host-loopback HTTP endpoint for depth-one RLM helper calls; requires --rlm-helper-model-id')
+    parser.add_argument('--rlm-helper-model-id', default=None,
+                        help='Optional model identifier sent to the host-loopback RLM helper endpoint; requires --rlm-helper-base-url')
+    parser.add_argument('--rlm-helper-wall-seconds', type=protocol.parse_rlm_helper_wall_seconds,
+                        default=protocol.DEFAULT_RLM_HELPER_WALL_SECONDS,
+                        help=("Depth-one helper wall deadline in seconds (90 by default). "
+                              "Use 'none' for no helper-specific wall cap; task deadline, token "
+                              "limit, and transport idle timeout remain active."))
+    parser.add_argument('--opencode-bash-default-timeout-ms', type=protocol.parse_opencode_bash_timeout_ms,
+                        default=None,
+                        help='Opt-in native Bash default in milliseconds; explicit tool and outer task deadlines still apply.')
+    parser.add_argument('--autonomous-artifact-contract', action='store_true',
+                        help='Add a persistent autonomous solver-artifact instruction while preserving the native system prompt.')
+    parser.add_argument('--early-runnable-hypothesis', action='store_true',
+                        help=('Opt in to the early runnable solver.py checkpoint addendum; '
+                              'requires --autonomous-artifact-contract.'))
+    parser.add_argument('--rlm-helper-max-tokens', type=protocol.parse_rlm_helper_max_tokens,
+                        default=protocol.DEFAULT_RLM_HELPER_MAX_TOKENS,
+                        help=('Depth-one helper output-token cap (8192 by default; up to 32768 '
+                              'for an explicitly admitted long-output experiment).'))
+    parser.add_argument('--rlm-compaction-policy', choices=['default', 'qwen27_nonthinking', 'qwen27_nonthinking_matched'], default='default',
+                        help='Explicit experimental native summary policy; leaves the RLM solver settings unchanged')
+    parser.add_argument('--early-source-queue', type=Path,
+                        help='Opt-in durable source snapshots outside agent scratch; an independent host worker must execute and publish predictions.')
+    parser.add_argument('--early-source-prompt', action='store_true',
+                        help='Add the opt-in runnable-source checkpoint instruction to the initial single-code solver prompt.')
+    parser.add_argument('--early-source-run-id', default=None,
+                        help='Run identity for the source queue; defaults to the queue parent directory name.')
+    parser.add_argument('--early-source-provenance', type=Path,
+                        help='Frozen generation plan to hash as provenance; defaults to the challenge file.')
+    parser.add_argument('--allow-training-analysis', action='store_true',
+                        help='Permit Python inspection of training examples; query execution remains host-only')
+    parser.add_argument('--initial-solver-sources', type=Path,
+                        help='Task-ID to Python source mapping from an earlier inference phase; no scores or query labels.')
+    parser.add_argument('--pseudocode-handoff', type=Path,
+                        help='Frozen RLM pseudocode handoff to implement with this coder; no teacher source or query answers.')
+    parser.add_argument("--disable-direct-candidates", action="store_true",
+                        help="Publish executable candidates only; skip post-code direct-grid requests.")
+    parser.add_argument("--disable-runtime-recovery", action="store_true",
+                        help="Explicitly skip code-only runtime repair; do not emulate disabling it with a one-second timeout.")
     parser.add_argument(
         "--code-only-phase2-prompt",
         action="store_true",
@@ -1293,6 +1491,14 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--proot-allow-bash", action="store_true")
     parser.add_argument(
+        "--proot-native-tools-verified",
+        action="store_true",
+        help=(
+            "Opt into native PRoot read/edit/write tools after the exact runtime's "
+            "startup-hardening and native-tools smoke tests pass; requires --proot-allow-bash."
+        ),
+    )
+    parser.add_argument(
         "--opencode-sandbox",
         dest="opencode_sandbox",
         action="store_true",
@@ -1323,11 +1529,61 @@ def parse_args() -> argparse.Namespace:
         default=0,
         help="Minimum contiguous recent assistant/tool-round character budget to retain.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.early_runnable_hypothesis and not args.autonomous_artifact_contract:
+        parser.error('--early-runnable-hypothesis requires --autonomous-artifact-contract')
+    return args
 
 
 def main() -> int:  # noqa: PLR0912, PLR0915
     args = parse_args()
+    try:
+        shared_slot_identity(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        protocol.rlm_helper_identity(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        protocol.rlm_helper_wall_seconds(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        protocol.rlm_helper_max_tokens(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        protocol.early_source_prompt_identity(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        protocol.autonomous_artifact_identity(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    if args.proot_native_tools_verified and (
+        not args.opencode_sandbox
+        or args.sandbox_network_mode != "proot"
+        or not args.proot_allow_bash
+    ):
+        raise SystemExit(
+            "--proot-native-tools-verified requires --opencode-sandbox, "
+            "--sandbox-network-mode proot, and --proot-allow-bash"
+        )
+    if args.native_compaction_continue and (
+        not args.opencode_sandbox or args.sandbox_network_mode != "isolated"
+    ):
+        raise SystemExit(
+            "--native-compaction-continue requires --opencode-sandbox and isolated mode"
+        )
+    if args.no_task_timeout:
+        if not args.single_code_only or args.deadline_seconds > 0:
+            raise SystemExit("--no-task-timeout requires --single-code-only and --deadline-seconds 0")
+        args.stage_timeout = float("inf")
+    try:
+        protocol._terminal_artifact_recovery_settings(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     protocol.configure_wikiskill_process_addendum(args)
     args.opencode_variant = str(args.opencode_variant).strip()
     if not args.opencode_variant:
@@ -1378,6 +1634,14 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             "atomic commit requires --single-code-only, --prompt-only-test-inputs, "
             "--opencode-sandbox, and isolated mode"
         )
+    if args.code_delivery_reserve_seconds < 0:
+        raise SystemExit("code delivery reserve must be non-negative")
+    if args.code_delivery_reserve_seconds and (
+        not args.single_code_only or not args.disable_runtime_recovery or not args.disable_direct_candidates
+        or args.no_write_rescue_timeout or args.post_code_second_candidate
+        or args.code_only_phase2_prompt
+    ):
+        raise SystemExit("reserved delivery requires single-code-only, disabled runtime recovery, and no extra rescue, second-candidate, or Phase-2 prompt")
     if args.no_write_rescue_timeout < 0:
         raise SystemExit("--no-write-rescue-timeout must be non-negative")
     if args.no_write_rescue_max_steps < 0:
@@ -1388,6 +1652,18 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             raise SystemExit("--progressive-repair-opencode-variant must be non-empty")
     if args.single_code_only and args.airv_mode != "single":
         raise SystemExit("--single-code-only requires --airv-mode single")
+    if args.rlm_native_repl_tool and (not args.rlm_training_context or not args.single_code_only):
+        raise SystemExit('Native REPL tool requires single-code-only and RLM training context')
+    if args.rlm_native_repl_prompt == 'direct' and not args.rlm_native_repl_tool:
+        raise SystemExit('Direct REPL prompt requires --rlm-native-repl-tool')
+    if args.rlm_state_ledger and (not args.rlm_training_context or not args.single_code_only):
+        raise SystemExit('REPL state ledger requires single-code-only and RLM training context')
+    if args.landlock_rlm_bridge and (
+        not args.rlm_training_context or not args.single_code_only
+        or not args.opencode_sandbox or args.sandbox_network_mode != 'landlock'
+        or not args.prompt_only_test_inputs
+    ):
+        raise SystemExit('Landlock RLM bridge requires single-code-only, RLM training context, Landlock sandbox and prompt-only queries')
     if (args.code_only_phase2_prompt or args.post_code_second_candidate) and not args.single_code_only:
         option = "--code-only-phase2-prompt" if args.code_only_phase2_prompt else "--post-code-second-candidate"
         raise SystemExit(f"{option} requires --single-code-only")
@@ -1425,6 +1701,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     nvarc_submission = _load_json(args.nvarc_submission)
     if not isinstance(challenges, dict) or not isinstance(nvarc_submission, dict):
         raise SystemExit("challenges and NVARC submission must both be JSON objects")
+    bind_pseudocode_handoff(args, challenges)
     if bool(args.task_panel_manifest) != bool(args.task_panel):
         raise SystemExit("--task-panel-manifest and --task-panel must be supplied together")
     if args.task_panel_manifest is not None and args.allowed_task_ids:
@@ -1524,6 +1801,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     )
     args.stop_at_unix = stop_at
     metadata = {
+        **shared_slot_identity(args),
         "model_id": args.model_id,
         "opencode_variant": args.opencode_variant,
         "progressive_repair_opencode_variant": (args.progressive_repair_opencode_variant),
@@ -1536,9 +1814,23 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "adaptive_first_reasoning_budget": int(getattr(args, "adaptive_first_reasoning_budget", 4096)),
         "adaptive_second_min_remaining_seconds": float(getattr(args, "adaptive_second_min_remaining_seconds", 60)),
         "base_urls": endpoints,
+        **protocol.rlm_helper_identity(args),
+        **protocol.native_bash_timeout_identity(args),
+        **protocol.autonomous_artifact_identity(args),
+        **protocol.native_repl_tool_identity(args),
+        **protocol.native_compaction_continue_identity(args),
+        **({"rlm_helper_wall_seconds": protocol.rlm_helper_wall_seconds(args)}
+           if getattr(args, "rlm_training_context", False) else {}),
+        **({"rlm_helper_max_tokens": protocol.rlm_helper_max_tokens(args)}
+           if getattr(args, "rlm_training_context", False) else {}),
+        **protocol.early_source_prompt_identity(args),
         "context_size": args.context_size,
         "output_limit": args.output_limit,
-        "stage_timeout": args.stage_timeout,
+        "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
+        "no_task_timeout": bool(getattr(args, "no_task_timeout", False)),
+        "code_delivery_reserve_seconds": args.code_delivery_reserve_seconds,
+        "disable_runtime_recovery": args.disable_runtime_recovery,
+        "disable_direct_candidates": args.disable_direct_candidates,
         "max_agent_steps": int(args.max_agent_steps),
         "max_unmodified_solver_steps": int(args.max_unmodified_solver_steps),
         "precommit_timeout": args.precommit_timeout,
@@ -1557,12 +1849,19 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
         "no_write_rescue_variant": str(args.no_write_rescue_variant),
         "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
+        **protocol._terminal_artifact_recovery_settings(args),
         "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
         "atomic_commit_tool": bool(getattr(args, "atomic_commit_tool", False)),
         "atomic_tool_runtime_node_modules": (
             str(args.atomic_tool_runtime_node_modules.resolve())
             if args.atomic_tool_runtime_node_modules is not None
             else None
+        ),
+        "native_compaction_continue": bool(
+            getattr(args, "native_compaction_continue", False)
+        ),
+        "native_compaction_continue_plugin_sha256": getattr(
+            args, "_native_compaction_continue_plugin_sha256", None
         ),
         "single_code_only": bool(getattr(args, "single_code_only", False)),
         "code_only_phase2_prompt": bool(getattr(args, "code_only_phase2_prompt", False)),
@@ -1581,6 +1880,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "context_compaction_threshold_chars": int(args.context_compaction_threshold_chars),
         "context_compaction_tail_chars": int(args.context_compaction_tail_chars),
         "proot_allow_bash": bool(args.proot_allow_bash),
+        "proot_native_tools_verified": bool(getattr(args, "proot_native_tools_verified", False)),
         "sandbox_python_bin": str(args.sandbox_python_bin.resolve()) if args.sandbox_python_bin is not None else None,
         "sandbox_python_prefix": str(args.sandbox_python_prefix.resolve())
         if args.sandbox_python_prefix is not None
@@ -1633,6 +1933,12 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             records_path=records_path,
             metadata=metadata,
             stop_at=stop_at,
+        )
+    elif args.shared_slot_pool is not None:
+        records = _run_shared_slot_jobs(
+            args=args, challenges=challenges, jobs=jobs, endpoints=worker_endpoints,
+            records=records, nvarc_submission=nvarc_submission, slot_report=slot_report,
+            records_path=records_path, metadata=metadata, stop_at=stop_at,
         )
     else:
         pending_jobs = iter(jobs)

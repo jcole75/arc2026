@@ -39,6 +39,7 @@ import time
 from typing import Any
 
 from dataset.build_arc_submission_dataset import build_submission_dataset
+from drm_runtime_retention import cleanup_completed_cohort_storage
 
 
 TRUEISH = {"1", "true", "t", "yes", "y", "on"}
@@ -245,6 +246,7 @@ def _runtime_source_sha256(root: Path) -> str:
         root / "evaluate_checkpoint_ensemble.py",
         root / "finetune_checkpoint.py",
         root / "kaggle_drm_runner.py",
+        root / "drm_runtime_retention.py",
         root / "pretrain.py",
         root / "puzzle_dataset.py",
     )
@@ -2181,6 +2183,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument("--resume", action=argparse.BooleanOptionalAction, default=_env_flag("DRM_RESUME", True))
+    parser.add_argument(
+        "--cleanup-completed-cohorts",
+        action=argparse.BooleanOptionalAction,
+        default=_env_flag("DRM_CLEANUP_COMPLETED_COHORTS", False),
+        help=(
+            "After a cohort submission and run report are atomically committed, "
+            "remove its generated data arrays, checkpoints, and cache payloads. "
+            "Disabled by default for local runs; enable on bounded-disk Kaggle runs."
+        ),
+    )
     parser.add_argument("--rebuild-data", action="store_true")
     parser.add_argument("--fail-on-partial", action="store_true")
     parser.add_argument(
@@ -2322,6 +2334,50 @@ def _protocol_label(group_size: int, task_count: int) -> str:
         if group_size >= task_count
         else "independent_task_cohorts"
     )
+
+
+def _cleanup_cohort_after_commit(
+    cohort: Cohort,
+    details: Mapping[str, Any],
+    *,
+    enabled: bool,
+) -> dict[str, Any]:
+    """Best-effort reclaim of a committed cohort's disposable artifacts."""
+    status = details.get("status")
+    try:
+        result = cleanup_completed_cohort_storage(
+            cohort.root,
+            status=str(status) if status is not None else "",
+            enabled=enabled,
+        )
+    except Exception as exc:  # cleanup must not turn a valid result into a failure
+        result = {
+            "status": "error",
+            "cohort_root": str(cohort.root),
+            "cohort_status": status,
+            "removed_file_count": 0,
+            "removed_bytes": 0,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        print(
+            f"[{cohort.label}] storage cleanup failed without invalidating "
+            f"the committed submission: {type(exc).__name__}: {exc}",
+            flush=True,
+        )
+    else:
+        if result.get("status") == "cleaned":
+            print(
+                f"[{cohort.label}] reclaimed "
+                f"{result.get('removed_bytes', 0)} bytes of disposable storage",
+                flush=True,
+            )
+        elif result.get("status") == "error":
+            print(
+                f"[{cohort.label}] storage cleanup encountered "
+                f"{len(result.get('errors', []))} error(s); committed result preserved",
+                flush=True,
+            )
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
@@ -2580,6 +2636,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "submission_path": str(submission_path),
         "score_report_path": str(score_report_path),
         "solutions_path": str(solutions_path) if solutions_path is not None else None,
+        "cleanup_completed_cohorts": bool(args.cleanup_completed_cohorts),
         "started_unix": started_wall,
         "cohorts": {},
     }
@@ -2665,6 +2722,17 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     validate_submission(merged_submission, all_challenges)
     _atomic_write_json(submission_path, merged_submission)
     _atomic_write_json(report_path, run_report)
+    if prehydrated_cohorts:
+        for cohort in cohorts:
+            if cohort.label not in prehydrated_cohorts:
+                continue
+            cleanup_result = _cleanup_cohort_after_commit(
+                cohort,
+                run_report["cohorts"][cohort.label],
+                enabled=args.cleanup_completed_cohorts,
+            )
+            run_report["cohorts"][cohort.label]["storage_cleanup"] = cleanup_result
+        _atomic_write_json(report_path, run_report)
 
     work_queue: queue.Queue[Cohort] = queue.Queue()
     for cohort in cohorts:
@@ -2736,6 +2804,17 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     run_report["cohorts"][cohort.label].update(details)
                     run_report["cohorts"][cohort.label]["task_ids"] = list(
                         cohort.task_ids
+                    )
+                    _atomic_write_json(report_path, run_report)
+                    committed_details = dict(run_report["cohorts"][cohort.label])
+                cleanup_result = _cleanup_cohort_after_commit(
+                    cohort,
+                    committed_details,
+                    enabled=args.cleanup_completed_cohorts,
+                )
+                with state_lock:
+                    run_report["cohorts"][cohort.label]["storage_cleanup"] = (
+                        cleanup_result
                     )
                     _atomic_write_json(report_path, run_report)
                     completed_so_far = [

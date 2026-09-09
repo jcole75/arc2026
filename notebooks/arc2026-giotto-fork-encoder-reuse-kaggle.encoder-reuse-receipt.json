@@ -1,0 +1,14 @@
+{
+  "changed_cells": [
+    4
+  ],
+  "solver_recipe_changed": false,
+  "encoder_reuse": true,
+  "decoder_batch_size": 1,
+  "giotto_overlay": {
+    "filename": "giotto.py",
+    "original_sha256": "2a98174e7399b825bd1a477533c52aad4bcfb5e7593957ff22186f304f1a9887",
+    "patched_sha256": "2e567d5541964cb2f468b78a6f8c9cc873c7da50af6be85644390bcb432513ac"
+  },
+  "competition_submitted": false
+}

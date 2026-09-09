@@ -28,13 +28,13 @@ OUTPUT_NOTEBOOK = ROOT / "notebooks/arc2026-nvarc93k-canonical-opencode-residual
 FALLBACK_BUILDER_SHA256 = "0620efce5f99d21067af3bc5b6ecdde1afedecae6efb774a0a11428457d56eba"
 FALLBACK_SOURCE_SHA256 = {
     "src/modules/nvarc_opencode_ensemble.py": ("11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"),
-    "src/modules/opencode_arc_runner.py": ("b959d2d29de5b4f6a54329b49d95aa40aa8c95450b74e5245a5d8baa046545c8"),
+    "src/modules/opencode_arc_runner.py": ("916a116af604907e8bbda027daa9cc1aac827c16c01b64786955e9d7e1fa4291"),
     "src/modules/arc_tools.py": ("59e1a4d3fbf8ea7f7c0afc4f8015281f55d79d3eaa1411f9354c33d8d73001a3"),
     "scripts/arc_eval_parse.py": ("95ffd37dc837639d8125bfd2c73a52fd46f9a1ee74217ffb5ee591c6883de3f0"),
     "scripts/eval_opencode_precommit_reconcile_arc2.py": (
-        "d31a19b7f899be49542d8214f506837d3b3ac93b2a834599d761f5d40131a037"
+        "d9d606e0d49791d85bc005226641e7c02cdef70c1d042d89e875d02bae333b08"
     ),
-    "scripts/run_nvarc_opencode_fallback.py": ("d7120f129ffe6aa7de80578e273d68fdd5b65c10713ae61caf33f00458842d97"),
+    "scripts/run_nvarc_opencode_fallback.py": ("79dbbdb704731f9ed9c63f19faf225269bf1aa4720422ed7f3e4fca5d842263b"),
 }
 SCORED_EFFECTIVE_SETTINGS = {
     "NUM_GPUS": 4,

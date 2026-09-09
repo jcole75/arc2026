@@ -175,6 +175,89 @@ def test_fallback_cli_defaults_opencode_variant_to_xhigh(tmp_path, monkeypatch):
     assert args.task_panel is None
     assert args.wikiskill_process_addendum_file is None
     assert args.post_code_second_candidate is False
+    assert args.native_compaction_continue is False
+
+
+def test_fallback_resume_manifest_records_native_compaction_identity(tmp_path):
+    args = SimpleNamespace(
+        model_id="model-a",
+        opencode_variant="xhigh",
+        progressive_repair_opencode_variant=None,
+        airv_mode="single",
+        context_size=65536,
+        output_limit=32768,
+        stage_timeout=1800,
+        max_agent_steps=0,
+        max_unmodified_solver_steps=0,
+        recovery_timeout=600,
+        final_candidate_timeout=600,
+        direct_output_limit=16384,
+        direct_candidate_output_limit=12288,
+        final_candidate_reasoning_budget=2048,
+        precommit_unrestricted_reasoning=False,
+        precommit_format_repair=True,
+        solver_tool_first=False,
+        stop_on_training_pass=False,
+        single_code_only=True,
+        code_only_phase2_prompt=False,
+        post_code_second_candidate=False,
+        prompt_only_test_inputs=True,
+        solver_use_precommit_reasoning=False,
+        opencode_sandbox=True,
+        sandbox_network_mode="isolated",
+        native_compaction_continue=True,
+        proot_allow_bash=False,
+        opencode_bin=tmp_path / "opencode",
+        bwrap_bin=tmp_path / "bwrap",
+        proot_bin=tmp_path / "proot",
+        proot_lib_dir=tmp_path / "lib",
+        sandbox_python_bin=tmp_path / "python",
+        sandbox_python_prefix=tmp_path / "prefix",
+    )
+    manifest = runner._resume_manifest(
+        args,
+        challenges={"t": {"train": [], "test": [{"input": [[1]], "output": [[2]]}]}},
+        nvarc_submission={"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]},
+        slot_report={"t": [{"empty": ["attempt_1", "attempt_2"]}]},
+        selected_jobs=[],
+    )
+
+    settings = manifest["settings"]
+    assert settings["native_compaction_continue"] is True
+    assert len(settings["native_compaction_continue_plugin_sha256"]) == 64
+
+
+def test_fallback_cli_accepts_terminal_artifact_recovery_only_for_unbounded_single_code(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_nvarc_opencode_fallback.py",
+            "--challenges",
+            str(tmp_path / "challenges.json"),
+            "--nvarc-submission",
+            str(tmp_path / "nvarc.json"),
+            "--output",
+            str(tmp_path / "submission.json"),
+            "--scratch-root",
+            str(tmp_path / "scratch"),
+            "--single-code-only",
+            "--no-task-timeout",
+            "--terminal-artifact-recovery",
+        ],
+    )
+
+    args = runner.parse_args()
+    assert args.single_code_only is True
+    assert args.no_task_timeout is True
+    assert args.terminal_artifact_recovery is True
+    args.stage_timeout = float("inf")
+    args.deadline_seconds = 0
+    settings = runner.protocol._terminal_artifact_recovery_settings(args)
+    assert settings["terminal_artifact_recovery_timeout"] == "unbounded"
+    assert settings["terminal_artifact_recovery_max_agent_steps"] == 0
 
 
 def test_visible_sjf_orders_within_priority_without_test_labels():
@@ -542,6 +625,28 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
     assert manifest["settings"]["opencode_sandbox"] is True
     assert manifest["selected_jobs"][0]["task_id"] == "t"
     assert manifest == changed_hidden_label
+
+    changed_ledger = SimpleNamespace(**vars(args), rlm_state_ledger=True)
+    ledger_manifest = runner._resume_manifest(
+        changed_ledger,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    )
+    assert ledger_manifest != manifest
+    assert ledger_manifest['settings']['rlm_state_ledger'] is True
+    assert 'rlm_state_ledger' not in manifest['settings']
+
+    handoff_args = SimpleNamespace(**vars(args), pseudocode_handoff_sha256='a' * 64)
+    first_handoff = runner._resume_manifest(handoff_args,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest['selected_jobs'], **kwargs)
+    handoff_args.pseudocode_handoff_sha256 = 'b' * 64
+    second_handoff = runner._resume_manifest(handoff_args,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest['selected_jobs'], **kwargs)
+    assert first_handoff != manifest
+    assert first_handoff != second_handoff
 
     changed_model = SimpleNamespace(**vars(args))
     changed_model.model_id = "model-b"
