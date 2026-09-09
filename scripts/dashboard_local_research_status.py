@@ -837,7 +837,10 @@ def _local9b_judge27_screen_job(
 
     run_state = str(run_status.get('status') or '').lower()
     summary_state = str(summary.get('status') or '').lower()
-    if run_state in {'failed', 'error'} or summary_state in {'failed', 'error'}:
+    intervention = _read(root / 'INTERVENTION.json')
+    if intervention.get('status') == 'infrastructure_failure':
+        status = 'failed'
+    elif run_state in {'failed', 'error'} or summary_state in {'failed', 'error'}:
         status = 'failed'
     elif summary_state == 'complete' and receipt_count >= expected_tasks:
         status = 'complete'
@@ -937,6 +940,18 @@ def local_research_snapshot():
                 'unit_name': LOCAL9B_JUDGE27_REASONING_UNIT,
                 'job_id': 'local9b-judge27-reasoning1024-screen',
                 'variant_label': 'reasoning cap 1024',
+            },
+            {
+                'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_direct',
+                'unit_name': 'arc-local9b-judge27-direct-pilot-20260909.service',
+                'job_id': 'local9b-judge27-direct-screen',
+                'variant_label': 'direct response',
+            },
+            {
+                'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_direct_retry1',
+                'unit_name': 'arc-local9b-judge27-direct-retry1-pilot-20260909.service',
+                'job_id': 'local9b-judge27-direct-retry1-screen',
+                'variant_label': 'direct response · corrected launch',
             },
         ):
             pilot = _local9b_judge27_screen_job(**pilot_spec)
