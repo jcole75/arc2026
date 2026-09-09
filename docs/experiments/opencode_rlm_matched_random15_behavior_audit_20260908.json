@@ -1,0 +1,748 @@
+{
+  "final_record_metadata": {
+    "all_record_rows_training_ok_final": true,
+    "concurrency": 15,
+    "elapsed_seconds": 7726.92,
+    "finished_unix": 1788888519.1585002,
+    "max_agent_steps": 0,
+    "max_unmodified_solver_steps": 0,
+    "no_task_timeout": true,
+    "record_rows": 23,
+    "task_ids": 15
+  },
+  "findings": [
+    {
+      "evidence": "All 15 explicitly selected task scratch directories contain training_repl_journal.jsonl: 149 entries total, median 8 per task, range 4-37; 5 tasks contain 14 journal errors total.",
+      "id": "persistent-repl-all-tasks",
+      "limit": "Journal counts show persistent REPL activity, not whether each cell advanced the hypothesis."
+    },
+    {
+      "evidence": "Four rlm_helper_1 call groups each ended with TimeoutError at 90.002-90.006 seconds, content_bytes=0, finish_reason=null, empty usage, and usage_incomplete=true. No first-SSE/final-content timestamp was recorded; terminal reasoning bytes were 13,474-19,842.",
+      "id": "helper-delivery-censored",
+      "limit": "This establishes no usable helper response within the configured deadline; it does not establish that a longer deadline would or would not help."
+    },
+    {
+      "evidence": "Across final read-only SQLite snapshots: 693 tool parts (404 bash, 195 read, 56 edit, 28 write, 4 glob, 2 grep, 3 invalid, 1 todowrite); 18 tool parts status=error. Output text was summarized only by byte length/hash: 1,171,512 bytes total, max 23,142, 64 outputs >4KiB, 7 >16KiB, 57 exact duplicate groups with 176 duplicate occurrences beyond first, maximum multiplicity 31.",
+      "id": "native-tool-repeat-output",
+      "limit": "Exact repeated outputs may include intentional rereads or stable diagnostics; this is an efficiency signal, not proof of wasted computation."
+    },
+    {
+      "evidence": "Final records metadata covers all 15 task IDs/23 rows; every row has training_ok_final=true. Two multi-query tasks contain one row with submission_candidate_available=false, so record availability and training verification are separate dimensions.",
+      "id": "final-training-status",
+      "limit": "No query outputs or scores were read for this behavior audit."
+    }
+  ],
+  "generated_utc": "2026-09-08T18:16:55.814687+00:00",
+  "helper": {
+    "call_groups": 4,
+    "event_rows": 8,
+    "finished_usage_incomplete": 4,
+    "finished_with_content": 0,
+    "finished_with_finish_reason": 0,
+    "finished_with_timeout": 4,
+    "interpretation": "All observed helper calls reached the external ~90s timeout without final content, finish reason, or usage. Reasoning bytes were present in the saved terminal records; no first-SSE timestamp was recorded.",
+    "per_call": [
+      {
+        "content_bytes": 0,
+        "error_class": "TimeoutError",
+        "event_rows": 2,
+        "finish_reason": null,
+        "name": "rlm_helper_1",
+        "reasoning_bytes": 19842,
+        "seconds": 90.00485825538635,
+        "task_id": "2d0172a1",
+        "usage_fields": [],
+        "usage_incomplete": true
+      },
+      {
+        "content_bytes": 0,
+        "error_class": "TimeoutError",
+        "event_rows": 2,
+        "finish_reason": null,
+        "name": "rlm_helper_1",
+        "reasoning_bytes": 13474,
+        "seconds": 90.0063750743866,
+        "task_id": "aa4ec2a5",
+        "usage_fields": [],
+        "usage_incomplete": true
+      },
+      {
+        "content_bytes": 0,
+        "error_class": "TimeoutError",
+        "event_rows": 2,
+        "finish_reason": null,
+        "name": "rlm_helper_1",
+        "reasoning_bytes": 14836,
+        "seconds": 90.00630283355713,
+        "task_id": "dd6b8c4b",
+        "usage_fields": [],
+        "usage_incomplete": true
+      },
+      {
+        "content_bytes": 0,
+        "error_class": "TimeoutError",
+        "event_rows": 2,
+        "finish_reason": null,
+        "name": "rlm_helper_1",
+        "reasoning_bytes": 14520,
+        "seconds": 90.00180149078369,
+        "task_id": "faa9f03d",
+        "usage_fields": [],
+        "usage_incomplete": true
+      }
+    ],
+    "seconds_max": 90.0063750743866,
+    "seconds_min": 90.00180149078369
+  },
+  "label_safety": {
+    "correctness_used_for_intervention": false,
+    "gold_labels_read": false,
+    "query_outputs_read": false,
+    "raw_native_tool_text_returned_or_persisted": false,
+    "scope": "structural native SQLite metadata, training-only REPL/helper journals, and lifecycle/records metadata"
+  },
+  "native_tool_output_metadata": {
+    "aggregate": {
+      "duplicate_output_groups": 57,
+      "exact_duplicate_tool_outputs": 176,
+      "max_exact_duplicate_multiplicity": 31,
+      "output_bytes_gt_16k": 7,
+      "output_bytes_gt_4k": 64,
+      "output_bytes_gt_64k": 0,
+      "output_bytes_max": 23142,
+      "output_bytes_total": 1171512,
+      "status_counts": {
+        "completed": 675,
+        "error": 18
+      },
+      "tool_calls": 693,
+      "tool_counts": {
+        "bash": 404,
+        "edit": 56,
+        "glob": 4,
+        "grep": 2,
+        "invalid": 3,
+        "read": 195,
+        "todowrite": 1,
+        "write": 28
+      }
+    },
+    "per_task": [
+      {
+        "duplicate_output_groups": 5,
+        "exact_duplicate_tool_outputs": 10,
+        "max_exact_duplicate_multiplicity": 6,
+        "output_bytes_max": 15434,
+        "output_bytes_total": 72782,
+        "output_gt_16k": 0,
+        "output_gt_4k": 3,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 49,
+          "error": 2
+        },
+        "task_id": "16b78196",
+        "tool_calls": 51,
+        "tool_counts": {
+          "bash": 32,
+          "edit": 7,
+          "read": 10,
+          "write": 2
+        }
+      },
+      {
+        "duplicate_output_groups": 4,
+        "exact_duplicate_tool_outputs": 14,
+        "max_exact_duplicate_multiplicity": 6,
+        "output_bytes_max": 20478,
+        "output_bytes_total": 144907,
+        "output_gt_16k": 2,
+        "output_gt_4k": 7,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 80,
+          "error": 1
+        },
+        "task_id": "2d0172a1",
+        "tool_calls": 81,
+        "tool_counts": {
+          "bash": 57,
+          "edit": 1,
+          "invalid": 1,
+          "read": 18,
+          "write": 4
+        }
+      },
+      {
+        "duplicate_output_groups": 6,
+        "exact_duplicate_tool_outputs": 9,
+        "max_exact_duplicate_multiplicity": 3,
+        "output_bytes_max": 5552,
+        "output_bytes_total": 48674,
+        "output_gt_16k": 0,
+        "output_gt_4k": 1,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 53,
+          "error": 2
+        },
+        "task_id": "4c7dc4dd",
+        "tool_calls": 55,
+        "tool_counts": {
+          "bash": 40,
+          "glob": 2,
+          "read": 12,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 0,
+        "exact_duplicate_tool_outputs": 0,
+        "max_exact_duplicate_multiplicity": 1,
+        "output_bytes_max": 2878,
+        "output_bytes_total": 8940,
+        "output_gt_16k": 0,
+        "output_gt_4k": 0,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 12
+        },
+        "task_id": "58490d8a",
+        "tool_calls": 12,
+        "tool_counts": {
+          "bash": 8,
+          "read": 3,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 7,
+        "exact_duplicate_tool_outputs": 23,
+        "max_exact_duplicate_multiplicity": 14,
+        "output_bytes_max": 10475,
+        "output_bytes_total": 152907,
+        "output_gt_16k": 0,
+        "output_gt_4k": 11,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 87,
+          "error": 5
+        },
+        "task_id": "6e4f6532",
+        "tool_calls": 92,
+        "tool_counts": {
+          "bash": 56,
+          "edit": 16,
+          "glob": 1,
+          "read": 15,
+          "todowrite": 1,
+          "write": 3
+        }
+      },
+      {
+        "duplicate_output_groups": 2,
+        "exact_duplicate_tool_outputs": 3,
+        "max_exact_duplicate_multiplicity": 3,
+        "output_bytes_max": 2878,
+        "output_bytes_total": 20433,
+        "output_gt_16k": 0,
+        "output_gt_4k": 0,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 26,
+          "error": 1
+        },
+        "task_id": "7b3084d4",
+        "tool_calls": 27,
+        "tool_counts": {
+          "bash": 20,
+          "glob": 1,
+          "read": 5,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 5,
+        "exact_duplicate_tool_outputs": 21,
+        "max_exact_duplicate_multiplicity": 8,
+        "output_bytes_max": 16425,
+        "output_bytes_total": 110630,
+        "output_gt_16k": 1,
+        "output_gt_4k": 5,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 56,
+          "error": 1
+        },
+        "task_id": "88bcf3b4",
+        "tool_calls": 57,
+        "tool_counts": {
+          "bash": 27,
+          "edit": 1,
+          "read": 28,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 2,
+        "exact_duplicate_tool_outputs": 3,
+        "max_exact_duplicate_multiplicity": 3,
+        "output_bytes_max": 2878,
+        "output_bytes_total": 24428,
+        "output_gt_16k": 0,
+        "output_gt_4k": 0,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 23
+        },
+        "task_id": "8e5c0c38",
+        "tool_calls": 23,
+        "tool_counts": {
+          "bash": 16,
+          "read": 6,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 3,
+        "exact_duplicate_tool_outputs": 3,
+        "max_exact_duplicate_multiplicity": 2,
+        "output_bytes_max": 2878,
+        "output_bytes_total": 13728,
+        "output_gt_16k": 0,
+        "output_gt_4k": 0,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 20,
+          "error": 2
+        },
+        "task_id": "8f3a5a89",
+        "tool_calls": 22,
+        "tool_counts": {
+          "bash": 16,
+          "read": 3,
+          "write": 3
+        }
+      },
+      {
+        "duplicate_output_groups": 1,
+        "exact_duplicate_tool_outputs": 1,
+        "max_exact_duplicate_multiplicity": 2,
+        "output_bytes_max": 5552,
+        "output_bytes_total": 15784,
+        "output_gt_16k": 0,
+        "output_gt_4k": 1,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 16
+        },
+        "task_id": "981571dc",
+        "tool_calls": 16,
+        "tool_counts": {
+          "bash": 10,
+          "read": 5,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 3,
+        "exact_duplicate_tool_outputs": 5,
+        "max_exact_duplicate_multiplicity": 3,
+        "output_bytes_max": 5276,
+        "output_bytes_total": 41753,
+        "output_gt_16k": 0,
+        "output_gt_4k": 2,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 41
+        },
+        "task_id": "a32d8b75",
+        "tool_calls": 41,
+        "tool_counts": {
+          "bash": 32,
+          "read": 8,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 2,
+        "exact_duplicate_tool_outputs": 3,
+        "max_exact_duplicate_multiplicity": 3,
+        "output_bytes_max": 12262,
+        "output_bytes_total": 40166,
+        "output_gt_16k": 0,
+        "output_gt_4k": 3,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 20
+        },
+        "task_id": "aa4ec2a5",
+        "tool_calls": 20,
+        "tool_counts": {
+          "bash": 11,
+          "read": 6,
+          "write": 3
+        }
+      },
+      {
+        "duplicate_output_groups": 2,
+        "exact_duplicate_tool_outputs": 2,
+        "max_exact_duplicate_multiplicity": 2,
+        "output_bytes_max": 7597,
+        "output_bytes_total": 21564,
+        "output_gt_16k": 0,
+        "output_gt_4k": 1,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 12
+        },
+        "task_id": "db695cfb",
+        "tool_calls": 12,
+        "tool_counts": {
+          "bash": 5,
+          "read": 6,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 4,
+        "exact_duplicate_tool_outputs": 10,
+        "max_exact_duplicate_multiplicity": 5,
+        "output_bytes_max": 11247,
+        "output_bytes_total": 51442,
+        "output_gt_16k": 0,
+        "output_gt_4k": 2,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 27
+        },
+        "task_id": "dd6b8c4b",
+        "tool_calls": 27,
+        "tool_counts": {
+          "bash": 10,
+          "read": 16,
+          "write": 1
+        }
+      },
+      {
+        "duplicate_output_groups": 11,
+        "exact_duplicate_tool_outputs": 69,
+        "max_exact_duplicate_multiplicity": 31,
+        "output_bytes_max": 23142,
+        "output_bytes_total": 403374,
+        "output_gt_16k": 4,
+        "output_gt_4k": 28,
+        "output_gt_64k": 0,
+        "status_counts": {
+          "completed": 153,
+          "error": 4
+        },
+        "task_id": "faa9f03d",
+        "tool_calls": 157,
+        "tool_counts": {
+          "bash": 64,
+          "edit": 31,
+          "grep": 2,
+          "invalid": 2,
+          "read": 54,
+          "write": 4
+        }
+      }
+    ],
+    "schema": "opencode-rlm-native-tool-output-metadata-v1",
+    "scope": {
+      "database_count": 15,
+      "query_only": true,
+      "root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+      "task_ids": [
+        "16b78196",
+        "2d0172a1",
+        "4c7dc4dd",
+        "58490d8a",
+        "6e4f6532",
+        "7b3084d4",
+        "88bcf3b4",
+        "8e5c0c38",
+        "8f3a5a89",
+        "981571dc",
+        "a32d8b75",
+        "aa4ec2a5",
+        "db695cfb",
+        "dd6b8c4b",
+        "faa9f03d"
+      ],
+      "tool_output_text_persisted": false,
+      "tool_output_text_returned": false
+    }
+  },
+  "panel": "random15",
+  "recommendations": [
+    {
+      "action": "Measure first SSE, first final-content, terminal content, usage, and timeout under the same c15 serving profile before attributing any speed/accuracy benefit to recursive helpers. The current 90s helper budget produced no delivered final content in 4/4 calls.",
+      "name": "helper-canary-before-full-arm"
+    },
+    {
+      "action": "Use the already-prepared state-ledger treatment as a one-factor comparison and measure tool-call count, duplicate-output excess, REPL errors, and task wall time. Preserve the uncapped solver policy; do not infer a tiny arbitrary task ceiling from these counters.",
+      "name": "state-ledger-or-inventory-ablation"
+    }
+  ],
+  "repl": {
+    "code_bytes_total": 193173,
+    "entries": 149,
+    "entries_per_task_max": 37,
+    "entries_per_task_median": 8,
+    "entries_per_task_min": 4,
+    "entries_with_error": 14,
+    "exact_duplicate_stdout_excess": 5,
+    "per_task": [
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 5493,
+        "repl_entries": 8,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 2467,
+        "repl_span_seconds": 1606.236,
+        "repl_stdout_bytes": 9143,
+        "task_id": "16b78196"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 67297,
+        "repl_entries": 37,
+        "repl_errors": 5,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 20148,
+        "repl_span_seconds": 3925.447,
+        "repl_stdout_bytes": 63913,
+        "task_id": "2d0172a1"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 736,
+        "repl_entries": 4,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 967,
+        "repl_span_seconds": 465.938,
+        "repl_stdout_bytes": 2155,
+        "task_id": "4c7dc4dd"
+      },
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 4226,
+        "repl_entries": 7,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 985,
+        "repl_span_seconds": 289.211,
+        "repl_stdout_bytes": 2706,
+        "task_id": "58490d8a"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 14854,
+        "repl_entries": 12,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 4818,
+        "repl_span_seconds": 2711.315,
+        "repl_stdout_bytes": 14602,
+        "task_id": "6e4f6532"
+      },
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 50255,
+        "repl_entries": 18,
+        "repl_errors": 4,
+        "repl_exact_duplicate_stdout_excess": 4,
+        "repl_max_stdout_bytes": 1682,
+        "repl_span_seconds": 1930.898,
+        "repl_stdout_bytes": 9536,
+        "task_id": "7b3084d4"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 5256,
+        "repl_entries": 5,
+        "repl_errors": 1,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 2802,
+        "repl_span_seconds": 980.039,
+        "repl_stdout_bytes": 6276,
+        "task_id": "88bcf3b4"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 5786,
+        "repl_entries": 8,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 2374,
+        "repl_span_seconds": 1181.063,
+        "repl_stdout_bytes": 7508,
+        "task_id": "8e5c0c38"
+      },
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 10802,
+        "repl_entries": 12,
+        "repl_errors": 3,
+        "repl_exact_duplicate_stdout_excess": 1,
+        "repl_max_stdout_bytes": 1697,
+        "repl_span_seconds": 995.06,
+        "repl_stdout_bytes": 6187,
+        "task_id": "8f3a5a89"
+      },
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 3699,
+        "repl_entries": 8,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 930,
+        "repl_span_seconds": 430.837,
+        "repl_stdout_bytes": 3574,
+        "task_id": "981571dc"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 2658,
+        "repl_entries": 7,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 2091,
+        "repl_span_seconds": 1003.4,
+        "repl_stdout_bytes": 7836,
+        "task_id": "a32d8b75"
+      },
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 13602,
+        "repl_entries": 9,
+        "repl_errors": 1,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 6002,
+        "repl_span_seconds": 1313.752,
+        "repl_stdout_bytes": 10774,
+        "task_id": "aa4ec2a5"
+      },
+      {
+        "native_record_rows": 1,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 1803,
+        "repl_entries": 4,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 7511,
+        "repl_span_seconds": 427.855,
+        "repl_stdout_bytes": 10070,
+        "task_id": "db695cfb"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 4805,
+        "repl_entries": 5,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 1562,
+        "repl_span_seconds": 2200.535,
+        "repl_stdout_bytes": 4503,
+        "task_id": "dd6b8c4b"
+      },
+      {
+        "native_record_rows": 2,
+        "native_record_training_ok_all": true,
+        "repl_code_bytes": 1901,
+        "repl_entries": 5,
+        "repl_errors": 0,
+        "repl_exact_duplicate_stdout_excess": 0,
+        "repl_max_stdout_bytes": 7001,
+        "repl_span_seconds": 2106.687,
+        "repl_stdout_bytes": 11287,
+        "task_id": "faa9f03d"
+      }
+    ],
+    "stdout_bytes_total": 170070,
+    "tasks": 15,
+    "tasks_with_entries": 15,
+    "tasks_with_errors": 5
+  },
+  "run_id": "opencode_rlm_matched_random15_20260908",
+  "schema": "opencode-rlm-random15-behavior-audit-v1",
+  "source": {
+    "completion": {
+      "local_completed": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/COMPLETED",
+      "local_completed_sha256": "cac494623df07b70e1819844466a6425f18ff348aa21b2b1205266cc001a3064",
+      "local_terminal": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/TERMINAL",
+      "local_terminal_sha256": "65f0b92eb5acb31c3f396ce75811b8b815f4191f8f68d03fda391f24d476ac83"
+    },
+    "explicit_task_ids": [
+      "16b78196",
+      "2d0172a1",
+      "4c7dc4dd",
+      "58490d8a",
+      "6e4f6532",
+      "7b3084d4",
+      "88bcf3b4",
+      "8e5c0c38",
+      "8f3a5a89",
+      "981571dc",
+      "a32d8b75",
+      "aa4ec2a5",
+      "db695cfb",
+      "dd6b8c4b",
+      "faa9f03d"
+    ],
+    "journal_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+    "journal_sha256": {
+      "16b78196": "2e5e90ec8736cf2f6b3121a8307cbc38448c7f980e04a06000dfac2b2a9d0d13",
+      "2d0172a1": "dfc600205390cf561cb20dd70f3242dd17490da8a27d11f96a4f551c2318297c",
+      "4c7dc4dd": "72ff6ebcb420262d1cd4cb649f1b31e8fb467eb1e2fd8badba0925fce34556b8",
+      "58490d8a": "67589c812adfa8c72b92b43b3f4c65311af348e467c284d07d3a9b655d4c8f0f",
+      "6e4f6532": "ccbc058bb3f7cadbc533e8ae5db9c0952a7319119ca835ae510431fb59417301",
+      "7b3084d4": "a18f9a08d43514636e37144565e20040bf3fe7c30294a54587162fac9c7154f5",
+      "88bcf3b4": "e8fc88960e88c8817c8802beb93f085bc2581e1b3c35d5420a5f91593ba66806",
+      "8e5c0c38": "b07a1cc0cc76207d299a166fd954323d8cc291b2616c4308328e59d898bd141e",
+      "8f3a5a89": "b82bf7256a1d73ec8c0b0016991ceff1dadd5a7742ef8997182ea1f718967778",
+      "981571dc": "a670fa3db8a06cb6d1189475f8676496c3a72a4c8b807300c28fd27c3d656e9a",
+      "a32d8b75": "d339e9f5940c9931d19156114863df42aa0f6e0f7a1fd255d6ceb1be8b29a93b",
+      "aa4ec2a5": "c353c97254a125ac111ef8974f40b5461265b4ae5bd5e883ab946ac9591cf8d3",
+      "db695cfb": "df941b750c9a69ce30bc918ecbe1886a592745a92b19d78c55a3cb3b8533ba91",
+      "dd6b8c4b": "e75e9d30ac61eb46c6309b3e4cd5031c8999a5ca613cf54c385c324b1d7226ec",
+      "faa9f03d": "63960cf9becf5cedba1e5adb40ae2f6f3a1b2947345c640bc3bc92e8d9ae8de6"
+    },
+    "native_sqlite_audit": {
+      "path": "/home/jcole75/arc2026/docs/experiments/opencode_rlm_matched_random15_final_native_sqlite_20260908.json",
+      "remote_generated_utc": "2026-09-08T18:15:11.369298+00:00",
+      "sha256": "8eee0a10ced40989bc2469df70d5a23f6219d5b49e26d0d17781c0208b17ab34",
+      "sha256_script": "836578dc161c1358f07e4e3e94eaee9e3afeedfcf8394e8cdc6c424975cae7c1"
+    },
+    "native_tool_metadata": {
+      "path": "/home/jcole75/arc2026/docs/experiments/opencode_rlm_matched_random15_final_tool_metrics_20260908.json",
+      "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+      "sha256": "d7de6942db80287a5dbb177848a2b25509bb51a42f363a8a43e644395246a445"
+    },
+    "records": {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+      "planned_queries": 23,
+      "planned_tasks": 15,
+      "rows": 23,
+      "sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+      "unique_task_ids": 15
+    }
+  }
+}

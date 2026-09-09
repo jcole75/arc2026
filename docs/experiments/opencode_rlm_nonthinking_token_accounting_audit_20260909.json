@@ -1,0 +1,116 @@
+{
+  "schema": "opencode-rlm-nonthinking-token-accounting-audit-v1",
+  "generated_utc": "2026-09-09T10:41:13.587773700Z",
+  "scope": {
+    "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+    "arm": "text",
+    "query_labels_or_solutions_read": false,
+    "generation_or_queue_mutated": false,
+    "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/records.json",
+    "records_sha256": "915ea31797317aa370562674e6350fd5e0b055e5a2494b46dc2acf7d52f527d4",
+    "sqlite_glob": "/media/jcole75/8T/arc2026-runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch/scratch_*/.local/share/opencode/opencode.db",
+    "sqlite_database_count": 15
+  },
+  "record_deduplication": {
+    "record_rows": 23,
+    "unique_task_ids": 15,
+    "duplicate_query_rows": 8,
+    "duplicate_usage_rows_identical_within_task": true,
+    "basis": "first row per unique task_id",
+    "deduplicated": {
+      "prompt_tokens": 23392483,
+      "completion_tokens": 4909266,
+      "total_tokens": 28301749
+    },
+    "all_rows_invalid_comparison": {
+      "prompt_tokens": 42120674,
+      "completion_tokens": 8740404,
+      "total_tokens": 50861078,
+      "reason": "task-level usage is repeated on the second query row"
+    },
+    "implementation": "scripts/observe_opencode_eval15_pair.py:reported_task_tokens"
+  },
+  "sqlite_cross_check": {
+    "session_rows": 15,
+    "session_input_tokens": 23392483,
+    "session_output_tokens": 4909266,
+    "session_reasoning_tokens": 0,
+    "session_cache_read_tokens": 0,
+    "session_cache_write_tokens": 0,
+    "session_total_tokens": 28301749,
+    "matches_deduplicated_records": true,
+    "message_counts_by_agent": {
+      "build": 1316,
+      "compaction": 166
+    },
+    "message_tokens_by_agent": {
+      "build": {
+        "input": 18000923,
+        "completion": 4595233,
+        "total": 22596156
+      },
+      "compaction": {
+        "input": 5391560,
+        "completion": 314033,
+        "total": 5705593
+      }
+    },
+    "compaction_part_count": 166,
+    "compaction_finish_counts": {
+      "stop": 163,
+      "missing": 3
+    },
+    "compaction_double_counted": false,
+    "wrapper_context_compaction_false_is_not_absence_proof": true,
+    "compaction_completion_share": 0.06396740368112055,
+    "compaction_total_share": 0.20159860084972134,
+    "interrupted_generation_tokens_included": false
+  },
+  "helper_accounting": {
+    "deduplicated_helper_requests": 1,
+    "duplicate_record_stage_copies": 2,
+    "task_id": "4c7dc4dd",
+    "journal_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch/scratch_4c7dc4dd/rlm_calls.jsonl",
+    "journal_lifecycle_events": 2,
+    "same_started_unix": true,
+    "max_tokens": 8192,
+    "wall_seconds": 90.00716376304626,
+    "usage_present": false,
+    "final_content_present": false,
+    "usage_incomplete": true,
+    "error_present": true,
+    "known_helper_tokens_included": 0,
+    "omission_effect": "actual helper prompt/output tokens are unknown and excluded from the lower-bound total",
+    "implementation": "scripts/audit_rlm_helper_delivery.py"
+  },
+  "completion_only_projection": {
+    "tokens": 4909266,
+    "rates_tokens_per_second": [277, 150, 100],
+    "seconds": {
+      "277": 17722.981949458484,
+      "150": 32728.44,
+      "100": 49092.66
+    },
+    "hours": {
+      "277": 4.923050541516246,
+      "150": 9.091233333333333,
+      "100": 13.63685
+    },
+    "rounded_user_figures_are_correct": true
+  },
+  "all_persisted_tokens_projection": {
+    "tokens": 28301749,
+    "hours": {
+      "277": 28.381216405936623,
+      "150": 52.41064629629629,
+      "100": 78.61596944444445
+    },
+    "interpretation": "Use only if the capacity model charges input plus output equally."
+  },
+  "limitations": [
+    "The provider/helper receipt has no helper usage for the one timed-out request.",
+    "Three compaction messages have no finish and no recorded token fields.",
+    "The persisted usage scope excludes interrupted generation tokens and is not a billed-token total.",
+    "The arithmetic projections assume the supplied rates and do not measure L4 throughput or wall-clock overlap."
+  ]
+}

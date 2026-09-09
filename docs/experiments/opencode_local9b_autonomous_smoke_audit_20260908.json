@@ -1,0 +1,347 @@
+{
+  "as_of_unix": 1788902680.764472,
+  "as_of_utc": "2026-09-08T21:24:40.764472+00:00",
+  "contract": {
+    "config_path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/pilot/scratch/scratch_d4c90558/opencode.json",
+    "config_sha256": "e5dd57730713d40537d5ac4e30c70166e766624140f22ae529d163ffaf6b4682",
+    "configured_before_session": true,
+    "contract_path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/pilot/scratch/scratch_d4c90558/autonomous-artifact-contract.txt",
+    "contract_sha256_without_newline": "2f8e5b2a08ff56b294ef44d083ecd1616e7c85aabd73f9c3c92a58f612ba50c6",
+    "contract_sha256_with_newline": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b",
+    "expected_sha256": "2f8e5b2a08ff56b294ef44d083ecd1616e7c85aabd73f9c3c92a58f612ba50c6",
+    "instructions": [
+      "./autonomous-artifact-contract.txt"
+    ],
+    "metadata_schema": "opencode-autonomous-artifact-contract-v1",
+    "metadata_sha256": "2f8e5b2a08ff56b294ef44d083ecd1616e7c85aabd73f9c3c92a58f612ba50c6"
+  },
+  "current_checkpoint": {
+    "records_top_level": 2,
+    "d4_record_present": true,
+    "metadata_checkpoint_sequence": 4,
+    "last_checkpoint_unix": 1788902284.655042,
+    "last_completed_task_checkpoint": {
+      "task_id": "d4c90558",
+      "test_indices": [
+        0
+      ],
+      "record_count": 1
+    },
+    "finished_unix": 1788902284.6525867,
+    "elapsed_seconds": 1364.93,
+    "merge_stats": {
+      "task_count": 2,
+      "query_count": 2,
+      "record_count": 2,
+      "records_used": 2,
+      "records_rejected_protocol": 0,
+      "records_rejected_structure": 0,
+      "task_groups_rejected_structure": 0,
+      "filled_attempt_1": 2,
+      "filled_attempt_2": 0,
+      "remaining_empty_slots": 2,
+      "retained_nvarc_slots": 0,
+      "retained_nvarc_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "retained_output_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "retained_nvarc_preserved": true
+    }
+  },
+  "delivery_evidence": {
+    "configured_in_workspace": true,
+    "native_session_continued_after_auto_compaction": true,
+    "compaction_count": 3,
+    "synthetic_continuation_count": 3,
+    "contract_literal_or_hash_in_raw_model_events": false,
+    "payload_level_contract_delivery_proven": false,
+    "interpretation": "The contract was installed before the d4 session and the same native session resumed after each observed native compaction. This proves configured continuation, not literal contract delivery in every follow-up request, because retained SQLite/event artifacts contain no outbound request-body or system-message capture.",
+    "reason_payloads_are_not_retained_in_sqlite_or_raw_stdout": "Retained artifacts expose config, session/part metadata, and model event stream, but no outbound HTTP request bodies/system-message capture."
+  },
+  "first_task_332efdb3": {
+    "contract_file_sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b",
+    "db": {
+      "auto_compactions": [],
+      "db_path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/pilot/scratch/scratch_332efdb3/.local/share/opencode/opencode.db",
+      "event_count": 129,
+      "message_count": 10,
+      "part_count": 36,
+      "part_types": {
+        "reasoning": 8,
+        "step-finish": 8,
+        "step-start": 8,
+        "text": 1,
+        "tool": 11
+      },
+      "sessions": [
+        {
+          "id": "ses_f7d31aaf5ffeONyv8kpIiW5H2c",
+          "time_created_ms": 1788900955402,
+          "time_updated_ms": 1788901134002,
+          "tokens_cache_read": 95336,
+          "tokens_cache_write": 0,
+          "tokens_input": 13381,
+          "tokens_output": 4628,
+          "tokens_reasoning": 0
+        }
+      ],
+      "synthetic_continuations": [],
+      "tool_types": {
+        "bash": 7,
+        "edit": 1,
+        "read": 3
+      }
+    },
+    "record_status": {
+      "error": null,
+      "seconds": 250.6,
+      "training_verified": true
+    }
+  },
+  "helper_artifacts_observed": [],
+  "plan": {
+    "query_labels_provided": false,
+    "run_id": "opencode_local9b_autonomous_smoke_20260908_fixed",
+    "source": "ARC-AGI-2 public training",
+    "task_ids": [
+      "332efdb3",
+      "d4c90558"
+    ],
+    "treatment": "persistent autonomous artifact contract"
+  },
+  "processes": {
+    "owned_processes_after_terminal": [],
+    "verification": "Targeted process inspection found no run controller, fallback, model server, or d4 OpenCode process after terminal."
+  },
+  "provenance_limits": [
+    "No query labels, host scores, test outputs, or candidate predictions were read.",
+    "This is a training-only integration smoke; no accuracy or public-evaluation claim is made.",
+    "The stage returncode -15 is the intentional validated_watch stop after a verified artifact; run TERMINAL.json is exit_code 0.",
+    "Payload-level delivery of the contract after each native compaction remains unverified because request bodies/system snapshots were not retained.",
+    "Helper telemetry is zero calls in both final records; this smoke does not measure helper benefit."
+  ],
+  "purpose": "training-only integration audit; no accuracy claim",
+  "run_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed",
+  "schema": "opencode-local9b-autonomous-smoke-audit-v2",
+  "source_delivery": {
+    "d4_initial_stub_bytes": 212,
+    "d4_initial_stub_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+    "d4_final_solver_bytes": 1515,
+    "d4_final_solver_sha256": "ed7434262a5eb1a7c770a6aa08663bd1fbae00733f1066524fd63007734fef5a",
+    "d4_final_solver_mtime_unix": 1788902225.7230065,
+    "d4_source_written": true,
+    "d4_training_verified": true,
+    "d4_training_ok_final": true,
+    "d4_publication_record_present": true,
+    "d4_final_checkpoint_present": true,
+    "d4_solver_done_marker_present": false,
+    "d4_rlm_call_journal_present": false,
+    "interpretation": "The source file existed as the 212-byte initial stub, then changed to the 1515-byte final source. The file-size change alone is not publication evidence; final verifier returncode 0, verified escrow, source_written/training_ok_final flags, the d4 task record, and checkpoint sequence 4 establish durable training-candidate publication. No solver_done.json marker was used; validated_watch and the checkpoint records are the authoritative completion path."
+  },
+  "status": "finalized",
+  "finalized": true,
+  "supersedes": "interim live audit snapshot",
+  "terminal": {
+    "path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/TERMINAL.json",
+    "sha256": "7af0ec22b1c31c617ac50bf2a19b5bdef571902270a09a9b5b75d7aa00e45a77",
+    "unix": 1788902287.3408804,
+    "status": "complete",
+    "exit_code": 0,
+    "accuracy_claim": false
+  },
+  "receipt_hashes": {
+    "terminal_json_sha256": "7af0ec22b1c31c617ac50bf2a19b5bdef571902270a09a9b5b75d7aa00e45a77",
+    "records_json_sha256": "65317502726f6b457efbe6d71169110972b5c8b622bee41ef3e7a3615923a0b7",
+    "submission_json_sha256": "d4241250321b987f5d497563a68a53317e1f697ef425e744238f9f0f2b31376d",
+    "retained_output_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "second_task_d4c90558_terminal": {
+    "auto_compactions": [
+      {
+        "auto": true,
+        "message_id": "msg_082d423a4001bd67ywn7VVK00f",
+        "overflow": false,
+        "part_id": "prt_082d42729001lDxwVHDQm1uav9",
+        "tail_start_id": "msg_082d1ed9e00114ODteWmvOmFKo",
+        "time_created_ms": 1788901336873
+      },
+      {
+        "auto": true,
+        "message_id": "msg_082da6e58001KHUZewkbrTZz8P",
+        "overflow": false,
+        "part_id": "prt_082da6fd0001sa6FmZzKu06Tk9",
+        "tail_start_id": null,
+        "time_created_ms": 1788901748689
+      },
+      {
+        "auto": true,
+        "message_id": "msg_082df8d7d001KHIUclcT2xvxa6",
+        "overflow": false,
+        "part_id": "prt_082df8e890014qR1xIUS5lrevs",
+        "tail_start_id": "msg_082dd70d5001WfBhaxmaa5nPij",
+        "time_created_ms": 1788902084233
+      }
+    ],
+    "db_path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/pilot/scratch/scratch_d4c90558/.local/share/opencode/opencode.db",
+    "event_count": 650,
+    "message_count": 50,
+    "part_count": 206,
+    "part_types": {
+      "compaction": 3,
+      "reasoning": 43,
+      "step-finish": 42,
+      "step-start": 43,
+      "text": 34,
+      "tool": 41
+    },
+    "sessions": [
+      {
+        "id": "ses_f7d31aa7cffe0H6M3ClOxCTF9r",
+        "time_created_ms": 1788900955523,
+        "time_updated_ms": 1788902238914,
+        "tokens_cache_read": 778029,
+        "tokens_cache_write": 0,
+        "tokens_input": 130089,
+        "tokens_output": 75107,
+        "tokens_reasoning": 0
+      }
+    ],
+    "synthetic_continuations": [
+      {
+        "chars": 100,
+        "message_id": "msg_082d48ced001rqAQGtx3YBojEm",
+        "metadata_keys": [
+          "compaction_continue"
+        ],
+        "part_id": "prt_082d48ea1001jGGYLYI5vJG7gl",
+        "time_created_ms": 1788901363361
+      },
+      {
+        "chars": 100,
+        "message_id": "msg_082db0865001eGEfljFF0DzgQ9",
+        "metadata_keys": [
+          "compaction_continue"
+        ],
+        "part_id": "prt_082db0937001avUU56HbyeoT8s",
+        "time_created_ms": 1788901787959
+      },
+      {
+        "chars": 100,
+        "message_id": "msg_082dffaa2001kqpQ0mGqcVyr6q",
+        "metadata_keys": [
+          "compaction_continue"
+        ],
+        "part_id": "prt_082dffc71001UT7UlUdMKx7enk",
+        "time_created_ms": 1788902112369
+      }
+    ],
+    "tool_types": {
+      "bash": 32,
+      "edit": 1,
+      "glob": 1,
+      "read": 7
+    },
+    "lifecycle_status": "terminal",
+    "terminal_unix": 1788902287.3408804,
+    "payload_level_contract_delivery_proven": false
+  },
+  "final_task_records": {
+    "record_count": 2,
+    "tasks": [
+      {
+        "task_id": "332efdb3",
+        "seconds": 250.6,
+        "error": null,
+        "source_written": true,
+        "training_verified": true,
+        "training_ok_final": true,
+        "submission_candidate_available": true,
+        "committed_candidate": true,
+        "protocol_clean": true,
+        "source_initial": {
+          "bytes": 212,
+          "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "verifier_returncode": 1,
+          "passed": false
+        },
+        "source_final": {
+          "bytes": 525,
+          "sha256": "0308c24ca40d2ff819f89e0e0e14a89d52beb29226ec44893268932126ed66fa",
+          "verifier_returncode": 0,
+          "training_only_marker": true,
+          "passed": true,
+          "escrow_path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/pilot/scratch/.arc-host-fixtures/8e0e85f9e58dbaf63f40/verified-solver-solver.py"
+        },
+        "stage_termination": {
+          "returncode": -15,
+          "stop_reason": "validated_watch",
+          "stopped_after_artifact": true,
+          "stopped_after_step_cap": false,
+          "timed_out": false,
+          "events": 27,
+          "usage": {
+            "input_tokens": 13381,
+            "output_tokens": 4628,
+            "reasoning_tokens": 0,
+            "total_tokens": 18009,
+            "steps": 8
+          },
+          "usage_accounting": {
+            "scope": "completed_steps_only",
+            "reasoning_tokens_separately_reported": false,
+            "interrupted_generation_tokens_included": false
+          }
+        },
+        "autonomous_artifact_contract_sha256": "2f8e5b2a08ff56b294ef44d083ecd1616e7c85aabd73f9c3c92a58f612ba50c6",
+        "helper_calls": 0,
+        "helper_usage_incomplete": 0
+      },
+      {
+        "task_id": "d4c90558",
+        "seconds": 1361.68,
+        "error": null,
+        "source_written": true,
+        "training_verified": true,
+        "training_ok_final": true,
+        "submission_candidate_available": true,
+        "committed_candidate": true,
+        "protocol_clean": true,
+        "source_initial": {
+          "bytes": 212,
+          "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "verifier_returncode": 1,
+          "passed": false
+        },
+        "source_final": {
+          "bytes": 1515,
+          "sha256": "ed7434262a5eb1a7c770a6aa08663bd1fbae00733f1066524fd63007734fef5a",
+          "verifier_returncode": 0,
+          "training_only_marker": true,
+          "passed": true,
+          "escrow_path": "/media/jcole75/8T/arc2026-runs/opencode_local9b_autonomous_smoke_20260908_fixed/pilot/scratch/.arc-host-fixtures/4901ae1c052d975c131b/verified-solver-solver.py"
+        },
+        "stage_termination": {
+          "returncode": -15,
+          "stop_reason": "validated_watch",
+          "stopped_after_artifact": true,
+          "stopped_after_step_cap": false,
+          "timed_out": false,
+          "events": 158,
+          "usage": {
+            "input_tokens": 130089,
+            "output_tokens": 75107,
+            "reasoning_tokens": 0,
+            "total_tokens": 205196,
+            "steps": 42
+          },
+          "usage_accounting": {
+            "scope": "completed_steps_only",
+            "reasoning_tokens_separately_reported": false,
+            "interrupted_generation_tokens_included": false
+          }
+        },
+        "autonomous_artifact_contract_sha256": "2f8e5b2a08ff56b294ef44d083ecd1616e7c85aabd73f9c3c92a58f612ba50c6",
+        "helper_calls": 0,
+        "helper_usage_incomplete": 0
+      }
+    ]
+  }
+}

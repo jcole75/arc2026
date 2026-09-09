@@ -1,0 +1,97 @@
+{
+  "schema": "opencode-9b-concurrency-feasibility-audit-v1",
+  "observed_utc": "2026-09-08",
+  "scope": "Read-only feasibility audit of the frozen Qwen3.5-9B GH200 plans and retained 9B admission/concurrency receipts.",
+  "label_safe": true,
+  "query_outputs_read": false,
+  "current_public_plan": {
+    "path": "eval_out/opencode_rlm_all9b_random15_20260908/PLAN.json",
+    "status": "queued",
+    "inference_executed": false,
+    "task_count": 15,
+    "query_count": 23,
+    "client_concurrency": 15,
+    "seed": 20260910,
+    "server_context_limit": 131072,
+    "client_context": 65536,
+    "client_output_limit": 32768,
+    "kv_cache_bytes": 42949672960,
+    "query_outputs_on_remote": false
+  },
+  "planned_server": {
+    "effective_runner_settings": {
+      "max_model_len": 131072,
+      "max_num_seqs": 15,
+      "max_num_batched_tokens": 32768,
+      "kv_cache_memory_bytes": 42949672960,
+      "speculative_tokens": 1
+    },
+    "evidence": "The frozen runner mutates the source command at lines 490-496 of eval_out/opencode_rlm_all9b_random15_20260908/bundle_efficiency_priority/scripts/run_rlm_vision_pair.py."
+  },
+  "source_template_not_runtime": {
+    "path": "eval_out/opencode_rlm_all9b_training15_20260908/bundle/SOURCE_RUNTIME_RECEIPT.json",
+    "source_max_model_len": 65536,
+    "source_max_num_seqs": 144,
+    "source_max_num_batched_tokens": 131072,
+    "source_kv_cache_memory_bytes": 51539607552,
+    "source_state": "exited_before_this_all9b_training15_inference",
+    "interpretation": "The template max_num_seqs=144 is not evidence that the queued runner can sustain 144 sequences; the runner overwrites it to 15 and reserves 40 GiB KV."
+  },
+  "retained_9b_evidence": {
+    "context_audit": {
+      "path": "docs/experiments/opencode_rlm_9b_context_admission_audit_20260908.json",
+      "http_200": 706,
+      "http_400": 13,
+      "interpretation": "The earlier 65536-token server rejected requests with at least 33537 input tokens plus a 32000 output allowance; this establishes an admission defect, not a concurrency capacity."
+    },
+    "repaired_l4_server": {
+      "server_clock": "eval_out/opencode_rlm_qwen35_9b_training15_l4_context131072_20260908/bundle/SERVER_CLOCK_131072.json",
+      "tensor_parallel_size": 2,
+      "kv_cache_memory_bytes_per_gpu": 6442450944,
+      "max_model_len": 131072,
+      "max_num_seqs": 15,
+      "max_num_batched_tokens": 8192,
+      "long_input_canary": "eval_out/opencode_rlm_qwen35_9b_training15_l4_context131072_20260908/LONG_INPUT_ADMISSION_CANARY_9B.json",
+      "long_input_tokens": 40001,
+      "requested_output_tokens": 32000,
+      "long_input_http_status": 200,
+      "long_input_first_delta_seconds": 65.6933363378,
+      "observed_15_request_state": "15 running and 0 waiting after the repaired training pilot reached its observed checkpoint",
+      "limits": "No retained KV usage percentage or preemption counter establishes 30/60/120-sequence capacity."
+    }
+  },
+  "feasibility": {
+    "15": {
+      "status": "configured_and_observed_on_repaired_9b_l4_only",
+      "gh200_status": "planned, not measured"
+    },
+    "30": {
+      "status": "unmeasured_candidate",
+      "assessment": "The first useful GH200 trial. Requires effective max_num_seqs=30 and client concurrency=30; retain all other model/prompt/panel settings."
+    },
+    "60": {
+      "status": "unmeasured_high_risk",
+      "assessment": "Do not infer from the source template's 144 scheduler ceiling; requires a clean 30-sequence result with KV and preemption telemetry first."
+    },
+    "120": {
+      "status": "unmeasured_high_risk",
+      "assessment": "No evidence supports this today. The source max_num_seqs=144 is only a template setting and the effective frozen runner is capped at 15."
+    }
+  },
+  "recommended_trial": {
+    "scope": "Training-only fixed 15-task panel; two independent seeds per task, 30 total samples.",
+    "change_one_factor": "Increase effective independent sample concurrency from 15 to 30; keep Qwen3.5-9B BF16, MTP1, max_model_len=131072, KV=40 GiB, max_num_batched_tokens=32768, client context/output, xhigh/RLM policy, and label-safe inputs unchanged.",
+    "telemetry_required": [
+      "requests_running",
+      "requests_waiting",
+      "kv_cache_usage_perc",
+      "num_preemptions_total",
+      "prompt_tokens_per_second",
+      "generation_tokens_per_second",
+      "GPU utilization and memory",
+      "startup-inclusive wall time and generation wall time"
+    ],
+    "promotion_gate": "Advance to 60 only if all 30 samples complete without context errors, unexplained transport failures, or KV preemptions and with measured samples/hour. Consider 120 only after the same evidence at 60.",
+    "top2_selection": "For each task, keep all seed-specific outputs isolated, verify candidates on supplied training pairs only, then choose the two distinct training-fit grids with a fixed tie-break. Do not read query outputs or labels and do not feed scores back to generation."
+  }
+}

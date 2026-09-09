@@ -1,0 +1,108 @@
+{
+  "schema": "opencode-same-model-tail-backfill-design-v1",
+  "generated_utc": "2026-09-08T17:02:00Z",
+  "status": "prepared_only_not_dispatched",
+  "purpose": "Use released reference task slots for a same-model vision or nonthinking alternative while preserving fixed task identity and label-safe arm separation.",
+  "existing_supervisor": {
+    "module": "scripts/opencode_shared_server_supervisor.py",
+    "sha256": "6621cf62ca7aad1207c9dbaac6e4edc973c3338eeaff7d23de2b2436bbe93300",
+    "behavior": [
+      "validates one model identity and one server fingerprint for all registered jobs",
+      "starts one owned server and backfills preregistered jobs as whole-task leases are released",
+      "holds each lease through solver exit and capture drain before releasing it",
+      "preserves peer artifacts and records explicit not-admitted or aborted receipts on failure"
+    ],
+    "existing_backfill_test": "tests/test_opencode_shared_server_supervisor.py::test_compatible_experiments_backfill_and_server_waits_for_capture_drain",
+    "synthetic_end_to_end_test": "tests/test_opencode_shared_server_supervisor.py::test_tail_adapter_jobs_complete_through_supervisor_and_capture_drain",
+    "readiness_mode": "server_ready_timeout_seconds=None is explicit liveness-based waiting; positive default remains 30 seconds"
+  },
+  "frozen_gh200_limits": {
+    "model_id": "qwen38-nvfp4",
+    "model_source_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "global_task_slots": 15,
+    "per_task_runner_concurrency": 1,
+    "root_runner_concurrency": 15,
+    "root_context_tokens": 65536,
+    "root_output_tokens": 32768,
+    "native_request_output_tokens": 32000,
+    "server_admission_tokens": 262144,
+    "kv_cache_bytes": 42949672960,
+    "seed": 20260910,
+    "reference_plan": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority/PLAN.json",
+    "reference_plan_sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286",
+    "vision_plan": "eval_out/opencode_rlm_matched_public_vision_random15_20260908/PLAN.json",
+    "vision_plan_sha256": "734f265deec6618789e798d0c6e43145e492670047b01a4e6c969ffdb74d9b16",
+    "nonthinking_plan": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/PLAN.json",
+    "nonthinking_plan_sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf",
+    "reference_dispatch_receipt": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/DISPATCH_RECEIPT.json",
+    "reference_dispatch_receipt_sha256": "6791e05d96fbfd193393312486a94b0c64a407a70b12ecaa822e4d003010536f"
+  },
+  "adapter": {
+    "module": "scripts/opencode_tail_backfill.py",
+    "sha256": "cb5430dcace81df348966c4af31ba0528bdac6baf2a829ecd544c6dd3d88ec53",
+    "test": "tests/test_opencode_tail_backfill.py",
+    "test_sha256": "faded026d8d44f52754c9d3d62f33911a9cbfc586da480cd73f5a4d7c49cbeb8",
+    "contract": [
+      "requires primary text/default and one alternative vision or qwen27_nonthinking_matched arm",
+      "requires identical model, explicit seed, panel hashes, root budgets, server admission and 15-slot capacity",
+      "returns per-task RegisteredJob values in primary-then-backfill order",
+      "gives every arm, task and output root a distinct owner identity",
+      "adapts the existing frozen generation_command to one allowed task, concurrency 1, endpoint and task-local outputs",
+      "requires prompt-only RLM flags, isolated AIRV/sandbox settings and no arbitrary task deadline",
+      "rejects nested shared-slot acquisition, label paths, arbitrary task deadlines and output paths outside the job root",
+      "does not start processes, read query answers, score, or merge arm predictions",
+      "rejects slash, backslash, dot and dot-dot path components in arm/task output identities"
+    ],
+    "integration_point": "build_frozen_task_spec uses the repository generation_command and returns an explicit ARC_OPENCODE_SAMPLING_SEED environment binding; a future caller passes the task jobs to SharedServerSupervisor; no active runner or queue was changed.",
+    "capture_wrapper": {
+      "module": "scripts/opencode_captured_task.py",
+      "sha256": "86d278b09f0146bd8dbb14e3130f9e29c6678d0f7d7d7ed000fbee4573ae85f3",
+      "test": "tests/test_opencode_captured_task.py",
+      "test_sha256": "9bf7d122f00ecda259563290f504bcd716e369a4f51c2fea4beff35c9857bcda",
+      "behavior": [
+        "rewrites one validated --base-url to an ephemeral loopback proxy",
+        "retains full response and usage sidecars through the existing CaptureServer",
+        "stops new admission after solver exit and waits for active handlers",
+        "keeps signal handlers installed through drain and durable marker publication",
+        "classifies a normal solver exit with an observation error as completed with capture_observation_error; solver, interruption and drain failures remain failed"
+      ],
+      "shared_slot_behavior": "wrapper replaces the solver argv inside one RegisteredJob and has no nested shared-slot or external proxy job"
+    }
+  },
+  "resource_confounds_to_report": [
+    "Alternative jobs are admitted only when the shared 15-slot pool has capacity; arm wall time is conditional on reference tail release.",
+    "The server and model prefix/compiler caches are shared, so this is a throughput/backfill experiment rather than an independent cold-start comparison.",
+    "Per-job queue wait, admission, active, capture-drain and release times must be reported from supervisor receipts.",
+    "The arms must remain separate until host-side scoring/ensemble analysis; no label-based routing is allowed."
+  ],
+  "remaining_integration_gaps": [
+    "Transfer the validated adapter, wrapper and frozen bundle to an owned GH200 workspace and revalidate the full SHA manifest before any dispatch.",
+    "Exercise the actual GH200 server startup/compilation with server_ready_timeout_seconds=None and verify native health semantics; the CPU canary does not prove model serving readiness.",
+    "Exercise the wrapper against the actual capture proxy/upstream model endpoint on the target host; the current HTTP test uses a local slow streaming fake upstream.",
+    "Use a fresh owned GH200 server/container and fingerprint; do not attach the adapter to the active queue."
+  ],
+  "validation": {
+    "command": "PYTHONPATH=.:scripts pytest -q tests/test_opencode_captured_task.py tests/test_opencode_tail_backfill.py tests/test_opencode_shared_server_supervisor.py tests/test_opencode_shared_dispatch.py",
+    "result": "43 passed",
+    "ruff": "passed",
+    "py_compile": "passed",
+    "frozen_parser_test": "test_frozen_public_command_is_adapted_and_accepted_by_frozen_parser",
+    "synthetic_end_to_end_canary": "test_captured_wrapper_supervisor_waits_for_drain_and_backfills_tail",
+    "readiness_liveness_regression": "test_none_server_ready_timeout_waits_for_live_compiling_server",
+    "capture_wrapper_tests": [
+      "test_captured_task_waits_for_slow_final_stream_and_publishes_usage",
+      "test_captured_task_marks_solver_failure_after_capture_drain",
+      "test_completed_solver_with_capture_observation_error_is_degraded",
+      "test_captured_wrapper_supervisor_waits_for_drain_and_backfills_tail",
+      "test_captured_wrapper_supervisor_preserves_solver_failure",
+      "test_captured_task_distinguishes_solver_launch_failure"
+    ],
+    "active_queue_or_gpu_mutation": false,
+    "frozen_parser_tests": [
+      "test_frozen_public_command_is_adapted_and_accepted_by_frozen_parser",
+      "test_frozen_public_vision_builder_and_parser_accept_task_command",
+      "test_frozen_nonthinking_builder_and_parser_accept_task_command"
+    ]
+  },
+  "updated_utc": "2026-09-08T17:44:00Z"
+}

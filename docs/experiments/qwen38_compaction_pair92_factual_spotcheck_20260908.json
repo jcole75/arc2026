@@ -1,0 +1,42 @@
+{
+  "schema": "compaction-pair92-training-fact-spotcheck-v1",
+  "request_sha256": "2a9dad7f8514607bab173187a18ae182506bbcc002802320c1f334c295f1c96b",
+  "query_labels_loaded": false,
+  "truth_source": "training pair 1 grid printed in source request tool result",
+  "training_input_shape": [
+    20,
+    16
+  ],
+  "background": 1,
+  "nonbackground_bbox_inclusive": [
+    5,
+    2,
+    13,
+    10
+  ],
+  "nonbackground_shape": [
+    9,
+    9
+  ],
+  "arms": {
+    "default": {
+      "response_sha256": "c039601e2c65d979a11d4d5cce210970b456f690464085b5b2d7e7c19e78d163",
+      "delivered_content_chars": 4131,
+      "reasoning_chars": 16606,
+      "asserts_exact_crop_in_completed_section": false,
+      "later_rejects_direct_bbox_match": false,
+      "asserts_input_object_9x11": false,
+      "states_correct_9x9_object": true
+    },
+    "nonthinking": {
+      "response_sha256": "4a33e50e208d551b5ce128267e73f9873963f9b22a429d566b5e6b53a4c28be9",
+      "delivered_content_chars": 5105,
+      "reasoning_chars": 0,
+      "asserts_exact_crop_in_completed_section": true,
+      "later_rejects_direct_bbox_match": true,
+      "asserts_input_object_9x11": true,
+      "states_correct_9x9_object": false
+    }
+  },
+  "limit": "One factual spot check; not total fidelity or downstream ARC accuracy."
+}

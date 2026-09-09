@@ -1,0 +1,304 @@
+{
+  "schema": "opencode-original-random15-baseline-audit-v1",
+  "as_of_utc": "2026-09-08T15:32:22Z",
+  "scope": {
+    "purpose": "Qualify the completed original-code arm on the frozen random public-evaluation 15-panel against the historical usual original reference.",
+    "label_safe": true,
+    "query_labels_or_gold_read": false,
+    "active_rlm_changed": false,
+    "interpretation": "Read-only audit of frozen command, aggregate records, panel manifests, host score receipts, and diagnostic logs. No query outputs or labels were used to alter generation."
+  },
+  "current_arm": {
+    "run_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original",
+    "remote_run_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/original",
+    "records_sha256": "4c94f9f350e74880b3f09187b593237c1f0af9e9e618dafe4774247c0defaca",
+    "command_sha256": "24430fa7b74763b8d0db327fa18d398b57e4433010a71d169fb3143fccfa0be7",
+    "clock_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+    "live_score_sha256": "51e4b0dc6f3a7cd8c82eafce595e74b27683411121f700528eaa81ce904ec6db",
+    "panel_manifest_sha256": "9efad2b107f94130711761b14e9d606f28d881897ec823d3e5a3b229b2385e5e",
+    "model": "Qwen3.8-27B NVFP4 / qwen38-nvfp4",
+    "policy": "original structured executable OpenCode, digits, single-code, no pseudocode prepass",
+    "panel": {
+      "selection": "uniform random sample without replacement from 105 eligible public-evaluation IDs",
+      "selection_seed": 202609072127,
+      "task_count": 15,
+      "query_count": 23,
+      "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+      "mean_visible_cells": 3119.5333333333333,
+      "panel_is_historically_untouched": false
+    },
+    "serving_and_scheduler": {
+      "context_size": 65536,
+      "output_limit": 32768,
+      "concurrency": 15,
+      "stage_timeout_seconds": 1200.0,
+      "max_unmodified_solver_steps": 6,
+      "no_write_rescue_timeout_seconds": 600.0,
+      "no_write_rescue_max_steps": 8,
+      "runtime_recovery_timeout_seconds": 1.0,
+      "final_candidate_timeout_seconds": 1.0,
+      "outer_budget_seconds": null,
+      "root_task_deadline": null,
+      "generation_exit_code": 0,
+      "startup_inclusive_seconds": 2100.5326447486877,
+      "startup_seconds": 289.4853515625
+    },
+    "host_score": {
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "official_top2_rate": 0.2,
+      "score_status": "original arm frozen; joint dashboard still running RLM",
+      "score_source": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/LIVE_SCORE.json"
+    },
+    "token_accounting": {
+      "prompt_tokens": 2517735,
+      "completion_tokens": 967681,
+      "total_tokens": 3485416,
+      "tokens_per_measured_completed_task": 232361.06666666668,
+      "exact": false,
+      "basis": "first query row per completed task; lower bound pending final HTTP/helper accounting"
+    },
+    "records": {
+      "rows": 23,
+      "tasks": 15,
+      "rows_with_source_written": 6,
+      "tasks_with_source_written": 5,
+      "rows_training_verified": 3,
+      "tasks_training_verified": 3,
+      "rows_with_committed_candidate": 3,
+      "tasks_with_committed_candidate": 3,
+      "rows_with_training_failure": 20,
+      "task_failure_classification": {
+        "NotImplementedError": 10,
+        "list_indices_or_tuple_TypeError": 1,
+        "other_training_failure": 1,
+        "no_record_error": 3
+      },
+      "record_error_rows": {
+        "NotImplementedError": 17,
+        "list_indices_or_tuple_TypeError": 2,
+        "other_training_failure": 1,
+        "no_record_error": 3
+      }
+    },
+    "stage_censoring": {
+      "solver": {
+        "count": 23,
+        "unmodified_step_cap": 17,
+        "artifact_stop": 1,
+        "wall_timeout": 5,
+        "wall_timeout_seconds": 1200.0
+      },
+      "no_write_rescue": {
+        "invoked": 21,
+        "timeout": 20,
+        "artifact_stop": 1,
+        "timeout_seconds": 600.0,
+        "rows": 21,
+        "unique_tasks": 13
+      },
+      "runtime_recovery": {
+        "invoked": 20,
+        "timeout": 20,
+        "timeout_seconds": 1.0,
+        "rows": 20,
+        "unique_tasks": 12
+      },
+      "post_code_primary_candidate": {
+        "invoked": 20,
+        "timeout": 20,
+        "timeout_seconds": 1.0,
+        "rows": 20,
+        "unique_tasks": 12
+      },
+      "post_code_second_candidate": {
+        "invoked": 20,
+        "timeout": 20,
+        "timeout_seconds": 1.0,
+        "two_guess_requests_observed": 0,
+        "rows": 20,
+        "unique_tasks": 12
+      }
+    },
+    "tool_trace_diagnostics": {
+      "solver_tool_calls": 143,
+      "solver_tool_errors": {
+        "glob": 6,
+        "read": 1,
+        "bash": 4,
+        "write": 2,
+        "opencode_harness": 2
+      },
+      "no_write_rescue_tool_calls": 44,
+      "no_write_rescue_opencode_harness_errors": 12,
+      "exact_repeated_tool_calls_within_stage": 0
+    },
+    "transport_and_server_diagnostics": {
+      "proxy_502_broken_pipe_events": 21,
+      "proxy_502_interpretation": "Client-side BrokenPipe responses observed when a caller closes a request; same proxy behavior is present in the historical control and is not evidence of an upstream model 5xx.",
+      "server_error_lines": 4,
+      "server_error_interpretation": "All four are Qwen3VL processor documentation warnings about min_frames/max_frames; no server traceback, OOM, or fatal model-start failure was found.",
+      "server_log_sha256": "cccee2eef3c6ec1a64229d1c2c1fd657107b272d32b0f757bfd4990349a11bfd",
+      "proxy_log_sha256": "97037cfafd230086a290b7807084e3c10547e1e8fb5c89b97e341e5dc6077a9f"
+    }
+  },
+  "historical_usual_original_reference": {
+    "run_root": "/media/jcole75/8T/arc2026-runs/opencode-board-encoding-eval15-20260905/confirmation/digits-r0",
+    "records_sha256": "7c978ead5bc11c37526aaadc283e62389c73636001f349befd6cc691892d7ac9",
+    "panel_manifest_sha256": "2d6ced1d3648dc3f7d0d2e26fb76b09404a9fb8990993b932756587061470aab",
+    "score_receipt": "/media/jcole75/8T/arc2026-runs/opencode-board-encoding-eval15-20260905/confirmation/scores.json",
+    "score_receipt_sha256": "1e513ea42d74acdf28f2b147b8f86853208420bb673264aadd5d4a3cfc8b76c7",
+    "model": "Qwen3.8-27B NVFP4 / qwen38-nvfp4",
+    "policy": "original structured executable OpenCode, digits, single-code, no pseudocode prepass",
+    "panel": {
+      "role": "confirmation",
+      "task_count": 15,
+      "query_count": 19,
+      "challenge_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce",
+      "mean_visible_cells": 930.4,
+      "documented_seed": 20260905
+    },
+    "serving_and_scheduler": {
+      "context_size": 65536,
+      "output_limit": 32768,
+      "concurrency": 4,
+      "stage_timeout_seconds": 1200.0,
+      "max_unmodified_solver_steps": 6,
+      "no_write_rescue_timeout_seconds": 600.0,
+      "no_write_rescue_max_steps": 8,
+      "runtime_recovery_timeout_seconds": 1.0,
+      "final_candidate_timeout_seconds": 1.0,
+      "outer_budget_seconds": 3600.0,
+      "generation_exit_code": 0,
+      "startup_inclusive_seconds": 2776.883651
+    },
+    "host_score": {
+      "official_top2_points": 6.0,
+      "official_top2_rate": 0.4
+    },
+    "token_accounting": {
+      "reported_total_tokens": 3889116,
+      "reported_tokens_per_item": 259274
+    },
+    "records": {
+      "rows": 19,
+      "tasks": 15,
+      "rows_with_committed_candidate": 16,
+      "tasks_with_committed_candidate": 12,
+      "rows_with_training_failure": 3,
+      "task_failure_classification": {
+        "NotImplementedError": 3,
+        "no_record_error": 12
+      }
+    },
+    "stage_censoring": {
+      "solver": {
+        "count": 19,
+        "unmodified_step_cap": 10,
+        "artifact_stop": 9,
+        "wall_timeout": 0
+      },
+      "no_write_rescue": {
+        "invoked": 10,
+        "timeout": 3,
+        "artifact_stop": 5,
+        "step_cap": 2
+      },
+      "runtime_recovery": {
+        "invoked": 3,
+        "timeout": 3
+      },
+      "post_code_primary_candidate": {
+        "invoked": 3,
+        "timeout": 3
+      },
+      "post_code_second_candidate": {
+        "invoked": 3,
+        "timeout": 3
+      }
+    },
+    "tool_trace_diagnostics": {
+      "solver_tool_calls": 169,
+      "solver_tool_errors": {
+        "glob": 4,
+        "skill": 3,
+        "edit": 1
+      },
+      "no_write_rescue_tool_calls": 52,
+      "no_write_rescue_opencode_harness_errors": 1,
+      "exact_repeated_tool_calls_within_stage": "present in 10 solver stages and 2 rescue stages"
+    },
+    "transport_and_server_diagnostics": {
+      "proxy_502_broken_pipe_events": 21,
+      "server_log_available": false
+    }
+  },
+  "comparison": {
+    "policy_identity": "The current original arm is policy-aligned with the historical reference on model ID, xhigh variant, digits/single-code mode, context/output limits, solver-stage cap, rescue cap, recovery/candidate timeouts, and prompt-only label-safe operation. It is also a valid paired comparator to the active RLM arm: both current arms use the same random15 panel, c15 concurrency, Qwen server, base URL, and generation seed; the RLM-only flags are intentional treatment factors.",
+    "nonmatched_factors": [
+      "current random panel has 23 queries and mean 3119.53 visible cells; historical confirmation panel has 19 queries and mean 930.4 visible cells",
+      "current paired arms both use concurrency 15; historical usual reference uses concurrency 4",
+      "current runner records explicitly include code_delivery fields with enabled=false; historical records predate that field, so implementation-version equivalence is not fully proven",
+      "current records capture large reasoning strings while historical record-level reasoning is empty; this is a capture/provider-version difference that is not isolated as a causal score factor"
+    ],
+    "speed": {
+      "current_seconds": 2100.5326447486877,
+      "historical_seconds": 2776.883651,
+      "current_relative_to_historical": 0.7566,
+      "interpretation": "The current c15 run is faster wall-clock, but this is not a 2x matched speed claim because panel difficulty/query count and concurrency changed."
+    },
+    "score": {
+      "current_top2": 3.0,
+      "historical_top2": 6.0,
+      "interpretation": "The current 3/15 is a real score for the configured random15 c15 original arm and is directly comparable to the active RLM arm on that same frozen panel. It cannot establish a policy regression from the historical 6/15 c4 confirmation run."
+    },
+    "missing_programs": {
+      "finding": "The current 12/15 tasks without a committed candidate are primarily associated with training failures and configured stage censoring, not an observed fatal serving outage.",
+      "evidence": [
+        "20/23 current rows carry training-only failure errors; 17/23 solver stages hit the unchanged-step cap and 5/23 hit the 1200-second stage timeout",
+        "20/21 no-write rescue stages hit the 600-second timeout, followed by 20 one-second runtime-recovery timeouts and 20 one-second primary/second-candidate timeouts",
+        "current server log has no OOM/traceback/fatal startup evidence; current proxy BrokenPipe/502 events also occur in the historical control",
+        "the random panel is materially larger by visible-cell count and has 23 versus 19 query rows"
+      ],
+      "remaining_uncertainty": "A causal split between harder random-panel tasks, reasoning/capture-version behavior, and current candidate-delivery semantics cannot be made from these archives alone."
+    },
+    "repeated_work": {
+      "finding": "No exact repeated tool calls within a current stage were detected by canonical name+argument hashing. The historical control has repeated read/bash calls in multiple stages, so current missing candidates are not explained by a newly observed repeated-call loop.",
+      "caveat": "This detects exact repeated tool requests only; it does not measure semantically redundant reasoning or repeated long model contexts."
+    },
+    "rescue_throttling": {
+      "finding": "The current run is heavily rescue-censored: 20 six-hundred-second rescue timeouts and 20 one-second recovery/candidate timeout paths. These are configured behavior shared with the historical policy, but their incidence is much higher on the current random panel.",
+      "implication": "The 3/15 score is valid for this policy/configuration, while a claim about the underlying model's uncensored accuracy would be unsupported."
+    }
+  },
+  "recommendation": {
+    "next_comparison": "Use the already paired current RLM arm as the direct policy comparison: same random15 inputs, c15 service, seed 20260910, model, server, and checkpoint protocol. Keep the historical c4 6/15 confirmation result as a separate reference because its panel and concurrency differ.",
+    "do_not_claim": [
+      "Do not call current 3/15 a failure of the original policy relative to 6/15 without a panel/concurrency-matched repeat.",
+      "Do not call the current stage-censored result an uncapped model ceiling.",
+      "Do not attribute the proxy 502 BrokenPipe entries to model-server failure without an upstream response receipt."
+    ]
+  },
+  "paired_current_rlm_arm": {
+    "run_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm",
+    "command_sha256": "b65ec10791c9d8de6d6f911ed7fc7046b08d8d72c077b4ce673cb03a49eca978",
+    "shared_server_identity_sha256": "b1ed2fca45f824627711a4022c7a59f46804fc8ef39cfaa7a783c916fbeb1b45",
+    "shared_server_command_sha256": "0820304628b960f22af7f1e92fb4ef475091c2e39d0e1bc013b68751147e9104",
+    "shared_model_id": "qwen38-nvfp4",
+    "shared_base_url": "http://127.0.0.1:8017",
+    "shared_panel": "random15",
+    "shared_task_count": 15,
+    "shared_query_count": 23,
+    "shared_concurrency": 15,
+    "generation_seed": 20260910,
+    "plan_sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286",
+    "intentional_rlm_policy_differences": [
+      "disable_runtime_recovery",
+      "disable_direct_candidates",
+      "rlm_training_context",
+      "no_task_timeout",
+      "stop_on_training_pass"
+    ],
+    "interpretation": "Original and RLM are paired on the same frozen panel/model/server/concurrency/seed binding; these RLM-only flags are intentional policy factors."
+  }
+}

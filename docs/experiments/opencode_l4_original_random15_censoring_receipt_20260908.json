@@ -1,0 +1,104 @@
+{
+  "schema": "opencode-l4-original-random15-censoring-receipt-v1",
+  "as_of_utc": "2026-09-08T21:52:07.268628+00:00",
+  "run_id": "opencode_original_random15_l4_native_tools_verified_20260908",
+  "run_root": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908",
+  "purpose": "bind the completed checkpoint and explicitly classify stage-timeout censoring",
+  "label_safety": {
+    "panel_manifest_query_labels_in_bundle": false,
+    "dispatch_labels_on_remote": false,
+    "host_only_checkpoint_scoring": true,
+    "no_query_solution_or_prediction_content_read": true
+  },
+  "binding": {
+    "panel_manifest_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/PANEL_MANIFEST.json",
+    "panel_manifest_sha256": "b053334984c414d5ff6a611b2e4fe170aae820519ef6ac6ec724b2686e01cd02",
+    "panel_protocol": "arc-label-free-fixed-panels-v1",
+    "panel_name": "confirm",
+    "task_count": 15,
+    "query_count": 23,
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "records_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/pilot/records.json",
+    "records_sha256": "41956b1db7e000a82e3170cbd9c453f17719eb97b0f25c8d8b862840531be46c",
+    "dispatch_receipt_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/DISPATCH_RECEIPT.json",
+    "dispatch_receipt_sha256": "1a2642fcf21888f3e07b1d0c014d2a15e2549420329b1f3a8680a612bc189fcf",
+    "dispatch_status": "dispatched",
+    "dispatch_argv_sha256": "ba5f2fa8829624508558107abed89e501e88c8e245f74745c621d2b2f8f686cb",
+    "public_clock_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/PUBLIC_CLOCK.json",
+    "public_clock_sha256": "e3beadee34d156d457ffaf9323a72af90f8b406e1f1c2da52d0f29622ab13654",
+    "clock_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/CLOCK.json",
+    "clock_sha256": "7b6cac8549c41155905db03a003ec83b3600f99a925edbc471701988644a4bc9",
+    "server_ready_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/SERVER_READY.json",
+    "server_ready_sha256": "2da5d86727123d8c4707047782e8d6cd9f1f566bb2da061207e5f6d8373d5487",
+    "server_model_id": "qwen38-l4-tp4-context262144-v2",
+    "server_max_model_len": 262144,
+    "server_max_num_seqs": 15,
+    "server_tensor_parallel": 4
+  },
+  "protocol": {
+    "stage_timeout_seconds": 1200.0,
+    "no_task_timeout": false,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "concurrency": 15,
+    "records_rows": 23,
+    "task_groups": 15,
+    "source_written_task_groups": 1,
+    "training_verified_task_groups": 1,
+    "code_delivery_analysis_seconds_counts": {
+      "1200.0": 23
+    },
+    "task_seconds_min": 1205.26,
+    "task_seconds_median": 1818.43,
+    "task_seconds_max": 1818.58,
+    "stage_censoring": {
+      "total_stage_records": 111,
+      "timed_out_stage_records": 67,
+      "stage_total_by_name": {
+        "no_write_rescue": 22,
+        "post_code_primary_candidate": 22,
+        "post_code_second_candidate": 22,
+        "runtime_recovery": 22,
+        "solver": 23
+      },
+      "stage_timed_out_by_name": {
+        "no_write_rescue": 22,
+        "runtime_recovery": 22,
+        "solver": 23
+      },
+      "task_groups_with_any_timed_out_stage": 15,
+      "task_groups_total": 15
+    }
+  },
+  "final_checkpoint": {
+    "receipt_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/prediction_checkpoints_clockcorrected_20260908/3b96fc1f862ddbb5f912729bd3717797ce96297e1e39216923c8a0d1869bee06.receipt.json",
+    "receipt_sha256": "f2d325246e03ed7dd0a73d082b2bba0f27d5a7265bdb29471c35b24ac85ba225",
+    "checkpoint_id": "3b96fc1f862ddbb5f912729bd3717797ce96297e1e39216923c8a0d1869bee06",
+    "final": true,
+    "expected_tasks": 15,
+    "completed_tasks": 15,
+    "expected_queries": 23,
+    "completed_queries": 23,
+    "official_top1_points": 1.0,
+    "official_top2_points": 1.0,
+    "startup_inclusive_elapsed_seconds": 2291.660793542862,
+    "source_checkpoint_sequence": 17,
+    "source_checkpoint_unix": 1788854114.810816,
+    "records_sha256": "41956b1db7e000a82e3170cbd9c453f17719eb97b0f25c8d8b862840531be46c",
+    "submission_sha256": "c215c618c25b74d1f505c32c6020393ebc54d67d29340baf14fb8013a1166137",
+    "score_status": "final"
+  },
+  "classification": {
+    "throughput_label": "completed throughput reference",
+    "quality_label": "stage-timeout-censored quality snapshot",
+    "natural_completion": false,
+    "why_not_natural_completion": "Every one of the 15 task groups contains at least one timed-out model stage; the protocol explicitly set stage_timeout=1200 and no_task_timeout=false.",
+    "important_detail": "One task group wrote and verified a source, while the other 14 did not. The final 15/15 task and 23/23 query checkpoint therefore proves durable host-side coverage under the censored fallback pipeline, not uncensored model throughput.",
+    "comparison_rule": "Do not compare 2291.66 seconds as an uncapped/natural-completion control against GH200 runs."
+  },
+  "limitations": [
+    "The receipt binds a final host-side checkpoint and source records; it does not establish natural task termination.",
+    "The 1/15 top-1 and 1/15 top-2 points are host-only diagnostic scoring of the fixed panel, not a promotion claim.",
+    "The old DISPATCH_RECEIPT contains the dispatched argv and panel hashes but does not provide a complete run_id field; binding uses the immutable run path, panel manifest, records hash, clock hashes, and checkpoint identity."
+  ]
+}

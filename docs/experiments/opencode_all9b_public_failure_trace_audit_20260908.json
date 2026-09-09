@@ -1,0 +1,68 @@
+{
+  "schema": "opencode-all9b-public-failure-trace-audit-v1",
+  "observed_utc": "2026-09-08T20:33:02.284156+00:00",
+  "run_id": "opencode_rlm_all9b_random15_20260908",
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_all9b_random15_20260908/text/pilot",
+  "label_safe": {
+    "query_predictions_read": false,
+    "host_solutions_read": false,
+    "public_scores_used": false
+  },
+  "tasks": {
+    "6e4f6532": {
+      "runtime_seconds": 258.73,
+      "steps": 23,
+      "tool_counts": {"bash_completed": 22, "read_completed": 2, "write_or_edit": 0},
+      "tool_errors": 0,
+      "returncode": 0,
+      "timed_out": false,
+      "solver_source_bytes": 212,
+      "solver_source_initial_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_source_final_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "failure_kind": "no_candidate_user_clarification"
+    },
+    "aa4ec2a5": {
+      "runtime_seconds": 477.57,
+      "steps": 22,
+      "tool_counts": {"bash_completed": 18, "read_completed": 3, "glob_error": 1, "task_completed": 1, "write_or_edit": 0},
+      "glob_error": "ripgrep execution failed",
+      "returncode": 0,
+      "timed_out": false,
+      "solver_source_bytes": 212,
+      "solver_source_initial_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_source_final_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "failure_kind": "no_candidate_user_clarification"
+    }
+  },
+  "common_mechanism": "Both model trajectories performed inspection but never called write/edit and ended with an interactive clarification request; runtime, sandbox permissions, and server execution were healthy.",
+  "future_treatment": {
+    "kind": "opt_in_prompt_contract",
+    "module": "scripts/arc_opencode_autonomous_contract.py",
+    "active_run_modified": false
+  },
+  "native_continuation_audit": {
+    "raw_solver_event_log_omits_database_compaction": true,
+    "causal_status": "native_compaction_and_generic_continuation_verified; sole_cause_not_proven",
+    "tasks": {
+      "6e4f6532": {
+        "opencode_db_sha256": "c1169678084c8485663a6a30650648bc8785ce656d469b5989c7e1e6c47642ea",
+        "compaction_part_id": "prt_082acc6e5001tc23ODINXSweC5",
+        "compaction_unix_ms": 1788898756326,
+        "synthetic_continuation_part_id": "prt_082ad0ea0001JssCy2rFpv7T6m",
+        "synthetic_continuation_unix_ms": 1788898774688,
+        "synthetic_metadata": {"synthetic": true, "compaction_continue": true},
+        "post_continuation": "immediate_assistant_stop_without_further_tool_calls"
+      },
+      "aa4ec2a5": {
+        "opencode_db_sha256": "0fc4ec27b716dae49329840b059dfdbab6cb4741df327905fc67645256d35def",
+        "compaction_part_id": "prt_082aceada001X5QB7rjCIlOp9b",
+        "compaction_unix_ms": 1788898765530,
+        "synthetic_continuation_part_id": "prt_082ad47b000155DeDS1LOF6xYL",
+        "synthetic_continuation_unix_ms": 1788898789296,
+        "synthetic_metadata": {"synthetic": true, "compaction_continue": true},
+        "post_continuation": "two_additional_tool_call_turns_then_assistant_stop"
+      }
+    },
+    "inference_limit": "The continuation precedes the clarification response, but both tasks had already made no candidate write and no controlled no-compaction arm exists."
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": "opencode-l4-rlm-landlock-audit-v1",
+  "date": "2026-09-08",
+  "host": "vast instance50192591",
+  "landlock_abi_version": 4,
+  "direct_syscall_444_return": 4,
+  "bwrap_isolated_smoke": {
+    "status": "blocked",
+    "error_class": "namespace_permission",
+    "error": "No permissions to create new namespace",
+    "model_requests": 0
+  },
+  "landlock_file_network_smoke": {
+    "status": "passed",
+    "scratch_write": true,
+    "etc_hosts_read": true,
+    "outside_allowlist_read": "PermissionError",
+    "allowed_tcp_port": 18080,
+    "allowed_tcp_result": "connected",
+    "denied_tcp_port": 18081,
+    "denied_tcp_result": "PermissionError",
+    "model_requests": 0
+  },
+  "container_constraints": {
+    "seccomp": 2,
+    "unprivileged_userns_clone": 1,
+    "cap_sys_admin_in_effective": false,
+    "cap_sys_admin_in_bounding": false,
+    "docker_available": false,
+    "podman_available": false
+  },
+  "rlm_policy": {
+    "current_isolated_relay_required": true,
+    "landlock_direct_model_path_exists": true,
+    "landlock_rlm_ready": false,
+    "reason": "Landlock path does not expose LocalModelRelay helper rewrite, host-owned budget, deadline, and compaction controls"
+  },
+  "remote_evidence_paths": [
+    "/workspace/l4-landlock-smoke-20260908/RECEIPT.json",
+    "/workspace/l4-v530-rlm-compat-20260908/smoke_arc_rlm_sandbox_l4_20260908.py"
+  ],
+  "query_labels_used": false
+}

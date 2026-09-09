@@ -1,0 +1,53 @@
+{
+  "schema": "opencode-pseudocode-recovery-coder27-final-arm-audit-v1",
+  "generated_utc": "2026-09-09T10:03:20.392295608Z",
+  "scope": "coder27 arm only; parent recovery run still active in coder9",
+  "recovery": {
+    "run_id": "opencode_rlm_pseudocode_recovery_coders_random15_20260909",
+    "stage": "coder27",
+    "original_task_denominator": 15,
+    "eligible_task_count": 14,
+    "eligible_query_count": 21,
+    "excluded_task_ids": ["dd6b8c4b"],
+    "host_official_equivalent_top1_points": 6.5,
+    "host_official_equivalent_top2_points": 6.5,
+    "host_official_equivalent_top1_rate": 0.43333333333333335,
+    "host_official_equivalent_top2_rate": 0.43333333333333335,
+    "official_top1_points": null,
+    "official_top2_points": null,
+    "query_labels_used_only_host_side": true,
+    "query_outputs_deployed": false
+  },
+  "timing_seconds": {
+    "coder_startup_inclusive": 8033.509923458099,
+    "coder_generation_only": 7784.512000799179,
+    "teacher_reused_charge": 3964.9109160900116,
+    "teacher_plus_coder_charged": 11998.420839548111,
+    "matched_original_half_time_target": 1050.2663223743439,
+    "coder_to_target_ratio": 7.649021731265924,
+    "charged_to_target_ratio": 11.42416983572624
+  },
+  "autonomous27_comparison": {
+    "top1_points": 7.5,
+    "top2_points": 7.5,
+    "startup_inclusive_seconds": 10064.0446870327,
+    "comparison_is_causal": false,
+    "limitation": "handoff, runtime policy, and artifact path differ"
+  },
+  "status_fix": {
+    "arm_before": "unfinished",
+    "arm_after": "complete",
+    "parent_run_remains_root_gated": true
+  },
+  "evidence": {
+    "plan_sha256": "ec902e503ea1d4dafb782d9976448b84bdc86f6e059dcb7dfd1fbfe8ab17f1a7",
+    "cohort_sha256": "2213d71084f996c83595802bbec6b03af7a9c153aedd1dc6e33c125e0100b788",
+    "records_sha256": "38f84c031d2173c39527f35657c7caeaf635c9efc14b7eda53444a1030887b38",
+    "submission_sha256": "273d5edd024d5eb0f9fa062a1b6acfd415f412fa494261a4a5e7a22cac26fe6d",
+    "clock_sha256": "21aaeafed6d3d00c3dd76bcd6617ad71f869a3cde1984fb46c5352846927bfd4",
+    "final_observer_sidecar_sha256": "47f62f80b20b7461ceb1eb4d688e1a19229f29cc7121c3b30b3f05b549f1402a",
+    "autonomous27_clock_sha256": "0cc7fc1e2391985ff7644af6ac18ce0fee3bc39b5fc582956d89c6dc682498a5",
+    "autonomous27_records_sha256": "5971bb738965f80eb5fe5ef9d4c6b16a492c60c25e367389990e13810ebc9570",
+    "autonomous27_submission_sha256": "0e3f8e3b9a0059034a06ab35091bc003f4b76f5846fea1036a496523e40ea8c8"
+  }
+}

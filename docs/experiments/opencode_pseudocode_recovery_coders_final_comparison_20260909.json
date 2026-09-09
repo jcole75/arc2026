@@ -1,0 +1,58 @@
+{
+  "observed_unix": 1788950481.1510859,
+  "arms": [
+    {
+      "name": "coder27",
+      "status": "complete",
+      "official_equivalent_top1_points": 6.5,
+      "official_equivalent_top2_points": 6.5,
+      "arm_charged_elapsed_seconds": 11998.420839548111,
+      "teacher_startup_inclusive_seconds": 3964.9109160900116,
+      "finished_processes": 14,
+      "tokens_per_observed_task": 949731.5714285715
+    },
+    {
+      "name": "coder9",
+      "status": "complete",
+      "official_equivalent_top1_points": 2.0,
+      "official_equivalent_top2_points": 2.0,
+      "arm_charged_elapsed_seconds": 6587.584866523743,
+      "teacher_startup_inclusive_seconds": 3964.9109160900116,
+      "finished_processes": 14,
+      "tokens_per_observed_task": 2440454.9285714286
+    }
+  ],
+  "sidecar_final": {
+    "available_queries": 10,
+    "official_equivalent_top1": 0.2,
+    "official_equivalent_top2": 0.2,
+    "score_status": "scored",
+    "snapshot_id": "bd5effc0f7432f22f71dcf1c80c982eed1e1d9b2ab9525fdd61e57acf941be04",
+    "startup_inclusive_seconds": 2360.8598158359528,
+    "submission_durable_unix": 1788950085.816462,
+    "top1_points": 3.0,
+    "top2_points": 3.0
+  },
+  "sidecar_watch": {
+    "state": "complete",
+    "observed_unix": 1788950432.8619556,
+    "execution_valid": true,
+    "snapshot_id": "bd5effc0f7432f22f71dcf1c80c982eed1e1d9b2ab9525fdd61e57acf941be04",
+    "available_queries": 10,
+    "infrastructure_failures": 0,
+    "execution_id": "driver_start_v3"
+  },
+  "bindings": {
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/LIVE_STATUS.json": "d3e9f8556c82f72ba4054c59a20d1bc0ceedc08fddbf8a966c65870ba074c037",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/coder9/STATUS.json": "db3dd36d08a6599b1c48c083dcb645dee0e8024519401c457faf8cef07556460",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/coder9/output/records.json": "ddb9ed5d5861d0b89e24be0f39acbd4412394b841a8e2893d70381b5d23491c8",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/coder9/output/submission.json": "78d2f26738801bf446acf7d25e70c415468999c14b247edefde8b5bd5c8183a4",
+    "/media/jcole75/8T/arc2026-runs/opencode_recovery_live_candidate_capture_20260909/coder9/executions/driver_start_v3/HOST_SCORE_CURVE.json": "0533bd2aba3ad05af99a50b9079327082ce5fb1f682f140f6b0ddb315bbc0b42"
+  },
+  "limitations": [
+    "14 eligible teacher handoffs; excluded task contributes zero on original15",
+    "fixed public panel has6 prior collection/validation exposure IDs",
+    "sidecar compares selection/capture policy, not pure model effect",
+    "teacher cost charged in full for each arm"
+  ]
+}

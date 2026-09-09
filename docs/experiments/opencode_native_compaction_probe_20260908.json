@@ -1,0 +1,250 @@
+{
+  "agent_options_control": {
+    "configured_agent_option": "reasoning_effort=xhigh",
+    "http_status": 200,
+    "modelID": "options",
+    "variant": null
+  },
+  "arc_data_loaded": false,
+  "captured_requests": {
+    "compaction": [
+      {
+        "headers": {
+          "authorization": "<bearer redacted>",
+          "content-type": "application/json",
+          "user-agent": "opencode/1.18.21 ai-sdk/provider-utils/4.0.23 runtime/bun/1.3.14"
+        },
+        "messages": [
+          {
+            "content_len": 630,
+            "markers": {
+              "conversation": false,
+              "prior_summary": false,
+              "template": false
+            },
+            "role": "system"
+          },
+          {
+            "content_len": 1401,
+            "markers": {
+              "conversation": true,
+              "prior_summary": false,
+              "template": true
+            },
+            "role": "user"
+          }
+        ],
+        "path": "/v1/chat/completions",
+        "request": {
+          "max_tokens": 512,
+          "model": "compact",
+          "reasoning_effort": "none",
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          }
+        }
+      }
+    ],
+    "options_control": [
+      {
+        "headers": {
+          "authorization": "<bearer redacted>",
+          "content-type": "application/json",
+          "user-agent": "opencode/1.18.21 ai-sdk/provider-utils/4.0.23 runtime/bun/1.3.14"
+        },
+        "messages": [
+          {
+            "content_len": 9579,
+            "markers": {
+              "conversation": false,
+              "prior_summary": false,
+              "template": false
+            },
+            "role": "system"
+          },
+          {
+            "content_len": 46,
+            "markers": {
+              "conversation": false,
+              "prior_summary": false,
+              "template": false
+            },
+            "role": "user"
+          }
+        ],
+        "path": "/v1/chat/completions",
+        "request": {
+          "max_tokens": 1234,
+          "model": "options",
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          }
+        }
+      }
+    ],
+    "solver": [
+      {
+        "headers": {
+          "authorization": "<bearer redacted>",
+          "content-type": "application/json",
+          "user-agent": "opencode/1.18.21 ai-sdk/provider-utils/4.0.23 runtime/bun/1.3.14"
+        },
+        "messages": [
+          {
+            "content_len": 9577,
+            "markers": {
+              "conversation": false,
+              "prior_summary": false,
+              "template": false
+            },
+            "role": "system"
+          },
+          {
+            "content_len": 37,
+            "markers": {
+              "conversation": false,
+              "prior_summary": false,
+              "template": false
+            },
+            "role": "user"
+          }
+        ],
+        "path": "/v1/chat/completions",
+        "request": {
+          "max_tokens": 32768,
+          "model": "solver",
+          "reasoning_effort": "xhigh",
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          }
+        }
+      }
+    ],
+    "total_chat_requests": 3
+  },
+  "checks": {
+    "agent_options_reasoning_effort_not_emitted_without_variant": true,
+    "all_chat_authorizations_redacted": true,
+    "compaction_endpoint_is_chat_completions": true,
+    "compaction_max_tokens_512": true,
+    "compaction_reasoning_effort_none": true,
+    "compaction_request_seen": true,
+    "root_and_compaction_use_distinct_models": true,
+    "root_endpoint_is_chat_completions": true,
+    "root_max_tokens_32768": true,
+    "root_reasoning_effort_xhigh": true,
+    "root_request_seen": true
+  },
+  "created_utc": "2026-09-08T03:32:41.001402+00:00",
+  "effective_config": {
+    "agent": {
+      "build": {
+        "model": "fake/solver",
+        "options": {
+          "max_tokens": 32768,
+          "reasoningEffort": "xhigh"
+        },
+        "variant": "xhigh"
+      },
+      "compaction": {
+        "model": "fake/compact",
+        "options": {
+          "max_tokens": 512,
+          "reasoningEffort": "none"
+        },
+        "variant": "none"
+      },
+      "options_probe": {
+        "model": "fake/options",
+        "options": {
+          "max_tokens": 1234,
+          "reasoning_effort": "xhigh"
+        }
+      }
+    },
+    "compaction": {
+      "auto": true,
+      "reserved": 256
+    },
+    "model": "fake/solver",
+    "provider": {
+      "fake": {
+        "models": {
+          "compact": {
+            "id": "compact",
+            "limit": {
+              "context": 65536,
+              "output": 512
+            },
+            "reasoning": true,
+            "tool_call": false,
+            "variants": {
+              "none": {
+                "reasoningEffort": "none"
+              }
+            }
+          },
+          "options": {
+            "id": "options",
+            "limit": {
+              "context": 65536,
+              "output": 1234
+            },
+            "reasoning": true,
+            "tool_call": false
+          },
+          "solver": {
+            "id": "solver",
+            "limit": {
+              "context": 65536,
+              "output": 32768
+            },
+            "reasoning": true,
+            "tool_call": true,
+            "variants": {
+              "xhigh": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          }
+        },
+        "npm": "@ai-sdk/openai-compatible"
+      }
+    },
+    "small_model": "fake/compact"
+  },
+  "explicit_summarize": {
+    "expected_hidden_agent_model": "fake/compact",
+    "http_status": 200,
+    "requested_model": "fake/solver",
+    "response_boolean": true
+  },
+  "gpu_calls": false,
+  "interpretation": {
+    "agent_options_control": "An agent.options.reasoning_effort value alone was tested on a separate synthetic agent; it was not serialized by the OpenAI-compatible body in this build. Use a model variant for this transport.",
+    "api_payload_precedence": "The explicit summarize body requested fake/solver; the hidden compaction agent routed the actual request to fake/compact.",
+    "compaction_route": "agent.compaction.model=fake/compact, variant=none -> reasoning_effort=none, max_tokens=512",
+    "solver_route": "agent.build.model=fake/solver, variant=xhigh -> reasoning_effort=xhigh, max_tokens=32768",
+    "supported_route": "provider.models.<model>.variants.<variant>.reasoningEffort, selected by agent.<name>.variant"
+  },
+  "network_calls": false,
+  "opencode": {
+    "binary_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+    "path": "/home/jcole75/.opencode/bin/opencode",
+    "version": "1.18.21"
+  },
+  "query_labels_loaded": false,
+  "schema": "opencode-native-compaction-probe/v1",
+  "solver_prompt": {
+    "http_status": 200,
+    "modelID": "solver",
+    "providerID": "fake",
+    "variant": "xhigh"
+  },
+  "status": "PASS",
+  "synthetic_only": true,
+  "temporary_directory": "/tmp/opencode-native-compaction-probe-yj8ub3ho"
+}

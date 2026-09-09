@@ -1,0 +1,179 @@
+{
+  "schema": "opencode_rlm_nonthinking_tail_audit_v1",
+  "as_of_utc": "2026-09-09T00:20:06Z",
+  "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+  "scope": {
+    "training_only": true,
+    "query_inputs_read": false,
+    "query_outputs_read": false,
+    "host_scores_read": false,
+    "remote_access": "read-only SSH",
+    "raw_reasoning_reproduced_in_report": false
+  },
+  "sources": {
+    "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch",
+    "current_task_raw": "scratch_2d0172a1/.sandbox/opencode.raw.stdout",
+    "completed_task_raw": [
+      "scratch_6e4f6532/.sandbox/opencode.raw.stdout",
+      "scratch_aa4ec2a5/.sandbox/opencode.raw.stdout"
+    ],
+    "records_snapshot": "/media/jcole75/8T/arc2026-runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/records.json"
+  },
+  "current_tail": {
+    "task_id": "2d0172a1",
+    "snapshot_is_active_and_mutable": true,
+    "raw_sha256_at_observation": "77034c0a40e3cd47f04a73e526fc3da425b10ec5c6db6dfd8afeab554eaeeb48",
+    "raw_bytes_at_observation": 2121047,
+    "event_span_seconds": 11720.654,
+    "event_counts": {
+      "step_start": 332,
+      "step_finish": 331,
+      "tool_use": 325,
+      "text": 233
+    },
+    "tool_counts": {
+      "bash": 183,
+      "read": 65,
+      "write": 34,
+      "edit": 41,
+      "grep": 1,
+      "todowrite": 1
+    },
+    "tool_errors": {
+      "write": 2,
+      "edit": 3,
+      "grep": 1
+    },
+    "training_repl": {
+      "calls": 7,
+      "errors": 1,
+      "error_class": "SyntaxError: unexpected unclosed parenthesis",
+      "code_chars": 7514,
+      "stdout_chars": 8285,
+      "largest_intercall_gap_seconds": 776.6,
+      "gap_seconds": [
+        11.3,
+        231.2,
+        125.8,
+        776.6,
+        198.2,
+        283.3
+      ]
+    },
+    "native_continuation_observation": {
+      "synthetic_text_events": 46,
+      "synthetic_text_length_each": 100,
+      "synthetic_payload_hashes_with_duplicates": 1,
+      "max_same_payload_count": 46,
+      "interpretation": "Captured synthetic continuation markers repeat; this is evidence of repeated native continuation/compaction boundaries, not a claim that every boundary caused the delay."
+    },
+    "reported_step_tokens": {
+      "steps": 331,
+      "input": 7260302,
+      "output": 1130058,
+      "reasoning": 0,
+      "total": 8390360,
+      "cache_read": 0,
+      "cache_write": 0,
+      "accounting_note": "These are captured step_finish fields. Treat input as reported provider usage; cached context may not be represented by these fields."
+    },
+    "solver_artifact": {
+      "solver_py_bytes": 212,
+      "solver_py_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_mtime_unix": 1788901476.3018758,
+      "observation": "No durable solver.py growth was visible after the long active trace; helper analysis files were created instead."
+    }
+  },
+  "completed_comparators": [
+    {
+      "task_id": "6e4f6532",
+      "raw_sha256": "86dcce0ec6e7dd1d9180d8801ce68b98e134f6702d9a28d4f2648f0b8146996d",
+      "event_span_seconds": 8723.926,
+      "event_counts": {
+        "step_start": 173,
+        "step_finish": 173,
+        "tool_use": 179,
+        "text": 114
+      },
+      "tool_counts": {
+        "bash": 102,
+        "read": 48,
+        "write": 26,
+        "edit": 3
+      },
+      "tool_errors": {
+        "bash": 1,
+        "write": 2
+      },
+      "synthetic_text_events": 27,
+      "training_repl_calls": 9,
+      "training_repl_errors": 0,
+      "reported_step_tokens": {
+        "input": 3656158,
+        "output": 800428,
+        "reasoning": 0,
+        "total": 4456586
+      },
+      "solver_py_bytes": 8088,
+      "solver_py_sha256": "6882e713f5c678074a2c4eaff448e9a0ec41472623893befe965270ace3bafc1"
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "raw_sha256": "7fdc803218d905afd4edb765d8f2b6a610e715da37f15579139c4cb80c74e9eb",
+      "event_span_seconds": 1514.368,
+      "event_counts": {
+        "step_start": 28,
+        "step_finish": 28,
+        "tool_use": 28,
+        "text": 20
+      },
+      "tool_counts": {
+        "bash": 18,
+        "read": 3,
+        "write": 7
+      },
+      "tool_errors": {
+        "write": 2
+      },
+      "synthetic_text_events": 3,
+      "training_repl_calls": 10,
+      "training_repl_errors": 1,
+      "reported_step_tokens": {
+        "input": 483774,
+        "output": 84183,
+        "reasoning": 0,
+        "total": 567957
+      },
+      "solver_py_bytes": 3630,
+      "solver_py_sha256": "2d82a4648c2a01e1ce87b4a095290f53154ddf4a98cb3abd42e0cd14b12cfae3"
+    }
+  ],
+  "findings": [
+    {
+      "id": "artifact_delivery_lag",
+      "evidence": "2d0172a1 has 325 tool calls across roughly 3.26 hours, but solver.py remains the 212-byte initial stub; 6e4f6532 and aa4ec2a5 ended with 8088-byte and 3630-byte solver files.",
+      "interpretation": "This supports delayed durable artifact production in the observed tail. It does not identify native compaction as the sole cause or prove that an earlier candidate was never written."
+    },
+    {
+      "id": "analysis_churn",
+      "evidence": "The tail used 183 bash, 65 read, 41 edit, and 34 write calls; repeated reads included solver.py (14) and tests.py (12), while many edits targeted fit*.py helpers. There were 6 recorded tool errors.",
+      "interpretation": "The trace shows substantial helper-script/inspection churn before a durable solver artifact, beyond the short completed comparator aa4ec2a5."
+    },
+    {
+      "id": "continuation_boundary",
+      "evidence": "The active trace contains 46 same-length synthetic continuation markers with one repeated payload hash; every marker was paired with a native text event, while the treatment config keeps root thinking enabled and only routes compaction to the compact alias.",
+      "interpretation": "Native continuation/compaction activity is real in the trace. The repeated marker is a plausible continuity burden, but the trace alone cannot separate its causal wall time from model/tool work."
+    },
+    {
+      "id": "repl_friction",
+      "evidence": "The tail has only 7 persistent REPL calls over 3.26 hours, one syntax error, and a maximum inter-call gap of 776.6 seconds. This is weaker persistent-REPL use than the completed comparators (9 and 10 calls).",
+      "interpretation": "REPL underuse and one failed cell are measurable friction, but not enough evidence for a new independent intervention while the artifact-contract arm is pending."
+    }
+  ],
+  "recommendation": {
+    "primary": "Keep the queued autonomous-artifact-contract arm as the next one-factor test; it directly addresses the observed absence of a durable solver artifact and avoids confounding the already queued compaction treatment.",
+    "measurement": "Add or retain source-write and post-compaction timestamps in the receipt so a later run can distinguish delayed publication from native continuation overhead without inspecting query scores.",
+    "contingent_followup": "Only if the contract arm still leaves the solver stub, isolate one post-compaction continuation reminder or structured state-ledger treatment; do not combine it with another prompt/runtime change.",
+    "no_accuracy_claim": true
+  }
+}

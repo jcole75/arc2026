@@ -1,0 +1,180 @@
+{
+  "schema": "rlm-candidate-timing-v1",
+  "created_utc": "2026-09-08T04:13:35.298004+00:00",
+  "source_records": "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/pilot/records.json",
+  "source_records_sha256": "c9c0acceed7386aefe104a8212b4bc579b8939b69ce66a72118042d63cd955f3",
+  "query_correctness_used": false,
+  "tasks": [
+    {
+      "task_id": "16b78196",
+      "task_seconds": 2888.53,
+      "solver_stage_seconds": 2887.41,
+      "first_nonstub_validation_seconds": 2503.862,
+      "first_training_pass_seconds": 2886.691,
+      "post_pass_tail_upper_bound_seconds": 1.8390000000003965,
+      "nonstub_versions_validated": 2,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.8668291483903577
+    },
+    {
+      "task_id": "2d0172a1",
+      "task_seconds": 6551.19,
+      "solver_stage_seconds": 6550.52,
+      "first_nonstub_validation_seconds": 6550.258,
+      "first_training_pass_seconds": 6550.258,
+      "post_pass_tail_upper_bound_seconds": 0.931999999999789,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9998577357701426
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "task_seconds": 3233.86,
+      "solver_stage_seconds": 3233.31,
+      "first_nonstub_validation_seconds": 3158.339,
+      "first_training_pass_seconds": 3233.049,
+      "post_pass_tail_upper_bound_seconds": 0.8110000000001492,
+      "nonstub_versions_validated": 2,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9766467936150606
+    },
+    {
+      "task_id": "58490d8a",
+      "task_seconds": 347.35,
+      "solver_stage_seconds": 346.8,
+      "first_nonstub_validation_seconds": 346.551,
+      "first_training_pass_seconds": 346.551,
+      "post_pass_tail_upper_bound_seconds": 0.799000000000035,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9976997265006476
+    },
+    {
+      "task_id": "6e4f6532",
+      "task_seconds": 4615.37,
+      "solver_stage_seconds": 4613.09,
+      "first_nonstub_validation_seconds": 4612.794,
+      "first_training_pass_seconds": 4612.794,
+      "post_pass_tail_upper_bound_seconds": 2.576000000000022,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9994418648992388
+    },
+    {
+      "task_id": "7b3084d4",
+      "task_seconds": 8552.34,
+      "solver_stage_seconds": 8550.63,
+      "first_nonstub_validation_seconds": 8550.328,
+      "first_training_pass_seconds": 8550.328,
+      "post_pass_tail_upper_bound_seconds": 2.0120000000006257,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9997647427487681
+    },
+    {
+      "task_id": "88bcf3b4",
+      "task_seconds": 5188.27,
+      "solver_stage_seconds": 5186.59,
+      "first_nonstub_validation_seconds": 3930.339,
+      "first_training_pass_seconds": 5186.319,
+      "post_pass_tail_upper_bound_seconds": 1.9510000000000218,
+      "nonstub_versions_validated": 2,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.7575432658670423
+    },
+    {
+      "task_id": "8e5c0c38",
+      "task_seconds": 1032.5,
+      "solver_stage_seconds": 1031.88,
+      "first_nonstub_validation_seconds": 1031.668,
+      "first_training_pass_seconds": 1031.668,
+      "post_pass_tail_upper_bound_seconds": 0.8320000000001073,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9991941888619854
+    },
+    {
+      "task_id": "8f3a5a89",
+      "task_seconds": 1327.39,
+      "solver_stage_seconds": 1325.78,
+      "first_nonstub_validation_seconds": 662.978,
+      "first_training_pass_seconds": 1325.591,
+      "post_pass_tail_upper_bound_seconds": 1.7990000000002055,
+      "nonstub_versions_validated": 2,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.4994598422468151
+    },
+    {
+      "task_id": "981571dc",
+      "task_seconds": 867.5,
+      "solver_stage_seconds": 866.28,
+      "first_nonstub_validation_seconds": 866.065,
+      "first_training_pass_seconds": 866.065,
+      "post_pass_tail_upper_bound_seconds": 1.4349999999999454,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9983458213256485
+    },
+    {
+      "task_id": "a32d8b75",
+      "task_seconds": 2363.48,
+      "solver_stage_seconds": 2362.93,
+      "first_nonstub_validation_seconds": 2217.902,
+      "first_training_pass_seconds": 2362.696,
+      "post_pass_tail_upper_bound_seconds": 0.7840000000001055,
+      "nonstub_versions_validated": 2,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9384052329615652
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "task_seconds": 1201.46,
+      "solver_stage_seconds": 1200.93,
+      "first_nonstub_validation_seconds": 1166.373,
+      "first_training_pass_seconds": 1200.699,
+      "post_pass_tail_upper_bound_seconds": 0.7609999999999673,
+      "nonstub_versions_validated": 2,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.970796364423285
+    },
+    {
+      "task_id": "db695cfb",
+      "task_seconds": 461.04,
+      "solver_stage_seconds": 459.79,
+      "first_nonstub_validation_seconds": 459.596,
+      "first_training_pass_seconds": 459.596,
+      "post_pass_tail_upper_bound_seconds": 1.4440000000000168,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.996867950720111
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "task_seconds": 1303.78,
+      "solver_stage_seconds": 1303.19,
+      "first_nonstub_validation_seconds": 1303.004,
+      "first_training_pass_seconds": 1303.004,
+      "post_pass_tail_upper_bound_seconds": 0.7760000000000673,
+      "nonstub_versions_validated": 1,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.9994048075595575
+    },
+    {
+      "task_id": "faa9f03d",
+      "task_seconds": 5259.4,
+      "solver_stage_seconds": 5258.14,
+      "first_nonstub_validation_seconds": 1981.634,
+      "first_training_pass_seconds": 5257.904,
+      "post_pass_tail_upper_bound_seconds": 1.495999999999185,
+      "nonstub_versions_validated": 5,
+      "stop_reason": "validated_watch",
+      "first_candidate_fraction_of_task_time": 0.3767794805491121
+    }
+  ],
+  "task_count": 15,
+  "training_passes_observed": 15,
+  "median_first_nonstub_validation_seconds": 1981.634,
+  "median_first_candidate_fraction_of_task_time": 0.996867950720111,
+  "max_post_pass_tail_upper_bound_seconds": 2.576000000000022,
+  "validated_watch_stops": 15
+}

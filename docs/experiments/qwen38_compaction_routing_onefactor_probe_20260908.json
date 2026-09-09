@@ -1,0 +1,325 @@
+{
+  "arc_data_loaded": false,
+  "checks": {
+    "contract.compact_agent_bound": true,
+    "contract.compact_agent_variant_absent": true,
+    "contract.compact_alias_uses_same_served_id": true,
+    "contract.no_small_model_added": true,
+    "contract.no_top_level_compaction_added": true,
+    "contract.only_explicit_thinking_switch": true,
+    "contract.root_config_unchanged": true,
+    "contract.root_uses_implicit_id": true,
+    "contract.same_context_limit": true,
+    "contract.same_model_capabilities": true,
+    "contract.same_output_limit": true,
+    "contract.stale_caller_option_preserved": true,
+    "contract.stale_compact_limit_repaired": true,
+    "contract.stale_compact_variant_removed": true,
+    "contract.stale_generation_keys_removed": true,
+    "contract.stale_variant_removed": true,
+    "native.authorization_headers_redacted": true,
+    "native.compaction_native_limit_32000": true,
+    "native.compaction_reasoning_effort_absent": true,
+    "native.compaction_request_seen": true,
+    "native.compaction_template_switch_false": true,
+    "native.compaction_uses_served_id": true,
+    "native.effective_root_id_implicit": true,
+    "native.models_endpoint_ok": true,
+    "native.solver_native_limit_32000": true,
+    "native.solver_reasoning_effort_absent": true,
+    "native.solver_request_seen": true,
+    "native.solver_template_switch_absent": true,
+    "native.solver_uses_served_id": true,
+    "old_proof_preserved": true
+  },
+  "created_utc": "2026-09-08T04:41:19.301026+00:00",
+  "external_network_calls": false,
+  "gpu_calls": false,
+  "loopback_network_calls": true,
+  "native_harness": {
+    "baseline_shape": {
+      "implicit_model_id": true
+    },
+    "captured_requests": {
+      "compaction": [
+        {
+          "headers": {
+            "content-type": "application/json",
+            "user-agent": "opencode/1.18.21 ai-sdk/provider-utils/4.0.23 runtime/bun/1.3.14"
+          },
+          "messages": [
+            {
+              "content_len": 630,
+              "markers": {
+                "conversation": false,
+                "prior_summary": false,
+                "template": false
+              },
+              "role": "system"
+            },
+            {
+              "content_len": 1397,
+              "markers": {
+                "conversation": true,
+                "prior_summary": false,
+                "template": true
+              },
+              "role": "user"
+            }
+          ],
+          "path": "/v1/chat/completions",
+          "request": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            },
+            "max_tokens": 32000,
+            "model": "qwen38-nvfp4",
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            }
+          }
+        }
+      ],
+      "solver_default": [
+        {
+          "headers": {
+            "content-type": "application/json",
+            "user-agent": "opencode/1.18.21 ai-sdk/provider-utils/4.0.23 runtime/bun/1.3.14"
+          },
+          "messages": [
+            {
+              "content_len": 9604,
+              "markers": {
+                "conversation": false,
+                "prior_summary": false,
+                "template": false
+              },
+              "role": "system"
+            },
+            {
+              "content_len": 33,
+              "markers": {
+                "conversation": false,
+                "prior_summary": false,
+                "template": false
+              },
+              "role": "user"
+            }
+          ],
+          "path": "/v1/chat/completions",
+          "request": {
+            "max_tokens": 32000,
+            "model": "qwen38-nvfp4",
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            }
+          }
+        }
+      ],
+      "total_chat_requests": 2
+    },
+    "checks": {
+      "authorization_headers_redacted": true,
+      "compaction_native_limit_32000": true,
+      "compaction_reasoning_effort_absent": true,
+      "compaction_request_seen": true,
+      "compaction_template_switch_false": true,
+      "compaction_uses_served_id": true,
+      "effective_root_id_implicit": true,
+      "models_endpoint_ok": true,
+      "solver_native_limit_32000": true,
+      "solver_reasoning_effort_absent": true,
+      "solver_request_seen": true,
+      "solver_template_switch_absent": true,
+      "solver_uses_served_id": true
+    },
+    "effective_config": {
+      "agent": {
+        "compaction": {
+          "model": "llama.cpp/qwen38-nvfp4-compact",
+          "options": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
+        }
+      },
+      "compaction": null,
+      "model": "llama.cpp/qwen38-nvfp4",
+      "provider": {
+        "llama.cpp": {
+          "models": {
+            "qwen38-nvfp4": {
+              "limit": {
+                "context": 65536,
+                "output": 32768
+              }
+            },
+            "qwen38-nvfp4-compact": {
+              "id": "qwen38-nvfp4",
+              "limit": {
+                "context": 65536,
+                "output": 32768
+              }
+            }
+          },
+          "npm": "@ai-sdk/openai-compatible"
+        }
+      },
+      "small_model": null
+    },
+    "explicit_summarize": {
+      "http_status": 200,
+      "response_boolean": true
+    },
+    "models_status": 200,
+    "opencode": {
+      "binary_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+      "path": "/home/jcole75/.opencode/bin/opencode",
+      "version": "1.18.21"
+    },
+    "policy_contract": {
+      "checks": {
+        "compact_agent_bound": true,
+        "compact_agent_variant_absent": true,
+        "compact_alias_uses_same_served_id": true,
+        "no_small_model_added": true,
+        "no_top_level_compaction_added": true,
+        "only_explicit_thinking_switch": true,
+        "root_config_unchanged": true,
+        "root_uses_implicit_id": true,
+        "same_context_limit": true,
+        "same_model_capabilities": true,
+        "same_output_limit": true,
+        "stale_caller_option_preserved": true,
+        "stale_compact_limit_repaired": true,
+        "stale_compact_variant_removed": true,
+        "stale_generation_keys_removed": true,
+        "stale_variant_removed": true
+      },
+      "compact_agent_model": "llama.cpp/qwen38-nvfp4-compact",
+      "compact_agent_variant_absent": true,
+      "compact_alias_id": "qwen38-nvfp4",
+      "compact_limit": {
+        "context": 65536,
+        "output": 32768
+      },
+      "compact_options": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "compact_options_only_thinking_switch": true,
+      "interface": "apply_compaction_thinking_only_policy(existing_config, provider_id='llama.cpp', served_model_id='qwen38-nvfp4')",
+      "no_small_model_added": true,
+      "no_top_level_compaction_added": true,
+      "root_config_unchanged": true,
+      "root_limit": {
+        "context": 65536,
+        "output": 32768
+      },
+      "root_model_id_field_present": false,
+      "same_limit": true,
+      "same_model_capabilities": {},
+      "stale_migration": {
+        "caller_option_preserved": true,
+        "compact_agent": {
+          "model": "llama.cpp/qwen38-nvfp4-compact",
+          "options": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            },
+            "keep": "caller-option"
+          }
+        },
+        "compact_limit": {
+          "context": 65536,
+          "output": 32768
+        },
+        "compact_variants": null,
+        "old_generation_keys_absent": true,
+        "variant_absent": true
+      }
+    },
+    "provider_id": "llama.cpp",
+    "solver_prompt": {
+      "http_status": 200,
+      "modelID": "qwen38-nvfp4",
+      "providerID": "llama.cpp"
+    }
+  },
+  "old_proof": {
+    "path": "/home/jcole75/arc2026/docs/experiments/qwen38_compaction_routing_probe_20260908.json",
+    "preserved": true,
+    "sha256": "3f4330b903f5020a727ffa290fd1d432fd174673e0165ee54ad06beb0c8cdf2b"
+  },
+  "policy_contract": {
+    "checks": {
+      "compact_agent_bound": true,
+      "compact_agent_variant_absent": true,
+      "compact_alias_uses_same_served_id": true,
+      "no_small_model_added": true,
+      "no_top_level_compaction_added": true,
+      "only_explicit_thinking_switch": true,
+      "root_config_unchanged": true,
+      "root_uses_implicit_id": true,
+      "same_context_limit": true,
+      "same_model_capabilities": true,
+      "same_output_limit": true,
+      "stale_caller_option_preserved": true,
+      "stale_compact_limit_repaired": true,
+      "stale_compact_variant_removed": true,
+      "stale_generation_keys_removed": true,
+      "stale_variant_removed": true
+    },
+    "compact_agent_model": "llama.cpp/qwen38-nvfp4-compact",
+    "compact_agent_variant_absent": true,
+    "compact_alias_id": "qwen38-nvfp4",
+    "compact_limit": {
+      "context": 65536,
+      "output": 32768
+    },
+    "compact_options": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "compact_options_only_thinking_switch": true,
+    "interface": "apply_compaction_thinking_only_policy(existing_config, provider_id='llama.cpp', served_model_id='qwen38-nvfp4')",
+    "no_small_model_added": true,
+    "no_top_level_compaction_added": true,
+    "root_config_unchanged": true,
+    "root_limit": {
+      "context": 65536,
+      "output": 32768
+    },
+    "root_model_id_field_present": false,
+    "same_limit": true,
+    "same_model_capabilities": {},
+    "stale_migration": {
+      "caller_option_preserved": true,
+      "compact_agent": {
+        "model": "llama.cpp/qwen38-nvfp4-compact",
+        "options": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          },
+          "keep": "caller-option"
+        }
+      },
+      "compact_limit": {
+        "context": 65536,
+        "output": 32768
+      },
+      "compact_variants": null,
+      "old_generation_keys_absent": true,
+      "variant_absent": true
+    }
+  },
+  "query_labels_loaded": false,
+  "schema": "qwen38-compaction-onefactor-probe/v1",
+  "status": "PASS",
+  "synthetic_only": true
+}

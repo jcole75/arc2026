@@ -1,0 +1,686 @@
+{
+  "schema": "opencode-rlm-active-tail-metadata-v1",
+  "observed_unix": 1788868910.9386992,
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_public_eval120_uncapped_20260907",
+  "query_labels_read": false,
+  "solver_invocations": 0,
+  "tasks": [
+    {
+      "task_id": "3a25b0d8",
+      "observed_unix": 1788868910.9641936,
+      "trace_file": "opencode.raw.stdout",
+      "trace_sha256": "848cb608f72f3b89a8774a6961a3258f659f0bb61bfb49c3b404e16de0c47450",
+      "trace_bytes": 2659719,
+      "malformed_lines": 0,
+      "events": 1097,
+      "unique_tool_calls": 268,
+      "tool_counts": {
+        "glob": 2,
+        "bash": 125,
+        "read": 81,
+        "write": 30,
+        "edit": 24,
+        "todowrite": 5,
+        "invalid": 1
+      },
+      "tool_status_counts": {
+        "error": 4,
+        "completed": 264
+      },
+      "first_event_unix": 1788839033.408,
+      "last_event_unix": 1788868712.536,
+      "observed_event_span_seconds": 29679.128,
+      "repl_command_mentions": 15,
+      "last_repl_command_unix": 1788841939.795,
+      "completed_step_count": 294,
+      "raw_native_token_fields": {
+        "total": 8801018,
+        "input": 7181379,
+        "output": 1619639,
+        "reasoning": 0
+      },
+      "completed_nonempty_reads": 79,
+      "identical_read_repeats": 41,
+      "explicit_python_write_edit_events": [
+        {
+          "filename": "verify_model.py",
+          "timestamp_ms": 1788844998632,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_model.py",
+          "timestamp_ms": 1788845005203,
+          "status": "completed"
+        },
+        {
+          "filename": "explore_autocorr.py",
+          "timestamp_ms": 1788845326471,
+          "status": "completed"
+        },
+        {
+          "filename": "explore_match.py",
+          "timestamp_ms": 1788846766131,
+          "status": "completed"
+        },
+        {
+          "filename": "explore_frame.py",
+          "timestamp_ms": 1788847462811,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze1.py",
+          "timestamp_ms": 1788850756086,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze2.py",
+          "timestamp_ms": 1788850790002,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze2.py",
+          "timestamp_ms": 1788850800300,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze3.py",
+          "timestamp_ms": 1788850815438,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze4.py",
+          "timestamp_ms": 1788850974122,
+          "status": "completed"
+        },
+        {
+          "filename": "reverify.py",
+          "timestamp_ms": 1788854513525,
+          "status": "completed"
+        },
+        {
+          "filename": "reverify.py",
+          "timestamp_ms": 1788854700878,
+          "status": "completed"
+        },
+        {
+          "filename": "copy_extract.py",
+          "timestamp_ms": 1788854790287,
+          "status": "completed"
+        },
+        {
+          "filename": "dump_out.py",
+          "timestamp_ms": 1788854843027,
+          "status": "completed"
+        },
+        {
+          "filename": "dump_in.py",
+          "timestamp_ms": 1788854851856,
+          "status": "completed"
+        },
+        {
+          "filename": "correlate.py",
+          "timestamp_ms": 1788855055983,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_final.py",
+          "timestamp_ms": 1788858891267,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_keys.py",
+          "timestamp_ms": 1788861268107,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_keys.py",
+          "timestamp_ms": 1788861502645,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_keys.py",
+          "timestamp_ms": 1788861532288,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_keys.py",
+          "timestamp_ms": 1788861532596,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_true.py",
+          "timestamp_ms": 1788861779299,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788863148475,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788863342154,
+          "status": "completed"
+        },
+        {
+          "filename": "dump_dp2.py",
+          "timestamp_ms": 1788863501935,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788864365568,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788864366805,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788864495801,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788864507882,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788864770023,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788865257205,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788865282579,
+          "status": "completed"
+        },
+        {
+          "filename": "verify_dp2.py",
+          "timestamp_ms": 1788865333239,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788865643521,
+          "status": "completed"
+        },
+        {
+          "filename": "debug_pair0.py",
+          "timestamp_ms": 1788865975375,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788866528609,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788866529419,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788866701783,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788866710989,
+          "status": "completed"
+        },
+        {
+          "filename": "dump0.py",
+          "timestamp_ms": 1788866804356,
+          "status": "completed"
+        },
+        {
+          "filename": "debug_frames.py",
+          "timestamp_ms": 1788867399210,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788867517096,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788867659512,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788867736076,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788867887985,
+          "status": "completed"
+        },
+        {
+          "filename": "score_hyps.py",
+          "timestamp_ms": 1788867894887,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_size.py",
+          "timestamp_ms": 1788868061461,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_size2.py",
+          "timestamp_ms": 1788868125703,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_size3.py",
+          "timestamp_ms": 1788868205296,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_size4.py",
+          "timestamp_ms": 1788868257840,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_size5.py",
+          "timestamp_ms": 1788868271362,
+          "status": "completed"
+        },
+        {
+          "filename": "dump_marked.py",
+          "timestamp_ms": 1788868288225,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze_frame_rank.py",
+          "timestamp_ms": 1788868545054,
+          "status": "completed"
+        },
+        {
+          "filename": "solver.py",
+          "timestamp_ms": 1788868712536,
+          "status": "completed"
+        }
+      ],
+      "current_python_files": 33,
+      "solver_bytes": 13510,
+      "solver_sha256": "d1fa407b5581ecc6d52376fdcad59deb83ede8c0d47a9a7049622615743e0aaf",
+      "solver_matches_initial_stub": false,
+      "solver_mtime_unix": 1788868712.2840204,
+      "latest_python_file_mtime_unix": 1788868712.2840204
+    },
+    {
+      "task_id": "8b7bacbf",
+      "observed_unix": 1788868910.9816682,
+      "trace_file": "opencode.raw.stdout",
+      "trace_sha256": "a5713cbb6860776b00b0ada33e29a5da9276362a70cd4910d893699c352e98f8",
+      "trace_bytes": 1913955,
+      "malformed_lines": 0,
+      "events": 789,
+      "unique_tool_calls": 195,
+      "tool_counts": {
+        "bash": 100,
+        "read": 63,
+        "invalid": 1,
+        "todowrite": 1,
+        "write": 17,
+        "edit": 13
+      },
+      "tool_status_counts": {
+        "completed": 192,
+        "error": 3
+      },
+      "first_event_unix": 1788848079.29,
+      "last_event_unix": 1788868854.15,
+      "observed_event_span_seconds": 20774.86,
+      "repl_command_mentions": 32,
+      "last_repl_command_unix": 1788852853.57,
+      "completed_step_count": 213,
+      "raw_native_token_fields": {
+        "total": 6306803,
+        "input": 5131634,
+        "output": 1175169,
+        "reasoning": 0
+      },
+      "completed_nonempty_reads": 62,
+      "identical_read_repeats": 28,
+      "explicit_python_write_edit_events": [
+        {
+          "filename": "analyze.py",
+          "timestamp_ms": 1788853163174,
+          "status": "completed"
+        },
+        {
+          "filename": "geom.py",
+          "timestamp_ms": 1788853391773,
+          "status": "completed"
+        },
+        {
+          "filename": "feat2.py",
+          "timestamp_ms": 1788855769297,
+          "status": "completed"
+        },
+        {
+          "filename": "feat2.py",
+          "timestamp_ms": 1788855777112,
+          "status": "completed"
+        },
+        {
+          "filename": "feat2.py",
+          "timestamp_ms": 1788855825636,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze2.py",
+          "timestamp_ms": 1788858243080,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze2.py",
+          "timestamp_ms": 1788858297830,
+          "status": "completed"
+        },
+        {
+          "filename": "verify.py",
+          "timestamp_ms": 1788861549064,
+          "status": "completed"
+        },
+        {
+          "filename": "verify.py",
+          "timestamp_ms": 1788861643733,
+          "status": "completed"
+        },
+        {
+          "filename": "verify.py",
+          "timestamp_ms": 1788861643927,
+          "status": "completed"
+        },
+        {
+          "filename": "verify.py",
+          "timestamp_ms": 1788862392133,
+          "status": "completed"
+        },
+        {
+          "filename": "feat3.py",
+          "timestamp_ms": 1788863936338,
+          "status": "completed"
+        },
+        {
+          "filename": "feat3.py",
+          "timestamp_ms": 1788865628737,
+          "status": "completed"
+        },
+        {
+          "filename": "dump.py",
+          "timestamp_ms": 1788865631651,
+          "status": "completed"
+        },
+        {
+          "filename": "dump2.py",
+          "timestamp_ms": 1788866030500,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze3.py",
+          "timestamp_ms": 1788866325301,
+          "status": "completed"
+        },
+        {
+          "filename": "analyze4.py",
+          "timestamp_ms": 1788867708381,
+          "status": "completed"
+        },
+        {
+          "filename": "render.py",
+          "timestamp_ms": 1788867891499,
+          "status": "completed"
+        },
+        {
+          "filename": "render.py",
+          "timestamp_ms": 1788867895396,
+          "status": "completed"
+        },
+        {
+          "filename": "render.py",
+          "timestamp_ms": 1788867902856,
+          "status": "completed"
+        },
+        {
+          "filename": "render2.py",
+          "timestamp_ms": 1788867971044,
+          "status": "completed"
+        },
+        {
+          "filename": "feats.py",
+          "timestamp_ms": 1788868134598,
+          "status": "completed"
+        },
+        {
+          "filename": "feats.py",
+          "timestamp_ms": 1788868182592,
+          "status": "completed"
+        },
+        {
+          "filename": "feats.py",
+          "timestamp_ms": 1788868186413,
+          "status": "completed"
+        },
+        {
+          "filename": "feats.py",
+          "timestamp_ms": 1788868204093,
+          "status": "completed"
+        },
+        {
+          "filename": "feats2.py",
+          "timestamp_ms": 1788868471835,
+          "status": "completed"
+        },
+        {
+          "filename": "full.py",
+          "timestamp_ms": 1788868556391,
+          "status": "completed"
+        },
+        {
+          "filename": "draw.py",
+          "timestamp_ms": 1788868588699,
+          "status": "completed"
+        },
+        {
+          "filename": "enc.py",
+          "timestamp_ms": 1788868698436,
+          "status": "completed"
+        },
+        {
+          "filename": "win.py",
+          "timestamp_ms": 1788868800254,
+          "status": "completed"
+        }
+      ],
+      "current_python_files": 22,
+      "solver_bytes": 212,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_matches_initial_stub": true,
+      "solver_mtime_unix": 1788848072.34458,
+      "latest_python_file_mtime_unix": 1788868800.017023
+    },
+    {
+      "task_id": "b6f77b65",
+      "observed_unix": 1788868910.9932747,
+      "trace_file": "opencode.raw.stdout",
+      "trace_sha256": "b5807453674b65aac228fecb3733cefc2a957605eb3485af4d537d7e56d19d08",
+      "trace_bytes": 825562,
+      "malformed_lines": 0,
+      "events": 388,
+      "unique_tool_calls": 101,
+      "tool_counts": {
+        "bash": 66,
+        "read": 34,
+        "write": 1
+      },
+      "tool_status_counts": {
+        "completed": 98,
+        "error": 3
+      },
+      "first_event_unix": 1788852965.388,
+      "last_event_unix": 1788868898.583,
+      "observed_event_span_seconds": 15933.195,
+      "repl_command_mentions": 24,
+      "last_repl_command_unix": 1788860326.545,
+      "completed_step_count": 110,
+      "raw_native_token_fields": {
+        "total": 3343732,
+        "input": 2423053,
+        "output": 920679,
+        "reasoning": 0
+      },
+      "completed_nonempty_reads": 33,
+      "identical_read_repeats": 24,
+      "explicit_python_write_edit_events": [
+        {
+          "filename": "analyze.py",
+          "timestamp_ms": 1788865188255,
+          "status": "error"
+        }
+      ],
+      "current_python_files": 4,
+      "solver_bytes": 212,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_matches_initial_stub": true,
+      "solver_mtime_unix": 1788852959.7580602,
+      "latest_python_file_mtime_unix": 1788852959.8401973
+    },
+    {
+      "task_id": "b9e38dc0",
+      "observed_unix": 1788868911.0055056,
+      "trace_file": "opencode.raw.stdout",
+      "trace_sha256": "a68d4577ff42af0494678c8f28f91d76e7d07e2e820827c98edaf5d3b9befb9e",
+      "trace_bytes": 938777,
+      "malformed_lines": 0,
+      "events": 472,
+      "unique_tool_calls": 119,
+      "tool_counts": {
+        "bash": 83,
+        "read": 32,
+        "glob": 1,
+        "write": 3
+      },
+      "tool_status_counts": {
+        "completed": 117,
+        "error": 2
+      },
+      "first_event_unix": 1788853691.381,
+      "last_event_unix": 1788868810.063,
+      "observed_event_span_seconds": 15118.682,
+      "repl_command_mentions": 10,
+      "last_repl_command_unix": 1788855631.089,
+      "completed_step_count": 129,
+      "raw_native_token_fields": {
+        "total": 3605775,
+        "input": 2735889,
+        "output": 869886,
+        "reasoning": 0
+      },
+      "completed_nonempty_reads": 32,
+      "identical_read_repeats": 26,
+      "explicit_python_write_edit_events": [
+        {
+          "filename": "analyze1.py",
+          "timestamp_ms": 1788866172176,
+          "status": "error"
+        },
+        {
+          "filename": "_analyze1.py",
+          "timestamp_ms": 1788866187015,
+          "status": "completed"
+        },
+        {
+          "filename": "_analyze2.py",
+          "timestamp_ms": 1788866921823,
+          "status": "completed"
+        }
+      ],
+      "current_python_files": 6,
+      "solver_bytes": 212,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_matches_initial_stub": true,
+      "solver_mtime_unix": 1788853685.9923003,
+      "latest_python_file_mtime_unix": 1788866921.6083887
+    },
+    {
+      "task_id": "e12f9a14",
+      "observed_unix": 1788868911.0166533,
+      "trace_file": "opencode.raw.stdout",
+      "trace_sha256": "fe6d748aac9c4b0fbd7c9d71adbc499d458ee8c31973fcf35a69fef17432668d",
+      "trace_bytes": 680947,
+      "malformed_lines": 0,
+      "events": 314,
+      "unique_tool_calls": 86,
+      "tool_counts": {
+        "bash": 51,
+        "read": 28,
+        "write": 1,
+        "edit": 3,
+        "invalid": 1,
+        "todowrite": 2
+      },
+      "tool_status_counts": {
+        "completed": 86
+      },
+      "first_event_unix": 1788858608.184,
+      "last_event_unix": 1788868683.914,
+      "observed_event_span_seconds": 10075.73,
+      "repl_command_mentions": 26,
+      "last_repl_command_unix": 1788868676.621,
+      "completed_step_count": 85,
+      "raw_native_token_fields": {
+        "total": 2706417,
+        "input": 2092010,
+        "output": 614407,
+        "reasoning": 0
+      },
+      "completed_nonempty_reads": 28,
+      "identical_read_repeats": 21,
+      "explicit_python_write_edit_events": [
+        {
+          "filename": "_extract.py",
+          "timestamp_ms": 1788861750219,
+          "status": "completed"
+        },
+        {
+          "filename": "_extract.py",
+          "timestamp_ms": 1788861752452,
+          "status": "completed"
+        },
+        {
+          "filename": "_extract.py",
+          "timestamp_ms": 1788861769295,
+          "status": "completed"
+        },
+        {
+          "filename": "_extract.py",
+          "timestamp_ms": 1788861776452,
+          "status": "completed"
+        }
+      ],
+      "current_python_files": 5,
+      "solver_bytes": 212,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "solver_matches_initial_stub": true,
+      "solver_mtime_unix": 1788858598.2992814,
+      "latest_python_file_mtime_unix": 1788861776.2905774
+    }
+  ],
+  "audit_script_sha256": "6a4177cc1465b61e2cf26b721ed59d6e654456748a694586f354076bc17be794",
+  "initial_stub_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+}

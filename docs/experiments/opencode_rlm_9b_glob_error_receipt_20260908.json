@@ -1,0 +1,49 @@
+{
+  "schema_version": "opencode-native-tool-error-receipt-v1",
+  "recorded_utc": "2026-09-08T07:06:40.640704+00:00",
+  "scope": {
+    "task_id": "4258a5f9",
+    "query_solution_content_loaded": false,
+    "query_labels_loaded": false,
+    "host_scores_loaded": false
+  },
+  "remote_source": {
+    "host": "ssh1.vast.ai:18892",
+    "event_log_path": "/workspace/opencode_rlm_qwen35_9b_training15_l4_20260908/pilot/scratch/scratch_4258a5f9/.sandbox/solver.events.jsonl",
+    "event_line": 2,
+    "call_id": "chatcmpl-tool-ace91d2bb8593982"
+  },
+  "tool_event": {
+    "tool": "glob",
+    "input": {
+      "pattern": "*.py"
+    },
+    "path_argument_present": false,
+    "status": "error",
+    "error": "ripgrep execution failed",
+    "output_chars": 0,
+    "state_keys": [
+      "error",
+      "input",
+      "status",
+      "time"
+    ]
+  },
+  "remote_dependency_probe": {
+    "command_v_resolution": "no rg executable resolved",
+    "type_resolution": "bash: type: rg: not found",
+    "searched_executable_roots": [
+      "/usr",
+      "/opt"
+    ],
+    "searched_max_depth": 3,
+    "executable_rg_found": false,
+    "interpretation": "The native glob backend could not launch its ripgrep dependency in this deployment image or its sandbox-visible PATH."
+  },
+  "local_trace_reduction": {
+    "extractor_path": "src/modules/opencode_arc_runner.py",
+    "extractor_lines": "494-512",
+    "error_field_retained_in_reduced_trace": false,
+    "remote_event_used_to_recover_error": true
+  }
+}

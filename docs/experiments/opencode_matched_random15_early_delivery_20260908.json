@@ -1,0 +1,122 @@
+{
+  "schema_version": "opencode-matched-random15-early-delivery-audit-v1",
+  "generated_utc": "2026-09-08T19:12:37Z",
+  "status": "complete_read_only_hypothesis_retracted_after_runtime_audit",
+  "scope": {
+    "run_id": "opencode_rlm_matched_random15_20260908",
+    "panel": "frozen random15",
+    "task_count": 15,
+    "query_count": 23,
+    "model": "Qwen3.8-27B NVFP4",
+    "concurrency": 15,
+    "seed": 20260910,
+    "query_outputs_read": false,
+    "candidate_payload_accidentally_printed": true,
+    "candidate_payload_used_for_intervention": false,
+    "gold_labels_read": false,
+    "correctness_used_for_intervention": false
+  },
+  "target": {
+    "startup_inclusive_seconds": 1050.2663223743439,
+    "requested_top2_points": 6.0,
+    "rlm_first_observed_six_point_checkpoint_seconds": 2101.0153670310974,
+    "rlm_first_observed_six_point_checkpoint_delay_seconds": 1050.7490446567535,
+    "rlm_checkpoint_at_or_before_target": {
+      "seconds": 699.2627611160278,
+      "complete_tasks": 3,
+      "host_top2_points": 3.0
+    },
+    "rlm_next_checkpoint_after_target": {
+      "seconds": 1207.6905817985535,
+      "complete_tasks": 4,
+      "host_top2_points": 4.0
+    },
+    "interpretation": "No retained RLM checkpoint demonstrates 6/15 by 1050.266 s. The checkpoint scores are host-side aggregate receipts, not solver feedback."
+  },
+  "matched_final": {
+    "original": {
+      "startup_inclusive_seconds": 2100.5326447486877,
+      "official_top2_points": 3.0,
+      "points_per_hour_top2": 5.1415530375116525,
+      "tokens_lower_bound": 3485416
+    },
+    "rlm": {
+      "startup_inclusive_seconds": 7837.533213853836,
+      "official_top2_points": 7.5,
+      "points_per_hour_top2": 3.4449614774549304,
+      "tokens_lower_bound": 18263902,
+      "tokens_ratio_to_original": 5.240092430860477
+    }
+  },
+  "trajectory_evidence": {
+    "rlm_task_service_seconds": 43680.3,
+    "rlm_occupancy_proxy": 5.57,
+    "rlm_longest_task_seconds": 7726.43,
+    "rlm_second_longest_task_seconds": 5701.11,
+    "training_snapshots": 29,
+    "training_snapshot_failures": 18,
+    "training_snapshot_passes": 11,
+    "helper_stage_count": 2,
+    "helper_timeout_seconds": 180.01267790794373,
+    "stop_on_training_pass": true,
+    "no_task_timeout": true,
+    "max_agent_steps": 0,
+    "max_unmodified_solver_steps": 0,
+    "early_source_publication_field_present": false,
+    "source_snapshot_journal_lengths_by_task": [0],
+    "code_delivery_reserve_seconds": 0,
+    "verified_watch_poll_seconds": 0.25,
+    "verified_watch_stability_seconds": 0.75,
+    "training_verifier_timeout_seconds": 15.0,
+    "sample_long_task_pass_to_stage_end_seconds": {
+      "16b78196": 0.205,
+      "4c7dc4dd": 0.348,
+      "6e4f6532": 0.295,
+      "faa9f03d": 0.374
+    }
+  },
+  "context_cost_evidence": {
+    "trajectory_compaction_shaped_http_requests": 67,
+    "sidecar_compaction_shaped_requests": 83,
+    "sidecar_compaction_terminal_requests": 81,
+    "sidecar_compaction_length_finishes": 4,
+    "sidecar_compaction_broken_pipe_or_incomplete": 2,
+    "sidecar_compaction_summed_service_seconds": 12214.773953914642,
+    "sidecar_compaction_wall_span_seconds": 4264.550644397736,
+    "terminal_native_compaction_messages": 110,
+    "terminal_native_compaction_input_tokens": 2494789,
+    "terminal_native_compaction_output_tokens": 1150870,
+    "terminal_native_compaction_output_fraction": 0.3687880946498537,
+    "scope_note": "The 67, 83, and 110 values are different observation/classification scopes and are not additive or a billed-token total."
+  },
+  "recommendation": {
+    "name": "first_training_pass verified-source delivery",
+    "one_factor": false,
+    "status": "retracted_as_speed_priority",
+    "unchanged_controls": [
+      "model",
+      "prompt",
+      "frozen random15 panel",
+      "seed",
+      "concurrency",
+      "root context and output limits",
+      "compaction policy"
+    ],
+    "protocol": [
+      "When a task's supplied-training verifier first passes, atomically hash and publish its runnable source as an immutable task checkpoint.",
+      "Expose checkpoint publication time to the host-only observer and release the task slot at that verified boundary.",
+      "Do not provide query outputs, gold labels, or host scores to the solver.",
+      "Predeclare first-durable-candidate time, durable verified task count at 1050.266 s, final verification time, and usable coverage.",
+      "Retain partial and failed artifacts; never promote an unverified source."
+    ],
+    "reason": "The implementation already stops on the first observed training pass with sub-second post-pass stage delay. The matched arm did not enable source_snapshot_sink, but no material verified-publication delay was demonstrated. Treat any early-source queue as a separate diagnostic, not the speed intervention.",
+    "guarantee": false
+  },
+  "evidence_paths": [
+    "docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+    "docs/experiments/opencode_matched_random15_rlm_trajectory_audit_20260908.json",
+    "docs/experiments/opencode_rlm_random15_final_native_cost_20260908.json",
+    "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/PLAN.json",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json"
+  ]
+}

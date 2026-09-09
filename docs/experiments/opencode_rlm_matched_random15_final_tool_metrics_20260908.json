@@ -1,0 +1,374 @@
+{
+  "aggregate": {
+    "duplicate_output_groups": 57,
+    "exact_duplicate_tool_outputs": 176,
+    "max_exact_duplicate_multiplicity": 31,
+    "output_bytes_gt_16k": 7,
+    "output_bytes_gt_4k": 64,
+    "output_bytes_gt_64k": 0,
+    "output_bytes_max": 23142,
+    "output_bytes_total": 1171512,
+    "status_counts": {
+      "completed": 675,
+      "error": 18
+    },
+    "tool_calls": 693,
+    "tool_counts": {
+      "bash": 404,
+      "edit": 56,
+      "glob": 4,
+      "grep": 2,
+      "invalid": 3,
+      "read": 195,
+      "todowrite": 1,
+      "write": 28
+    }
+  },
+  "per_task": [
+    {
+      "duplicate_output_groups": 5,
+      "exact_duplicate_tool_outputs": 10,
+      "max_exact_duplicate_multiplicity": 6,
+      "output_bytes_max": 15434,
+      "output_bytes_total": 72782,
+      "output_gt_16k": 0,
+      "output_gt_4k": 3,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 49,
+        "error": 2
+      },
+      "task_id": "16b78196",
+      "tool_calls": 51,
+      "tool_counts": {
+        "bash": 32,
+        "edit": 7,
+        "read": 10,
+        "write": 2
+      }
+    },
+    {
+      "duplicate_output_groups": 4,
+      "exact_duplicate_tool_outputs": 14,
+      "max_exact_duplicate_multiplicity": 6,
+      "output_bytes_max": 20478,
+      "output_bytes_total": 144907,
+      "output_gt_16k": 2,
+      "output_gt_4k": 7,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 80,
+        "error": 1
+      },
+      "task_id": "2d0172a1",
+      "tool_calls": 81,
+      "tool_counts": {
+        "bash": 57,
+        "edit": 1,
+        "invalid": 1,
+        "read": 18,
+        "write": 4
+      }
+    },
+    {
+      "duplicate_output_groups": 6,
+      "exact_duplicate_tool_outputs": 9,
+      "max_exact_duplicate_multiplicity": 3,
+      "output_bytes_max": 5552,
+      "output_bytes_total": 48674,
+      "output_gt_16k": 0,
+      "output_gt_4k": 1,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 53,
+        "error": 2
+      },
+      "task_id": "4c7dc4dd",
+      "tool_calls": 55,
+      "tool_counts": {
+        "bash": 40,
+        "glob": 2,
+        "read": 12,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 0,
+      "exact_duplicate_tool_outputs": 0,
+      "max_exact_duplicate_multiplicity": 1,
+      "output_bytes_max": 2878,
+      "output_bytes_total": 8940,
+      "output_gt_16k": 0,
+      "output_gt_4k": 0,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 12
+      },
+      "task_id": "58490d8a",
+      "tool_calls": 12,
+      "tool_counts": {
+        "bash": 8,
+        "read": 3,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 7,
+      "exact_duplicate_tool_outputs": 23,
+      "max_exact_duplicate_multiplicity": 14,
+      "output_bytes_max": 10475,
+      "output_bytes_total": 152907,
+      "output_gt_16k": 0,
+      "output_gt_4k": 11,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 87,
+        "error": 5
+      },
+      "task_id": "6e4f6532",
+      "tool_calls": 92,
+      "tool_counts": {
+        "bash": 56,
+        "edit": 16,
+        "glob": 1,
+        "read": 15,
+        "todowrite": 1,
+        "write": 3
+      }
+    },
+    {
+      "duplicate_output_groups": 2,
+      "exact_duplicate_tool_outputs": 3,
+      "max_exact_duplicate_multiplicity": 3,
+      "output_bytes_max": 2878,
+      "output_bytes_total": 20433,
+      "output_gt_16k": 0,
+      "output_gt_4k": 0,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 26,
+        "error": 1
+      },
+      "task_id": "7b3084d4",
+      "tool_calls": 27,
+      "tool_counts": {
+        "bash": 20,
+        "glob": 1,
+        "read": 5,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 5,
+      "exact_duplicate_tool_outputs": 21,
+      "max_exact_duplicate_multiplicity": 8,
+      "output_bytes_max": 16425,
+      "output_bytes_total": 110630,
+      "output_gt_16k": 1,
+      "output_gt_4k": 5,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 56,
+        "error": 1
+      },
+      "task_id": "88bcf3b4",
+      "tool_calls": 57,
+      "tool_counts": {
+        "bash": 27,
+        "edit": 1,
+        "read": 28,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 2,
+      "exact_duplicate_tool_outputs": 3,
+      "max_exact_duplicate_multiplicity": 3,
+      "output_bytes_max": 2878,
+      "output_bytes_total": 24428,
+      "output_gt_16k": 0,
+      "output_gt_4k": 0,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 23
+      },
+      "task_id": "8e5c0c38",
+      "tool_calls": 23,
+      "tool_counts": {
+        "bash": 16,
+        "read": 6,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 3,
+      "exact_duplicate_tool_outputs": 3,
+      "max_exact_duplicate_multiplicity": 2,
+      "output_bytes_max": 2878,
+      "output_bytes_total": 13728,
+      "output_gt_16k": 0,
+      "output_gt_4k": 0,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 20,
+        "error": 2
+      },
+      "task_id": "8f3a5a89",
+      "tool_calls": 22,
+      "tool_counts": {
+        "bash": 16,
+        "read": 3,
+        "write": 3
+      }
+    },
+    {
+      "duplicate_output_groups": 1,
+      "exact_duplicate_tool_outputs": 1,
+      "max_exact_duplicate_multiplicity": 2,
+      "output_bytes_max": 5552,
+      "output_bytes_total": 15784,
+      "output_gt_16k": 0,
+      "output_gt_4k": 1,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 16
+      },
+      "task_id": "981571dc",
+      "tool_calls": 16,
+      "tool_counts": {
+        "bash": 10,
+        "read": 5,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 3,
+      "exact_duplicate_tool_outputs": 5,
+      "max_exact_duplicate_multiplicity": 3,
+      "output_bytes_max": 5276,
+      "output_bytes_total": 41753,
+      "output_gt_16k": 0,
+      "output_gt_4k": 2,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 41
+      },
+      "task_id": "a32d8b75",
+      "tool_calls": 41,
+      "tool_counts": {
+        "bash": 32,
+        "read": 8,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 2,
+      "exact_duplicate_tool_outputs": 3,
+      "max_exact_duplicate_multiplicity": 3,
+      "output_bytes_max": 12262,
+      "output_bytes_total": 40166,
+      "output_gt_16k": 0,
+      "output_gt_4k": 3,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 20
+      },
+      "task_id": "aa4ec2a5",
+      "tool_calls": 20,
+      "tool_counts": {
+        "bash": 11,
+        "read": 6,
+        "write": 3
+      }
+    },
+    {
+      "duplicate_output_groups": 2,
+      "exact_duplicate_tool_outputs": 2,
+      "max_exact_duplicate_multiplicity": 2,
+      "output_bytes_max": 7597,
+      "output_bytes_total": 21564,
+      "output_gt_16k": 0,
+      "output_gt_4k": 1,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 12
+      },
+      "task_id": "db695cfb",
+      "tool_calls": 12,
+      "tool_counts": {
+        "bash": 5,
+        "read": 6,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 4,
+      "exact_duplicate_tool_outputs": 10,
+      "max_exact_duplicate_multiplicity": 5,
+      "output_bytes_max": 11247,
+      "output_bytes_total": 51442,
+      "output_gt_16k": 0,
+      "output_gt_4k": 2,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 27
+      },
+      "task_id": "dd6b8c4b",
+      "tool_calls": 27,
+      "tool_counts": {
+        "bash": 10,
+        "read": 16,
+        "write": 1
+      }
+    },
+    {
+      "duplicate_output_groups": 11,
+      "exact_duplicate_tool_outputs": 69,
+      "max_exact_duplicate_multiplicity": 31,
+      "output_bytes_max": 23142,
+      "output_bytes_total": 403374,
+      "output_gt_16k": 4,
+      "output_gt_4k": 28,
+      "output_gt_64k": 0,
+      "status_counts": {
+        "completed": 153,
+        "error": 4
+      },
+      "task_id": "faa9f03d",
+      "tool_calls": 157,
+      "tool_counts": {
+        "bash": 64,
+        "edit": 31,
+        "grep": 2,
+        "invalid": 2,
+        "read": 54,
+        "write": 4
+      }
+    }
+  ],
+  "schema": "opencode-rlm-native-tool-output-metadata-v1",
+  "scope": {
+    "database_count": 15,
+    "query_only": true,
+    "root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+    "task_ids": [
+      "16b78196",
+      "2d0172a1",
+      "4c7dc4dd",
+      "58490d8a",
+      "6e4f6532",
+      "7b3084d4",
+      "88bcf3b4",
+      "8e5c0c38",
+      "8f3a5a89",
+      "981571dc",
+      "a32d8b75",
+      "aa4ec2a5",
+      "db695cfb",
+      "dd6b8c4b",
+      "faa9f03d"
+    ],
+    "tool_output_text_persisted": false,
+    "tool_output_text_returned": false
+  }
+}

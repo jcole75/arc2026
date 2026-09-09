@@ -1,0 +1,82 @@
+{
+  "format_version": 1,
+  "protocol": "opencode-qwen38-v25-execution-fix-vast-l4x4-v1",
+  "status": "prepared_not_started",
+  "purpose": "Validate PRoot tool compatibility and candidate delivery with four real NVIDIA L4 replicas before any Kaggle push or competition submission. This standalone runner receives its deadline directly; emitted-notebook tests separately cover the corrected retry-reserve arithmetic.",
+  "runner": "scripts/run_vast_qwen38_v25_execution_fix_l4x4_20260907.sh",
+  "bundle_builder": "scripts/prepare_opencode_qwen38_v25_vast_bundle.py",
+  "bundle_path": "/media/jcole75/8T/arc2026-runs/opencode-qwen38-v25-execution-fix-vast-bundle-20260907",
+  "archive_path": "/media/jcole75/8T/arc2026-runs/opencode-v25-vast-l4x4-smoke-20260907",
+  "remote": {
+    "bundle_path": "/workspace/opencode-v25-bundle",
+    "runtime_path": "/workspace/opencode-v25-runtime",
+    "result_path": "/workspace/opencode-v25-vast-l4x4-smoke-20260907",
+    "gpu_count": 4,
+    "gpu_type": "NVIDIA L4",
+    "total_wall_cap_seconds_after_artifacts_ready": 1500,
+    "cleanup_budget_seconds": 60,
+    "startup_timeout_seconds": 300,
+    "concurrency": 4,
+    "sandbox_network_mode": "proot"
+  },
+  "panel": {
+    "path": "panel.json",
+    "task_ids": ["16de56c4", "221dfab4", "247ef758", "4a21e3da"],
+    "challenge_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+    "generation_solution_files": 0,
+    "test_outputs_sent_to_model": false
+  },
+  "model": {
+    "repository": "unsloth/Qwen3.8-27B-GGUF",
+    "revision": "f4480441d4fb4fe2e283c5d1e05d230195afd939",
+    "filename": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/f4480441d4fb4fe2e283c5d1e05d230195afd939/Qwen3.8-27B-UD-Q4_K_XL.gguf",
+    "bytes": 17923394624,
+    "sha256": "bee238bbeb3dc0a34bde4d0dedbaee1f98c009e8bb4226f03070054c12fb1372",
+    "local_model_staged": false
+  },
+  "llama_cpp": {
+    "prebuilt_runtime": {
+      "version": "0.2.0-dev (build 1, commit bb4caa7)",
+      "deployment_match": "v23-qwen38-kaggle-runtime",
+      "binary_sha256": "f1d818ac1122fa1bdd3793138e4ffc3300549449bf46ee152529207274f3594c",
+      "shared_library_hashes_recorded": true
+    },
+    "fallback_source": {
+    "commit": "fe8156f789011f6ea0baf6917ea09f88b89d9554",
+    "source_archive_sha256": "e26beb2d3e45ea6fc3d611fa98b69159e1c3ca15473197375bd2af8b1cd281c1",
+    "source_archive_bytes": 36871166,
+    "build_flags": ["-DGGML_CUDA=ON", "-DGGML_CUDA_FA_ALL_QUANTS=ON", "-DCMAKE_CUDA_ARCHITECTURES=89"]
+    }
+  },
+  "proot": {
+    "path": "runtime/proot",
+    "sha256": "198525ee66c651cb9f93a4122509d0d9b767ff14e8bc17dab635993c836deb6a",
+    "hardening_receipt": "eval_out/opencode_proot_hardening_receipt_20260907.json",
+    "foreign_proc_self_test": true
+  },
+  "python_runtime": {
+    "selection_policy": "prefer /opt/conda/bin/python3 only when its trusted prefix is symlink-complete; otherwise use /usr/bin/python3",
+    "vast_observed": {
+      "preferred_path": "/opt/conda/bin/python3",
+      "preferred_version": "Python 3.11.13",
+      "preferred_numpy": "2.2.6",
+      "preferred_scipy": "1.15.3",
+      "preferred_prefix_status": "rejected_dangling_compiler_compat_symlink",
+      "selected_path": "/usr/bin/python3",
+      "selected_version": "Python 3.10.12",
+      "selected_numpy": "1.21.5",
+      "selected_scipy": "1.8.0",
+      "probe_receipt": "bootstrap/cpu-probe-20260907/python_selection_receipt.json"
+    },
+    "kaggle_v23_observed": {
+      "path": "/usr/bin/python3.12",
+      "prefix": null
+    }
+  },
+  "kaggle": {
+    "private_target": "jcole75/opencode-qwen3-8-l4x4-v25-execution-fix",
+    "notebook": "notebooks/arc2026-opencode-qwen38-l4x4-standalone-v25-execution-fix-kaggle.ipynb",
+    "push_status": "not_pushed"
+  }
+}

@@ -1,6 +1,25 @@
 # Stronger persistent-memory / TTT study
 
-Status: active execution; seed1 is terminal and seed2 is running with frozen settings.
+Status: active execution; seeds1–2 are terminal and seed3 is dispatched with frozen settings.
+
+Recovery update at2026-09-06 22:36CDT: the first seed3 continuation failed
+before creating any seed20260907 stage because a workstation reboot mounted
+the NTFS 8T volume read-only. The error was the initial exclusive log creation,
+so no partial native/group output exists. Live mount diagnostics showed the
+volume dirty/unclean but not hardware write-protected; a read-only `ntfsfix`
+check passed MFT/MFTMirr and alternate-boot-sector checks. With no process using
+the mount, it was cleanly unmounted, repaired with `ntfsfix -d`, and normally
+remounted read-write. A write probe passed. The frozen retry service
+`arc-drm-memory-definitive-seed3-retry1-20260907.service` is active and is
+re-auditing the32 completed roots before launching the first fresh seed3 stage.
+
+Continuation update at2026-09-06 22:19CDT: seed20260906 completed all16
+group-seed jobs and its bounded service exited successfully. Across seeds
+20260905 and20260906,32/32 existing comparison roots have valid structural
+audits with `query_scoring=false`; the study is32/48 complete. The final
+continuation `arc-drm-memory-definitive-seed3-20260907.service` is active and
+is re-auditing those completed boundaries before creating the first fresh
+seed20260907 stage. No held-out correctness scoring has occurred.
 
 Continuation update at2026-09-06 06:05CDT: all16 group-seed jobs for paired
 seed20260905 passed their existing structural audits with query scoring disabled.

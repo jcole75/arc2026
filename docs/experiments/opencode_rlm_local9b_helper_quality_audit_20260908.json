@@ -1,0 +1,291 @@
+{
+  "conclusion": {
+    "delivered_usable_task_count_cap32768": 3,
+    "delivered_usable_task_count_cap8192": 2,
+    "delivered_usable_tasks_cap32768": [
+      "332efdb3",
+      "d4c90558",
+      "18286ef8"
+    ],
+    "delivered_usable_tasks_cap8192": [
+      "332efdb3",
+      "d4c90558"
+    ],
+    "directly_executable_response_count_cap32768": 1,
+    "interpretation": "The larger cap changed the harder task from no final answer to a training-consistent semantic hypothesis, while the returned response still needs implementation. This is a delivery and hypothesis-completeness result, not a solver score result. The waves were sequential and cached prompt-token counts differ, so timing is not an isolated cap comparison."
+  },
+  "created_utc": "2026-09-08T19:26:09.866565+00:00",
+  "delivery": {
+    "cap32768": {
+      "18286ef8": {
+        "complete_answer_delivered": true,
+        "content_characters": 1559,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 32768,
+        "reasoning_characters": 36423,
+        "request_seed": 8193,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 16611,
+          "prompt_tokens": 2704,
+          "prompt_tokens_details": {
+            "cached_tokens": 2700
+          },
+          "total_tokens": 19315
+        }
+      },
+      "332efdb3": {
+        "complete_answer_delivered": true,
+        "content_characters": 396,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 32768,
+        "reasoning_characters": 12102,
+        "request_seed": 8193,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 3974,
+          "prompt_tokens": 1036,
+          "prompt_tokens_details": {
+            "cached_tokens": 1032
+          },
+          "total_tokens": 5010
+        }
+      },
+      "d4c90558": {
+        "complete_answer_delivered": true,
+        "content_characters": 1826,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 32768,
+        "reasoning_characters": 15572,
+        "request_seed": 8193,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 7192,
+          "prompt_tokens": 4549,
+          "prompt_tokens_details": {
+            "cached_tokens": 4545
+          },
+          "total_tokens": 11741
+        }
+      }
+    },
+    "cap8192": {
+      "18286ef8": {
+        "complete_answer_delivered": false,
+        "content_characters": 0,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "length",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 18355,
+        "request_seed": 8193,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 8192,
+          "prompt_tokens": 2704,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 10896
+        }
+      },
+      "332efdb3": {
+        "complete_answer_delivered": true,
+        "content_characters": 472,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 18024,
+        "request_seed": 8193,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 6095,
+          "prompt_tokens": 1036,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 7131
+        }
+      },
+      "d4c90558": {
+        "complete_answer_delivered": true,
+        "content_characters": 2416,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 18380,
+        "request_seed": 8193,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 7942,
+          "prompt_tokens": 4549,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 12491
+        }
+      }
+    },
+    "corrected_uncapped": {
+      "18286ef8": {
+        "complete_answer_delivered": false,
+        "content_characters": 0,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "length",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 19079,
+        "request_seed": null,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 8192,
+          "prompt_tokens": 2704,
+          "prompt_tokens_details": {
+            "cached_tokens": 2700
+          },
+          "total_tokens": 10896
+        }
+      },
+      "332efdb3": {
+        "complete_answer_delivered": true,
+        "content_characters": 1113,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 11318,
+        "request_seed": null,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 3928,
+          "prompt_tokens": 1036,
+          "prompt_tokens_details": {
+            "cached_tokens": 1032
+          },
+          "total_tokens": 4964
+        }
+      },
+      "d4c90558": {
+        "complete_answer_delivered": true,
+        "content_characters": 2589,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 15166,
+        "request_seed": null,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 6795,
+          "prompt_tokens": 4549,
+          "prompt_tokens_details": {
+            "cached_tokens": 4545
+          },
+          "total_tokens": 11344
+        }
+      }
+    },
+    "corrected_wall90": {
+      "18286ef8": {
+        "complete_answer_delivered": false,
+        "content_characters": 0,
+        "error": "TimeoutError: Helper call wall deadline reached",
+        "event_count": 2,
+        "finish_reason": null,
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 11750,
+        "request_seed": null,
+        "timeout_kind": "wall_deadline",
+        "usage": {}
+      },
+      "332efdb3": {
+        "complete_answer_delivered": true,
+        "content_characters": 672,
+        "error": null,
+        "event_count": 2,
+        "finish_reason": "stop",
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 15482,
+        "request_seed": null,
+        "timeout_kind": null,
+        "usage": {
+          "completion_tokens": 5199,
+          "prompt_tokens": 1036,
+          "prompt_tokens_details": {
+            "cached_tokens": 1032
+          },
+          "total_tokens": 6235
+        }
+      },
+      "d4c90558": {
+        "complete_answer_delivered": false,
+        "content_characters": 0,
+        "error": "TimeoutError: Helper call wall deadline reached",
+        "event_count": 2,
+        "finish_reason": null,
+        "finished": true,
+        "max_tokens": 8192,
+        "reasoning_characters": 11340,
+        "request_seed": null,
+        "timeout_kind": "wall_deadline",
+        "usage": {}
+      }
+    }
+  },
+  "query_inputs_read": false,
+  "query_labels_read": false,
+  "schema": "opencode-rlm-local9b-helper-quality-audit-v1",
+  "source": {
+    "cap8192_plan_sha256": "8346efff8cfa69f4d5c8041b4809f743aed6b492ea8659bb2f6b7b2f47c173f8",
+    "corrected_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_helper_delivery_20260908/corrected",
+    "token_budget_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_helper_token_budget_20260908",
+    "training_input_sha256": {
+      "18286ef8": "a778b21ab6f4836f898cb6ce9ef0a57e1ac7011ec7ae8ecfc1a7e30b9894dc48",
+      "332efdb3": "77cc2c0a242b2baff0011bf1f047e7d73ff2d6877f70af8af8a23613dc95eab5",
+      "d4c90558": "f70adae1dd6517821df72ec7c4d3e2dfa81c76571637688783c0cc7b26f43d1d"
+    }
+  },
+  "training_checks": {
+    "18286ef8": {
+      "caveat": "The 32768-token answer is training-consistent under block-index displacement, but its code block is pseudocode rather than a complete detector; source-block segmentation and old-9 restoration need explicit implementation.",
+      "rule": "partition on all-zero separator bands; move source 9 by target-block minus source-block index, replace target 6 with 9",
+      "rule_check": "pass",
+      "training_pairs": 3,
+      "usable_delivered_hypothesis": true
+    },
+    "332efdb3": {
+      "caveat": "The examples are all zero-valued inputs; color generalization is unverified.",
+      "rule": "output[r][c] = 0 iff both zero-based row and column are odd; otherwise 1",
+      "rule_check": "pass",
+      "training_pairs": 3,
+      "usable_delivered_hypothesis": true
+    },
+    "d4c90558": {
+      "caveat": "The response states the rule but does not deliver a complete executable detector; ties, zero-marker frames, and irregular/overlapping regions remain unspecified.",
+      "rule": "count color-5 markers inside each complete nonzero/non5 rectangular frame; emit sorted padded color rows",
+      "rule_check": "pass",
+      "training_pairs": 3,
+      "usable_delivered_hypothesis": true
+    }
+  },
+  "training_only": true
+}

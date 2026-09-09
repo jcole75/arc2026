@@ -1,0 +1,723 @@
+{
+  "schema": "opencode-l4-original-stage-censoring-audit-v1",
+  "observed_utc": "2026-09-08T07:59:54.997254+00:00",
+  "run_id": "opencode_original_random15_l4_native_tools_verified_20260908",
+  "records_path": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908/pilot/records.json",
+  "records_sha256": "41956b1db7e000a82e3170cbd9c453f17719eb97b0f25c8d8b862840531be46c",
+  "unique_tasks": 15,
+  "query_records": 23,
+  "source_written_tasks": 1,
+  "training_pass_tasks": 1,
+  "seeded_stub_tasks": 14,
+  "timed_out_stage_counts": {
+    "solver": 15,
+    "no_write_rescue": 14,
+    "runtime_recovery": 14
+  },
+  "rows": [
+    {
+      "task_id": "16b78196",
+      "seconds": 1818.58,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.6,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9951293468475s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.42,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999625682831s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.48,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.01,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "2d0172a1",
+      "seconds": 1818.58,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.57,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9950170516968s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.4,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999659061432s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.48,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "seconds": 1814.86,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.59,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9979627132416s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.23,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999673366547s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.96,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "58490d8a",
+      "seconds": 1205.26,
+      "source_written": true,
+      "training_ok_final": true,
+      "seeded_stub_final": false,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.32,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.998710155487s"
+        }
+      ]
+    },
+    {
+      "task_id": "6e4f6532",
+      "seconds": 1818.57,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.62,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9970943927765s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.4,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999525547028s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.54,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "7b3084d4",
+      "seconds": 1818.54,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.59,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9982001781464s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.43,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999508857727s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.46,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "88bcf3b4",
+      "seconds": 1811.34,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.29,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9974908828735s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 603.18,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999635219574s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 1.38,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.01,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "8e5c0c38",
+      "seconds": 1817.98,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.6,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9936323165894s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.32,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999749660492s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.41,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "8f3a5a89",
+      "seconds": 1817.34,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.6,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9977192878723s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.38,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999635219574s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.43,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "981571dc",
+      "seconds": 1818.43,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.58,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.99764752388s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.33,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999630451202s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.56,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "a32d8b75",
+      "seconds": 1818.55,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.53,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.996235370636s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.37,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999599456787s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.52,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "seconds": 1806.1,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.24,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9980082511902s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 601.73,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999737739563s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 1.2,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "db695cfb",
+      "seconds": 1818.58,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.6,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.99715590477s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.41,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999651908875s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.53,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "seconds": 1811.49,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.3,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9947707653046s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 603.56,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999694824219s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 1.22,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    },
+    {
+      "task_id": "faa9f03d",
+      "seconds": 1818.52,
+      "source_written": false,
+      "training_ok_final": false,
+      "seeded_stub_final": true,
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 1200.54,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1199.9983954429626s"
+        },
+        {
+          "name": "no_write_rescue",
+          "seconds": 604.37,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 599.9999418258667s"
+        },
+        {
+          "name": "runtime_recovery",
+          "seconds": 4.56,
+          "timed_out": true,
+          "returncode": -1,
+          "stop_reason": null,
+          "error": "opencode timed out after 1.0s"
+        },
+        {
+          "name": "post_code_primary_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        },
+        {
+          "name": "post_code_second_candidate",
+          "seconds": 1.0,
+          "timed_out": null,
+          "returncode": null,
+          "stop_reason": null,
+          "error": "TimeoutError: timed out"
+        }
+      ]
+    }
+  ],
+  "interpretation": "Budget-censored original-policy diagnostic. Completed records do not imply uncapped model completion. Cannot establish usual original code quality or support promotion against a strong matched baseline."
+}

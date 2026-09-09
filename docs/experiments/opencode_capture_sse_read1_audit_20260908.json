@@ -1,0 +1,63 @@
+{
+  "schema": "opencode-capture-sse-read1-audit-v1",
+  "audited_utc": "2026-09-08T07:55:00Z",
+  "scope": "deterministic local proxy timing only; no GPU, model, query, or label data",
+  "hypothesis": "HTTPResponse.read(65536) waits for more complete chunked-response data and delays small SSE events until a later event or EOF; HTTPResponse.read1(65536) forwards after one underlying read.",
+  "deployed_bundle_evidence": [
+    {
+      "bundle": "eval_out/opencode_rlm_qwen35_9b_training15_l4_20260908/bundle",
+      "sha256sums_entry": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a  scripts/capture_openai_http_traffic.py",
+      "implementation": "upstream.read(64 * 1024)",
+      "line": 175,
+      "read1_present": false
+    },
+    {
+      "bundle": "eval_out/opencode_rlm_public_eval120_20260907/bundle",
+      "sha256sums_entry": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a  scripts/capture_openai_http_traffic.py",
+      "implementation": "upstream.read(64 * 1024)",
+      "line": 175,
+      "read1_present": false
+    },
+    {
+      "bundle": "eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle",
+      "sha256sums_entry": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a  scripts/capture_openai_http_traffic.py",
+      "implementation": "upstream.read(64 * 1024)",
+      "line": 175,
+      "read1_present": false
+    }
+  ],
+  "workspace_change": {
+    "path": "scripts/capture_openai_http_traffic.py",
+    "sha256": "963ce373850d143404f7a00a2f81fb34b550ab8676b8a43e095db22d3e456dcd",
+    "implementation": "getattr(upstream, 'read1', None)(65536) with upstream.read(65536) compatibility fallback",
+    "constant": "STREAM_READ_BYTES = 64 * 1024"
+  },
+  "timing_probe": {
+    "protocol": "local HTTP/1.1 chunked text/event-stream",
+    "upstream_behavior": "send one small SSE event, flush, wait for a release event, then send a second event and EOF",
+    "same_probe_old_bundle": {
+      "bundle_sha256": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a",
+      "arrived_before_release": false,
+      "wait_before_release_seconds": 0.2003,
+      "first_event_elapsed_seconds": 0.2135
+    },
+    "same_probe_workspace_read1": {
+      "arrived_before_release": true,
+      "wait_before_release_seconds": 0.0001,
+      "first_event_elapsed_seconds": 0.0122
+    },
+    "earlier_old_probe_with_two_350ms_gaps_seconds": 0.7016,
+    "interpretation": "The old proxy held the first event until the upstream was released; read1 forwarded it immediately. The measured effect is first-event/helper-delivery latency, not total response completion time."
+  },
+  "regression": {
+    "test": "tests/test_capture_openai_http_traffic.py::test_chunked_sse_event_is_forwarded_before_upstream_eof",
+    "result": "passed",
+    "suite_command": "PYTHONPATH=. pytest -q tests/test_capture_openai_http_traffic.py",
+    "suite_result": "2 passed in 0.61s"
+  },
+  "limitations": [
+    "The probe uses a deterministic local fake upstream and does not establish that proxy buffering caused all 9B helper failures or any ARC accuracy difference.",
+    "The frozen 9B and GH120 bundles retain the old proxy hash; this workspace-only change does not alter those bundles or active runs.",
+    "A deployment replacement must copy the changed script and update its bundle manifest before the fix is active remotely."
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "schema": "opencode-task-triage-solver-measurement-report-v1",
+  "status": "prepared_not_dispatched",
+  "execution_dispatched": false,
+  "prepared_root": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_solver_development15_20260909_prepared",
+  "panel_root": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909",
+  "panel_manifest_sha256": "0e09e2a9e78ab8cd1dc70fa9a29bea847e3b9a1d6a9a34f3ca64efdad04ec81d",
+  "exposure_audit_sha256": "11f04cacabf51af14fd90b7c0686626a5d78a2339c2b1f6510f84992e48d7c5b",
+  "challenge_sha256": "6d8f558ba852863deccdbcec413dae7ec32862efd1e3d32c05b4d1608a070e83",
+  "dataset_split": "public_evaluation_reassigned_development",
+  "task_count": 15,
+  "query_count": 20,
+  "seeds": [20260909, 20260910],
+  "solver_budget_seconds_after_admission": 1050.2663223743439,
+  "budget_checkpoints_seconds": [262.56658059358597, 525.1331611871719, 787.6997417807579, 1050.2663223743439],
+  "screen_shadow_run_id": "opencode_task_triage_development15_20260909_shadow_screen_v3",
+  "screen_results_ignored_for_solver": true,
+  "full_denominator_preserved": true,
+  "no_backdating": true,
+  "task_clock_adapter_sha256": "29952cb9bdda6c67b414cadb229ac38a540997b6a0e989f54cdbfb7a2c4eefff",
+  "source_driver_sha256": "40be61e373a3b154dc559b2509ca95da331f8949e94b36bf2ea10a642d68d318",
+  "source_bundle_sums_verified": true,
+  "source_bundle_listed_file_count": 31,
+  "arms": [
+    {
+      "seed": 20260909,
+      "run_id": "opencode_task_triage_solver_development15_seed20260909_20260909",
+      "plan_sha256": "fbde5ea4e8ff56ae1214c7529c55d92623d020edd3c84ba66fe852e3b04f097d",
+      "commands_sha256": "706c4014fdc65ed005ae7be486ea0b50fa78ac047f6d28532b2fd19ed4aec8df",
+      "argv_sha256": "509d14c9e725903939e0361755d95bda5b3ec5551726d86cef4f1cf775605dba"
+    },
+    {
+      "seed": 20260910,
+      "run_id": "opencode_task_triage_solver_development15_seed20260910_20260909",
+      "plan_sha256": "12b049dcc1eb371a8d46facf6edeef46f68ffc82d7097f2b66890350e3dbe983",
+      "commands_sha256": "c28bfd53711aaf7d02d3082bd429099ca021e64bc02586d3576fc60b828a744a",
+      "argv_sha256": "1c7201101595e0495cc9a27765c6132ba97f55cd5a18c0c1733582753c41292a"
+    }
+  ],
+  "limitations": [
+    "No model, queue, remote bundle, observer, host score, or query solution was accessed during preparation.",
+    "The panel is public-evaluation-derived and has disclosed prior reference and collection exposure.",
+    "Runtime smoke and remote source admission remain future gates; no result is claimed."
+  ]
+}

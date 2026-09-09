@@ -1,0 +1,373 @@
+{
+  "schema_version": "opencode-rlm-9b-initial-trajectory-audit-v1",
+  "generated_utc": "2026-09-08T06:50:06.801245+00:00",
+  "scope": {
+    "purpose": "bounded structural audit of the first two named 9B pilot trajectories",
+    "training_only_trace_review": true,
+    "query_solution_content_loaded": false,
+    "query_labels_loaded": false,
+    "host_scores_loaded": false,
+    "model_feedback_from_scores_used": false,
+    "selected_task_ids": [
+      "332efdb3",
+      "4258a5f9"
+    ]
+  },
+  "source": {
+    "archive_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_qwen35_9b_training15_l4_20260908/pilot/records.json",
+    "archive_sha256_observed": "0b8782afcbc6c9691e20ad1ca92715dffa4408017ab7271179ab8f7f05d20793",
+    "archive_bytes_observed": 224678,
+    "archive_record_count_observed": 3,
+    "archive_merge_stats_observed": {
+      "task_count": 15,
+      "query_count": 15,
+      "record_count": 3,
+      "records_used": 3,
+      "records_rejected_protocol": 0,
+      "records_rejected_structure": 0,
+      "task_groups_rejected_structure": 0,
+      "filled_attempt_1": 3,
+      "filled_attempt_2": 0,
+      "remaining_empty_slots": 27,
+      "retained_nvarc_slots": 0,
+      "retained_nvarc_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "retained_output_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "retained_nvarc_preserved": true
+    },
+    "selected_records_sha256": "40eb260e55d7b385c3653027c50de7f5b4a2aed084984b4e68763e9aca95d42c",
+    "selection_note": "The archive was live and had three records at read time; this report freezes only the two IDs supplied by the audit request."
+  },
+  "run_metadata": {
+    "model_id": "qwen35-9b-l4-tp2-context65536",
+    "base_urls": [
+      "http://127.0.0.1:8043"
+    ],
+    "concurrency": 15,
+    "planned_task_count": 15,
+    "planned_query_count": 15,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "opencode_variant": "xhigh",
+    "adaptive_first_variant": "medium",
+    "adaptive_first_max_agent_steps": 12,
+    "adaptive_first_reasoning_budget": 4096,
+    "adaptive_second_variant": "xhigh",
+    "adaptive_second_max_agent_steps": 0,
+    "adaptive_second_min_remaining_seconds": 60.0,
+    "max_agent_steps": 0,
+    "max_unmodified_solver_steps": 0,
+    "disable_runtime_recovery": true,
+    "disable_direct_candidates": true,
+    "code_delivery_reserve_seconds": 0,
+    "solver_tool_first": false,
+    "structured_synthesis_prompt": false,
+    "single_code_only": true,
+    "stop_on_training_pass": true,
+    "no_task_timeout": true,
+    "sandboxed": true,
+    "sandbox_network_mode": "landlock",
+    "prompt_only_test_inputs": true,
+    "detailed_training_feedback": true,
+    "context_compaction_threshold_chars": 0,
+    "context_compaction_tail_chars": 0,
+    "airv_mode": "single",
+    "no_write_rescue_timeout": 0.0,
+    "no_write_rescue_variant": "xhigh",
+    "no_write_rescue_max_steps": 8
+  },
+  "records": [
+    {
+      "task_id": "332efdb3",
+      "seconds": 183.59,
+      "backend": "opencode-code-only-task-group",
+      "endpoint": "http://127.0.0.1:8043",
+      "error": null,
+      "training_and_candidate_state": {
+        "training_verified": true,
+        "training_ok_final": true,
+        "source_written": true,
+        "submission_candidate_available": true,
+        "committed_candidate": true,
+        "runtime_recovery_ran": false,
+        "no_write_rescue_ran": false,
+        "attempt_1_source": "final_code",
+        "attempt_2_source": null
+      },
+      "rlm": {
+        "enabled": true,
+        "max_depth": 1,
+        "helper_calls": 0,
+        "helper_usage_incomplete": 0
+      },
+      "workspace_preflight_rlm": {
+        "rlm_max_calls": 2,
+        "rlm_max_depth": 1,
+        "rlm_helper_reasoning_effort": null,
+        "rlm_helper_thinking_budget": null
+      },
+      "protocol_audit": {
+        "protocol_clean": true,
+        "filesystem_sandboxed": true,
+        "sandbox_network_mode": "landlock",
+        "host_or_label_attempts": 0,
+        "solver_output_inspection_attempts": 0,
+        "network_attempts": 0,
+        "successful_forbidden_execution": 0,
+        "test_solution_keys_present": false,
+        "label_free_test_projection": true,
+        "training_context_externalized": true,
+        "landlock_rlm_bridge": true
+      },
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 182.39,
+          "content_chars": 449,
+          "reasoning_chars": 2745,
+          "model_reasoning_chars": 2745,
+          "reasoning_capture": {
+            "source": "opencode_sqlite_with_wal",
+            "status": "recovered",
+            "characters_reported": 2739,
+            "text_chars": 2745,
+            "token_count": null,
+            "partial_last_turn_possible": true
+          },
+          "model_result": {
+            "events": 16,
+            "segments": 1,
+            "returncode": -15,
+            "stop_reason": "validated_watch",
+            "stopped_after_artifact": true,
+            "stopped_after_step_cap": false,
+            "timed_out": false,
+            "observed_steps_at_stop": 0
+          },
+          "tool_trace": {
+            "count": 6,
+            "names": [
+              "bash",
+              "read",
+              "read",
+              "read",
+              "bash",
+              "edit"
+            ],
+            "status_counts": {
+              "completed": 6
+            },
+            "output_chars": [
+              841,
+              410,
+              1288,
+              2955,
+              451,
+              26
+            ],
+            "task_or_subagent_names": []
+          },
+          "provider_usage": {
+            "input_tokens": 39143,
+            "output_tokens": 1849,
+            "reasoning_tokens": 0,
+            "total_tokens": 40992,
+            "steps": 4
+          },
+          "usage_accounting": {
+            "scope": "completed_steps_only",
+            "reasoning_tokens_separately_reported": false,
+            "interrupted_generation_tokens_included": false
+          },
+          "context_compaction": {
+            "enabled": false,
+            "threshold_chars": 0,
+            "tail_chars": 0,
+            "log_entries": null
+          },
+          "source_snapshot": {
+            "count": 2,
+            "test_inputs_executed_in_callback": [
+              false,
+              false
+            ]
+          },
+          "training_snapshot": {
+            "count": 2,
+            "passed_values": [
+              false,
+              true
+            ]
+          },
+          "event_log_present": true
+        }
+      ]
+    },
+    {
+      "task_id": "4258a5f9",
+      "seconds": 275.65,
+      "backend": "opencode-code-only-task-group",
+      "endpoint": "http://127.0.0.1:8043",
+      "error": null,
+      "training_and_candidate_state": {
+        "training_verified": true,
+        "training_ok_final": true,
+        "source_written": true,
+        "submission_candidate_available": true,
+        "committed_candidate": true,
+        "runtime_recovery_ran": false,
+        "no_write_rescue_ran": false,
+        "attempt_1_source": "final_code",
+        "attempt_2_source": null
+      },
+      "rlm": {
+        "enabled": true,
+        "max_depth": 1,
+        "helper_calls": 0,
+        "helper_usage_incomplete": 0
+      },
+      "workspace_preflight_rlm": {
+        "rlm_max_calls": 2,
+        "rlm_max_depth": 1,
+        "rlm_helper_reasoning_effort": null,
+        "rlm_helper_thinking_budget": null
+      },
+      "protocol_audit": {
+        "protocol_clean": true,
+        "filesystem_sandboxed": true,
+        "sandbox_network_mode": "landlock",
+        "host_or_label_attempts": 0,
+        "solver_output_inspection_attempts": 0,
+        "network_attempts": 0,
+        "successful_forbidden_execution": 0,
+        "test_solution_keys_present": false,
+        "label_free_test_projection": true,
+        "training_context_externalized": true,
+        "landlock_rlm_bridge": true
+      },
+      "stages": [
+        {
+          "name": "solver",
+          "seconds": 274.39,
+          "content_chars": 250,
+          "reasoning_chars": 2279,
+          "model_reasoning_chars": 2279,
+          "reasoning_capture": {
+            "source": "opencode_sqlite_with_wal",
+            "status": "recovered",
+            "characters_reported": 2267,
+            "text_chars": 2279,
+            "token_count": null,
+            "partial_last_turn_possible": true
+          },
+          "model_result": {
+            "events": 24,
+            "segments": 1,
+            "returncode": -15,
+            "stop_reason": "validated_watch",
+            "stopped_after_artifact": true,
+            "stopped_after_step_cap": false,
+            "timed_out": false,
+            "observed_steps_at_stop": 0
+          },
+          "tool_trace": {
+            "count": 10,
+            "names": [
+              "glob",
+              "bash",
+              "read",
+              "read",
+              "read",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "write"
+            ],
+            "status_counts": {
+              "error": 1,
+              "completed": 9
+            },
+            "output_chars": [
+              0,
+              841,
+              2955,
+              410,
+              1293,
+              696,
+              11,
+              434,
+              44,
+              24
+            ],
+            "task_or_subagent_names": []
+          },
+          "provider_usage": {
+            "input_tokens": 78568,
+            "output_tokens": 2946,
+            "reasoning_tokens": 0,
+            "total_tokens": 81514,
+            "steps": 7
+          },
+          "usage_accounting": {
+            "scope": "completed_steps_only",
+            "reasoning_tokens_separately_reported": false,
+            "interrupted_generation_tokens_included": false
+          },
+          "context_compaction": {
+            "enabled": false,
+            "threshold_chars": 0,
+            "tail_chars": 0,
+            "log_entries": null
+          },
+          "source_snapshot": {
+            "count": 2,
+            "test_inputs_executed_in_callback": [
+              false,
+              false
+            ]
+          },
+          "training_snapshot": {
+            "count": 2,
+            "passed_values": [
+              false,
+              true
+            ]
+          },
+          "event_log_present": true
+        }
+      ]
+    }
+  ],
+  "aggregate_selected_records": {
+    "record_count": 2,
+    "total_solver_seconds": 459.24,
+    "provider_usage_sum": {
+      "input_tokens": 117711,
+      "output_tokens": 4795,
+      "reasoning_tokens": 0,
+      "total_tokens": 122506,
+      "steps": 11
+    },
+    "tool_calls": 16,
+    "tool_errors": 1,
+    "stages": 2,
+    "all_stages_usage_scope": [
+      "completed_steps_only"
+    ],
+    "all_stages_reasoning_tokens_separately_reported": false,
+    "all_stages_interrupted_generation_tokens_included": false,
+    "reasoning_capture_token_counts_all_present": false,
+    "retained_trace_task_or_subagent_calls": 0
+  },
+  "findings": {
+    "trajectory_type": "Both retained records contain one real code-only solver stage with native file/tool traces, source writes, training-only verification, and a committed candidate. They are not empty or stub-only records.",
+    "rlm_helper_use": "The RLM bridge is enabled and configured at depth 1 with max_calls 2, but both records report helper_calls 0 and helper_usage_incomplete 0. The retained tool traces contain no task or subagent tool names. These two records therefore do not measure the benefit of recursive helper calls.",
+    "helper_seed_and_length": "No helper seed, helper reasoning setting, helper output limit, or helper elapsed limit is emitted in either selected record. The record-level preflight exposes max_calls/depth only, with helper reasoning effort and thinking budget null. Helper seed/length behavior is unobserved, not zero.",
+    "real_code_and_validation": "Each record reports training_verified=true, training_ok_final=true, source_written=true, submission_candidate_available=true, and committed_candidate=true. Each has two source snapshots and two training snapshots; source callbacks report no test-input execution, and the final training snapshot passes. The audit fields report no query-label/host access, no network attempts, and no solver-output inspection attempts.",
+    "stop_behavior": "Both stages stopped with stop_reason=validated_watch, stopped_after_artifact=true, stopped_after_step_cap=false, timed_out=false, and returncode=-15. This is an artifact-triggered watch stop; it should not be classified as a timeout or step-cap failure.",
+    "concrete_wasted_work": "The native glob failure in 4258a5f9 is attributable to the remote image lacking the ripgrep dependency used by the native glob backend; it is harness/runtime overhead rather than model inefficiency. The extra reads and shell calls around the subsequent training failure remain an optimization hypothesis, not a proven timing cause.",
+    "accounting_limit": "Stage-level provider usage is present, but each usage record is scoped to completed steps only; interrupted generation tokens are excluded and reasoning tokens are not separately reported. The top-level record usage is empty, and reasoning_capture.token_count is null while partial_last_turn_possible=true. Summed token counts are therefore lower-bound/provider-reported completed-step accounting, not complete wall-run accounting.",
+    "context_behavior": "Context compaction is disabled in both selected stages (threshold and tail are zero). The reasoning capture was recovered from the OpenCode SQLite source and marked partial-last-turn possible; no claim of complete reasoning capture is made.",
+    "next_measurement": "To evaluate RLM rather than direct OpenCode, record every helper request and response with seed, model variant, output limit, elapsed time, completion state, and parent call ID, then compare a matched helper-enabled arm against this direct-code baseline. Preserve the current no-label/host-score boundary."
+  }
+}

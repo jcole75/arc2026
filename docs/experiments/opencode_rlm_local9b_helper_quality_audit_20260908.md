@@ -1,0 +1,23 @@
+# Local 9B helper quality audit (2026-09-08)
+
+This audit reads only the three frozen training fixtures and helper journals from the completed delivery smoke plus both completed token-budget waves (`cap8192` and `cap32768`). It does not read test inputs, query labels, host scores, or prediction artifacts. The machine-readable result is [opencode_rlm_local9b_helper_quality_audit_20260908.json](opencode_rlm_local9b_helper_quality_audit_20260908.json), and the reproducible checker is [audit_rlm_local9b_helper_quality_20260908.py](../../scripts/audit_rlm_local9b_helper_quality_20260908.py).
+
+The cap8192 wave delivered a final answer for two of three tasks. `332efdb3` used 6,095 completion tokens and returned a 472-character answer; `d4c90558` used 7,942 completion tokens and returned a 2,416-character answer. `18286ef8` consumed the full 8,192-token allowance, returned no final content, and ended with `finish_reason=length`. Its reasoning remained exploratory and unresolved. The earlier corrected run shows the same qualitative pattern: the parity task delivered in both waves, the frame task delivered only without the 90-second wall cap, and the harder task never delivered a usable final answer.
+
+The cap32768 wave subsequently finished all three tasks with `finish_reason=stop`. `332efdb3` returned the same parity rule in 396 characters after 3,974 completion tokens; `d4c90558` returned the same frame-count rule in 1,826 characters after 7,192 completion tokens; and `18286ef8` returned a 1,559-character block-displacement hypothesis after 16,611 completion tokens. Applying a training-only operationalization of that final description reproduced all three `18286ef8` training outputs exactly: identify all-zero separator bands, find the source block containing `9` and target block containing `6`, move the source `9` by the target-minus-source block index, and replace `6` with `9`. Its code block remains pseudocode, so this establishes semantic training consistency rather than a ready-to-run solver.
+
+For `332efdb3`, the helper supplied executable logic:
+
+```python
+output[r][c] = 0 if (r % 2 == 1 and c % 2 == 1) else 1
+```
+
+The training-only checker reproduced all three output grids exactly. This is a usable training hypothesis, with the stated limitation that every input is a zero-valued grid, so color and nonzero-input behavior are unverified.
+
+For `d4c90558`, the final answer states a precise frame-count rule: identify complete rectangular frames made from nonzero, non-5 colors, count color-5 cells strictly inside each frame, emit one padded row per frame, and sort by count. An audit implementation using four-neighbor color components and complete bounding-box borders reproduced all three training outputs exactly. The helper did not provide a complete executable detector, so this is a training-consistent description rather than a directly runnable solver. Tie ordering, zero-marker frames, and irregular or overlapping regions remain unspecified.
+
+For `18286ef8`, the 8192-token waves produced no final content. The 32768-token wave resolved the hypothesis semantically, but the answer still leaves block segmentation and restoration of the old source `9` to implementation. It should be treated as a promising training-verified description requiring a separate executable implementation check, rather than passed directly into a solver without that check.
+
+The result separates delivery from quality: the completed cap8192 wave produced usable training-consistent hypotheses for 2/3 tasks, while cap32768 produced semantically training-consistent hypotheses for all 3. Only the parity response is directly executable as returned; the other two provide pseudocode or a prose algorithm. The waves were sequential and cache state differs: cap8192 prompt-token usage reported zero cached tokens, while cap32768 reported cached prompt tokens for all three tasks. The timing difference therefore cannot be attributed to output cap alone. The smoke uses one helper call per task even though the runtime permits two; this measures first-call delivery and answer formation, not multi-call RLM performance. New-wave journals record outbound child request seed `8193` (`base_seed=8192 + call_index 0 + 1`); the root dispatch explicitly unset the relay sampling-seed environment override.
+
+The checker supplies implementation choices that are absent from the prose, including component traversal, tie ordering, block segmentation, and recovering the old marker cell from the modal block color. These audit implementations are not model-generated solvers and were not added to any evaluation candidate. Their training fits support hypothesis consistency only; they do not establish autonomous code-synthesis success.

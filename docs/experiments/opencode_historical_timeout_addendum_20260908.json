@@ -1,0 +1,553 @@
+{
+  "schema": "opencode-historical-timeout-addendum-v1",
+  "generated_utc": "2026-09-08T01:58:00Z",
+  "scope": {
+    "question": "Separate real solver/outer censoring from intentionally disabled recovery/final-candidate stages and step-cap exits in the Sept5-7 OpenCode quality and efficiency conclusions.",
+    "panels": "Targeted paired public-evaluation eval15 archives, the full-concurrency original control, the joint policy run, and the archived board-encoding panels.",
+    "label_safety": "No eval query answers were read. Scores cited here come from existing host-side receipts or the existing efficiency report; generation records were inspected only for structural metadata, stage status, finish/stop reason, clocks, and hashes.",
+    "not_in_scope": [
+      "Vast L4 recovery or inference",
+      "new GPU work",
+      "dashboard/main-script edits",
+      "claiming uncapped model capability",
+      "claiming Kaggle hidden-run coverage"
+    ]
+  },
+  "method": {
+    "record_deduplication": "Unique task counts use task_group_id/task_id; event counts preserve duplicate query rows and repeated stage records.",
+    "timeout_evidence": "A true solver timeout requires a solver stage timed_out flag or timeout error at the solver stage. A stage with 1 second configured timeout is classified separately as intentional disabled/near-disabled delivery or recovery.",
+    "outer_cutoff_evidence": "Read the immutable generation exit/clock/result receipt. Elapsed time alone is not treated as proof of a process cutoff.",
+    "token_censoring": "finish_reason=length is counted separately from wall-clock timeout and step-cap exits."
+  },
+  "definitions": {
+    "intentional_disabled_stage": "runtime_recovery and post_code_primary_candidate/post_code_second_candidate requests configured at 1.0 seconds after the main solver has no useful remaining repair/candidate budget. These are real policy decisions, but not evidence that the root run was killed.",
+    "true_solver_timeout": "The solver request itself hit its stage or remaining-budget timeout. This censors that task attempt and may explain a missing candidate.",
+    "unmodified_step_cap": "The solver was stopped after repeated unchanged verifier state. It is an early-stop policy exit, not a timeout; it still censors the amount of search available.",
+    "token_length_censoring": "A generation ended with finish_reason=length at its model output limit. It is a response-budget censoring event even when the outer process exits cleanly.",
+    "outer_cutoff": "A root/generation interruption or hard outer deadline, established by a nonzero/termination receipt, incomplete coverage tied to that receipt, or equivalent explicit evidence."
+  },
+  "matched_public_eval_pairs": [
+    {
+      "name": "seed20260908_original_digits",
+      "record_path": "/media/jcole75/8T/arc2026-runs/opencode_eval15_original_v3_seed20260908_20260907/original_digits/pilot/records.json",
+      "record_sha256": "c4065ff129d0dbc62bcbc3716376162e3a0ef422d0f57a109c48f2a5bc480180",
+      "score_receipt": "eval_out/opencode_eval15_original_v3_seed20260908_20260907/live_score/LIVE_SCORE.json",
+      "score_receipt_sha256": "8becc840b89c6ef1d8c612454a8f0e547329bdf31726314f66e13ba01f5de057",
+      "panel": {
+        "tasks": 15,
+        "query_rows": 19,
+        "panel_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce",
+        "seed": 20260908,
+        "concurrency": 15
+      },
+      "score": {
+        "top1_points": 3.5,
+        "top2_points": 3.5,
+        "startup_inclusive_seconds": 1287.446667432785
+      },
+      "outer": {
+        "generation_exit_code": 0,
+        "startup_inclusive_budget_seconds": 1380,
+        "runtime_gate_seconds": 1388.45,
+        "outer_cutoff_evidence": false
+      },
+      "stage_audit": {
+        "solver_timeout": {
+          "events": 1,
+          "unique_tasks": 1,
+          "seconds_range": [
+            1200.36,
+            1200.36
+          ]
+        },
+        "intentional_runtime_recovery_timeout": {
+          "events": 11,
+          "unique_tasks": 9,
+          "seconds_range": [
+            1.08,
+            1.09
+          ]
+        },
+        "intentional_primary_candidate_timeout": {
+          "events": 11,
+          "unique_tasks": 9,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "intentional_second_candidate_timeout": {
+          "events": 11,
+          "unique_tasks": 9,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "solver_unmodified_step_cap": {
+          "events": 10,
+          "unique_tasks": 8
+        },
+        "solver_artifact_stop": {
+          "events": 8,
+          "unique_tasks": 6
+        },
+        "pseudocode_prepass_length": {
+          "events": 0,
+          "unique_tasks": 0
+        },
+        "interpretation": "The 9 tasks counted by the earlier broad timeout scan are not 9 root failures: they have 1-second recovery/final-candidate stages. One solver task was genuinely stage-timeout censored; eight unique tasks stopped at the unchanged-step cap."
+      }
+    },
+    {
+      "name": "seed20260908_v3_digits",
+      "record_path": "/media/jcole75/8T/arc2026-runs/opencode_eval15_original_v3_seed20260908_20260907/v3_digits/pilot/records.json",
+      "record_sha256": "19af277540ffed4035ab20f1e19494abfe65196ea225c7f01d3087b23fee5c75",
+      "score_receipt": "eval_out/opencode_eval15_original_v3_seed20260908_20260907/live_score/LIVE_SCORE.json",
+      "score_receipt_sha256": "8becc840b89c6ef1d8c612454a8f0e547329bdf31726314f66e13ba01f5de057",
+      "panel": {
+        "tasks": 15,
+        "query_rows": 19,
+        "panel_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce",
+        "seed": 20260908,
+        "concurrency": 15
+      },
+      "score": {
+        "top1_points": 3.0,
+        "top2_points": 3.0,
+        "startup_inclusive_seconds": 1314.6882197856903
+      },
+      "outer": {
+        "generation_exit_code": 0,
+        "startup_inclusive_budget_seconds": 1380,
+        "runtime_gate_seconds": 1388.45,
+        "outer_cutoff_evidence": false
+      },
+      "stage_audit": {
+        "solver_timeout": {
+          "events": 3,
+          "unique_tasks": 2,
+          "seconds_range": [
+            1047.28,
+            1057.74
+          ],
+          "stage_timeout_setting_seconds": 1102.4806594848633
+        },
+        "intentional_runtime_recovery_timeout": {
+          "events": 13,
+          "unique_tasks": 10,
+          "seconds_range": [
+            1.19,
+            1.23
+          ]
+        },
+        "intentional_primary_candidate_timeout": {
+          "events": 13,
+          "unique_tasks": 10,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "intentional_second_candidate_timeout": {
+          "events": 13,
+          "unique_tasks": 10,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "solver_unmodified_step_cap": {
+          "events": 10,
+          "unique_tasks": 8
+        },
+        "solver_validated_watch_stop": {
+          "events": 6,
+          "unique_tasks": 5
+        },
+        "pseudocode_prepass_length": {
+          "events": 6,
+          "unique_tasks": 5,
+          "max_tokens": 12288,
+          "thinking_token_budget": 8192,
+          "timeout_seconds": 300.0
+        },
+        "pseudocode_code_seed_length": {
+          "events": 0,
+          "unique_tasks": 0,
+          "max_tokens": 8192
+        },
+        "interpretation": "This is not a clean speed-only pseudocode comparison: five tasks had a prepass response truncated at the 12,288-token output limit, two tasks had three solver timeout events, and the solver was allowed eight unchanged-step observations. The root run still exited cleanly."
+      }
+    },
+    {
+      "name": "seed20260907_original_digits_replication",
+      "record_path": "/media/jcole75/8T/arc2026-runs/opencode_eval15_original_v3_single_replication_20260907_run2/original_digits/pilot/records.json",
+      "record_sha256": "2f1f7a2d6dc10fb307704a6dc8a1a91860f9c627ec62d60b75d1c1ee5870e0ff",
+      "score_receipt": "eval_out/opencode_eval15_original_v3_single_replication_20260907/live_score/LIVE_SCORE.json",
+      "score_receipt_sha256": "570592f2dd1031731be0098b82ae507f247a52256ca3cbb5d087ea5b4f9a6f39",
+      "panel": {
+        "tasks": 15,
+        "query_rows": 19,
+        "panel_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce",
+        "seed": 20260907,
+        "concurrency": 15
+      },
+      "score": {
+        "top1_points": 4.0,
+        "top2_points": 4.0,
+        "startup_inclusive_seconds": 1287.4307153224945
+      },
+      "outer": {
+        "generation_exit_code": 0,
+        "startup_inclusive_budget_seconds": 1380,
+        "runtime_gate_seconds": 1388.45,
+        "outer_cutoff_evidence": false
+      },
+      "stage_audit": {
+        "solver_timeout": {
+          "events": 3,
+          "unique_tasks": 2,
+          "seconds_range": [
+            1200.25,
+            1200.28
+          ]
+        },
+        "intentional_runtime_recovery_timeout": {
+          "events": 10,
+          "unique_tasks": 7,
+          "seconds_range": [
+            1.1,
+            1.17
+          ]
+        },
+        "intentional_primary_candidate_timeout": {
+          "events": 10,
+          "unique_tasks": 7,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "intentional_second_candidate_timeout": {
+          "events": 10,
+          "unique_tasks": 7,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "solver_unmodified_step_cap": {
+          "events": 7,
+          "unique_tasks": 5
+        },
+        "solver_artifact_stop": {
+          "events": 9,
+          "unique_tasks": 8
+        },
+        "pseudocode_prepass_length": {
+          "events": 0,
+          "unique_tasks": 0
+        },
+        "interpretation": "The broad count of 7 timed-out tasks is entirely the disabled recovery/final-candidate pattern plus two genuine solver tasks; generation exited 0 and all 15 tasks were scored."
+      }
+    },
+    {
+      "name": "seed20260907_v3_digits_replication",
+      "record_path": "/media/jcole75/8T/arc2026-runs/opencode_eval15_original_v3_single_replication_20260907_run2/v3_digits/pilot/records.json",
+      "record_sha256": "d924d19bb49b725e71364200f942aea9763c9f23781ba4ce11ce2f3d313d460d",
+      "score_receipt": "eval_out/opencode_eval15_original_v3_single_replication_20260907/live_score/LIVE_SCORE.json",
+      "score_receipt_sha256": "570592f2dd1031731be0098b82ae507f247a52256ca3cbb5d087ea5b4f9a6f39",
+      "panel": {
+        "tasks": 15,
+        "query_rows": 19,
+        "panel_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce",
+        "seed": 20260907,
+        "concurrency": 15
+      },
+      "score": {
+        "top1_points": 1.5,
+        "top2_points": 1.5,
+        "startup_inclusive_seconds": 1315.904103755951
+      },
+      "outer": {
+        "generation_exit_code": 0,
+        "startup_inclusive_budget_seconds": 1380,
+        "runtime_gate_seconds": 1388.45,
+        "outer_cutoff_evidence": false
+      },
+      "stage_audit": {
+        "solver_timeout": {
+          "events": 11,
+          "unique_tasks": 8,
+          "seconds_range": [
+            1026.35,
+            1100.47
+          ],
+          "stage_timeout_setting_seconds": 1026.0000450611115
+        },
+        "intentional_runtime_recovery_timeout": {
+          "events": 13,
+          "unique_tasks": 10,
+          "seconds_range": [
+            1.31,
+            1.35
+          ]
+        },
+        "intentional_primary_candidate_timeout": {
+          "events": 13,
+          "unique_tasks": 10,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "intentional_second_candidate_timeout": {
+          "events": 13,
+          "unique_tasks": 10,
+          "seconds_range": [
+            1.0,
+            1.0
+          ]
+        },
+        "solver_unmodified_step_cap": {
+          "events": 2,
+          "unique_tasks": 2
+        },
+        "solver_validated_watch_stop": {
+          "events": 6,
+          "unique_tasks": 5
+        },
+        "pseudocode_prepass_length": {
+          "events": 6,
+          "unique_tasks": 5,
+          "max_tokens": 12288,
+          "thinking_token_budget": 8192,
+          "timeout_seconds": 300.0
+        },
+        "pseudocode_code_seed_length": {
+          "events": 0,
+          "unique_tasks": 0,
+          "max_tokens": 8192
+        },
+        "interpretation": "The v3 run has genuine remaining-budget solver censoring on eight tasks and five prepass response-length truncations. Its clean generation exit does not remove these within-run policy limits."
+      }
+    }
+  ],
+  "full_concurrency_original_control": {
+    "name": "opencode_original_fullconcurrency_eval15_20260906",
+    "record_path": "/home/jcole75/arc2026/eval_out/opencode_original_fullconcurrency_eval15_20260906/frozen_candidate/records.json",
+    "record_sha256": "495eaf19c574a1f5067b405e11487f486278186e3f8017a2679dbea4a1aaf9f0",
+    "result_path": "eval_out/opencode_original_fullconcurrency_eval15_20260906/RESULT.json",
+    "result_sha256": "e04a312b0a1a07429013e969b94b8fac3316a7b67f02b5a2e6a3eb0c1d7670ab",
+    "panel": {
+      "tasks": 15,
+      "query_rows": 19,
+      "concurrency": 15,
+      "seed": 20260905
+    },
+    "score": {
+      "status": "frozen_complete",
+      "top1_points": 3.0,
+      "top2_points": 3.0,
+      "startup_inclusive_candidate_seconds": 1245.1793196201324,
+      "startup_inclusive_service_seconds": 1277.6591300964355,
+      "runtime_gate_seconds": 1388.45,
+      "reported_tokens": 2639616,
+      "tokens_per_item": 175974.4
+    },
+    "stage_audit": {
+      "solver_timeout": {
+        "events": 0,
+        "unique_tasks": 0
+      },
+      "intentional_runtime_recovery_timeout": {
+        "events": 10,
+        "unique_tasks": 8,
+        "seconds_range": [
+          1.07,
+          1.1
+        ]
+      },
+      "intentional_primary_candidate_timeout": {
+        "events": 10,
+        "unique_tasks": 8,
+        "seconds_range": [
+          1.0,
+          1.0
+        ]
+      },
+      "intentional_second_candidate_timeout": {
+        "events": 10,
+        "unique_tasks": 8,
+        "seconds_range": [
+          1.0,
+          1.0
+        ]
+      },
+      "solver_unmodified_step_cap": {
+        "events": 10,
+        "unique_tasks": 8
+      },
+      "solver_artifact_stop": {
+        "events": 9,
+        "unique_tasks": 7
+      },
+      "interpretation": "The eight tasks counted by the existing timeout scan have only the intentionally disabled 1-second recovery/final-candidate stages. The full run is a valid fixed-budget policy result and passed its runtime gate, but eight unique solver attempts also stopped at the unchanged-step cap; the score is not an uncapped capability measurement."
+    },
+    "outer": {
+      "result_status": "frozen_complete",
+      "runtime_gate_passed": true,
+      "outer_cutoff_evidence": false
+    }
+  },
+  "joint_contended_run": {
+    "name": "opencode_27b_v3_original_joint_eval15_v2_20260906",
+    "result_path": "eval_out/opencode_27b_v3_original_joint_eval15_v2_20260906/RESULT.json",
+    "result_sha256": "139f7ad296bfff70ad40b27b8bed29185b3a05815b22335c4f1afe5e44cd630",
+    "panel": {
+      "tasks": 15,
+      "query_rows": 19,
+      "concurrency": 10,
+      "startup_inclusive_seconds": 1295.4918880462646
+    },
+    "score": {
+      "top1_points": 1.0,
+      "top2_points": 1.0,
+      "runtime_gate_seconds": 1388.45,
+      "runtime_gate_passed": true
+    },
+    "source_stats": {
+      "original": {
+        "records": 19,
+        "tasks": 15,
+        "solver_timeout_events": 15,
+        "solver_timeout_tasks": 11
+      },
+      "v3_digits": {
+        "records": 14,
+        "tasks": 11,
+        "solver_timeout_events": 12,
+        "solver_timeout_tasks": 9,
+        "prepass_length_events": 7,
+        "prepass_length_tasks": 5
+      },
+      "v3_punctuation": {
+        "records": 16,
+        "tasks": 12,
+        "solver_timeout_events": 12,
+        "solver_timeout_tasks": 9,
+        "prepass_length_events": 6,
+        "prepass_length_tasks": 5,
+        "code_seed_length_events": 2,
+        "code_seed_length_tasks": 1
+      }
+    },
+    "interpretation": "All three branches were contending for a shared joint budget. Original had 15 solver timeout events across 11 tasks, with timeout seconds as low as 4.38 because remaining budget was exhausted; v3 branches had incomplete final coverage and remaining-budget timeouts. The 1/15 score is a frozen system outcome, not an intrinsic policy comparison."
+  },
+  "encoding_panels": {
+    "source_report": "docs/experiments/opencode_results_efficiency_pivot_20260905.md",
+    "source_json": "docs/experiments/opencode_results_efficiency_pivot_20260905.json",
+    "source_json_sha256": "bc37ad32046b78ac304752f3722026f55db5e3cdbb53abaabf21abe58ff9d2c0",
+    "panel_semantics": "Training A and Training B are different 16-task public-training panels. Eval15 is the 15 smallest visible-cell tasks outside holdout30, so it is not a representative full-evaluation estimate.",
+    "scores_top1_top2_points": {
+      "training_a": {
+        "digits": [
+          9.0,
+          12.0
+        ],
+        "lowercase": [
+          9.0,
+          8.0
+        ],
+        "uppercase": [
+          9.0,
+          11.0
+        ]
+      },
+      "training_b": {
+        "digits": [
+          14.0,
+          16.0
+        ],
+        "border_case": [
+          11.0,
+          11.0
+        ],
+        "punctuation": [
+          15.0,
+          11.0
+        ]
+      },
+      "eval15_smallest_outside_holdout30": {
+        "digits": [
+          6.0,
+          6.5
+        ],
+        "lowercase": [
+          5.0,
+          7.5
+        ]
+      }
+    },
+    "structural_audit": {
+      "generation_exit_codes": "All inspected encoding arms have GENERATION_EXIT_CODE=0.",
+      "solver_finish_reason_length": "No inspected encoding arm has model finish_reason=length.",
+      "real_solver_timeouts": "Wave2 digits-r0 has one solver timeout at 1200.18 seconds; other inspected wave2 solver arms have zero solver timeouts.",
+      "fallback_timeouts": "Retry1/eval15 arms contain 600-second no_write_rescue timeouts and 1-second runtime/final-candidate stages. These are fallback/policy-stage outcomes, not evidence of a root process cutoff.",
+      "known_quality_qualification": "Eval15 lowercase-r1 has one incomplete/protocol-unclean task as documented by the source report; its score is qualified."
+    },
+    "interpretation": "The completed encoding scores are valid fixed-policy observations for their panels. They do not establish a general encoding winner because the training panels differ in difficulty, the eval15 subset is selected by visible size, and some fallback stages are censored."
+  },
+  "historical_conclusions": {
+    "budget_valid": [
+      "A completed fixed-budget score remains a legitimate policy outcome when its host-side scoring receipt and panel provenance are present.",
+      "The full-concurrency original result is 3/15 top-2 in 1245.18 startup-inclusive seconds, passes the 1388.45-second runtime gate, and has no true solver-stage timeout; this is the cleanest old original control.",
+      "The two paired seeds completed all 15 tasks and provide paired score/time observations: original 4.0 and 3.5 versus v3 1.5 and 3.0. Both v3 runs are slightly slower. These remain small-panel stochastic evidence, not a universal ranking.",
+      "Encoding panel scores and token totals are usable as exploratory fixed-panel observations, with the lowercase eval replicate explicitly qualified."
+    ],
+    "overstated_or_invalid": [
+      "The existing broad timeout count must not be read as root-run interruption: in the original/full policies the 1-second recovery and final-candidate stages account for all or most counted timeout tasks.",
+      "The claim that pseudocode v3 is simply faster is not supported by the matched pair clocks (1314.69/1315.90 seconds versus 1287.45/1287.43 for original) and is further confounded by five prepass length-censored tasks per seed.",
+      "The 5/15 union of complementary seeds is a valid offline two-source, two-slot composition when one candidate from each seed is used, but it is not a single-run score and has no demonstrated combined runtime or deployment result.",
+      "The joint-contended result cannot diagnose intrinsic policy quality: it split a shared budget across policies, retained abandoned upstream generations in the capture proxy, and has incomplete v3/punctuation source coverage.",
+      "A step-cap exit is not a timeout, but treating it as an unrestricted solve failure is also wrong: it is a policy-imposed search ceiling and must be reported as its own censoring category.",
+      "Training-panel scores, including high punctuation/digits scores, do not transfer directly to the harder public-evaluation panel or to L4 competition throughput."
+    ]
+  },
+  "remaining_unknowns": [
+    "No archive here supplies uncapped counterfactual solve times or a fair solve-versus-time curve.",
+    "The paired records do not provide one authoritative complete billing-token total for every model/fallback stage; reported token counters from other receipts are lower bounds when host fallback usage is omitted.",
+    "The historical 924.6/925.3-second v3 observations cited in the solve-time report are separate frozen runs from the paired seed20260907/08 archives; they should not be merged as if they were the same seed/panel execution.",
+    "GH200 results do not establish Qwen quantization, scheduler, or model quality on competition L4x4.",
+    "Kaggle hidden rerun coverage and server-side branch/cancellation behavior remain unobservable from these local archives."
+  ],
+  "recommended_next_measurement": [
+    "For each fixed policy and panel, publish task-level survival/score checkpoints at 60, 120, 300, 600, 1200, and 1800 seconds using startup-inclusive wall time only when an immutable checkpoint was actually available; do not interpolate or invent missing curve points.",
+    "Record solver timeout, recovery timeout, candidate timeout, step-cap, token-length, outer exit, and final publication as separate fields; never aggregate them into one timeout count.",
+    "For a pseudocode comparison, equalize prepass/code output limits and stage budgets, and either remove or explicitly score prepass finish_reason=length as a failure mode.",
+    "For L4 decisions, rerun the matched policy on the actual L4 topology with full coverage and checkpoint/queue evidence."
+  ],
+  "source_files": [
+    {
+      "path": "docs/experiments/opencode_timeout_censoring_audit_20260908.json",
+      "sha256": "9f503ff42e764e669cc4c0174164838668423db917a4e6e784a8c896a88bea3d"
+    },
+    {
+      "path": "docs/experiments/opencode_solve_time_audit_20260907.md",
+      "sha256": "c4baca2d8beda26d0555db59a1bfacde3767685ff8a442e9359573762984f1a3"
+    },
+    {
+      "path": "docs/experiments/opencode_paired_seed_results_20260907.md",
+      "sha256": "07e1994ff7af1652d8f501667326f4fc5d0eaeb35dfc0fea4848d53165835c9e"
+    },
+    {
+      "path": "docs/experiments/arc_relaxed_pseudocode_optimization_20260906.md",
+      "sha256": "93ebb457cbffa754ca2efef7203814174df4eabf2eaf470dddbabdd277b1c526"
+    },
+    {
+      "path": "docs/experiments/opencode_results_efficiency_pivot_20260905.json",
+      "sha256": "bc37ad32046b78ac304752f3722026f55db5e3cdbb53abaabf21abe58ff9d2c0"
+    }
+  ]
+}

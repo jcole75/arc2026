@@ -1,0 +1,96 @@
+{
+  "schema": "opencode-native-original-dashboard-provenance-audit-v1",
+  "run_id": "opencode_original_random15_l4_native_tools_verified_20260908",
+  "audited_utc": "2026-09-08T07:45:11Z",
+  "scope": "read-only dashboard, receipt, and controller-contract audit; no query solutions read",
+  "sources": {
+    "control_root": "eval_out/opencode_original_random15_l4_native_tools_verified_20260908",
+    "archive_root": "/media/jcole75/8T/arc2026-runs/opencode_original_random15_l4_native_tools_verified_20260908",
+    "remote_root": "/workspace/l4-v530-original-native-random15-20260908-v3",
+    "plan_sha256": "c183e617c4372e28e6a826012e127f7fc144777d6a62c0d3392c763bf32e3a4e",
+    "dispatch_receipt_sha256": "1a2642fcf21888f3e07b1d0c014d2a15e2549420329b1f3a8680a612bc189fcf",
+    "clock_sha256": "7b6cac8549c41155905db03a003ec83b3600f99a925edbc471701988644a4bc9",
+    "public_clock_sha256": "e3beadee34d156d457ffaf9323a72af90f8b406e1f1c2da52d0f29622ab13654",
+    "live_status_sha256_at_audit": "72f0b5ca358512593c88eeb2776550cebce63c63938463124c5f0e18e4f6a7ca",
+    "sync_health_sha256_at_audit": "a3782040632a9175d4593fd7c4044e94516f226b351d56a2e7459d4b88c10ceb",
+    "clock_corrected_receipt_sha256": "ddc624b6485386d8224dfe18bcbf4df4952662670e51e570a20b6afe474c64d2",
+    "clock_corrected_checkpoint_namespace": "prediction_checkpoints_clockcorrected_20260908"
+  },
+  "observed_state": {
+    "remote_controller_pid": 37639,
+    "remote_controller_pid_probe": "running",
+    "remote_controller_children": 15,
+    "remote_pilot_records_count": 0,
+    "remote_pilot_records_sha256": "1e7c0b8925bcf7089786097cb493a47dc5bae6056d9a470025f03f9b3389e81d",
+    "remote_pilot_records_mtime_unix": 1788852296.1624117,
+    "remote_initial_submission_sha256": "ef2f4094fa431aa89bdf6e69f643a62eadb1806b8e75d3d09fe5f5ad38ba7441",
+    "dashboard_status": "running",
+    "dashboard_completed_tasks": 0,
+    "dashboard_checkpoint_score_status": "interim",
+    "dashboard_checkpoint_record_count": 0,
+    "dashboard_checkpoint_official_top1_points": null,
+    "dashboard_checkpoint_official_top2_points": null,
+    "dashboard_checkpoint_full_denominator_top1_points": 0.0,
+    "dashboard_checkpoint_full_denominator_top2_points": 0.0,
+    "remote_runtime_arguments": {
+      "concurrency": 15,
+      "stage_timeout_seconds": 1200.0,
+      "deadline_seconds_passed_to_runner": 3153,
+      "final_buffer_seconds": 60,
+      "task_panel": "confirm",
+      "task_count": 15,
+      "query_count": 23
+    },
+    "interpretation": "The zero-record checkpoint is the initial empty baseline; it is not evidence that any task has failed. The live PID and 15 children prove active generation at audit time."
+  },
+  "identity_checks": {
+    "raw_frozen_challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "canonical_candidate_challenge_sha256": "9e51558386a4d5d97ea226433f78a848905a2524f124d229eb49b4aab412d955",
+    "identity_result": "pass: current receipts retain raw bundle identity and canonical evaluator identity separately",
+    "clock_result": "current namespace uses CLOCK.json.run_origin_unix; legacy dispatch-origin receipts remain retained and explicitly marked superseded",
+    "dedup_result": "pass for the observed checkpoint: one receipt in the corrected namespace, content-addressed by submission plus records hash; repeated publication returns the existing receipt"
+  },
+  "remaining_issues": [
+    {
+      "id": "terminal-status-contract",
+      "severity": "high",
+      "evidence": [
+        "run_nvarc_opencode_fallback.py has no FINAL_STATUS.json, CONTROLLER_STATUS.json, TERMINAL, or COMPLETED write in its controller path",
+        "the remote v3 root currently contains controller.pid and server.pid but no terminal marker or final status receipt",
+        "the observer's _state() can prove running from a fresh remote PID probe, but after PID exit with no marker it returns unknown rather than complete or failed"
+      ],
+      "impact": "A graceful final merge and an interrupted/crashed run are indistinguishable to the dashboard after the controller exits. The presence of a final candidate receipt alone does not establish controller completion.",
+      "required_followup": "Add a durable controller terminal receipt written after the final merge, with exit classification and observed timestamp; preserve unknown when the process disappears without that receipt."
+    },
+    {
+      "id": "offline-snapshot-status",
+      "severity": "medium",
+      "evidence": [
+        "with a fresh remote PID probe, observer._state(archive, probe) returned running for PID 37639",
+        "without the probe, the same archive returned synced because the archive has no final/heartbeat/terminal marker"
+      ],
+      "impact": "A dashboard path that calls snapshot() without a current remote probe can show synced even while the registered controller is running, or become ambiguous after the probe is unavailable.",
+      "required_followup": "Make the dashboard distinguish a local archive projection from a live remote state, and never render synced as an active run state without an explicit freshness source."
+    },
+    {
+      "id": "interim-zero-field-alias",
+      "severity": "medium",
+      "evidence": [
+        "the immutable checkpoint correctly has score_status=interim and official_top1_points=null and official_top2_points=null",
+        "LIVE_STATUS arms currently expose top1=0.0, top2=0.0, official_top1=0.0, and official_top2=0.0 from full-denominator interim fields"
+      ],
+      "impact": "Consumers that read the arm aliases instead of score_status can mistake unfinished work for an official zero score. The HTML table currently suppresses task scores until completion, but the JSON contract remains ambiguous.",
+      "required_followup": "Keep official_top1/official_top2 null until score_status=final, or rename interim aliases to completed/full-denominator diagnostic fields and require consumers to check score_status."
+    }
+  ],
+  "checks_that_are_not_failures": [
+    "No query outputs or solution labels were read during this audit.",
+    "The remote controller was alive with exactly 15 direct children, matching the declared concurrency and 15-task panel.",
+    "The corrected checkpoint namespace preserves the authoritative CLOCK origin and leaves the earlier conflicting receipt immutable for audit.",
+    "The initial empty submission is structurally bound to the zero-record receipt; it has no official score and is labeled interim."
+  ],
+  "tests": {
+    "command": "pytest -q tests/test_opencode_encoding_dashboard.py -k 'native or l4'",
+    "result": "5 passed, 48 deselected"
+  }
+}

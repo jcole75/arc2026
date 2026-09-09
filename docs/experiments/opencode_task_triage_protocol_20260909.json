@@ -1,0 +1,262 @@
+{
+  "schema": "opencode-task-triage-protocol-v3",
+  "prepared_utc": "2026-09-09T10:57:26Z",
+  "status": "prepared_not_executed",
+  "execution_dispatched": false,
+  "first_gate": {
+    "name": "screening_shadow_no_routing",
+    "task_count": 15,
+    "task_class": "HARD development",
+    "paired_seeds": 2,
+    "task_permutation_frozen": true,
+    "routing_enabled": false,
+    "learned_calibrator": false,
+    "survival_model": false,
+    "learned_routing_threshold": false,
+    "budget_checkpoints": [
+      "0.25B",
+      "0.50B",
+      "0.75B",
+      "1.00B"
+    ]
+  },
+  "panel": {
+    "manifest": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/PANEL_MANIFEST.json",
+    "status": "fixed15_ids_protected_overlap_audited_known_prior_exposure_disclosed",
+    "preferred_source": "public-evaluation-derived HARD items explicitly reassigned to calibration",
+    "host_development_solutions_allowed": true,
+    "model_receives_training_outputs": true,
+    "model_receives_test_inputs": true,
+    "model_receives_test_outputs_or_solutions": false,
+    "model_receives_host_labels_or_scores": false,
+    "exposure_audit_fields": [
+      "task_id",
+      "challenge_sha256",
+      "source_panel",
+      "prior_evaluation_or_collection_exposure",
+      "calibration_eligibility_reason"
+    ],
+    "manifest_sha256": "0e09e2a9e78ab8cd1dc70fa9a29bea847e3b9a1d6a9a34f3ca64efdad04ec81d",
+    "task_ids": [
+      "135a2760",
+      "269e22fb",
+      "28a6681f",
+      "2b83f449",
+      "2ba387bc",
+      "3a25b0d8",
+      "4e34c42c",
+      "7ed72f31",
+      "88e364bc",
+      "a6f40cea",
+      "b10624e5",
+      "b99e7126",
+      "bf45cf4b",
+      "dbff022c",
+      "dfadab01"
+    ],
+    "expected_queries": 20,
+    "prior_reference_exposure": "public120 reference covered this source; not previously unseen or a confirmation panel",
+    "exposure_audit": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/EXPOSURE_AUDIT.json",
+    "must_be_disjoint_by_task_id_from": [
+      "random15",
+      "confirmation15",
+      "holdout30"
+    ],
+    "known_prior_dev_or_collection_reuse": "allowed_with_explicit_disclosure; affects representativeness but is not an unseen claim",
+    "broader_historical_exposure_audit_pending_for_learned_fitting": true,
+    "untouched_claim_allowed": false,
+    "source": "/home/jcole75/arc2026/data/arc-agi-2_evaluation_challenges.json",
+    "source_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "challenge_sha256": "6d8f558ba852863deccdbcec413dae7ec32862efd1e3d32c05b4d1608a070e83",
+    "protected_overlap_count": 0,
+    "prior_full120_reference_overlap_count": 15,
+    "known_training_or_collection_exposure_count": 6,
+    "current_model_weight_training_overlap_status": "unknown"
+  },
+  "public_panels": {
+    "random15": {
+      "calibrator_fit": false,
+      "threshold_selection": false,
+      "routing_feedback": false,
+      "exposure_status": "protected separate manifest; prior reference exposure must be disclosed; no calibration or routing feedback",
+      "task_id_overlap_with_triage": 0
+    },
+    "confirmation15": {
+      "calibrator_fit": false,
+      "threshold_selection": false,
+      "routing_feedback": false,
+      "exposure_status": "protected separate manifest; prior reference exposure must be disclosed; no calibration or routing feedback",
+      "task_id_overlap_with_triage": 0
+    }
+  },
+  "paired_runtime": {
+    "same_model_revision": true,
+    "same_prompt": true,
+    "same_context_and_output_limits": true,
+    "same_concurrency": true,
+    "same_server_procedure": true,
+    "same_solver_budget": true,
+    "seed_values": [
+      20260909,
+      20260910
+    ],
+    "seed_policy": "freeze two values before the first request",
+    "task_order_policy": "one frozen permutation reused by both seeds"
+  },
+  "shadow_screen": {
+    "initial_input": "frozen initial training demonstrations and task structure",
+    "test_outputs": false,
+    "query_solutions": false,
+    "host_scores": false,
+    "max_output_tokens": 4096,
+    "per_call_seconds": 120,
+    "screen_panel_window_seconds": 300,
+    "one_request_per_task": true,
+    "operational_abstain": "errors, truncation, malformed or out-of-budget estimates; retain task in denominator",
+    "response_fields": [
+      "solve_probability",
+      "expected_seconds",
+      "rule_hypothesis",
+      "uncertainty"
+    ],
+    "admission_order_uses_response": false,
+    "pause_or_stop_uses_response": false,
+    "screen_cost_reported": true,
+    "calibration_method": "raw probability and rank diagnostics only; no learned calibrator in first gate",
+    "target": "expected fraction of query items exactly solved by full executable RLM under budget",
+    "solver_budget_seconds": 1050.2663223743439,
+    "forecast_error_metric": "mean squared error against fractional task-macro official top2 credit, not binary any-query success",
+    "expected_seconds_semantics": "conditional-success estimate only; Gate 1 does not validate it as a solver runtime, scheduling cost, or speed predictor",
+    "coverage_semantics": "complete, abstain, and missing screen statuses are reported on the full task-seed denominator; available-only metrics exclude abstain and missing",
+    "paired_seed_independence_unit": "task_id; repeated seed rows for one task are not independent examples",
+    "temperature": 0.6,
+    "prepared_configs": [
+      "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/screen_seed20260909_v3/CONFIG.json",
+      "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/screen_seed20260910_v3/CONFIG.json"
+    ],
+    "prompt_reference": {
+      "hardware": "GH200",
+      "concurrency": 15,
+      "max_candidates_per_query": 2,
+      "numeric_budget_in_prompt": true
+    },
+    "budget_scope": "Forecast horizon is per-task solver effort after admission. It is not a startup-inclusive goal result. Actual equal-budget routing must deduct server startup and screening from the shared wall-clock envelope."
+  },
+  "online_training_features": [
+    "exact_pair_count_and_denominator",
+    "cell_fit_count_and_denominator",
+    "source_state_and_sha256",
+    "training_verifier_status",
+    "candidate_publication_state",
+    "active_seconds",
+    "queue_wait_seconds",
+    "model_and_tool_call_counts",
+    "provider_input_and_output_tokens_with_missingness",
+    "pause_and_resume_counts",
+    "remaining_budget"
+  ],
+  "first_gate_measurements": [
+    "rank correlation and top/bottom ordering versus host solve-by-budget",
+    "raw squared forecast error versus fractional official top2 credit and reliability counts",
+    "full-denominator answer_or_score versus active and wall time",
+    "change in ranking after training-fit progression",
+    "candidate and training-pass coverage",
+    "screen wall and input/output token cost",
+    "descriptive screen false negatives against ordinary-solver outcomes",
+    "seed agreement and disagreement",
+    "paired task-level seed rank agreement with task_id as independence unit",
+    "full-denominator complete/abstain/missing screen coverage beside available-only metrics",
+    "manifest-order and uniform-prior baselines"
+  ],
+  "outcome_labels": {
+    "solved_within_budget": "valid host candidate is correct under development solutions",
+    "not_solved_after_adequate_budget": "matched identity, adequate budget, terminal evidence, no infrastructure fault, no correct candidate",
+    "censored_or_insufficient_evidence": "running, paused, unadmitted, timed out, unfinished, or inadequate evidence; not incorrect",
+    "infrastructure_invalid": "import, model-start, relay, hash, or setup fault; excluded from negative fitting",
+    "unknown": "missing or contradictory receipts; excluded from negative fitting",
+    "current_importerror_example": "The current 15/15 bundle import failure is infrastructure_invalid, never fifteen unsolvable labels.",
+    "adequate_budget_requires": [
+      "matched model and runtime identity",
+      "requested budget receipt",
+      "terminal evidence",
+      "no infrastructure fault"
+    ]
+  },
+  "censoring": {
+    "running_paused_or_not_admitted": "right_censored",
+    "timeout_or_budget_cutoff": "right_censored_not_incorrect",
+    "infrastructure_failure": "competing_event",
+    "event_between_checkpoints": "retain_interval_without_backdating",
+    "natural_completion_distinct_from_budget_cutoff": true
+  },
+  "pause_resume_contract": {
+    "safe_boundaries": [
+      "completed model response",
+      "source escrow and fsync",
+      "training-fit receipt",
+      "candidate publication"
+    ],
+    "state_fields": [
+      "source_sha256",
+      "workspace_or_checkpoint_sha256",
+      "model_session_identity",
+      "remaining_budget",
+      "screen_and_solver_tokens",
+      "pause_and_resume_timestamps",
+      "candidate_id"
+    ],
+    "best_candidate": "immutable source-bound record; newer strictly better training-only rank may replace it",
+    "cross_source_merge": false,
+    "unknown_terminal_or_failed_fsync_can_publish_success": false,
+    "durable_candidate_survives_later_resume_failure": true
+  },
+  "optional_followup_if_signal": {
+    "task_count": 15,
+    "arms": [
+      "no_screen_control",
+      "screen_and_schedule_treatment"
+    ],
+    "equal_global_wall_and_token_envelope": true,
+    "screen_cost_charged": true,
+    "no_makeup_time_or_token_topup": true,
+    "screen_failure": "fail_open_to_ordinary_queue",
+    "task_deletion": false,
+    "safe_boundary_pause_resume": true,
+    "routing_rule": "frozen calibrated probability divided by expected remaining active seconds",
+    "calibrator_fit_source": "development data only",
+    "public_panel_override": false,
+    "required_reports": [
+      "full-denominator score versus budget",
+      "false negatives",
+      "censoring and infrastructure events",
+      "screening cost",
+      "pause/resume and candidate-retention integrity"
+    ]
+  },
+  "optional_later_expansion": {
+    "cross_fitted_task_count": 32,
+    "folds": 4,
+    "learned_calibrator": true,
+    "survival_model": true,
+    "prerequisite": "first_gate signal reviewed and panel separation still valid"
+  },
+  "required_receipts": [
+    "PLAN.json",
+    "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/PANEL_MANIFEST.json",
+    "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/EXPOSURE_AUDIT.json",
+    "per-task screen request and response receipts",
+    "progression events without query outputs or host labels",
+    "immutable source/candidate/checkpoint and pause/resume state",
+    "restricted HOST_CALIBRATION_LABELS.jsonl",
+    "GATE1_RESULT.json"
+  ],
+  "readiness": {
+    "next_allowed_action": "CPU parser and shadow scheduler dry run using the frozen panel and exposure receipt",
+    "gpu_or_remote_launch_allowed": false,
+    "public_random15_or_confirmation_launch_allowed": false,
+    "no_execution_or_public_feedback_performed": true,
+    "nonlearning_shadow_screening": true,
+    "learned_triage_fitting": false,
+    "learned_triage_fitting_reason": "broader historical collection/training and content-overlap audit remains pending; prior development reuse requires explicit disclosure"
+  }
+}

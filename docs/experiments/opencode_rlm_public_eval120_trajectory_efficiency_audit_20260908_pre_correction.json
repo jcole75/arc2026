@@ -1,0 +1,170 @@
+{
+  "aggregate_runtime": {
+    "repl_calls_total": 649,
+    "solver_stage_seconds_median": 2074.4049999999997,
+    "solver_stage_seconds_p90": 5362.35,
+    "solver_stage_seconds_sum": 260609.33,
+    "tool_events_median_per_task": 22.0,
+    "tool_events_p90_per_task": 46.5,
+    "tool_events_total": 2502,
+    "workspace_ls_calls_total": 0
+  },
+  "exclusions": [
+    "No official score, host label, submission grid, or query solution was inspected or used to select an action.",
+    "Helper timeout and compaction behavior were not promoted to new findings because they are already covered by the queued non-thinking compaction work.",
+    "This is a snapshot of archived tasks available at generated_utc; the parent 120-task run may continue adding task directories."
+  ],
+  "findings": [
+    {
+      "action": "Make the first stable non-stub solver hash a first-class checkpoint: run the label-safe training verifier immediately, publish the candidate when it passes, and continue refinement only as a separate later stage. For a failed checkpoint, persist the verifier error and rerun only after the source hash changes. This enables parallel or early-answer consumers without imposing an arbitrary tiny task ceiling.",
+      "evidence": {
+        "additional_failed_snapshot_fraction_median": 0.9506227294021976,
+        "additional_failed_snapshot_fraction_p10": 0.7068274636072348,
+        "additional_failed_snapshot_fraction_p90": 0.9977559120658113,
+        "additional_nonstub_failed_snapshots": 31,
+        "first_explicit_python_write_after_half_tool_events": 90,
+        "first_explicit_python_write_after_three_quarters_tool_events": 75,
+        "first_explicit_python_write_missing": 0,
+        "pass_snapshot_fraction_max": 0.9999855662443775,
+        "pass_snapshot_fraction_median": 0.9998997204917136,
+        "pass_snapshot_fraction_min": 0.9988663853230447,
+        "tasks_audited": 94,
+        "tasks_with_additional_nonstub_failed_snapshots": 20,
+        "tasks_with_training_pass_snapshot": 94
+      },
+      "id": "late_verified_source_publication",
+      "interpretation": "Every audited task recorded its passing training verification only at the terminal end of the solver stage. The extra non-stub failures are late repair churn, not evidence that all intermediate code was absent; they show that a usable source checkpoint was not being published while the model continued working.",
+      "representative_task_ids": [
+        "21897d95",
+        "20a9e565",
+        "13e47133"
+      ]
+    },
+    {
+      "action": "Add a per-task workspace inventory/ledger with path, byte count, SHA-256, training schema, and compact training census. Expose a read-if-changed operation and invalidate only edited files; keep the explicit list-of-dicts schema in the ledger. This should reduce tool/context traffic without altering solver semantics or seeing held-out labels.",
+      "evidence": {
+        "identical_path_content_repeats": 488,
+        "read_calls_total": 953,
+        "repeat_counts_by_path": {
+          "/tmp/opencode/verify.py": 1,
+          "/workspace/README.md": 54,
+          "/workspace/arc_data.json": 39,
+          "/workspace/arc_rlm_support.py": 3,
+          "/workspace/arc_training_repl.py": 23,
+          "/workspace/proto1.py": 1,
+          "/workspace/sets_diff.txt": 1,
+          "/workspace/solver.py": 194,
+          "/workspace/tests.py": 170,
+          "/workspace/training_repl_journal.jsonl": 2
+        },
+        "tasks_with_identical_repeats": 87,
+        "unique_path_content_observations": 465
+      },
+      "id": "repeated_unchanged_workspace_reads",
+      "interpretation": "Most archived tasks reopened unchanged workspace files. The repeat count is content-hash based, so it excludes reads whose content changed after an edit.",
+      "representative_task_ids": [
+        "21897d95",
+        "7b3084d4"
+      ]
+    },
+    {
+      "action": "Provide one schema-aware training inspection primitive that returns pair dimensions/palettes and structured verifier diagnostics, and make file/glob tools validate the workspace root before issuing a failed call. Record error class plus source hash in the ledger so a repair loop cannot repeat the same failed inspection.",
+      "evidence": {
+        "exception_marker_line_counts": {
+          "IndexError": 17,
+          "KeyError": 4,
+          "NameError": 6,
+          "SyntaxError": 6,
+          "TimeoutError": 11,
+          "TypeError": 11
+        },
+        "exception_marker_task_counts": {
+          "IndexError": 8,
+          "KeyError": 4,
+          "NameError": 3,
+          "SyntaxError": 5,
+          "TimeoutError": 5,
+          "TypeError": 8
+        },
+        "tasks_with_exception_markers_in_bash_outputs": 21,
+        "tool_error_counts": {
+          "bash": 7,
+          "edit": 2,
+          "glob": 32,
+          "read": 5,
+          "skill": 1,
+          "write": 12
+        },
+        "tool_error_task_counts": {
+          "bash": 6,
+          "edit": 1,
+          "glob": 29,
+          "read": 4,
+          "skill": 1,
+          "write": 11
+        }
+      },
+      "id": "training_tool_debug_and_protocol_churn",
+      "interpretation": "Captured solver-tool outputs show recurring schema/index/syntax/name errors during training-only exploration, and the native tool layer also rejected a small number of glob/read/write/edit requests. These are overhead signals; they are not treated as model-quality measurements.",
+      "representative_task_ids": [
+        "21897d95",
+        "136b0064",
+        "7b3084d4"
+      ]
+    }
+  ],
+  "generated_utc": "2026-09-08T09:00:58.354729+00:00",
+  "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+  "schema": "opencode-rlm-public-eval120-trajectory-efficiency-audit-v1",
+  "scope": {
+    "archive_index_result_count": 94,
+    "archived_task_directories_audited": 94,
+    "evidence_used": "trajectory tool names/paths/output hashes, training snapshot journal metadata, and training-tool exception marker classes",
+    "expected_queries": 172,
+    "expected_tasks": 120,
+    "host_scores_or_query_labels_used_by_audit": false,
+    "labels_or_solutions_copied_in_archive": false,
+    "live_status_completed_queries": 130,
+    "live_status_completed_tasks": 94,
+    "live_status_generated_utc": "2026-09-08T09:00:52.938246+00:00",
+    "live_status_status": "running"
+  },
+  "source_artifacts": [
+    {
+      "bytes": 345424,
+      "label": "live status snapshot",
+      "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/LIVE_STATUS.json",
+      "sha256": "bdf1659c0cfef1e6f3536d3690a2b5e8fb2cc4c6e651f30d5e31680f06ecbf92"
+    },
+    {
+      "bytes": 6789,
+      "label": "distillation archive index",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/RUN_INDEX.json",
+      "sha256": "018d907817120faf185b92b907ce09adfa0a331f2450cd21028fcc4909dfbe11"
+    },
+    {
+      "bytes": 18250,
+      "label": "retention and label-safety policy",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/RETENTION_POLICY.json",
+      "sha256": "43dd626b75a762acd29afab02d903140d180dfaf00b4b393010cb2dcbe13fd65"
+    },
+    {
+      "bytes": 17509787,
+      "label": "long-tail trajectory",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/tasks/21897d95/tool_trace.json",
+      "sha256": "81ae75a107899d0aca578dd248a7e3b4f0f92c9469330c57a7c13f005998f00a"
+    },
+    {
+      "bytes": 6269883,
+      "label": "multi-repair trajectory",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/tasks/20a9e565/tool_trace.json",
+      "sha256": "72d5c93a28ffe32dfab5ab2fd1657a9952964c207b86b6554a0f3ba7f3e546e4"
+    },
+    {
+      "bytes": 4203901,
+      "label": "multi-repair trajectory",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/tasks/13e47133/tool_trace.json",
+      "sha256": "347575e0d84b61805ae0e7d36eb24f1f2ea3630e5ec99b88d2039c8bb8fa9002"
+    }
+  ]
+}

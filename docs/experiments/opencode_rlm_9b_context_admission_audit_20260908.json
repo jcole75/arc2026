@@ -1,0 +1,116 @@
+{
+  "status_counts": {
+    "200": 706,
+    "400": 13
+  },
+  "errors": [
+    {
+      "capture": "000078_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "ac833fa668f39fcdac6127c74d4fe94dc31d2e43be5d440b56371594e675c824",
+      "max_tokens": 32000,
+      "message_count": 17
+    },
+    {
+      "capture": "000137_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "119e3e38da8b85f6c9c65b2efa09aa5e9b212bcf69e41ef3b0525dfe2fb9f237",
+      "max_tokens": 32000,
+      "message_count": 22
+    },
+    {
+      "capture": "000195_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "a7f2f099b3ffedf5b5f0ae0ba4bb5b1740a9a97d9cc29ae20b814de0039904ef",
+      "max_tokens": 32000,
+      "message_count": 54
+    },
+    {
+      "capture": "000278_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "1061d15531373392aa6bba09b68498ea433c4d1d9363ee612b3173885a5e6ab9",
+      "max_tokens": 32000,
+      "message_count": 48
+    },
+    {
+      "capture": "000289_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "cacf5f7e949e4c0a62a2468ecb64cb71576005803a4fcd7ca92c1f3568471581",
+      "max_tokens": 32000,
+      "message_count": 59
+    },
+    {
+      "capture": "000372_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "702a295441f1cb98b620013811ca080ee76aee3327ba61c36c9c17ad3f9ce871",
+      "max_tokens": 32000,
+      "message_count": 20
+    },
+    {
+      "capture": "000379_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "6c999eb962c5219fcab172dac39703a148cefc8ea47b00530b029c13588219c7",
+      "max_tokens": 32000,
+      "message_count": 40
+    },
+    {
+      "capture": "000398_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "ab6c34a8ffda27d55e467392c47e1dfb24b2ac28a65dcb7b99b815762bf811aa",
+      "max_tokens": 32000,
+      "message_count": 44
+    },
+    {
+      "capture": "000408_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "bf73b6aa5408e8a8a0b57a659c027a437815c35e4ebac776f21664979c8f221d",
+      "max_tokens": 32000,
+      "message_count": 46
+    },
+    {
+      "capture": "000482_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "f72367c8f8336078aab856c46f58c3d20b5d502d52a283e738bb6160d50189c7",
+      "max_tokens": 32000,
+      "message_count": 70
+    },
+    {
+      "capture": "000519_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "0b9d94d821e8b709c52d62800bed6ff050daec25deda1115b486123205361c22",
+      "max_tokens": 32000,
+      "message_count": 62
+    },
+    {
+      "capture": "000591_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "e885686ef45dca50e45131d78b1b02bf8bd397734bfded3c8823d9f54acc4539",
+      "max_tokens": 32000,
+      "message_count": 62
+    },
+    {
+      "capture": "000626_post_2e3b96fc12",
+      "status": 400,
+      "error_body": "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens. However, you requested 32000 output tokens and your prompt contains at least 33537 input tokens, for a total of at least 65537 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_tokens, value=33537)\",\"type\":\"BadRequestError\",\"param\":\"input_tokens\",\"code\":400}}",
+      "request_sha256": "8ac26b32359de62fb8b0e6acb154a6d153fe55407e493c637022caa3c03e8ea6",
+      "max_tokens": 32000,
+      "message_count": 32
+    }
+  ],
+  "run_id": "opencode_rlm_qwen35_9b_training15_l4_20260908",
+  "observed_utc": "2026-09-08T07:52:07.794684+00:00",
+  "scope": "HTTP error metadata only; no query solutions or prompt content",
+  "interpretation": "Provider admission failures; reported input token count is a lower bound, not full prompt token count. Per-task failure attribution not established."
+}

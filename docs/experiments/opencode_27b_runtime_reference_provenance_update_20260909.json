@@ -1,0 +1,187 @@
+{
+  "arms": {
+    "autonomous27b": {
+      "arm": "autonomous27b",
+      "final_clock": {
+        "budget_seconds": null,
+        "generation_exit_code": 0,
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/CLOCK.json",
+        "raw_sha256": "0cc7fc1e2391985ff7644af6ac18ce0fee3bc39b5fc582956d89c6dc682498a5",
+        "root_task_deadline": null,
+        "startup_inclusive_elapsed_seconds": 10064.0446870327
+      },
+      "immutable_score_snapshot": {
+        "checkpoint_sequence": 17,
+        "checkpoint_startup_inclusive_seconds": 10063.396162509918,
+        "checkpoint_unix": 1788939686.5139098,
+        "frozen": true,
+        "official_top1_points": 7.5,
+        "official_top2_points": 7.5,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/live_score/checkpoints/text/00000017-16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539.json",
+        "raw_sha256": "a515e5b38e0a3b48549ac27c228565db77d1b15c248c29433fdccbcb0f2b3065",
+        "status": "frozen",
+        "submission_sha256": "16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539"
+      },
+      "independent_host_score": {
+        "official_top1_points": 7.5,
+        "official_top2_points": 7.5,
+        "query_count": 23,
+        "task_count": 15
+      },
+      "score_matches_immutable_snapshot": true,
+      "submission_binding": {
+        "canonical_binding_matches_metadata": true,
+        "metadata_checkpoint_sequence": 17,
+        "metadata_finished_unix": 1788939686.4795663,
+        "metadata_last_checkpoint_record_count": 23,
+        "metadata_last_checkpoint_submission_sha256": "16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539",
+        "metadata_last_checkpoint_unix": 1788939686.5139098,
+        "metadata_started_unix": 1788929916.8945427,
+        "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/records.json",
+        "records_re_read_unchanged": true,
+        "records_sha256": "5971bb738965f80eb5fe5ef9d4c6b16a492c60c25e367389990e13810ebc9570",
+        "submission_canonical_sha256": "16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539",
+        "submission_key_count": 15,
+        "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/submission.json",
+        "submission_raw_sha256": "0e3f8e3b9a0059034a06ab35091bc003f4b76f5846fea1036a496523e40ea8c8"
+      }
+    },
+    "matched_original": {
+      "arm": "matched_original",
+      "final_clock": {
+        "budget_seconds": null,
+        "generation_exit_code": 0,
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/CLOCK.json",
+        "raw_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+        "root_task_deadline": null,
+        "startup_inclusive_elapsed_seconds": 2100.5326447486877
+      },
+      "immutable_score_snapshot": {
+        "checkpoint_sequence": 17,
+        "checkpoint_startup_inclusive_seconds": 2100.257888317108,
+        "checkpoint_unix": 1788880681.1541739,
+        "frozen": true,
+        "official_top1_points": 3.0,
+        "official_top2_points": 3.0,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/original/00000017-71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b.json",
+        "raw_sha256": "4cc5b3c1857ed89e00b9fb2d3e80dcd4a052427120536c6dae03b5c527fafa53",
+        "status": "frozen",
+        "submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b"
+      },
+      "independent_host_score": {
+        "official_top1_points": 3.0,
+        "official_top2_points": 3.0,
+        "query_count": 23,
+        "task_count": 15
+      },
+      "score_matches_immutable_snapshot": true,
+      "submission_binding": {
+        "canonical_binding_matches_metadata": true,
+        "metadata_checkpoint_sequence": 17,
+        "metadata_finished_unix": 1788880681.149312,
+        "metadata_last_checkpoint_record_count": 23,
+        "metadata_last_checkpoint_submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+        "metadata_last_checkpoint_unix": 1788880681.1541739,
+        "metadata_started_unix": 1788878874.9217563,
+        "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+        "records_re_read_unchanged": true,
+        "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+        "submission_canonical_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+        "submission_key_count": 15,
+        "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/submission.json",
+        "submission_raw_sha256": "e713a4fae8b966f4f7f54da0759cb0860cb6b52621fd19c24d643e3fe1916e60"
+      }
+    },
+    "matched_rlm": {
+      "arm": "matched_rlm",
+      "final_clock": {
+        "budget_seconds": null,
+        "generation_exit_code": 0,
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/CLOCK.json",
+        "raw_sha256": "904661eefe278f099e0be9853882e0453962f387f84169ed5aac8c044398a17e",
+        "root_task_deadline": null,
+        "startup_inclusive_elapsed_seconds": 7837.533213853836
+      },
+      "immutable_score_snapshot": {
+        "checkpoint_sequence": 17,
+        "checkpoint_startup_inclusive_seconds": 7836.993706226349,
+        "checkpoint_unix": 1788888519.199817,
+        "frozen": true,
+        "official_top1_points": 7.5,
+        "official_top2_points": 7.5,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000017-7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27.json",
+        "raw_sha256": "4a6bb3a80465ffe918d99bcf4337dd4012d7b986029fc9a8845c1ea189d2a92d",
+        "status": "frozen",
+        "submission_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27"
+      },
+      "independent_host_score": {
+        "official_top1_points": 7.5,
+        "official_top2_points": 7.5,
+        "query_count": 23,
+        "task_count": 15
+      },
+      "score_matches_immutable_snapshot": true,
+      "submission_binding": {
+        "canonical_binding_matches_metadata": true,
+        "metadata_checkpoint_sequence": 17,
+        "metadata_finished_unix": 1788888519.1585002,
+        "metadata_last_checkpoint_record_count": 23,
+        "metadata_last_checkpoint_submission_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27",
+        "metadata_last_checkpoint_unix": 1788888519.199817,
+        "metadata_started_unix": 1788880792.2430165,
+        "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+        "records_re_read_unchanged": true,
+        "records_sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+        "submission_canonical_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27",
+        "submission_key_count": 15,
+        "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/submission.json",
+        "submission_raw_sha256": "612b92aef9db8ea3a32917aff2e2052b23dcf71a731b6b8e6535c53e5c8f2840"
+      }
+    }
+  },
+  "canonical_hash_rule": "sha256(json.dumps(parsed_submission, sort_keys=True, separators=(',', ':')).encode())",
+  "challenges_artifact": {
+    "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/challenges.json",
+    "raw_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0"
+  },
+  "generated_utc": "2026-09-09T08:01:15.139015+00:00",
+  "receipt_classification": {
+    "confirmed_final": [
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/LIVE_SCORE.json",
+        "reason": "final frozen matched-pair host score",
+        "sha256": "59c567453171fc7107dfe2a43c9eaa4c691ee4744eb583386fb568c539f2fac3"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/live_score/LIVE_SCORE.json",
+        "reason": "final frozen autonomous27b host score",
+        "sha256": "c74b76dc3dbde39643a937920fbfd425fb84c3891d8e15f44b2d30f4eeb8f33b"
+      },
+      {
+        "path": "/home/jcole75/arc2026/docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+        "reason": "independently recomputed final comparison binding",
+        "sha256": "d04c0ce87991eb5eaeebe95cd0ee28c9690724e4f94486fb7b46d149e6860a8b"
+      }
+    ],
+    "interim_not_used_as_final": [
+      {
+        "all_arms_frozen": false,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/HALF_BASELINE_LIVE_SCORE_SNAPSHOT.json",
+        "reason": "half-budget running snapshot; retained only for the budget audit",
+        "sha256": "05a1a3c2ff6acd90033784e5aceb11761c2681efff75cc78a995a0d92253500c",
+        "status": "running"
+      }
+    ],
+    "raw_vs_canonical_difference": {
+      "interpretation": "The embedded 71b... digest is canonical JSON, not the raw pretty-printed file bytes. The current submission content is bound to the immutable score snapshot; the prior report incorrectly called the raw-format difference stale receipt drift.",
+      "matched_original_canonical_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+      "matched_original_raw_sha256": "e713a4fae8b966f4f7f54da0759cb0860cb6b52621fd19c24d643e3fe1916e60"
+    }
+  },
+  "schema_version": "opencode-score-provenance-reconciliation-v1",
+  "scope": "Host-side reconciliation of canonical submission bindings and immutable final score snapshots. Query labels were read only by the host scorer and were not sent to any solver.",
+  "solutions_artifact": {
+    "path": "/home/jcole75/arc2026/data/arc-agi-2_evaluation_solutions.json",
+    "raw_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1"
+  }
+}

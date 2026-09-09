@@ -1,0 +1,131 @@
+{
+  "schema": "opencode_rlm_nonthinking_tail_artifact_followup_v1",
+  "as_of_utc": "2026-09-09T00:24:44Z",
+  "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+  "task_id": "2d0172a1",
+  "scope": {
+    "training_only": true,
+    "query_inputs_read": false,
+    "query_outputs_read": false,
+    "host_scores_read": false,
+    "remote_read_only": true
+  },
+  "source": {
+    "remote_task_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch/scratch_2d0172a1",
+    "event_path": ".../.sandbox/opencode.raw.stdout",
+    "event_sha256_at_observation": "8fecf83ed9a0b669078d198ab9810672fce379f71bd2016c5504e36c52a8033f",
+    "note": "The active event file is mutable; hash is an observation receipt, not a final archive hash."
+  },
+  "operation_counts": {
+    "solver_py": {
+      "read_completed": 14,
+      "write_completed": 0,
+      "edit_completed": 0,
+      "write_or_edit_errors": 0,
+      "bash_references": 6
+    },
+    "tests_py": {
+      "read_completed": 13,
+      "write_completed": 0,
+      "edit_completed": 0
+    },
+    "analysis_helper_ops": {
+      "write_completed": 34,
+      "edit_completed": 41,
+      "read_completed": 16,
+      "errors": 6,
+      "write_targets": [
+        "fit.py",
+        "fit2.py",
+        "fit3.py",
+        "fit4.py",
+        "fit5.py",
+        "fit6.py",
+        "fit7.py",
+        "fit8.py",
+        "fit9.py",
+        "fit10.py",
+        "fit11.py",
+        "fit12.py",
+        "fit13.py",
+        "fit14.py",
+        "fit15.py",
+        "fit16.py",
+        "fit17.py",
+        "analyze1.py",
+        "analyze2.py",
+        "analyze3.py",
+        "analyze_map.py",
+        "analyze_map2.py",
+        "ccs.py",
+        "dbg1.py",
+        "dump.py",
+        "framemask.py",
+        "fresh.py",
+        "fresh1.py",
+        "ins.py",
+        "masks.py",
+        "outs.py",
+        "sizes.py"
+      ],
+      "edit_error_targets": [
+        "fit7.py",
+        "fit9.py"
+      ],
+      "write_error_targets": [
+        "sizes.py",
+        "analyze1.py"
+      ],
+      "other_error": "one grep failure against fit9.py"
+    },
+    "bash_action_categories": {
+      "analysis_script_or_helper": 93,
+      "training_repl": 11,
+      "solver_reference": 6,
+      "remove_or_copy_detected": 0
+    }
+  },
+  "retained_top_level_python_files_at_observation": {
+    "analysis_helpers": {
+      "analyze1.py": 2821,
+      "analyze2.py": 424,
+      "analyze3.py": 1980,
+      "analyze_map.py": 4631,
+      "analyze_map2.py": 4042,
+      "fresh1.py": 1702
+    },
+    "harness_files": {
+      "solver.py": 212,
+      "tests.py": 2508,
+      "arc_rlm_support.py": 8983,
+      "arc_training_repl.py": 5004
+    },
+    "fit_files_retained": false,
+    "note": "The many fit*.py operation targets were not present in the final top-level directory listing at observation; they appear transient or were otherwise removed. Their contents were not inspected."
+  },
+  "synthetic_continuation": {
+    "events_observed": 47,
+    "length_each": 100,
+    "unique_payload_hashes": 1,
+    "contains_solver_or_transform_terms": false,
+    "contains_artifact_or_persistence_terms": false,
+    "contains_continue_or_clarification_terms": true,
+    "interpretation": "The native synthetic continuation marker requests continuation/clarification but does not restate the persistent solver.py artifact contract."
+  },
+  "prompt_contract": {
+    "workspace_readme_contains_save_final_transform_in_solver_py": true,
+    "observed_native_continuation_reasserts_solver_contract": false,
+    "queued_autonomous_artifact_contract_relevance": "direct: it reasserts a runnable solver.py during exploration and should test this gap without changing model/runtime."
+  },
+  "diagnosis": {
+    "artifact_plumbing_signal": "The harness target solver.py was never written by edit/write tools in the observed tail; effort was persisted to temporary analysis filenames. This is consistent with a contract/continuation-plumbing gap.",
+    "reasoning_failure_proven": false,
+    "alternative_candidate_file_proven": false,
+    "limits": "File names and operation metadata do not establish whether helper scripts contain a valid transform; their contents were intentionally not inspected."
+  },
+  "recommendation": {
+    "next_one_factor": "Retain queued autonomous-artifact-contract arm; it directly reasserts solver.py publication.",
+    "measurement": "Record first solver.py write timestamp and each post-compaction solver.py hash/size; this separates publication lag from reasoning/tool time.",
+    "additional_treatment_now": false
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "updated_utc": "2026-09-07T23:33:30Z",
+  "status": "research ongoing; target not achieved",
+  "public_eval_comparisons": [
+    {
+      "run": "opencode_original_random_eval15_control_20260907",
+      "title": "Original code, reserved delivery",
+      "panel": "frozen uniform random public-evaluation15",
+      "tasks": 15,
+      "queries": 23,
+      "hardware": "1 GH200",
+      "concurrency": 15,
+      "top1_points": 1.0,
+      "top2_points": 1.0,
+      "top2_rate": 0.06666666666666667,
+      "seconds": 1084.2755575180054,
+      "official_equivalent_points_per_hour": 3.320189203785698,
+      "tokens": 2728086,
+      "receipt": "eval_out/opencode_original_random_eval15_control_20260907/RESULT.json",
+      "receipt_sha256": "e33e19baa950517bfae83cd141f2997430faefb73b603ef33c99aa0e0ec958fc"
+    },
+    {
+      "run": "opencode_training_inspection_selected_eval15_20260907",
+      "title": "Training-data Python inspection",
+      "panel": "frozen uniform random public-evaluation15",
+      "tasks": 15,
+      "queries": 23,
+      "hardware": "1 GH200",
+      "concurrency": 15,
+      "top1_points": 2.0,
+      "top2_points": 2.0,
+      "top2_rate": 0.13333333333333333,
+      "seconds": 1068.6187462806702,
+      "official_equivalent_points_per_hour": 6.737669561814834,
+      "tokens": 3047857,
+      "receipt": "eval_out/opencode_training_inspection_selected_eval15_20260907/RESULT.json",
+      "receipt_sha256": "e8e06b55b0c0825201fc500cbe1c7176f91ed487e8309bf48b0d4cfb25fc85b4"
+    },
+    {
+      "run": "opencode_visual_random_eval15_20260907",
+      "title": "Visual pseudocode/code",
+      "panel": "frozen uniform random public-evaluation15",
+      "tasks": 15,
+      "queries": 23,
+      "hardware": "1 GH200",
+      "concurrency": 15,
+      "top1_points": 1.0,
+      "top2_points": 1.0,
+      "top2_rate": 0.06666666666666667,
+      "seconds": 835.1561887264252,
+      "official_equivalent_points_per_hour": 4.310570943011073,
+      "tokens": 841579,
+      "receipt": "eval_out/opencode_visual_random_eval15_20260907/HOST_SCORE.json",
+      "receipt_sha256": "ff9f313163fb3b270377d0cb50ca2207f77539b0a92fa7e7c1acb85a5e76b884"
+    }
+  ],
+  "panel_manifest": "eval_out/opencode_random_eval15_20260907/MANIFEST.json",
+  "goals": {
+    "full_objective": "87.5 percent public evaluation, at least 2x startup-inclusive improvement",
+    "current_milestone": "at least 40 percent official top2 on15itempubliceval samples in half usual OpenCode completion time",
+    "achieved": false
+  },
+  "ongoing": [
+    "GH200 RLM helper budget diagnostic (one training question; no ARC score)",
+    "GH200 unchanged RLM random public15 queued after diagnostic",
+    "2xL4 NVARC random15; partial coverage recovery prepared",
+    "2xL4 visual random15 queued after NVARC"
+  ],
+  "caveat": "These quick random-panel controls differ from the historical long usual OpenCode reference. No half-time competition-quality result is established.",
+  "training_frontier": {
+    "run": "opencode_rlm_training15_20260907",
+    "top1": 15,
+    "top2": 15,
+    "tasks": 15,
+    "seconds": 1104.3009169101715,
+    "tokens_reported_lower_bound": 2599599,
+    "helper_calls": 1,
+    "helper_usage_incomplete": true,
+    "public_eval_evidence": false,
+    "old_training_runtime_gate_passed": false
+  }
+}

@@ -1,0 +1,184 @@
+{
+  "accounting_note": "Reasoning/tool counts and text lengths are trace metadata. They do not expose or score query answers. Provider cache accounting is not inferred from these fields.",
+  "cross_task_findings": [
+    "The generic continuation sentence was not model-authored in the stored trace: it appeared 18 times for 6e4f6532 and 19 times for 4c7dc4dd as identical 100-character user/build/text messages after compaction. This is a native continuation/harness event, not evidence that the model independently asked the user for clarification.",
+    "No exact duplicate reasoning block was found in either task. Distinct blocks nevertheless contain repeated hypothesis branching and fresh extraction scripts; this supports over-analysis before durable source publication, but does not prove semantic looping or incorrectness.",
+    "Both tasks had explicit write/edit activity, yet none of those tool calls targeted solver.py. The target files were analysis scripts and training-data scratch artifacts. The unchanged 212-byte solver.py snapshot is evidence of no durable source advancement at the sample, not proof that transient writes never occurred.",
+    "The trace contains infrastructure/tool errors: 6e4f6532 had one bash status error and two denied write calls; 4c7dc4dd had two denied writes, one edit mismatch, and one failed glob. Both sessions continued afterward, so these are relevant friction but not sufficient to explain the entire tail.",
+    "Recent model reasoning is large: the last five reasoning blocks total 78,401 characters for 6e4f6532 and 69,656 for 4c7dc4dd. The latest safe fragments are analysis/hypothesis and script-generation language, not a durable solver publication."
+  ],
+  "generated_utc": "2026-09-08T22:55:06.157414Z",
+  "limitations": [
+    "The review used metadata and redacted phrase/path summaries of reasoning and tool state; raw grids, solver outputs, query answers, and host scores were not read or retained.",
+    "A 212-byte solver.py snapshot and zero explicit solver.py write/edit calls do not exclude a transient shell write or a later publication path.",
+    "Continuation-marker repetition is strong evidence of repeated harness injection, but not proof that it caused the observed behavior.",
+    "The two selected tasks are still live or recently live; no terminal classification is asserted."
+  ],
+  "provenance": {
+    "command_path": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/COMMANDS.json",
+    "command_sha256": "be47ed459036e4178f4f84fcbf8c55527b7c4b8d8d8057f560f94ad032c486f4",
+    "database_paths": {
+      "4c7dc4dd": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch/scratch_4c7dc4dd/.local/share/opencode/opencode.db",
+      "6e4f6532": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch/scratch_6e4f6532/.local/share/opencode/opencode.db"
+    },
+    "metadata_sample_utc": "2026-09-08T22:53:00Z",
+    "plan_path": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/PLAN.json",
+    "plan_sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf"
+  },
+  "recommendation": {
+    "change_only": "autonomous-artifact-contract opt-in (or the equivalent already-prepared flag), with no helper-token, native-REPL, state-ledger, or prompt changes combined.",
+    "hold_constant": [
+      "model",
+      "panel",
+      "seed",
+      "concurrency",
+      "context/output budgets",
+      "native max_tokens",
+      "qwen27_nonthinking_matched compaction routing",
+      "training prompt except the single contract flag",
+      "capture and host-only scoring protocol"
+    ],
+    "measure": [
+      "first durable solver.py publication time/hash",
+      "training verification status",
+      "continuation/compaction counts",
+      "tool and REPL counts",
+      "task wall time",
+      "capture completeness"
+    ],
+    "one_factor": "After the native-REPL local diagnostic, run a pre-registered opt-in autonomous-artifact-contract arm with the current matched nonthinking-compaction policy held fixed.",
+    "qualification": "This addresses an observed delivery pattern; it is not an accuracy claim and should follow the local native-REPL smoke gate.",
+    "reason": "Both traces repeatedly analyze training data and create scratch scripts without an explicit solver.py write, while native continuation injects a generic stop/clarification sentence after compaction. A contract that requires keeping a runnable solver.py checkpoint can directly test early artifact delivery."
+  },
+  "schema_version": "opencode-rlm-nonthinking-summary-tail-qualitative-audit-v1",
+  "scope": {
+    "arm": "text",
+    "query_answers_or_host_scores_read": false,
+    "read_only": true,
+    "remote_host": "ubuntu@192.222.56.189",
+    "remote_scratch_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot/scratch",
+    "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+    "selected_tasks": [
+      "6e4f6532",
+      "4c7dc4dd"
+    ],
+    "training_only_trace_review": true
+  },
+  "tasks": {
+    "4c7dc4dd": {
+      "analysis_write_targets_observed": [
+        "analyze.py",
+        "arc_data.json",
+        "scratch_analyze.py",
+        "scratch_noise.py",
+        "scratch_noise2.py",
+        "scratch_objs.py",
+        "scratch_lines.py",
+        "scratch_ds.py",
+        "scratch_boxes.py",
+        "scratch_dump2.py",
+        "scratch_line.py",
+        "scratch_rings.py",
+        "scratch_ringdetail.py",
+        "scratch_ds4.py",
+        "scratch_noisefit.py",
+        "scratch_p0.py",
+        "scratch_p0struct.py",
+        "scratch_p0zeros.py",
+        "scratch_p1full.py",
+        "render.py",
+        "scratch_re.py",
+        "scratch_full.py",
+        "scratch_comps.py",
+        "scratch_sym.py",
+        "scratch_map.py",
+        "scratch_dump.py"
+      ],
+      "classification": "recent_progress_then_quiet",
+      "compaction_texts": 19,
+      "continuation_marker_length": 100,
+      "continuation_marker_role_agent_type": "user/build/text",
+      "continuation_marker_user_texts": 19,
+      "duplicate_compaction_text_hashes": {},
+      "explicit_solver_py_write_edit_calls": 0,
+      "first_analysis_write_minutes_after_session_start": 44.75,
+      "first_analysis_write_utc": "2026-09-08T21:49:24.284Z",
+      "interpretation": "The trace shows real iterative analysis and corrections, but the observed durable artifacts are scratch-side and the session was quiet after 22:49:13Z at the 22:53 sample.",
+      "latest_build_assistant_part_utc": "2026-09-08T22:49:13.187Z",
+      "reasoning_blocks": 122,
+      "reasoning_chars": 952984,
+      "recent_five_hypothesis_marker_count": 9,
+      "recent_five_reasoning_chars": 69656,
+      "recent_reasoning_safe_observations": [
+        "Recent reasoning revisits a component analysis and explicitly marks an earlier interior interpretation as wrong.",
+        "Recent reasoning tests new maze/wire/relationship hypotheses.",
+        "Recent reasoning writes many scratch analysis scripts and reruns extraction rather than publishing solver.py."
+      ],
+      "session_created_utc": "2026-09-08T21:04:39.242Z",
+      "solver_done_present": false,
+      "solver_py_snapshot_bytes": 212,
+      "tool_calls": {
+        "bash": 79,
+        "edit": 5,
+        "glob": 1,
+        "read": 26,
+        "write": 30
+      },
+      "trace_errors": {
+        "bash_status_error": 0,
+        "edit_status_error": 1,
+        "glob_status_error": 1,
+        "write_status_error": 2
+      },
+      "write_edit_calls": 35
+    },
+    "6e4f6532": {
+      "analysis_write_targets_observed": [
+        "analyze.py",
+        "analyze2.py",
+        "analyze3.py",
+        "arc_data.json",
+        "dump.py",
+        "exact.py",
+        "scratch_view.py"
+      ],
+      "classification": "active_progress_observed",
+      "compaction_texts": 18,
+      "continuation_marker_length": 100,
+      "continuation_marker_role_agent_type": "user/build/text",
+      "continuation_marker_user_texts": 18,
+      "duplicate_compaction_text_hashes": {
+        "0c26c734cbb7a131": 2
+      },
+      "explicit_solver_py_write_edit_calls": 0,
+      "first_analysis_write_minutes_after_session_start": 30.108,
+      "first_analysis_write_utc": "2026-09-08T21:34:45.838Z",
+      "interpretation": "Active model/compaction turns continued at the sample, but durable work was analysis-side; no explicit solver.py write was observed.",
+      "latest_build_assistant_part_utc": "2026-09-08T22:53:24.492Z",
+      "reasoning_blocks": 112,
+      "reasoning_chars": 1162638,
+      "recent_five_hypothesis_marker_count": 5,
+      "recent_five_reasoning_chars": 78401,
+      "recent_reasoning_safe_observations": [
+        "Recent reasoning contains a fresh exact-coordinate extraction step.",
+        "Recent reasoning branches across multiple gap/object-placement hypotheses.",
+        "Recent reasoning repeatedly creates fresh analysis scripts after earlier computed output is treated as reliable."
+      ],
+      "session_created_utc": "2026-09-08T21:04:39.376Z",
+      "solver_done_present": false,
+      "solver_py_snapshot_bytes": 212,
+      "tool_calls": {
+        "bash": 73,
+        "edit": 2,
+        "read": 42,
+        "write": 24
+      },
+      "trace_errors": {
+        "bash_status_error": 1,
+        "edit_status_error": 0,
+        "write_status_error": 2
+      },
+      "write_edit_calls": 26
+    }
+  }
+}

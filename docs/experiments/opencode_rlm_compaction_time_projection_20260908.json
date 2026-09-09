@@ -1,0 +1,202 @@
+{
+  "schema": "rlm-fixed-trace-compaction-time-projection-v1",
+  "status": "retrospective_projection_not_measured_improvement",
+  "baseline_runtime_seconds": 2100.5326447486877,
+  "target_runtime_seconds": 1050.2663223743439,
+  "target_top2_points": 6,
+  "observed_final_rlm_points": 7.5,
+  "observed_final_rlm_seconds": 7837.533213853836,
+  "scenarios": [
+    {
+      "compaction_time_removed_fraction": 0.0,
+      "first_six_points_seconds": 2101.0153670310974,
+      "points_at_runtime_target": 3.0,
+      "last_delivery_seconds": 7836.993706226349,
+      "remaining_uniform_speed_factor_to_target": 2.0004596189291477
+    },
+    {
+      "compaction_time_removed_fraction": 0.5,
+      "first_six_points_seconds": 1950.5058670310973,
+      "points_at_runtime_target": 3.0,
+      "last_delivery_seconds": 6540.940206226349,
+      "remaining_uniform_speed_factor_to_target": 1.8571535861700068
+    },
+    {
+      "compaction_time_removed_fraction": 1.0,
+      "first_six_points_seconds": 1799.9963670310974,
+      "points_at_runtime_target": 4.0,
+      "last_delivery_seconds": 5244.886706226349,
+      "remaining_uniform_speed_factor_to_target": 1.7138475534108664
+    }
+  ],
+  "tasks": {
+    "58490d8a": {
+      "points": 1.0,
+      "first_delivery_seconds": 471.4010384082794,
+      "compaction_message_seconds": 0.0
+    },
+    "981571dc": {
+      "points": 1.0,
+      "first_delivery_seconds": 604.4923706054688,
+      "compaction_message_seconds": 50.477
+    },
+    "db695cfb": {
+      "points": 1.0,
+      "first_delivery_seconds": 699.2627611160278,
+      "compaction_message_seconds": 61.744
+    },
+    "8f3a5a89": {
+      "points": 1.0,
+      "first_delivery_seconds": 1207.6905817985535,
+      "compaction_message_seconds": 209.128
+    },
+    "aa4ec2a5": {
+      "points": 1.0,
+      "first_delivery_seconds": 1621.2636332511902,
+      "compaction_message_seconds": 152.72
+    },
+    "7b3084d4": {
+      "points": 1.0,
+      "first_delivery_seconds": 2101.0153670310974,
+      "compaction_message_seconds": 301.019
+    },
+    "8e5c0c38": {
+      "points": 0.5,
+      "first_delivery_seconds": 2564.360581636429,
+      "compaction_message_seconds": 544.516
+    },
+    "dd6b8c4b": {
+      "points": 0.0,
+      "first_delivery_seconds": 2601.196568250656,
+      "compaction_message_seconds": 380.895
+    },
+    "16b78196": {
+      "points": 0.0,
+      "first_delivery_seconds": 2902.713353872299,
+      "compaction_message_seconds": 1095.181
+    },
+    "4c7dc4dd": {
+      "points": 0.0,
+      "first_delivery_seconds": 3430.048266172409,
+      "compaction_message_seconds": 1923.875
+    },
+    "a32d8b75": {
+      "points": 0.0,
+      "first_delivery_seconds": 3755.682755470276,
+      "compaction_message_seconds": 1157.096
+    },
+    "88bcf3b4": {
+      "points": 0.0,
+      "first_delivery_seconds": 4288.863950252533,
+      "compaction_message_seconds": 619.203
+    },
+    "2d0172a1": {
+      "points": 0.5,
+      "first_delivery_seconds": 5436.009320020676,
+      "compaction_message_seconds": 1739.054
+    },
+    "6e4f6532": {
+      "points": 0.5,
+      "first_delivery_seconds": 5811.228547334671,
+      "compaction_message_seconds": 3533.273
+    },
+    "faa9f03d": {
+      "points": 0.0,
+      "first_delivery_seconds": 7836.993706226349,
+      "compaction_message_seconds": 2592.107
+    }
+  },
+  "compaction_output_fraction": 0.3687880946498537,
+  "compaction_message_time_fraction": 0.3297675747838039,
+  "bindings": {
+    "comparison": {
+      "path": "/home/jcole75/arc2026/docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+      "sha256": "d04c0ce87991eb5eaeebe95cd0ee28c9690724e4f94486fb7b46d149e6860a8b"
+    },
+    "cost_audit": {
+      "path": "/home/jcole75/arc2026/docs/experiments/opencode_rlm_random15_final_native_cost_20260908.json",
+      "sha256": "484dd56d355e97b4c95559fa3da8ae79e6af91966cb037315b4db07a862d29cf"
+    },
+    "checkpoints": [
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000001-ef2f4094fa431aa89bdf6e69f643a62eadb1806b8e75d3d09fe5f5ad38ba7441.json",
+        "sha256": "f8e63451ba2072589a9d47c3e01c10dd3322b290d4c3bbbb4dfd04bd1fcff409"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000002-c215c618c25b74d1f505c32c6020393ebc54d67d29340baf14fb8013a1166137.json",
+        "sha256": "3b366ac0a6419c9644710d044f81e4992f78ff57c37e992c0177c0e747ac5e94"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000003-50fdfb132e0d7b779b2dc87bd38f70ec4c0fe3e3a4b5fed1638129b170539337.json",
+        "sha256": "82913299320d521f72d4ecf30aeb28549ef34f1aa593c4372a2c46d62e53a0be"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000004-6934fca4478522f199fa3a1f9b9069e370064e343ce665790854513d726e0c88.json",
+        "sha256": "2f8f8eaf97e47af63e67b490cc446238c88d76f7d5dd3ea4acbdda30f69e5064"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000005-552ff7266f74a10127b355d07916fcb0964c85989684379b3a29c3465796ff31.json",
+        "sha256": "da4f7a9f7c34db5a4e8e58dccbabe164009fe006bf171e3b662c40c8bc4c3ef9"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000006-d7dd4bb2e0e8bc72d51c7ac9e5794280135ef95e30945f8944f4295f303cdb67.json",
+        "sha256": "0dfbaaad20e9ddf3afb6ede1a3b1b960209a56f288b0d372d2241ee95470b5f7"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000007-464017b106ac04e78cf9014910eead8940ef72070a5e3b03043b7548cc64a788.json",
+        "sha256": "6418c46e8f08d7a8e0169ac35643cf9a5c87c6d2eda1187d2699a50d0b55f60e"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000008-1bf0e42119ee666e8644b18891077dae52b387e2ef56c36b6ce82d48b72901fa.json",
+        "sha256": "e89cdbc7556c70bbab132bdb0654d1d3f3d785b14155be53a30d685e234dc3a4"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000009-00fe63e4844b43c8b81b4f70caadccd0db0b0de580c9a1d0e34176b4df343e37.json",
+        "sha256": "35d019033446194a42b8af2a0f2f97137cc8e0580196c627c1fb9eb84d742919"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000010-9440cc7dbf2c4166ab74ffa1566a60b16aad12ae0b07727ff24e8eb0d8180715.json",
+        "sha256": "0db09c4dafef91b63fc801fd5d5c27edcb6856123ca627f61cbf542a1720f03a"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000011-f6cdbe6202741f4389c29aec735b4624233ed555158dab4711713f92bce41d8b.json",
+        "sha256": "cce7f8eb42bbfa4b028b30402e5f52c6aa2e9ab7da900427c0d52673e06a4863"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000012-fbec758ce506e37fbe3ffd13a58907c65930f6e7a8e93374f50de1d48cbcd6d1.json",
+        "sha256": "87190e5ce03deb2ff9bc16da1fe350b44eacf22a4e742508e0701d535b8537d1"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000013-c29465e378f44954b5d8a27a3cbb1a6f746cb216d10e310664ff505327328578.json",
+        "sha256": "8385d97e1de9c9a9f3b4e30a23f06977fc8e2b4b596b03dd8aabd4a16836383c"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000014-994aa84326b07ed40d449f6e22c8bc20d726b7fdfb30fa907ea06392882d5306.json",
+        "sha256": "138db63f271e48eea84ded37e414ce3740d2fec3c292ca8aeabf1dd6aaddf001"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000015-b5a0870c9cc244e8a8d5a5ef132226c5b5422b9da1a56b44101614451847eb2f.json",
+        "sha256": "2ec57e98ca79956c4bbb520d1eed3a96c0614611879fd7b8f76449c5bba63767"
+      },
+      {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000017-7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27.json",
+        "sha256": "4a6bb3a80465ffe918d99bcf4337dd4012d7b986029fc9a8845c1ea189d2a92d"
+      }
+    ]
+  },
+  "assumptions": [
+    "Same candidate answers, root trajectories, task starts and checkpoint overhead.",
+    "Subtract each task's measured compaction message durations independently.",
+    "Ignore changes in batch size, queueing, memory pressure and root generation caused by changed summaries."
+  ],
+  "limitations": [
+    "This is not a forecast or a rigorous speed bound: changed content and GPU contention can alter other work.",
+    "Native message duration sums are not GPU service time.",
+    "Readiness and score are from host-side completed-run checkpoints; this calculation is not a live stopping policy.",
+    "Prior public-panel exposure remains as disclosed in the bound comparison.",
+    "First-six timing is diagnostic; the goal also requires the final policy completion time."
+  ],
+  "query_solutions_read": false,
+  "solver_artifacts_written": false,
+  "queue_or_gpu_modified": false
+}

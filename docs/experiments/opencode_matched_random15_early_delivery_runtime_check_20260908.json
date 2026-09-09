@@ -1,0 +1,72 @@
+{
+  "schema_version": "opencode-matched-random15-early-delivery-runtime-check-v1",
+  "generated_utc": "2026-09-08T19:20:26Z",
+  "status": "complete_hypothesis_retracted",
+  "label_safety": {
+    "query_outputs_read": false,
+    "candidate_payload_accidentally_printed": true,
+    "candidate_payload_used_for_intervention": false,
+    "gold_labels_read": false,
+    "correctness_used_for_intervention": false
+  },
+  "implementation": {
+    "evaluator": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "runner": "src/modules/opencode_arc_runner.py",
+    "watch_poll_seconds": 0.25,
+    "watch_stability_seconds": 0.75,
+    "training_verifier_timeout_seconds": 15.0,
+    "verification_escrow": "atomic pending file plus os.replace",
+    "stop_reason_on_pass": "validated_watch",
+    "matched_run_code_delivery_reserve_seconds": 0,
+    "matched_run_source_snapshot_journal_lengths": [0],
+    "matched_run_source_snapshot_sink_enabled": false
+  },
+  "sample_long_tasks": [
+    {
+      "task_id": "16b78196",
+      "final_training_pass_elapsed_seconds": 2790.695,
+      "stage_seconds": 2790.9,
+      "pass_to_stage_end_seconds": 0.205,
+      "source_mtime_to_first_later_checkpoint_seconds": 3.6,
+      "first_later_checkpoint_sequence": 10
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "final_training_pass_elapsed_seconds": 3318.842,
+      "stage_seconds": 3319.19,
+      "pass_to_stage_end_seconds": 0.348,
+      "source_mtime_to_first_later_checkpoint_seconds": 9.9,
+      "first_later_checkpoint_sequence": 11
+    },
+    {
+      "task_id": "6e4f6532",
+      "final_training_pass_elapsed_seconds": 5699.985,
+      "stage_seconds": 5700.28,
+      "pass_to_stage_end_seconds": 0.295,
+      "source_mtime_to_first_later_checkpoint_seconds": 5.2,
+      "first_later_checkpoint_sequence": 15
+    },
+    {
+      "task_id": "faa9f03d",
+      "final_training_pass_elapsed_seconds": 7722.586,
+      "stage_seconds": 7722.96,
+      "pass_to_stage_end_seconds": 0.374,
+      "source_mtime_to_first_later_checkpoint_seconds": 17.2,
+      "first_later_checkpoint_sequence": 17
+    }
+  ],
+  "authoritative_native_compaction": {
+    "path": "docs/experiments/opencode_rlm_random15_final_native_cost_20260908.json",
+    "messages": 110,
+    "input_tokens": 2494789,
+    "output_tokens": 1150870,
+    "output_fraction": 0.3687880946498537
+  },
+  "conclusion": {
+    "early_verified_source_delivery_is_material_publish_delay": false,
+    "early_verified_source_delivery_priority": "retracted",
+    "reason": "The current stop-on-training-pass path verifies and escrows at the first observed pass, then ends the stage within 0.205-0.374 seconds in sampled long tasks. The source sink was disabled, but no material verified-publication delay is demonstrated.",
+    "next_one_factor_already_queued": "nonthinking_compaction_policy",
+    "do_not_claim": "Early-source delivery will reach 6/15 by 1050.266 seconds."
+  }
+}

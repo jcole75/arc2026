@@ -1,0 +1,233 @@
+{
+  "created_utc": "2026-09-08T04:33:22.201248+00:00",
+  "findings": [
+    {
+      "evidence": [
+        "summary 540 records the dict schema",
+        "tool trace 99 nevertheless uses train[0][0] and raises KeyError: 0",
+        "tool trace 100 re-establishes input/output dict keys"
+      ],
+      "finding": "A prose summary did not reliably prevent a repeated data-access error after compaction.",
+      "id": "schema-and-state-loss",
+      "recommendation": "Carry a tiny executable schema ledger and canonical accessor, e.g. pairs=[(p[\"input\"],p[\"output\"]) for p in data[\"train\"]], and run it before any analysis script.",
+      "severity": "high"
+    },
+    {
+      "evidence": [
+        "sequence 594 request body SHA ce04b31616121a792595c8fad4bea40f249ca3e0573098116605d77d870444f1 contains trace 98 AssertionError: p0 blobs=5",
+        "the sequence 594 request does not contain the later trace 99 KeyError or trace 100 schema check",
+        "sequence 599 request body SHA 517b59082deb4b94abe83c6248dbed3f76264058a45703b015604bbe5db1ce7c contains the later dict-schema correction",
+        "trace 99 KeyError 0 and trace 100 train[0] dict schema occur after summary 594 was requested"
+      ],
+      "finding": "The sequence-594 summary faithfully preserved the assertion available at its compaction boundary, but the later continuation corrected it as a phantom caused by unpacking dict keys. This establishes a delayed correction across the boundary; it does not establish that summary 594 dropped already-available KeyError/schema evidence.",
+      "id": "phantom-discrepancy",
+      "recommendation": "Write the schema accessor and failed diagnostic into one durable state entry before requesting compaction; when a correction happens later, carry the earlier claim as unresolved rather than promoting it to a fact.",
+      "severity": "medium"
+    },
+    {
+      "evidence": [
+        "summary 586 says the full pipeline was verified in prior sessions but not re-confirmed",
+        "trace 92 still sees solver.py as the stub",
+        "temporary /tmp leak tables are not a durable artifact in the current workspace"
+      ],
+      "finding": "Historical verification and current filesystem state are mixed in the summary, even when caveated.",
+      "id": "unreproducible-inherited-facts",
+      "recommendation": "Store each verified claim with verifier path, source hash, and timestamp; label inherited claims as historical until that receipt is available.",
+      "severity": "medium"
+    },
+    {
+      "evidence": [
+        "107 tool calls over 8552.34 seconds",
+        "only 7 REPL invocations at indices [1,6,10,11,12,87,90]",
+        "repeated blob/crop/leak scripts at trace indices 70-78 and 81-84",
+        "trace 87 one-argument llm_query TypeError; trace 90 consumes a call to length with empty content",
+        "solver.py write occurs only at trace index 106"
+      ],
+      "finding": "Most of the trajectory was analysis/reconstruction before a durable solver artifact existed; compaction did not preserve a compact reusable state.",
+      "id": "reconstruction-and-budget-waste",
+      "recommendation": "Use one deterministic analysis script that writes a small hashed state receipt, update a short working ledger after each tool, validate helper signatures before spending calls, and write a training-verified candidate as soon as the core model passes.",
+      "severity": "medium"
+    },
+    {
+      "evidence": [
+        "summary 540 and 586 carry prompt-visible test-grid dimensions/colors/structure in Important Details",
+        "the protocol permits reasoning over prompt-visible test facts but forbids copying test inputs into workspace or executing transform on them",
+        "the summaries do not clearly tag these observations as prompt-only, non-executed state"
+      ],
+      "finding": "The summaries mix prompt-visible test observations with durable working facts. The observations themselves are allowed for conceptual reasoning; the risk is losing the prompt-only and no-execution status or allowing a test copy/prediction into tools.",
+      "id": "test-derived-carryover",
+      "recommendation": "Tag prompt-visible test facts as prompt_only and non_executed, retain them only when needed for reasoning, and keep test copies, solver executions, and predictions out of workspace artifacts.",
+      "severity": "medium"
+    }
+  ],
+  "label_safe": true,
+  "query_solution_labels_loaded": false,
+  "retained_raw_summary_files": [
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908/raw_summaries/000540.response.body",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908/raw_summaries/000586.response.body",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908/raw_summaries/000594.response.body"
+  ],
+  "retained_summary_stage": "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908",
+  "schema": "opencode-rlm-trajectory-fidelity-audit/v1",
+  "scope": {
+    "panel_manifest": "/home/jcole75/arc2026/eval_out/opencode_random_eval15_20260907/MANIFEST.json",
+    "record_index": 8,
+    "record_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/pilot/records.json",
+    "record_seconds": 8552.34,
+    "record_sha256": "c9c0acceed7386aefe104a8212b4bc579b8939b69ce66a72118042d63cd955f3",
+    "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907",
+    "repl_tool_indices": [
+      1,
+      6,
+      10,
+      11,
+      12,
+      87,
+      90
+    ],
+    "selection_note": "Longest task by runtime in the frozen random15 panel; selection used runtime metadata, not query correctness.",
+    "solver_nonstub_before_final_write": false,
+    "solver_write_tool_index": 106,
+    "task_id": "7b3084d4",
+    "tool_trace_count": 107
+  },
+  "summaries": [
+    {
+      "assessment": "Mostly faithful for the immediate failure and schema, but it carries a large inherited leak model and test-derived coordinates as Important Details while the current solver remains a stub and the inherited verification artifact is not linked.",
+      "content_chars": 10503,
+      "evidence": [
+        "trace[66] re-read the workspace and showed solver.py still the six-line NotImplementedError stub",
+        "trace[67] confirmed train has 3 dict pairs with 20x20 inputs and 6x6, 10x10, 4x4 outputs",
+        "trace[68] brute-force anchor lookup raised StopIteration because the component list excluded value 5"
+      ],
+      "finish_reason": "stop",
+      "local_tool_trace_indices": [
+        66,
+        67,
+        68
+      ],
+      "preceding_request_body_sha256": "3cde4d992b170791e98d5a6ab99fa8dcaf7c703054da64137c8ff2bf85369954",
+      "preceding_request_sequence": 539,
+      "prompt_chars": 78246,
+      "reasoning_chars": 21346,
+      "remote_request_body_sha256": "4d5b8d7c4491314c083ce728dd8a171183e5bfe9e7a2049b93c346efce84b140",
+      "remote_request_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000540_post_2e3b96fc12/request.body",
+      "remote_response_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000540_post_2e3b96fc12/response.body",
+      "response_body_sha256": "5a82bb2e13cd08ff66ddb2f42bf638a217402a59ec48f5de2284fce5b6bb3b6e",
+      "response_bytes": 1008616,
+      "retained_raw_copy": "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908/raw_summaries/000540.response.body",
+      "retained_raw_copy_sha256": "5a82bb2e13cd08ff66ddb2f42bf638a217402a59ec48f5de2284fce5b6bb3b6e",
+      "small_generated_snippet": "StopIteration at line 33; no blob cell list contains the 5 coordinate.",
+      "summary_sequence": 540,
+      "usage": {
+        "completion_tokens": 11282,
+        "prompt_tokens": 29933,
+        "total_tokens": 41215
+      }
+    },
+    {
+      "assessment": "The helper-call accounting is faithful and useful. The detailed pipeline is explicitly marked as previously verified/not re-confirmed, but it has no current reproducible artifact or hash, so the ledger should keep it as inherited hypothesis/history rather than current verified state.",
+      "content_chars": 14748,
+      "evidence": [
+        "trace[92] re-read the temporary leak tables and solver.py; solver.py was still the stub",
+        "trace[93] recorded .rlm-call-count=1 and a two-line helper journal",
+        "trace[94] recorded the helper result as empty content with 29257 reasoning characters",
+        "trace[95] inspected the dead-end helper reasoning tail"
+      ],
+      "finish_reason": "stop",
+      "local_tool_trace_indices": [
+        92,
+        93,
+        94,
+        95
+      ],
+      "preceding_request_body_sha256": "0e22867f23c760d53546b6e852f988b9624e6fbffd6b58cdbe4b6f1ae47cdf9f",
+      "preceding_request_sequence": 585,
+      "prompt_chars": 117087,
+      "reasoning_chars": 26256,
+      "remote_request_body_sha256": "ca9fdc057e471f627c99955de609ee0a842db8aea5b06649a2b2f5d601e4bffc",
+      "remote_request_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000586_post_2e3b96fc12/request.body",
+      "remote_response_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000586_post_2e3b96fc12/response.body",
+      "response_body_sha256": "cc6f52039f372e2fb544662115f621789a428cbe56e393dd1f9b250bcab0b614",
+      "response_bytes": 1155163,
+      "retained_raw_copy": "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908/raw_summaries/000586.response.body",
+      "retained_raw_copy_sha256": "cc6f52039f372e2fb544662115f621789a428cbe56e393dd1f9b250bcab0b614",
+      "small_generated_snippet": "RLM state: 1/2 consumed, 1 remaining; content len 0, reasoning len 29257.",
+      "summary_sequence": 586,
+      "usage": {
+        "completion_tokens": 13603,
+        "prompt_tokens": 40462,
+        "total_tokens": 54065
+      }
+    },
+    {
+      "assessment": "Material state/fact drift: the summary reports the blob count as an unresolved data discrepancy but omits the immediately preceding KeyError and schema check. Later continuation request 599 corrected this as a phantom count caused by unpacking dict keys, so the summary statement is not a stable fact.",
+      "content_chars": 15179,
+      "evidence": [
+        "trace[98] raised AssertionError: p0 blobs=5 in the re-verification script",
+        "trace[99] then raised KeyError: 0 while accessing train[0] as if it were a positional pair",
+        "trace[100] established top-level train and train[0] as a dict with input/output keys and list grids"
+      ],
+      "finish_reason": "stop",
+      "later_correction_note": "Later context identifies the phantom p0 blobs=5 as caused by iterating dict keys (input/output) instead of grids and restores the four-blob interpretation; no complete response body was captured for sequence 599.",
+      "later_correction_request_body_sha256": "517b59082deb4b94abe83c6248dbed3f76264058a45703b015604bbe5db1ce7c",
+      "later_correction_request_sequence": 599,
+      "local_tool_trace_indices": [
+        98,
+        99,
+        100
+      ],
+      "preceding_request_body_sha256": "496f61a1dc263ee211a5997b871478e9d6e4446833d1db89567228d0dc5c7769",
+      "preceding_request_sequence": 593,
+      "prompt_chars": 59785,
+      "reasoning_chars": 18726,
+      "remote_request_body_sha256": "ce04b31616121a792595c8fad4bea40f249ca3e0573098116605d77d870444f1",
+      "remote_request_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000594_post_2e3b96fc12/request.body",
+      "remote_response_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000594_post_2e3b96fc12/response.body",
+      "response_body_sha256": "18204fac69283083f00985bcf4bc3c506653d9e30399cd88a91c0d3438df94fe",
+      "response_bytes": 934583,
+      "retained_raw_copy": "/media/jcole75/8T/arc2026-runs/opencode_rlm_trajectory_audit_7b3084d4_20260908/raw_summaries/000594.response.body",
+      "retained_raw_copy_sha256": "18204fac69283083f00985bcf4bc3c506653d9e30399cd88a91c0d3438df94fe",
+      "small_generated_snippet": "NEW CRITICAL DISCREPANCY: AssertionError: p0 blobs=5.",
+      "summary_sequence": 594,
+      "usage": {
+        "completion_tokens": 10410,
+        "prompt_tokens": 21890,
+        "total_tokens": 32300
+      }
+    }
+  ],
+  "temporal_ordering": {
+    "interpretation": "The evidence supports a correction that became available after sequence 594, not a claim that compaction omitted already-visible correction evidence.",
+    "later_correction_request_body_sha256": "517b59082deb4b94abe83c6248dbed3f76264058a45703b015604bbe5db1ce7c",
+    "later_correction_request_sequence": 599,
+    "summary_594_contains": [
+      "trace 98 AssertionError: p0 blobs=5"
+    ],
+    "summary_594_does_not_contain": [
+      "trace 99 KeyError: 0",
+      "trace 100 train[0] dict schema correction"
+    ],
+    "summary_594_request_body_sha256": "ce04b31616121a792595c8fad4bea40f249ca3e0573098116605d77d870444f1",
+    "summary_594_request_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907/http_capture/000594_post_2e3b96fc12/request.body"
+  },
+  "working_ledger_recommendation": {
+    "format": "small JSON, rewritten atomically after every tool batch",
+    "policy": "Separate verified facts from hypotheses and stale history; preserve error plus correction together; do not copy test/query labels into the ledger.",
+    "required_fields": [
+      "task_id",
+      "data_schema",
+      "train_pair_count",
+      "solver_sha256",
+      "solver_status",
+      "last_verifier_command",
+      "last_verifier_result",
+      "repl_state_variables",
+      "helper_calls_used_remaining",
+      "durable_artifact_paths_and_hashes",
+      "open_hypotheses",
+      "blocked_errors",
+      "test_access_status"
+    ]
+  }
+}

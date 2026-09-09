@@ -1,0 +1,85 @@
+{
+  "frozen_policy": {
+    "path": "eval_out/nvarc_random_eval15_20260907/PORTFOLIO_POLICY_2GPU_RLM.json",
+    "rlm_fill_only": "Preserve occupied NVARC slots; fill only empty slots with a distinct verified RLM primary; equality-only distinctness; no gold routing",
+    "rlm_nvarc_alternate": "NVARC primary; verified whole-task RLM primary in attempt2; otherwise NVARC secondary",
+    "rlm_status": "pending candidate artifact; not scored here"
+  },
+  "generated_utc": "2026-09-07T23:48:37Z",
+  "interpretation": {
+    "decision": "positive complementarity signal, but not promotion-ready",
+    "next_run": "Repeat the same panel with fixed coverage completion and token instrumentation before making a quality or solves-per-hour claim.",
+    "reason": "The visual alternate adds one official task-macro point while the NVARC run has incomplete rank1 coverage and no token accounting."
+  },
+  "nvarc_run": {
+    "denominator_queries": 23,
+    "denominator_tasks": 15,
+    "global_cap_seconds": 2700,
+    "global_wall_seconds": 2601.869,
+    "gpu_release_utc": "2026-09-07T23:38:05Z",
+    "host_score_receipt": "eval_out/nvarc_random_eval15_20260907/HOST_SCORE_2GPU.json",
+    "host_score_receipt_sha256": "acb1db76fc0be1aa638beac3be8de8e30fff3ad956e53e66d7cfe00956ce91f3",
+    "missing_query_count": 5,
+    "missing_task_ids": [
+      "6e4f6532",
+      "16b78196",
+      "dd6b8c4b"
+    ],
+    "model": "Qwen3-4B NVARC step93000",
+    "partial_submission": "eval_out/nvarc_random_eval15_20260907/PARTIAL_SUBMISSION_2GPU.json",
+    "partial_submission_sha256": "bd4af87639c06092fb5d1770c36e863648030fc5a74e5e4428e3a04136f02f75",
+    "prediction_ready_queries": 18,
+    "prediction_ready_tasks": 12,
+    "started_utc": "2026-09-07T22:54:41.100Z",
+    "terminal_utc": "2026-09-07T23:38:03Z",
+    "token_metrics": null,
+    "topology": "2x Vast L4, one independent process per GPU"
+  },
+  "panel": {
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "historical_untouched_claim": false,
+    "manifest": "eval_out/opencode_random_eval15_20260907/MANIFEST.json",
+    "query_count": 23,
+    "selection_seed": 202609072127,
+    "task_count": 15
+  },
+  "schema": "opencode-nvarc-complementarity-audit-v2",
+  "scope": "Frozen random15 public-evaluation panel; host-only score after prediction freeze; no query labels or per-item gold sent to solver or candidate selector",
+  "scores": {
+    "nvarc_fill_only": {
+      "fully_solved_tasks_top1": 1,
+      "fully_solved_tasks_top2": 3,
+      "official_top1_points": 1.5,
+      "official_top1_points_per_wall_hour": 2.076,
+      "official_top1_rate": 0.1,
+      "official_top2_points": 3.5,
+      "official_top2_points_per_wall_hour": 4.844,
+      "official_top2_rate": 0.23333333333333334,
+      "query_hits_top1": 2,
+      "query_hits_top2": 4
+    },
+    "official_equivalent": "task macro; each task contributes fraction of test queries correct; top2 is union of attempt1 and attempt2",
+    "visual27b_nvarc_alternate": {
+      "fully_solved_tasks_top1": 2,
+      "fully_solved_tasks_top2": 4,
+      "incremental_vs_nvarc": {
+        "top1_points": 1.0,
+        "top1_query_hits": 1,
+        "top2_points": 1.0,
+        "top2_query_hits": 1
+      },
+      "official_top1_points": 2.5,
+      "official_top1_points_per_wall_hour": 3.461,
+      "official_top1_rate": 0.16666666666666666,
+      "official_top2_points": 4.5,
+      "official_top2_points_per_wall_hour": 6.23,
+      "official_top2_rate": 0.3,
+      "query_hits_top1": 3,
+      "query_hits_top2": 5,
+      "visual_ready_task_ids": [
+        "58490d8a",
+        "db695cfb"
+      ]
+    }
+  }
+}

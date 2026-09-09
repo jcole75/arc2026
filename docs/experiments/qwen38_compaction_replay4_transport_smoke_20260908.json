@@ -1,0 +1,80 @@
+{
+  "checks": {
+    "complete": {
+      "error": null,
+      "finish_reason_seen": true,
+      "http_status": 200,
+      "response_bytes": 314,
+      "response_complete": true,
+      "response_path_present": true,
+      "response_sha256_present": true,
+      "terminal_marker_seen": true,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 7,
+        "total_tokens": 10
+      }
+    },
+    "http-error": {
+      "error": {
+        "reason": "Service Unavailable",
+        "status": 503,
+        "type": "HTTPError"
+      },
+      "finish_reason_seen": false,
+      "http_status": 503,
+      "response_bytes": 0,
+      "response_complete": false,
+      "response_path_present": false,
+      "response_sha256_present": false,
+      "terminal_marker_seen": false,
+      "usage": null
+    },
+    "incomplete": {
+      "error": {
+        "missing": [
+          "[DONE]",
+          "finish_reason"
+        ],
+        "type": "IncompleteStream"
+      },
+      "finish_reason_seen": false,
+      "http_status": 200,
+      "response_bytes": 119,
+      "response_complete": false,
+      "response_path_present": true,
+      "response_sha256_present": true,
+      "terminal_marker_seen": false,
+      "usage": null
+    },
+    "missing-terminal": {
+      "error": {
+        "missing": [
+          "[DONE]"
+        ],
+        "type": "IncompleteStream"
+      },
+      "finish_reason_seen": true,
+      "http_status": 200,
+      "response_bytes": 301,
+      "response_complete": false,
+      "response_path_present": true,
+      "response_sha256_present": true,
+      "terminal_marker_seen": false,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 7,
+        "total_tokens": 10
+      }
+    }
+  },
+  "created_utc": "2026-09-08T04:13:14.486484+00:00",
+  "endpoint": "local synthetic ThreadingHTTPServer only",
+  "gpu_requests_sent": false,
+  "response_content_persisted": "complete and incomplete streams only; HTTP error body not retained",
+  "response_content_printed": false,
+  "runner_path": "/home/jcole75/arc2026/scripts/replay_qwen38_compaction_pairs_20260908.py",
+  "runner_sha256": "92c2d188e42a89e0c7010bbedbe44221a241e411c7b747d54c91edbceec27f48",
+  "schema": "qwen38-compaction-replay-transport-smoke/v1",
+  "status": "PASS"
+}

@@ -1,0 +1,1187 @@
+{
+  "aggregate": {
+    "assistant_build": {
+      "finish_reasons": {
+        "length": 13,
+        "missing": 12,
+        "stop": 1,
+        "tool-calls": 521
+      },
+      "input_tokens": 12036576,
+      "messages": 547,
+      "missing_token_messages": 0,
+      "output_tokens": 1951647,
+      "reasoning_tokens_field": 0,
+      "timed_messages": 535,
+      "wall_seconds_sum": 29005.058
+    },
+    "assistant_compaction": {
+      "finish_reasons": {
+        "length": 4,
+        "missing": 3,
+        "stop": 98
+      },
+      "input_tokens": 2411961,
+      "messages": 105,
+      "missing_token_messages": 0,
+      "output_tokens": 1057318,
+      "reasoning_tokens_field": 0,
+      "timed_messages": 102,
+      "wall_seconds_sum": 13721.67
+    },
+    "compaction_output_fraction_of_assistant_output": 0.351389,
+    "compaction_wall_fraction_of_assistant_message_wall": 0.32115,
+    "part_types": {
+      "compaction": 105,
+      "reasoning": 638,
+      "step-finish": 637,
+      "step-start": 638,
+      "text": 293,
+      "tool": 668
+    },
+    "session_cost_sum": 0.0,
+    "session_token_counters": {
+      "cache_read": 0,
+      "cache_write": 0,
+      "input": 14448537,
+      "output": 3008965,
+      "reasoning": 0
+    },
+    "tool_counts": {
+      "bash": 393,
+      "edit": 49,
+      "glob": 4,
+      "invalid": 3,
+      "read": 191,
+      "todowrite": 1,
+      "write": 27
+    }
+  },
+  "generated_utc": "2026-09-08T17:15:10.731662+00:00",
+  "last_task": {
+    "assistant_build": {
+      "finish_reasons": {
+        "length": 3,
+        "stop": 1,
+        "tool-calls": 93
+      },
+      "input_tokens": 2342064,
+      "messages": 97,
+      "missing_token_messages": 0,
+      "output_tokens": 414951,
+      "reasoning_tokens_field": 0,
+      "timed_messages": 97,
+      "wall_seconds_sum": 4930.498
+    },
+    "assistant_compaction": {
+      "finish_reasons": {
+        "missing": 1,
+        "stop": 21
+      },
+      "input_tokens": 553882,
+      "messages": 22,
+      "missing_token_messages": 0,
+      "output_tokens": 175438,
+      "reasoning_tokens_field": 0,
+      "timed_messages": 21,
+      "wall_seconds_sum": 1953.489
+    },
+    "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/.local/share/opencode/opencode.db",
+    "database_bytes": 7614464,
+    "native_last_message_created_utc": "2026-09-08T17:14:50.961000+00:00",
+    "observed_utc": "2026-09-08T17:15:10.731662+00:00",
+    "session_count": 1,
+    "task_id": "faa9f03d",
+    "tool_counts": {
+      "bash": 53,
+      "edit": 24,
+      "invalid": 2,
+      "read": 50,
+      "write": 3
+    },
+    "wal_bytes": 4210672
+  },
+  "limitations": [
+    "The databases and WALs were live; each read used a read-only SQLite snapshot and no database was copied or mutated.",
+    "This v2 snapshot supersedes the earlier 17:07:46 aggregate; the controller remained active and counts increased between observations.",
+    "Session cost is zero for this local llama.cpp provider and is not a GPU-dollar estimate.",
+    "No accuracy, query solution, or label data was read or used."
+  ],
+  "per_task": [
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 1,
+          "missing": 1,
+          "tool-calls": 42
+        },
+        "input_tokens": 919292,
+        "messages": 44,
+        "missing_token_messages": 0,
+        "output_tokens": 102444,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 43,
+        "wall_seconds_sum": 1689.321
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "length": 1,
+          "stop": 4
+        },
+        "input_tokens": 128839,
+        "messages": 5,
+        "missing_token_messages": 0,
+        "output_tokens": 68413,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 5,
+        "wall_seconds_sum": 1095.181
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_16b78196/.local/share/opencode/opencode.db",
+      "database_bytes": 2367488,
+      "last_message_created_unix": 1788883583.612,
+      "message_count": 60,
+      "part_count": 212,
+      "part_types": {
+        "compaction": 5,
+        "reasoning": 48,
+        "step-finish": 48,
+        "step-start": 48,
+        "text": 12,
+        "tool": 51
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654893ffeRmtcn1Q4bVlDSY",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 1048131,
+          "tokens_output": 170857,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_16b78196/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "16b78196",
+      "tool_counts": {
+        "bash": 32,
+        "edit": 7,
+        "read": 10,
+        "write": 2
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_16b78196/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4165352
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 1,
+          "missing": 1,
+          "tool-calls": 65
+        },
+        "input_tokens": 1572218,
+        "messages": 67,
+        "missing_token_messages": 0,
+        "output_tokens": 256693,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 66,
+        "wall_seconds_sum": 3573.309
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 15
+        },
+        "input_tokens": 352363,
+        "messages": 15,
+        "missing_token_messages": 0,
+        "output_tokens": 146426,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 15,
+        "wall_seconds_sum": 1739.054
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_2d0172a1/.local/share/opencode/opencode.db",
+      "database_bytes": 4939776,
+      "last_message_created_unix": 1788886116.844,
+      "message_count": 113,
+      "part_count": 371,
+      "part_types": {
+        "compaction": 15,
+        "reasoning": 81,
+        "step-finish": 81,
+        "step-start": 81,
+        "text": 32,
+        "tool": 81
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e65484bffepoIk16sWp1IpIf",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 1924581,
+          "tokens_output": 403119,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_2d0172a1/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "2d0172a1",
+      "tool_counts": {
+        "bash": 57,
+        "edit": 1,
+        "invalid": 1,
+        "read": 18,
+        "write": 4
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_2d0172a1/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4194192
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 45
+        },
+        "input_tokens": 1040568,
+        "messages": 46,
+        "missing_token_messages": 0,
+        "output_tokens": 81692,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 45,
+        "wall_seconds_sum": 1387.464
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "length": 2,
+          "stop": 7
+        },
+        "input_tokens": 121410,
+        "messages": 9,
+        "missing_token_messages": 0,
+        "output_tokens": 133146,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 9,
+        "wall_seconds_sum": 1923.875
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_4c7dc4dd/.local/share/opencode/opencode.db",
+      "database_bytes": 2588672,
+      "last_message_created_unix": 1788884110.78,
+      "message_count": 74,
+      "part_count": 246,
+      "part_types": {
+        "compaction": 9,
+        "reasoning": 54,
+        "step-finish": 54,
+        "step-start": 54,
+        "text": 20,
+        "tool": 55
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654c90ffeTYIii9sQU1GuFv",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 1161978,
+          "tokens_output": 214838,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_4c7dc4dd/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "4c7dc4dd",
+      "tool_counts": {
+        "bash": 40,
+        "glob": 2,
+        "read": 12,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_4c7dc4dd/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4169472
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 10
+        },
+        "input_tokens": 153472,
+        "messages": 11,
+        "missing_token_messages": 0,
+        "output_tokens": 19928,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 10,
+        "wall_seconds_sum": 356.12
+      },
+      "assistant_compaction": {
+        "finish_reasons": {},
+        "input_tokens": 0,
+        "messages": 0,
+        "missing_token_messages": 0,
+        "output_tokens": 0,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 0,
+        "wall_seconds_sum": 0.0
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_58490d8a/.local/share/opencode/opencode.db",
+      "database_bytes": 479232,
+      "last_message_created_unix": 1788881152.227,
+      "message_count": 12,
+      "part_count": 45,
+      "part_types": {
+        "reasoning": 10,
+        "step-finish": 10,
+        "step-start": 10,
+        "text": 3,
+        "tool": 12
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654bbeffe7DkbMPFHyPxhku",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 153472,
+          "tokens_output": 19928,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_58490d8a/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "58490d8a",
+      "tool_counts": {
+        "bash": 8,
+        "read": 3,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_58490d8a/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4128272
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 86
+        },
+        "input_tokens": 2316874,
+        "messages": 87,
+        "missing_token_messages": 0,
+        "output_tokens": 163596,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 86,
+        "wall_seconds_sum": 2150.792
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "length": 1,
+          "stop": 19
+        },
+        "input_tokens": 264229,
+        "messages": 20,
+        "missing_token_messages": 0,
+        "output_tokens": 298887,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 20,
+        "wall_seconds_sum": 3533.273
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_6e4f6532/.local/share/opencode/opencode.db",
+      "database_bytes": 5627904,
+      "last_message_created_unix": 1788886492.162,
+      "message_count": 148,
+      "part_count": 482,
+      "part_types": {
+        "compaction": 20,
+        "reasoning": 106,
+        "step-finish": 106,
+        "step-start": 106,
+        "text": 52,
+        "tool": 92
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654bf8ffe0A0W3KJIX2UA0d",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 2581103,
+          "tokens_output": 462483,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_6e4f6532/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "6e4f6532",
+      "tool_counts": {
+        "bash": 56,
+        "edit": 16,
+        "glob": 1,
+        "read": 15,
+        "todowrite": 1,
+        "write": 3
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_6e4f6532/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4161232
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 1,
+          "missing": 1,
+          "tool-calls": 22
+        },
+        "input_tokens": 459830,
+        "messages": 24,
+        "missing_token_messages": 0,
+        "output_tokens": 100233,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 23,
+        "wall_seconds_sum": 1682.829
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 3
+        },
+        "input_tokens": 100255,
+        "messages": 3,
+        "missing_token_messages": 0,
+        "output_tokens": 18308,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 3,
+        "wall_seconds_sum": 301.019
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_7b3084d4/.local/share/opencode/opencode.db",
+      "database_bytes": 1409024,
+      "last_message_created_unix": 1788882781.753,
+      "message_count": 34,
+      "part_count": 131,
+      "part_types": {
+        "compaction": 3,
+        "reasoning": 26,
+        "step-finish": 26,
+        "step-start": 26,
+        "text": 23,
+        "tool": 27
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654895ffeT5VTg1hFzbHB7N",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 560085,
+          "tokens_output": 118541,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_7b3084d4/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "7b3084d4",
+      "tool_counts": {
+        "bash": 20,
+        "glob": 1,
+        "read": 5,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_7b3084d4/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4152992
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 4,
+          "tool-calls": 34
+        },
+        "input_tokens": 741156,
+        "messages": 38,
+        "missing_token_messages": 0,
+        "output_tokens": 237962,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 38,
+        "wall_seconds_sum": 3550.837
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "missing": 1,
+          "stop": 8
+        },
+        "input_tokens": 271008,
+        "messages": 9,
+        "missing_token_messages": 0,
+        "output_tokens": 47355,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 8,
+        "wall_seconds_sum": 619.203
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_88bcf3b4/.local/share/opencode/opencode.db",
+      "database_bytes": 3776512,
+      "last_message_created_unix": 1788884969.766,
+      "message_count": 65,
+      "part_count": 229,
+      "part_types": {
+        "compaction": 9,
+        "reasoning": 46,
+        "step-finish": 46,
+        "step-start": 46,
+        "text": 25,
+        "tool": 57
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654c62ffeNY6SD4MxdCPP3n",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 1012164,
+          "tokens_output": 285317,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_88bcf3b4/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "88bcf3b4",
+      "tool_counts": {
+        "bash": 27,
+        "edit": 1,
+        "read": 28,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_88bcf3b4/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4157112
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 1,
+          "missing": 1,
+          "tool-calls": 19
+        },
+        "input_tokens": 360887,
+        "messages": 21,
+        "missing_token_messages": 0,
+        "output_tokens": 117230,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 20,
+        "wall_seconds_sum": 1903.74
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 4
+        },
+        "input_tokens": 133496,
+        "messages": 4,
+        "missing_token_messages": 0,
+        "output_tokens": 34291,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 4,
+        "wall_seconds_sum": 544.516
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_8e5c0c38/.local/share/opencode/opencode.db",
+      "database_bytes": 1503232,
+      "last_message_created_unix": 1788883245.117,
+      "message_count": 34,
+      "part_count": 110,
+      "part_types": {
+        "compaction": 4,
+        "reasoning": 24,
+        "step-finish": 24,
+        "step-start": 24,
+        "text": 11,
+        "tool": 23
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654ccbffeI6aM4dSE1oMEpq",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 494383,
+          "tokens_output": 151521,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_8e5c0c38/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "8e5c0c38",
+      "tool_counts": {
+        "bash": 16,
+        "read": 6,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_8e5c0c38/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4152992
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 18
+        },
+        "input_tokens": 399983,
+        "messages": 19,
+        "missing_token_messages": 0,
+        "output_tokens": 49883,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 18,
+        "wall_seconds_sum": 882.983
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 1
+        },
+        "input_tokens": 47584,
+        "messages": 1,
+        "missing_token_messages": 0,
+        "output_tokens": 11979,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 1,
+        "wall_seconds_sum": 209.128
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_8f3a5a89/.local/share/opencode/opencode.db",
+      "database_bytes": 884736,
+      "last_message_created_unix": 1788881888.467,
+      "message_count": 23,
+      "part_count": 93,
+      "part_types": {
+        "compaction": 1,
+        "reasoning": 19,
+        "step-finish": 19,
+        "step-start": 19,
+        "text": 13,
+        "tool": 22
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654cf6ffeg5aLQY9ASR9KQy",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 447567,
+          "tokens_output": 61862,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_8f3a5a89/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "8f3a5a89",
+      "tool_counts": {
+        "bash": 16,
+        "read": 3,
+        "write": 3
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_8f3a5a89/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4144752
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 12
+        },
+        "input_tokens": 208673,
+        "messages": 13,
+        "missing_token_messages": 0,
+        "output_tokens": 24838,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 12,
+        "wall_seconds_sum": 438.668
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 1
+        },
+        "input_tokens": 16375,
+        "messages": 1,
+        "missing_token_messages": 0,
+        "output_tokens": 2977,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 1,
+        "wall_seconds_sum": 50.477
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_981571dc/.local/share/opencode/opencode.db",
+      "database_bytes": 491520,
+      "last_message_created_unix": 1788881285.362,
+      "message_count": 17,
+      "part_count": 63,
+      "part_types": {
+        "compaction": 1,
+        "reasoning": 13,
+        "step-finish": 13,
+        "step-start": 13,
+        "text": 7,
+        "tool": 16
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654c01ffe3a6a0Ci3bVIBNY",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 225048,
+          "tokens_output": 27815,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_981571dc/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "981571dc",
+      "tool_counts": {
+        "bash": 10,
+        "read": 5,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_981571dc/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4157112
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 1,
+          "tool-calls": 35
+        },
+        "input_tokens": 827816,
+        "messages": 36,
+        "missing_token_messages": 0,
+        "output_tokens": 159465,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 36,
+        "wall_seconds_sum": 2479.662
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "missing": 1,
+          "stop": 8
+        },
+        "input_tokens": 188125,
+        "messages": 9,
+        "missing_token_messages": 0,
+        "output_tokens": 86882,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 8,
+        "wall_seconds_sum": 1157.096
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_a32d8b75/.local/share/opencode/opencode.db",
+      "database_bytes": 2605056,
+      "last_message_created_unix": 1788884436.48,
+      "message_count": 63,
+      "part_count": 201,
+      "part_types": {
+        "compaction": 9,
+        "reasoning": 44,
+        "step-finish": 44,
+        "step-start": 44,
+        "text": 19,
+        "tool": 41
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654c5bffelbsJXREUpT7P3Q",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 1015941,
+          "tokens_output": 246347,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_a32d8b75/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "a32d8b75",
+      "tool_counts": {
+        "bash": 32,
+        "read": 8,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_a32d8b75/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4148872
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 17
+        },
+        "input_tokens": 358209,
+        "messages": 18,
+        "missing_token_messages": 0,
+        "output_tokens": 70254,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 17,
+        "wall_seconds_sum": 1352.985
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 2
+        },
+        "input_tokens": 63528,
+        "messages": 2,
+        "missing_token_messages": 0,
+        "output_tokens": 8853,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 2,
+        "wall_seconds_sum": 152.72
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_aa4ec2a5/.local/share/opencode/opencode.db",
+      "database_bytes": 1077248,
+      "last_message_created_unix": 1788882302.231,
+      "message_count": 25,
+      "part_count": 92,
+      "part_types": {
+        "compaction": 2,
+        "reasoning": 19,
+        "step-finish": 19,
+        "step-start": 19,
+        "text": 13,
+        "tool": 20
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654c34ffejtEr4krN8wk2Gn",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 421737,
+          "tokens_output": 79107,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_aa4ec2a5/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "aa4ec2a5",
+      "tool_counts": {
+        "bash": 11,
+        "read": 6,
+        "write": 3
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_aa4ec2a5/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4144752
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "missing": 1,
+          "tool-calls": 8
+        },
+        "input_tokens": 102066,
+        "messages": 9,
+        "missing_token_messages": 0,
+        "output_tokens": 29793,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 8,
+        "wall_seconds_sum": 521.394
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 1
+        },
+        "input_tokens": 33947,
+        "messages": 1,
+        "missing_token_messages": 0,
+        "output_tokens": 2742,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 1,
+        "wall_seconds_sum": 61.744
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_db695cfb/.local/share/opencode/opencode.db",
+      "database_bytes": 598016,
+      "last_message_created_unix": 1788881380.069,
+      "message_count": 13,
+      "part_count": 44,
+      "part_types": {
+        "compaction": 1,
+        "reasoning": 9,
+        "step-finish": 9,
+        "step-start": 9,
+        "text": 4,
+        "tool": 12
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e6548cdffeSMTK22V2PCiDip",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 136013,
+          "tokens_output": 32535,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_db695cfb/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "db695cfb",
+      "tool_counts": {
+        "bash": 5,
+        "read": 6,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_db695cfb/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4140632
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 1,
+          "missing": 1,
+          "tool-calls": 15
+        },
+        "input_tokens": 233468,
+        "messages": 17,
+        "missing_token_messages": 0,
+        "output_tokens": 122685,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 16,
+        "wall_seconds_sum": 2104.456
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "stop": 4
+        },
+        "input_tokens": 136920,
+        "messages": 4,
+        "missing_token_messages": 0,
+        "output_tokens": 21621,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 4,
+        "wall_seconds_sum": 380.895
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_dd6b8c4b/.local/share/opencode/opencode.db",
+      "database_bytes": 1691648,
+      "last_message_created_unix": 1788883282.06,
+      "message_count": 30,
+      "part_count": 102,
+      "part_types": {
+        "compaction": 4,
+        "reasoning": 20,
+        "step-finish": 20,
+        "step-start": 20,
+        "text": 11,
+        "tool": 27
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654cf6ffedseXnFxtKPh5a1",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 370388,
+          "tokens_output": 144306,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_dd6b8c4b/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "dd6b8c4b",
+      "tool_counts": {
+        "bash": 10,
+        "read": 16,
+        "write": 1
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_dd6b8c4b/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4169472
+    },
+    {
+      "assistant_build": {
+        "finish_reasons": {
+          "length": 3,
+          "stop": 1,
+          "tool-calls": 93
+        },
+        "input_tokens": 2342064,
+        "messages": 97,
+        "missing_token_messages": 0,
+        "output_tokens": 414951,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 97,
+        "wall_seconds_sum": 4930.498
+      },
+      "assistant_compaction": {
+        "finish_reasons": {
+          "missing": 1,
+          "stop": 21
+        },
+        "input_tokens": 553882,
+        "messages": 22,
+        "missing_token_messages": 0,
+        "output_tokens": 175438,
+        "reasoning_tokens_field": 0,
+        "timed_messages": 21,
+        "wall_seconds_sum": 1953.489
+      },
+      "database": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/.local/share/opencode/opencode.db",
+      "database_bytes": 7614464,
+      "last_message_created_unix": 1788887690.961,
+      "message_count": 163,
+      "part_count": 558,
+      "part_types": {
+        "compaction": 22,
+        "reasoning": 119,
+        "step-finish": 118,
+        "step-start": 119,
+        "text": 48,
+        "tool": 132
+      },
+      "pragma_query_only": 1,
+      "session_count": 1,
+      "sessions": [
+        {
+          "agent": "build",
+          "cost": 0.0,
+          "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+          "session_id": "ses_f7e654c16ffeuZYklzK05t9UNg",
+          "tokens_cache_read": 0,
+          "tokens_cache_write": 0,
+          "tokens_input": 2895946,
+          "tokens_output": 590389,
+          "tokens_reasoning": 0
+        }
+      ],
+      "shm": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/.local/share/opencode/opencode.db-shm",
+      "shm_bytes": 65536,
+      "sqlite_mode": "ro",
+      "task_id": "faa9f03d",
+      "tool_counts": {
+        "bash": 53,
+        "edit": 24,
+        "invalid": 2,
+        "read": 50,
+        "write": 3
+      },
+      "wal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/.local/share/opencode/opencode.db-wal",
+      "wal_bytes": 4210672
+    }
+  ],
+  "schema": "opencode-rlm-native-sqlite-followup-v2",
+  "scope": {
+    "database_count": 15,
+    "database_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+    "explicit_task_count": 15,
+    "explicit_task_ids": [
+      "16b78196",
+      "2d0172a1",
+      "4c7dc4dd",
+      "58490d8a",
+      "6e4f6532",
+      "7b3084d4",
+      "88bcf3b4",
+      "8e5c0c38",
+      "8f3a5a89",
+      "981571dc",
+      "a32d8b75",
+      "aa4ec2a5",
+      "db695cfb",
+      "dd6b8c4b",
+      "faa9f03d"
+    ],
+    "missing_task_ids": [],
+    "panel": "random15",
+    "pragma_query_only": 1,
+    "query_labels_read": false,
+    "query_script": {
+      "executed_on": "ubuntu@192.222.56.189",
+      "invocation": "python3 - --root /lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch --task-id 16b78196 --task-id 2d0172a1 --task-id 4c7dc4dd --task-id 58490d8a --task-id 6e4f6532 --task-id 7b3084d4 --task-id 88bcf3b4 --task-id 8e5c0c38 --task-id 8f3a5a89 --task-id 981571dc --task-id a32d8b75 --task-id aa4ec2a5 --task-id db695cfb --task-id dd6b8c4b --task-id faa9f03d",
+      "path": "scripts/audit_opencode_native_sqlite_20260908.py",
+      "sha256": "836578dc161c1358f07e4e3e94eaee9e3afeedfcf8394e8cdc6c424975cae7c1"
+    },
+    "raw_prompt_or_part_text_read": false,
+    "remote_database_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+    "run_id": "opencode_rlm_matched_random15_20260908",
+    "sqlite_mode": "ro",
+    "sqlite_uri": "mode=ro",
+    "task_ids_source": "RLM records task IDs plus the parent-specified live scratch_faa9f03d path",
+    "unique_session_count": 15,
+    "wal_files_copied": false
+  },
+  "tail_evidence": {
+    "helper_call_count": 1,
+    "helper_completed_records": 1,
+    "helper_elapsed_seconds": 90.001801,
+    "helper_error_class": "TimeoutError",
+    "helper_finish_reason": null,
+    "helper_max_tokens": 8192,
+    "helper_usage_incomplete": true,
+    "interpretation": "The tail is documented as continued native build/tool activity plus compaction after the last persistent REPL entry. Metadata alone cannot distinguish repeated repair from fresh analysis because tool inputs and outputs were intentionally excluded.",
+    "metadata_observed_utc": "2026-09-08T17:15:31.581823+00:00",
+    "native_last_message_after_last_repl_seconds": 4752.234,
+    "native_last_message_created_utc": "2026-09-08T17:14:50.961000+00:00",
+    "observation_after_solver_mtime_seconds": 137.632,
+    "query_script_sha256": "836578dc161c1358f07e4e3e94eaee9e3afeedfcf8394e8cdc6c424975cae7c1",
+    "rlm_calls": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/rlm_calls.jsonl",
+    "solver_file": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/solver.py",
+    "solver_file_bytes": 20125,
+    "solver_file_mtime_utc": "2026-09-08T17:13:13.949700+00:00",
+    "training_repl_first_entry_utc": "2026-09-08T15:20:32.039452Z",
+    "training_repl_journal": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch/scratch_faa9f03d/training_repl_journal.jsonl",
+    "training_repl_json_entries": 5,
+    "training_repl_last_entry_utc": "2026-09-08T15:55:38.726578Z",
+    "training_repl_span_seconds": 2106.687
+  }
+}

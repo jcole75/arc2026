@@ -1,0 +1,56 @@
+{
+  "schema": "rlm-reference-provenance-score-strata-v1",
+  "created_utc": "2026-09-08T03:47:06.680589+00:00",
+  "run_id": "opencode_rlm_random_eval15_uncapped_20260907",
+  "status_sha256": "e6777d0b35407f6248bd7df795372a41552a676c901f3ffc3241f528639f7f6c",
+  "provenance_sha256": "f507c7a29d920e89f3d6c16ac81752f4785839cf02d0ea5be76646fa6b7870d1",
+  "source_status": "eval_out/opencode_rlm_random_eval15_uncapped_20260907/LIVE_STATUS.json",
+  "source_provenance": "docs/experiments/opencode_rlm_provenance_panel_audit_20260908.json",
+  "cohorts_use_query_scores": false,
+  "groups": [
+    {
+      "name": "known_learning_collection_or_validation_history",
+      "tasks": 6,
+      "queries": 10,
+      "task_ids": [
+        "4c7dc4dd",
+        "6e4f6532",
+        "8e5c0c38",
+        "8f3a5a89",
+        "db695cfb",
+        "dd6b8c4b"
+      ],
+      "official_top1_points": 3.5,
+      "official_top2_points": 3.5,
+      "official_top1_rate": 0.5833333333333334,
+      "official_top2_rate": 0.5833333333333334
+    },
+    {
+      "name": "no_such_history_found_in_audited_artifacts",
+      "tasks": 9,
+      "queries": 13,
+      "task_ids": [
+        "16b78196",
+        "2d0172a1",
+        "58490d8a",
+        "7b3084d4",
+        "88bcf3b4",
+        "981571dc",
+        "a32d8b75",
+        "aa4ec2a5",
+        "faa9f03d"
+      ],
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "official_top1_rate": 0.3333333333333333,
+      "official_top2_rate": 0.3333333333333333
+    }
+  ],
+  "limits": [
+    "Groups describe known research history, not proven weight-training overlap.",
+    "Absence of exposure evidence is not proof of no exposure or no pretraining overlap.",
+    "Both groups contain previously evaluated tasks; neither is a historically untouched holdout.",
+    "These post-run descriptive subsets are not new randomly sampled promotion panels.",
+    "No per-group standalone runtime is measured; tasks shared one concurrent run."
+  ]
+}

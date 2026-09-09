@@ -1,5 +1,11 @@
 # Relaxed pseudocode optimization — 2026-09-06
 
+Current interpretation and proposed priorities are consolidated in the
+[September 7 research-direction review](opencode_research_direction_review_20260907.md).
+Earlier queued states and promotion language below are contemporaneous history;
+the serving-matched control and explicit balanced-sweep hold supersede the old
+2/15 GRPO gate.
+
 ## Goal
 
 The development target was to match the original code solver's score while completing in at most half its startup-inclusive wall time. That target is only a development gate. The competition-relevant iteration target is at least 6/15 official-equivalent top-2 points (40%) on a frozen ARC-AGI-2 public-evaluation sample while completing the comparable 15-task batch in at most half the usual high-scoring OpenCode baseline's startup-inclusive wall time. Candidates are developed on task-disjoint public-training panels and frozen before evaluation scoring. A 15-task result is an iteration gate rather than evidence of whole-evaluation performance.
@@ -300,7 +306,7 @@ The next training-only arm is a full third independent v3 sample on the same fro
 
 For Kaggle, the first visible validation run of standalone OpenCode v23 was stopped when its visible clock was found to retain the competition rerun's 12-hour allowance. The replacement private kernel, `jcole75/opencode-qwen3-8-l4x4-v24-visible-cap`, version 3, uses a 1,500-second hard clock and 120-second finalization reserve during ordinary visible runs, while retaining the 43,200-second competition rerun clock. Its saved source was pulled back and verified as private, offline, Nvidia L4x4, with cell-source SHA-256 `e458111b08a5a29511d1f2a01dbd0cb6cec7b16363bf3cd11494ff136162319b`. Submission is gated on successful completion and a locally validated 120-task, two-attempt artifact.
 
-Kaggle accepted the validated v24 kernel as competition submission reference `56062929` at `2026-09-06T20:50:26Z`. The status is pending, so it has no scored result yet. The visible validation completed in under 24 minutes; server loading left a 61-second OpenCode window and produced no completed model records, making it a packaging/runtime validation only. The hidden competition rerun retains the full 12-hour clock.
+Kaggle accepted the validated v24 kernel as competition submission reference `56062929` at `2026-09-06T20:50:26Z`; the initial receipt was pending. The September 7 refresh reports COMPLETE, public score 2.50. The visible validation completed in under 24 minutes with no completed model records. A subsequent audit corrects the startup explanation: servers were ready after 257.8 seconds, but the one-hour retry reserve squeezed the short visible first-pass worker timeout to one second plus its 60-second internal buffer. The rest was spent in retries. This was a scheduling defect, not evidence of 24-minute model loading. The hidden competition rerun retains the full 12-hour clock; its task coverage is not exposed by these logs.
 
 The third independent training sample completed all 16 tasks in 809.2 startup-inclusive seconds. It scored 6.5/16 official-equivalent top-1/top-2 with seven training-verified programs and reported 2,066,716 tokens. It did not add a wholly new solved task beyond the prior two sources. A deterministic consensus over all three sources, ranking distinct grids first by training-verified source votes and then by all-source votes, raised the training top-2 result from 8.0 to 8.5/16 and was invariant to source ordering in the audit. The 8.5-point any-slot upper bound shows this rule retained every available correct query; the limited gain also establishes that repeated full samples are correlated.
 
@@ -325,3 +331,361 @@ A post-freeze, host-side comparison of already-frozen 27B public-evaluation cand
 The historical v3-plus-original 6/15 union did not survive a joint runtime test. A first launch was stopped before any task completed after the reused server's `max-num-seqs=30` admitted the two v3 queues ahead of the original queue. The corrected launch used ten workers per policy, filling all 30 server slots without an initial wait. It froze at 1/15 top-1/top-2 in 1,295.5 startup-inclusive seconds, with 2,479,706 deduplicated reported tokens. V3 digits verified `7b5033c1` and `bf45cf4b`; punctuation verified only `7b5033c1`; original verified `7b5033c1`, `bf45cf4b`, and `dbff022c`. Only `bf45cf4b` solved its query. The fixed global two-slot policy used no task-ID routing and the remote bundle contained no evaluation solutions.
 
 Two systems effects explain the gap from the separate-run ceiling. First, dynamic batching changed the sampled programs even with the nominal seeds, so historical correctness did not reproduce. Second, when the v3 clients reached their 900-second cutoff, the capture proxy retained 20 closed client sockets in `CLOSE-WAIT`; vLLM continued the abandoned upstream generations and deprived the original branch of its intended exclusive tail. Closing the stale client sockets did not immediately abort the corresponding upstream requests. Naive simultaneous full-policy ensembling is rejected. Future staged schedulers must propagate cancellation through the capture proxy or restart the server between phases, and they must validate the actual server admission limit rather than reporting only runner-worker concurrency.
+
+### Execution-reward GRPO for Qwen3.8-27B
+
+The same host-executed reward program was applied to the stronger unadapted Qwen3.8-27B policy. Frozen vLLM collection produced 128 prompt-only responses over 32 task-disjoint ARC-AGI-2 public-training groups in 650.3 seconds. A corrected host rescore found 72 executable programs, 57 exact demonstration reconstructions, and 56 exact held-out public-training query solves. Nineteen of 32 groups had nonzero reward variance, compared with six of 24 in the 9B SFT continuation. This confirms that the stronger policy supplies substantially denser and cleaner relative-reward signal. The fixed validation16 and eval15 task IDs and exact serialized content are excluded, and query outputs remain host-only.
+
+Full BF16 rank-8 LoRA did not fit the 94.5 GiB GH200: the first backward pass reached 90.96 GiB used and requested another 11.80 GiB. NF4 QLoRA reduced static model memory to roughly 17 GiB, but the original all-token loss still materialized long-sequence activation and vocabulary tensors and failed near 80.31 GiB with a 14.54 GiB allocation. The corrected estimator asks the model head for 256 deterministic midpoint-stratified completion positions while retaining the complete prompt and reasoning trace. Saved backward activations are offloaded to host memory, and the allocator uses expandable segments. This is a bounded-memory token-sampled estimate of the same clipped GRPO objective; it does not change rewards or expose labels.
+
+The v8 one-group smoke completed one real optimizer update in 345.2 seconds and froze a 233,590,600-byte adapter. It used the informative `017c7c7b` group, whose rewards were 8.9568, 0, 0, and 0. The full v9 run uses all 32 frozen groups, skips the 13 zero-variance groups, and makes one update for each of the 19 informative groups at learning rate `1e-6`. Because these offline rollouts and the frozen reference both come from the identical unadapted base policy, v9 reuses the old-policy log probabilities as reference log probabilities, eliminating four redundant long-sequence forwards per informative group. Validation remains a separate fixed public-training panel and will use repeated decode seeds before any public-evaluation decision.
+
+The first full v9 continuation completed group 1 and one optimizer update, then failed during group 2. The completion ceilings were identical, but total causal sequence length was not: group 1 peaked at 12,754 prompt-plus-completion tokens, while group 2 reached 14,094. The latter requested another 17.76 GiB during backward with 14.70 GiB free. This establishes total context length, rather than sampled loss-token count, as the remaining memory boundary. The failed root is marked superseded and is excluded from checkpoint claims.
+
+Replacement v10 caps the causal policy-gradient trace at 12,500 total tokens, slightly below the sequence length proven by the successful smoke and v9 group-1 update. Rewards and reward variance still use the complete frozen model responses. For longer responses, the gradient estimator uses the causal response prefix that fits after the complete task prompt; naturally shorter responses remain unchanged. This is a hardware-bounded policy-gradient estimator, not a reward or label change. The frozen 128-response rollout set, task order, learning rate, 256 midpoint-stratified loss positions, and 19 expected informative groups remain unchanged.
+
+The v10 total-context cap passed the prior failure boundary: groups 1 and 2 completed with two optimizer updates in 533.2 seconds. Group 2 had previously failed at 14,094 total tokens; v10 retained its complete reward-bearing responses while limiting each causal gradient trace to 12,500 total tokens. Peak observed GPU allocation remained about 86.3 GiB. Training continues over the frozen schedule.
+
+A two-replicate validation16 bundle is staged and queued as a systemd dependency of successful v10 completion. Each replicate receives a cold NVFP4 server startup, the frozen rank-8 adapter, 16 outer-AIRV workers, and a 900-second startup-inclusive budget. Runtime v48 changes only the deterministic request seed offset between replicates; the v44 prompts, geometric views, direct pseudocode-to-code policy, training verifier, and no-repair routing remain fixed. The matched unadapted 27B control on these exact 16 tasks scored 10/16 top-1 and 11/16 top-2. The dashboard exposes both queued arms as `grpo27-r0` and `grpo27-r1` with task-level provenance.
+
+Before either 27B-GRPO validation arm starts, the local finalizer freezes its promotion rule: the two-replicate mean must reach at least the matched control's 11/16 top-2, and at least one replicate must exceed 11/16. Both prompt-only arms must have generation-freeze, submission, records, and training-receipt evidence before host-side scoring. This prevents selecting the better stochastic replicate after seeing validation labels.
+
+Both 27B-GRPO validation replicates are now frozen and scored host-side. Replicate 0 scored 11/16 top-1 and top-2; replicate 1 scored 9/16 top-1 and top-2. Their preregistered mean is 10/16, so the checkpoint is rejected and will not advance to the public-evaluation 15. Replicate 0 completed 57 AIRV samples with 14 training-verified candidates; replicate 1 completed 54 samples and finalized 9 correct task records. The result is evidence of substantial stochastic variance and no reliable gain over the matched 10/16 top-1, 11/16 top-2 base control. The frozen scored artifact is `eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/RESULT.json`; query outputs remained unavailable to the remote model.
+
+The 14 training-verified entries in replicate 0 are samples across 11 distinct tasks, not 14 distinct tasks. Every task with a verified sample was finalized; there is no three-task finalization loss. Against the matched base arm, nine tasks were common solves. Base alone solved `30f42897` and `c803e39c`; GRPO replicate 0 alone solved `5adee1b2` and `a8c38be5`; all three runs missed `846bdb03`, `ac2e8ecf`, and `d94c3b52`. The base-plus-GRPO oracle union is therefore 13/16, but running two full passes would violate the efficiency objective. The paired 256-task teacher collection will test whether this complementarity persists strongly enough to justify a same-budget mixed sampler.
+
+Most failed GRPO samples are semantic failures caught by the training verifier: 51 of 86 failures across the two replicates first report a cell mismatch, with shape errors and Python exceptions making up most of the remainder. Only two sandbox timeouts occurred. Exact samples emitted much shorter code-stage outputs on average (about 1.6--1.9 thousand characters) than failed samples (about 6.0 thousand), while their pseudocode reasoning was at least as long. This supports distilling the full reasoning trace plus the concise verified implementation and retaining an explicit simplicity preference among training-perfect programs; parser or finalization repair is not the primary bottleneck.
+
+The paired post-RL teacher collection began automatically after that validation boundary. It uses the same 256 public-training tasks and outer-AIRV policy as the pre-RL teacher, preserving hidden reasoning, pseudocode, executable code, and host verification. A subsequent 64-update Qwen3.5-9B continuation starts from the best step-5 SFT adapter and prefers exact post-RL trajectories when both teachers solved a task. Its validation job compares saved updates 10 and 64 on the same fixed validation16 and seed: 32 workers, an 8,192-token hidden-reasoning ceiling, a 16,384-token total completion ceiling, no repair, and a 462-second startup-inclusive limit per arm. Public-training validation solutions are loaded only after both arms freeze; official top-2, top-1, completed records, elapsed time, and then lower update select the checkpoint. The remote bundle contains no public-evaluation solutions.
+
+The v10 run completed all 32 frozen groups in 5,310.7 seconds. Nineteen groups had nonzero reward variance and produced 19 optimizer updates; thirteen zero-variance groups were skipped. The frozen rollout set contained 57 exact-demonstration samples and 56 exact held-out public-training query solves. The completion receipt records a 12,500-token total causal-gradient cap, 256 deterministic midpoint-stratified completion positions, NF4 rank-8 QLoRA, and `query_labels_visible_to_model=false`. Local copies of the training and split receipts are retained in `eval_out/qwen38_27b_arc_grpo_v10_20260907`.
+
+The first validation launch failed before model loading because the root-owned training service saved `adapter_model.safetensors` with mode `0600`, while the validation unit runs as `ubuntu`. The corresponding setup-only validation and teacher roots were moved under the NFS `failed-attempts` directory and remain excluded from the dashboard. Changing the adapter to read-only public visibility did not alter its bytes. The same frozen two-replicate validation was restarted successfully; no prompts, seeds, sampling parameters, or predictions were changed.
+
+A paired post-RL teacher collection is queued behind validation. It repeats the exact 256-task public-training panel and outer-AIRV policy used for the pre-RL 27B teacher, with the frozen v10 adapter. Its purpose is to measure paired verified yield and build an exact-only 27B-to-9B distillation corpus. Admission will require protocol-clean output, static audit, Bubblewrap reexecution, exact reconstruction of every demonstration, and exact held-out public-training query execution. Validation16 and eval15 remain excluded by task ID and exact content. Bundle/root/unit: `eval_out/qwen38_27b_grpo_pseudocode_distillation_teacher_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/qwen38_27b_grpo_pseudocode_distillation_teacher_v1_20260907`, and `arc-qwen38-27b-grpo-distillation-teacher-v1-20260907.service`.
+
+### Size-stratified public-evaluation cross-validation outside holdout30
+
+The earlier 9B checkpoint comparisons used a fixed 16-task public-training panel and can overstate competition transfer. A harder paired check is now frozen before scoring. It excludes all 30 final holdout IDs, sorts the remaining 90 public-evaluation tasks by total visible cells, maximum visible grid area, and task ID, then takes midpoint quantile ranks 3, 9, ..., 87. The resulting visible-cell counts span 777 through 6,300, rather than concentrating on the smallest tasks. Selection uses no query answer or historical model result; two of the 15 tasks overlap the earlier smallest-15 iteration panel.
+
+The step-5 SFT precursor and the public-training-selected post-GRPO reasoning-distilled Qwen3.5-9B checkpoint will run sequentially under the identical one-call reasoning, pseudocode, and executable-code policy. Each arm gets 32 workers, seed offset zero, no repair, and a fresh 462-second startup-inclusive budget. The remote bundle contains only prompt-visible training pairs and query inputs, with no evaluation solution file. Both arms must freeze before the local host loads query solutions and computes official-equivalent top-1 and top-2. This is a reused public-evaluation development sample, not a pristine estimate or the final holdout30. Bundle/root/unit: `eval_out/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907`, and `arc-qwen35-9b-reasoning-distill-eval-stratified15-v1-20260907.service`.
+
+This harder public-evaluation panel is now a required cross-validation gate for promotion decisions. Public-training validation remains useful for fast checkpoint rejection and training diagnostics, but a training-panel score alone is no longer sufficient evidence that an approach improves the competition solver. The current reasoning-distillation comparison already includes this gate in the live dependency chain; later finalists will reuse the same task IDs and timing contract so score and solves-per-hour comparisons remain paired. The untouched holdout30 remains reserved for a policy frozen after these development comparisons.
+
+A pre-execution dependency audit caught that the first staged v48 runtime had inherited the 27B outer-AIRV branch without the 9B `--joint-pseudocode-code` parser and one-call implementation. Its queued reasoning-distillation evaluations would therefore have failed during argument parsing. No affected generation had started. Runtime v49 is rebuilt from the tested v46 joint implementation, retains full-slot outer-AIRV prefill, and adds v48's deterministic direct-sampling seed offset. Both queued 9B evaluation services now point to the checksummed v49 bundle, and each wrapper explicitly tests that `--help` exposes the required option before model startup. The active post-RL teacher collection was not interrupted.
+
+A complementary 27B efficiency experiment is also queued after the 9B chain. It builds one shortest exact pseudocode-and-code target per public-training task from the paired pre-RL and post-RL teachers, omits long hidden reasoning, and trains a rank-8 NF4 QLoRA against assistant tokens only. The trainer requests logits only at assistant causal-target positions, avoiding the full prompt-by-vocabulary logit tensor that previously exhausted GH200 memory. A one-update smoke must freeze before the 32-update run begins; checkpoints 16 and 32 are retained for a frozen public-training validation comparison. Bundle/root/unit: `eval_out/qwen38_27b_pseudocode_direct_self_distill_train_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/qwen38_27b_pseudocode_direct_self_distill_train_v1_20260907`, and `arc-qwen38-27b-pseudocode-direct-self-distill-train-v1-20260907.service`.
+
+The v49 audit also corrected a training/inference prefix mismatch before either distilled model ran. The SFT encoder places `You solve ARC tasks by inferring one general executable rule.` in a system role, while the first joint runtime sent only a user role. Joint v49 now sends the identical system text and keeps the compact task JSON in the user role. This matters for both the reasoning-distilled 9B and direct-distilled 27B adapters; leaving the role prefix different would weaken any conclusion about the distilled policy itself. A runtime-contract regression test now requires the joint option, full-slot AIRV prefill, direct-sampling seed offset, zero-budget thinking disablement, and aligned system message.
+
+The first-sample paired teacher comparison remains provisional until the collection freezes. At 163 common tasks, the base teacher verified 86 visible-training programs and post-GRPO verified 93; 71 were shared, 15 were base-only, 22 were post-GRPO-only, and 55 failed in both, for a 108-task union. Thus post-GRPO currently adds seven net first-sample verifications and useful complementary trajectories, rather than the large verification-rate gain suggested by comparing its early easy-task prefix with the base run's whole schedule. The exact held-out public-training query comparison remains intentionally deferred until the collection freezes.
+
+A tokenizer-rendered prefix audit found one more direct-decoding mismatch before training started. With `enable_thinking=false`, both pinned Qwen3.5-9B and Qwen3.8-27B tokenizers insert an empty `<think>...</think>` block after the assistant marker. The initial direct-27B encoder placed `PSEUDOCODE` immediately after the marker. The trainer now calls the actual Qwen chat template with the aligned system and user roles and masks that entire no-thinking prefix, so its first supervised token is exactly the first token vLLM must generate. A unit test checks this boundary. Reasoning-distilled 9B remains aligned because its target begins with the nonempty `<think>` block supplied by the thinking-enabled template.
+
+A second 9B branch now targets concise reasoning. For each exact paired-teacher trajectory, it uses the verified pseudocode itself inside the hidden `<think>` span, followed by the same visible pseudocode and executable Python. This removes roughly 22,000-character teacher thought chains while retaining an explicit rule-induction scaffold. It continues from the step-5 SFT adapter for 64 updates and then runs two fixed-validation16 replicates with 32 workers, a 1,024-token reasoning allowance, an 8,192-token visible-answer allowance, no repair, and a 462-second startup-inclusive cap. Bundle roots: `eval_out/qwen35_9b_concise_reasoning_distill_train_v1_20260907` and `eval_out/qwen35_9b_concise_reasoning_distill_eval_v1_20260907`; remote units use the corresponding `arc-qwen35-9b-concise-reasoning-distill-*` names.
+
+The direct-27B and concise-9B branches now have a concrete harder-data gate as well. A final queued service runs direct-27B checkpoints 16 and 32 for 600 startup-inclusive seconds each and concise-9B for 462 seconds on the identical 15-task public-evaluation panel outside holdout30 used by the reasoning-distillation comparison. Each arm starts a fresh server, uses the frozen one-call policy and prompt-only query bundle, and freezes before any local solution file is read. The dashboard lists all three queued arms with their actual concurrency. Bundle/root/unit: `eval_out/qwen_distilled_frontier_eval_stratified15_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/qwen_distilled_frontier_eval_stratified15_v1_20260907`, and `arc-qwen-distilled-frontier-eval-stratified15-v1-20260907.service`.
+
+The post-GRPO teacher froze after 367 samples with 146 visible-training-verified programs across 146 tasks. The first downstream corpus build failed closed before optimization because the staged bundles omitted `src/modules/arc_tools.py`, which the Bubblewrap verifier mounts read-only. All 193 executable candidates consequently reported `output_count`; the empty corpus tripped the minimum-task assertion. That setup-only root is archived under `failed-attempts` and excluded from results.
+
+The same audit found that transformed AIRV samples need to retain their generation coordinate system in distillation. The builder now applies the recorded geometric view to each prompt task and its host-side expected outputs before canonical audit and reexecution, keeping the pseudocode, code, and task aligned. A sandboxed identity-plus-rot90 smoke admitted both exact programs. After adding the missing runtime file, the real corpus admitted 181 exact trajectories across 128 public-training tasks: 136 identity, 43 rot90, and 2 rot180; 95 came from the pre-RL teacher and 86 from the post-RL teacher. The corrected 9B full-reasoning trainer completed its first optimizer update with loss 0.813 and 20,579 target tokens in 41.6 seconds.
+
+A tokenizer audit of those 181 full-reasoning targets found a median hidden-reasoning length of 2,645 Qwen tokens, a 90th percentile of 7,636, and a 95th percentile and maximum of 8,191. Fifty-four trajectories, or 29.8%, exceed the initially staged 4,096-token inference ceiling. Before evaluation began, both full-reasoning validation bundles were therefore corrected to an 8,192-token reasoning ceiling while retaining the same 462-second startup-inclusive wall limit. The concise-reasoning branch remains at 1,024 tokens as a separate speed-quality comparison. Execution receipts now record the ceiling explicitly.
+
+The full teacher chains also retain artifacts of the older pseudocode-only collection prompt. Across the 181 admitted hidden traces, 102 contain “need answer,” 37 repeat “do not write Python,” 54 explicitly discuss the query input, and 165 restate the concise-pseudocode instruction. The current joint student prompt itself is aligned and requests both pseudocode and Python, but these historical phrases make full-chain imitation a noisy distillation target. The concise branch removes this meta-reasoning by using only the host-verified pseudocode inside the hidden reasoning span. It is therefore the primary test of whether the teacher's general rule can be transferred without its prompt commentary and query-specific scratch work.
+
+All queued multi-arm evaluation wrappers are restart-safe. A fully frozen panel exits successfully if a completed static dependency is requested again, and a partial retry skips each arm carrying its own `ALL_ARMS_FROZEN` marker while refusing to overwrite any incomplete arm. This preserves frozen generations and prevents a downstream retry from silently spending another evaluation budget.
+
+The exact distillation corpus is biased toward visibly smaller training tasks despite the teacher panel's stratified sampling. Its 128 selected tasks have median 663.5 prompt-visible cells versus 847 across all 1,000 public-training tasks. Exact admission rates by public-training visible-size quartile are 15.6%, 16.0%, 13.2%, and only 6.4% in the hardest quartile. This is a plausible transfer bottleneck because the fixed public-evaluation panel is much larger on the same label-free proxy. The next corpus-expansion round should therefore target previously unattempted public-training tasks with evaluation-like visible sizes and retain the same host-exact admission rule. This audit uses no query answer or prior model score for task selection and is frozen in `eval_out/qwen_reasoning_distill_corpus_difficulty_audit_20260907.json`.
+
+That next panel is now frozen but intentionally not queued until the current distilled variants are scored. It contains the 256 largest prompt-visible public-training tasks remaining after excluding all 256 tasks attempted by the first teacher collection and the disjoint validation16. Visible size ranges from 1,280 to 6,300 cells with a median of 1,933. Task selection uses no query output or historical model result, and the challenge bundle contains no solutions. Its immutable plan, task IDs, source hashes, and checksums are in `eval_out/qwen38_27b_hard_training_teacher_v1_20260907`.
+
+The first update-10 checkpoint-selection launch exposed a separate total-output mismatch. All 32 initial AIRV requests returned HTTP 200 but exhausted the 8,192-token completion allowance inside hidden reasoning, so every attempt failed with `pseudocode prepass produced no visible pseudocode`. The invalid arm was stopped before its wall deadline and archived as a failed configuration. The hidden-reasoning ceiling remains 8,192, while the total completion ceiling is now 16,384 so visible pseudocode and Python have independent capacity within the same fixed 462-second wall budget. This follows the frozen token audit: 19 of 181 full teacher targets exceed 8,192 total tokens.
+
+The next validation wave now includes a harder mixed 16-task stress panel at `eval_out/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907`. Eight tasks are the largest unused members of the frozen hard public-training pool. Eight come from the public evaluation split outside both holdout-30 and the fixed size-stratified eval-15 gate; these evaluation tasks span 4,479--8,100 original visible cells. Each evaluation task is converted into a leave-one-support-pair-out problem: the largest support pair becomes the host-scored query, the remaining support pairs are demonstrations, and every original evaluation query is omitted. This permits difficult evaluation-distribution development feedback without using an evaluation query answer. The selected reasoning-distilled 9B checkpoint receives the unchanged 462-second, 32-worker outer-AIRV policy after the distilled-frontier queue. Its score is explicitly a development stress score, not an official public-evaluation result.
+
+Qwen3.5-9B evaluation bundles now mount `/home/ubuntu/.cache/arc-vllm-qwen35-9b-v0271` at `/root/.cache/vllm`. The cache was populated from a completed identical vLLM graph compilation. The next step-5 public-evaluation container reconstructed 13 compile artifacts, loaded the AOT graph directly from that mount, and reported 0.51 seconds total for `torch.compile`. This verifies the cache hit. End-to-end startup savings remain measured by the arm’s startup-inclusive clock because model loading, kernel warm-up, and CUDA graph capture still occur.
+
+A pre-evaluation throughput audit exposed a weakness in the checkpoint tie-break. Updates 10 and 64 both scored 4/16 top-1/top-2 on the fixed public-training validation, but update 10 completed only five AIRV samples with a median 13,393 output tokens, while update 64 completed 49 samples with a median 8,592 output tokens. The frozen selector chose update 10 because its wall marker was 0.15 seconds earlier, even though both arms consumed the same cutoff. Before the active public-evaluation arm produced any completed result, update 64 was therefore preregistered as an additional frontier arm using only this public-training throughput evidence. It gets the same 462-second, 32-worker, 8,192-hidden/16,384-total policy. The immutable receipt is `eval_out/qwen_distilled_frontier_eval_stratified15_v1_20260907/THROUGHPUT_ARM_PREREGISTRATION.json`. Future checkpoint selectors must rank score first and then training-verified solves per startup-inclusive hour or useful completed samples, rather than subsecond differences between identical fixed cutoffs.
+
+The hard mixed support-fold panel was further frozen, before execution, as a matched reasoning-budget comparison for update 64. One arm uses the teacher-compatible 8,192 hidden / 16,384 total completion ceilings; the second uses 4,096 hidden / 8,192 total. Both retain 32 workers, seed zero, the same prompts, outer-AIRV routing, and a 462-second startup-inclusive budget. Score and verified solves per hour on the mixed panel determine whether the shorter ceiling advances; the result cannot be reported as an official public-evaluation score.
+
+Reordering the still-waiting dependency chain initially used `systemctl stop` on downstream units. Because systemd propagated that stop through `Requires=`, it interrupted the active update-10 public-evaluation arm before any result completed. The already-frozen step-5 arm remained byte-for-byte intact. The partial update-10 root was moved to `runs/failed-attempts/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907_interrupted_dependency_reorder`, labeled `excluded_not_scored`, and removed from the dashboard. The update-10 arm then restarted from an empty root under the identical frozen policy and persistent compile cache. Subsequent queue changes must update waiting unit files without stopping a unit anywhere in the active `Requires=` chain.
+
+The size-stratified public-evaluation comparison rejected both long-reasoning 9B checkpoints at the speed gate. Step 5 produced zero completed records and scored 0/15 in 466.5 startup-inclusive seconds. Public-training-selected update 10 completed 32 samples but none passed all visible demonstrations, so it also scored 0/15 in 491.0 seconds including cleanup; those completed samples reported 689,118 tokens, or 21,535 per sample. Both arms used prompt-only evaluation queries and were scored locally only after freezing. The independently copied and hashed evidence is under `/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907`, with a checked-in result summary at `eval_out/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/RESULT.json`. This rules out 8K full-reasoning 9B as a speed-qualified policy on the harder public-evaluation distribution.
+
+The hard mixed support-fold comparison is now frozen and scored locally. Full-reasoning update 64 at 8K completed 35 samples, reported 757,367 tokens across 34 samples, found zero visible-training-verified programs, and scored 0/16. The 4K arm completed 86 samples, reported 1,445,094 tokens, also found zero verified programs, and scored 0/16. Halving hidden reasoning increased completed-sample throughput by 2.46 times without producing any valid program. Failures included wrong transformations, runtime errors, and missing `transform` implementations; the 8K arm already supplied the larger 16K total completion allowance and did not help. The proposed 4K-hidden/12K-total diagnostic is therefore not advanced. Full-chain 9B reasoning is rejected on the hard distribution, while concise verified-pseudocode targets and the stronger direct-27B branch remain active. The host-only result is `eval_out/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/RESULT.json`, with hashed evidence under `/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907`.
+
+The public-training validation16 is now explicitly only a cheap early checkpoint screen. Claims and future promotion decisions require the fixed hard mixed panel, whose eight evaluation-derived support folds exclude holdout30 and the official eval15, plus the separately frozen 15 real public-evaluation queries outside holdout30. This prevents an easy training-only score from being treated as evidence of competition-level transfer.
+
+The next method-development gate strengthens that requirement with 15 additional evaluation-derived support folds and no public-training tasks. It selects the 15 largest eligible public-evaluation tasks remaining after excluding holdout30, the real eval15, and the eight support folds already used by the mixed panel. For each task, the largest support pair is held out for host-only scoring, the original evaluation queries are omitted, and the remote bundle contains no held-out output. The tasks span 2,754--4,350 original visible cells. This panel is frozen at `eval_out/arc2_eval_support_fold_hard15_v1_20260907` and will be used after the current concise-9B chain; its score is a difficult development stress score, not an official public-evaluation result.
+
+Concise-reasoning 9B training completed 64 updates in 1,513.8 seconds over 277 exact teacher examples and 736,687 tokens. The first validation launch then failed before inference because its bundle omitted the `data/empty_baseline.json` file referenced by the runner. That two-second partial root was moved under `runs/failed-attempts`, the baseline and checksum were added with a regression test, and evaluation resumed from the frozen adapter. The two validation16 replicates scored 2/16 and 1/16 official-equivalent top-1/top-2, for a 1.5/16 mean versus the matched 4/16 step-5 control. Replicate 0 used 157 samples and 933,361 reported tokens in 491.4 seconds; replicate 1 used 440 samples and 1,821,747 reported tokens in 490.5 seconds. This branch is rejected: concise targets produced many short samples but substantially worse exact-program yield. The queued real eval15 was cancelled before generation, while the new evaluation-support-fold hard15 was allowed to finish as an independent distribution-stress measurement. Frozen result: `eval_out/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/RESULT.json`; decision receipt: `eval_out/qwen_distilled_frontier_eval_stratified15_v1_20260907/CONCISE_VALIDATION_DECISION.json`; hashed archive: `/media/jcole75/8T/arc2026-runs/qwen35_9b_concise_reasoning_distill_eval_v1_20260907`.
+
+The first direct-27B full training attempt failed after update 3 when a 12K-plus-token example required another 13.98 GiB during backward. Corpus tokenization showed that an 8,192-token cap retains 161 of 164 exact verified examples; only three are excluded. The retry therefore uses that cap, expandable CUDA allocation segments, and a mandatory one-update smoke on the longest retained example before the 32-update run. The failed root is archived and excluded rather than reused as a checkpoint.
+
+The earlier three-policy joint evaluation also exposed an avoidable serving loss: after a branch-level timeout, the HTTP capture proxy could leave its upstream response open, allowing vLLM to continue an abandoned generation and occupy a sequence slot. Runtime v50 closes both the upstream response and connection on every exit path, including downstream `BrokenPipeError`, so vLLM receives a disconnect and can cancel the request. A focused test forces a downstream disconnect and verifies both upstream objects close. The corrected immutable runtime is staged at `/home/ubuntu/arc2026-staged/opencode-pseudocode-joint-runtime-v50-disconnect-cancel-20260907`; active frozen v49 experiments are unchanged. This repair supports a later two-policy, 15-slots-each direct-adapter plus original-OpenCode composition if the training-selected adapter shows complementary value.
+
+The corrected direct-27B self-distillation run completed 32 optimizer updates in 1,570.0 seconds over 161 retained exact teacher examples and 327,947 tokens, with no benchmark overlap and 57,542.8 MiB peak allocated GPU memory. On the fixed public-training validation16, update 16 scored 4/16 top-1/top-2 after 93 AIRV samples, while update 32 scored 5/16 after 97 samples. Update 32 is the within-branch selection, but it fails the preregistered 11/16 promotion threshold and the branch is rejected. Frozen scoring evidence is `eval_out/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/RESULT.json`, with a full hashed archive under `/media/jcole75/8T/arc2026-runs/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907`.
+
+Before the distilled-frontier public-evaluation bundle generated any candidate, its arms were reduced using development evidence only. Direct-27B updates 16 and 32 were eliminated by the 4/16 and 5/16 validation scores, and full-reasoning 9B update 64 was eliminated by its 0/16 hard mixed support-fold result. Only concise-reasoning 9B remains eligible for the size-stratified evaluation15. The immutable decision is `eval_out/qwen_distilled_frontier_eval_stratified15_v1_20260907/ELIMINATION_RECEIPT.json`; no public-evaluation query score informed it.
+
+The concise-reasoning 9B checkpoint then scored 0/15 top-1 and top-2 on the separate hard evaluation-support-fold gate. It completed 121 samples in 491.2 startup-inclusive seconds, found no training-verified program, and reported 1,064,764 tokens. This is stronger evidence than the earlier easy training validation because every task comes from the public-evaluation distribution outside holdout30, while the held-out support outputs and original evaluation queries remain host-only. The frozen result and hashed archive are `eval_out/arc2_eval_support_fold_hard15_v1_20260907/RESULT.json` and `/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_v1_20260907`.
+
+An unadapted Qwen3.8-27B control on the identical hard support folds scored 2/15 top-1 and top-2. It solved `2ba387bc` and `aa4ec2a5`, completed 31 samples with two training-verified programs, reported 577,523 tokens, and used 629.5 seconds including teardown. That is 11.44 solves per elapsed GPU-hour. Most failed programs were semantic mismatches on the visible training pairs, and several were close: three `88e364bc` attempts reconstructed roughly 98.75--99.0% of training cells, three `8b7bacbf` attempts reached roughly 95.8--97.3%, and `c4d067a0` reached roughly 93.4--94.0%. The frozen result and hashed archive are `eval_out/arc2_eval_support_fold_hard15_base27_v1_20260907/RESULT.json` and `/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_base27_v1_20260907`.
+
+Those near misses motivate a paired training-feedback rewrite arm. It keeps the same unadapted 27B model, task panel, seed policy, prompt-only query inputs, and 600-second startup-inclusive budget. When the translated pseudocode program fails a visible training pair, one reasoning pass receives detailed verifier feedback and rewrites the executable code; the held-out support output is never used for repair. Concurrency is 15 so each task can occupy one initial slot while leaving generation capacity for the longer rewrite stage. Bundle/root/unit: `eval_out/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907`, and `arc2-eval-support-fold-hard15-base27-rewrite-v1-20260907.service`.
+
+The feedback-rewrite arm also scored 2/15 top-1 and top-2, solving the same `2ba387bc` and `aa4ec2a5` tasks as the no-rewrite control. Twenty-six of 27 samples invoked the rewrite stage, but only two final programs verified; a second AIRV sample on each unresolved task produced no additional verified candidate. The arm reported 775,854 tokens in 629.4 startup-inclusive seconds, or 11.44 solves per elapsed GPU-hour, effectively identical score throughput to the 30-worker no-rewrite control while using 34% more tokens. Selective full-budget reasoning rewrite is therefore rejected for this policy. Frozen result and archive: `eval_out/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907/RESULT.json` and `/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907`.
+
+The next reward collection follows the harder-distribution recommendation directly. It takes the 32 largest remaining public-evaluation tasks after excluding holdout30, the real eval15, the prior mixed support folds, and the frozen hard15 validation. Each task becomes a leave-one-support-pair-out reward problem; all original evaluation queries are removed, and the held-out support output is available only to the host executor. The unadapted 27B policy draws four samples per task at concurrency 30. These 128 on-policy samples will determine whether evaluation-support reward has enough within-group variance for another GRPO update before the checkpoint is tested on the disjoint hard15 panel. Bundle/root/unit: `eval_out/qwen38_27b_eval_support_grpo_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/qwen38_27b_eval_support_grpo_v1_20260907`, and `arc-qwen38-27b-eval-support-grpo-rollouts-v1-20260907.service`.
+
+That harder evaluation-support collection completed all 128 samples over 32 groups in 851.4 seconds. Seventeen samples received positive host execution reward, including two exact held-out-support solves and five exact visible-demonstration reconstructions; eleven task groups had nonzero reward variance and are therefore usable by GRPO. The other 111 samples received zero reward. The selected tasks are all public-evaluation tasks outside holdout30, the fixed real eval15, the prior mixed support folds, and the frozen hard15 validation. The original evaluation queries are absent from every prompt, and the frozen receipt records no exact-content overlap with the excluded sets. The 27B optimizer is running one clipped QLoRA update for each informative group and skips zero-variance groups; its checkpoint must beat the disjoint 2/15 unadapted hard15 control before any real evaluation promotion.
+
+The rollout failure distribution identifies completion length as the dominant bottleneck for the single-response GRPO collection. All 107 `missing_source` samples consumed the full 12,288-token completion allowance, while the 17 executable samples averaged 9,542 tokens and only eight reached the ceiling. One additional sample failed at execution and three ceiling-length samples failed static audit. Thus 110 of 111 zero-reward samples exhausted the ceiling, compared with eight of 17 positive-reward samples. This gives the optimizer a within-group signal favoring responses that reach executable code as well as programs with higher execution accuracy, but it does not establish that shorter reasoning improves the deployed solver. The matched unadapted hard15 runtime already separates pseudocode and code into distinct calls: all 31 samples reached the code stage, and its two solved tasks both used the full 12,288-token pseudocode allowance before producing short 658- and 1,249-token code translations. The frozen hard15 gate is therefore essential for detecting any accuracy loss from an adapter that overlearns brevity from the single-response rollout format.
+
+The post-training validation policy was frozen before the optimizer completed. It uses the identical disjoint hard15 support-fold panel, sampling seed zero, 30 workers, no repair, and a 600-second startup-inclusive limit. Promotion requires at least 3/15 top-2, exceeding the paired unadapted 27B control's 2/15; otherwise no real evaluation query run is allowed. A label-free remote waiter checks for the immutable training completion receipt and adapter files, then starts the validation automatically. The workstation-only support solutions are excluded from the staged bundle and checksum manifest. Bundle/root/unit: `eval_out/arc2_eval_support_fold_hard15_evalsupport_grpo27_v1_20260907`, `/lambda/nfs/east-3/arc2026-drm/runs/arc2_eval_support_fold_hard15_evalsupport_grpo27_v1_20260907`, and `arc2-eval-support-fold-hard15-evalsupport-grpo27-v1-20260907.service`.
+
+Training completed all 32 groups and froze after 11 informative updates in 3,397.6 seconds. The receipt records two exact held-out-support rollout samples, four exact demonstration samples used by the optimizer, the immutable rollout SHA-256 `bc31f10659d1d62a22e7457578213e97c4d207296f7f794b8176adcba7c7bea4`, and `query_labels_visible_to_model=false`. The first validation startup produced zero valid responses: reusing the base-only vLLM compilation cache for a LoRA-specialized graph triggered a CUDA illegal-memory access on the first inference, after which the client emitted rapid 502 retries. The service was stopped, the zero-record root was moved under `runs/failed-attempts`, and the dashboard excludes it. Retry 1 retains the frozen model policy and evaluation protocol but uses an empty ephemeral compilation cache plus the exact serving limits proven by the earlier successful 27B LoRA validation (`max-model-len=262144`, `max-num-batched-tokens=32768`).
+
+Retry 1 served correctly and froze after 629.7 startup-inclusive seconds. It completed 24 outer-AIRV samples, reported 385,807 tokens, found one training-verified candidate, and scored 1/15 official-equivalent top-1 and top-2 by solving `2ba387bc`. This is below both the preregistered 3/15 promotion gate and the matched unadapted control's 2/15; the adapter is rejected without a real public-evaluation query run. The result also supports the policy-alignment concern: the optimizer trained a single combined reasoning/pseudocode/Python response, while validation sampled reasoning plus pseudocode and used a separate no-thinking code translator. The next RL branch should assign downstream execution reward directly to the saved pseudocode-stage response under the exact deployed prompt, rather than optimizing a response format that inference never uses.
+
+The deployed-stage collection now implements that correction on the same 32 difficult evaluation-derived support folds. Runtime v51 bounded outer AIRV at exactly four samples per task, so the frozen run contains 128 samples with complete coverage at concurrency 30. It used the actual two-call policy: an 8,192-token reasoning pseudocode pass followed by a no-thinking Python translation and Bubblewrap execution. Five translated programs passed every visible demonstration, but none solved the locally held-out support output. The run reported 2,184,181 tokens across all 128 samples and froze in 1,096.0 startup-inclusive seconds. The local scorer uses downstream demonstration and held-out cell accuracy, producing nonzero reward variance in all 32 task groups even though exact held-out accuracy is zero. Original evaluation queries were removed, held-out outputs never reached the GH200 during generation, and the frozen archive is `/media/jcole75/8T/arc2026-runs/qwen38_27b_stage_aligned_grpo_rollouts_v1_20260907`.
+
+The stage-aligned optimizer reconstructs the exact deployed pseudocode prompt for every rotated view and assigns each downstream reward to that response. All 128 prompt token counts match vLLM exactly; reconstructed completions differ by at most two decode-boundary or terminal tokens. A first launch stopped before optimization because the inherited trainer assumed all four augmented views shared one prompt. After adding per-sample prompt log probabilities, the longest 15.2K-token trajectory exceeded GH200 memory during backward: 78.8 GiB was already allocated and PyTorch requested another 17.6 GiB. That root was excluded without an update. The clean retry uses the previously proven 12,500 total-token bound and 256 evenly spread completion positions. The matched disjoint hard15 validation is already frozen at 30 workers and a 600-second startup-inclusive cap; it cannot run until a complete adapter exists and still requires at least 3/15 top-2 before any real evaluation query run.
+
+A post-freeze trajectory diagnostic of the 128 deployed-stage samples found that visible-demonstration cell accuracy is useful but the original dense reward is background dominated. Across all samples, demonstration and held-out support cell accuracy correlate at 0.8302. Selecting the highest visible-demonstration-accuracy sample in each four-sample group raises mean held-out cell accuracy from 0.3524 for sample zero to 0.4833, close to the four-sample held-out oracle's 0.5113. However, 22 samples across 11 tasks exceed 90% held-out cell accuracy while none is exact. The four strict training-perfect programs also miss their held-out support output. This supports training-time verification as a routing signal but rejects raw cell accuracy as sufficient evidence of a correct rule. The frozen diagnostic is `eval_out/qwen38_27b_stage_aligned_grpo_analysis_v1_20260907/RESULT.json`.
+
+A generic balanced-reward alternative has been prepared without changing the active optimizer. It replaces each demonstration and held-out dense cell-accuracy term with macro intersection-over-union over the union of predicted and target colors, while retaining the exact-pair and all-pairs bonuses. This counts background as one color rather than allowing its cell count to dominate. Rescoring the same immutable corpus preserves nonzero variance in all 32 groups and changes the highest-reward sample in 6 groups. The balanced corpus SHA-256 is `1c5f7b9f4070d7dd939933a32ff0ec9922850966e8c0983dc2f25bd79f18e905`. Its training and matched hard15 validation bundles are staged but deliberately not installed or launched until the active cell-accuracy adapter completes its frozen validation, so the running comparison remains intact.
+
+The stage-aligned cell-accuracy optimizer recovered from its setup and 15.2K-token OOM attempts under the previously proven 12,500-total-token and 256-logprob-position bounds. Live training reached 5/32 groups and 5 optimizer updates at 1,438.9 seconds with approximately 86.3 GiB resident GPU memory. Its disjoint hard15 validation service remains active as a label-free waiter and will start only after a complete adapter is frozen. The dashboard collector now derives completed groups from the append-only training rollout journal, so optimizer progress appears task by task during training; 29 focused dashboard and protocol tests pass.
+
+A deeper credit-assignment audit found that 45/128 deployed-stage completions reached the 12,288-token generation ceiling. The active cell-accuracy trainer's 12,500 total-token memory bound retains a prefix of each overlength completion, which can omit the final pseudocode tail after the reasoning trace. Its 256 evenly spaced loss positions also allocate relatively few positions to the final pseudocode because the median reasoning text is 16,839.5 characters while median final content is 1,344.5 characters. The active run is retained as a frozen comparison, but this limits how strongly its result can test stage-aligned training.
+
+The prepared balanced branch corrects both issues without splicing altered sequences. It retains the 83 complete prompt-plus-completion trajectories that fit the proven 12,500-token training bound; 30/32 groups retain at least two complete samples and 29 retain nonzero balanced-reward variance. The two one-sample groups and one zero-variance group are skipped. Loss positions are split between 128 evenly spaced reasoning tokens and 128 evenly spaced final-pseudocode tokens when both segments are long enough. The trainer never truncates away the pseudocode. It also saves immutable adapters after groups 8, 16, 24, and 32, and the staged validator will score all four on the same disjoint hard15 panel before selection. These changes are frozen in `eval_out/qwen38_27b_stage_aligned_balanced_grpo_train_v1_20260907/PLAN.json` and its SHA-256 manifest; the branch remains uninstalled until the active comparison freezes and scores.
+
+The balanced branch also corrects a GRPO scaling issue exposed by the frozen rewards. Sixteen of the 32 retained task groups have reward standard deviation below 0.10; ordinary within-group normalization would turn a tiny executable-versus-failed or small cell-overlap difference into the same unit-magnitude advantage as an exact-versus-wrong distinction. The prepared trainer multiplies only the policy-gradient term by `clamp(reward_std / 0.25, 0.1, 1.0)` while leaving KL regularization unchanged. Ten high-spread groups receive full weight, low-spread groups retain a bounded learning signal, and the mean group weight is 0.5091. This is a generic confidence weighting fixed from the training corpus before disjoint validation, not task-specific routing.
+
+The corrected branch's tokenizer-exact CPU preflight passed against the pinned Qwen3.8-27B tokenizer and the immutable balanced corpus. It confirms 83 complete trajectories, the retained-per-group distribution `{1: 2, 2: 12, 3: 15, 4: 3}`, 30 groups with at least two complete samples, and 29 nonzero-variance groups after filtering. Every retained completion has a final pseudocode tail and receives 73--128 of the 256 loss positions there. The audit records `query_labels_visible_to_model=false` and corpus SHA-256 `1c5f7b9f4070d7dd939933a32ff0ec9922850966e8c0983dc2f25bd79f18e905`; its local copy is `eval_out/qwen38_27b_stage_aligned_grpo_analysis_v1_20260907/BALANCED_TRAINING_AUDIT.json`. The current validation archival helper was also exercised before freeze and failed closed without creating a local archive or score.
+### Live stage-aligned optimizer dashboard evidence (2026-09-07)
+
+The current-run card now reads the optimizer's committed `training/rollouts.jsonl`
+journal together with `training/PROGRESS.json`. It reports completed/planned task
+groups, optimizer updates, committed sample count, latest task, latest reward range,
+and latest group completion-token total. A completed task row exposes all four frozen
+model outputs, the prompt hash and query-label audit, and host-execution scores in the
+task-detail view. This fixes the previous state where the panel showed task progress
+but hid the optimizer evidence and returned an empty detail trace.
+
+The change is local dashboard-only and does not modify the active GH200 training
+bundle or its frozen corpus. `tests/test_opencode_encoding_dashboard.py`,
+`tests/test_arc2_eval_support_fold_hard15.py`, and
+`tests/test_qwen38_eval_support_grpo_panel.py` pass (30 tests). The dashboard service
+was restarted successfully, and its live `/api/state` response reported 14/32 groups,
+14 updates, 56 committed samples, and the latest reward/token evidence. The in-app
+browser bridge rejected the visual-test client, so visual rendering was not claimed;
+HTML JavaScript syntax validation passed independently.
+
+The prepared macro-IoU branch now fails closed unless all four intended
+intermediate checkpoint boundaries can actually be emitted. A tokenizer-exact
+GH200 audit retained 83 complete trajectories and found 29 informative groups;
+groups 8, 16, 24, and 32 each retain at least two samples with nonzero reward
+variance. PEFT 0.18.1 exposes `selected_adapters` and saves the `default` adapter
+directly in the requested checkpoint directory, matching the evaluator's expected
+layout. The staged bundle SHA manifest was regenerated, copied to the GH200, and
+verified in place. This preflight does not change the launch gate: the balanced
+branch remains unlaunched until the current cell-accuracy adapter completes its
+frozen hard15 validation.
+
+As a selector on the same frozen four-sample groups, the balanced reward changed
+the winning sample in 6/32 groups. Its selected samples increased mean held-out
+macro-color IoU from 0.3549 to 0.3676 while mean held-out raw cell accuracy moved
+from 0.5092 to 0.5057. Neither selector produced an exact held-out solve. This is
+a small dense-signal improvement, not evidence of an ARC solve-rate improvement;
+the checkpoint sweep must decide whether it changes exact-match transfer.
+
+The dashboard is also prewired for the gated balanced branch. It exposes a
+separate 32-group optimizer card and four hard15 checkpoint cards for groups 8,
+16, 24, and 32. Each checkpoint uses the frozen 30-worker, 600-second protocol;
+completed tasks receive live official-equivalent top-1/top-2 scoring and retain
+their prompts, traces, predictions, tokens, timing, and protocol evidence. The
+live `/api/state` snapshot verified the existing optimizer at 18/32, the balanced
+optimizer queued at 0/32, and all four balanced validation arms queued at 0/15
+without a collector error. Python compilation, dashboard JavaScript syntax, and
+the 30 focused tests pass.
+
+The balanced checkpoint evaluator received a separate operational audit before
+launch. Its waiter now requires all three intermediate adapters, their checkpoint
+receipts, and the final adapter before starting inference. On restart, an
+incomplete arm is moved under `_failed_attempts/` with a UTC timestamp, preserving
+evidence while removing the failed arm from the live dashboard path; a simulated
+partial-arm recovery completed all four arms successfully.
+
+That audit also caught and fixed a staging-integrity failure. The regenerated
+manifest initially named `finalize_local.py` and `local_scoring/solutions.json`,
+which are intentionally workstation-only and absent from the GH200. The staged
+`SHA256SUMS` now covers only deployed files, while `HOST_ONLY_SHA256SUMS` covers
+the local finalizer and scoring labels. The sanitized GH200 bundle passes its
+exact manifest and shell-syntax checks and proves both host-only files absent.
+Without this correction, every balanced validation arm would have failed before
+model startup.
+
+The active cell-reward optimizer trace was also audited after update 19. Mean KL
+to the frozen base is `2.77e-5` (range 0 to `8.95e-5`), with mean per-group loss
+`-1.83e-5`; reward standard deviation has median 0.170 and range 0.0157 to 1.339.
+The run is numerically stable, but the very small policy displacement makes a
+large transfer improvement unlikely. This is a diagnostic, not a reason to stop
+the frozen run: its hard15 evaluation will measure the effect, and the balanced
+checkpoint sweep will show whether preserving complete final pseudocode and
+removing background-dominated reward changes that conclusion.
+
+`scripts/archive_stagealigned_balanced_grpo27_validation_20260907.sh` now provides
+the atomic workstation-side closeout for the four-checkpoint sweep. Before it
+creates an 8T archive or opens the host-only solutions, it verifies the deployed
+and host-only manifests plus `ALL_ARMS_FROZEN`, both freeze markers, and nonempty
+records/submission artifacts for every checkpoint. It then copies the full remote
+evidence, scores all four arms together, writes the result into both the bundle
+and archive, and hashes the archive. Its pre-completion test exited closed and
+created neither an archive nor a result.
+
+`scripts/launch_stagealigned_balanced_grpo_20260907.sh` now enforces the handoff
+to the corrected branch. It requires the current hard15 `RESULT.json`, an
+identical archived result, and the archive checksum manifest before contacting
+the GH200. Remotely it requires an idle GPU and absent output roots, verifies
+both sanitized bundle manifests, installs the exact systemd units, starts the
+trainer without blocking, proves it active, and then starts the validation
+waiter. Only after both services start does it write a local launch receipt
+containing the frozen gate score and result hash. Its current pre-gate test
+exited closed and confirmed that neither remote output root nor a launch receipt
+was created.
+
+## Research-direction audit after the low standalone Kaggle results
+
+The September 7 read-only Kaggle API refresh confirms **5.00** for v20 and
+**2.50** for v24, both COMPLETE. The reported 2.20 was not matched to a submission.
+The fresh receipt is `eval_out/opencode_kaggle_score_audit_20260907.json`.
+
+The program's label-safety, immutable panels, host-side scoring, and artifact
+capture remain sound. The optimization target has not remained sound. The
+87.5% reference came from a reused, unusually easy public-training panel; the
+matched public-evaluation evidence is 3/15 for full-concurrency original
+OpenCode and 3/15 for the faster pseudocode-seeded policy. A historical frozen
+union reached 6/15, but the joint execution reproduced only 1/15 because model
+sampling, server admission, and cancellation changed under contention. The
+87.5% number is unsuitable as an iteration gate. The recorded active goal still
+contains it; the linked review recommends replacing it with the user's later
+40% public-evaluation iteration target plus paired confirmation and actual L4
+validation. No active-goal completion is claimed.
+
+Coverage is a plausible explanation for the low standalone Kaggle scores, but
+the earlier numeric argument confused expected solved tasks with percentage
+score. Four workers spending 14,400 seconds per task could finish at most
+twelve such attempts in twelve hours before startup, buffers, and teardown.
+That is a limiting scenario, not observed throughput: task timeout is not mean
+service time. Multiplying twelve by 44.44% gives 5.33 expected task points;
+on a hypothetical 120-task scored set that is 4.44%, not 5.33%. Neither the
+scored hidden denominator nor its completed-task count follows from visible
+notebook logs. The old GH200 solve rate also cannot be assumed to transfer to
+L4 quantization or hidden tasks. The 5.00 and 2.50 scores therefore motivate a
+coverage audit without identifying their causes. We can verify exact submitted
+code, rerun branching, and visible L4 timings; hidden execution logs are not
+exposed by Kaggle.
+
+Future method comparisons will optimize expected exact solves per GPU-hour,
+with coverage and censoring reported explicitly. For policy `p` and timeout
+`t`, the useful quantity is the task-disjoint estimate of
+`P(exact solve by t) / E[min(runtime, t)]` as a single-attempt diagnostic, rather
+than tokens per second or score among completed tasks. Batching, repeated
+samples, startup, and the two-answer selector require an actual full-policy
+score-versus-wall-time measurement; this ratio alone cannot choose the deployed
+scheduler. Existing per-task traces should be converted into
+solve-versus-time curves at 60, 120, 300, 600, 1,200, and 1,800 seconds. This
+will determine the deployment timeout instead of choosing a ceiling from model
+capacity or a single small panel.
+
+The next deployment prototype should measure the submitted topology of four
+independent L4 servers with one admitted task per server, including notebook
+startup and final checkpoint time. This is the current control topology, not a
+restriction on future serving configurations. A GH200 scheduler replay can
+check queue logic but cannot emulate L4 throughput or quantization quality.
+Alternative concurrency and model layouts need actual L4 measurements. A staged
+scheduler is a hypothesis to compare under that budget:
+
+1. Write a schema-valid submission for every task before inference, recording
+   placeholders separately from attempted tasks and model-generated predictions.
+   A fast baseline is included only if its measured incremental solve yield
+   justifies its runtime; merely filling both slots is not quality progress.
+2. Run one bounded 27B code-seeded attempt over tasks ordered by a frozen,
+   label-blind estimate of solve probability per second.
+3. Accept a candidate only after visible-demonstration verification and keep
+   the other baseline slot intact.
+4. Spend remaining time on a complementary second policy or AIRV view only for
+   tasks whose first OpenCode attempt did not verify or whose two candidate
+   programs disagree.
+5. Cancel timed-out generations at the server, checkpoint after every task,
+   and record queued, started, completed, verified, and published counts.
+
+The router should be trained and cross-validated only on visible task features
+and inference-time evidence: shapes, colors, component statistics, prompt
+size, early tool behavior, demonstration fit, program simplicity, agreement
+under safe whole-task color/geometric views, and elapsed time. Task IDs and
+query correctness cannot be features. A cheap deterministic router is
+preferable to a separate long model screening call unless that call proves a
+positive net solve yield.
+
+The current stage-aligned GRPO run will finish and receive its frozen hard15
+evaluation. A new serving-matched unadapted control is queued immediately after
+it. The historical 2/15 base used different LoRA settings, server limits, and
+cache behavior, so it is not a clean control for the old 1/15 adapter or the
+current adapter. Both historical arms attempted all 15 tasks; selected records
+were only the 2 and 1 training-verified publications, respectively.
+
+The full balanced sweep is now explicitly held by `RESEARCH_HOLD.json` and its
+launcher checks that hold before contacting GH200. The current recipe has weak
+exact reward, 45/128 capped generations, loss positions mostly inside reasoning,
+and a rollout/training quantization mismatch. Small KL movement does not resolve
+those concerns. A one-task score difference on the matched panel should prompt
+replication and a pseudocode-only adapter ablation before a broad sweep; it
+cannot establish that GRPO itself works or fails. The complete audit is in
+`docs/experiments/opencode_grpo_control_audit_20260907.md`.
+
+Knowledge distillation should target compact solver decisions rather than raw
+thought chains. The previous 9B students learned from hundreds of verified
+examples but scored 0/15 on both real public evaluation and hard
+evaluation-derived support panels. The teacher traces contain prompt echoes,
+query-specific scratch work, and outdated restrictions, so adding another 256
+large public-training tasks is unlikely to fix transfer. The next corpus should
+come from difficult evaluation-derived support folds disjoint from the scoring
+folds and retain a compact task ledger, two rejected/accepted rule hypotheses,
+the first executable program, verifier feedback, and the minimal corrective
+diff. Exact training reconstruction, held-out-support generalization, token
+length, and solve latency should be stored as separate targets. A student is
+promoted only if it improves hard-fold solves per GPU-hour, not because its SFT
+loss falls.
+
+The following are proposed intermediate milestones. They do not replace the
+active goal of 87.5% official-equivalent top-1 and top-2 on public evaluation at
+half the matched original solver's startup-inclusive time. The user's earlier
+40% on 15-task samples remains a useful iteration milestone, not completion of
+the full active goal. Picking the best two of three small panels is insufficient
+evidence; report the pooled paired result and variation across every panel.
+
+- **Systems gate:** schema-valid output for every scheduled task; report counts
+  with actual model predictions, with completed attempts, with verified
+  programs, and with placeholders separately. Establish whether a full first
+  pass is feasible under the four-L4 budget, without counting placeholder
+  coverage as completed inference. No abandoned request should retain a server
+  slot; checkpoint after every completed task.
+- **Development gate:** at least 3/15 top-2 on each of three frozen, disjoint
+  evaluation-derived support folds at the intended per-task GPU budget. A
+  single 15-task swing is insufficient.
+- **Promotion gate:** an improvement in pooled paired exact top-2 score per
+  elapsed time across the fixed folds, with all seeds reported and an untouched
+  task panel for confirmation. Reaching 6/15 on a single panel is an iteration
+  signal only. Confirm on frozen real public-evaluation queries and the actual
+  L4 runtime before making competition claims.
+- **Leaderboard gate:** first beat the 5.00 standalone result with complete
+  coverage evidence; then target 10%, 20%, and 40% public score in sequence.
+  Forty percent remains the meaningful near-term research objective. The
+  87.5% easy-panel result is no longer used to accept or reject public-eval
+  methods.

@@ -1,0 +1,42 @@
+# Shared task slots for RLM experiments
+
+The full120 reference was stopped at the user request after 117 tasks completed. Its banked official-equivalent top2 is 55.5/120 (46.25%); three interrupted tasks and their partial trajectories were archived separately. This is a partial reference, not natural completion.
+
+The next summary-policy pair retains the frozen training15 panel, seed20260909, Qwen3.8-27B NVFP4, MTP2, KV40GiB, root context65536, output32768/native32000, server admission262144, and unrestricted root wall time. Its two policies remain default and qwen27_nonthinking_matched; the latter only disables thinking for the native compaction request. Original bundle and dispatch are preserved.
+
+Both arms run against one parent-owned server, using independent capture proxies, scratch directories, records and prediction checkpoints. A cross-process flock pool admits at most15 whole tasks across both arms. A task holds its lease through canonical checkpoint persistence. Pending peer tasks can then occupy released slots while other tasks continue. The scheduler sees run/arm/task identifiers and timings, never query labels or scores. The pool is bound to the exact server fingerprint and model identity.
+
+This tests the compaction policies under shared scheduling. It is not a matched sequential-versus-shared speed comparison. Measure per-arm official-equivalent score curves, queue wait, active task time and tokens; charge cold startup once at the pair level. Shared startup-inclusive arm curves are overlapping views of the same clock and must not be summed. Launch order, cache reuse and model batching can affect individual arm latency. Public-evaluation promotion still requires the fixed random15 and an independent15 against a matched original OpenCode baseline.
+
+No root reasoning ceiling or timeout is introduced. A configured admission deadline, if used in another experiment, only prevents new tasks from entering; already admitted tasks finish. The current pair has no such deadline. On failures, the parent preserves partial artifacts, writes explicit failure/aborted receipts, cleans up tracked owned processes and stops only its exact container. Capture flush has a separate post-generation observation budget and reports missing receipts rather than pretending they are complete.
+
+The frozen runtime is derived by scripts/prepare_rlm_shared_summary_bundle.py. Eighteen original bundle files, including prompts, native solver implementation, compaction policy, challenge data and routing proof, are byte-identical. Only PLAN, harness admission hooks and controller ownership hooks change; three scheduler modules are added. Waiting summary controller replacement must occur before STARTED, with an explicit supersession receipt and unchanged successful-vision predecessor gate.
+
+Validation: 53 scheduler/harness/controller tests passed, including multiprocessing capacity and crash release, release-after-checkpoint, admitted-task completion after admission deadline, disabled-default compatibility, and shared lifecycle success/failure. An independent CPU-only smoke on the actual GH200 filesystem verifies cross-process backfill without model requests. See eval_out/opencode_shared_backfill_20260908 for its receipt and deployment evidence.
+
+Deployment: waiting summary controller3531117 was stopped before STARTED. Replacement3982759 failed before QUEUED due to a missing hashlib import; no inference took place. The corrected immutable runtime has manifest 97e859a81c7b91a4a2e8c4fcd9468e19eb9dadd5d28bcb0089f5e903a828d5e8 and live controller3984733. Its real queue entrypoint and QUEUED marker were verified; predecessor remains successful vision completion. Original bundle, both dispatch attempts and logs are preserved in the explicit supersession receipt.
+
+Real GPU startup verified: controller3984733 launched default-summary generator3994924 and nonthinking-summary generator3994925. The pool ledger observed15 total active leases (3 default,12 treatment), and vLLM reported15 running requests with0 waiting. This proves joint admission on one server, not throughput improvement. Subsequent release/backfill and final scores remain to be measured.
+
+Real backfill verified after startup:24 task admissions,9 releases after canonical checkpointing,15 leases still active, observed peak15. Both arms produced completed records with queue_wait_seconds and active_seconds. This demonstrates working work-conserving admission on actual ARC inference; it does not yet establish an accuracy or speed improvement for the compaction treatment.
+
+
+## Tail throughput observation (2026-09-08 14:11 UTC)
+
+The shared-pair server log yielded 163 metric intervals. Median aggregate generation throughput was872.8tokens/s in96 intervals reporting at least10 running requests, versus146.25tokens/s in14 intervals reporting one request. These are descriptive snapshots of different stages, not a controlled concurrency benchmark. They nevertheless show why high nvidia-smi GPU utilization cannot establish efficient batching: it remained above90% while aggregate throughput fell sharply. See `eval_out/opencode_shared_backfill_20260908/SERVER_THROUGHPUT_TAIL_AUDIT.json`.
+
+The initial global15 scheduler successfully backfills all30 admitted tasks across the pair, but its parent owns server shutdown. Arbitrarily attaching an external generation process would risk losing its server when the pair completes. Extending admission across experiment boundaries therefore requires coordinating server lifetime as well as sharing slots. The existing cross-model teacher/coder experiment is queued behind this pair and uses its own server lifecycle. Current runs retain their frozen settings; the last control task is not silently truncated to improve reported speed.
+
+
+## Completed pair and public-eval transition (2026-09-08)
+
+Both arms completed naturally with generation exit0. Default compaction scored14/15 training-equivalent top1/top2 in3516.18s from arm dispatch (3808.48s startup inclusive). Thinking-off compaction scored15/15 in1412.33s from dispatch (1704.66s startup inclusive). The observed startup-inclusive wall ratio is0.448. This is a promising training observation, not evidence that the public-eval goal has been met: the shared-server admission imbalance and single training panel remain material limitations. The frozen matched publicrandom15 controller started its original OpenCode arm automatically after the summary parent terminated.
+
+The final default task42a15761 wrote its first solver2774.21s after its native session began. A read-only part-table snapshot observed43 model steps,9 compactions,5 length finishes,998408 reported step-input tokens and345679 reported step-output tokens. These step totals omit unreconciled compaction/active usage. See `eval_out/opencode_shared_backfill_20260908/SUMMARY_DEFAULT_TAIL_TASK_AUDIT.json`; inspect message roles before attributing length finishes to root reasoning versus summarization. No query labels or solutions were used for this trajectory audit.
+
+Three waiting training jobs were retired before inference, with preserved receipts. Substantive comparisons now use fixed public-eval15; training is reserved for small runtime checks. The old cross-model queue mentioned above is historical, not the current successor.
+
+The all9B public draft failed primary preflight because its empty submission retained training-task IDs. No inference ran. The corrected superseding bundle replaces that template with the fixed public23-query baseline and adds pre-GPU input validation. Both existing matched public bundles passed this validation without modification.
+
+
+Completed native-message audit refined the tail diagnosis: default had35 ordinary build turns and8 completed compaction turns (one further compaction part had no completed step). All5 length finishes were ordinary build turns at32000 output tokens, not compactions. Completed compactions account for606.02s and82528 output tokens; ordinary turns account for2168.19s and263151 output tokens. The treatment had7 completed build turns,1 compaction and no length finishes. This rules out attributing all excess runtime directly to compaction generation; the root trajectories also differed substantially. It supports testing the compaction treatment and earlier code delivery, with no causal improvement claim from this single training task. Metadata-only evidence: `eval_out/opencode_shared_backfill_20260908/SUMMARY_TRAJECTORY_TASK_42A_AUDIT.json` and companion report.

@@ -1,0 +1,184 @@
+{
+  "schema": "opencode-rlm-compaction-cost-audit-v1",
+  "generated_utc": "2026-09-08T16:44:00Z",
+  "scope": {
+    "run_id": "opencode_rlm_matched_random15_20260908",
+    "panel": "random15",
+    "model_id": "qwen38-nvfp4",
+    "remote_capture_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/http_capture",
+    "observed_utc": "2026-09-08T16:37:06Z",
+    "observed_unix": 1788885426,
+    "capture_is_live_snapshot": true,
+    "all_result_json_count": 531,
+    "relevant_result_json_count": 87,
+    "query_or_gold_content_read": false
+  },
+  "classification": {
+    "exact_native_agent_classifier": "available in the separate per-task SQLite follow-up; this HTTP sidecar still does not preserve the native OpenCode agent field",
+    "prior_exact_classifier_reference": "native SQLite message.agent == compaction and parts.type == compaction",
+    "compaction_shaped_predicate": [
+      "request has no tools and no tool_choice",
+      "max_tokens == 32000",
+      "exactly two messages with roles system,user",
+      "model == qwen38-nvfp4",
+      "raw request body contains compact, summary, and summar markers"
+    ],
+    "compaction_shaped_is_exact": false,
+    "compaction_shaped_reason": "The predicate is deterministic at the HTTP boundary and excludes the helper-shaped calls, but this sidecar lacks the native agent/session label. A separate live per-task SQLite snapshot supplies native counts and is not substituted into this HTTP count.",
+    "native_sqlite_followup": {
+      "receipt": "docs/experiments/opencode_rlm_current_public_random15_native_sqlite_followup_20260908.json",
+      "database_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/pilot/scratch",
+      "database_count": 15,
+      "unique_sessions": 15,
+      "native_compaction_messages": 105,
+      "native_compaction_parts": 105,
+      "observed_utc": "2026-09-08T17:15:10.731662Z",
+      "query_script": "scripts/audit_opencode_native_sqlite_20260908.py",
+      "query_script_sha256": "836578dc161c1358f07e4e3e94eaee9e3afeedfcf8394e8cdc6c424975cae7c1",
+      "earlier_snapshot": {
+        "native_compaction_messages": 101,
+        "native_compaction_parts": 101,
+        "observed_utc": "2026-09-08T17:07:46.314819Z"
+      },
+      "read_only": true,
+      "query_labels_read": false
+    },
+    "helper_shaped_predicate": [
+      "request has no tools and no tool_choice",
+      "max_tokens == 8192",
+      "chat_template_kwargs is present",
+      "temperature == 0.6"
+    ],
+    "helper_source_evidence": "scripts/arc_rlm_support.py:20,112-120 sets MAX_TOKENS=8192, temperature=0.6, stream usage, and chat_template_kwargs.enable_thinking=true."
+  },
+  "compaction_shaped_requests": {
+    "count": 83,
+    "unique_request_body_sha256": 83,
+    "complete_count": 81,
+    "incomplete_count": 2,
+    "http_200_count": 83,
+    "upstream_reason_ok_count": 83,
+    "finish_reasons": {
+      "stop": 77,
+      "length": 4,
+      "unobserved_incomplete": 2
+    },
+    "request_shape": {
+      "messages": [
+        "system",
+        "user"
+      ],
+      "max_tokens": 32000,
+      "chat_template_kwargs_count": 0,
+      "temperature_field": "absent",
+      "model_ids": [
+        "qwen38-nvfp4"
+      ]
+    },
+    "latency_seconds_summed_across_requests": 12214.773953914642,
+    "latency_distribution_seconds": {
+      "min": 8.745331048965454,
+      "p50": 104.10684990882874,
+      "p90": 291.97393798828125,
+      "p95": 476.61575083732606,
+      "max": 594.4850671291351
+    },
+    "capture_wall_span_seconds_first_start_to_last_finish": 4264.550644397736,
+    "summed_service_to_capture_span_ratio": 2.864258153426076,
+    "response_body_bytes_completed": {
+      "count": 81,
+      "sum": 83577676,
+      "p50": 763018,
+      "p90": 2169607.0,
+      "p95": 3040804.0,
+      "max": 3237572
+    },
+    "usage_trailers": {
+      "complete_rows_with_non_null_usage": 81,
+      "prompt_tokens": {
+        "sum": 1981580,
+        "min": 4001,
+        "p50": 17612,
+        "max": 50271
+      },
+      "completion_tokens": {
+        "sum": 868463,
+        "min": 2524,
+        "p50": 8173,
+        "max": 32000
+      },
+      "total_tokens": {
+        "sum": 2850043,
+        "min": 7980,
+        "p50": 36689,
+        "max": 59563
+      }
+    },
+    "incomplete_failure_evidence": "2 requests returned HTTP 200/OK metadata but ended with BrokenPipeError before a terminal response body; they have no usable usage trailer."
+  },
+  "helper_shaped_requests": {
+    "count": 4,
+    "complete_count": 0,
+    "incomplete_count": 4,
+    "max_tokens": 8192,
+    "chat_template_kwargs_count": 4,
+    "temperature": 0.6,
+    "usage_trailers": 0,
+    "response_body_bytes": 0,
+    "latency_seconds_summed": 389.8395576477051,
+    "latency_distribution_seconds": {
+      "min": 94.07585883140564,
+      "p50": 97.18803119659424,
+      "p90": 100.63631148338318,
+      "p95": 101.01197395324706,
+      "max": 101.38763642311096
+    },
+    "interpretation": "These match the ARC RLM helper request builder and are kept separate from compaction cost; they are not evidence that native compaction failed."
+  },
+  "queued_policy_match": {
+    "plan": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/PLAN.json",
+    "dispatch_receipt": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/DISPATCH_RECEIPT.json",
+    "dispatch_status": "queued",
+    "manifest_sha256": "275135aabe6b0963eb761ca4db74298a2fb62ceadd4d00b72e7da4e76ce7f938",
+    "arm": "text",
+    "matched_protocol": {
+      "model_id": "qwen38-nvfp4",
+      "concurrency": 15,
+      "root_context_tokens": 65536,
+      "root_output_limit": 32768,
+      "native_request_max_tokens": 32000,
+      "server_admission_tokens": 262144,
+      "helper_max_tokens": 8192,
+      "helper_timeout_seconds": 90
+    },
+    "routing_source": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority/scripts/qwen38_compaction_routing.py",
+    "routing_source_sha256": "56c3e1800ea449ddbdcf944c7acdf1d7c535753212f3cb453c4c661f99c357ff",
+    "routing_delta": "The hidden compaction agent is routed through a same-model alias with chat_template_kwargs.enable_thinking=false; the matched function removes stale reasoning-effort and token-cap overrides and preserves the root model/limits.",
+    "currently_active": false,
+    "target_relation": "This is the actual frozen public random15 single-arm queue. It uses the same native request class and served model configuration observed in the current default reference, adding only the qwen27_nonthinking_matched compaction policy.",
+    "pid": 4070092,
+    "plan_sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf",
+    "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+    "panel": "random15",
+    "panel_selection_seed": 202609072127,
+    "generation_seed": 20260910,
+    "public_eval_single_arm": true,
+    "remote_bundle": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_nonthinking_summary_random15_20260908",
+    "remote_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908",
+    "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_all9b_random15_20260908"
+  },
+  "runtime_note": {
+    "source": "current container startup log, read-only parent-provided evidence",
+    "kv_cache_tokens": 1148369,
+    "max_concurrency_at_262144_context": 4.38,
+    "projected_15_x_65536_tokens": 983040,
+    "projected_15_x_131072_tokens": 1966080,
+    "implication": "The matched policy keeps 65536-token root context and 262144-token server admission; increasing root context to 131072 would exceed the observed KV-cache projection at concurrency 15."
+  },
+  "limitations": [
+    "The sidecar snapshot can grow after observed_utc; counts are not a final run result.",
+    "Summed request service time is not wall-clock completion time because requests overlap across concurrency slots.",
+    "Response byte counts include SSE framing and model text; usage trailers are the token accounting used here.",
+    "No accuracy or score claim is made by this cost audit."
+  ]
+}

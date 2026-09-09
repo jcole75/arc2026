@@ -1,0 +1,152 @@
+{
+  "schema_version": "opencode-trajectory-audit-v1",
+  "generated_utc": "2026-09-08T16:22:21Z",
+  "run_id": "opencode_rlm_matched_random15_20260908",
+  "arm": "rlm",
+  "label_safety": {
+    "query_outputs_read": false,
+    "gold_labels_read": false,
+    "correctness_used_for_intervention": false,
+    "scope": "prompt, training-verification, runtime and archival metadata only"
+  },
+  "evidence": {
+    "records": {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+      "sha256": "eb8af98be1b8c2679e21cdc285f487a5841b21447ea965b4f0a579f13ebf3a67",
+      "mtime_utc": "2026-09-08T16:20:38Z"
+    },
+    "pilot_log": {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot.log",
+      "sha256": "2b7ac8f4080537c5d2efc33dd3e511572239d4f0b1a44ee868b48b05a202e3a1"
+    },
+    "proxy_log": {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/proxy.log",
+      "sha256": "6fd2fe0badd5f8534db715bece2c94e31eec2bc13f0ee53ffbd9a5345add47ad"
+    },
+    "plan": {
+      "path": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/PLAN.json",
+      "sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286"
+    },
+    "dispatch_receipt": {
+      "path": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/DISPATCH_RECEIPT.json",
+      "sha256": "6791e05d96fbfd193393312486a94b0c64a407a70b12ecaa822e4d003010536f",
+      "pid": 4039838,
+      "status_in_receipt": "queued"
+    },
+    "native_http_capture": {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/rlm/http_capture",
+      "observed_utc": "2026-09-08T16:20:43Z",
+      "classification": "metadata-only remote inspection; no request or response text retained in this report"
+    }
+  },
+  "frozen_runtime": {
+    "task_count": 15,
+    "query_count": 23,
+    "concurrency": 15,
+    "seed": 20260910,
+    "model_id": "qwen38-nvfp4",
+    "root_context_size": 65536,
+    "root_output_limit": 32768,
+    "server_context_limit": 262144,
+    "no_task_timeout": true,
+    "max_agent_steps": 0,
+    "max_unmodified_solver_steps": 0,
+    "stop_on_training_pass": true,
+    "wrapper_context_compaction_enabled": false,
+    "context_compaction_threshold_chars": 0,
+    "context_compaction_tail_chars": 0,
+    "native_compaction_shaped_traffic_observed": true,
+    "native_compaction_exact_count_known": false,
+    "code_delivery_enabled": false
+  },
+  "snapshot": {
+    "raw_record_rows": 15,
+    "task_level_unique_rows": 11,
+    "unique_task_ids": 11,
+    "multi_query_task_rows": {
+      "4c7dc4dd": [0, 1],
+      "8e5c0c38": [0, 1],
+      "a32d8b75": [0, 1],
+      "dd6b8c4b": [0, 1]
+    },
+    "merge_stats_records_used": 14,
+    "merge_stats_filled_attempt_1": 14,
+    "merge_stats_remaining_empty_slots": 32,
+    "controller_observed_live": true,
+    "proxy_broken_pipe_lines": 15,
+    "proxy_log_line_count": 31
+  },
+  "unique_row_aggregates": {
+    "task_elapsed_seconds_sum": 20748.14,
+    "task_elapsed_seconds_mean": 1886.1945454545455,
+    "task_elapsed_seconds_median": 1990.93,
+    "task_elapsed_seconds_p90_inclusive": 3319.95,
+    "task_elapsed_seconds_max": 3645.58,
+    "solver_stage_seconds_sum": 20737.12,
+    "task_wrapper_overhead_seconds_sum": 11.02,
+    "reported_root_tokens_lower_bound": 7302400,
+    "reported_token_scope": "root solver-stage usage only; excludes native compaction-shaped HTTP requests and helper usage",
+    "reported_input_tokens_lower_bound": 6034743,
+    "reported_output_tokens_lower_bound": 1267657,
+    "root_steps": 286,
+    "root_tool_calls": 306,
+    "root_model_events": 1003,
+    "training_snapshots": 29,
+    "training_snapshot_failures": 18,
+    "training_snapshot_passes": 11,
+    "helper_stage_count": 2,
+    "helper_timeout_seconds": 180.01267790794373,
+    "helper_usage_records_present": 0,
+    "reasoning_characters": 2759865,
+    "native_compaction_shaped_http_requests": 67,
+    "native_compaction_shaped_http_complete": 67,
+    "native_compaction_shaped_http_max_tokens": 32000,
+    "native_compaction_shaped_http_seconds_sum": 10719.036846876144,
+    "additional_no_tools_preflight_shaped_requests": 4,
+    "additional_no_tools_preflight_max_tokens": 8192
+  },
+  "findings": [
+    {
+      "id": "final-pass-publication-boundary",
+      "severity": "high",
+      "evidence": "The frozen plan has no dedicated early_source_capture or source-queue field. The 11 task-level rows each have a failed initial training snapshot and their only passing snapshot at final solver completion; intermediate snapshot publication is not represented.",
+      "limitation": "code_delivery.enabled=false describes the explicit rescue/delivery stage, not every root-loop write. stop_on_training_pass makes the final pass terminal by design; an earlier valid candidate is neither proven nor disproven."
+    },
+    {
+      "id": "uncapped-long-tail-with-native-compaction",
+      "severity": "high",
+      "evidence": "The wrapper reports context_compaction.enabled=false, but the live HTTP capture contains 67 completed no-tools, max_tokens=32000 requests with only system/user roles, matching hidden compaction request shape. At the same time no_task_timeout=true, max step limits are zero, and unique solver durations reach 2490.1, 2790.7, 3318.8 and 3644.5 seconds.",
+      "limitation": "The capture lacks the native SQLite agent field, so the exact native compaction count remains unknown and 67 is shape-based evidence; this is a runtime mechanism, not a correctness diagnosis."
+    },
+    {
+      "id": "helper-timeout-overhead",
+      "severity": "medium",
+      "evidence": "Two rlm_helper_1 stages each time out at about 90.006 seconds with empty usage.",
+      "limitation": "The audit cannot determine whether helpers would have improved correctness."
+    },
+    {
+      "id": "per-query-row-expansion",
+      "severity": "medium",
+      "evidence": "Four task IDs have two query rows with test_index 0 and 1 while sharing one task-level trajectory timing/usage; merge_stats reports 14 query rows used for 11 completed task IDs.",
+      "limitation": "The query-row schema is expected for multi-query tasks. Task-level timing/token aggregation must deduplicate by task ID; no repeated model generation is inferred."
+    }
+  ],
+  "recommended_ablations": [
+    {"name": "early-source-checkpoint", "status": "proposed", "tests": ["first durable candidate time", "final training verification time", "coverage"]},
+    {"name": "natural-vs-budgeted-task-runtime", "status": "future_policy_test", "constraint": "preserve a verified early candidate before any bound; do not change the active run or introduce a tiny arbitrary cap"},
+    {"name": "helper-fail-fast-policy", "status": "proposed", "variants": ["disable after verified root candidate", "one bounded helper", "current policy"]},
+    {"name": "record-finalization-dedup", "status": "measurement-correction", "not_model_ablation": true}
+  ],
+  "already_queued_or_separate": [
+    "nonthinking compaction",
+    "pseudocode",
+    "vision"
+  ],
+  "limitations": [
+    "Snapshot is 11 of 15 completed task IDs while the controller remains live; 4 task IDs are not included in the aggregates.",
+    "Helper usage is incomplete and excluded from the token lower bound.",
+    "Native compaction usage is absent from the record token totals and the exact agent count is unknown from the HTTP capture alone.",
+    "Proxy disconnects are not bound to task IDs.",
+    "No query outputs, expected outputs, host labels, or per-task correctness were read."
+  ]
+}

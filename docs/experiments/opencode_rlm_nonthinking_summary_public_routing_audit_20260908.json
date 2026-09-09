@@ -1,0 +1,139 @@
+{
+  "audit_generated_utc": "2026-09-08T19:39:04Z",
+  "conclusion": "The frozen public arm is correctly scoped at the configuration and native transport boundaries: only the hidden compaction route gets explicit enable_thinking=false; root model, root limits, root prompt, seed injection, and RLM command remain unchanged. The remaining limitation is observability: local aliases are erased at the OpenAI boundary, so any later capture classifier must combine the false switch with compact-shape or sequence evidence and preserve ambiguity. The queued arm is transport-validated, not yet a real-model public result.",
+  "frozen_bindings": {
+    "bundle_manifest_sha256": "275135aabe6b0963eb761ca4db74298a2fb62ceadd4d00b72e7da4e76ce7f938",
+    "commands_sha256": "be47ed459036e4178f4f84fcbf8c55527b7c4b8d8d8057f560f94ad032c486f4",
+    "dispatch_receipt_sha256": "6e97f3ad5ad3e9d6ee4097d196b7008ff443797da398ba3e5a54c081023eac89",
+    "evaluator_sha256": "c69b75508cdf0fbd8f5d858ae827851b7ab521fa989ee2fd57637290685f4fea",
+    "fallback_sha256": "bfbb38dda30be1bd38f70a0b1f20eafd98980a8d2e9447c20f38679259157417",
+    "plan_sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf",
+    "routing_module_sha256": "56c3e1800ea449ddbdcf944c7acdf1d7c535753212f3cb453c4c661f99c357ff",
+    "runner_sha256": "2e01da2b7dc90d8fe7657a4d2c56f5cdd532f1d463171ee146e527113fbfa241",
+    "sha256sums_sha256": "275135aabe6b0963eb761ca4db74298a2fb62ceadd4d00b72e7da4e76ce7f938"
+  },
+  "misclassification_risks": [
+    {
+      "evidence": "OpenCode forwards both local aliases as served model qwen38-nvfp4; the model proxy does not receive the local alias or agent role.",
+      "impact": "A post-hoc capture cannot identify compaction from model ID alone.",
+      "mitigation": "Count a request as treatment compaction only when the explicit template switch is false and the known native summary shape or sequence also matches; retain ambiguous false-switch requests separately. Do not use the synthetic probe classifier as a production scorer.",
+      "risk": "capture_alias_loss",
+      "severity": "medium"
+    },
+    {
+      "evidence": "The synthetic probe classifier groups any request with chat_template_kwargs.enable_thinking=false as compaction. Other synthetic/preflight or future direct stages could also send false.",
+      "impact": "Raw false-switch counts could overstate native compaction calls.",
+      "mitigation": "The text arm vision and long-input preflights run against model_port before capture proxy startup; prior native training capture saw root requests with no false switch. Still publish an ambiguous category for future captures.",
+      "risk": "false_switch_not_unique",
+      "severity": "medium"
+    },
+    {
+      "evidence": "The one-factor native canary exercises /session message and /session summarize, while the public solver is launched with opencode run --variant xhigh. The current real training capture supports root preservation, but the canary does not independently test that exact CLI path.",
+      "impact": "A future OpenCode version could apply the CLI variant to the hidden compaction agent or alter option forwarding.",
+      "mitigation": "Keep the current pre-dispatch native canary and inspect first public request metadata; fail the run audit if compaction carries reasoning_effort or variant or root carries enable_thinking=false. No bundle change is required for this frozen arm.",
+      "risk": "cli_variant_coverage",
+      "severity": "low"
+    },
+    {
+      "evidence": "The one-factor evidence proves the request boundary and the saved Qwen tokenizer probe proves explicit false is required; it does not exercise the real GPU server in this audit.",
+      "impact": "Transport correctness is not a quality or server-template result.",
+      "mitigation": "Treat the arm as transport-valid but await real request and usage receipts before claiming compaction fired or improved score or time.",
+      "risk": "server_template_semantics",
+      "severity": "low"
+    }
+  ],
+  "native_transport_evidence": {
+    "onefactor_checks_all_true": true,
+    "onefactor_compaction_request": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "max_tokens": 32000,
+      "model": "qwen38-nvfp4",
+      "reasoning_effort": "absent"
+    },
+    "onefactor_opencode_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+    "onefactor_opencode_version": "1.18.21",
+    "onefactor_probe_receipt": "docs/experiments/qwen38_compaction_routing_onefactor_probe_20260908.json",
+    "onefactor_probe_sha256": "9f591b137b40f4be28579dcce1759c256920ead2d60c9b7987272ca277c9d913",
+    "onefactor_probe_status": "PASS",
+    "onefactor_request_count": 2,
+    "onefactor_solver_request": {
+      "chat_template_kwargs": "absent",
+      "max_tokens": 32000,
+      "model": "qwen38-nvfp4",
+      "reasoning_effort": "absent"
+    },
+    "prior_real_capture_does_not_establish_public_result": true,
+    "prior_real_capture_is_training_only": true,
+    "prior_real_capture_treatment_compact_false_count": 14,
+    "prior_real_capture_treatment_compact_requests": 14,
+    "prior_real_capture_treatment_root_and_compact_max_tokens": 32000,
+    "prior_real_capture_treatment_root_false_count": 0,
+    "prior_real_capture_treatment_root_model": "qwen38-nvfp4",
+    "prior_real_capture_treatment_root_requests": 150,
+    "prior_real_native_training_capture": "eval_out/opencode_shared_backfill_20260908/SUMMARY_PAIR_HTTP_AUDIT_20260908.json",
+    "prior_real_native_training_capture_sha256": "af1e7681c9b7b64df1cde01c6e33844a030aa95ba5cb01e642217d0a9feee520"
+  },
+  "planned_policy": {
+    "compaction_alias": "llama.cpp/qwen38-nvfp4-compact",
+    "compaction_alias_context_tokens": 65536,
+    "compaction_alias_output_limit": 32768,
+    "concurrency": 15,
+    "flag": "--rlm-compaction-policy qwen27_nonthinking_matched",
+    "model_or_weights_change": false,
+    "native_adapter_limit_observed": 32000,
+    "panel_change": false,
+    "policy_entrypoint": "apply_compaction_thinking_only_policy(existing_config, provider_id='llama.cpp', served_model_id='qwen38-nvfp4')",
+    "prompt_change": false,
+    "root_context_tokens": 65536,
+    "root_output_limit": 32768,
+    "root_task_deadline": null,
+    "root_variant_arg": "xhigh",
+    "seed": 20260910,
+    "served_model_id": "qwen38-nvfp4",
+    "solver_alias": "llama.cpp/qwen38-nvfp4"
+  },
+  "policy_checks": {
+    "compact_alias_same_context_output_and_capabilities": true,
+    "compact_alias_same_served_id": true,
+    "compaction_agent_has_only_explicit_enable_thinking_false": true,
+    "compaction_agent_reasoning_effort_absent": true,
+    "compaction_agent_token_overrides_absent": true,
+    "compaction_agent_variant_absent": true,
+    "identity_mismatch_fails_closed": true,
+    "root_model_map_copied_unchanged": true,
+    "root_route_not_rewritten_by_policy": true,
+    "small_model_not_added": true,
+    "stale_old_compact_keys_removed": true,
+    "top_level_compaction_not_added": true
+  },
+  "schema": "opencode-rlm-nonthinking-summary-public-routing-audit/v1",
+  "scope": {
+    "arm": "text",
+    "bundle": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm",
+    "gpu_or_model_dispatch_by_auditor": false,
+    "query_labels_read": false,
+    "query_solution_file_read": false,
+    "run_id": "opencode_rlm_nonthinking_summary_random15_20260908"
+  },
+  "seed_and_prompt_path": {
+    "policy_mutates_prompt": false,
+    "policy_mutates_rlm_config": false,
+    "policy_mutates_root_agent_options": false,
+    "policy_mutates_solver_prompt": false,
+    "relay_rewrites_seed_on_complete_chat_requests": true,
+    "relay_source": "bundle_text_arm/src/modules/opencode_arc_runner.py:1218-1225",
+    "runner_seed_env": "ARC_OPENCODE_SAMPLING_SEED=20260910",
+    "runner_seed_source": "bundle_text_arm/scripts/run_rlm_vision_pair.py:575",
+    "runner_sets_child_env_seed_from_plan": true
+  },
+  "status": "PASS_WITH_TRANSPORT_LIMITATION",
+  "validation": {
+    "gpu_or_external_network_used": false,
+    "native_onefactor_replay": "PASS (synthetic loopback, 2 requests, no ARC data)",
+    "pytest_arc_rlm_integration": "49 passed, 7 deselected",
+    "pytest_run_rlm_vision_policy": "1 passed, 23 deselected (PYTHONPATH=scripts)",
+    "query_labels_read": false
+  }
+}

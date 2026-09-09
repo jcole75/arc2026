@@ -1,0 +1,2504 @@
+{
+  "artifact_inputs": [
+    {
+      "path": "data/arc-agi-2_evaluation_challenges.json",
+      "sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8"
+    },
+    {
+      "path": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+      "sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad"
+    },
+    {
+      "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_20260906/split_manifest.json",
+      "sha256": "03c25c0dd9ee91ffe3689026494a85342abc0c958bb1982dffbf0354d9542e94"
+    },
+    {
+      "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch2_20260906/split_manifest.json",
+      "sha256": "2bd48767a3a409fb1f661e99759bd9d5794a9fc736f86e7d75a14d001b36eb88"
+    },
+    {
+      "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch3_20260906/split_manifest.json",
+      "sha256": "dd3a522b1258e38bfa3536c69e7836fb5696ccf90ef055edc9488c7a56d14a0e"
+    },
+    {
+      "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch4_20260906/split_manifest.json",
+      "sha256": "d926b52890b3085540d565e4cd0df39c86d5e9ec7bf92051c64445fea0d1fd87"
+    },
+    {
+      "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch5_20260906/split_manifest.json",
+      "sha256": "9eb7ff0b6c3d74a0a75cfd79501208e94a1b08fd7d2675c4233f64fbed4d6ba9"
+    },
+    {
+      "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch6_20260906/split_manifest.json",
+      "sha256": "0ede995f90b5fdc63bdbfd0bc71ce6541aec62267dae73e80f99ac2d117588eb"
+    },
+    {
+      "path": "eval_out/opencode_rlm_random_eval15_uncapped_20260907/bundle/PLAN.json",
+      "sha256": "b53bc127e68f4de4a8ce866b53e9ff40106f05226c9ff031a41291db3c9aad8a"
+    },
+    {
+      "path": "eval_out/opencode_rlm_random_eval15_uncapped_20260907/bundle/run.sh",
+      "sha256": "23d1421166ee57691c65492cfdea9e8875a67c386fec32d7deb6e042986a6ba5"
+    },
+    {
+      "path": "eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/PLAN.json",
+      "sha256": "43c25d7c18a4c8f5a79e3516991dae16bc3b3cce845a5e8b98d4dae20953dae8"
+    },
+    {
+      "path": "eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/run.sh",
+      "sha256": "f1440d9ae2aa5cfa36332fb18f978aa6b4acd94620d603d3f1b5f6cc8df56e32"
+    },
+    {
+      "path": "eval_out/opencode_random_eval15_20260907/MANIFEST.json",
+      "sha256": "9efad2b107f94130711761b14e9d606f28d881897ec823d3e5a3b229b2385e5e"
+    },
+    {
+      "path": "eval_out/qwen38_opencode_full_context_awbc_v3_corpus_20260902/manifest.json",
+      "sha256": "74d9b4c447e90fa6273130b38fc7f34a5ce0e846c01bf19444909e71f0955839"
+    },
+    {
+      "path": "eval_out/qwen38_opencode_verifier_awbc_shortest30_v1_20260902/manifest.json",
+      "sha256": "ea0a63b22228fd75c61cc3779f0ef021f564c7234a52aa6d1b04f05295379f57"
+    },
+    {
+      "path": "eval_out/qwen38_opencode_write_tool_awbc_shortest30_v2_20260902/manifest.json",
+      "sha256": "815bb620de74fc11aeb1b0ae7092613024443500bb868181e263630f5c4bb267"
+    },
+    {
+      "path": "eval_out/qwen38_27b_eval_support_grpo_v1_20260907/data/split_manifest.json",
+      "sha256": "e288f366f0954c1a66d81e123a28777935a93c217341883b3a52dead4ffbb2fe"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/CURRENT_FRONTIER.json",
+      "sha256": "ab84946b5e650d10adc598ad8b7d7b8ddb3e15b43f087401110c542d8d1216ba"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/panel.json",
+      "sha256": "2d6ced1d3648dc3f7d0d2e26fb76b09404a9fb8990993b932756587061470aab"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/pilot/records.json",
+      "sha256": "f533063fe756c443938dec01a7e7a82ac5c06db3558f59474db0a6e51fee018b"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/pilot/submission.json",
+      "sha256": "c0c906e22eb9d4751df64f64514c0196b9f53f0ee64603574ab18b06de1fbb06"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/GENERATION_FROZEN",
+      "sha256": "135d31f0281d48b9a0e6d652ef259802f85b68aa7f867cd62b463273ce0a435c"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/panel.json",
+      "sha256": "2d6ced1d3648dc3f7d0d2e26fb76b09404a9fb8990993b932756587061470aab"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/pilot/records.json",
+      "sha256": "3c78f734c9c3dcff7dd048d6fb53de1b5e9b111350dd19608e9a4f7287ab47a7"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/pilot/submission.json",
+      "sha256": "8b6310a8e03992588e2a68a021017609e77df23a79edec78222cb0c293670f7f"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/GENERATION_FROZEN",
+      "sha256": "ed2aec7b099a960e00a38559d1ed7d16d4f6b4dc16d51001133a6cd3d762becc"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/panel.json",
+      "sha256": "a9f7124c50f82523455d249f342710af7b48194e86cf209165f44840219d2fa8"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/pilot/records.json",
+      "sha256": "01594a354e01a2630206d3caaf871d729b6f1d5e794d712b695eb4d5e6b4674d"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/pilot/submission.json",
+      "sha256": "5db0bf20cdd6ee8711195b656ebeaf8bc0914ce27176d55a99416a171b0e3119"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/GENERATION_FROZEN",
+      "sha256": "1d93aac6f814eb09d1ce7bc2a67bdfe1c3bbc02386b122dd923784b8d0538290"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/panel.json",
+      "sha256": "a9f7124c50f82523455d249f342710af7b48194e86cf209165f44840219d2fa8"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/pilot/records.json",
+      "sha256": "5a7ec209dc0af53972a4442031a1a68423de75d4d000f915582c75e6f8a91582"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/pilot/submission.json",
+      "sha256": "bc093de247f2793aeab55399a85d4466a480655244c9edce4ae34cfadfd8abdb"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/GENERATION_FROZEN",
+      "sha256": "0ca5f79b5cff12e7dd2c94a6c32861a37fadf535a01c361b0834ceb7164aa67e"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/panel.json",
+      "sha256": "adab42413c737f192faeeae7c7a39084f4585c90c624fe2c0d062667855c9248"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/pilot/records.json",
+      "sha256": "cd70e335eddd83de2fd12ddf148066d30a3b3f0ccda92ef60d0280395c4b7ba1"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/pilot/submission.json",
+      "sha256": "8cb4fa73621b22ea53349b0bfb277692a636a9b1c8a1a7b73a0c3a06ee55e2ac"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/GENERATION_FROZEN",
+      "sha256": "b5b735f8f3f7494859854abd390e380d59396119d941fc854a8a6066f82b82e9"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/panel.json",
+      "sha256": "adab42413c737f192faeeae7c7a39084f4585c90c624fe2c0d062667855c9248"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/pilot/records.json",
+      "sha256": "0cb08e120481f22cc9ab1d95d54f91d0f55d26b3d3d7d647f0034990b1f01c7e"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/pilot/submission.json",
+      "sha256": "e90d24641324464c68f3fead8845ffeb0005ed5e004a460036fd4ae933c46373"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/GENERATION_FROZEN",
+      "sha256": "a8884e597d2094d6b67657b0698ca4005afa582840faeffee0a733bad60a9b35"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/panel.json",
+      "sha256": "a577a91816c4ae4e3bad2b47f44d56438e2768d4c6ac8103532b9c09a0c5f33a"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/pilot/records.json",
+      "sha256": "9000d632d457f0439a7cc6fea6d4fa9f37d45e6dfa17aa132d516a579aabd28e"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/pilot/submission.json",
+      "sha256": "d85a81e3c36e861b86df256c4f9b0d42ac14ec201c9c5782c74b1817b8421141"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/GENERATION_FROZEN",
+      "sha256": "35eec5357d6113da7053958a42b553381770ddf0719fdb244b75549072c8f8f8"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/panel.json",
+      "sha256": "a577a91816c4ae4e3bad2b47f44d56438e2768d4c6ac8103532b9c09a0c5f33a"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/pilot/records.json",
+      "sha256": "1398785b839f8933fb4945fc12325c96d75b85a9607b4206e5a7c8ec23142ae9"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/pilot/submission.json",
+      "sha256": "9dd8b1b562feaa4ad187c34857867d37e642091931d8e2d82d95556a4fefec0f"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/GENERATION_FROZEN",
+      "sha256": "36b3d7972a19f73597ac466423a53bf31370886097ccbd35a8863105806b827c"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/panel.json",
+      "sha256": "7a1a548a8ab0f60051eb5abf8a2b0d4033f7814f8016ba7e2e3bcd0c2a0cea83"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/pilot/records.json",
+      "sha256": "4fa75d8e4d38ec94f420bc591c3f3ce87673418d2f58b0f4d1d074298bab31c2"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/pilot/submission.json",
+      "sha256": "8d6df6b069024850a3f52f9c03506ab715e37a32ebaef3ff21a25673d5a867b0"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/GENERATION_FROZEN",
+      "sha256": "4b6ab149366a46794df90d465236913ed75c7b70551ad50de0e724983196061c"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/panel.json",
+      "sha256": "7a1a548a8ab0f60051eb5abf8a2b0d4033f7814f8016ba7e2e3bcd0c2a0cea83"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/pilot/records.json",
+      "sha256": "e650b965dbd3970e7630c54af4dceb78b9c9f93165cd9afe5b82839c07a8666c"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/pilot/submission.json",
+      "sha256": "80bcbe18e6505a0f921181524277f2b6bfca91f15dc3fe1aa20074af7a750728"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/GENERATION_FROZEN",
+      "sha256": "e46b1b118427d095d18546c21dfdeb08178d145096aa0cb8213b5a8a3df4f550"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/panel.json",
+      "sha256": "d0815acbed7333f0ac066bf95a75ee443f09482cf4bdf97e084508bc931680bd"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/pilot/records.json",
+      "sha256": "cf9d9ca341bd4fa98a936d44170cc815442b63e5b8b495340b76a4d4abbebb39"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/pilot/submission.json",
+      "sha256": "54af50dd5fb137c33a13caa281d5597efa25b6dbe776bdb8f27029c333d696b0"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/GENERATION_FROZEN",
+      "sha256": "541eba7c0cc56576cf895bcbf9b2696d1438491d9515c0a41476934cd9fe7b6b"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/panel.json",
+      "sha256": "d0815acbed7333f0ac066bf95a75ee443f09482cf4bdf97e084508bc931680bd"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/pilot/records.json",
+      "sha256": "cd4a389892a8da45d690875dd09b451d0b248c6b3a858fc4bbe3196197aa1437"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/pilot/submission.json",
+      "sha256": "f59f351e81ecc7f8010d6f5cd822b9da437239f45b6f8fdc84ea66c4ac4eac42"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/GENERATION_FROZEN",
+      "sha256": "75cb840073d792f0483d59443a44e54b5ee9144d832821a822f4ff4c399924b2"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/panel.json",
+      "sha256": "2cb0041ba8a9abe20eeffaa438bd17f3c50ef51e07375fa3d7147951d5d8a80b"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/pilot/records.json",
+      "sha256": "f866273d162a4ff1988130c29fe115879edaf70936681af026060960bb3ea2e8"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/pilot/submission.json",
+      "sha256": "eef0f956ffe8e1a6bcec671c664645691d65df9cb143b142d704bcb9b4cb2997"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/GENERATION_FROZEN",
+      "sha256": "4ebd577b02b4c84e4e2f04c49b36021cabc7f30978482908fb8b5fa6f22e057b"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/panel.json",
+      "sha256": "0a1acff4261e10a68072e1f2534fbb546553d35dacca349b8741b4f2d7e6402a"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/pilot/records.json",
+      "sha256": "5ef539856063353e62fcab0c92fb71d28ce508808b9f17c6da8c0e07c976780e"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/pilot/submission.json",
+      "sha256": "12ce5df085c6eafadf489bd1db5803e8eb43d0470190d8d835de360e2b17e0fb"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/GENERATION_FROZEN",
+      "sha256": "4026774ba109d5edf96b448269bc83c06b602affaf8351381de401efd359ac03"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/GENERATION_EXIT_CODE",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  ],
+  "audit_created_utc": "2026-09-08T03:09:32.052867Z",
+  "confirmation_panel": {
+    "artifact_path": "eval_out/opencode_rlm_confirmation_eval15_20260908/PANEL_MANIFEST.json",
+    "artifact_sha256": "078410a2131ea72af093bd1ec0ab8fc2cad99d49885ef7159d80f461b6e3e98c",
+    "eligible_count": 35,
+    "eligible_ids_sha256": "d3a4955466ecce9436685b0c694ac50bb0ba910c18239f462ee5d8239da64015",
+    "excludes_current_random15": true,
+    "excludes_holdout30": true,
+    "excludes_known_training_or_collection_exposure": true,
+    "excludes_prior_smallest15": true,
+    "frozen_before_full120_uncapped_completion": true,
+    "full120_uncapped_results_used": false,
+    "historical_untouched": false,
+    "known_training_or_collection_exposure_overlap_count": 0,
+    "prior_evaluation_direct_generated_overlap_count": 15,
+    "prior_evaluation_direct_scored_overlap_count": 15,
+    "query_count_metadata_only": 24,
+    "recomputed_eligible_count": 35,
+    "recomputed_eligible_ids_sha256": "d3a4955466ecce9436685b0c694ac50bb0ba910c18239f462ee5d8239da64015",
+    "selection_frozen_utc": "2026-09-08T02:48:43.438501Z",
+    "selection_holdout_from_current_full120_results": true,
+    "selection_seed": 20260908,
+    "task_count": 15,
+    "task_ids": [
+      "0934a4d8",
+      "142ca369",
+      "20a9e565",
+      "21897d95",
+      "271d71e2",
+      "38007db0",
+      "3e6067c3",
+      "5961cc34",
+      "5dbc8537",
+      "64efde09",
+      "8b7bacbf",
+      "9aaea919",
+      "cb2d8a2c",
+      "cbebaa4b",
+      "edb79dae"
+    ],
+    "task_ids_sha256": "cb991f629f30404a2b9e2de32944f24fccdc11ea5b07f0f27e39b1cd2e7b6048"
+  },
+  "coverage_categories": {
+    "current_model_weight_training_public_eval_overlap_count": null,
+    "current_model_weight_training_public_eval_overlap_ids": null,
+    "direct_actual_generated_count": 120,
+    "direct_actual_generated_ids": [
+      "0934a4d8",
+      "135a2760",
+      "136b0064",
+      "13e47133",
+      "142ca369",
+      "16b78196",
+      "16de56c4",
+      "1818057f",
+      "195c6913",
+      "1ae2feb7",
+      "20270e3b",
+      "20a9e565",
+      "21897d95",
+      "221dfab4",
+      "247ef758",
+      "269e22fb",
+      "271d71e2",
+      "28a6681f",
+      "291dc1e1",
+      "2b83f449",
+      "2ba387bc",
+      "2c181942",
+      "2d0172a1",
+      "31f7f899",
+      "332f06d7",
+      "35ab12c3",
+      "36a08778",
+      "38007db0",
+      "3a25b0d8",
+      "3dc255db",
+      "3e6067c3",
+      "409aa875",
+      "446ef5d2",
+      "45a5af55",
+      "4a21e3da",
+      "4c3d4a41",
+      "4c416de3",
+      "4c7dc4dd",
+      "4e34c42c",
+      "53fb4810",
+      "5545f144",
+      "581f7754",
+      "58490d8a",
+      "58f5dbd5",
+      "5961cc34",
+      "5dbc8537",
+      "62593bfd",
+      "64efde09",
+      "65b59efc",
+      "67e490f4",
+      "6e453dd6",
+      "6e4f6532",
+      "6ffbe589",
+      "71e489b6",
+      "7491f3cf",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b3084d4",
+      "7b5033c1",
+      "7b80bb43",
+      "7c66cb00",
+      "7ed72f31",
+      "800d221b",
+      "80a900e0",
+      "8698868d",
+      "88bcf3b4",
+      "88e364bc",
+      "89565ca0",
+      "898e7135",
+      "8b7bacbf",
+      "8b9c3697",
+      "8e5c0c38",
+      "8f215267",
+      "8f3a5a89",
+      "9385bd28",
+      "97d7923e",
+      "981571dc",
+      "9aaea919",
+      "9bbf930d",
+      "a251c730",
+      "a25697e4",
+      "a32d8b75",
+      "a395ee82",
+      "a47bf94d",
+      "a6f40cea",
+      "aa4ec2a5",
+      "abc82100",
+      "b0039139",
+      "b10624e5",
+      "b5ca7ac4",
+      "b6f77b65",
+      "b99e7126",
+      "b9e38dc0",
+      "bf45cf4b",
+      "c4d067a0",
+      "c7f57c3e",
+      "cb2d8a2c",
+      "cbebaa4b",
+      "d35bdbdc",
+      "d59b0160",
+      "d8e07eb2",
+      "da515329",
+      "db0c5428",
+      "db695cfb",
+      "dbff022c",
+      "dd6b8c4b",
+      "de809cff",
+      "dfadab01",
+      "e12f9a14",
+      "e3721c99",
+      "e376de54",
+      "e8686506",
+      "e87109e9",
+      "edb79dae",
+      "eee78d87",
+      "f560132c",
+      "f931b4a8",
+      "faa9f03d",
+      "fc7cae8d"
+    ],
+    "direct_actual_scored_count": 120,
+    "direct_actual_scored_ids": [
+      "0934a4d8",
+      "135a2760",
+      "136b0064",
+      "13e47133",
+      "142ca369",
+      "16b78196",
+      "16de56c4",
+      "1818057f",
+      "195c6913",
+      "1ae2feb7",
+      "20270e3b",
+      "20a9e565",
+      "21897d95",
+      "221dfab4",
+      "247ef758",
+      "269e22fb",
+      "271d71e2",
+      "28a6681f",
+      "291dc1e1",
+      "2b83f449",
+      "2ba387bc",
+      "2c181942",
+      "2d0172a1",
+      "31f7f899",
+      "332f06d7",
+      "35ab12c3",
+      "36a08778",
+      "38007db0",
+      "3a25b0d8",
+      "3dc255db",
+      "3e6067c3",
+      "409aa875",
+      "446ef5d2",
+      "45a5af55",
+      "4a21e3da",
+      "4c3d4a41",
+      "4c416de3",
+      "4c7dc4dd",
+      "4e34c42c",
+      "53fb4810",
+      "5545f144",
+      "581f7754",
+      "58490d8a",
+      "58f5dbd5",
+      "5961cc34",
+      "5dbc8537",
+      "62593bfd",
+      "64efde09",
+      "65b59efc",
+      "67e490f4",
+      "6e453dd6",
+      "6e4f6532",
+      "6ffbe589",
+      "71e489b6",
+      "7491f3cf",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b3084d4",
+      "7b5033c1",
+      "7b80bb43",
+      "7c66cb00",
+      "7ed72f31",
+      "800d221b",
+      "80a900e0",
+      "8698868d",
+      "88bcf3b4",
+      "88e364bc",
+      "89565ca0",
+      "898e7135",
+      "8b7bacbf",
+      "8b9c3697",
+      "8e5c0c38",
+      "8f215267",
+      "8f3a5a89",
+      "9385bd28",
+      "97d7923e",
+      "981571dc",
+      "9aaea919",
+      "9bbf930d",
+      "a251c730",
+      "a25697e4",
+      "a32d8b75",
+      "a395ee82",
+      "a47bf94d",
+      "a6f40cea",
+      "aa4ec2a5",
+      "abc82100",
+      "b0039139",
+      "b10624e5",
+      "b5ca7ac4",
+      "b6f77b65",
+      "b99e7126",
+      "b9e38dc0",
+      "bf45cf4b",
+      "c4d067a0",
+      "c7f57c3e",
+      "cb2d8a2c",
+      "cbebaa4b",
+      "d35bdbdc",
+      "d59b0160",
+      "d8e07eb2",
+      "da515329",
+      "db0c5428",
+      "db695cfb",
+      "dbff022c",
+      "dd6b8c4b",
+      "de809cff",
+      "dfadab01",
+      "e12f9a14",
+      "e3721c99",
+      "e376de54",
+      "e8686506",
+      "e87109e9",
+      "edb79dae",
+      "eee78d87",
+      "f560132c",
+      "f931b4a8",
+      "faa9f03d",
+      "fc7cae8d"
+    ],
+    "execution_unknown_count": 0,
+    "execution_unknown_ids": [],
+    "historically_fresh_or_unknown_count": null,
+    "historically_fresh_or_unknown_ids": null,
+    "historically_fresh_status": "undetermined_for_items_without_direct_prior_evaluation_evidence",
+    "interpretation": "Plan membership is separated from direct archived run evidence. The named panels have direct records/submissions and aggregate score receipts; absence of such evidence would remain unknown rather than proving historical freshness. Training or collection exposure is tracked separately from served-weight training.",
+    "known_public_eval_training_or_collection_exposure_count": 51,
+    "known_public_eval_training_or_collection_exposure_ids": [
+      "16de56c4",
+      "1818057f",
+      "1ae2feb7",
+      "20270e3b",
+      "247ef758",
+      "291dc1e1",
+      "31f7f899",
+      "35ab12c3",
+      "3a25b0d8",
+      "3dc255db",
+      "45a5af55",
+      "4c3d4a41",
+      "4c7dc4dd",
+      "4e34c42c",
+      "58f5dbd5",
+      "65b59efc",
+      "67e490f4",
+      "6e453dd6",
+      "6e4f6532",
+      "6ffbe589",
+      "71e489b6",
+      "7491f3cf",
+      "78332cb0",
+      "7b5033c1",
+      "7b80bb43",
+      "800d221b",
+      "80a900e0",
+      "8698868d",
+      "89565ca0",
+      "898e7135",
+      "8e5c0c38",
+      "8f3a5a89",
+      "97d7923e",
+      "a251c730",
+      "b0039139",
+      "b10624e5",
+      "b9e38dc0",
+      "bf45cf4b",
+      "d35bdbdc",
+      "d59b0160",
+      "da515329",
+      "db0c5428",
+      "db695cfb",
+      "dbff022c",
+      "dd6b8c4b",
+      "de809cff",
+      "dfadab01",
+      "e3721c99",
+      "e376de54",
+      "f931b4a8",
+      "fc7cae8d"
+    ],
+    "planned_but_not_directly_generated_count": 0,
+    "planned_but_not_directly_generated_ids": [],
+    "planned_but_not_directly_scored_count": 0,
+    "planned_but_not_directly_scored_ids": [],
+    "planned_prior_evaluation_count": 120,
+    "planned_prior_evaluation_ids": [
+      "0934a4d8",
+      "135a2760",
+      "136b0064",
+      "13e47133",
+      "142ca369",
+      "16b78196",
+      "16de56c4",
+      "1818057f",
+      "195c6913",
+      "1ae2feb7",
+      "20270e3b",
+      "20a9e565",
+      "21897d95",
+      "221dfab4",
+      "247ef758",
+      "269e22fb",
+      "271d71e2",
+      "28a6681f",
+      "291dc1e1",
+      "2b83f449",
+      "2ba387bc",
+      "2c181942",
+      "2d0172a1",
+      "31f7f899",
+      "332f06d7",
+      "35ab12c3",
+      "36a08778",
+      "38007db0",
+      "3a25b0d8",
+      "3dc255db",
+      "3e6067c3",
+      "409aa875",
+      "446ef5d2",
+      "45a5af55",
+      "4a21e3da",
+      "4c3d4a41",
+      "4c416de3",
+      "4c7dc4dd",
+      "4e34c42c",
+      "53fb4810",
+      "5545f144",
+      "581f7754",
+      "58490d8a",
+      "58f5dbd5",
+      "5961cc34",
+      "5dbc8537",
+      "62593bfd",
+      "64efde09",
+      "65b59efc",
+      "67e490f4",
+      "6e453dd6",
+      "6e4f6532",
+      "6ffbe589",
+      "71e489b6",
+      "7491f3cf",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b3084d4",
+      "7b5033c1",
+      "7b80bb43",
+      "7c66cb00",
+      "7ed72f31",
+      "800d221b",
+      "80a900e0",
+      "8698868d",
+      "88bcf3b4",
+      "88e364bc",
+      "89565ca0",
+      "898e7135",
+      "8b7bacbf",
+      "8b9c3697",
+      "8e5c0c38",
+      "8f215267",
+      "8f3a5a89",
+      "9385bd28",
+      "97d7923e",
+      "981571dc",
+      "9aaea919",
+      "9bbf930d",
+      "a251c730",
+      "a25697e4",
+      "a32d8b75",
+      "a395ee82",
+      "a47bf94d",
+      "a6f40cea",
+      "aa4ec2a5",
+      "abc82100",
+      "b0039139",
+      "b10624e5",
+      "b5ca7ac4",
+      "b6f77b65",
+      "b99e7126",
+      "b9e38dc0",
+      "bf45cf4b",
+      "c4d067a0",
+      "c7f57c3e",
+      "cb2d8a2c",
+      "cbebaa4b",
+      "d35bdbdc",
+      "d59b0160",
+      "d8e07eb2",
+      "da515329",
+      "db0c5428",
+      "db695cfb",
+      "dbff022c",
+      "dd6b8c4b",
+      "de809cff",
+      "dfadab01",
+      "e12f9a14",
+      "e3721c99",
+      "e376de54",
+      "e8686506",
+      "e87109e9",
+      "edb79dae",
+      "eee78d87",
+      "f560132c",
+      "f931b4a8",
+      "faa9f03d",
+      "fc7cae8d"
+    ],
+    "reported_only_prior_evaluation_count": 0,
+    "reported_only_prior_evaluation_ids": []
+  },
+  "current_random15": {
+    "current_model_weight_training_overlap_status": "unknown",
+    "historical_untouched": false,
+    "known_training_or_collection_exposure_count": 6,
+    "known_training_or_collection_exposure_ids": [
+      "4c7dc4dd",
+      "6e4f6532",
+      "8e5c0c38",
+      "8f3a5a89",
+      "db695cfb",
+      "dd6b8c4b"
+    ],
+    "plan_sha256": "b53bc127e68f4de4a8ce866b53e9ff40106f05226c9ff031a41291db3c9aad8a",
+    "prior_evaluation_direct_generated_count": 15,
+    "prior_evaluation_direct_scored_count": 15,
+    "prior_evaluation_planned_count": 15,
+    "run_id": "opencode_rlm_random_eval15_uncapped_20260907",
+    "run_sha256": "23d1421166ee57691c65492cfdea9e8875a67c386fec32d7deb6e042986a6ba5",
+    "status_snapshot": {
+      "completed_queries": 23,
+      "completed_tasks": 15,
+      "expected_queries": 23,
+      "expected_tasks": 15,
+      "full_denominator_top1_points": 6.5,
+      "full_denominator_top2_points": 6.5,
+      "generated_utc": "2026-09-08T02:42:54.826744+00:00",
+      "official_top1_points": 6.5,
+      "official_top2_points": 6.5,
+      "status": "complete",
+      "total_tokens": 16293901,
+      "wall_seconds_startup_inclusive": 8636.165839195251
+    },
+    "task_ids": [
+      "16b78196",
+      "2d0172a1",
+      "4c7dc4dd",
+      "58490d8a",
+      "6e4f6532",
+      "7b3084d4",
+      "88bcf3b4",
+      "8e5c0c38",
+      "8f3a5a89",
+      "981571dc",
+      "a32d8b75",
+      "aa4ec2a5",
+      "db695cfb",
+      "dd6b8c4b",
+      "faa9f03d"
+    ],
+    "task_ids_sha256": "3fa5418ab0a5fb31474ea7cac52335e783a5a8a33040b59269cf9213a9ef4398"
+  },
+  "full120": {
+    "current_model_weight_training_overlap_status": "unknown",
+    "historical_untouched": false,
+    "known_training_or_collection_exposure_count": 51,
+    "plan_sha256": "43c25d7c18a4c8f5a79e3516991dae16bc3b3cce845a5e8b98d4dae20953dae8",
+    "prior_evaluation_direct_generated_count": 120,
+    "prior_evaluation_direct_scored_count": 120,
+    "prior_evaluation_planned_count": 120,
+    "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+    "run_sha256": "f1440d9ae2aa5cfa36332fb18f978aa6b4acd94620d603d3f1b5f6cc8df56e32",
+    "status_snapshot": {
+      "completed_queries": 10,
+      "completed_tasks": 5,
+      "expected_queries": 172,
+      "expected_tasks": 120,
+      "full_denominator_top1_points": 4.0,
+      "full_denominator_top2_points": 4.0,
+      "generated_utc": "2026-09-08T03:08:54.275124+00:00",
+      "official_top1_points": null,
+      "official_top2_points": null,
+      "status": "running",
+      "total_tokens": 1615451,
+      "wall_seconds_startup_inclusive": 2047.3820087909698
+    },
+    "task_count": 120,
+    "task_ids_sha256": "de177061609276f360f78795a498f7105922bd672581eb629d64ddbe19cf020f"
+  },
+  "known_exposure_sets": {
+    "eval_support_grpo_rollout_tasks": {
+      "count": 32,
+      "task_ids": [
+        "35ab12c3",
+        "3a25b0d8",
+        "45a5af55",
+        "4c7dc4dd",
+        "4e34c42c",
+        "58f5dbd5",
+        "65b59efc",
+        "67e490f4",
+        "6e453dd6",
+        "6e4f6532",
+        "6ffbe589",
+        "71e489b6",
+        "7b80bb43",
+        "800d221b",
+        "80a900e0",
+        "8698868d",
+        "89565ca0",
+        "898e7135",
+        "8e5c0c38",
+        "8f3a5a89",
+        "a251c730",
+        "b10624e5",
+        "b9e38dc0",
+        "d59b0160",
+        "da515329",
+        "db0c5428",
+        "db695cfb",
+        "de809cff",
+        "dfadab01",
+        "e3721c99",
+        "e376de54",
+        "fc7cae8d"
+      ],
+      "task_ids_sha256": "220c01e9a7424d177fe06aeb835fad5fd97ce26926769219dfa4f7c85db41513"
+    },
+    "full_context_awbc_train": {
+      "count": 15,
+      "task_ids": [
+        "1818057f",
+        "1ae2feb7",
+        "20270e3b",
+        "247ef758",
+        "291dc1e1",
+        "6e453dd6",
+        "7491f3cf",
+        "78332cb0",
+        "7b5033c1",
+        "8f3a5a89",
+        "97d7923e",
+        "b0039139",
+        "bf45cf4b",
+        "dbff022c",
+        "f931b4a8"
+      ],
+      "task_ids_sha256": "96c2ee5233f817583558262dd9a79ed14a8140c1e0d3675e5716ae80bc0df500"
+    },
+    "full_context_awbc_validation": {
+      "count": 5,
+      "task_ids": [
+        "16de56c4",
+        "31f7f899",
+        "3dc255db",
+        "4c3d4a41",
+        "d35bdbdc"
+      ],
+      "task_ids_sha256": "34ea0b1b047acaa6ccffc96aa752988f0dbd8ec1fb5cd9929a006175ee040ba7"
+    },
+    "verifier_awbc_train": {
+      "count": 17,
+      "task_ids": [
+        "1818057f",
+        "1ae2feb7",
+        "247ef758",
+        "291dc1e1",
+        "3dc255db",
+        "4c3d4a41",
+        "6e453dd6",
+        "7491f3cf",
+        "78332cb0",
+        "7b5033c1",
+        "8f3a5a89",
+        "b0039139",
+        "bf45cf4b",
+        "d35bdbdc",
+        "dbff022c",
+        "dd6b8c4b",
+        "f931b4a8"
+      ],
+      "task_ids_sha256": "fec9e5e85ca0c6716c2f80ffcc377fab4f3c59d9fced7df518b3aaf00622e96c"
+    },
+    "verifier_awbc_validation": {
+      "count": 4,
+      "task_ids": [
+        "16de56c4",
+        "20270e3b",
+        "31f7f899",
+        "97d7923e"
+      ],
+      "task_ids_sha256": "ad4347cdefebb32b64776a0a9df6e92c626cdad4054e3d20ea77837187752d3d"
+    },
+    "write_tool_awbc": {
+      "count": 18,
+      "task_ids": [
+        "16de56c4",
+        "1818057f",
+        "1ae2feb7",
+        "20270e3b",
+        "247ef758",
+        "291dc1e1",
+        "3dc255db",
+        "4c3d4a41",
+        "6e453dd6",
+        "7491f3cf",
+        "78332cb0",
+        "7b5033c1",
+        "97d7923e",
+        "bf45cf4b",
+        "d35bdbdc",
+        "dbff022c",
+        "dd6b8c4b",
+        "f931b4a8"
+      ],
+      "task_ids_sha256": "29f126f3391e4316d2ccd3bf7bfaa3bfc2cbfba51b97dc251022c7a37e257242"
+    }
+  },
+  "label_safety": {
+    "query_labels_read": false,
+    "query_outputs_copied_to_confirmation_bundle": false,
+    "query_outputs_read": false,
+    "selection_used_scores_or_answers": false,
+    "source_values_used": "task keys, frozen metadata, and test-list lengths only"
+  },
+  "limitations": [
+    "The current RLM bundle has no adapter/checkpoint configured. The archived server command records the expected model path, served model name, quantization, and container name, but remote weight contents and pretraining data remain unknown.",
+    "A public-evaluation task can be model-training-disjoint while still having prior evaluation or selection exposure; those dimensions are reported separately.",
+    "Direct archived records establish generation/scoring for the named six v3 panels and both holdout halves. Other planned or cancelled panels outside this fixed list were not counted.",
+    "The confirmation artifact is manifest-only and is not a runnable challenge bundle until a later label-free prompt-input builder uses the pinned source."
+  ],
+  "model_lineage": {
+    "adapter_configured": false,
+    "adapter_or_checkpoint_argument_in_current_bundle": false,
+    "adapter_or_checkpoint_argument_in_full_bundle": false,
+    "base_service_invoked_by_current_bundle": true,
+    "base_service_invoked_by_full_bundle": true,
+    "lineage_classification": "no_adapter_configured_remote_pretraining_unknown",
+    "model": "Qwen3.8-27B NVFP4",
+    "model_id_argument": "qwen38-nvfp4",
+    "pretraining_content": "unknown",
+    "remote_identity_evidence": [
+      {
+        "container_name_recorded": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "dispatch_artifact": {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/DISPATCH.json",
+          "sha256": "e0bfe28ff12aa8c54274c3357f21b074c424f9335e073dfe2eca10c1f0ae9afd"
+        },
+        "large_weight_hash_performed": false,
+        "model_path_recorded": "/models/Qwen3.8-27B-NVFP4",
+        "quantization_recorded": "compressed-tensors",
+        "run_id": "opencode_rlm_random_eval15_uncapped_20260907",
+        "served_model_name_recorded": "qwen38-nvfp4",
+        "server_command_artifact": {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/server_command.json",
+          "sha256": "dcb8fa5ada32fa62573f9abbde8e50e97694af001dd61d21c15a5a17c85701f7"
+        },
+        "server_start_artifact": {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/server_start.txt",
+          "sha256": "297aa637a5ec4dd6faccd5143cb7eeefd0f283dd46983d0d22e7d1878646dd9c"
+        },
+        "weight_index_candidates_checked": [
+          "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/model_index.json",
+          "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/weight_index.json",
+          "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/model.safetensors.index.json"
+        ],
+        "weight_index_files_found": [],
+        "weight_index_verified": false
+      },
+      {
+        "container_name_recorded": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "dispatch_artifact": {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/DISPATCH.json",
+          "sha256": "6f60ab4713b27b7c00e13026f63a6dee5b448a6006f85dc5de6d0d11a7c08e13"
+        },
+        "large_weight_hash_performed": false,
+        "model_path_recorded": "/models/Qwen3.8-27B-NVFP4",
+        "quantization_recorded": "compressed-tensors",
+        "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+        "served_model_name_recorded": "qwen38-nvfp4",
+        "server_command_artifact": {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/server_command.json",
+          "sha256": "dcb8fa5ada32fa62573f9abbde8e50e97694af001dd61d21c15a5a17c85701f7"
+        },
+        "server_start_artifact": {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/server_start.txt",
+          "sha256": "297aa637a5ec4dd6faccd5143cb7eeefd0f283dd46983d0d22e7d1878646dd9c"
+        },
+        "weight_index_candidates_checked": [
+          "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/model_index.json",
+          "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/weight_index.json",
+          "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/model.safetensors.index.json"
+        ],
+        "weight_index_files_found": [],
+        "weight_index_verified": false
+      }
+    ],
+    "remote_weight_contents": "unknown",
+    "remote_weight_index_verified": false,
+    "server": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "weight_identity_limit": "Archived server command/container metadata matches the named Qwen3.8-27B NVFP4 service; no remote weight index was available in the run archive, and no large model hash was attempted during inference."
+  },
+  "prior_evaluation_evidence": {
+    "archived_panel_evidence": [
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.5511980056763,
+              "tasks": 15,
+              "top1": 0.2,
+              "top1_points": 3.0,
+              "top2": 0.2,
+              "top2_points": 3.0
+            },
+            "arm": "seedede-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/panel.json",
+                "sha256": "2d6ced1d3648dc3f7d0d2e26fb76b09404a9fb8990993b932756587061470aab"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/pilot/records.json",
+                "sha256": "f533063fe756c443938dec01a7e7a82ac5c06db3558f59474db0a6e51fee018b"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/pilot/submission.json",
+                "sha256": "c0c906e22eb9d4751df64f64514c0196b9f53f0ee64603574ab18b06de1fbb06"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/GENERATION_FROZEN",
+                "sha256": "135d31f0281d48b9a0e6d652ef259802f85b68aa7f867cd62b463273ce0a435c"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 9,
+            "record_row_count": 19,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          },
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 925.2570865154266,
+              "tasks": 15,
+              "top1": 0.2,
+              "top1_points": 3.0,
+              "top2": 0.2,
+              "top2_points": 3.0
+            },
+            "arm": "seedede-r1",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/panel.json",
+                "sha256": "2d6ced1d3648dc3f7d0d2e26fb76b09404a9fb8990993b932756587061470aab"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/pilot/records.json",
+                "sha256": "3c78f734c9c3dcff7dd048d6fb53de1b5e9b111350dd19608e9a4f7287ab47a7"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/pilot/submission.json",
+                "sha256": "8b6310a8e03992588e2a68a021017609e77df23a79edec78222cb0c293670f7f"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/GENERATION_FROZEN",
+                "sha256": "ed2aec7b099a960e00a38559d1ed7d16d4f6b4dc16d51001133a6cd3d762becc"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 6,
+            "record_row_count": 19,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval/seedede-r1",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "136b0064",
+          "20270e3b",
+          "28a6681f",
+          "291dc1e1",
+          "2b83f449",
+          "31f7f899",
+          "4c3d4a41",
+          "7b5033c1",
+          "97d7923e",
+          "b0039139",
+          "bf45cf4b",
+          "dbff022c",
+          "e8686506",
+          "eee78d87",
+          "f931b4a8"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "136b0064",
+          "20270e3b",
+          "28a6681f",
+          "291dc1e1",
+          "2b83f449",
+          "31f7f899",
+          "4c3d4a41",
+          "7b5033c1",
+          "97d7923e",
+          "b0039139",
+          "bf45cf4b",
+          "dbff022c",
+          "e8686506",
+          "eee78d87",
+          "f931b4a8"
+        ],
+        "name": "opencode_pseudocode_opencode_v3_eval15_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "136b0064",
+          "20270e3b",
+          "28a6681f",
+          "291dc1e1",
+          "2b83f449",
+          "31f7f899",
+          "4c3d4a41",
+          "7b5033c1",
+          "97d7923e",
+          "b0039139",
+          "bf45cf4b",
+          "dbff022c",
+          "e8686506",
+          "eee78d87",
+          "f931b4a8"
+        ],
+        "planned_task_ids_sha256": "f6a8005790691301d615ef27cc70b566ce9c1462103bb005fb07753d10795e42",
+        "status": "direct_generated_and_scored",
+        "study": "seededeval"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.634660243988,
+              "tasks": 15,
+              "top1": 0.2,
+              "top1_points": 3.0,
+              "top2": 0.2,
+              "top2_points": 3.0
+            },
+            "arm": "seedede2-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/panel.json",
+                "sha256": "a9f7124c50f82523455d249f342710af7b48194e86cf209165f44840219d2fa8"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/pilot/records.json",
+                "sha256": "01594a354e01a2630206d3caaf871d729b6f1d5e794d712b695eb4d5e6b4674d"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/pilot/submission.json",
+                "sha256": "5db0bf20cdd6ee8711195b656ebeaf8bc0914ce27176d55a99416a171b0e3119"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/GENERATION_FROZEN",
+                "sha256": "1d93aac6f814eb09d1ce7bc2a67bdfe1c3bbc02386b122dd923784b8d0538290"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 11,
+            "record_row_count": 19,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          },
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 923.9483914375305,
+              "tasks": 15,
+              "top1": 0.17777777777777776,
+              "top1_points": 2.6666666666666665,
+              "top2": 0.17777777777777776,
+              "top2_points": 2.6666666666666665
+            },
+            "arm": "seedede2-r1",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/panel.json",
+                "sha256": "a9f7124c50f82523455d249f342710af7b48194e86cf209165f44840219d2fa8"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/pilot/records.json",
+                "sha256": "5a7ec209dc0af53972a4442031a1a68423de75d4d000f915582c75e6f8a91582"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/pilot/submission.json",
+                "sha256": "bc093de247f2793aeab55399a85d4466a480655244c9edce4ae34cfadfd8abdb"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/GENERATION_FROZEN",
+                "sha256": "0ca5f79b5cff12e7dd2c94a6c32861a37fadf535a01c361b0834ceb7164aa67e"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 8,
+            "record_row_count": 19,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval2/seedede2-r1",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "135a2760",
+          "1818057f",
+          "1ae2feb7",
+          "271d71e2",
+          "45a5af55",
+          "5545f144",
+          "5dbc8537",
+          "6e453dd6",
+          "7491f3cf",
+          "8f3a5a89",
+          "b9e38dc0",
+          "d59b0160",
+          "db695cfb",
+          "e376de54",
+          "faa9f03d"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "135a2760",
+          "1818057f",
+          "1ae2feb7",
+          "271d71e2",
+          "45a5af55",
+          "5545f144",
+          "5dbc8537",
+          "6e453dd6",
+          "7491f3cf",
+          "8f3a5a89",
+          "b9e38dc0",
+          "d59b0160",
+          "db695cfb",
+          "e376de54",
+          "faa9f03d"
+        ],
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch2_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "135a2760",
+          "1818057f",
+          "1ae2feb7",
+          "271d71e2",
+          "45a5af55",
+          "5545f144",
+          "5dbc8537",
+          "6e453dd6",
+          "7491f3cf",
+          "8f3a5a89",
+          "b9e38dc0",
+          "d59b0160",
+          "db695cfb",
+          "e376de54",
+          "faa9f03d"
+        ],
+        "planned_task_ids_sha256": "6c18c6439ed795bbc8830288992ef4c93e3d40091eaa807ca83c39a2caf4ed09",
+        "status": "direct_generated_and_scored",
+        "study": "seededeval2"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 939.889862537384,
+              "tasks": 15,
+              "top1": 0.2,
+              "top1_points": 3.0,
+              "top2": 0.2,
+              "top2_points": 3.0
+            },
+            "arm": "seedede3-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/panel.json",
+                "sha256": "adab42413c737f192faeeae7c7a39084f4585c90c624fe2c0d062667855c9248"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/pilot/records.json",
+                "sha256": "cd70e335eddd83de2fd12ddf148066d30a3b3f0ccda92ef60d0280395c4b7ba1"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/pilot/submission.json",
+                "sha256": "8cb4fa73621b22ea53349b0bfb277692a636a9b1c8a1a7b73a0c3a06ee55e2ac"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/GENERATION_FROZEN",
+                "sha256": "b5b735f8f3f7494859854abd390e380d59396119d941fc854a8a6066f82b82e9"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 10,
+            "record_row_count": 19,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          },
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.8113641738892,
+              "tasks": 15,
+              "top1": 0.2,
+              "top1_points": 3.0,
+              "top2": 0.2,
+              "top2_points": 3.0
+            },
+            "arm": "seedede3-r1",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/panel.json",
+                "sha256": "adab42413c737f192faeeae7c7a39084f4585c90c624fe2c0d062667855c9248"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/pilot/records.json",
+                "sha256": "0cb08e120481f22cc9ab1d95d54f91d0f55d26b3d3d7d647f0034990b1f01c7e"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/pilot/submission.json",
+                "sha256": "e90d24641324464c68f3fead8845ffeb0005ed5e004a460036fd4ae933c46373"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/GENERATION_FROZEN",
+                "sha256": "a8884e597d2094d6b67657b0698ca4005afa582840faeffee0a733bad60a9b35"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 6,
+            "record_row_count": 19,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval3/seedede3-r1",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "35ab12c3",
+          "4e34c42c",
+          "58490d8a",
+          "58f5dbd5",
+          "65b59efc",
+          "6ffbe589",
+          "71e489b6",
+          "7ed72f31",
+          "800d221b",
+          "80a900e0",
+          "8698868d",
+          "898e7135",
+          "da515329",
+          "db0c5428",
+          "dfadab01"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "35ab12c3",
+          "4e34c42c",
+          "58490d8a",
+          "58f5dbd5",
+          "65b59efc",
+          "6ffbe589",
+          "71e489b6",
+          "7ed72f31",
+          "800d221b",
+          "80a900e0",
+          "8698868d",
+          "898e7135",
+          "da515329",
+          "db0c5428",
+          "dfadab01"
+        ],
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch3_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "35ab12c3",
+          "4e34c42c",
+          "58490d8a",
+          "58f5dbd5",
+          "65b59efc",
+          "6ffbe589",
+          "71e489b6",
+          "7ed72f31",
+          "800d221b",
+          "80a900e0",
+          "8698868d",
+          "898e7135",
+          "da515329",
+          "db0c5428",
+          "dfadab01"
+        ],
+        "planned_task_ids_sha256": "ae0e6c760211b3abd46bda585dc00bb1056e9447b4747a8f6ae4de91b5ae8f02",
+        "status": "direct_generated_and_scored",
+        "study": "seededeval3"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 925.1632075309753,
+              "tasks": 15,
+              "top1": 0.13333333333333333,
+              "top1_points": 2.0,
+              "top2": 0.13333333333333333,
+              "top2_points": 2.0
+            },
+            "arm": "seedede4-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/panel.json",
+                "sha256": "a577a91816c4ae4e3bad2b47f44d56438e2768d4c6ac8103532b9c09a0c5f33a"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/pilot/records.json",
+                "sha256": "9000d632d457f0439a7cc6fea6d4fa9f37d45e6dfa17aa132d516a579aabd28e"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/pilot/submission.json",
+                "sha256": "d85a81e3c36e861b86df256c4f9b0d42ac14ec201c9c5782c74b1817b8421141"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/GENERATION_FROZEN",
+                "sha256": "35eec5357d6113da7053958a42b553381770ddf0719fdb244b75549072c8f8f8"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 9,
+            "record_row_count": 21,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          },
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.3279628753662,
+              "tasks": 15,
+              "top1": 0.06666666666666667,
+              "top1_points": 1.0,
+              "top2": 0.06666666666666667,
+              "top2_points": 1.0
+            },
+            "arm": "seedede4-r1",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/panel.json",
+                "sha256": "a577a91816c4ae4e3bad2b47f44d56438e2768d4c6ac8103532b9c09a0c5f33a"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/pilot/records.json",
+                "sha256": "1398785b839f8933fb4945fc12325c96d75b85a9607b4206e5a7c8ec23142ae9"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/pilot/submission.json",
+                "sha256": "9dd8b1b562feaa4ad187c34857867d37e642091931d8e2d82d95556a4fefec0f"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/GENERATION_FROZEN",
+                "sha256": "36b3d7972a19f73597ac466423a53bf31370886097ccbd35a8863105806b827c"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 6,
+            "record_row_count": 21,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval4/seedede4-r1",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "142ca369",
+          "21897d95",
+          "269e22fb",
+          "2ba387bc",
+          "38007db0",
+          "3a25b0d8",
+          "67e490f4",
+          "7b80bb43",
+          "89565ca0",
+          "8e5c0c38",
+          "a251c730",
+          "a6f40cea",
+          "de809cff",
+          "edb79dae",
+          "fc7cae8d"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "142ca369",
+          "21897d95",
+          "269e22fb",
+          "2ba387bc",
+          "38007db0",
+          "3a25b0d8",
+          "67e490f4",
+          "7b80bb43",
+          "89565ca0",
+          "8e5c0c38",
+          "a251c730",
+          "a6f40cea",
+          "de809cff",
+          "edb79dae",
+          "fc7cae8d"
+        ],
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch4_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "142ca369",
+          "21897d95",
+          "269e22fb",
+          "2ba387bc",
+          "38007db0",
+          "3a25b0d8",
+          "67e490f4",
+          "7b80bb43",
+          "89565ca0",
+          "8e5c0c38",
+          "a251c730",
+          "a6f40cea",
+          "de809cff",
+          "edb79dae",
+          "fc7cae8d"
+        ],
+        "planned_task_ids_sha256": "c39f9e0e4970c34542a5132a5f5923524542adfee5fcf8279eb58f1641bf0a15",
+        "status": "direct_generated_and_scored",
+        "study": "seededeval4"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.4429214000702,
+              "tasks": 15,
+              "top1": 0.06666666666666667,
+              "top1_points": 1.0,
+              "top2": 0.06666666666666667,
+              "top2_points": 1.0
+            },
+            "arm": "seedede5-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/panel.json",
+                "sha256": "7a1a548a8ab0f60051eb5abf8a2b0d4033f7814f8016ba7e2e3bcd0c2a0cea83"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/pilot/records.json",
+                "sha256": "4fa75d8e4d38ec94f420bc591c3f3ce87673418d2f58b0f4d1d074298bab31c2"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/pilot/submission.json",
+                "sha256": "8d6df6b069024850a3f52f9c03506ab715e37a32ebaef3ff21a25673d5a867b0"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/GENERATION_FROZEN",
+                "sha256": "4b6ab149366a46794df90d465236913ed75c7b70551ad50de0e724983196061c"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 4,
+            "record_row_count": 22,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          },
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.6303234100342,
+              "tasks": 15,
+              "top1": 0.0,
+              "top1_points": 0.0,
+              "top2": 0.0,
+              "top2_points": 0.0
+            },
+            "arm": "seedede5-r1",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/panel.json",
+                "sha256": "7a1a548a8ab0f60051eb5abf8a2b0d4033f7814f8016ba7e2e3bcd0c2a0cea83"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/pilot/records.json",
+                "sha256": "e650b965dbd3970e7630c54af4dceb78b9c9f93165cd9afe5b82839c07a8666c"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/pilot/submission.json",
+                "sha256": "80bcbe18e6505a0f921181524277f2b6bfca91f15dc3fe1aa20074af7a750728"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/GENERATION_FROZEN",
+                "sha256": "e46b1b118427d095d18546c21dfdeb08178d145096aa0cb8213b5a8a3df4f550"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 8,
+            "record_row_count": 22,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval5/seedede5-r1",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "13e47133",
+          "2c181942",
+          "4c7dc4dd",
+          "64efde09",
+          "6e4f6532",
+          "88e364bc",
+          "8b7bacbf",
+          "8b9c3697",
+          "a395ee82",
+          "a47bf94d",
+          "aa4ec2a5",
+          "b10624e5",
+          "b5ca7ac4",
+          "cb2d8a2c",
+          "cbebaa4b"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "13e47133",
+          "2c181942",
+          "4c7dc4dd",
+          "64efde09",
+          "6e4f6532",
+          "88e364bc",
+          "8b7bacbf",
+          "8b9c3697",
+          "a395ee82",
+          "a47bf94d",
+          "aa4ec2a5",
+          "b10624e5",
+          "b5ca7ac4",
+          "cb2d8a2c",
+          "cbebaa4b"
+        ],
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch5_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "13e47133",
+          "2c181942",
+          "4c7dc4dd",
+          "64efde09",
+          "6e4f6532",
+          "88e364bc",
+          "8b7bacbf",
+          "8b9c3697",
+          "a395ee82",
+          "a47bf94d",
+          "aa4ec2a5",
+          "b10624e5",
+          "b5ca7ac4",
+          "cb2d8a2c",
+          "cbebaa4b"
+        ],
+        "planned_task_ids_sha256": "56811be6fb3cc348dbc9804c170cfdbab44135b193f14d6c229b14e803ad5305",
+        "status": "direct_generated_and_scored",
+        "study": "seededeval5"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.723881483078,
+              "tasks": 15,
+              "top1": 0.06666666666666667,
+              "top1_points": 1.0,
+              "top2": 0.06666666666666667,
+              "top2_points": 1.0
+            },
+            "arm": "seedede6-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/panel.json",
+                "sha256": "d0815acbed7333f0ac066bf95a75ee443f09482cf4bdf97e084508bc931680bd"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/pilot/records.json",
+                "sha256": "cf9d9ca341bd4fa98a936d44170cc815442b63e5b8b495340b76a4d4abbebb39"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/pilot/submission.json",
+                "sha256": "54af50dd5fb137c33a13caa281d5597efa25b6dbe776bdb8f27029c333d696b0"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/GENERATION_FROZEN",
+                "sha256": "541eba7c0cc56576cf895bcbf9b2696d1438491d9515c0a41476934cd9fe7b6b"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 6,
+            "record_row_count": 22,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          },
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.9487864971161,
+              "tasks": 15,
+              "top1": 0.06666666666666667,
+              "top1_points": 1.0,
+              "top2": 0.06666666666666667,
+              "top2_points": 1.0
+            },
+            "arm": "seedede6-r1",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/panel.json",
+                "sha256": "d0815acbed7333f0ac066bf95a75ee443f09482cf4bdf97e084508bc931680bd"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/pilot/records.json",
+                "sha256": "cd4a389892a8da45d690875dd09b451d0b248c6b3a858fc4bbe3196197aa1437"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/pilot/submission.json",
+                "sha256": "f59f351e81ecc7f8010d6f5cd822b9da437239f45b6f8fdc84ea66c4ac4eac42"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/GENERATION_FROZEN",
+                "sha256": "75cb840073d792f0483d59443a44e54b5ee9144d832821a822f4ff4c399924b2"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 6,
+            "record_row_count": 22,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededeval6/seedede6-r1",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "0934a4d8",
+          "195c6913",
+          "20a9e565",
+          "3e6067c3",
+          "5961cc34",
+          "7c66cb00",
+          "981571dc",
+          "9aaea919",
+          "a25697e4",
+          "a32d8b75",
+          "b99e7126",
+          "c4d067a0",
+          "d8e07eb2",
+          "e3721c99",
+          "e87109e9"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "0934a4d8",
+          "195c6913",
+          "20a9e565",
+          "3e6067c3",
+          "5961cc34",
+          "7c66cb00",
+          "981571dc",
+          "9aaea919",
+          "a25697e4",
+          "a32d8b75",
+          "b99e7126",
+          "c4d067a0",
+          "d8e07eb2",
+          "e3721c99",
+          "e87109e9"
+        ],
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch6_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "0934a4d8",
+          "195c6913",
+          "20a9e565",
+          "3e6067c3",
+          "5961cc34",
+          "7c66cb00",
+          "981571dc",
+          "9aaea919",
+          "a25697e4",
+          "a32d8b75",
+          "b99e7126",
+          "c4d067a0",
+          "d8e07eb2",
+          "e3721c99",
+          "e87109e9"
+        ],
+        "planned_task_ids_sha256": "1b10e7a8c272bde06981a20003bea265b5695c8180d37f1b50d083f54498ba78",
+        "status": "direct_generated_and_scored",
+        "study": "seededeval6"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.7326138019562,
+              "tasks": 15,
+              "top1": 0.06666666666666667,
+              "top1_points": 1.0,
+              "top2": 0.06666666666666667,
+              "top2_points": 1.0
+            },
+            "arm": "holdout1-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/panel.json",
+                "sha256": "2cb0041ba8a9abe20eeffaa438bd17f3c50ef51e07375fa3d7147951d5d8a80b"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/pilot/records.json",
+                "sha256": "f866273d162a4ff1988130c29fe115879edaf70936681af026060960bb3ea2e8"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/pilot/submission.json",
+                "sha256": "eef0f956ffe8e1a6bcec671c664645691d65df9cb143b142d704bcb9b4cb2997"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/GENERATION_FROZEN",
+                "sha256": "4ebd577b02b4c84e4e2f04c49b36021cabc7f30978482908fb8b5fa6f22e057b"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 5,
+            "record_row_count": 26,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout1/holdout1-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "16de56c4",
+          "247ef758",
+          "332f06d7",
+          "3dc255db",
+          "409aa875",
+          "446ef5d2",
+          "53fb4810",
+          "581f7754",
+          "7666fa5d",
+          "78332cb0",
+          "7b3084d4",
+          "9385bd28",
+          "b6f77b65",
+          "d35bdbdc",
+          "dd6b8c4b"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "16de56c4",
+          "247ef758",
+          "332f06d7",
+          "3dc255db",
+          "409aa875",
+          "446ef5d2",
+          "53fb4810",
+          "581f7754",
+          "7666fa5d",
+          "78332cb0",
+          "7b3084d4",
+          "9385bd28",
+          "b6f77b65",
+          "d35bdbdc",
+          "dd6b8c4b"
+        ],
+        "name": "arc2_holdout30_batch1_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "16de56c4",
+          "247ef758",
+          "332f06d7",
+          "3dc255db",
+          "409aa875",
+          "446ef5d2",
+          "53fb4810",
+          "581f7754",
+          "7666fa5d",
+          "78332cb0",
+          "7b3084d4",
+          "9385bd28",
+          "b6f77b65",
+          "d35bdbdc",
+          "dd6b8c4b"
+        ],
+        "planned_task_ids_sha256": "e3a6c93ea8e18d2e1de955d5f339f3205a5f2f92e5421ef91670192fa6cc916b",
+        "status": "direct_generated_and_scored",
+        "study": "seededholdout1"
+      },
+      {
+        "arms": [
+          {
+            "aggregate_score_evidence": {
+              "startup_inclusive_seconds": 924.3137907981873,
+              "tasks": 15,
+              "top1": 0.0,
+              "top1_points": 0.0,
+              "top2": 0.0,
+              "top2_points": 0.0
+            },
+            "arm": "holdout2-r0",
+            "artifacts": [
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/panel.json",
+                "sha256": "0a1acff4261e10a68072e1f2534fbb546553d35dacca349b8741b4f2d7e6402a"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/pilot/records.json",
+                "sha256": "5ef539856063353e62fcab0c92fb71d28ce508808b9f17c6da8c0e07c976780e"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/pilot/submission.json",
+                "sha256": "12ce5df085c6eafadf489bd1db5803e8eb43d0470190d8d835de360e2b17e0fb"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/GENERATION_FROZEN",
+                "sha256": "4026774ba109d5edf96b448269bc83c06b602affaf8351381de401efd359ac03"
+              },
+              {
+                "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0/GENERATION_EXIT_CODE",
+                "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+              }
+            ],
+            "direct_generated_evidence": true,
+            "direct_scored_evidence": true,
+            "generation_exit_code": "0",
+            "generation_frozen": true,
+            "panel_task_count": 15,
+            "publication_receipt_count": 4,
+            "record_row_count": 24,
+            "record_task_count": 15,
+            "record_task_ids_match_panel": true,
+            "root": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/seededholdout2/holdout2-r0",
+            "submission_task_count": 15,
+            "submission_task_ids_match_panel": true
+          }
+        ],
+        "direct_generated_task_count": 15,
+        "direct_generated_task_ids": [
+          "16b78196",
+          "221dfab4",
+          "2d0172a1",
+          "36a08778",
+          "4a21e3da",
+          "4c416de3",
+          "62593bfd",
+          "7b0280bc",
+          "88bcf3b4",
+          "8f215267",
+          "9bbf930d",
+          "abc82100",
+          "c7f57c3e",
+          "e12f9a14",
+          "f560132c"
+        ],
+        "direct_scored_task_count": 15,
+        "direct_scored_task_ids": [
+          "16b78196",
+          "221dfab4",
+          "2d0172a1",
+          "36a08778",
+          "4a21e3da",
+          "4c416de3",
+          "62593bfd",
+          "7b0280bc",
+          "88bcf3b4",
+          "8f215267",
+          "9bbf930d",
+          "abc82100",
+          "c7f57c3e",
+          "e12f9a14",
+          "f560132c"
+        ],
+        "name": "arc2_holdout30_batch2_20260906",
+        "planned_task_count": 15,
+        "planned_task_ids": [
+          "16b78196",
+          "221dfab4",
+          "2d0172a1",
+          "36a08778",
+          "4a21e3da",
+          "4c416de3",
+          "62593bfd",
+          "7b0280bc",
+          "88bcf3b4",
+          "8f215267",
+          "9bbf930d",
+          "abc82100",
+          "c7f57c3e",
+          "e12f9a14",
+          "f560132c"
+        ],
+        "planned_task_ids_sha256": "046386d06dad4b29feaa2f972bc8b99e5528aab49a2ffa8f1ddc5fe93ff0903f",
+        "status": "direct_generated_and_scored",
+        "study": "seededholdout2"
+      }
+    ],
+    "direct_actual_generated_count": 120,
+    "direct_actual_scored_count": 120,
+    "frontier_artifact": {
+      "path": "/media/jcole75/8T/arc2026-runs/arc-pseudocode-optimization-20260906/CURRENT_FRONTIER.json",
+      "sha256": "ab84946b5e650d10adc598ad8b7d7b8ddb3e15b43f087401110c542d8d1216ba"
+    },
+    "holdout_manifest": {
+      "path": "docs/experiments/arc2_holdout30_label_free_panels_v1.json",
+      "sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad"
+    },
+    "planned_but_not_directly_generated_count": 0,
+    "planned_but_not_directly_scored_count": 0,
+    "planned_coverage_count": 120,
+    "scope_note": "Only the fixed six v3 panel roots and two holdout30 half roots listed below are classified. Other queued/cancelled studies are not inferred from their plans.",
+    "v3_manifests": [
+      {
+        "artifacts": [
+          {
+            "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_20260906/split_manifest.json",
+            "sha256": "03c25c0dd9ee91ffe3689026494a85342abc0c958bb1982dffbf0354d9542e94"
+          }
+        ],
+        "classification": "planned_prior_evaluation_panel",
+        "direct_evidence_status": "direct_generated_and_scored",
+        "direct_generated_task_count": 15,
+        "direct_scored_task_count": 15,
+        "name": "opencode_pseudocode_opencode_v3_eval15_20260906",
+        "task_count": 15,
+        "task_ids": [
+          "136b0064",
+          "20270e3b",
+          "28a6681f",
+          "291dc1e1",
+          "2b83f449",
+          "31f7f899",
+          "4c3d4a41",
+          "7b5033c1",
+          "97d7923e",
+          "b0039139",
+          "bf45cf4b",
+          "dbff022c",
+          "e8686506",
+          "eee78d87",
+          "f931b4a8"
+        ],
+        "task_ids_sha256": "f6a8005790691301d615ef27cc70b566ce9c1462103bb005fb07753d10795e42"
+      },
+      {
+        "artifacts": [
+          {
+            "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch2_20260906/split_manifest.json",
+            "sha256": "2bd48767a3a409fb1f661e99759bd9d5794a9fc736f86e7d75a14d001b36eb88"
+          }
+        ],
+        "classification": "planned_prior_evaluation_panel",
+        "direct_evidence_status": "direct_generated_and_scored",
+        "direct_generated_task_count": 15,
+        "direct_scored_task_count": 15,
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch2_20260906",
+        "task_count": 15,
+        "task_ids": [
+          "135a2760",
+          "1818057f",
+          "1ae2feb7",
+          "271d71e2",
+          "45a5af55",
+          "5545f144",
+          "5dbc8537",
+          "6e453dd6",
+          "7491f3cf",
+          "8f3a5a89",
+          "b9e38dc0",
+          "d59b0160",
+          "db695cfb",
+          "e376de54",
+          "faa9f03d"
+        ],
+        "task_ids_sha256": "6c18c6439ed795bbc8830288992ef4c93e3d40091eaa807ca83c39a2caf4ed09"
+      },
+      {
+        "artifacts": [
+          {
+            "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch3_20260906/split_manifest.json",
+            "sha256": "dd3a522b1258e38bfa3536c69e7836fb5696ccf90ef055edc9488c7a56d14a0e"
+          }
+        ],
+        "classification": "planned_prior_evaluation_panel",
+        "direct_evidence_status": "direct_generated_and_scored",
+        "direct_generated_task_count": 15,
+        "direct_scored_task_count": 15,
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch3_20260906",
+        "task_count": 15,
+        "task_ids": [
+          "35ab12c3",
+          "4e34c42c",
+          "58490d8a",
+          "58f5dbd5",
+          "65b59efc",
+          "6ffbe589",
+          "71e489b6",
+          "7ed72f31",
+          "800d221b",
+          "80a900e0",
+          "8698868d",
+          "898e7135",
+          "da515329",
+          "db0c5428",
+          "dfadab01"
+        ],
+        "task_ids_sha256": "ae0e6c760211b3abd46bda585dc00bb1056e9447b4747a8f6ae4de91b5ae8f02"
+      },
+      {
+        "artifacts": [
+          {
+            "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch4_20260906/split_manifest.json",
+            "sha256": "d926b52890b3085540d565e4cd0df39c86d5e9ec7bf92051c64445fea0d1fd87"
+          }
+        ],
+        "classification": "planned_prior_evaluation_panel",
+        "direct_evidence_status": "direct_generated_and_scored",
+        "direct_generated_task_count": 15,
+        "direct_scored_task_count": 15,
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch4_20260906",
+        "task_count": 15,
+        "task_ids": [
+          "142ca369",
+          "21897d95",
+          "269e22fb",
+          "2ba387bc",
+          "38007db0",
+          "3a25b0d8",
+          "67e490f4",
+          "7b80bb43",
+          "89565ca0",
+          "8e5c0c38",
+          "a251c730",
+          "a6f40cea",
+          "de809cff",
+          "edb79dae",
+          "fc7cae8d"
+        ],
+        "task_ids_sha256": "c39f9e0e4970c34542a5132a5f5923524542adfee5fcf8279eb58f1641bf0a15"
+      },
+      {
+        "artifacts": [
+          {
+            "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch5_20260906/split_manifest.json",
+            "sha256": "9eb7ff0b6c3d74a0a75cfd79501208e94a1b08fd7d2675c4233f64fbed4d6ba9"
+          }
+        ],
+        "classification": "planned_prior_evaluation_panel",
+        "direct_evidence_status": "direct_generated_and_scored",
+        "direct_generated_task_count": 15,
+        "direct_scored_task_count": 15,
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch5_20260906",
+        "task_count": 15,
+        "task_ids": [
+          "13e47133",
+          "2c181942",
+          "4c7dc4dd",
+          "64efde09",
+          "6e4f6532",
+          "88e364bc",
+          "8b7bacbf",
+          "8b9c3697",
+          "a395ee82",
+          "a47bf94d",
+          "aa4ec2a5",
+          "b10624e5",
+          "b5ca7ac4",
+          "cb2d8a2c",
+          "cbebaa4b"
+        ],
+        "task_ids_sha256": "56811be6fb3cc348dbc9804c170cfdbab44135b193f14d6c229b14e803ad5305"
+      },
+      {
+        "artifacts": [
+          {
+            "path": "eval_out/opencode_pseudocode_opencode_v3_eval15_batch6_20260906/split_manifest.json",
+            "sha256": "0ede995f90b5fdc63bdbfd0bc71ce6541aec62267dae73e80f99ac2d117588eb"
+          }
+        ],
+        "classification": "planned_prior_evaluation_panel",
+        "direct_evidence_status": "direct_generated_and_scored",
+        "direct_generated_task_count": 15,
+        "direct_scored_task_count": 15,
+        "name": "opencode_pseudocode_opencode_v3_eval15_batch6_20260906",
+        "task_count": 15,
+        "task_ids": [
+          "0934a4d8",
+          "195c6913",
+          "20a9e565",
+          "3e6067c3",
+          "5961cc34",
+          "7c66cb00",
+          "981571dc",
+          "9aaea919",
+          "a25697e4",
+          "a32d8b75",
+          "b99e7126",
+          "c4d067a0",
+          "d8e07eb2",
+          "e3721c99",
+          "e87109e9"
+        ],
+        "task_ids_sha256": "1b10e7a8c272bde06981a20003bea265b5695c8180d37f1b50d083f54498ba78"
+      }
+    ]
+  },
+  "schema": "opencode-rlm-provenance-panel-audit-v1",
+  "scope": "Qwen3.8-27B base RLM current random15 and full120 public-evaluation panels",
+  "source": {
+    "all_public_ids_sha256": "de177061609276f360f78795a498f7105922bd672581eb629d64ddbe19cf020f",
+    "path": "data/arc-agi-2_evaluation_challenges.json",
+    "sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_count": 120
+  },
+  "training_plan_evidence": [
+    {
+      "path": "eval_out/qwen38_27b_arc_grpo_v10_20260907/PLAN.json",
+      "public_eval_ids_in_metadata": [],
+      "sha256": "b1e1955011b74ec951999c34f4d892dac0cdc753aaea9948bf7547da791131f5",
+      "status": null,
+      "training_source": "ARC-AGI-2 public training tasks disjoint by task ID and exact content from validation16 and eval15"
+    },
+    {
+      "path": "eval_out/qwen38_27b_pseudocode_direct_self_distill_train_v1_20260907/PLAN.json",
+      "public_eval_ids_in_metadata": [],
+      "sha256": "0a5f19f0c49a34de44238aaeb42c77c228a30a36458fe9ca5bafb41391002963",
+      "status": null,
+      "training_source": {
+        "exact_query_reexecution_required": true,
+        "one_shortest_program_per_task": true,
+        "prefer_post_grpo_when_available": true,
+        "public_training_only": true,
+        "query_renderings_excluded": true,
+        "teacher_reasoning_excluded": true
+      }
+    },
+    {
+      "path": "eval_out/qwen35_9b_concise_reasoning_distill_train_v1_20260907/PLAN.json",
+      "public_eval_ids_in_metadata": [],
+      "sha256": "aabab813c52b355a0f238b4dab6f2aac926f58b50da33a117fd0312ad70136e8",
+      "status": null,
+      "training_source": null
+    }
+  ]
+}

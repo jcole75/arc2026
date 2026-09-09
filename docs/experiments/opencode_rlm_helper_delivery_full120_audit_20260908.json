@@ -1,0 +1,559 @@
+{
+  "active_policy": {
+    "base_url_observed_in_task_records": "http://127.0.0.1:8001",
+    "bundle_plan_sha256": "43c25d7c18a4c8f5a79e3516991dae16bc3b3cce845a5e8b98d4dae20953dae8",
+    "bundle_scripts": {
+      "arc_rlm_support.py": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/scripts/arc_rlm_support.py",
+        "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+      },
+      "arc_training_repl.py": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/scripts/arc_training_repl.py",
+        "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+      },
+      "capture_openai_http_traffic.py": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/scripts/capture_openai_http_traffic.py",
+        "sha256": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a"
+      }
+    },
+    "concurrency": 15,
+    "context_size": 65536,
+    "helper_calls_per_task": 2,
+    "helper_max_tokens": 8192,
+    "helper_timeout_seconds": 90,
+    "model": "Qwen3.8-27B NVFP4",
+    "output_limit": 32768,
+    "repl_cell_timeout_seconds": 100,
+    "root_task_deadline": null,
+    "run_deadline": null
+  },
+  "active_run": {
+    "challenge_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "completed_tasks": 104,
+    "expected_tasks": 120,
+    "generated_utc": "2026-09-08T10:33:46.808111+00:00",
+    "helper_active_calls": 0,
+    "helper_calls": 17,
+    "helper_calls_observed": 17,
+    "helper_calls_timed_out": 16,
+    "helper_failed_calls": 0,
+    "helper_usage_incomplete": true,
+    "labels_used_only_host_side": true,
+    "observation": {
+      "completed_marker": false,
+      "records_available": 145,
+      "started_marker": true,
+      "terminal_marker": false
+    },
+    "query_outputs_on_remote": false,
+    "source_sha256": "b3256f7ac10f21e080b81fd912c7b6d8f0f9d2d952635ff42950561d0c9bffb8",
+    "status": "running"
+  },
+  "audited_utc": "2026-09-08T10:34:18.597746+00:00",
+  "classification": {
+    "confirmed": [
+      "The observed 16/17 timeouts are policy-censored at the 90-second helper deadline; they are not natural completion measurements.",
+      "The timeout responses delivered nonempty partial reasoning to the journal (6047-17856 characters) but zero final-content characters and no complete usage receipt.",
+      "The helper path is functional: one call completed in 5.383 seconds with finish_reason=stop, 140 final-content characters, 978 reasoning characters, and complete usage.",
+      "The active run retains uncapped root/task/run deadlines, but helper and REPL inner guards remain finite."
+    ],
+    "likely_but_not_proven": [
+      "Reasoning/output starvation is the leading explanation: older matched helper evidence had three 8192-token length finishes with zero final content, and this run shows long reasoning streams reaching the 90-second cutoff.",
+      "The old 64 KiB proxy read can add first-event latency and is an active confound, but the local measured delay (0.2135 seconds in the same probe; 0.7016 seconds in an earlier two-gap probe) is far too small by itself to explain 16 calls ending at 90 seconds."
+    ],
+    "unknown": [
+      "The retained per-call journal has no first-byte, per-event, queue-wait, or vLLM scheduler timestamps, so it cannot separate model decode time from queue wait for each call.",
+      "The helper interval overlap count is not total server concurrency; the root streams and vLLM metrics are not retained in this archive.",
+      "Because timed-out requests are cancelled before usage/final finish events, their would-have-finished answer length is unknown."
+    ]
+  },
+  "limitations": [
+    "This is a live-run snapshot at active_run.generated_utc; the run was still running and had no terminal marker.",
+    "The report intentionally excludes prompt text, training grids, model responses, query outputs, labels, and score-based analysis.",
+    "No active or frozen bundle was modified and no GPU or server action was taken."
+  ],
+  "next_one_factor_experiment": {
+    "change_only": "Replace the active capture proxy upstream.read(65536) with read1(65536) plus the tested compatibility fallback.",
+    "decision": "If read1 removes delayed first events but final content remains absent at 90 seconds, the remaining bottleneck is not explained by proxy buffering; then run a separate answer-reserve/reasoning-budget experiment rather than changing both factors at once.",
+    "factor": "SSE proxy read mode",
+    "hold_fixed": [
+      "model/checkpoint",
+      "root prompt",
+      "helper prompt",
+      "seed",
+      "context/output limits",
+      "90-second helper timeout",
+      "100-second REPL guard",
+      "concurrency",
+      "training-only panel"
+    ],
+    "measure": [
+      "first nonempty SSE event latency",
+      "helper wall time",
+      "final-content characters",
+      "finish_reason",
+      "complete versus incomplete usage",
+      "parent REPL receipt/error"
+    ],
+    "panel": "Use a fresh small training-only panel and do not use query labels for routing or selection."
+  },
+  "observed_calls": {
+    "completed_call_summary": [
+      {
+        "completion_tokens_recorded": 253,
+        "content_characters": 140,
+        "finish_reason": "stop",
+        "name": "rlm_helper_1",
+        "prompt_tokens_recorded": 799,
+        "reasoning_characters": 978,
+        "seconds": 5.383023500442505,
+        "task_id": "6e453dd6",
+        "total_tokens_recorded": 1052
+      }
+    ],
+    "completed_without_error_count": 1,
+    "count": 17,
+    "helper_start_span_seconds": 25558.03232192993,
+    "prompt_characters_min_max_median": [
+      1523,
+      6926,
+      2319
+    ],
+    "retained_helper_interval_max_overlap": 2,
+    "rows": [
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 2522,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 11539,
+        "seconds": 90.01171064376831,
+        "started_unix": 1788837491.4270465,
+        "task_id": "136b0064",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_2",
+        "prompt_characters": 1700,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 13887,
+        "seconds": 90.00192451477051,
+        "started_unix": 1788838024.1528072,
+        "task_id": "136b0064",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 1523,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 9285,
+        "seconds": 90.01131343841553,
+        "started_unix": 1788840537.6284375,
+        "task_id": "21897d95",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_2",
+        "prompt_characters": 6926,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 10702,
+        "seconds": 90.01326847076416,
+        "started_unix": 1788842490.6411357,
+        "task_id": "21897d95",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 2,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 3285,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 6047,
+        "seconds": 90.0128231048584,
+        "started_unix": 1788842573.8189087,
+        "task_id": "4c7dc4dd",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 2319,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 11474,
+        "seconds": 90.00618410110474,
+        "started_unix": 1788844751.589583,
+        "task_id": "64efde09",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": 253,
+        "content_characters": 140,
+        "error_class": null,
+        "finish_reason": "stop",
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 2131,
+        "prompt_tokens_recorded": 799,
+        "reasoning_characters": 978,
+        "seconds": 5.383023500442505,
+        "started_unix": 1788844881.0777974,
+        "task_id": "6e453dd6",
+        "total_tokens_recorded": 1052,
+        "usage_incomplete": false,
+        "usage_present": true
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 2043,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 13638,
+        "seconds": 90.00475001335144,
+        "started_unix": 1788845535.4889956,
+        "task_id": "6e4f6532",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_2",
+        "prompt_characters": 3008,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 10554,
+        "seconds": 90.00294780731201,
+        "started_unix": 1788846423.376801,
+        "task_id": "6e4f6532",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 2270,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 14457,
+        "seconds": 90.00204658508301,
+        "started_unix": 1788850331.618671,
+        "task_id": "898e7135",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 1911,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 15923,
+        "seconds": 90.01395297050476,
+        "started_unix": 1788850949.1227753,
+        "task_id": "97d7923e",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 1545,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 16043,
+        "seconds": 90.00503492355347,
+        "started_unix": 1788851229.1617022,
+        "task_id": "8b7bacbf",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_2",
+        "prompt_characters": 1669,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 15712,
+        "seconds": 90.00705218315125,
+        "started_unix": 1788851540.818693,
+        "task_id": "97d7923e",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 6620,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 11841,
+        "seconds": 90.00051069259644,
+        "started_unix": 1788852123.1022081,
+        "task_id": "a25697e4",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 3689,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 17856,
+        "seconds": 90.0031349658966,
+        "started_unix": 1788859217.5325985,
+        "task_id": "d35bdbdc",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 6555,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 9835,
+        "seconds": 90.00418663024902,
+        "started_unix": 1788859616.181549,
+        "task_id": "abc82100",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      },
+      {
+        "completion_tokens_recorded": null,
+        "content_characters": 0,
+        "error_class": "TimeoutError",
+        "finish_reason": null,
+        "helper_intervals_overlapping_at_start": 1,
+        "max_tokens": 8192,
+        "name": "rlm_helper_1",
+        "prompt_characters": 2758,
+        "prompt_tokens_recorded": null,
+        "reasoning_characters": 10853,
+        "seconds": 90.00736379623413,
+        "started_unix": 1788863049.4593685,
+        "task_id": "eee78d87",
+        "total_tokens_recorded": null,
+        "usage_incomplete": true,
+        "usage_present": false
+      }
+    ],
+    "seconds": {
+      "max": 90.01395297050476,
+      "mean": 85.02889578482684,
+      "median": 90.00503492355347,
+      "min": 5.383023500442505
+    },
+    "timed_out_count": 16,
+    "timeout_content_character_values": [
+      0
+    ],
+    "timeout_reasoning_characters_min_max": [
+      6047,
+      17856
+    ],
+    "timeout_seconds_min_max": [
+      90.00051069259644,
+      90.01395297050476
+    ]
+  },
+  "retained_journal_scope": {
+    "archive_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907",
+    "journal_count": 13,
+    "journal_glob": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_*/rlm_calls.jsonl",
+    "journal_paths_and_hashes": [
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_136b0064/rlm_calls.jsonl",
+        "sha256": "3918327d1599c3c095f9f78566e04d18faa86c9fb8177db504a94d28067ca84a"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_21897d95/rlm_calls.jsonl",
+        "sha256": "8901e12a09bb8d3844ae364aeff7892912e29fcd0c5bb294734c3d69c668d6aa"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_4c7dc4dd/rlm_calls.jsonl",
+        "sha256": "284be6e397fa1d92b44c6006d55d2ae0df18d52bd28c1e0701707f1fb77d5521"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_64efde09/rlm_calls.jsonl",
+        "sha256": "14fc3366ab146b27c2197e55c26d2e9c918a5b1b5b665cdfd8edae11ac9c3a18"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_6e453dd6/rlm_calls.jsonl",
+        "sha256": "bb154ea2c0aca424cd50f9d2fa2db87319690563ba557010e79100a806cfbe4a"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_6e4f6532/rlm_calls.jsonl",
+        "sha256": "322176aeb7b78080d7f050675312a0a035f19c94513923569e5146b3966e55e9"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_898e7135/rlm_calls.jsonl",
+        "sha256": "ab51650c37f606e313433d35c378abd27be6e814f552cf843c876dcdf0e3fdc4"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_8b7bacbf/rlm_calls.jsonl",
+        "sha256": "27d5b9fbf0336cc918779473d1f964a15262ea83b249e0c678ac6f15e7e1c0ca"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_97d7923e/rlm_calls.jsonl",
+        "sha256": "750f87c0b72ad4123f7496110ce468857383ef4260992ee45198435a37a581cf"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_a25697e4/rlm_calls.jsonl",
+        "sha256": "b10ab8970e95c6c66ab6d5c783343e2164ff830158999674145eeccad09284a5"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_abc82100/rlm_calls.jsonl",
+        "sha256": "c6a6a0fd3b6166b520235dc7db5e5ca20c44ec12a806b1757be53fee9b589749"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_d35bdbdc/rlm_calls.jsonl",
+        "sha256": "18a3798220a9f2e71c622728aaea8aec9d2aa09ae9eb34d8cd72ace689685bb1"
+      },
+      {
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_eee78d87/rlm_calls.jsonl",
+        "sha256": "656e8e389b343c4d600929fdec4c82fc7f6bf85da285e94ae95d35650784ab98"
+      }
+    ]
+  },
+  "schema": "opencode-rlm-helper-delivery-full120-audit-v1",
+  "scope": "Timing and helper-delivery audit only; no query solutions, labels, or score-based selection used.",
+  "source_evidence": [
+    {
+      "files": [
+        "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/scripts/arc_rlm_support.py"
+      ],
+      "finding": "The active helper implementation applies an absolute 90-second deadline to each call, sends up to 8192 output tokens, and journals a finished event after timeout or completion.",
+      "verified_by": [
+        "CALL_SECONDS = 90",
+        "MAX_TOKENS = 8192",
+        "deadline = min(task_deadline - 2, started + CALL_SECONDS)",
+        "response.readline() loop",
+        "finished journal event"
+      ]
+    },
+    {
+      "files": [
+        "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/scripts/arc_training_repl.py"
+      ],
+      "finding": "The active REPL serializes cells and gives helper-enabled cells a 100-second alarm; the client socket allows 110 seconds.",
+      "verified_by": [
+        "cell_seconds = 100 when llm_query is present",
+        "signal.alarm(timeout_seconds)",
+        "connection.settimeout(110 ...)"
+      ]
+    },
+    {
+      "comparison": {
+        "old_first_event_before_release": false,
+        "old_first_event_elapsed_seconds": 0.2135,
+        "read1_first_event_before_release": true,
+        "read1_first_event_elapsed_seconds": 0.0122
+      },
+      "files": [
+        "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/scripts/capture_openai_http_traffic.py"
+      ],
+      "finding": "The active bundle proxy uses upstream.read(64 KiB), so SSE events can be buffered before the sandbox relay sees them.",
+      "limitation": "The deterministic proxy test measures first-event latency only; it does not establish that buffering caused the 90-second helper timeouts.",
+      "sha256": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a"
+    },
+    {
+      "evidence": {
+        "helper_input_cap_characters": 24000,
+        "prompt_characters_max": 6926,
+        "prompt_characters_min": 1523
+      },
+      "finding": "Retained helper requests used small prompt payloads relative to the 24000-character helper input cap."
+    }
+  ]
+}

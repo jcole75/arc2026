@@ -1,0 +1,99 @@
+{
+  "schema": "rlm-full120-observed-checkpoint-efficiency-v1",
+  "observed_utc": "2026-09-08T10:34:43.934778+00:00",
+  "source_status_sha256": "66314dada1166e73cf244e1601441cb871c02945381aecb16ec9e8eaaad14d41",
+  "source_generated_utc": "2026-09-08T10:34:21.438143+00:00",
+  "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+  "checkpoint_count": 93,
+  "fixed_wall_windows": [
+    {
+      "minutes": 30,
+      "checkpoint_id": "59a7b6de72e685a38c814b131ac19361955f74ae4408ac17238706882599f108",
+      "completed_tasks": 5,
+      "top2_points": 4.0,
+      "checkpoint_observed_seconds": 1689.7240691184998
+    },
+    {
+      "minutes": 60,
+      "checkpoint_id": "298227e9d54d6f5dabc779802fa9ffe99a57e48d1d4499439fcad3e3b115ddac",
+      "completed_tasks": 11,
+      "top2_points": 9.0,
+      "checkpoint_observed_seconds": 3275.489260673523
+    },
+    {
+      "minutes": 120,
+      "checkpoint_id": "496a805ec2be1e9203d689eb7ab1fcde7f0ff31b6800fefc249c2f9c98182583",
+      "completed_tasks": 32,
+      "top2_points": 21.5,
+      "checkpoint_observed_seconds": 7138.21145606041
+    },
+    {
+      "minutes": 180,
+      "checkpoint_id": "a1d228e43b62514f8dd8297bbf6efb4fdded910bda7b4edca3a03a58c342969b",
+      "completed_tasks": 47,
+      "top2_points": 26.5,
+      "checkpoint_observed_seconds": 10471.880370855331
+    },
+    {
+      "minutes": 240,
+      "checkpoint_id": "57a490330799e4b540b00958613935dbf6de1d6f93fc6ea37f125567774947f4",
+      "completed_tasks": 64,
+      "top2_points": 31.0,
+      "checkpoint_observed_seconds": 14183.402475357056
+    },
+    {
+      "minutes": 300,
+      "checkpoint_id": "bae7af488dd864046fd819f18942527168a0b2079cdf4e38b834f121ad2ab15f",
+      "completed_tasks": 76,
+      "top2_points": 38.0,
+      "checkpoint_observed_seconds": 16997.76761817932
+    },
+    {
+      "minutes": 360,
+      "checkpoint_id": "f07b15051f23b84c5deb1afce6e97ae7a04249c35ff74d6881fdebb6578545a5",
+      "completed_tasks": 90,
+      "top2_points": 46.0,
+      "checkpoint_observed_seconds": 21378.037849903107
+    },
+    {
+      "minutes": 420,
+      "checkpoint_id": "6862ff175f5d4f5090fed80e944b4b49f4911995c41bb842c2c8d96078138c12",
+      "completed_tasks": 99,
+      "top2_points": 51.5,
+      "checkpoint_observed_seconds": 24955.312416791916
+    }
+  ],
+  "first_observed_40_percent_full_denominator": {
+    "schema_version": "opencode-host-prediction-checkpoint-v1",
+    "checkpoint_id": "71f34ccc7d5347120ac07c2ad4f5206a21c109fc38ab775f26c40d4a1b13e6ff",
+    "submission_sha256": "4f02725dea4325d122a5359f599c0fd449f8e0748bb95f33e7089b55f7c0dbba",
+    "observed_unix": 1788857640.125142,
+    "observed_utc": "2026-09-08T08:54:00.125142+00:00",
+    "started_unix": 1788834886.1833043,
+    "startup_inclusive_elapsed_seconds": 22753.941837787628,
+    "elapsed_basis": "local host observed_unix minus source run started_unix; never backdated",
+    "score_status": "interim",
+    "final": false,
+    "expected_tasks": 120,
+    "completed_tasks": 93,
+    "expected_queries": 172,
+    "completed_queries": 129,
+    "full_denominator_top1_points": 48.0,
+    "full_denominator_top2_points": 48.0,
+    "full_denominator_top1_rate": 0.4,
+    "full_denominator_top2_rate": 0.4,
+    "official_top1_points": null,
+    "official_top2_points": null,
+    "record_count": 129,
+    "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/prediction_checkpoints/4f02725dea4325d122a5359f599c0fd449f8e0748bb95f33e7089b55f7c0dbba.submission.json",
+    "receipt_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/prediction_checkpoints/71f34ccc7d5347120ac07c2ad4f5206a21c109fc38ab775f26c40d4a1b13e6ff.receipt.json"
+  },
+  "limitations": [
+    "Interim full120 reference, not a clean held-out promotion result.",
+    "Uses immutable host observation times; missing earlier checkpoints are unknown, never backdated.",
+    "Checkpoint times include startup and host sync delay.",
+    "Descriptive reporting only; no query-score feedback to generation, candidate selection or scheduling.",
+    "This does not choose a stopping policy or prove a matched speed improvement."
+  ],
+  "source_snapshot_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/checkpoint_efficiency_source_66314dada1166e73cf244e1601441cb871c02945381aecb16ec9e8eaaad14d41.json"
+}

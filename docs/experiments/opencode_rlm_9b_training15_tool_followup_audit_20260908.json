@@ -1,0 +1,327 @@
+{
+  "schema_version": "opencode-rlm-9b-tool-followup-audit-v1",
+  "generated_utc": "2026-09-08T07:02:22.424947+00:00",
+  "scope": {
+    "selected_task_ids": [
+      "332efdb3",
+      "4258a5f9"
+    ],
+    "query_solution_content_loaded": false,
+    "query_labels_loaded": false,
+    "host_scores_loaded": false,
+    "runner_evaluator_gpu_scheduler_edited": false
+  },
+  "source": {
+    "archive_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_qwen35_9b_training15_l4_20260908/pilot/records.json",
+    "archive_sha256_observed": "5e870b1f048afae00900d52fffc4ae40a92c005b965fa3d6b0e7fbc5646f0d1d",
+    "archive_bytes_observed": 517654,
+    "archive_record_count_observed": 5,
+    "selected_records_sha256": "40eb260e55d7b385c3653027c50de7f5b4a2aed084984b4e68763e9aca95d42c",
+    "note": "The pilot archive was live and grew while these reads occurred. The selected-record digest remained stable; only the two named records are analyzed."
+  },
+  "records": [
+    {
+      "task_id": "332efdb3",
+      "seconds": 183.59,
+      "settings_flags": {
+        "model_id": "qwen35-9b-l4-tp2-context65536",
+        "opencode_variant": "xhigh",
+        "context_size": 65536,
+        "output_limit": 32768,
+        "raw_tool_recovery_rounds": 4,
+        "solver_tool_first": false,
+        "solver_use_precommit_reasoning": false,
+        "structured_synthesis_prompt": false,
+        "detailed_training_feedback": true,
+        "prompt_only_test_inputs": true,
+        "sandboxed": true,
+        "sandbox_network_mode": "landlock",
+        "post_code_second_candidate": false
+      },
+      "prompt_metadata": {
+        "characters": 2697,
+        "sha256": "cf22c83b55dbe8c7fbe71ff30f14d9516837d2016a08a5f19bec787195ee4a8f",
+        "repl_instruction_mentions": 5,
+        "helper_instruction_mentions": 4,
+        "glob_instruction_mentions": 0
+      },
+      "stage": {
+        "segments": 1,
+        "literal_tool_replays": 0,
+        "native_mutation_journal_entries": 0,
+        "tool_names": [
+          "bash",
+          "read",
+          "read",
+          "read",
+          "bash",
+          "edit"
+        ],
+        "tool_statuses": [
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed"
+        ],
+        "bash_calls": [
+          {
+            "command_chars": 95,
+            "command_sha256": "5c26e341582338fc98955860cf6a8bcb69c6876e5db3c45d4a2383f8fc4f99f6",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          },
+          {
+            "command_chars": 366,
+            "command_sha256": "55a8ed835937ad0b2691bf8c6192b399f9d91e4faf4a45c18f85ef93e2539faa",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          }
+        ],
+        "first_glob": null,
+        "rlm": {
+          "enabled": true,
+          "max_depth": 1,
+          "helper_calls": 0,
+          "helper_usage_incomplete": 0
+        },
+        "workspace_preflight_rlm": {
+          "rlm_max_calls": 2,
+          "rlm_max_depth": 1,
+          "rlm_helper_reasoning_effort": null,
+          "rlm_helper_thinking_budget": null,
+          "landlock_rlm_bridge": true,
+          "passed": true
+        },
+        "training_snapshot_count": 2,
+        "source_snapshot_count": 2
+      }
+    },
+    {
+      "task_id": "4258a5f9",
+      "seconds": 275.65,
+      "settings_flags": {
+        "model_id": "qwen35-9b-l4-tp2-context65536",
+        "opencode_variant": "xhigh",
+        "context_size": 65536,
+        "output_limit": 32768,
+        "raw_tool_recovery_rounds": 4,
+        "solver_tool_first": false,
+        "solver_use_precommit_reasoning": false,
+        "structured_synthesis_prompt": false,
+        "detailed_training_feedback": true,
+        "prompt_only_test_inputs": true,
+        "sandboxed": true,
+        "sandbox_network_mode": "landlock",
+        "post_code_second_candidate": false
+      },
+      "prompt_metadata": {
+        "characters": 2653,
+        "sha256": "9b769d02139939b2eab5052d8cc6f5e2989f9bf98a4751e5ef105950ec310195",
+        "repl_instruction_mentions": 5,
+        "helper_instruction_mentions": 4,
+        "glob_instruction_mentions": 0
+      },
+      "stage": {
+        "segments": 1,
+        "literal_tool_replays": 0,
+        "native_mutation_journal_entries": 0,
+        "tool_names": [
+          "glob",
+          "bash",
+          "read",
+          "read",
+          "read",
+          "bash",
+          "bash",
+          "bash",
+          "bash",
+          "write"
+        ],
+        "tool_statuses": [
+          "error",
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed",
+          "completed"
+        ],
+        "bash_calls": [
+          {
+            "command_chars": 95,
+            "command_sha256": "c04b6cd7539ec647ce367c949819a7105fafb14ed2eea3d73e939a852778ffd9",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          },
+          {
+            "command_chars": 774,
+            "command_sha256": "b77e5ce14cc23334335c73e4d5e1c7e1b83e0a9febc756571901e6c67ecfec85",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          },
+          {
+            "command_chars": 1214,
+            "command_sha256": "3a4b59a26026c5b87bd8a7b651b63945a9ca7de19db040fb0d4bdc508b839902",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          },
+          {
+            "command_chars": 1329,
+            "command_sha256": "c53ad47f0feb56315ece5f1676bc6842909c2b7f529c1c0be50c07beba3b5ca6",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          },
+          {
+            "command_chars": 1352,
+            "command_sha256": "15877cc2529c3a6e101e6dc0e3349d5116da0dffa4e7e76b0b54fe60f99d79b7",
+            "literal_arc_training_repl_name_present": false,
+            "literal_llm_query_name_present": false
+          }
+        ],
+        "first_glob": {
+          "pattern": "*.py",
+          "path_argument_present": false,
+          "status": "error",
+          "output_chars": 0,
+          "error_field_present": false,
+          "error_value": null
+        },
+        "rlm": {
+          "enabled": true,
+          "max_depth": 1,
+          "helper_calls": 0,
+          "helper_usage_incomplete": 0
+        },
+        "workspace_preflight_rlm": {
+          "rlm_max_calls": 2,
+          "rlm_max_depth": 1,
+          "rlm_helper_reasoning_effort": null,
+          "rlm_helper_thinking_budget": null,
+          "landlock_rlm_bridge": true,
+          "passed": true
+        },
+        "training_snapshot_count": 2,
+        "source_snapshot_count": 2
+      }
+    }
+  ],
+  "harness_evidence": {
+    "trace_extractor_path": "src/modules/opencode_arc_runner.py",
+    "trace_extractor_lines": "494-512",
+    "trace_fields_retained": [
+      "name",
+      "arguments",
+      "output",
+      "status",
+      "call_id"
+    ],
+    "native_error_retained": false,
+    "implication": "The selected glob status=error and empty output are observable, but the native tool error reason is not recoverable from this archive.",
+    "literal_replay_path": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "literal_replay_lines": "1380-1385",
+    "literal_replay_supports_pattern_only_glob": true,
+    "selected_records_literal_replays": [
+      0,
+      0
+    ],
+    "native_error_recovered": true,
+    "remote_event_log_path": "/workspace/opencode_rlm_qwen35_9b_training15_l4_20260908/pilot/scratch/scratch_4258a5f9/.sandbox/solver.events.jsonl",
+    "remote_event_line": 2,
+    "native_glob_error": "ripgrep execution failed",
+    "remote_rg_command_resolution": "no rg executable resolved",
+    "remote_rg_executable_found_under_usr_or_opt": false,
+    "classification": "runtime-image/tool-dependency failure; not evidence that the pattern was malformed",
+    "future_runner_fix": {
+      "status": "implemented_in_current_future_workspace_only",
+      "behavior": "extract_opencode_tool_trace adds state.error only when non-null; successful trace entries retain the historical key set.",
+      "runner_path": "src/modules/opencode_arc_runner.py",
+      "regression_path": "src/tests/test_opencode_arc_runner.py",
+      "regression_name": "test_extract_opencode_tool_trace_retains_native_error_only_when_present",
+      "validation": [
+        "PYTHONPATH=. pytest -q src/tests/test_opencode_arc_runner.py (49 passed, 1 skipped)",
+        "PYTHONPATH=. pytest -q src/tests/test_eval_opencode_precommit_reconcile_arc2.py (75 passed)"
+      ],
+      "active_bundle_resynced": false,
+      "active_gpu_or_runtime_changed": false
+    }
+  },
+  "rlm_instrumentation_evidence": {
+    "implementation_path": "scripts/arc_rlm_support.py",
+    "implementation_lines": [
+      "55-105",
+      "106-160"
+    ],
+    "prompt_exposes_persistent_repl": true,
+    "prompt_exposes_helper_api": true,
+    "configured_max_calls": 2,
+    "configured_max_tokens": 8192,
+    "configured_call_seconds": 90,
+    "seed_rule": "config seed + completed-call-count + 1",
+    "journal_events": [
+      "started",
+      "finished"
+    ],
+    "journal_fields": [
+      "usage",
+      "usage_incomplete",
+      "finish_reason",
+      "terminal_marker_seen",
+      "response_complete",
+      "complete_answer_delivered",
+      "error",
+      "max_tokens",
+      "thinking_token_budget",
+      "reasoning_effort",
+      "seconds"
+    ],
+    "selected_helper_calls": [
+      0,
+      0
+    ],
+    "recorded_source_hashes": {
+      "scripts/arc_training_repl.py": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e",
+      "scripts/arc_rlm_support.py": "756efd1f613437865bcb1909dfa2413f77cdd59852d7719136dee293b19bf594"
+    },
+    "current_source_hashes_match_recorded": true,
+    "config_seed_rule": "helper request body sets seed = config seed + call count + 1",
+    "seed_recorded_in_helper_event": false,
+    "actual_helper_seed_observed_in_selected_records": false,
+    "relay_seed_override_possible": "LocalModelRelay may replace request seed from ARC_OPENCODE_SAMPLING_SEED before forwarding.",
+    "actual_transmitted_seed_provenance": "unobserved because selected records contain zero helper calls and do not retain helper HTTP payloads."
+  },
+  "conclusion": {
+    "glob_cause_classification": "The authoritative remote event records status=error, error=\"ripgrep execution failed\", and empty output for the native glob request. The L4 image has no rg executable resolved in PATH and no executable rg found under /usr or /opt at the checked depth. This is a runtime-image/tool-dependency failure; the pattern is not evidence of a malformed request.",
+    "inspection_cause_classification": "Repeated inspection is primarily trajectory behavior, not a harness replay loop: both records have one segment, zero literal tool replays, and zero native mutation-journal entries. The second record performs a training diagnostic, a failed training check, a repair, and a passing check before writing the candidate.",
+    "context_access_classification": "The task prompt explicitly exposes the persistent training REPL, the train list-of-dictionaries schema, llm_query(question, context), the two-call/8192-token/90-second helper allowance, and the no-query-input rule. The runner also provides helper start/finish journaling. The selected records contain no helper calls or REPL/helper stage. The helper source computes a config-derived seed for a request, but the event record does not store that seed and LocalModelRelay can override it from ARC_OPENCODE_SAMPLING_SEED; actual transmitted seed is therefore unverified here.",
+    "observability_gap": "The reduced trace drops native tool error fields, but the remote event log recovered the exact glob error. Future receipts should retain the error field directly. Separately, helper journaling should record the actual transmitted seed or a host relay receipt when a helper request is used."
+  },
+  "next_single_factor_experiment": {
+    "name": "one-required-helper-call",
+    "control": "Current optional-helper prompt and configuration.",
+    "treatment": "Same model, panel, concurrency, context/output limits, seed, sandbox, and stopping rules, with one prompt-only instruction requiring exactly one REPL summary cell followed by exactly one llm_query call before solver.py is written.",
+    "fixed_helper_contract": {
+      "calls": 1,
+      "max_tokens": 8192,
+      "deadline_seconds": 90,
+      "seed_rule": "existing config seed + 1"
+    },
+    "measure": [
+      "helper started/finished/complete_answer_delivered",
+      "helper usage and elapsed seconds",
+      "native tool calls and errors",
+      "time to first training-verified artifact",
+      "startup-inclusive task completion",
+      "training-panel correctness only after the run"
+    ],
+    "success_rule": "Promote only if the required-helper arm improves matched training-panel quality at a fixed startup-inclusive budget or preserves quality with a measured reduction in solver/tool time. Do not attribute a gain if the helper call is empty, incomplete, or unjournaled.",
+    "why_this_factor": "The helper path is completely untested in these trajectories, but the native glob failure is now explained by a missing remote ripgrep dependency. Fixing and instrumenting that runtime issue first prevents a tooling failure from contaminating the helper comparison.",
+    "precondition": "The future workspace now retains native state.error and has a regression for an error-status tool with empty output. The deployment image still needs ripgrep or a native-glob fallback before any active run uses glob. Then pass a two-task helper delivery canary that records request seed, response content presence, terminal marker, finish reason, usage, and elapsed time. Only then run the forced-helper comparison."
+  },
+  "remote_error_receipt": "docs/experiments/opencode_rlm_9b_glob_error_receipt_20260908.json",
+  "external_delivery_caveat": "A parent audit reports 9 of 10 recent GH helper attempts timed out before content. Treat that as a delivery canary issue, not evidence about helper reasoning quality; the forced-helper arm below should run only after a successful content-and-terminal-marker canary."
+}

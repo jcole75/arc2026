@@ -1,0 +1,66 @@
+{
+  "schema": "rlm-full120-interim-resource-audit-v1",
+  "observed_utc": "2026-09-08T07:54:49.991620+00:00",
+  "source_generated_utc": "2026-09-08T07:54:30.726596+00:00",
+  "source_status_sha256": "c45026b00c352dd0fa9d06307a4b2a8bbddadc42956ef5aa27afdb9fb9ecb865",
+  "source_snapshot": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/research_snapshots/c45026b00c352dd0fa9d06307a4b2a8bbddadc42956ef5aa27afdb9fb9ecb865.status.json",
+  "status": "running",
+  "completed_tasks": 81,
+  "expected_tasks": 120,
+  "official_top2_points_banked": 40.0,
+  "official_top2_full_denominator_rate": 0.3333333333333333,
+  "wall_seconds_startup_inclusive": 19184.523070812225,
+  "reported_tokens": {
+    "available": true,
+    "exact": false,
+    "incomplete": true,
+    "root_usage_incomplete": true,
+    "usage_basis": "Reported completed steps; unfinished or interrupted generations may be omitted",
+    "prompt": 37402602,
+    "completion": 10802839,
+    "total": 48205441,
+    "root_prompt": 37401803,
+    "root_completion": 10802586,
+    "helper_prompt": null,
+    "helper_completion": null,
+    "helper_calls": 14,
+    "helper_calls_observed": 14,
+    "helper_active_calls": 0,
+    "helper_calls_timed_out": 13,
+    "helper_failed_calls": 0
+  },
+  "completed_task_seconds": {
+    "n": 81,
+    "min": 224.4,
+    "median": 2084.17,
+    "p90": 5112.98,
+    "max": 7991.92,
+    "sum": 210023.75
+  },
+  "completed_task_reported_completion_tokens": {
+    "n": 81,
+    "min": 10833.0,
+    "median": 111217.0,
+    "p90": 264608.0,
+    "max": 421580.0,
+    "sum": 10802586.0
+  },
+  "completed_task_reported_total_tokens": {
+    "n": 81,
+    "min": 76341.0,
+    "median": 494908.0,
+    "p90": 1174621.0,
+    "max": 1841253.0,
+    "sum": 48204389.0
+  },
+  "completed_tasks_training_verified": 81,
+  "helper_calls_observed": 14,
+  "helper_calls_timed_out": 13,
+  "limitations": [
+    "Interim completed-task distribution is biased toward tasks that finished earlier.",
+    "Task durations overlap under concurrency; their sum is not run wall time.",
+    "Reported tokens are lower bounds, not full server compute or unique input tokens.",
+    "Public evaluation tasks have mixed research exposure; this aggregate is not a clean held-out promotion result.",
+    "This host-only report is not sent to generation or used to select candidates/tasks."
+  ]
+}

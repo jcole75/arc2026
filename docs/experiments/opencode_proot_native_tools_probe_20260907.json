@@ -1,0 +1,168 @@
+{
+  "artifacts": {
+    "bwrap": {
+      "path": "/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/qwen38-runtime/bwrap",
+      "sha256": "d78807229d616606e339c5988392b9e0ab4a6a6998fa51e4590837f426a12fca",
+      "used_by_probe": false,
+      "version": {
+        "error": "[Errno 13] Permission denied: '/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/qwen38-runtime/bwrap'",
+        "ok": false
+      }
+    },
+    "opencode": {
+      "path": "/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/qwen38-runtime/opencode",
+      "sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+      "version": {
+        "ok": true,
+        "returncode": 0,
+        "stderr": "",
+        "stdout": "1.18.21"
+      }
+    },
+    "proot": {
+      "path": "/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/qwen38-runtime/proot",
+      "sha256": "198525ee66c651cb9f93a4122509d0d9b767ff14e8bc17dab635993c836deb6a",
+      "version": {
+        "ok": true,
+        "returncode": 0,
+        "stderr": "",
+        "stdout": "_____ _____              ___\n|  __ \\  __ \\_____  _____|   |_\n|   __/     /  _  \\/  _  \\    _|\n|__|  |__|__\\_____/\\_____/\\____| 5.1.0\n\nbuilt-in accelerators: process_vm = yes, seccomp_filter = no\n\nVisit http://proot.me for help, bug reports, suggestions, patchs, ...\nCopyright (C) 2014 STMicroelectronics, licensed under GPL v2 or later."
+      }
+    }
+  },
+  "baseline_trace": {
+    "native_read_error_count": 8,
+    "native_read_error_excerpt": "{\"type\":\"tool_use\",\"timestamp\":1788226226996,\"sessionID\":\"ses_fa56a4a60ffezUeoF4jlEsV6b5\",\"part\":{\"type\":\"tool\",\"tool\":\"read\",\"callID\":\"rqeIXt6myeV3lKK8BLglRcVEmSLrufHh\",\"state\":{\"status\":\"error\",\"input\":{\"filePath\":\"/workspace/README.md\"},\"error\":\"File not found: /workspace/README.md\\n\\nDid you mean one of these?\\n/workspace/README.md\",\"time\":{\"start\":1788226226982,\"end\":1788226226992}},\"id\":\"prt_05a96c8c5001D6ETshANnLUlfs\",\"sessionID\":\"ses_fa56a4a60ffezUeoF4jlEsV6b5\",\"messageID\":\"msg_05a96bfcd",
+    "path": "/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/opencode-workspaces/scratch_16de56c4/.sandbox/solver.events.jsonl",
+    "sha256": "bea0d10d59f3caa0840799e40cd5db46ff1f8ffc7a1429074b3bf9a09c5b1c86"
+  },
+  "created_unix": 1788789325.1861997,
+  "model_server": "local fake OpenAI-compatible SSE endpoint; no real model",
+  "probe": {
+    "command": [
+      "/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/qwen38-runtime/proot",
+      "-v",
+      "-1",
+      "-r",
+      "/tmp/opencode-proot-native-tools-4mal7e_f/.arc-proot-roots/bee8d3a87e30e5c26373",
+      "-b",
+      "/usr:/usr",
+      "-b",
+      "/dev/null:/dev/null",
+      "-b",
+      "/dev/urandom:/dev/urandom",
+      "-b",
+      "/dev/random:/dev/random",
+      "-b",
+      "/tmp/opencode-proot-native-tools-4mal7e_f/workspace:/workspace",
+      "-b",
+      "/etc/hosts:/etc/hosts",
+      "-b",
+      "/etc/nsswitch.conf:/etc/nsswitch.conf",
+      "-b",
+      "/run/systemd/resolve/stub-resolv.conf:/etc/resolv.conf",
+      "-b",
+      "/etc/passwd:/etc/passwd",
+      "-b",
+      "/etc/group:/etc/group",
+      "-b",
+      "/usr/share/zoneinfo/America/Chicago:/etc/localtime",
+      "-b",
+      "/etc/ld.so.cache:/etc/ld.so.cache",
+      "-b",
+      "/proc:/proc",
+      "-b",
+      "/home/jcole75/arc2026/eval_out/qwen38_kaggle_v23_visible_l4_smoke_20260831/visible_output/qwen38-runtime/opencode:/opt/opencode",
+      "-w",
+      "/workspace",
+      "/usr/bin/env",
+      "-i",
+      "HOME=/workspace/.home",
+      "XDG_CONFIG_HOME=/workspace/.config",
+      "XDG_DATA_HOME=/workspace/.local/share",
+      "XDG_CACHE_HOME=/workspace/.cache",
+      "TMPDIR=/workspace/.tmp",
+      "TMP=/workspace/.tmp",
+      "TEMP=/workspace/.tmp",
+      "PATH=/usr/bin:/bin:/opt",
+      "LANG=C.UTF-8",
+      "PYTHONNOUSERSITE=1",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "NO_PROXY=127.0.0.1,localhost,::1",
+      "HTTP_PROXY=",
+      "HTTPS_PROXY=",
+      "ALL_PROXY=",
+      "/opt/opencode",
+      "run",
+      "--pure",
+      "--dir",
+      "/workspace",
+      "--model",
+      "probe/test",
+      "--variant",
+      "xhigh",
+      "--auto",
+      "--format",
+      "json",
+      "--title",
+      "proot-native-tools-probe",
+      "Use bash to read solver.py, then replace that existing file with the write tool. Do not use the native read or edit tools.\n\nKaggle PRoot hardened-shell note: this stage's shell permission is preserved only\nbecause the notebook startup hardening probe verified that the bundled PRoot blocks\nforeign `/proc/<pid>` access and the outer runtime is offline. Native read is\ndisabled because Bun's file-stat path cannot reliably see existing bind-mounted\nworkspace files in this runtime. Use shell to read workspace files and native write\nor the atomic commit tool to mutate them, only within the current workspace. Avoid\nthe native edit tool for this path-compatibility reason. This is a diagnostic\nworkaround rather than a security boundary; external-directory and web tools remain\ndenied. The process starts there; prefer relative workspace paths. The `python3`\ncommand is the verified read-only interpreter. The host evaluator will still rerun\ntests.py and solver.py independently in a proc-free sandbox and return any error in\na repair turn."
+    ],
+    "elapsed_seconds": 3.3758476919974783,
+    "fake_model_requests": 3,
+    "permission_after": {
+      "*": "allow",
+      "bash": "allow",
+      "edit": "allow",
+      "external_directory": "deny",
+      "read": "deny",
+      "webfetch": "deny",
+      "websearch": "deny",
+      "write": "allow"
+    },
+    "permission_before": {
+      "*": "allow",
+      "bash": "allow",
+      "edit": "allow",
+      "external_directory": "deny",
+      "read": "allow",
+      "webfetch": "deny",
+      "websearch": "deny",
+      "write": "allow"
+    },
+    "permission_for_probe": {
+      "*": "allow",
+      "bash": "allow",
+      "edit": "allow",
+      "external_directory": "deny",
+      "read": "deny",
+      "webfetch": "deny",
+      "websearch": "deny",
+      "write": "allow"
+    },
+    "returncode": 0,
+    "sandbox": "PRoot",
+    "shell_allowed": true,
+    "solver_after": "def transform(grid):\n    return grid\n",
+    "solver_after_sha256": "30cf2f62449a8664cf9f9c677f2a642d79662deee72ec5c15c7e9293101a2f78",
+    "solver_before": "stub solver before native write\n",
+    "solver_before_sha256": "acec2d86f5fd8449347ebfdf55ea1e773c388347bca880d43fbfb257798e735e",
+    "stderr_tail": "",
+    "stdout_tail": "{\"type\":\"step_start\",\"timestamp\":1788789324348,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26fa20001CsWiCwh4L5FLjF\",\"messageID\":\"msg_07c26f7fa0013vo27GW7owXlbR\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"step-start\"}}\n{\"type\":\"tool_use\",\"timestamp\":1788789324482,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"type\":\"tool\",\"tool\":\"bash\",\"callID\":\"probe-bash\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"cat solver.py\"},\"output\":\"stub solver before native write\\n\",\"metadata\":{\"output\":\"stub solver before native write\\n\",\"exit\":0,\"truncated\":false},\"title\":\"cat solver.py\",\"time\":{\"start\":1788789324451,\"end\":1788789324458}},\"id\":\"prt_07c26fa27001lsICYe1NjOv8KE\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"messageID\":\"msg_07c26f7fa0013vo27GW7owXlbR\"}}\n{\"type\":\"step_finish\",\"timestamp\":1788789324482,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26faae001IOZ9i2HrgPFKTK\",\"reason\":\"tool-calls\",\"messageID\":\"msg_07c26f7fa0013vo27GW7owXlbR\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"step-finish\",\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"write\":0,\"read\":0}},\"cost\":0}}\n{\"type\":\"step_start\",\"timestamp\":1788789324574,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26fb12001RU4jM5rTmAufjN\",\"messageID\":\"msg_07c26fabc001i4w155YhVgbxT9\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"step-start\"}}\n{\"type\":\"tool_use\",\"timestamp\":1788789324625,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"type\":\"tool\",\"tool\":\"write\",\"callID\":\"probe-write\",\"state\":{\"status\":\"completed\",\"input\":{\"filePath\":\"/workspace/solver.py\",\"content\":\"def transform(grid):\\n    return grid\\n\"},\"output\":\"Wrote file successfully.\",\"metadata\":{\"diagnostics\":{},\"filepath\":\"/workspace/solver.py\",\"exists\":true,\"truncated\":false},\"title\":\"workspace/solver.py\",\"time\":{\"start\":1788789324571,\"end\":1788789324609}},\"id\":\"prt_07c26fb15001U1gYHN4ZkYG0ps\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"messageID\":\"msg_07c26fabc001i4w155YhVgbxT9\"}}\n{\"type\":\"step_finish\",\"timestamp\":1788789324625,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26fb43001S7uc5hv9AXubpb\",\"reason\":\"tool-calls\",\"messageID\":\"msg_07c26fabc001i4w155YhVgbxT9\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"step-finish\",\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"write\":0,\"read\":0}},\"cost\":0}}\n{\"type\":\"step_start\",\"timestamp\":1788789324720,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26fb9d001TdxcYGNnLtRfj2\",\"messageID\":\"msg_07c26fb4b0016Vx3KNWmircQ09\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"step-start\"}}\n{\"type\":\"text\",\"timestamp\":1788789324720,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26fb9f001cc4Rbg0VcPPKey\",\"messageID\":\"msg_07c26fb4b0016Vx3KNWmircQ09\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"text\",\"text\":\"probe complete\",\"time\":{\"start\":1788789324703,\"end\":1788789324707}}}\n{\"type\":\"step_finish\",\"timestamp\":1788789324720,\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"part\":{\"id\":\"prt_07c26fba50011yOEyV0g57rsTQ\",\"reason\":\"stop\",\"messageID\":\"msg_07c26fb4b0016Vx3KNWmircQ09\",\"sessionID\":\"ses_f83d90bebffeNz9pwW3Z3YjOdQ\",\"type\":\"step-finish\",\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"write\":0,\"read\":0}},\"cost\":0}}\n",
+    "timed_out": false,
+    "tool_sequence": [
+      "bash",
+      "write"
+    ],
+    "validation": {
+      "bash_read_after_start": true,
+      "bash_read_observed_existing_content": true,
+      "native_read_or_edit_used": false,
+      "native_write_did_not_require_native_read": true,
+      "native_write_followed_bash": true,
+      "native_write_metadata_exists": true,
+      "native_write_replaced_existing_file": true
+    }
+  },
+  "schema": "opencode_proot_native_tools_probe.v1"
+}

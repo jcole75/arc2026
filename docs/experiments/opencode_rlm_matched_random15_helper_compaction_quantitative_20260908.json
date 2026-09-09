@@ -1,0 +1,98 @@
+{
+  "schema": "opencode-rlm-matched-random15-helper-compaction-quantitative-v1",
+  "created_utc": "2026-09-08T20:12:49Z",
+  "corrected_utc": "2026-09-08T20:19:27Z",
+  "scope": {
+    "arm": "Qwen3.8-27B text RLM",
+    "run_id": "opencode_rlm_matched_random15_20260908",
+    "task_count": 15,
+    "query_count": 23,
+    "query_labels_read": false,
+    "query_inputs_read": false,
+    "query_predictions_read": false,
+    "candidate_content_read": false,
+    "gpu_action": false,
+    "queue_or_code_modified": false,
+    "sqlite_query_only": true
+  },
+  "run": {
+    "startup_inclusive_seconds": 7837.533213853836,
+    "official_top2_points": 7.5,
+    "native_cost_generated_utc": "2026-09-08T17:39:58.891323+00:00",
+    "sqlite_audit_generated_utc": "2026-09-08T18:15:11.369298+00:00"
+  },
+  "native_cost": {
+    "root_solver": {
+      "messages": 571,
+      "input_tokens": 12648432,
+      "output_tokens": 1969811,
+      "message_wall_seconds_sum": 29186.407
+    },
+    "native_compaction": {
+      "messages": 110,
+      "input_tokens": 2494789,
+      "output_tokens": 1150870,
+      "message_wall_seconds_sum": 14360.288
+    },
+    "combined": {
+      "messages": 681,
+      "input_tokens": 15143221,
+      "output_tokens": 3120681,
+      "message_wall_seconds_sum": 43546.695
+    },
+    "compaction_fraction_of_summed_message_wall": 0.3297675747838039,
+    "compaction_fraction_of_assistant_output_tokens": 0.3687880946498537,
+    "per_task_largest_compaction_wall_seconds": [
+      {"task_id": "6e4f6532", "seconds": 3533.273},
+      {"task_id": "faa9f03d", "seconds": 2592.107},
+      {"task_id": "4c7dc4dd", "seconds": 1923.875},
+      {"task_id": "2d0172a1", "seconds": 1739.054}
+    ],
+    "interpretation": "Summed message wall overlaps at concurrency 15 and is not a wall-time savings estimate."
+  },
+  "depth_one_helper": {
+    "call_count": 4,
+    "terminal_unique_stage_count": 4,
+    "terminal_raw_stage_rows": 7,
+    "terminal_duplicate_stage_rows_from_multi_query_tasks": 3,
+    "terminal_helper_task_ids": ["2d0172a1", "aa4ec2a5", "dd6b8c4b", "faa9f03d"],
+    "terminal_stage_call_join": "task_id + stage name rlm_helper_1 + started_unix matches the four helper journal task IDs and timings",
+    "call_wall_seconds_sum": 360.01933765411377,
+    "min_call_seconds": 90.00180149078369,
+    "max_call_seconds": 90.0063750743866,
+    "reasoning_characters": 62672,
+    "final_content_characters": 0,
+    "usage_records_present": 0,
+    "final_answers_delivered": 0,
+    "trajectory_stage_count": 2,
+    "trajectory_stage_wall_seconds": 180.01267790794373,
+    "trajectory_snapshot": "interim 16:22 snapshot with 11 unique tasks",
+    "accounting_gap": "The terminal archive resolves the earlier interim stage/call join. Critical-path overlap and counterfactual wall savings remain unmeasured."
+  },
+  "helper_speed_sensitivity": {
+    "interim_mapped_stage_subset_seconds": 180.01267790794373,
+    "interim_mapped_stage_subset_wall_fraction": 0.022968027438754382,
+    "terminal_observed_unique_stage_wall_seconds": 360.01933765411377,
+    "terminal_observed_unique_stage_wall_fraction": 0.0459352870132319,
+    "all_terminal_helper_stages_zero_latency_fixed_trace_sensitivity_speedup": 1.0481469300645532,
+    "interpretation": "The terminal stage/call join is resolved, but overlap and counterfactual critical-path effect are not. Removing all four durations is a loose fixed-trace sensitivity, not a causal bound or measured 9B projection."
+  },
+  "provenance": {
+    "native_cost": "docs/experiments/opencode_rlm_random15_final_native_cost_20260908.json",
+    "sqlite_cost": "docs/experiments/opencode_rlm_matched_random15_final_native_sqlite_20260908.json",
+    "helper_metadata": "docs/experiments/opencode_rlm_matched_random15_behavior_audit_20260908.json",
+    "trajectory": "docs/experiments/opencode_matched_random15_rlm_trajectory_audit_20260908.json",
+    "final_comparison": "docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+    "terminal_records": {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+      "sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412"
+    }
+  },
+  "limitations": [
+    "Native message wall includes overlap and serving wait.",
+    "Helper usage is missing because all four calls timed out before usage/finish metadata.",
+    "Compaction removal is not a valid counterfactual without preserving context capacity and root behavior.",
+    "The interim trajectory and terminal records use different stage granularity; terminal task/stage metadata resolves identity, but no critical-path intervals were retained.",
+    "No 9B helper speed multiplier was measured on the same GH200 and root workload."
+  ]
+}

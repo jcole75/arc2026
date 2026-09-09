@@ -1,0 +1,385 @@
+{
+  "schema": "opencode-grpo-timeout-addendum-v1",
+  "generated_utc": "2026-09-08T02:05:48Z",
+  "scope": "Read-only audit of the recent Qwen 9B/27B GRPO, distillation, direct self-distillation, and ARC-2 support-fold generation artifacts. This addendum classifies explicit stage limits, outer process cutoffs, nested worker timeouts, and missing task records. It does not launch, stop, score with query labels, or modify any active run.",
+  "source_audit": {
+    "path": "docs/experiments/opencode_timeout_censoring_audit_20260908.json",
+    "sha256": "9f503ff42e764e669cc4c0174164838668423db917a4e6e784a8c896a88bea3d",
+    "version": "v2",
+    "scope_note": "The source audit is a discovery index; this file independently reads the listed records, generation markers, execution settings, plans, and result files. Nested outer AIRV attempt journals are summarized without copying prompts or labels."
+  },
+  "method": {
+    "record_coverage": "records.json task groups / planned task count; missing groups are not treated as model failures with an observed answer",
+    "outer_cutoff_evidence": "GENERATION_EXIT_CODE=137, freeze time beyond the startup-inclusive budget, and incomplete last checkpoint; where the exit marker is absent, the classification is explicitly marked inferred",
+    "nested_timeout_evidence": "count exact timed_out flags and worker_error values containing TimeoutExpired; training-verification mismatch errors are not counted as timeouts",
+    "label_safety": "No public-evaluation query labels or per-item gold outputs were read by this audit"
+  },
+  "arms": [
+    {
+      "id": "support-base27-r0",
+      "family": "arc2_support_fold",
+      "panel": {"source": "ARC-AGI-2 support fold", "tasks": 15, "queries": 15},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_base27_v1_20260907/base27-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_base27_v1_20260907/base27-r0/pilot/records.json",
+        "result": "eval_out/arc2_eval_support_fold_hard15_base27_v1_20260907/RESULT.json",
+        "plan": "eval_out/arc2_eval_support_fold_hard15_base27_v1_20260907/PLAN.json",
+        "records_sha256": "0d73b640a74e4365f91a852acf120106aaca74dc15fed4187eaa110ec4923e47",
+        "result_sha256": "fa68fed05d1b5c8dd4d61eac8996285d6aa5e805d7141a6f04644a5c5c0519b7",
+        "plan_sha256": "70b1a7b92eb861514931588122485c0d836aa4c3f4b6226bf7a247fdb0a4e218"
+      },
+      "config": {"model": "base27-hard-support15", "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 2, "missing_tasks": 13, "outer_airv_attempts": 31, "training_verified_attempts": 2, "last_checkpoint_record_count": 2, "elapsed_to_freeze_seconds": 628.971, "generation_exit_code": 137, "generation_frozen": "2026-09-07T08:21:30+00:00", "official_equivalent_top1_points": 2.0, "official_equivalent_top2_points": 2.0, "official_equivalent_top1": 0.13333333333333333, "official_equivalent_top2": 0.13333333333333333, "official_score_in_result": true},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No inner timeout marker; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 2/15 official-equivalent score is valid over the scheduled 15-task denominator, but the run has only 2/15 completed verified records and therefore mixes model quality with the short fixed budget and coverage."
+    },
+    {
+      "id": "support-base27rewrite-r0",
+      "family": "arc2_support_fold",
+      "panel": {"source": "ARC-AGI-2 support fold", "tasks": 15, "queries": 15},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907/base27rewrite-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907/base27rewrite-r0/pilot/records.json",
+        "result": "eval_out/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907/RESULT.json",
+        "plan": "eval_out/arc2_eval_support_fold_hard15_base27_rewrite_v1_20260907/PLAN.json",
+        "records_sha256": "a115da3d53fd31865945a96d1197c4d9a80808ca3bf21469bd7fee625c39f574",
+        "result_sha256": "94521e1b6c4d5c42ebb3996522540113fec175849066affd424b6e1d38d8dee5",
+        "plan_sha256": "4e25f5409cb920ef7ec6b28edab27bc0af9a29d968efb65a03a921082532f424"
+      },
+      "config": {"model": "base27-hard-support15", "outer_airv": true, "concurrency": 15, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540, "policy": "pseudocode then translation then training-feedback code rewrite"},
+      "observed": {"completed_records": 2, "missing_tasks": 13, "outer_airv_attempts": 27, "training_verified_attempts": 2, "last_checkpoint_record_count": 2, "elapsed_to_freeze_seconds": 629.035, "generation_exit_code": 137, "generation_frozen": "2026-09-07T08:44:30+00:00", "official_equivalent_top1_points": 2.0, "official_equivalent_top2_points": 2.0, "official_equivalent_top1": 0.13333333333333333, "official_equivalent_top2": 0.13333333333333333, "official_score_in_result": true},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No inner timeout marker; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 2/15 official-equivalent score is valid over the scheduled 15-task denominator, but only 2/15 task records completed before the outer cutoff; its elapsed rate is not a full-panel runtime or solve rate."
+    },
+    {
+      "id": "support-evalsupport-grpo27-r0",
+      "family": "arc2_support_fold",
+      "panel": {"source": "ARC-AGI-2 support fold", "tasks": 15, "queries": 15},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_evalsupport_grpo27_v1_20260907/evalsupport-grpo27-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_evalsupport_grpo27_v1_20260907/evalsupport-grpo27-r0/pilot/records.json",
+        "result": "eval_out/arc2_eval_support_fold_hard15_evalsupport_grpo27_v1_20260907/RESULT.json",
+        "plan": "eval_out/arc2_eval_support_fold_hard15_evalsupport_grpo27_v1_20260907/PLAN.json",
+        "records_sha256": "64ffb577576781af17979d3bb312fe4429a2372e8c51f4b92d2085ddfc14df6e",
+        "result_sha256": "1a3fbd7f86923eb8e283b7ee213f202530047d3a44ed0674c35007c1a81ae344",
+        "plan_sha256": "6140fce16d02093b01555c4cad1b615569548b0b220dfaa9b18171037990267e"
+      },
+      "config": {"model": "evalsupport-grpo27-hard-support15", "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 1, "missing_tasks": 14, "outer_airv_attempts": 24, "training_verified_attempts": 1, "last_checkpoint_record_count": 1, "elapsed_to_freeze_seconds": 628.686, "generation_exit_code": 137, "generation_frozen": "2026-09-07T10:32:39+00:00", "official_equivalent_top1_points": 1.0, "official_equivalent_top2_points": 1.0, "official_equivalent_top1": 0.06666666666666667, "official_equivalent_top2": 0.06666666666666667, "official_score_in_result": true},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No inner timeout marker; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 1/15 official-equivalent score is valid over the scheduled 15-task denominator, while only 1/15 task records completed before the outer cutoff; it is a fixed-budget coverage result rather than a complete quality evaluation."
+    },
+    {
+      "id": "support-stagealigned-grpo27-r0",
+      "family": "arc2_support_fold",
+      "panel": {"source": "ARC-AGI-2 support fold", "tasks": 15, "queries": 15},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_stagealigned_grpo27_v1_20260907/stagealigned-grpo27-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_stagealigned_grpo27_v1_20260907/stagealigned-grpo27-r0/pilot/records.json",
+        "result": "eval_out/arc2_eval_support_fold_hard15_stagealigned_grpo27_v1_20260907/RESULT.json",
+        "plan": "eval_out/arc2_eval_support_fold_hard15_stagealigned_grpo27_v1_20260907/PLAN.json",
+        "records_sha256": "f53ac9a5ad246359e7d8ac5451c2d136f97bdc8521e961d9c251fa2ca523d75e",
+        "result_sha256": "50f6bb9387975dc85335cb2ddedd107b342a6b215cb3e35f1f5ed024df08e2e3",
+        "plan_sha256": "a173b6637738c99a3162a986775913d00630204dbebbb74babf60aa080e43877"
+      },
+      "config": {"model": "stagealigned-grpo27-hard-support15", "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 2, "missing_tasks": 13, "outer_airv_attempts": 23, "training_verified_attempts": 2, "last_checkpoint_record_count": 2, "elapsed_to_freeze_seconds": 628.715, "generation_exit_code": 137, "generation_frozen": "2026-09-07T13:52:58+00:00", "official_equivalent_top1_points": 1.0, "official_equivalent_top2_points": 1.0, "official_equivalent_top1": 0.06666666666666667, "official_equivalent_top2": 0.06666666666666667, "official_score_in_result": true},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No inner timeout marker; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 1/15 official-equivalent score is valid over the scheduled 15-task denominator, while only 2/15 task records completed before the outer cutoff. The run cannot separate model quality from fixed-budget coverage."
+    },
+    {
+      "id": "support-stagealigned-matched-base27-r0",
+      "family": "arc2_support_fold",
+      "panel": {"source": "ARC-AGI-2 support fold", "tasks": 15, "queries": 15},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_stagealigned_matched_base27_v1_20260907/stagealignedmatchedbase27-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_stagealigned_matched_base27_v1_20260907/stagealignedmatchedbase27-r0/pilot/records.json",
+        "result": "eval_out/arc2_eval_support_fold_hard15_stagealigned_matched_base27_v1_20260907/RESULT.json",
+        "plan": "eval_out/arc2_eval_support_fold_hard15_stagealigned_matched_base27_v1_20260907/PLAN.json",
+        "records_sha256": "643ad21ccc19814faa3b4251a00c635fdb15b3e5f0d51b9cd597c2e7662d2d1f",
+        "result_sha256": "fb2229817283c617584dd59b1fa757397426fe7e333d8a5ff8f0f41a6f09d0fb",
+        "plan_sha256": "0bfaaafcf52e5c3f3923289bb5b8d2bcbea083cf7b95055885d662e2f39f6bf3"
+      },
+      "config": {"model": "qwen38-nvfp4-base", "adapter_applied": false, "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 1, "missing_tasks": 14, "outer_airv_attempts": 28, "training_verified_attempts": 1, "last_checkpoint_record_count": 1, "elapsed_to_freeze_seconds": 629.342, "generation_exit_code": 137, "generation_frozen": "2026-09-07T14:03:43+00:00", "official_equivalent_top1_points": 1.0, "official_equivalent_top2_points": 1.0, "official_equivalent_top1": 0.06666666666666667, "official_equivalent_top2": 0.06666666666666667, "official_score_in_result": true},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No inner timeout marker; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 1/15 official-equivalent score is valid over the scheduled 15-task denominator, while only 1/15 task records completed before the outer cutoff; the control is useful as a fixed-budget baseline but not as a complete-panel quality estimate."
+    },
+    {
+      "id": "support-stageonly-adapter27-r0",
+      "family": "arc2_support_fold",
+      "panel": {"source": "ARC-AGI-2 support fold", "tasks": 15, "queries": 15},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_stagealigned_stageonly_adapter27_v1_20260907/stagealignedstageonly27-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/arc2_eval_support_fold_hard15_stagealigned_stageonly_adapter27_v1_20260907/stagealignedstageonly27-r0/pilot/records.json",
+        "result": "eval_out/arc2_eval_support_fold_hard15_stagealigned_stageonly_adapter27_v1_20260907/RESULT.json",
+        "plan": "eval_out/arc2_eval_support_fold_hard15_stagealigned_stageonly_adapter27_v1_20260907/PLAN.json",
+        "records_sha256": "b26b0be086a6af62077392fbd78987c93fdcc1bc7c6c83dbcfd2d5055b44d4b8",
+        "result_sha256": "d72df04be6df2a8174fabe3ac8aeeaa8dda63459f8cbb5ea1f551f32282fdcb4",
+        "plan_sha256": "140374fe5f77ab7c88021f933087d1a93a83ab94fbf0bf01dbd3a715ad60abb8"
+      },
+      "config": {"pseudocode_model": "stagealigned-grpo27-hard-support15", "code_model": "qwen38-nvfp4-base", "adapter_applied_to": ["pseudocode_prepass"], "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 1, "missing_tasks": 14, "outer_airv_attempts": 22, "training_verified_attempts": 2, "last_checkpoint_record_count": 1, "elapsed_to_freeze_seconds": 628.924, "generation_exit_code": 137, "generation_frozen": "2026-09-07T14:14:30+00:00", "official_equivalent_top1_points": 1.0, "official_equivalent_top2_points": 1.0, "official_equivalent_top1": 0.06666666666666667, "official_equivalent_top2": 0.06666666666666667, "official_score_in_result": true},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No inner timeout marker; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "Only 1/15 records survived; the adapter placement cannot be evaluated from this run."
+    },
+    {
+      "id": "9b-concise-r0",
+      "family": "qwen35_9b_distillation",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/concise9b-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/concise9b-r0/pilot/records.json",
+        "result": "eval_out/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/PLAN.json",
+        "records_sha256": "97862b78d69d89b39279be02bdc2292ee8e89fe5a9ae75fcc30752b7d2daf1a7",
+        "result_sha256": "d0397007f79ed26f33efb4665593b6e84a9bdb54390bb4e7e08780cfc255b176",
+        "plan_sha256": "32070e281d35e22dbe69492a4016b68b406302b90563515e8c4f7d2787ef24e1"
+      },
+      "config": {"model": "concise-reasoning-9b-final", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420},
+      "observed": {"completed_records": 2, "missing_tasks": 14, "outer_airv_attempts": 157, "training_verified_attempts": 2, "last_checkpoint_record_count": 2, "elapsed_to_freeze_seconds": 491.357, "generation_exit_code": 137, "generation_frozen": "2026-09-07T07:50:38+00:00", "official_top1_points": 2.0, "official_top2_points": 2.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 1, "worker_timeout_attempts": [{"attempt_index": 105, "task_id": "c803e39c", "view": "rot270"}], "worker_command": "bwrap ... /usr/bin/python3 tests.py", "interpretation": "One nested execution was killed by the fixed 120-second bwrap worker timeout; the outer process then exited 137."},
+      "classification": "explicit_outer_global_cutoff_plus_nested_worker_timeout",
+      "implication": "The 2/16 score is coverage-censored and cannot be compared with the 4/16 matched control as a complete validation result."
+    },
+    {
+      "id": "9b-concise-r1",
+      "family": "qwen35_9b_distillation",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/concise9b-r1",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/concise9b-r1/pilot/records.json",
+        "result": "eval_out/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen35_9b_concise_reasoning_distill_eval_v1_20260907/PLAN.json",
+        "records_sha256": "02c5c53351dc5f2359f3d0ed2fff9df3536fc70774b018e7d388a9e1e3d22eee",
+        "result_sha256": "d0397007f79ed26f33efb4665593b6e84a9bdb54390bb4e7e08780cfc255b176",
+        "plan_sha256": "32070e281d35e22dbe69492a4016b68b406302b90563515e8c4f7d2787ef24e1"
+      },
+      "config": {"model": "concise-reasoning-9b-final", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420, "sampling_seed_offset": 100000},
+      "observed": {"completed_records": 1, "missing_tasks": 15, "outer_airv_attempts": 440, "training_verified_attempts": 1, "last_checkpoint_record_count": 1, "elapsed_to_freeze_seconds": 490.516, "generation_exit_code": 137, "generation_frozen": "2026-09-07T07:58:52+00:00", "official_top1_points": 1.0, "official_top2_points": 1.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 2, "worker_timeout_attempts": [{"attempt_index": 223, "task_id": "7f4411dc", "view": "dmirror"}, {"attempt_index": 232, "task_id": "2b01abd0", "view": "cmirror"}], "worker_command": "bwrap ... /usr/bin/python3 tests.py", "interpretation": "Two nested executions were killed by the fixed 120-second bwrap worker timeout; the outer process then exited 137."},
+      "classification": "explicit_outer_global_cutoff_plus_nested_worker_timeout",
+      "implication": "The 1/16 score is dominated by missing task records and is not evidence that the replicate is intrinsically weaker."
+    },
+    {
+      "id": "9b-stratified-step5",
+      "family": "qwen35_9b_distillation",
+      "panel": {"source": "ARC-AGI-2 public evaluation development cross-validation; holdout30 excluded", "tasks": 15, "queries": 18},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/step5-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/step5-r0/pilot/records.json",
+        "result": "eval_out/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/PLAN.json",
+        "records_sha256": "63545b563224260cfceb73ffe7faf44d7ac2e1ef6cf32a64777f6d94d4dae6a4",
+        "result_sha256": "6483fd7fb5fe823a78724e2998e999137e5ea8b9682184b314d078c3e95a8118",
+        "plan_sha256": "a1d23cae21f42144435a42d6c2f8a3a2c1bf527f3cc4132070572f6b7f43368a"
+      },
+      "config": {"model": "reasoning-distill-9b-step5", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420},
+      "observed": {"completed_records": 0, "missing_tasks": 15, "outer_airv_attempts": 0, "last_checkpoint_record_count": 0, "elapsed_to_freeze_seconds": 466.497, "generation_exit_code": null, "generation_frozen": "2026-09-07T05:49:43+00:00", "official_top1_points": 0.0, "official_top2_points": 0.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No exit marker and no nested timeout marker were retained; the cap was exceeded and zero final records were present."},
+      "classification": "inferred_outer_cutoff_or_queue_failure",
+      "implication": "The zero score is an empty-coverage result, not a model-quality measurement. The exact kill mechanism remains undocumented for this arm."
+    },
+    {
+      "id": "9b-stratified-reason-distill",
+      "family": "qwen35_9b_distillation",
+      "panel": {"source": "ARC-AGI-2 public evaluation development cross-validation; holdout30 excluded", "tasks": 15, "queries": 18},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/reasondistill-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/reasondistill-r0/pilot/records.json",
+        "result": "eval_out/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen35_9b_reasoning_distill_eval_stratified15_v1_20260907/PLAN.json",
+        "records_sha256": "b0966c72145764cb55c57c3a83e3244c4a75db8f27002f79c32e4361c96d68b5",
+        "result_sha256": "6483fd7fb5fe823a78724e2998e999137e5ea8b9682184b314d078c3e95a8118",
+        "plan_sha256": "a1d23cae21f42144435a42d6c2f8a3a2c1bf527f3cc4132070572f6b7f43368a"
+      },
+      "config": {"model": "reasoning-distill-9b-u10", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420},
+      "observed": {"completed_records": 0, "missing_tasks": 15, "outer_airv_attempts": 32, "training_verified_attempts": 0, "last_checkpoint_record_count": 0, "elapsed_to_freeze_seconds": 490.989, "generation_exit_code": null, "generation_frozen": "2026-09-07T06:00:55+00:00", "official_top1_points": 0.0, "official_top2_points": 0.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No exit marker and no nested timeout marker were retained; the cap was exceeded and zero final records were present."},
+      "classification": "inferred_outer_cutoff_or_queue_failure",
+      "implication": "The apparent 0/15 is not a valid comparison with the step-5 precursor because neither arm produced task records."
+    },
+    {
+      "id": "9b-hardmix-8k",
+      "family": "qwen35_9b_distillation",
+      "panel": {"source": "ARC-AGI-2 mixed public training stress panel", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/reasoning64_8k-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/reasoning64_8k-r0/pilot/records.json",
+        "result": "eval_out/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/PLAN.json",
+        "records_sha256": "f60eea7aa9a5b7659e806cbe341d55b0931db1c8c1a24778eae2f4846604e2ea",
+        "result_sha256": "47e24505f7d44a15a79c47e5d15ce80c05baafa589ab791a2b2eaaa35e4a2e21",
+        "plan_sha256": "bcf02ecd5a3e3d493f9418a7c3480607d5265c6f3012b2a5f3a7289ef91df1ee"
+      },
+      "config": {"model": "reasoning-distill-9b-u64-r8192", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420, "reasoning_token_ceiling": 8192, "total_completion_token_ceiling": 16384},
+      "observed": {"completed_records": 0, "missing_tasks": 16, "outer_airv_attempts": 35, "training_verified_attempts": 0, "last_checkpoint_record_count": 0, "elapsed_to_freeze_seconds": 490.384, "generation_exit_code": null, "generation_frozen": "2026-09-07T06:09:11+00:00", "official_top1_points": null, "official_top2_points": null, "reported_tokens": 757367},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 1, "worker_timeout_attempts": [{"attempt_index": 20, "task_id": "e619ca6e", "view": "identity"}], "worker_command": "bwrap ... /usr/bin/python3 tests.py", "interpretation": "One nested execution hit the fixed 120-second bwrap worker timeout; no outer exit marker was retained."},
+      "classification": "inferred_outer_cutoff_or_queue_failure_plus_nested_worker_timeout",
+      "implication": "The two token ceilings cannot be compared by score: neither arm produced a final task record."
+    },
+    {
+      "id": "9b-hardmix-4k",
+      "family": "qwen35_9b_distillation",
+      "panel": {"source": "ARC-AGI-2 mixed public training stress panel", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/reasoning64_4k-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/reasoning64_4k-r0/pilot/records.json",
+        "result": "eval_out/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen35_9b_reasoning_distill_hard_mixed16_v1_20260907/PLAN.json",
+        "records_sha256": "c350327ddb50de1902820aa2cfe01b50df1a867f9fe274f7f064470893d52ca1",
+        "result_sha256": "47e24505f7d44a15a79c47e5d15ce80c05baafa589ab791a2b2eaaa35e4a2e21",
+        "plan_sha256": "bcf02ecd5a3e3d493f9418a7c3480607d5265c6f3012b2a5f3a7289ef91df1ee"
+      },
+      "config": {"model": "reasoning-distill-9b-u64-r4096", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420, "reasoning_token_ceiling": 4096, "total_completion_token_ceiling": 8192},
+      "observed": {"completed_records": 0, "missing_tasks": 16, "outer_airv_attempts": 86, "training_verified_attempts": 0, "last_checkpoint_record_count": 0, "elapsed_to_freeze_seconds": 490.860, "generation_exit_code": null, "generation_frozen": "2026-09-07T06:17:26+00:00", "official_top1_points": null, "official_top2_points": null, "reported_tokens": 1445094},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No nested timeout marker or outer exit marker was retained; the cap was exceeded and zero final records were present."},
+      "classification": "inferred_outer_cutoff_or_queue_failure",
+      "implication": "The 4K arm generated many attempts but converted none into a final record, so its apparent throughput did not produce measurable solves."
+    },
+    {
+      "id": "9b-grpo-validation-r0r1",
+      "family": "qwen35_9b_grpo",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/home/jcole75/arc2026/eval_out/qwen35_9b_arc_grpo_eval_validation16_v1_20260906/frozen_remote",
+        "records": "/home/jcole75/arc2026/eval_out/qwen35_9b_arc_grpo_eval_validation16_v1_20260906/frozen_remote/records.json",
+        "result": "eval_out/qwen35_9b_arc_grpo_eval_validation16_v1_20260906/RESULT.json",
+        "plan": "eval_out/qwen35_9b_arc_grpo_eval_validation16_v1_20260906/PLAN.json",
+        "records_sha256": "35463b305a31d0304584148c5c0ecbe79c3ce1bc30527f2a440359596f8b9b5a",
+        "result_sha256": "70a80645a6a59cf32f9caf8d26f8e35e6ddce543e7c8e63b31a777aff248c274",
+        "plan_sha256": "c8760d0942ea8e85f513a5682838650a3613ca105636332ec5da7cb808de0177"
+      },
+      "config": {"model": "Qwen3.5-9B step-5 SFT plus 12 execution-reward GRPO updates", "outer_airv": true, "concurrency": 32, "startup_inclusive_budget_seconds": 462, "stage_timeout_seconds": 420, "precommit_timeout_seconds": 420},
+      "observed": {"completed_records": 3, "missing_tasks": 13, "outer_airv_attempts": 6, "training_verified_attempts": 3, "last_checkpoint_record_count": 3, "last_checkpoint_elapsed_seconds": 428.394, "elapsed_to_freeze_seconds": 490.522, "generation_exit_code": 137, "generation_frozen": "2026-09-06T22:33:01+00:00", "official_top1_points": 3.0, "official_top2_points": 3.0, "matched_control_top1_points": 4.0, "matched_control_top2_points": 4.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "The RESULT explicitly records TERM/KILL drain after the bounded generation cutoff; no nested worker timeout was retained."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 3/16 result is a censored lower bound on completed outputs, not a clean GRPO-vs-SFT quality comparison."
+    },
+    {
+      "id": "27b-grpo-validation-r0",
+      "family": "qwen38_27b_grpo",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/home/jcole75/arc2026/eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/frozen_remote/grpo27-r0",
+        "records": "/home/jcole75/arc2026/eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/frozen_remote/grpo27-r0/pilot/records.json",
+        "result": "eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/PLAN.json",
+        "records_sha256": "b254e05adbe647ddbb72abe0e71eee3c8f0115da40c34d69171030f1f3a1b017",
+        "result_sha256": "e72f79dbd05c056283fd84483b21fd49adc4ce6f508feaa81858a66bae8a79e9",
+        "plan_sha256": "a4f137129b250e7c9549373735feb85027b11d580a8ee897b2c31ce39092b277"
+      },
+      "config": {"model": "Qwen3.8-27B-NVFP4 plus frozen GRPO adapter", "outer_airv": true, "concurrency": 16, "server_max_sequences": 30, "startup_inclusive_budget_seconds": 900, "stage_timeout_seconds": 900, "precommit_timeout_seconds": 300},
+      "observed": {"completed_records": 11, "missing_tasks": 5, "outer_airv_attempts": 57, "training_verified_attempts": 14, "last_checkpoint_record_count": 11, "elapsed_to_freeze_seconds": 929.694, "generation_exit_code": 137, "generation_frozen": "2026-09-07T03:09:51+00:00", "official_top1_points": 11.0, "official_top2_points": 11.0, "matched_control_top1_points": 10.0, "matched_control_top2_points": 11.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 1, "worker_timeout_attempts": [{"attempt_index": 47, "task_id": "846bdb03", "view": "rot180"}], "worker_command": "bwrap ... /usr/bin/python3 tests.py", "interpretation": "One nested execution hit the fixed 120-second bwrap worker timeout; the outer 900-second process cutoff is independently explicit."},
+      "classification": "explicit_outer_global_cutoff_plus_nested_worker_timeout",
+      "implication": "The recorded 11/16 is better than the 9B signal but still has five absent task records; the result cannot establish a complete-panel score or a fair runtime comparison."
+    },
+    {
+      "id": "27b-grpo-validation-r1",
+      "family": "qwen38_27b_grpo",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/home/jcole75/arc2026/eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/frozen_remote/grpo27-r1",
+        "records": "/home/jcole75/arc2026/eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/frozen_remote/grpo27-r1/pilot/records.json",
+        "result": "eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen38_27b_arc_grpo_eval_validation16_v1_20260907/PLAN.json",
+        "records_sha256": "3d437ad14108ab52e63c0060270bdd96c5a660402a42a54606ebd04ffc8be319",
+        "result_sha256": "e72f79dbd05c056283fd84483b21fd49adc4ce6f508feaa81858a66bae8a79e9",
+        "plan_sha256": "a4f137129b250e7c9549373735feb85027b11d580a8ee897b2c31ce39092b277"
+      },
+      "config": {"model": "Qwen3.8-27B-NVFP4 plus frozen GRPO adapter", "outer_airv": true, "concurrency": 16, "server_max_sequences": 30, "startup_inclusive_budget_seconds": 900, "stage_timeout_seconds": 900, "precommit_timeout_seconds": 300, "sampling_seed_offset": 100000},
+      "observed": {"completed_records": 9, "missing_tasks": 7, "outer_airv_attempts": 55, "training_verified_attempts": 12, "last_checkpoint_record_count": 9, "elapsed_to_freeze_seconds": 928.713, "generation_exit_code": 137, "generation_frozen": "2026-09-07T03:25:23+00:00", "official_top1_points": 9.0, "official_top2_points": 9.0, "matched_control_top1_points": 10.0, "matched_control_top2_points": 11.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 1, "worker_timeout_attempts": [{"attempt_index": 53, "task_id": "30f42897", "view": "hmirror"}], "worker_command": "bwrap ... /usr/bin/python3 tests.py", "interpretation": "One nested execution hit the fixed 120-second bwrap worker timeout; the outer 900-second process cutoff is independently explicit."},
+      "classification": "explicit_outer_global_cutoff_plus_nested_worker_timeout",
+      "implication": "The replicate is also incomplete. The mean 10/16 is below the 11/16 control gate, but missing records prevent treating it as a complete quality result."
+    },
+    {
+      "id": "27b-direct-self-distill-u16",
+      "family": "qwen38_27b_direct_self_distillation",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/direct27u16-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/direct27u16-r0/pilot/records.json",
+        "result": "eval_out/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/PLAN.json",
+        "records_sha256": "399dfe829154abc08c714027aaaf5a746acb661a02d8fe2e2fecd2e10b1a5bcb",
+        "result_sha256": "72634c02a25878351ddc7fd83c6a93993eb698db44f4a44aa6b60a63546f2626",
+        "plan_sha256": "efd43f2d7ba9d31f51baf51f7279cd592cedef3d398519962932f13b844c867b"
+      },
+      "config": {"model": "direct27-u16", "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 4, "missing_tasks": 12, "outer_airv_attempts": 93, "training_verified_attempts": 5, "last_checkpoint_record_count": 4, "elapsed_to_freeze_seconds": 628.402, "generation_exit_code": 137, "generation_frozen": "2026-09-07T07:04:30+00:00", "official_top1_points": 4.0, "official_top2_points": 4.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No nested worker timeout; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 4/16 direct-self-distillation result is a partial lower bound with twelve missing task records."
+    },
+    {
+      "id": "27b-direct-self-distill-u32",
+      "family": "qwen38_27b_direct_self_distillation",
+      "panel": {"source": "ARC-AGI-2 public training fixed validation", "tasks": 16, "queries": 16},
+      "paths": {
+        "generation_root": "/media/jcole75/8T/arc2026-runs/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/direct27u32-r0",
+        "records": "/media/jcole75/8T/arc2026-runs/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/direct27u32-r0/pilot/records.json",
+        "result": "eval_out/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/RESULT.json",
+        "plan": "eval_out/qwen38_27b_pseudocode_direct_self_distill_eval_v1_20260907/PLAN.json",
+        "records_sha256": "774151cf16b179d091f6cc5a3ca0d42b40d81a28f98d9bd15ac0d5466f5779ab",
+        "result_sha256": "72634c02a25878351ddc7fd83c6a93993eb698db44f4a44aa6b60a63546f2626",
+        "plan_sha256": "efd43f2d7ba9d31f51baf51f7279cd592cedef3d398519962932f13b844c867b"
+      },
+      "config": {"model": "direct27-u32", "outer_airv": true, "concurrency": 30, "startup_inclusive_budget_seconds": 600, "stage_timeout_seconds": 540, "precommit_timeout_seconds": 540},
+      "observed": {"completed_records": 5, "missing_tasks": 11, "outer_airv_attempts": 97, "training_verified_attempts": 7, "last_checkpoint_record_count": 5, "elapsed_to_freeze_seconds": 629.003, "generation_exit_code": 137, "generation_frozen": "2026-09-07T07:15:02+00:00", "official_top1_points": 5.0, "official_top2_points": 5.0},
+      "nested_timeout_evidence": {"record_timed_out_flags": 0, "worker_timeout_120s": 0, "interpretation": "No nested worker timeout; outer process was killed after the global budget."},
+      "classification": "explicit_outer_global_cutoff",
+      "implication": "The 5/16 result is a partial lower bound; checkpoint selection cannot be validated on the full panel from this run."
+    }
+  ],
+  "aggregate_findings": {
+    "explicit_outer_cutoff_arms": 13,
+    "inferred_outer_cutoff_or_queue_arms": 4,
+    "nested_120_second_worker_timeout_arms": 5,
+    "nested_120_second_worker_timeout_events": 6,
+    "common_pattern": "The outer AIRV journal contains many attempted views, while records.json contains only task groups that reached a complete host-verified candidate and merge checkpoint. The global process cutoff repeatedly occurs about 29-30 seconds after the nominal 600/900-second budget, with exit 137 where the marker was retained. A missing record is not evidence that a successful candidate was discarded: the raw journal contains many ordinary training-verification failures, and this audit does not infer hidden successes.",
+    "score_consequence": "A top-1/top-2 points field on these partial submissions is a valid fixed-budget official-equivalent score over the full planned denominator, with absent tasks contributing no solved output. It is therefore operationally useful, but it conflates model quality with verified-coverage achieved before the cutoff and is not a clean complete-panel quality estimate.",
+    "training_vs_generation": "Training-complete timestamps and long optimizer runs are unrelated to the bounded generation wall clock. They must not be used to explain or compare these generation cutoffs.",
+    "high_value_fix": "Instrument the short-budget path with durable per-attempt status, explicit outer cutoff reason and exit code, and a budget-aware or resumable replacement for the fixed 120-second bwrap tests.py timeout. Then rerun matched controls and candidates on the same complete panel; this distinguishes ordinary training-verification failure from work that was still in flight at the cutoff.",
+    "research_direction": "Do not reject GRPO, distillation, or the 27B approach solely from the low fixed-budget scores. The artifacts establish a short-budget and limited-verified-coverage problem first; model quality should be re-estimated on complete-panel runs with the same budget policy."
+  },
+  "active_at_cutoff": {
+    "explicit_true": [
+      "support-base27-r0",
+      "support-base27rewrite-r0",
+      "support-evalsupport-grpo27-r0",
+      "support-stagealigned-grpo27-r0",
+      "support-stagealigned-matched-base27-r0",
+      "support-stageonly-adapter27-r0",
+      "9b-concise-r0",
+      "9b-concise-r1",
+      "9b-grpo-validation-r0r1",
+      "27b-grpo-validation-r0",
+      "27b-grpo-validation-r1",
+      "27b-direct-self-distill-u16",
+      "27b-direct-self-distill-u32"
+    ],
+    "inferred_likely": [
+      "9b-stratified-step5",
+      "9b-stratified-reason-distill",
+      "9b-hardmix-8k",
+      "9b-hardmix-4k"
+    ],
+    "basis": "An explicit true entry has exit 137 or an equivalent explicit RESULT cutoff note and an incomplete last checkpoint. Inferred entries exceed their 462-second budget and freeze with zero records but lack a retained process-exit marker."
+  },
+  "active_runs_preserved": [
+    "The active uncapped15 and uncapped120 runs were not inspected beyond the requested status and were not launched, stopped, or modified by this audit."
+  ],
+  "limitations": [
+    "The 9B stratified step5/final and hard-mix arms retain no generation exit marker, so their outer-cutoff classification is inferred from the 462-second cap, freeze time, and zero final records.",
+    "The support-fold RESULT files store their valid scores under official_equivalent_top1/top2 aliases; this addendum preserves those points and separately reports limited verified-record coverage.",
+    "The audit does not recover missing task answers from scratch files or use query labels to score them."
+  ]
+}

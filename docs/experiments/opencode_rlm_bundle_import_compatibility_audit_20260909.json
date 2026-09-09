@@ -1,0 +1,88 @@
+{
+  "schema": "opencode-rlm-bundle-import-compatibility-audit-v1",
+  "generated_utc": "2026-09-09T10:45:00Z",
+  "scope": {
+    "generation_started": false,
+    "gpu_or_remote_mutation": false,
+    "frozen_bundles_edited": false,
+    "query_labels_or_solutions_read": false
+  },
+  "validator": {
+    "path": "/home/jcole75/arc2026/scripts/validate_rlm_bundle_imports.py",
+    "focused_test": "python3 -m pytest -q tests/test_validate_rlm_bundle_imports.py",
+    "focused_test_result": "4 passed",
+    "checks": [
+      "AST parse every bundle Python file",
+      "resolve arc_rlm_support imported names against top-level exports",
+      "honor rlm_state_ledger guarded imports",
+      "record plan and support hashes"
+    ]
+  },
+  "old_bundle_findings": [
+    {
+      "name": "native_v3_control",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_native_continue_random15_20260909_metadata_v3/control_bundle",
+      "support_sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27",
+      "evaluator_sha256": "ed48e80aafccab63a91aa145b961ed0edac116f861f4a3295e6a6a441142591b",
+      "rlm_state_ledger": false,
+      "missing_import": {"name": "RLM_STATE_PROMPT", "line": 3996},
+      "valid": false
+    },
+    {
+      "name": "native_v3_treatment",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_native_continue_random15_20260909_metadata_v3/bundle",
+      "support_sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27",
+      "evaluator_sha256": "ed48e80aafccab63a91aa145b961ed0edac116f861f4a3295e6a6a441142591b",
+      "rlm_state_ledger": false,
+      "missing_import": {"name": "RLM_STATE_PROMPT", "line": 3996},
+      "valid": false
+    },
+    {
+      "name": "early_hypothesis_control",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909/bundle",
+      "support_sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27",
+      "evaluator_sha256": "bed4be18e966dff7f2b8494214d45c04e0f1212abbcaaa31dc6300eb47ffa956",
+      "rlm_state_ledger": false,
+      "missing_import": {"name": "RLM_STATE_PROMPT", "line": 4027},
+      "valid": false
+    },
+    {
+      "name": "early_hypothesis_treatment",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_early_hypothesis_random15_20260909/bundle",
+      "support_sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27",
+      "evaluator_sha256": "bed4be18e966dff7f2b8494214d45c04e0f1212abbcaaa31dc6300eb47ffa956",
+      "rlm_state_ledger": false,
+      "missing_import": {"name": "RLM_STATE_PROMPT", "line": 4027},
+      "valid": false
+    },
+    {
+      "name": "single_call_teacher_coder_v2",
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_single_call_teacher_coders_random15_20260909_metadata_v2/bundle",
+      "support_sha256": "8a539efcfa3f5bdbfc1305888b58dad961da130eaa1c14c465f1392825a9b9d9",
+      "evaluator_sha256": "1afc9ad032f30ce50e07b1dc68b5b356156b69d023ad3419a3018e3f65800847",
+      "rlm_state_ledger": false,
+      "missing_import": null,
+      "valid": true
+    }
+  ],
+  "importfix1": {
+    "root": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_native_continue_random15_20260909_importfix1_prepared",
+    "support_sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27",
+    "evaluator_sha256": "b73dcf116b82430bd82594789295767af1bdc2ead30eeaaeaaf45dcdfcff57bc",
+    "changed_dependency": "RLM_STATE_PROMPT import deferred into the rlm_state_ledger branch",
+    "support_module_copied_or_changed": false,
+    "control": {"plan_ledger": false, "validator_valid": true, "sha256sums_entries": 31, "sha256sums_failed": 0},
+    "treatment": {"plan_ledger": false, "validator_valid": true, "sha256sums_entries": 31, "sha256sums_failed": 0},
+    "dynamic_import_smoke": {"support": true, "evaluator": true},
+    "fallback_parser_smoke": {
+      "control": {"rlm_training_context": true, "no_task_timeout": true, "compaction_policy": "qwen27_nonthinking_matched", "native_compaction_continue": false, "concurrency": 15, "context_size": 65536, "output_limit": 32768},
+      "treatment": {"rlm_training_context": true, "no_task_timeout": true, "compaction_policy": "qwen27_nonthinking_matched", "native_compaction_continue": true, "concurrency": 15, "context_size": 65536, "output_limit": 32768}
+    },
+    "scratch_setup_canary": {"control": true, "treatment": true, "model_request_sent": false}
+  },
+  "recommendation": {
+    "ledger_off": "Use importfix1-style conditional import; preserve the frozen support module and prompt.",
+    "ledger_on": "Require a support module exporting RLM_STATE_PROMPT and fail preflight if absent.",
+    "do_not": "Do not repair old frozen bundles in place; generate a new version with new hashes and rerun full validation."
+  }
+}

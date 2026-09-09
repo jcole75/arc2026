@@ -1,0 +1,110 @@
+{
+  "schema": "opencode-recovery-coder9-tail-trajectory-audit-v1",
+  "as_of_utc": "2026-09-09T10:31:30.773993Z",
+  "scope": {
+    "run_id": "opencode_rlm_pseudocode_recovery_coders_random15_20260909",
+    "arm": "coder9",
+    "task_id": "8f3a5a89",
+    "labels_or_query_solutions_read": false,
+    "model_feedback_sent": false,
+    "active_run_mutated": false,
+    "terminality_verified": false
+  },
+  "paths": {
+    "remote_coder_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/coder9",
+    "remote_target_scratch": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/coder9/scratch/scratch_8f3a5a89",
+    "remote_raw_stream": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_pseudocode_recovery_coders_random15_20260909/coder9/scratch/scratch_8f3a5a89/.sandbox/opencode.raw.stdout",
+    "sidecar_candidate_root": "/media/jcole75/8T/arc2026-runs/opencode_recovery_live_candidate_capture_20260909/coder9/executions/driver_start_v3/worker/candidates/8f3a5a89"
+  },
+  "candidate_versions": [
+    {
+      "ordinal": 1,
+      "candidate_id": "eecc269e962a76f3cd194892521b7a020d66373ae38173e84c1fb7e9b54b703f",
+      "receipt_sha256": "a667d582da775f596b0f187e93c6892058f55b8b658f092dd74df0feb3b3dd1e",
+      "source_sha256": "cbccd7d96e5808b15b61f03deeb91d52fbe9a8b3bd77ca047236884565141582",
+      "source_size_bytes": 4290,
+      "source_observed_unix": 1788948052.5549483,
+      "published_unix": 1788948053.0468295,
+      "training_cells": {"correct": 704, "total": 756},
+      "training_pairs": {"exact": 0, "total": 3},
+      "candidate_kind": "preterminal_host_prediction",
+      "task_terminal_at_execution_finish": "unknown",
+      "prediction_published_before_task_terminal": "unknown"
+    },
+    {
+      "ordinal": 2,
+      "candidate_id": "94128985da993fa3cedb592d76dae6fe9eda4404d51a975e021ddd1319ceff35",
+      "receipt_sha256": "737d190b5c56d7b1e053d7f23be9e3752779ce0585cbd3438381617fd2c9c2ad",
+      "source_sha256": "633f0528b68b2efb83e3779df83d568ecee585f8f9becb26a21081c5b32fd58a",
+      "source_size_bytes": 4184,
+      "source_observed_unix": 1788948299.9143105,
+      "published_unix": 1788948300.3500698,
+      "training_cells": {"correct": 742, "total": 756},
+      "training_pairs": {"exact": 2, "total": 3},
+      "candidate_kind": "preterminal_host_prediction",
+      "task_terminal_at_execution_finish": "unknown",
+      "prediction_published_before_task_terminal": "unknown"
+    },
+    {
+      "ordinal": 3,
+      "candidate_id": "1aaa70ba87748a08cbea52a98f41ba134ec4d6fb4d5da484ee88dff51e8b33b7",
+      "receipt_sha256": "8b85163111fa26a343068779066e5c66ae85536a5c07edcd24470024b051bf4a",
+      "source_sha256": "7695ffe8eac235650c1b0cd96322c9f28677abe1ed6924dac5ba8638b48b266b",
+      "source_size_bytes": 1930,
+      "source_observed_unix": 1788949435.192996,
+      "published_unix": 1788949435.7277422,
+      "training_cells": {"correct": 395, "total": 756},
+      "training_pairs": {"exact": 0, "total": 3},
+      "candidate_kind": "preterminal_host_prediction",
+      "task_terminal_at_execution_finish": "unknown",
+      "prediction_published_before_task_terminal": "unknown"
+    }
+  ],
+  "intervals_seconds": {
+    "snapshot_1_to_2_source_observation": 247.35936212539673,
+    "snapshot_2_to_3_source_observation": 1135.2786855697632,
+    "snapshot_1_to_2_publication": 247.30324029922485,
+    "snapshot_2_to_3_publication": 1135.3776724338531,
+    "as_of_minus_latest_publication": 455.04625177383423,
+    "as_of_minus_canonical_solver_stat_mtime": 507.7078278064728
+  },
+  "canonical_state": {
+    "status_state": "running",
+    "status_stage": "coder9",
+    "records_row_count": 20,
+    "target_task_row_count": 0,
+    "last_checkpoint_sequence": 14,
+    "last_checkpoint_unix": 1788949292.5225463,
+    "last_checkpoint_record_count": 20,
+    "records_mtime_unix": 1788949292.640668,
+    "records_sha256": "9030b445240de0cef53c60224a84cd1c9c7304b51a99c21ae2299eae11d8cbb7",
+    "status_sha256": "25fdb10416ee4bea7933e9de77f24430f4576d88ed97e32df8dba5007542c9f2",
+    "target_terminal": "unknown"
+  },
+  "sanitized_raw_stream": {
+    "bytes": 1731793,
+    "mtime_unix": 1788949889.511501,
+    "sha256": "d9739cf88f6881957ccd91d91a23c677b867cd57a1f50c61156496d52d792bcd",
+    "jsonl_lines": 753,
+    "event_type_counts": {"step_start": 231, "step_finish": 230, "text": 76, "tool_use": 216},
+    "tool_counts": {"bash": 200, "read": 8, "edit": 4, "glob": 2, "write": 1, "invalid": 1},
+    "tool_error_count": 3,
+    "tool_error_counts": {"edit": 1, "glob": 2},
+    "step_finish_reason_counts": {"tool-calls": 213, "stop": 17},
+    "synthetic_compaction_continue_count": 17,
+    "synthetic_compaction_metadata_key_count": 17
+  },
+  "interpretation": {
+    "productive_new_hypothesis_established": false,
+    "evidence_summary": "One intermediate candidate improved training verification, then the latest candidate regressed; the active stream continued with tools and compaction markers but published no newer source snapshot.",
+    "query_performance_claim": false,
+    "final_result_claim": false,
+    "recommendation": "For future uncapped tails, retain the best training-verified candidate as the durable artifact and classify later training regressions separately instead of replacing the best candidate."
+  },
+  "limitations": [
+    "Canonical task terminality is not established; all three sidecar receipts report unknown ordering.",
+    "The sanitized event counters expose structure only and do not establish the semantic content of the model's reasoning or tools.",
+    "The audit does not infer query correctness, source quality beyond recorded training metrics, or the cause of the latest regression.",
+    "The active process may write additional events after this immutable snapshot."
+  ]
+}

@@ -1,0 +1,1034 @@
+{
+  "schema_version": 1,
+  "audit_utc": "2026-09-08T01:56:34.394740+00:00",
+  "scope": "Read-only comparison and timeout/record-semantics audit; no inference, score feedback, dashboard mutation, or remote process mutation.",
+  "panel": {
+    "task_ids": [
+      "8e5c0c38",
+      "6e4f6532",
+      "aa4ec2a5",
+      "16b78196",
+      "7b3084d4",
+      "dd6b8c4b",
+      "2d0172a1",
+      "58490d8a",
+      "981571dc",
+      "8f3a5a89",
+      "4c7dc4dd",
+      "faa9f03d",
+      "88bcf3b4",
+      "db695cfb",
+      "a32d8b75"
+    ],
+    "task_count": 15,
+    "query_count": 23,
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "selection": "Fixed uniform random15 seed202609072127 outside earlier smallest15",
+    "same_frozen_panel_between_runs": true,
+    "query_labels_sent_to_generation": false
+  },
+  "runs": {
+    "old_bounded": {
+      "run_id": "opencode_rlm_exploratory_random_eval15_20260907",
+      "local_status_path": "eval_out/opencode_rlm_exploratory_random_eval15_20260907/LIVE_STATUS.json",
+      "archive_records": "/media/jcole75/8T/arc2026-runs/opencode_rlm_exploratory_random_eval15_20260907/pilot/records.json",
+      "status": "complete",
+      "generated_utc": "2026-09-07T23:55:17.021625+00:00",
+      "concurrency": 15,
+      "startup_inclusive_wall_seconds": 1275.7917501926422,
+      "official_equivalent_final_score": {
+        "top1_points": 2.0,
+        "top2_points": 2.0,
+        "denominator_tasks": 15
+      },
+      "coverage": {
+        "completed_tasks": 15,
+        "expected_tasks": 15,
+        "completed_queries": 23,
+        "expected_queries": 23
+      },
+      "tokens": {
+        "available": true,
+        "exact": false,
+        "incomplete": true,
+        "root_usage_incomplete": true,
+        "usage_basis": "Reported completed steps; unfinished or interrupted generations may be omitted",
+        "prompt": 2853756,
+        "completion": 641703,
+        "total": 3495459,
+        "root_prompt": 2853756,
+        "root_completion": 641703,
+        "helper_prompt": 0,
+        "helper_completion": 0,
+        "helper_calls": 0,
+        "helper_calls_observed": 0,
+        "helper_active_calls": 0,
+        "helper_calls_timed_out": 0,
+        "helper_failed_calls": 0
+      },
+      "protocol": {
+        "startup_inclusive_cap_seconds": 1380,
+        "stage_seconds": 1200,
+        "analysis_seconds": 830,
+        "delivery_reserve_seconds": 360
+      },
+      "tokens_semantics": {
+        "dashboard_exact_flag": false,
+        "dashboard_incomplete_flag": true,
+        "verified_full_provider_usage": false,
+        "reported_sum_tokens": 3495459,
+        "reported_stage_sums": {
+          "solver": 4322318,
+          "reserved_code_delivery": 991949
+        },
+        "unique_task_groups_with_solver_timeout": 13,
+        "unique_task_groups_with_reserved_delivery_timeout": 13,
+        "model_result_usage_accounting": {
+          "scope": "completed_steps_only",
+          "interrupted_generation_tokens_included": false,
+          "reasoning_tokens_separately_reported": false,
+          "source": "archived pilot/records.json model_result.usage_accounting"
+        },
+        "interpretation": "The dashboard exact flag means no known accounting gap in its captured rows; it does not prove complete provider billing. Timed-out root and reserved-delivery generations can have unreported interrupted tokens. Treat 5,314,267 as exact only for captured completed-step usage and as a lower bound for full provider usage.",
+        "stale_pre_dedup_query_row_sum": 5314267,
+        "stale_pre_dedup_explanation": "The earlier 5,314,267 observer value summed shared task stages once per query row (23 rows); the corrected observer deduplicates shared stages by task group (15 tasks) and reports 3,495,459."
+      }
+    },
+    "current_uncapped": {
+      "run_id": "opencode_rlm_random_eval15_uncapped_20260907",
+      "local_status_path": "eval_out/opencode_rlm_random_eval15_uncapped_20260907/LIVE_STATUS.json",
+      "archive_records": "/media/jcole75/8T/arc2026-runs/opencode_rlm_random_eval15_uncapped_20260907/pilot/records.json",
+      "dispatch_receipt": {
+        "status": "queued",
+        "runner_pid": 3362077,
+        "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_random_eval15_uncapped_20260907",
+        "no_task_timeout": true,
+        "no_global_timeout": true,
+        "concurrency": 15
+      },
+      "status": "running",
+      "generated_utc": "2026-09-08T01:56:17.524755+00:00",
+      "concurrency": 15,
+      "startup_inclusive_wall_seconds_at_snapshot": 6331.162575244904,
+      "coverage": {
+        "completed_tasks": 13,
+        "expected_tasks": 15,
+        "completed_queries": 20,
+        "expected_queries": 23
+      },
+      "interim_completed_task_score": {
+        "top1_points": 6.5,
+        "top2_points": 6.5,
+        "denominator_tasks": 15,
+        "final_score_available": false
+      },
+      "final_score": null,
+      "tokens": {
+        "available": true,
+        "exact": false,
+        "incomplete": true,
+        "prompt": 7403468,
+        "completion": 2146980,
+        "total": 9550448,
+        "root_prompt": 7402340,
+        "root_completion": 2130596,
+        "helper_prompt": null,
+        "helper_completion": null,
+        "helper_calls": 3,
+        "helper_calls_observed": 3,
+        "helper_active_calls": 0,
+        "helper_calls_timed_out": 1,
+        "helper_failed_calls": 0
+      },
+      "two_unfinished_tasks": [
+        "7b3084d4",
+        "2d0172a1"
+      ],
+      "activity_evidence": {
+        "sample_utc": "2026-09-08T01:53:55Z",
+        "remote_processes": [
+          {
+            "task_id": "7b3084d4",
+            "pid": 3364163,
+            "parent_pid": 3364160,
+            "elapsed": "01:41:45",
+            "cpu_percent_since_start": 2.1,
+            "rss_kib": 477952,
+            "state": "Sl",
+            "wchan": "ep_poll",
+            "command": "opencode"
+          },
+          {
+            "task_id": "2d0172a1",
+            "pid": 3363914,
+            "parent_pid": 3363904,
+            "elapsed": "01:41:46",
+            "cpu_percent_since_start": 2.1,
+            "rss_kib": 491136,
+            "state": "Sl",
+            "wchan": "ep_poll",
+            "command": "opencode"
+          },
+          {
+            "pid": 3362817,
+            "parent_pid": 3362143,
+            "elapsed": "01:42:55",
+            "cpu_percent_since_start": 100.0,
+            "rss_kib": 4570816,
+            "state": "RLl",
+            "wchan": "-",
+            "command": "vLLM EngineCore"
+          }
+        ],
+        "gpu_utilization_percent": 88,
+        "gpu_memory_used_mib": 92492,
+        "gpu_memory_total_mib": 97871,
+        "proxy_last_observed_event_utc": "2026-09-08T02:01:19.911918Z",
+        "proxy_last_observed_event": "capture 000563: BrokenPipeError after 0.833 seconds; upstream status 200; partial response 3,637 bytes",
+        "interpretation": "Both unfinished OpenCode processes and the vLLM engine were alive, and the GPU was busy at the sample. This proves activity, not forward progress or a successful request; the two processes were waiting in epoll at the sample and their scratch solver files remained stubs. Do not call either task complete or definitively deadlocked.",
+        "stream_capture_samples": [
+          {
+            "sample_utc": "2026-09-08T01:59:05Z",
+            "active_partials": {
+              "000552_post_2e3b96fc12": {
+                "bytes": 720896,
+                "mtime_utc": "2026-09-08T01:59:05.961471Z"
+              },
+              "000554_post_2e3b96fc12": {
+                "bytes": 262144,
+                "mtime_utc": "2026-09-08T01:59:05.961168Z"
+              }
+            }
+          },
+          {
+            "sample_utc": "2026-09-08T01:59:21Z",
+            "active_partials": {
+              "000552_post_2e3b96fc12": {
+                "bytes": 851968,
+                "mtime_utc": "2026-09-08T01:59:22.295468Z"
+              },
+              "000555_post_2e3b96fc12": {
+                "bytes": 65536,
+                "mtime_utc": "2026-09-08T01:59:22.299791Z"
+              },
+              "000554_post_2e3b96fc12": {
+                "completed_body_bytes": 373750,
+                "result_present": true,
+                "completed_mtime_utc": "2026-09-08T01:59:12.845760Z"
+              }
+            }
+          }
+        ],
+        "vllm_metrics_samples": [
+          {
+            "sample_utc": "2026-09-08T01:59:56Z",
+            "num_requests_running": 2,
+            "num_requests_waiting": 0,
+            "prompt_tokens_total": 12028618,
+            "generation_tokens_total": 3322015,
+            "request_success_stop_total": 523,
+            "request_success_length_total": 27
+          },
+          {
+            "sample_utc": "2026-09-08T02:00:11Z",
+            "num_requests_running": 2,
+            "num_requests_waiting": 0,
+            "prompt_tokens_total": 12028618,
+            "generation_tokens_total": 3326301,
+            "request_success_stop_total": 523,
+            "request_success_length_total": 27
+          }
+        ],
+        "generation_tokens_delta_over_15s": 4286,
+        "proxy_502_interpretation": "One isolated BrokenPipe occurred during the active run at 02:01:19Z (capture 000563). It was immediately followed by capture 000564 starting at 02:01:19.999Z, completing normally with upstream status 200 after 100.63s and a 1,351,943-byte response, then another normal response capture 000565. This is not a repeating 502 loop, although it is a current request-abort/reliability event.",
+        "current_response_sequence": [
+          {
+            "capture": "000563",
+            "started_utc": "2026-09-08T02:01:19.079183Z",
+            "finished_utc": "2026-09-08T02:01:19.912160Z",
+            "complete": false,
+            "error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "upstream_status": 200,
+            "response_bytes": 3637
+          },
+          {
+            "capture": "000564",
+            "started_utc": "2026-09-08T02:01:19.999204Z",
+            "finished_utc": "2026-09-08T02:03:00.627876Z",
+            "complete": true,
+            "error": null,
+            "upstream_status": 200,
+            "response_bytes": 1351943
+          },
+          {
+            "capture": "000565",
+            "completed_utc": "2026-09-08T02:04:28Z",
+            "complete": true,
+            "error": null,
+            "upstream_status": 200,
+            "response_bytes": 1139540
+          }
+        ]
+      },
+      "protocol": {
+        "no_task_timeout": null,
+        "no_global_timeout": null,
+        "stage_seconds": null,
+        "root_task_deadline": null,
+        "run_deadline": null,
+        "helper_timeout_seconds": 90,
+        "repl_cell_timeout_seconds": 100,
+        "repl_idle_timeout_seconds": null,
+        "context_size": 65536,
+        "output_limit": 32768
+      },
+      "tokens_semantics": {
+        "snapshot_generated_utc": "2026-09-08T01:53:34.585395+00:00",
+        "reported_total": 9550448,
+        "unique_completed_task_root_usage": 9532936,
+        "measured_helper_usage_included": 17512,
+        "task_dedup_check_sum": 9550448,
+        "root_usage_basis": "Sum of one solver stage per unique completed task in archived records",
+        "helper_usage_basis": "Measured helper journal usage included by observer; aggregate remains incomplete because one helper timed out",
+        "verified_by_task": true,
+        "exact_for_full_run": false,
+        "unfinished_task_usage_included": false
+      }
+    },
+    "queued_120": {
+      "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+      "local_status_path": "eval_out/opencode_rlm_public_eval120_uncapped_20260907/LIVE_STATUS.json",
+      "dispatch_receipt": {
+        "status": "queued",
+        "runner_pid": 3362089,
+        "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_public_eval120_uncapped_20260907",
+        "no_task_timeout": true,
+        "no_global_timeout": true,
+        "concurrency": 15
+      },
+      "status": "queued",
+      "generated_utc": "2026-09-08T01:56:08.345255+00:00",
+      "coverage": {
+        "completed_tasks": 0,
+        "expected_tasks": 120,
+        "completed_queries": 0,
+        "expected_queries": 172
+      },
+      "final_score": null,
+      "started": false,
+      "protocol": {
+        "no_task_timeout": null,
+        "no_global_timeout": null,
+        "concurrency": 15
+      }
+    }
+  },
+  "matched_task_comparison": [
+    {
+      "task_id": "8e5c0c38",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.21,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 476092,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.5,
+        "official_top2_points": 0.5,
+        "seconds": 1032.5,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 295716,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.5,
+      "delta_top2_points": 0.5,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 1032.5,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "6e4f6532",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.19,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 329362,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.5,
+        "official_top2_points": 0.5,
+        "seconds": 4615.37,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 1427021,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.5,
+      "delta_top2_points": 0.5,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 4615.37,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.16,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 97162,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 1201.46,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 393960,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 1.0,
+      "delta_top2_points": 1.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 1201.46,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "16b78196",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.18,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 560002,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 2888.53,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 912450,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 2888.53,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "7b3084d4",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1190.99,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 179323,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "running",
+        "complete": false,
+        "query_count": 1,
+        "completed_queries": 0,
+        "official_top1_points": null,
+        "official_top2_points": null,
+        "seconds": null,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 0,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": null,
+      "delta_top2_points": null,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": null,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.21,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 287970,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.5,
+        "official_top2_points": 0.5,
+        "seconds": 1303.78,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 266422,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.5,
+      "delta_top2_points": 0.5,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 1303.78,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "2d0172a1",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.21,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 548730,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "running",
+        "complete": false,
+        "query_count": 2,
+        "completed_queries": 0,
+        "official_top1_points": null,
+        "official_top2_points": null,
+        "seconds": null,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 0,
+        "helper_tokens_total": 17512,
+        "helper_calls": 2,
+        "helper_status": "complete"
+      },
+      "delta_top1_points": null,
+      "delta_top2_points": null,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": null,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "58490d8a",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 449.69,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 154171,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 347.35,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 130466,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 347.35,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "981571dc",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 714.99,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 307170,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 867.5,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 300833,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 867.5,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "8f3a5a89",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.21,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 201757,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 1327.39,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 485740,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 1.0,
+      "delta_top2_points": 1.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 1327.39,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.19,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 475758,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 3233.86,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 1087921,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 3233.86,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "faa9f03d",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.18,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 494440,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 5259.4,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 1711992,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 5259.4,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "88bcf3b4",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.21,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 281850,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 5188.27,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 1561221,
+        "helper_tokens_total": null,
+        "helper_calls": 1,
+        "helper_status": "timed_out"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 5188.27,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "db695cfb",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.19,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 177066,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 1,
+        "completed_queries": 1,
+        "official_top1_points": 1.0,
+        "official_top2_points": 1.0,
+        "seconds": 461.04,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 161415,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 1.0,
+      "delta_top2_points": 1.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 461.04,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    },
+    {
+      "task_id": "a32d8b75",
+      "old": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 1191.21,
+        "training_verified": false,
+        "source_written": false,
+        "root_tokens_total": 743414,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "current": {
+        "status": "complete",
+        "complete": true,
+        "query_count": 2,
+        "completed_queries": 2,
+        "official_top1_points": 0.0,
+        "official_top2_points": 0.0,
+        "seconds": 2363.48,
+        "training_verified": true,
+        "source_written": true,
+        "root_tokens_total": 797779,
+        "helper_tokens_total": 0,
+        "helper_calls": 0,
+        "helper_status": "none"
+      },
+      "delta_top1_points": 0.0,
+      "delta_top2_points": 0.0,
+      "verification_time": {
+        "exact_first_training_verified_timestamp_available": false,
+        "elapsed_seconds_to_task_record": 2363.48,
+        "interpretation": "Task elapsed time is an upper bound for when the training verifier first passed; records do not emit a first-pass timestamp."
+      }
+    }
+  ],
+  "timeout_implementation_audit": {
+    "no_root_or_global_timeout": {
+      "status": "confirmed_in_source_and_plan",
+      "evidence": [
+        {
+          "file": "scripts/run_nvarc_opencode_fallback.py",
+          "lines": "1104,1352-1355",
+          "finding": "--no-task-timeout requires --single-code-only and --deadline-seconds 0, then sets stage_timeout to infinity."
+        },
+        {
+          "file": "scripts/run_nvarc_opencode_fallback.py",
+          "lines": "1553-1560",
+          "finding": "deadline_seconds=0 makes stop_at infinity."
+        },
+        {
+          "file": "scripts/run_nvarc_opencode_fallback.py",
+          "lines": "1677-1691",
+          "finding": "The scheduler waits for worker futures and only admits new jobs while time.time() < stop_at; with stop_at infinity there is no outer deadline."
+        },
+        {
+          "file": "scripts/eval_opencode_precommit_reconcile_arc2.py",
+          "lines": "3373-3377",
+          "finding": "RLM deadline_unix is None when no_task_timeout is enabled."
+        }
+      ],
+      "plan_fields": {
+        "no_task_timeout": true,
+        "no_global_timeout": true,
+        "stage_seconds": null,
+        "root_task_deadline": null,
+        "run_deadline": null,
+        "startup_inclusive_cap_seconds": null
+      }
+    },
+    "remaining_guards": [
+      {
+        "file": "scripts/arc_rlm_support.py",
+        "lines": "18-21,83-87",
+        "guard": "MAX_CALLS=2 per task and CALL_SECONDS=90 per helper call."
+      },
+      {
+        "file": "scripts/arc_training_repl.py",
+        "lines": "38-41,61,67-72",
+        "guard": "Each REPL cell with llm_query has a 100-second execution alarm and 105-second client socket timeout; the persistent server has no idle timeout when deadline_unix is None."
+      },
+      {
+        "file": "scripts/arc_rlm_support.py",
+        "lines": "19-20,75,95",
+        "guard": "Helper context is capped at 24000 input characters and 8192 output tokens."
+      },
+      {
+        "file": "eval_out/opencode_rlm_random_eval15_uncapped_20260907/bundle/PLAN.json",
+        "lines": "configuration",
+        "guard": "Model context is 65536 and root output limit is 32768; concurrency is 15."
+      }
+    ],
+    "meaning": "No-task-timeout removes the root stage, task, and run wall-clock caps. It does not mean unbounded individual helper calls, REPL cells, output, context, or model-server behavior. A process can therefore remain alive indefinitely if it is waiting outside those per-call guards."
+  },
+  "interpretation": {
+    "quality": "The uncapped run has 13 completed tasks and an interim 6.5/15 top-1 and 6.5/15 top-2, versus the bounded run final 2.0/15 and 2.0/15. This is a large observed improvement, but the uncapped denominator is unfinished and its two active tasks can only leave the final score at 6.5 or increase it; no final score claim is valid yet.",
+    "speed": "The old run was censored by its 1380-second startup cap and most failed tasks ended near 1191 seconds. The uncapped completed-task times span 347.35 to 5259.40 seconds, so this comparison does not establish a speedup; uncapping trades guaranteed termination for more opportunity to finish hard tasks.",
+    "verification_times": "No exact first training-verification timestamps are present in the public status or archived records. The per-task seconds values are task-record elapsed times and upper bounds for first verification, not timestamps. The audit leaves first-verification fields null rather than inferring them.",
+    "tokens": "The corrected bounded snapshot is 3,495,459 reported tokens (2,853,756 prompt and 641,703 completion), not the stale 5,314,267 query-row sum. The corrected observer deduplicates shared task stages by task group, but marks exact=false/root_usage_incomplete=true because archived model_result.usage_accounting is completed_steps_only and interrupted generations are excluded. The original uncapped 13-task snapshot at 01:53:34 had 9,550,448 reported tokens, independently checked as 9,532,936 unique-task root tokens plus 17,512 measured helper tokens; it was still incomplete. A later snapshot reached 14/15 and 12,662,193 reported tokens, with only 7b3084d4 remaining, but still no final denominator score.",
+    "operational": "At the read-only remote sample, both unfinished OpenCode processes and the vLLM engine were alive, with 88% GPU utilization. Their wait state and unchanged stub files alone did not prove forward progress, but later read-only samples showed active response captures growing, one capture completing, and vLLM generation_tokens_total increasing by 4,286 over 15 seconds with two requests running and zero waiting. A single current BrokenPipe at 02:01:19Z aborted capture 000563, but it was followed immediately by a normal 100.63-second 200 response (000564) and another normal response (000565), so there is no evidence of a repeating 502 loop. No-task-timeout still has no watchdog to resolve a future wait.",
+    "queued": "The 120-task uncapped run remains queued with zero tasks and zero queries; it has not started and has no score."
+  },
+  "post_audit_progress": {
+    "observed_utc": "2026-09-08T02:04:38.210335+00:00",
+    "status": "running",
+    "completed_tasks": 14,
+    "expected_tasks": 15,
+    "completed_queries": 22,
+    "expected_queries": 23,
+    "completed_official_top1_points": 6.5,
+    "completed_official_top2_points": 6.5,
+    "wall_seconds_startup_inclusive": 6831.848046302795,
+    "tokens": {
+      "available": true,
+      "exact": false,
+      "incomplete": true,
+      "root_usage_incomplete": true,
+      "usage_basis": "Reported completed steps; unfinished or interrupted generations may be omitted",
+      "prompt": 9922476,
+      "completion": 2739717,
+      "total": 12662193,
+      "root_prompt": 9921348,
+      "root_completion": 2723333,
+      "helper_prompt": null,
+      "helper_completion": null,
+      "helper_calls": 3,
+      "helper_calls_observed": 3,
+      "helper_active_calls": 0,
+      "helper_calls_timed_out": 1,
+      "helper_failed_calls": 0
+    },
+    "remaining_task_ids": [
+      "7b3084d4"
+    ],
+    "dedup_check": {
+      "unique_completed_task_root_usage": 12644681,
+      "measured_helper_usage": 17512,
+      "sum": 12662193
+    },
+    "interpretation": "One previously active task (2d0172a1) completed with 0.0/0.0 at 6551.19 seconds; score remains 6.5/15 and the final denominator score remains unavailable while 7b3084d4 runs."
+  },
+  "addendum_utc": "2026-09-08T02:04:42.078124+00:00"
+}

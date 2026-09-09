@@ -1,0 +1,313 @@
+{
+  "coverage": {
+    "archive_index_generated_utc": "2026-09-08T10:32:09.203314+00:00",
+    "archive_index_result_count": 104,
+    "archived_records": 145,
+    "archived_task_dirs": 104,
+    "archived_task_timing_missing": 1,
+    "completed_queries": 145,
+    "completed_tasks": 104,
+    "expected_queries": 172,
+    "expected_tasks": 120,
+    "live_row_status_counts": {
+      "complete": 104,
+      "queued": 1,
+      "running": 15
+    },
+    "pending_queries": 27,
+    "pending_tasks": 16
+  },
+  "limitations": [
+    "The run remains active and has 104/120 tasks and 145/172 query records; no final 120-task official score exists.",
+    "The current score is a host-side interim official-equivalent aggregate; official_top1_points and official_top2_points are null.",
+    "The prediction checkpoint and distillation archive are on the approved 8T storage root; local eval_out has status/receipts but not a second full raw-record copy.",
+    "The archive records were inspected only for scalar timing/provenance/status fields; no query labels, prediction grids, solver outputs, or verifier feedback were used in this audit.",
+    "Top-level record.usage and usage.json are empty, but nested stages[].model_result.usage provides task-level provider counts. Those counts are lower bounds because usage_accounting is completed_steps_only and excludes interrupted-generation tokens.",
+    "Historical prior-evaluation coverage is taken from the separate provenance-panel audit: its fixed six v3 roots and two holdout halves directly generated and scored all 120 IDs. Other planned or cancelled studies are not inferred."
+  ],
+  "live_status_generated_utc": "2026-09-08T10:32:04.227115+00:00",
+  "model": {
+    "docker_image_id": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+    "live_model": "Qwen3.8-27B NVFP4",
+    "pretraining_contents": "unknown",
+    "runtime_provenance_sha256": "508e1055b774c9729a55b3b64624ca8e9326f56529fb213fc3062fc3549ad2e9",
+    "teacher_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "weight_payload_hashed": false
+  },
+  "provenance": {
+    "archive_generated_utc": "2026-09-08T10:32:09.203314+00:00",
+    "archive_query_labels_or_solutions_copied": false,
+    "challenge_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "challenge_sha256_actual_local": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "files": {
+      "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/DISPATCH_RECEIPT.json": "59177bc75c708d7e9aef2651389d22b6817bf5a65c8707c5d5eb8b4c7a8d5e16",
+      "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/DISTILLATION_RETENTION_POLICY.json": "43dd626b75a762acd29afab02d903140d180dfaf00b4b393010cb2dcbe13fd65",
+      "/home/jcole75/arc2026/eval_out/opencode_rlm_public_eval120_uncapped_20260907/LIVE_STATUS.json": "6d0d330e2c468a6078b631a3e253e4fe244775f32489b85d77dcba7da2dfee95",
+      "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/RETENTION_POLICY.json": "43dd626b75a762acd29afab02d903140d180dfaf00b4b393010cb2dcbe13fd65",
+      "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/RUN_INDEX.json": "901aecd13f7932dd103a0592da90ce009ab9c1f4c13a4d96cc7548f1e60f629c",
+      "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/TEACHER_RUNTIME_PROVENANCE.json": "508e1055b774c9729a55b3b64624ca8e9326f56529fb213fc3062fc3549ad2e9",
+      "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/prediction_checkpoints/488f17a840bfe4b11844ea12ae566e7b884a14434362b90d449fcd266359c52b.receipt.json": "6eecdff8e7ed5aacfbbf151a796b8e9526f918398a56f28037b4e42836ad1b76"
+    },
+    "latest_checkpoint_final": false,
+    "latest_checkpoint_id": "488f17a840bfe4b11844ea12ae566e7b884a14434362b90d449fcd266359c52b",
+    "latest_checkpoint_records_sha256": "d17669538acedfa160fe3ee629235884caf05a7577fb8ae6b880dbb581f83609",
+    "latest_checkpoint_score_status": "interim",
+    "latest_checkpoint_submission_sha256": "f86b81b7df4d37637236560ac19bd696815aae54c89a8d0f9b60ca3c0bec8290",
+    "source_records_sha256": "d17669538acedfa160fe3ee629235884caf05a7577fb8ae6b880dbb581f83609"
+  },
+  "report_as_of_utc": "2026-09-08T10:32:36.445133+00:00",
+  "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+  "run_status": {
+    "active": true,
+    "dispatch_marker_status": "queued",
+    "final": false,
+    "no_global_timeout": true,
+    "no_task_timeout": true,
+    "promotion_status": "not_promoted",
+    "status": "running"
+  },
+  "runtime": {
+    "concurrency": 15,
+    "deduplicated_task_runtime_bins": [
+      {
+        "lower_seconds_inclusive": 0,
+        "tasks": 8,
+        "upper_seconds_exclusive": 600
+      },
+      {
+        "lower_seconds_inclusive": 600,
+        "tasks": 15,
+        "upper_seconds_exclusive": 1200
+      },
+      {
+        "lower_seconds_inclusive": 1200,
+        "tasks": 20,
+        "upper_seconds_exclusive": 1800
+      },
+      {
+        "lower_seconds_inclusive": 1800,
+        "tasks": 19,
+        "upper_seconds_exclusive": 2400
+      },
+      {
+        "lower_seconds_inclusive": 2400,
+        "tasks": 17,
+        "upper_seconds_exclusive": 3600
+      },
+      {
+        "lower_seconds_inclusive": 3600,
+        "tasks": 15,
+        "upper_seconds_exclusive": 5400
+      },
+      {
+        "lower_seconds_inclusive": 5400,
+        "tasks": 4,
+        "upper_seconds_exclusive": 7200
+      },
+      {
+        "lower_seconds_inclusive": 7200,
+        "tasks": 4,
+        "upper_seconds_exclusive": 10800
+      },
+      {
+        "lower_seconds_inclusive": 10800,
+        "tasks": 0,
+        "upper_seconds_exclusive": 14400
+      },
+      {
+        "lower_seconds_inclusive": 14400,
+        "tasks": 0,
+        "upper_seconds_exclusive": 21600
+      },
+      {
+        "lower_seconds_inclusive": 21600,
+        "tasks": 1,
+        "upper_seconds_exclusive": 1000000000
+      }
+    ],
+    "deduplicated_task_seconds": {
+      "max_seconds": 22101.84,
+      "median_seconds": 2066.39,
+      "min_seconds": 224.4,
+      "n": 103,
+      "p90_seconds": 5097.288,
+      "sum_seconds": 281841.86
+    },
+    "latest_checkpoint_completed_queries_per_hour": 18.7907678466361,
+    "latest_checkpoint_completed_tasks_per_hour": 13.477516248621754,
+    "latest_checkpoint_elapsed_hours": 7.716555341614617,
+    "latest_checkpoint_observed_utc": "2026-09-08T10:17:45.782534+00:00",
+    "latest_checkpoint_startup_inclusive_seconds": 27779.599229812622,
+    "live_wall_hours_startup_inclusive": 7.955004947781563,
+    "live_wall_seconds_startup_inclusive": 28638.017812013626,
+    "record_seconds_including_group_duplicates": {
+      "max_seconds": 22101.84,
+      "median_seconds": 2066.39,
+      "min_seconds": 224.4,
+      "n": 142,
+      "p90_seconds": 5112.98,
+      "sum_seconds": 405191.49
+    },
+    "timing_note": "Grouped records repeat the same task seconds; deduplicated max-per-task values are descriptive and their sum is not end-to-end wall time.",
+    "wall_time_basis": "workstation clock since GLOBAL_STARTED_UNIX"
+  },
+  "schema": "opencode-rlm-public-eval120-uncapped-interim-audit-v1",
+  "score": {
+    "completed_denominator_tasks": 104,
+    "completed_denominator_top1_points": 51.5,
+    "completed_denominator_top1_rate": 0.4951923076923077,
+    "completed_denominator_top2_points": 51.5,
+    "completed_denominator_top2_rate": 0.4951923076923077,
+    "completed_task_score_counts": {
+      "top1": {
+        "0.0": 50,
+        "0.5": 5,
+        "1.0": 49
+      },
+      "top2": {
+        "0.0": 50,
+        "0.5": 5,
+        "1.0": 49
+      }
+    },
+    "full_denominator_tasks": 120,
+    "full_denominator_top1_points": 51.5,
+    "full_denominator_top1_rate": 0.42916666666666664,
+    "full_denominator_top2_points": 51.5,
+    "full_denominator_top2_rate": 0.42916666666666664,
+    "official_top1_points": null,
+    "official_top2_points": null,
+    "score_source": "host-side interim official-equivalent fields in LIVE_STATUS/latest prediction checkpoint; official final fields are null",
+    "score_used_to_steer_generation": false
+  },
+  "tokens": {
+    "archived_record_usage_shapes": {
+      "NoneType": 3,
+      "empty_dict": 142
+    },
+    "helper_calls_observed": 17,
+    "helper_calls_timed_out": 16,
+    "helper_failed_calls": 0,
+    "helper_measured_tokens": 1052,
+    "helper_usage_incomplete_rows": 12,
+    "nested_stage_usage_correction": {
+      "combined_total_tokens": 64471623,
+      "correction_created_utc": "2026-09-08T10:37:00.336688+00:00",
+      "deduplication": "one records.json record per task_id; grouped test rows repeat stage usage",
+      "helper_completion_tokens": 253,
+      "helper_prompt_tokens": 799,
+      "helper_total_tokens": 1052,
+      "helper_usage_tasks": 1,
+      "interpretation": "The nested provider usage is valid per task but is a completed_steps_only lower bound: usage_accounting marks interrupted_generation_tokens_included=false for all 103 root-bearing tasks. It corrects the earlier statement that archived records had no usable token usage.",
+      "matches_live_reported_total_after_helper": true,
+      "matches_live_root_totals": true,
+      "root_completion_tokens": 14512190,
+      "root_per_task_completion_lower_bound": {
+        "max": 1137378,
+        "median": 109222,
+        "min": 10833,
+        "n": 103,
+        "p90": 263520.4,
+        "sum": 14512190
+      },
+      "root_per_task_prompt_lower_bound": {
+        "max": 3247639,
+        "median": 379892,
+        "min": 65508,
+        "n": 103,
+        "p90": 949351.2,
+        "sum": 49958381
+      },
+      "root_per_task_steps": {
+        "max": 139,
+        "median": 19,
+        "min": 5,
+        "n": 103,
+        "p90": 42.0,
+        "sum": 2433
+      },
+      "root_per_task_total_lower_bound": {
+        "max": 4385017,
+        "median": 494908,
+        "min": 76341,
+        "n": 103,
+        "p90": 1198725.8,
+        "sum": 64470571
+      },
+      "root_prompt_tokens": 49958381,
+      "root_total_tokens": 64470571,
+      "root_usage_missing_tasks": 1,
+      "root_usage_tasks": 103,
+      "selected_task_directories": 104,
+      "selection_filter": "task COMPLETE.completed_utc <= 2026-09-08T10:17:51.356103+00:00 (the latest checkpoint task boundary)",
+      "source_field": "records.json.records[0].stages[*].model_result.usage",
+      "usage_accounting_values": {
+        "interrupted_generation_tokens_included": {
+          "False": 103
+        },
+        "reasoning_tokens_separately_reported": {
+          "False": 103
+        },
+        "scope": {
+          "completed_steps_only": 103
+        }
+      }
+    },
+    "reported_total_tokens_including_measured_helper": 64471623,
+    "root_completion_tokens": 14512190,
+    "root_prompt_tokens": 49958381,
+    "root_token_zero_completed_rows": 1,
+    "root_token_zero_rows": 17,
+    "root_total_tokens": 64470571,
+    "token_accounting_note": "Top-level record.usage and usage.json are empty, but task-level provider usage is present under stages[].model_result.usage. After task_id deduplication it exactly reproduces the LIVE_STATUS root totals; usage_accounting scope is completed_steps_only, so per-task totals are lower bounds.",
+    "top_level_available": true,
+    "top_level_exact": false,
+    "top_level_helper_completion_tokens": null,
+    "top_level_helper_prompt_tokens": null,
+    "top_level_incomplete": true,
+    "usage_basis": "Reported completed steps; unfinished or interrupted generations may be omitted",
+    "usage_json_files": 103,
+    "usage_json_nonempty_nested_usage_objects": 0,
+    "usage_json_nonempty_top_level": 103
+  },
+  "training_only_and_exposure": {
+    "archive_task_count": 120,
+    "exposure_caveat": "Manifest membership is a forward-looking exclusion/eligibility policy, not proof of historical tuning or prior actual evaluation. Underlying model pretraining contents remain unknown.",
+    "historical_prior_evaluation": {
+      "current_random15_direct_actual_generated_count": 15,
+      "current_random15_direct_actual_scored_count": 15,
+      "current_random15_known_training_or_collection_exposure_count": 6,
+      "full120_current_model_weight_training_overlap": "unknown",
+      "full120_direct_actual_generated_count": 120,
+      "full120_direct_actual_scored_count": 120,
+      "full120_historical_untouched": false,
+      "full120_known_training_or_collection_exposure_count": 51,
+      "full120_planned_count": 120,
+      "interpretation": "The fixed v3 and holdout panel roots provide direct prior-evaluation evidence for all 120 IDs; exposure to training/collection artifacts is tracked separately and does not prove the served weights were trained on them.",
+      "source": "docs/experiments/opencode_rlm_provenance_panel_audit_20260908.json",
+      "source_sha256": "f507c7a29d920e89f3d6c16ac81752f4785839cf02d0ea5be76646fa6b7870d1"
+    },
+    "potential_completed_count": 56,
+    "potential_training_task_count": 65,
+    "query_labels_read_or_copied": false,
+    "query_scores_used_to_choose_split": false,
+    "reserved_completed_counts": {
+      "confirmation15": 14,
+      "holdout30": 26,
+      "random15_reference": 13
+    },
+    "reserved_panel_counts": {
+      "confirmation15": 15,
+      "holdout30": 30,
+      "random15_reference": 15
+    },
+    "reserved_panel_pairwise_overlaps": {
+      "confirmation15__random15_reference": 0,
+      "holdout30__confirmation15": 0,
+      "holdout30__random15_reference": 5
+    },
+    "reserved_union_count": 55,
+    "training_dataset_built": false,
+    "training_started": false
+  }
+}

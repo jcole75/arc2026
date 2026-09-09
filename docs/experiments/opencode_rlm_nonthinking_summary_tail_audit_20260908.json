@@ -1,0 +1,300 @@
+{
+  "accounting_scope_note": {
+    "cache_fields_observed_in_message_rows": [],
+    "correction_added_utc": "2026-09-08T22:55:30Z",
+    "meaning": "The reported input/output fractions are SQLite message-token accounting, not provider-billed tokens or wall cost. Any provider cache-read tokens absent from these message fields are not included in the input share.",
+    "message_token_fields_observed": [
+      "input",
+      "output",
+      "total",
+      "reasoning"
+    ]
+  },
+  "aggregate": {
+    "all_message_tokens": 11539138,
+    "compaction_message_tokens": {
+      "input": 2356955,
+      "output": 128583,
+      "total": 2485538
+    },
+    "compaction_token_share": 0.215401,
+    "input_token_share": 0.816851,
+    "native_compaction_completed": 69,
+    "native_compaction_messages": 71,
+    "native_tool_parts": 478,
+    "output_token_share": 0.183149,
+    "repl_journal_cells": 40,
+    "repl_journal_errors": 2,
+    "root_build_message_tokens": {
+      "input": 7068804,
+      "output": 1984796,
+      "total": 9053600
+    },
+    "summed_compaction_message_seconds": 1770.011,
+    "tail_tasks": 5,
+    "timing_warning": "SQLite message durations and token sums are nested/concurrent accounting; they are not wall time and must not be subtracted from task elapsed time."
+  },
+  "coverage": {
+    "missing_from_records_at_snapshot": [
+      "6e4f6532",
+      "7b3084d4",
+      "2d0172a1",
+      "4c7dc4dd",
+      "faa9f03d"
+    ],
+    "planned_task_count": 15,
+    "records_are_not_terminal_truth": "The collector record file lagged the live scratch/SQLite state; missing rows were classified from live metadata, not as failed tasks.",
+    "remote_generator_pid": 115263,
+    "remote_generator_state_sample": {
+      "bwrap_opencode_process_count": 12,
+      "etimes_seconds": 5497,
+      "pcpu": 0.6,
+      "stat": "Sl"
+    },
+    "remote_process_sample_utc": "2026-09-08T22:36:11Z",
+    "remote_records_mtime_utc": "2026-09-08T21:40:47.650628Z",
+    "remote_records_rows": 14,
+    "remote_records_unique_tasks": 10
+  },
+  "findings": [
+    "Three of five unrecorded tail tasks have fresh assistant build turns within about three minutes of the metadata sample (6e4f6532, 2d0172a1, 4c7dc4dd); their live SQLite sessions also contain recent compaction activity.",
+    "Two tail tasks have no assistant build turn after 22:29:53Z and 22:31:20Z respectively (7b3084d4, faa9f03d). They remain live/indeterminate from process and session metadata; this does not distinguish waiting on a model/transport request from repeated analysis.",
+    "The five tails show 40 persisted REPL journal cells, 478 native tool parts, and 70 compaction-agent messages. Exact duplicate cell-body hashes were absent within each task. Therefore the evidence supports substantial active exploration and compaction, but does not establish semantic progress or prove repeated analysis.",
+    "Two tail REPL journals contain one error-marked cell each (2d0172a1 and 4c7dc4dd). Error text was intentionally not read; classify as diagnostic evidence only, not an infrastructure diagnosis.",
+    "All five current scratch snapshots still report a 212-byte solver.py and no solver_done.json. This is a point-in-time metadata observation; it does not rule out transient writes or a later publication path.",
+    "Across the five native SQLite sessions, 81.7% of message-accounted tokens are input/prompt tokens. Compaction input alone is 20.4% of all message-accounted tokens; root build output is 1.98M tokens versus 128.6K compaction output. This shows prompt/context and repeated summarization are material cost centers, but token shares alone do not predict quality or wall speed.",
+    "The request scan shows the treatment is active at transport level: 92 requests explicitly set enable_thinking=false, while root/default requests retain reasoning/tool calls. The scan cannot map all requests to the five tail task IDs."
+  ],
+  "generated_utc": "2026-09-08T22:41:26.765735Z",
+  "http_capture_request_shape_scan": {
+    "capture_dirs_observed": 667,
+    "continuation_phrase_marker_requests": 553,
+    "default_or_unknown": {
+      "complete": 564,
+      "errors": 7,
+      "input_tool_calls": 2869,
+      "p50_seconds": 10.101,
+      "p90_seconds": 196.114,
+      "reasoning_chars": 5722639,
+      "requests": 571,
+      "summed_duration_seconds": 35901.754,
+      "usage_completion_tokens": 2669003,
+      "usage_prompt_tokens": 9898618
+    },
+    "explicit_enable_thinking_false": {
+      "complete": 89,
+      "errors": 3,
+      "input_tool_calls": 0,
+      "native_max_tokens": 32000,
+      "p50_seconds": 23.371,
+      "p90_seconds": 35.427,
+      "reasoning_chars": 0,
+      "requests": 92,
+      "summed_duration_seconds": 2230.835,
+      "usage_completion_tokens": 148444,
+      "usage_prompt_tokens": 2946462
+    },
+    "interpretation": "This is a request-level classifier across the run, not a task-level proof that every false flag was a compaction event. Summed request time is concurrent/nested model time, not wall time. The continuation phrase is a prompt-overhead marker, not proof of a failure or of root-level compaction.",
+    "method": "request JSON metadata only; no bodies retained in this report",
+    "parse_error_or_incomplete": 4,
+    "source": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/http_capture"
+  },
+  "limitations": [
+    "The synced records.json is stale relative to live scratch SQLite; five active tasks therefore lack terminal records at this snapshot.",
+    "No query inputs, predictions, hidden labels, or host scores were read for this audit.",
+    "HTTP request classifier counts are across the run and are not joined to task IDs here; the explicit false flag is strong transport evidence but not a complete semantic compaction audit by itself.",
+    "SQLite token/time counters include nested/concurrent messages. They are cost accounting, not independent elapsed time.",
+    "Metadata-only process/session evidence cannot tell whether a quiet task is blocked on inference, transport, filesystem, or model deliberation."
+  ],
+  "next_single_factor_experiment": {
+    "change_only": "rlm-native-repl-tool flag/configuration",
+    "guardrails": [
+      "pre-register the arm before seeing task outcomes",
+      "keep public query outputs and scores host-only",
+      "do not add a helper-token cap, prompt addendum, state-ledger flag, or output/context change in the same arm"
+    ],
+    "hold_constant": [
+      "qwen38-nvfp4",
+      "random15 panel",
+      "seed 20260910",
+      "concurrency 15",
+      "context 65536",
+      "solver output 32768",
+      "native request max_tokens 32000",
+      "qwen27_nonthinking_matched compaction policy",
+      "prompt, training stop rules, server profile, and capture protocol"
+    ],
+    "measure": [
+      "source snapshot publication time and hash",
+      "training verification/terminal status",
+      "REPL cell/tool counts",
+      "native compaction count and request shape",
+      "task wall time and first durable candidate time",
+      "capture completeness"
+    ],
+    "reason": "Current request metadata shows the matched nonthinking route is active and cheaper per compaction request, but it does not isolate whether native REPL changes source delivery or long-tail behavior.",
+    "recommendation": "After the local native-REPL delivery diagnostic passes, compare the existing bash-mediated REPL against the opt-in native REPL tool with exactly one changed factor."
+  },
+  "provenance": {
+    "bundle_commands": {
+      "path": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/COMMANDS.json",
+      "sha256": "be47ed459036e4178f4f84fcbf8c55527b7c4b8d8d8057f560f94ad032c486f4"
+    },
+    "bundle_plan": {
+      "path": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/PLAN.json",
+      "sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf"
+    },
+    "bundle_sha256s": {
+      "path": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/SHA256SUMS",
+      "sha256": "275135aabe6b0963eb761ca4db74298a2fb62ceadd4d00b72e7da4e76ce7f938"
+    },
+    "dispatch_receipt": {
+      "path": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/DISPATCH_RECEIPT.json",
+      "sha256": "6e97f3ad5ad3e9d6ee4097d196b7008ff443797da398ba3e5a54c081023eac89"
+    },
+    "frozen_command_factors": {
+      "compaction_difference": "native compaction requests set enable_thinking=false; root solver settings remain matched.",
+      "compaction_policy": "qwen27_nonthinking_matched",
+      "concurrency": 15,
+      "context_size": 65536,
+      "model_id": "qwen38-nvfp4",
+      "native_http_max_tokens_observed": 32000,
+      "repl_cell_output_limit_observed": 24000,
+      "seed": 20260910,
+      "solver_output_limit": 32768
+    }
+  },
+  "schema_version": "opencode-rlm-nonthinking-summary-tail-audit-v1",
+  "scope": {
+    "arm": "text",
+    "local_archive": "/media/jcole75/8T/arc2026-runs/opencode_rlm_nonthinking_summary_random15_20260908",
+    "query_labels_or_host_scores_read": false,
+    "read_only": true,
+    "remote_host": "ubuntu@192.222.56.189",
+    "remote_pilot": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908/text/pilot",
+    "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+    "selection_or_solver_feedback_from_scores": false
+  },
+  "tail_tasks": {
+    "2d0172a1": {
+      "build_assistant_messages": 86,
+      "build_tokens": {
+        "input": 1709320,
+        "output": 372822,
+        "total": 2082142
+      },
+      "classification": "recent_model_activity",
+      "compaction_completed": 16,
+      "compaction_messages": 16,
+      "compaction_sum_message_seconds": 478.758,
+      "compaction_tokens": {
+        "input": 448994,
+        "output": 36270,
+        "total": 485264
+      },
+      "journal_cells": 7,
+      "journal_errors": 1,
+      "last_assistant_build_completed_utc": "2026-09-08T22:33:16.146Z",
+      "last_compaction_completed_utc": "2026-09-08T22:29:59.137Z",
+      "last_repl_journal_utc": "2026-09-08T21:32:31.898Z",
+      "solver_py_bytes": 212,
+      "tool_parts": 101
+    },
+    "4c7dc4dd": {
+      "build_assistant_messages": 103,
+      "build_tokens": {
+        "input": 2133527,
+        "output": 379880,
+        "total": 2513407
+      },
+      "classification": "recent_model_activity",
+      "compaction_completed": 15,
+      "compaction_messages": 16,
+      "compaction_sum_message_seconds": 334.719,
+      "compaction_tokens": {
+        "input": 444247,
+        "output": 22321,
+        "total": 466568
+      },
+      "journal_cells": 13,
+      "journal_errors": 1,
+      "last_assistant_build_completed_utc": "2026-09-08T22:34:27.053Z",
+      "last_compaction_completed_utc": "2026-09-08T22:34:27.165Z",
+      "last_repl_journal_utc": "2026-09-08T21:48:55.142Z",
+      "solver_py_bytes": 212,
+      "tool_parts": 120
+    },
+    "6e4f6532": {
+      "build_assistant_messages": 99,
+      "build_tokens": {
+        "input": 1668608,
+        "output": 423517,
+        "total": 2092125
+      },
+      "classification": "recent_model_activity",
+      "compaction_completed": 14,
+      "compaction_messages": 15,
+      "compaction_sum_message_seconds": 340.97,
+      "compaction_tokens": {
+        "input": 513610,
+        "output": 26226,
+        "total": 539836
+      },
+      "journal_cells": 9,
+      "journal_errors": 0,
+      "last_assistant_build_completed_utc": "2026-09-08T22:34:21.057Z",
+      "last_compaction_completed_utc": "2026-09-08T22:33:55.249Z",
+      "last_repl_journal_utc": "2026-09-08T21:25:23.683Z",
+      "solver_py_bytes": 212,
+      "tool_parts": 119
+    },
+    "7b3084d4": {
+      "build_assistant_messages": 58,
+      "build_tokens": {
+        "input": 1002924,
+        "output": 400853,
+        "total": 1403777
+      },
+      "classification": "waiting_or_indeterminate",
+      "compaction_completed": 11,
+      "compaction_messages": 11,
+      "compaction_sum_message_seconds": 322.284,
+      "compaction_tokens": {
+        "input": 461368,
+        "output": 23083,
+        "total": 484451
+      },
+      "journal_cells": 8,
+      "journal_errors": 0,
+      "last_assistant_build_completed_utc": "2026-09-08T22:29:53.700Z",
+      "last_compaction_completed_utc": "2026-09-08T22:29:34.787Z",
+      "last_repl_journal_utc": "2026-09-08T21:31:10.533Z",
+      "solver_py_bytes": 212,
+      "tool_parts": 72
+    },
+    "faa9f03d": {
+      "build_assistant_messages": 49,
+      "build_tokens": {
+        "input": 554425,
+        "output": 407724,
+        "total": 962149
+      },
+      "classification": "waiting_or_indeterminate",
+      "compaction_completed": 13,
+      "compaction_messages": 13,
+      "compaction_sum_message_seconds": 293.28,
+      "compaction_tokens": {
+        "input": 488736,
+        "output": 20683,
+        "total": 509419
+      },
+      "journal_cells": 3,
+      "journal_errors": 0,
+      "last_assistant_build_completed_utc": "2026-09-08T22:31:20.961Z",
+      "last_compaction_completed_utc": "2026-09-08T22:31:13.945Z",
+      "last_repl_journal_utc": "2026-09-08T21:14:46.346Z",
+      "solver_py_bytes": 212,
+      "tool_parts": 66
+    }
+  }
+}

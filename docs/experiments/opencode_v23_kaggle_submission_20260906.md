@@ -10,6 +10,15 @@ The corrected private kernel is `jcole75/opencode-qwen3-8-l4x4-v24-visible-cap`,
 
 `scripts/monitor_submit_opencode_v23_kaggle_20260906.py` watches the exact kernel. It fails closed unless version 3 finishes successfully, the remote source identity and L4x4/offline/private metadata remain exact, and `submission.json` contains all 120 public-evaluation task IDs with the required two valid grid attempts per query. Only then does it submit kernel version 3 to `arc-prize-2026-arc-agi-2`. Receipts are written under `eval_out/opencode_v23_kaggle_submission_20260906`.
 
-Version 3 completed successfully in under 24 minutes of observed Kaggle wall time. The persisted visible clock was 1,500 seconds; four model servers consumed most of it, leaving a 61-second fallback deadline and zero completed OpenCode records. This visible run therefore validates packaging, model startup, bounded execution, and finalization, not solver accuracy. Its final `submission.json` nevertheless passed the structural gate for all 120 public-evaluation task IDs and both valid grid attempts per query, with SHA-256 `d9910f7d117475f2cab91003a605559ad699303667cee6aae44e0b649ea62a0d`.
+Version 3 completed successfully in under 24 minutes of observed Kaggle wall time. The persisted visible clock was 1,500 seconds and the run produced zero completed OpenCode records. The September 7 log audit corrects the original startup explanation: all four model servers were ready after 257.8 seconds. A 3,600-second retry reserve did not fit the short visible budget, so the first-pass worker timeout clamped to one second; its internal 60-second buffer explains the observed `--deadline-seconds 61`. The retry phase then consumed the remaining time. This visible run validates packaging and finalization but exposes a scheduling defect and does not establish solver accuracy. Its final `submission.json` nevertheless passed the structural gate for all 120 public-evaluation task IDs and both valid grid attempts per query, with SHA-256 `d9910f7d117475f2cab91003a605559ad699303667cee6aae44e0b649ea62a0d`. Exact source and log evidence is in the [L4 execution audit](opencode_kaggle_execution_audit_20260907.md).
 
-Kaggle accepted competition submission reference `56062929` at `2026-09-06T20:50:26Z`; its currently observed status is `PENDING`, so no leaderboard score is claimed. The submitted kernel is version 3 of `jcole75/opencode-qwen3-8-l4x4-v24-visible-cap`. The competition rerun retains the 12-hour inference clock needed for the actual 120-task OpenCode pass.
+Kaggle accepted competition submission reference `56062929` at `2026-09-06T20:50:26Z`; the initial local receipt recorded `PENDING`. The submitted kernel is version 3 of `jcole75/opencode-qwen3-8-l4x4-v24-visible-cap`. The competition rerun retains the 12-hour inference clock; the visible artifact does not establish how many hidden tasks completed.
+
+The read-only Kaggle API refresh at `2026-09-07T13:09:18Z` confirms this submission
+is **COMPLETE with public score 2.50**, associated with script version `347799291`.
+The same refresh confirms standalone v20 submission `55829128` scored **5.00**.
+No matching 2.20 score was returned. The original pending receipts are preserved;
+the new source and exact version associations are recorded in
+[`opencode_kaggle_score_audit_20260907.json`](/home/jcole75/arc2026/eval_out/opencode_kaggle_score_audit_20260907.json).
+Neither the successful visible notebook nor these leaderboard scores reveal
+hidden-run task coverage or the cause of the regression.

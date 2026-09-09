@@ -1,0 +1,632 @@
+{
+  "schema_version": "opencode-matched-random15-final-comparison-v1",
+  "generated_utc": "2026-09-08T17:45:45.269652+00:00",
+  "status": "terminal_complete_independently_recomputed",
+  "scope": "Frozen public-evaluation random15 matched original/RLM comparison; 15 tasks and 23 queries.",
+  "label_safety": {
+    "query_outputs_in_remote_bundle": false,
+    "query_answers_used_for_selection": false,
+    "host_solution_file_used_after_run_for_recomputation": true,
+    "scores_are_host_side_official_task_macro_equivalents": true,
+    "known_exposure_is_task_history_not_proof_of_weight_training_overlap": true
+  },
+  "binding": {
+    "plan_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/PLAN.json",
+    "plan_sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286",
+    "bundle_plan_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority/PLAN.json",
+    "bundle_plan_sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286",
+    "dispatch_receipt_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/DISPATCH_RECEIPT.json",
+    "dispatch_receipt_sha256": "6791e05d96fbfd193393312486a94b0c64a407a70b12ecaa822e4d003010536f",
+    "run_id": "opencode_rlm_matched_random15_20260908",
+    "remote_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908",
+    "runtime_bundle": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority",
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "source_manifest_sha256": "97e859a81c7b91a4a2e8c4fcd9468e19eb9dadd5d28bcb0089f5e903a828d5e8",
+    "panel_ids": [
+      "8e5c0c38",
+      "6e4f6532",
+      "aa4ec2a5",
+      "16b78196",
+      "7b3084d4",
+      "dd6b8c4b",
+      "2d0172a1",
+      "58490d8a",
+      "981571dc",
+      "8f3a5a89",
+      "4c7dc4dd",
+      "faa9f03d",
+      "88bcf3b4",
+      "db695cfb",
+      "a32d8b75"
+    ],
+    "task_count": 15,
+    "query_count": 23,
+    "concurrency": 15,
+    "seed": 20260910,
+    "model": "Qwen3.8-27B NVFP4",
+    "live_score_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/LIVE_SCORE.json",
+    "live_score_sha256": "59c567453171fc7107dfe2a43c9eaa4c691ee4744eb583386fb568c539f2fac3",
+    "live_score_generated_utc": "2026-09-08T17:29:15.922992+00:00",
+    "final_status": {
+      "status": "complete",
+      "run_terminal": true,
+      "all_arms_frozen": true
+    }
+  },
+  "arms": {
+    "original": {
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "official_top1_rate": 0.2,
+      "official_top2_rate": 0.2,
+      "startup_inclusive_seconds": 2100.5326447486877,
+      "startup_inclusive_hours": 0.5834812902079688,
+      "points_per_hour_top1": 5.1415530375116525,
+      "points_per_hour_top2": 5.1415530375116525,
+      "tasks_per_hour": 25.707765187558262,
+      "checkpoint_sequence": 17,
+      "checkpoint_unix": 1788880681.1541739,
+      "checkpoint_startup_inclusive_seconds": 2100.257888317108,
+      "submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+      "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/submission.json",
+      "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+      "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+      "clock_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+      "clock_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/CLOCK.json",
+      "final_checkpoint_sha256": "4cc5b3c1857ed89e00b9fb2d3e80dcd4a052427120536c6dae03b5c527fafa53",
+      "final_checkpoint_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/original/00000017-71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b.json",
+      "tokens": {
+        "available": true,
+        "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting.",
+        "completion": 967681,
+        "exact": false,
+        "incomplete": true,
+        "measured_completed_tasks": 15,
+        "prompt": 2517735,
+        "tokens_per_measured_completed_task": 232361.06666666668,
+        "total": 3485416
+      },
+      "task_rows": {
+        "8e5c0c38": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "6e4f6532": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "aa4ec2a5": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "16b78196": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 1
+        },
+        "7b3084d4": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 1
+        },
+        "dd6b8c4b": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "2d0172a1": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "58490d8a": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "981571dc": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 1
+        },
+        "8f3a5a89": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "4c7dc4dd": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "faa9f03d": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "88bcf3b4": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "db695cfb": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 1
+        },
+        "a32d8b75": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        }
+      },
+      "terminal_marker": "1788880682.1981769",
+      "generation_frozen_marker": "1788880681.419932"
+    },
+    "rlm": {
+      "official_top1_points": 7.5,
+      "official_top2_points": 7.5,
+      "official_top1_rate": 0.5,
+      "official_top2_rate": 0.5,
+      "startup_inclusive_seconds": 7837.533213853836,
+      "startup_inclusive_hours": 2.1770925594038433,
+      "points_per_hour_top1": 3.4449614774549304,
+      "points_per_hour_top2": 3.4449614774549304,
+      "tasks_per_hour": 6.889922954909861,
+      "checkpoint_sequence": 17,
+      "checkpoint_unix": 1788888519.199817,
+      "checkpoint_startup_inclusive_seconds": 7836.993706226349,
+      "submission_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27",
+      "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/submission.json",
+      "records_sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+      "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+      "clock_sha256": "904661eefe278f099e0be9853882e0453962f387f84169ed5aac8c044398a17e",
+      "clock_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/CLOCK.json",
+      "final_checkpoint_sha256": "4a6bb3a80465ffe918d99bcf4337dd4012d7b986029fc9a8845c1ea189d2a92d",
+      "final_checkpoint_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000017-7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27.json",
+      "tokens": {
+        "available": true,
+        "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting.",
+        "completion": 3120681,
+        "exact": false,
+        "incomplete": true,
+        "measured_completed_tasks": 15,
+        "prompt": 15143221,
+        "tokens_per_measured_completed_task": 1217593.4666666666,
+        "total": 18263902
+      },
+      "task_rows": {
+        "8e5c0c38": {
+          "top1_points": 0.5,
+          "top2_points": 0.5,
+          "query_count": 2
+        },
+        "6e4f6532": {
+          "top1_points": 0.5,
+          "top2_points": 0.5,
+          "query_count": 2
+        },
+        "aa4ec2a5": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "16b78196": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 1
+        },
+        "7b3084d4": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "dd6b8c4b": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "2d0172a1": {
+          "top1_points": 0.5,
+          "top2_points": 0.5,
+          "query_count": 2
+        },
+        "58490d8a": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "981571dc": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "8f3a5a89": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "4c7dc4dd": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "faa9f03d": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "88bcf3b4": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        },
+        "db695cfb": {
+          "top1_points": 1.0,
+          "top2_points": 1.0,
+          "query_count": 1
+        },
+        "a32d8b75": {
+          "top1_points": 0.0,
+          "top2_points": 0.0,
+          "query_count": 2
+        }
+      },
+      "terminal_marker": "1788888520.4944127",
+      "generation_frozen_marker": "1788888519.7297738"
+    }
+  },
+  "exposure_breakdown": [
+    {
+      "name": "known_learning_collection_or_validation_history",
+      "tasks": 6,
+      "queries": 10,
+      "task_ids": [
+        "4c7dc4dd",
+        "6e4f6532",
+        "8e5c0c38",
+        "8f3a5a89",
+        "db695cfb",
+        "dd6b8c4b"
+      ],
+      "arms": {
+        "original": {
+          "official_top1_points": 1.0,
+          "official_top2_points": 1.0,
+          "official_top1_rate": 0.16666666666666666,
+          "official_top2_rate": 0.16666666666666666
+        },
+        "rlm": {
+          "official_top1_points": 3.0,
+          "official_top2_points": 3.0,
+          "official_top1_rate": 0.5,
+          "official_top2_rate": 0.5
+        }
+      }
+    },
+    {
+      "name": "no_history_found_in_audited_artifacts",
+      "tasks": 9,
+      "queries": 13,
+      "task_ids": [
+        "aa4ec2a5",
+        "16b78196",
+        "7b3084d4",
+        "2d0172a1",
+        "58490d8a",
+        "981571dc",
+        "faa9f03d",
+        "88bcf3b4",
+        "a32d8b75"
+      ],
+      "arms": {
+        "original": {
+          "official_top1_points": 2.0,
+          "official_top2_points": 2.0,
+          "official_top1_rate": 0.2222222222222222,
+          "official_top2_rate": 0.2222222222222222
+        },
+        "rlm": {
+          "official_top1_points": 4.5,
+          "official_top2_points": 4.5,
+          "official_top1_rate": 0.5,
+          "official_top2_rate": 0.5
+        }
+      }
+    }
+  ],
+  "comparison": {
+    "target": {
+      "official_top2_points": 6.0,
+      "runtime_fraction_of_original": 0.5,
+      "max_startup_inclusive_seconds": 1050.2663223743439,
+      "score_target_met": true,
+      "runtime_target_met": false,
+      "overall_gate_met": false
+    },
+    "runtime_ratio_rlm_over_original": 3.7312122872489493,
+    "rlm_runtime_fraction_of_original": 0.26800940901095377,
+    "top2_points_ratio_rlm_over_original": 2.5,
+    "top2_points_per_hour_ratio_rlm_over_original": 0.6700235225273844,
+    "speed_normalized_conclusion": "RLM reached 7.5/15 versus original 3.0/15, but took 3.7312x the startup-inclusive wall time; top-2 points/hour was lower."
+  },
+  "tokens": {
+    "interpretation": "Task-record usage is a lower bound with exact=false/incomplete=true. Server counters are cumulative and include preflight, native compaction, and in-flight work; they are not billed or per-item totals.",
+    "task_record_usage": {
+      "original": {
+        "prompt": 2517735,
+        "completion": 967681,
+        "total": 3485416,
+        "tokens_per_measured_completed_task": 232361.06666666668,
+        "measured_completed_tasks": 15,
+        "exact": false,
+        "incomplete": true,
+        "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting."
+      },
+      "rlm": {
+        "prompt": 15143221,
+        "completion": 3120681,
+        "total": 18263902,
+        "tokens_per_measured_completed_task": 1217593.4666666666,
+        "measured_completed_tasks": 15,
+        "exact": false,
+        "incomplete": true,
+        "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting."
+      }
+    },
+    "rlm_last_observed_server_counters": {
+      "status": "last_observed",
+      "available": true,
+      "as_of_observed_utc": "2026-09-08T17:28:16.587045+00:00",
+      "prompt_tokens_total": 15460111,
+      "generation_tokens_total": 3149700,
+      "running_requests": 1,
+      "waiting_requests": 0,
+      "fresh": false,
+      "exact": false,
+      "incomplete": true,
+      "counter_scope": "last-observed vLLM server-lifetime cumulative counters",
+      "usage_is_billed_or_per_item": false
+    },
+    "original_last_observed_server_counters": {
+      "status": "unavailable",
+      "available": false,
+      "as_of_observed_utc": null,
+      "prompt_tokens_total": null,
+      "generation_tokens_total": null,
+      "running_requests": null,
+      "waiting_requests": null,
+      "fresh": false,
+      "exact": false,
+      "incomplete": true,
+      "counter_scope": "server_lifetime_unavailable",
+      "usage_is_billed_or_per_item": false
+    },
+    "native_cost_audit_reconciliation": {
+      "audit_path": "/home/jcole75/arc2026/docs/experiments/opencode_rlm_random15_final_native_cost_20260908.json",
+      "rlm_task_record_prompt_total": 15143221,
+      "rlm_task_record_completion_total": 3120681,
+      "native_sql_prompt_total": 15143221,
+      "native_sql_completion_total": 3120681,
+      "totals_match": true,
+      "interpretation": "For this RLM reference, native SQL accounting matches the task-record prompt/completion totals; overall usage remains marked incomplete because helper/provider/final-HTTP accounting is not fully captured and these are not billed-token totals."
+    }
+  },
+  "tail_outcome": {
+    "task_id": "faa9f03d",
+    "host_score": {
+      "ready": true,
+      "task_id": "faa9f03d",
+      "top1_points": 0.0,
+      "top2_points": 0.0
+    },
+    "terminal_unix": 1788888520.5066714,
+    "record_seconds": 7726.43,
+    "record_training_ok_final": true,
+    "record_training_verified": true,
+    "record_stage_stop_reason": "validated_watch",
+    "record_training_snapshot_count": 0,
+    "record_training_snapshot_passes": 0,
+    "record_last_pass_elapsed_seconds": null,
+    "helper_timeout_count": 1,
+    "tail_snapshot_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/TAIL_TRAINING_VERIFICATION_SNAPSHOT.json",
+    "tail_snapshot_sha256": "ecb246fb4885b90a9b856cd66a40944d44151f959095a4ed6676433cadf8ff6d",
+    "tail_snapshot_observed_unix": 1788887667.2181213,
+    "tail_snapshot_seconds_before_terminal": 853.2885501384735,
+    "tail_snapshot_rows": 8,
+    "tail_snapshot_all_training_failed": true,
+    "tail_snapshot_max_pair_matches": {
+      "0": 143,
+      "1": 134,
+      "2": 138
+    },
+    "tail_snapshot_last_row": {
+      "created_unix": 1788887570.761,
+      "training_pair_scores": [
+        {
+          "pair": 0,
+          "matched": 129,
+          "total": 144
+        },
+        {
+          "pair": 1,
+          "matched": 114,
+          "total": 144
+        },
+        {
+          "pair": 2,
+          "matched": 113,
+          "total": 144
+        }
+      ],
+      "training_failed": true
+    },
+    "interpretation": "The terminal task record eventually passed its training verifier but scored 0.0 on the host test, indicating failed generalization. The separate tail SQLite audit observed eight failed tests.py attempts 853.3 seconds before terminal; that earlier tail audit is diagnostic only and does not replace the immutable host score.",
+    "longest_task_id": "faa9f03d",
+    "longest_task_seconds": 7726.43,
+    "second_longest_task_id": "6e4f6532",
+    "second_longest_task_seconds": 5701.11,
+    "longest_minus_second_longest_seconds": 2025.3200000000006,
+    "longest_task_share_of_task_service_area": 0.17688579733715382,
+    "tail_duration_is_not_wall_tail": true,
+    "longest_minus_second_longest_share_of_task_service_area": 0.046366865818092504
+  },
+  "evidence": {
+    "final_checkpoint_submission_binding": {
+      "original": {
+        "checkpoint_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/original/00000017-71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b.json",
+        "checkpoint_sha256": "4cc5b3c1857ed89e00b9fb2d3e80dcd4a052427120536c6dae03b5c527fafa53",
+        "submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+        "checkpoint_sequence": 17
+      },
+      "rlm": {
+        "checkpoint_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000017-7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27.json",
+        "checkpoint_sha256": "4a6bb3a80465ffe918d99bcf4337dd4012d7b986029fc9a8845c1ea189d2a92d",
+        "submission_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27",
+        "checkpoint_sequence": 17
+      }
+    },
+    "clock_binding": {
+      "original": {
+        "clock_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/CLOCK.json",
+        "clock_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+        "terminal_marker": "1788880682.1981769",
+        "generation_frozen_marker": "1788880681.419932"
+      },
+      "rlm": {
+        "clock_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/CLOCK.json",
+        "clock_sha256": "904661eefe278f099e0be9853882e0453962f387f84169ed5aac8c044398a17e",
+        "terminal_marker": "1788888520.4944127",
+        "generation_frozen_marker": "1788888519.7297738"
+      }
+    },
+    "measured_target_before_update_sha256": "910efb5f10c98fe8065983739383de779e45a648f378dfedba729d177e47b73e",
+    "native_cost_audit_path": "/home/jcole75/arc2026/docs/experiments/opencode_rlm_random15_final_native_cost_20260908.json"
+  },
+  "limitations": [
+    "This is one frozen random15 panel, not the full public evaluation and not Kaggle hidden scoring.",
+    "The six known-exposure IDs describe audited collection/validation history; no-history IDs are not proven untouched.",
+    "The two arms ran sequentially with separate server starts; this is a paired wall-clock comparison, not a replicated cold-host benchmark.",
+    "Task-record tokens exclude native compaction and missing helper/provider accounting; server counters cannot be converted to billed or per-item usage.",
+    "The tail verifier audit is a diagnostic snapshot before terminal and does not override the final immutable host-side score."
+  ],
+  "audit_update_reason": "Added deduplicated per-task completion-time distributions, service-area occupancy proxies, and tail-duration comparison.",
+  "completion_time_distribution": {
+    "original": {
+      "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+      "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+      "record_rows": 23,
+      "unique_tasks": 15,
+      "duplicate_query_rows_collapsed": 8,
+      "repeated_query_row_seconds_equal": true,
+      "deduplication": "one task duration per task_id; repeated query rows collapse to their (equal) seconds value",
+      "task_durations_seconds": {
+        "16b78196": 1378.44,
+        "2d0172a1": 1244.76,
+        "4c7dc4dd": 1276.6,
+        "58490d8a": 1076.46,
+        "6e4f6532": 1413.83,
+        "7b3084d4": 1790.45,
+        "88bcf3b4": 1804.14,
+        "8e5c0c38": 850.28,
+        "8f3a5a89": 1201.63,
+        "981571dc": 1267.25,
+        "a32d8b75": 1085.1,
+        "aa4ec2a5": 764.29,
+        "db695cfb": 1412.56,
+        "dd6b8c4b": 1806.03,
+        "faa9f03d": 1488.46
+      },
+      "min_seconds": 764.29,
+      "p25_seconds_inclusive": 1143.365,
+      "median_seconds": 1276.6,
+      "p75_seconds_inclusive": 1451.145,
+      "p90_seconds_inclusive": 1798.664,
+      "max_seconds": 1806.03,
+      "mean_seconds": 1324.0186666666666,
+      "bucket_counts": {
+        "<=600s": 0,
+        "601-1200s": 4,
+        "1201-2400s": 11,
+        "2401-3600s": 0,
+        "3601-5400s": 0,
+        "5401-7200s": 0,
+        ">7200s": 0
+      },
+      "task_service_area_proxy_seconds": 19860.28,
+      "startup_inclusive_wall_seconds": 2100.5326447486877,
+      "configured_concurrency": 15,
+      "configured_slot_capacity_proxy_seconds": 31507.989671230316,
+      "duration_area_fraction_of_configured_capacity": 0.6303252034557525,
+      "duration_area_divided_by_wall_implied_active_slots": 9.454878051836289,
+      "occupancy_interpretation": "The service-area value is the sum of deduplicated task wall durations. It is an occupancy proxy only: task admission/start intervals and GPU utilization are not recorded, so it must not be reported as measured GPU time or utilization.",
+      "longest_task_id": "dd6b8c4b",
+      "longest_task_seconds": 1806.03,
+      "second_longest_task_id": "88bcf3b4",
+      "second_longest_task_seconds": 1804.14,
+      "longest_minus_second_longest_seconds": 1.8899999999998727,
+      "longest_task_share_of_task_service_area": 0.09093678437564828,
+      "tail_interpretation": "The longest-minus-second-longest value is a duration gap, not a measured wall-clock tail or idle-GPU interval, because task admission and completion timestamps are unavailable."
+    },
+    "rlm": {
+      "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+      "records_sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+      "record_rows": 23,
+      "unique_tasks": 15,
+      "duplicate_query_rows_collapsed": 8,
+      "repeated_query_row_seconds_equal": true,
+      "deduplication": "one task duration per task_id; repeated query rows collapse to their (equal) seconds value",
+      "task_durations_seconds": {
+        "16b78196": 2792.62,
+        "2d0172a1": 5325.9,
+        "4c7dc4dd": 3319.95,
+        "58490d8a": 361.32,
+        "6e4f6532": 5701.11,
+        "7b3084d4": 1990.93,
+        "88bcf3b4": 4178.75,
+        "8e5c0c38": 2454.27,
+        "8f3a5a89": 1097.6,
+        "981571dc": 494.41,
+        "a32d8b75": 3645.58,
+        "aa4ec2a5": 1511.18,
+        "db695cfb": 589.18,
+        "dd6b8c4b": 2491.1,
+        "faa9f03d": 7726.43
+      },
+      "min_seconds": 361.32,
+      "p25_seconds_inclusive": 1304.3899999999999,
+      "median_seconds": 2491.1,
+      "p75_seconds_inclusive": 3912.165,
+      "p90_seconds_inclusive": 5551.026,
+      "max_seconds": 7726.43,
+      "mean_seconds": 2912.022,
+      "bucket_counts": {
+        "<=600s": 3,
+        "601-1200s": 1,
+        "1201-2400s": 2,
+        "2401-3600s": 4,
+        "3601-5400s": 3,
+        "5401-7200s": 1,
+        ">7200s": 1
+      },
+      "task_service_area_proxy_seconds": 43680.33,
+      "startup_inclusive_wall_seconds": 7837.533213853836,
+      "configured_concurrency": 15,
+      "configured_slot_capacity_proxy_seconds": 117562.99820780754,
+      "duration_area_fraction_of_configured_capacity": 0.37154828190745415,
+      "duration_area_divided_by_wall_implied_active_slots": 5.573224228611812,
+      "occupancy_interpretation": "The service-area value is the sum of deduplicated task wall durations. It is an occupancy proxy only: task admission/start intervals and GPU utilization are not recorded, so it must not be reported as measured GPU time or utilization.",
+      "longest_task_id": "faa9f03d",
+      "longest_task_seconds": 7726.43,
+      "second_longest_task_id": "6e4f6532",
+      "second_longest_task_seconds": 5701.11,
+      "longest_minus_second_longest_seconds": 2025.3200000000006,
+      "longest_task_share_of_task_service_area": 0.17688579733715382,
+      "tail_interpretation": "The longest-minus-second-longest value is a duration gap, not a measured wall-clock tail or idle-GPU interval, because task admission and completion timestamps are unavailable.",
+      "longest_minus_second_longest_share_of_task_service_area": 0.046366865818092504
+    }
+  }
+}

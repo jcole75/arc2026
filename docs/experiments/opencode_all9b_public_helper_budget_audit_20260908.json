@@ -1,0 +1,109 @@
+{
+  "schema": "opencode-all9b-public-helper-budget-audit-v1",
+  "created_utc": "2026-09-08T19:56:36Z",
+  "scope": {
+    "query_inputs_read": false,
+    "query_labels_read": false,
+    "query_outputs_read": false,
+    "gpu_action": false,
+    "frozen_bundle_modified": false,
+    "queue_modified": false
+  },
+  "all9b_public_frozen": {
+    "bundle": "eval_out/opencode_rlm_all9b_random15_20260908/bundle_efficiency_priority",
+    "plan_sha256": "0a91d914f6183f7f6c5994cf53fbee797d8876f84a00eb71355464b50fee26c0",
+    "commands_sha256": "ee41fb31ece171fbd07eb98c3c6283ef931a9a2265b5aadd44386603afe03059",
+    "sha256sums_sha256": "dbbc90ef3b6ffeeb0a20e46adefd276ad8d7c814054df36db8bd96a38da02ec0",
+    "dispatch_status": "queued",
+    "started_unix": null,
+    "model": "Qwen3.5-9B BF16",
+    "model_id": "qwen35-9b",
+    "panel": "random15",
+    "task_count": 15,
+    "query_count": 23,
+    "seed": 20260910,
+    "concurrency": 15,
+    "root_context_size": 65536,
+    "root_output_limit": 32768,
+    "server_context_limit": 131072,
+    "helper_max_tokens": 8192,
+    "helper_timeout_seconds": 90,
+    "root_task_deadline": null,
+    "run_deadline": null,
+    "query_outputs_on_remote": false,
+    "query_solution_file_read": false,
+    "source_hashes": {
+      "arc_rlm_support.py": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27",
+      "arc_training_repl.py": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e",
+      "capture_openai_http_traffic.py": "7410514ff59a068ac457978eb5311bba0fcf379235f1bfc78fe76a9cedd7080a",
+      "opencode_arc_runner.py": "3cbaec8878c95862880e7ea815f7f533fa2386e4b91e4c3a79dc53085085e03a"
+    },
+    "known_overlap_ids_count": 6,
+    "historically_untouched": false
+  },
+  "verified_local_delivery": {
+    "wall90_result": "/media/jcole75/8T/arc2026-runs/opencode_local9b_helper_delivery_20260908/VERIFIED_RESULT.json",
+    "wall90_result_sha256": "1ad435195975b3ea2dced832899e33c19cd1b765343ed9edfe206cfe47de0c00",
+    "wall90_complete_answers": "1/3",
+    "wall90_max_tokens": 8192,
+    "wall90_seconds": 90,
+    "token_budget_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_helper_token_budget_20260908",
+    "token_budget_root_verified_sha256": "1e091e3da4ff877473492cece72feb85616a2ac8c51df12160c3281be50e6a14",
+    "token_budget_cap8192_complete_answers": "2/3",
+    "token_budget_cap32768_complete_answers": "3/3",
+    "token_budget_model": "Qwen3.5-9B Q4_K_M",
+    "token_budget_execution": "direct REPL/relay delivery smoke, not model-driven native Bash",
+    "quality_scope": "training-only delivery and verifier checks; no ARC query score"
+  },
+  "native_timeout_evidence": {
+    "installed_opencode": "/home/jcole75/.opencode/bin/opencode",
+    "installed_opencode_version": "1.18.21",
+    "default_bash_timeout_ms": 120000,
+    "synthetic_125_second_default": "failed at native default",
+    "synthetic_125_second_explicit_300000": "passed in approximately 132.6 seconds",
+    "source": "docs/experiments/opencode_rlm_helper_bash_timeout_audit_20260908.md",
+    "scope": "synthetic loopback only; no ARC inputs, labels, model weights, or GPU"
+  },
+  "matched_helper_pair": {
+    "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm_helper_model_pair_random15_20260908/bundle",
+    "plan_sha256": "f47a2d53d9ccaafd9683f0d889c6e5849e5d83c46b0a6a66d703b381e9ce04be",
+    "commands_sha256": "e9bc2c9a56fc2723ca47fd924af1108f917d1bee65cee582d67fdab9f0537218",
+    "manifest_sha256": "56c7f839c753e938b08d5ffbc37b97b8f9f47f08fdc7d248cd3be8b2d48f9988",
+    "status": "prepared_not_dispatched",
+    "lifecycle_verified": false,
+    "gpu_action": false,
+    "root_model_id": "qwen38-nvfp4",
+    "helper_models": {
+      "helper27": "qwen38-nvfp4",
+      "helper9": "qwen35-9b"
+    },
+    "same_root_settings": {
+      "panel": "random15",
+      "seed": 20260910,
+      "concurrency": 15,
+      "root_context_size": 65536,
+      "root_output_limit": 32768,
+      "root_compaction_policy": "default",
+      "helper_calls_per_task": 2,
+      "helper_max_tokens": 32768,
+      "helper_wall_seconds": null,
+      "native_bash_default_timeout_ms": 300000,
+      "root_task_deadline": null,
+      "run_deadline": null
+    },
+    "planned_factor": "helper endpoint and model identity only",
+    "required_preflight": [
+      "distinct capture proxies and captured model IDs",
+      "tokenized prompt plus 32768 output fits each serving max_model_len",
+      "natural nonempty streamed completion with usage and terminal event",
+      "owned dual-server lifecycle and empty-GPU gate",
+      "full native OpenCode/Bash/REPL training-only delivery canary"
+    ]
+  },
+  "interpretation": [
+    "The frozen all-9B arm has no ARC result yet.",
+    "The 8192/90 setting is a system policy and can censor helper final answers; no score can be attributed to model size alone.",
+    "The local 9B delivery evidence is Q4 and not BF16 GH200 evidence.",
+    "The prepared helper27/helper9 pair is the minimum clean model-identity ablation with a valid longer budget envelope, but its lifecycle and serving admission still need verification before dispatch."
+  ]
+}

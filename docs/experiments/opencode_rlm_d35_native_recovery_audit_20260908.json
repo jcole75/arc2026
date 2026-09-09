@@ -1,0 +1,130 @@
+{
+  "binding": {
+    "expected_queries": 3,
+    "frozen_challenge_path": "eval_out/opencode_rlm_public_eval120_uncapped_20260907/bundle/challenges.json",
+    "frozen_task_content_sha256": "495ff6fe26d209691e5d50c0a32d723b8583c90fc05acd12a40fd23d459b4129",
+    "frozen_train_sha256": "d500a072ca5816371f983772f0d08eefeeb8be2ce080a66000d89cf4d5dc1cf9",
+    "original_record_indices": [
+      0,
+      1,
+      2
+    ],
+    "remote_fixture_has_test": false,
+    "remote_fixture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_d35bdbdc/arc_data.json",
+    "remote_train_sha256": "d500a072ca5816371f983772f0d08eefeeb8be2ce080a66000d89cf4d5dc1cf9",
+    "train_binding_match": true
+  },
+  "collector_gap": {
+    "backward_compatibility": "Do not rewrite the original d35bdbdc marker or receipt; the supplemental recovered_native archive carries the stronger evidence and diagnostic classification.",
+    "cause": "Original task rows carried no session_id/stages, so normal collector archived records-only and set native_export.status=not_available despite a task-scoped OpenCode DB existing.",
+    "minimal_future_fix": [
+      "Keep COMPLETE.json.status=complete as an archive-receipt validity marker only.",
+      "Add explicit trace_completeness to manifest/receipt/COMPLETE: full_native, records_only, or diagnostic_recovered.",
+      "Add protocol_status and source_training_eligible as separate fields; never infer execution success or training eligibility from COMPLETE alone.",
+      "Require _archive_complete to validate receipt/manifest hashes and labels=false, while dashboard counts native_export.status separately.",
+      "When records have no session IDs, perform a bounded task-scoped DB discovery only after frozen train-fixture hash binding; otherwise classify records_only_unknown rather than silently claiming native absence."
+    ]
+  },
+  "files": {
+    "original_complete": "ca349d9ebe0ea615f0d81253ea43f1b85957e3d498a577cfd25ad26b777e87b6",
+    "supplemental_diagnostic_status": "db93a722bc5443cf8112dc0dbf58d857d5f431914e3c121365d64efb9cdaa125",
+    "supplemental_manifest": "813d5cd1f3bfe6cac804c7aba95ae1eba4aaa0709947781e853ac115eda7955a",
+    "supplemental_native_sqlite": "ab651f88d41d3c51a0953ddd971b990ad7e3eba8d2415cb5316f32651b5782dd",
+    "supplemental_receipt": "110ad40770001fe42ccffe144d2cc3bda3d03d1154d93363d1a820e7193312d6",
+    "supplemental_recovery_index": "801a0d85bcaeefbc773d22f11753fc5f4c2e64a8430a975fc5c40b775225fcda"
+  },
+  "original_archive": {
+    "complete_sha256": "ca349d9ebe0ea615f0d81253ea43f1b85957e3d498a577cfd25ad26b777e87b6",
+    "complete_status": "complete",
+    "file_count": 3,
+    "manifest_sha256": "55b50a5d33cbda8dcbc107f17857dd6ba37162640f9d1803e340a673991c9be9",
+    "native_export": {
+      "reason": "no recorded native session",
+      "status": "not_available"
+    },
+    "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/tasks/d35bdbdc",
+    "preserved_unchanged": true,
+    "receipt_sha256": "b0debfe10d70b7830ea63de36525393133d4a578d227f8cd50c5062291aafa0b",
+    "record_count": 3,
+    "session_ids": []
+  },
+  "protocol_status": "protocol_unclean",
+  "public_prediction_eligible": false,
+  "report_created_utc": "2026-09-08T10:45:13.946973+00:00",
+  "run_id": "opencode_rlm_public_eval120_uncapped_20260907",
+  "schema": "opencode-rlm-d35-native-recovery-audit-v1",
+  "session_discovery": {
+    "db": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_d35bdbdc/.local/share/opencode/opencode.db",
+    "fixture_exists": true,
+    "fixture_test_count": 0,
+    "fixture_train_count": 3,
+    "fixture_train_sha256": "d500a072ca5816371f983772f0d08eefeeb8be2ce080a66000d89cf4d5dc1cf9",
+    "quick_check": "ok",
+    "scratch": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_public_eval120_uncapped_20260907/pilot/scratch/scratch_d35bdbdc",
+    "session_count": 1,
+    "sessions": [
+      {
+        "agent": "build",
+        "directory": "/workspace",
+        "id": "ses_f7ff1da48ffeLBPMsS2uvcOLIQ",
+        "model": "{\"id\":\"qwen38-nvfp4\",\"providerID\":\"llama.cpp\",\"variant\":\"xhigh\"}",
+        "path": "workspace",
+        "project_id": "global",
+        "slug": "kind-comet",
+        "time_created": 1788854805943,
+        "time_updated": 1788861084307,
+        "tokens_input": 1241654,
+        "tokens_output": 315478,
+        "tokens_reasoning": 0,
+        "version": "1.18.23",
+        "workspace_id": null
+      }
+    ],
+    "table_counts": {
+      "message": 77,
+      "part": 291,
+      "session_input": 0,
+      "session_message": 0
+    },
+    "task_id": "d35bdbdc"
+  },
+  "source_training_eligible": false,
+  "status": "diagnostic_recovered",
+  "supplemental_archive": {
+    "archive_complete_verified": true,
+    "diagnostic_status_sha256": "db93a722bc5443cf8112dc0dbf58d857d5f431914e3c121365d64efb9cdaa125",
+    "filtered_native_sqlite_sha256": "ab651f88d41d3c51a0953ddd971b990ad7e3eba8d2415cb5316f32651b5782dd",
+    "filtered_native_sqlite_size": 1433600,
+    "index_sha256": "801a0d85bcaeefbc773d22f11753fc5f4c2e64a8430a975fc5c40b775225fcda",
+    "manifest_record_count": 3,
+    "manifest_sha256": "813d5cd1f3bfe6cac804c7aba95ae1eba4aaa0709947781e853ac115eda7955a",
+    "message_rows": 77,
+    "native_export": {
+      "session_ids": [
+        "ses_f7ff1da48ffeLBPMsS2uvcOLIQ"
+      ],
+      "sha256": "ab651f88d41d3c51a0953ddd971b990ad7e3eba8d2415cb5316f32651b5782dd",
+      "size": 1433600,
+      "source_integrity": "ok",
+      "status": "complete",
+      "tables": {
+        "message": 77,
+        "part": 291,
+        "session": 1,
+        "session_input": 0,
+        "session_message": 0
+      }
+    },
+    "native_payload_in_manifest": true,
+    "part_rows": 291,
+    "query_labels_or_solutions_copied": false,
+    "receipt_sha256": "110ad40770001fe42ccffe144d2cc3bda3d03d1154d93363d1a820e7193312d6",
+    "root": "/media/jcole75/8T/arc2026-runs/opencode_rlm_public_eval120_uncapped_20260907/distillation_archive/recovered_native",
+    "safe_workspace_file_count": 12,
+    "session_ids": [
+      "ses_f7ff1da48ffeLBPMsS2uvcOLIQ"
+    ],
+    "task_complete_sha256": "7e18d476b9972033db62c95a87d728acc1f0a94a827210eb6ef66429656575f9"
+  },
+  "task_id": "d35bdbdc"
+}

@@ -1,0 +1,69 @@
+{
+  "schema": "opencode-shared-control-transition-manifest-v1",
+  "status": "read_only_not_applied",
+  "observed_utc": "2026-09-09T12:56:32.124616+00:00",
+  "reference": {
+    "run_id": "opencode_rlm_27b_native_continue_control_random15_20260909_importfix1",
+    "plan_sha256": "fc3419764eb14d0bb59dea73874c7facfa8371084df0daf7297a57e6f1b88341",
+    "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_native_continue_control_random15_20260909_importfix1",
+    "started": true,
+    "controller_pid": 687867,
+    "source_snapshot_sha256": "f70c51f96f0f2fac3c8808f1f0817a1d22aeb0e55b13c996e0cbbeb30919d980"
+  },
+  "skipped_duplicate": {
+    "run_id": "opencode_rlm_27b_early_hypothesis_control_random15_20260909_importfix1",
+    "plan_sha256": "9da2c91467d06c304e3314d6dd2e3e67132eb33d13a090c9a47b033cb45809c6",
+    "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909_importfix1",
+    "controller_pid": 705011,
+    "started": false,
+    "required_status": "SKIPPED_REFERENCE",
+    "required_receipt_fields": [
+      "reference_plan_sha256",
+      "skipped_plan_sha256",
+      "treatment_run_id",
+      "started_before_skip",
+      "score_available"
+    ]
+  },
+  "treatment": {
+    "run_id": "opencode_rlm_27b_early_hypothesis_random15_20260909_importfix1",
+    "current_plan_sha256": "5d74b51dc3a24e58e58c2f179fce0ea67972899412ad98156ddc985134402cbd",
+    "current_commands_sha256": "55d147f64e0b922d88a115292ee42797bd041faacfce9f1eaca4fd47c33ebf53",
+    "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_random15_20260909_importfix1",
+    "controller_pid": 705018,
+    "current_predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909_importfix1",
+    "required_predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_native_continue_random15_20260909_importfix1",
+    "stable_downstream_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_random15_20260909_importfix1",
+    "capture_execution_current": "v1",
+    "capture_execution_required": "v2",
+    "capture_watcher_current_pid": 1596845,
+    "observer_current_pid": 1597028
+  },
+  "native_treatment_gate": {
+    "run_id": "opencode_rlm_27b_native_continue_random15_20260909_importfix1",
+    "controller_pid": 687870,
+    "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_native_continue_random15_20260909_importfix1",
+    "required_terminal_marker": "TERMINAL",
+    "required_success_marker": "COMPLETED",
+    "started": false
+  },
+  "evidence": {
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "empty_baseline_sha256": "d79691ee29b4553c62fb626257f03fd46939df717d6bb08b88d236c91a6f9ef4",
+    "input_receipt_sha256": "728d53a1032fdbe4aa4129e4bf68a8e7176f062e7b218691ec3c5b46219428f5",
+    "panel_manifest_sha256": "9efad2b107f94130711761b14e9d606f28d881897ec823d3e5a3b229b2385e5e",
+    "native_control_source_snapshot_sha256": "f70c51f96f0f2fac3c8808f1f0817a1d22aeb0e55b13c996e0cbbeb30919d980",
+    "early_control_source_snapshot_sha256": "802923a2ae59ca6a764c9f7bb1317a1ac0068d5fda15a0f6e28c19b6bf22d566",
+    "model_facing_equivalence": true,
+    "byte_identical_source": false,
+    "final_independent_matched_control_claim": false
+  },
+  "root_transition_actions": [
+    "write immutable SKIPPED_REFERENCE receipt for early control; never write COMPLETED or TERMINAL",
+    "retire exact early-control remote/local controller and observer PIDs after receipt",
+    "rebind early-treatment PLAN.json and COMMANDS.json predecessor to native treatment",
+    "recompute early-treatment SHA256SUMS and remote dispatch admission hash",
+    "restart treatment capture with unique execution_id v2 and exact WATCH_LAUNCH registration",
+    "bind dashboard shared-reference metadata with score_available false for skipped control"
+  ]
+}

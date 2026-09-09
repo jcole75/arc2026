@@ -1,0 +1,138 @@
+{
+  "schema": "opencode_original_control_provenance_audit.v1",
+  "as_of_utc": "2026-09-09T11:47:38.275196856Z",
+  "scope": "Read-only comparison and preparation recipe; no inference, remote mutation, queue action, or source edit.",
+  "historical_reference": {
+    "run_id": "opencode_rlm_matched_random15_20260908",
+    "panel": "random15",
+    "task_count": 15,
+    "query_count": 23,
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "panel_selection_seed": 202609072127,
+    "sampling_seed": 20260910,
+    "model_id": "qwen38-nvfp4",
+    "model": "Qwen3.8-27B NVFP4",
+    "source_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+    "source_image": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+    "source_mount": [
+      "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4:/models/Qwen3.8-27B-NVFP4:ro"
+    ],
+    "root_context_size": 65536,
+    "root_output_limit": 32768,
+    "concurrency": 15,
+    "server_context_limit": 262144,
+    "server_kv_cache_bytes": 42949672960,
+    "server_max_num_seqs": 15,
+    "server_max_num_batched_tokens": 32768,
+    "server_speculative_config": {
+      "method": "mtp",
+      "num_speculative_tokens": 2
+    },
+    "plan_sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286",
+    "bundle_public_priority_sums_sha256": "0b211a9f43252432964d54082daa10fc2c3bd8062687ba13afc21714e4714049",
+    "original_commands_sha256": "b724d3760d1c6f0ef6e7afcca8d6339aeceb6bb737a2a1a57f230a843b9fd1f0",
+    "historical_policy_module_sha256": "46e785e4fc0856599f282dacc8dd63ae00303f6aa8b149cf967daa2e58391d1e",
+    "historical_actual_server_command_sha256": "0820304628b960f22af7f1e92fb4ef475091c2e39d0e1bc013b68751147e9104",
+    "historical_clock_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+    "startup_inclusive_seconds": 2100.5326447486877,
+    "candidate_half_time_seconds": 1050.2663223743439,
+    "original_result": {
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "status": "complete"
+    },
+    "policy_settings": {
+      "stage_timeout_seconds": 1200,
+      "max_unmodified_solver_steps": 6,
+      "no_write_rescue_timeout_seconds": 600,
+      "no_write_rescue_max_steps": 8,
+      "no_write_rescue_variant": "xhigh",
+      "precommit_timeout_seconds": 1,
+      "recovery_timeout_seconds": 1,
+      "final_candidate_timeout_seconds": 1,
+      "reconcile_output_limit": 12288,
+      "reconcile_timeout_seconds": 900,
+      "precommit_reasoning_budget": 8192,
+      "direct_output_limit": 8192,
+      "direct_candidate_output_limit": 12288,
+      "final_candidate_reasoning_budget": 2048,
+      "structured_synthesis_prompt": true,
+      "code_only_phase2_prompt": true,
+      "stop_on_training_pass": false,
+      "outer_deadline_seconds": null
+    },
+    "paths": {
+      "plan": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/PLAN.json",
+      "bundle": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority",
+      "measured_target": "eval_out/opencode_rlm_matched_public_pairs_20260908/random15/MEASURED_TARGET.json",
+      "clock": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/CLOCK.json",
+      "server_command": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/server_command.json"
+    }
+  },
+  "current_importfix1": {
+    "run_id": "opencode_rlm_27b_native_continue_control_random15_20260909_importfix1",
+    "plan_sha256": "fc3419764eb14d0bb59dea73874c7facfa8371084df0daf7297a57e6f1b88341",
+    "dispatch_manifest_sha256": "7121b4b176d354e47cb769dbab69ccade0cdd51eeb31b99e8c90638f52e1b684",
+    "source_runtime_receipt_sha256": "ee8187b5872bd0deb07598227e62bf9f5bea79000a95b2d7d5fbe08e3001fd49",
+    "source_snapshot_sha256": "f70c51f96f0f2fac3c8808f1f0817a1d22aeb0e55b13c996e0cbbeb30919d980",
+    "source_bundle_entry_count": 31,
+    "historical_bundle_entry_count": 27,
+    "actual_current_server_command_sha256": "64cba0f64c1b30c6d5c4f3404261946f792d38997222fa646bca768421edcf3f",
+    "current_source_changes_against_historical_bundle": {
+      "changed_common_entries": [
+        "scripts/eval_opencode_precommit_reconcile_arc2.py",
+        "scripts/opencode_matched_eval_policy.py",
+        "scripts/run_nvarc_opencode_fallback.py",
+        "scripts/run_rlm_vision_pair.py",
+        "src/modules/opencode_arc_runner.py"
+      ],
+      "new_entries": [
+        "scripts/arc_opencode_autonomous_contract.py",
+        "scripts/arc_opencode_compaction_continue.py",
+        "scripts/prepare_opencode_autonomous_artifact_ablation.py",
+        "SOURCE_RUNTIME_RECEIPT.json"
+      ],
+      "historical_match_status": "invalid_due_to_source_drift"
+    },
+    "current_control_policy_flags": [
+      "--autonomous-artifact-contract",
+      "--disable-runtime-recovery",
+      "--disable-direct-candidates",
+      "--rlm-training-context",
+      "--no-task-timeout",
+      "--stop-on-training-pass",
+      "--rlm-compaction-policy",
+      "qwen27_nonthinking_matched"
+    ]
+  },
+  "missing_match_fields": [
+    "Current source bundle identity and every per-file hash, rather than reusing the historical 27-entry source manifest label.",
+    "Actual generated original-policy argv from the current frozen runner, including the shared autonomous artifact contract decision.",
+    "Evaluator sampling seed receipt: plan seed 20260910 plus child ARC_OPENCODE_SAMPLING_SEED; panel-selection seed 202609072127 is a separate field.",
+    "Actual server command and source image/mount receipt with a unique current port; normalized serving settings must match the historical command.",
+    "Startup-inclusive CLOCK/ready/capture-drain/terminal semantics with no outer wall deadline.",
+    "Explicit policy settings separating intentional original structured-repair flags from RLM-only flags."
+  ],
+  "fresh_control_recipe": {
+    "status": "prepared_recipe_only",
+    "suggested_run_id": "opencode_rlm_original_control_random15_20260909_importfix1",
+    "base_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_native_continue_random15_20260909_importfix1_prepared/control_bundle",
+    "panel_binding": "Reuse the current importfix1 random15 challenges and empty baseline byte-for-byte; require challenge SHA d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0, 15 tasks, 23 query rows, panel seed 202609072127, and sampling seed 20260910.",
+    "source_binding": "Use the current importfix1 source snapshot and repaired evaluator/fallback/runner unchanged. Do not copy the historical 20260908 executable bundle.",
+    "command_builder": "Use current scripts/run_rlm_vision_pair.py generation_command with public_eval_comparison=true, arm policy=original, vision=false, and the shared artifact-contract/early-prompt flags explicitly fixed before generation. Hash the emitted COMMANDS.json after replacing only run-specific paths and ports.",
+    "original_policy": "Retain the established original argv: stage-timeout 1200, max-unmodified 6, no-write-rescue 600/8 xhigh, precommit/recovery/final 1-second guards, reconcile 12288/900, structured synthesis, code-only phase2, visible-sjf, and stop_on_training_pass=false.",
+    "rlm_only_flags_to_omit": [
+      "--disable-runtime-recovery",
+      "--disable-direct-candidates",
+      "--rlm-training-context",
+      "--no-task-timeout",
+      "--stop-on-training-pass",
+      "--rlm-compaction-policy",
+      "--native-compaction-continue"
+    ],
+    "shared_runtime": "Keep root context 65536, output 32768, c15, digits encoding, deadline-seconds 0, final-buffer 0, no outer run deadline, same Qwen3.8-27B NVFP4 image/mount, 262144 server context, 40 GiB KV, 15 sequences, 32768 batched tokens, and MTP2. Use new ports/container names.",
+    "artifact_contract_decision": "If the candidate being promoted includes autonomous artifact delivery or early-runnable-hypothesis, carry that exact flag and prompt identity into both original control and treatment so it is not silently confounded. The native continuation flag and compaction policy remain treatment-only when that is the intended factor.",
+    "promotion_clock": "Require natural terminal completion, immutable host-side score after terminal, and startup-inclusive elapsed <=1050.2663223743439 seconds for at least 6.0 top-2 points. Do not use the historical 1388.45 gate or a 1380-second outer timeout for this comparison."
+  },
+  "conclusion": "The old 2100.5326447486877-second original is a valid historical denominator, but it is not a current-source control for importfix1. A fresh current-source original arm with the recipe above is required before claiming an early-hypothesis/native candidate meets the half-time goal."
+}

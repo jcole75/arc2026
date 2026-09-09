@@ -1,0 +1,1102 @@
+{
+  "comparability": [
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "Qwen3.8-27B NVFP4",
+        "early_control": "Qwen3.8-27B NVFP4",
+        "early_treatment": "Qwen3.8-27B NVFP4"
+      },
+      "field": "model",
+      "reference": "Qwen3.8-27B NVFP4"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "qwen38-nvfp4",
+        "early_control": "qwen38-nvfp4",
+        "early_treatment": "qwen38-nvfp4"
+      },
+      "field": "model_id",
+      "reference": "qwen38-nvfp4"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "early_control": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "early_treatment": "qwen38-nvfp4-opencode-taskgroup-c30"
+      },
+      "field": "source_container",
+      "reference": "qwen38-nvfp4-opencode-taskgroup-c30"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+        "early_control": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+        "early_treatment": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d"
+      },
+      "field": "expected_source_image",
+      "reference": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": [
+          [
+            "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+            "/models/Qwen3.8-27B-NVFP4",
+            "bind"
+          ]
+        ],
+        "early_control": [
+          [
+            "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+            "/models/Qwen3.8-27B-NVFP4",
+            "bind"
+          ]
+        ],
+        "early_treatment": [
+          [
+            "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+            "/models/Qwen3.8-27B-NVFP4",
+            "bind"
+          ]
+        ]
+      },
+      "field": "expected_source_mounts",
+      "reference": [
+        [
+          "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+          "/models/Qwen3.8-27B-NVFP4",
+          "bind"
+        ]
+      ]
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4",
+        "early_control": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4",
+        "early_treatment": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4"
+      },
+      "field": "expected_source_command_sha256",
+      "reference": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "random15",
+        "early_control": "random15",
+        "early_treatment": "random15"
+      },
+      "field": "panel",
+      "reference": "random15"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+        "early_control": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+        "early_treatment": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0"
+      },
+      "field": "challenge_sha256",
+      "reference": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0"
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 15,
+        "early_control": 15,
+        "early_treatment": 15
+      },
+      "field": "task_count",
+      "reference": 15
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 23,
+        "early_control": 23,
+        "early_treatment": 23
+      },
+      "field": "query_count",
+      "reference": 23
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 20260910,
+        "early_control": 20260910,
+        "early_treatment": 20260910
+      },
+      "field": "seed",
+      "reference": 20260910
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 15,
+        "early_control": 15,
+        "early_treatment": 15
+      },
+      "field": "concurrency",
+      "reference": 15
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 65536,
+        "early_control": 65536,
+        "early_treatment": 65536
+      },
+      "field": "root_context_size",
+      "reference": 65536
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 262144,
+        "early_control": 262144,
+        "early_treatment": 262144
+      },
+      "field": "server_context_limit",
+      "reference": 262144
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 32768,
+        "early_control": 32768,
+        "early_treatment": 32768
+      },
+      "field": "root_output_limit",
+      "reference": 32768
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": null,
+        "early_control": null,
+        "early_treatment": null
+      },
+      "field": "root_task_deadline",
+      "reference": null
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": null,
+        "early_control": null,
+        "early_treatment": null
+      },
+      "field": "run_deadline",
+      "reference": null
+    },
+    {
+      "all_equal_to_reference": true,
+      "comparands": {
+        "autonomous27b": 42949672960,
+        "early_control": 42949672960,
+        "early_treatment": 42949672960
+      },
+      "field": "kv_cache_bytes",
+      "reference": 42949672960
+    }
+  ],
+  "comparands": {
+    "autonomous27b": {
+      "artifacts": {
+        "commands": {
+          "bytes": 2560,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/bundle_dispatch/COMMANDS.json",
+          "sha256": "cf62313e265402b9e9206a3f92a52fd61939f4d31c373998e8f1d0051144d5b4"
+        },
+        "dispatch_receipt": {
+          "bytes": 1203,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/DISPATCH_RECEIPT.json",
+          "sha256": "f688239dd482974b4b1bc9c5a0768328f43d45329bf1ffc81407afb9190b42fc"
+        },
+        "plan": {
+          "bytes": 11877,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/bundle_dispatch/PLAN.json",
+          "sha256": "777d360fcb825e264a911541a0b3228f765d1a52f4ec50da97e5c70a15378647"
+        }
+      },
+      "command": {
+        "argv_sha256_canonical": "219e79eb90a801e1c5b7120a06046a726d6ac190149102b96be291bc9b698e5f",
+        "commands_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/bundle_dispatch/COMMANDS.json",
+        "commands_sha256": "cf62313e265402b9e9206a3f92a52fd61939f4d31c373998e8f1d0051144d5b4",
+        "flags": {
+          "airv_mode": "single",
+          "autonomous_artifact_contract": true,
+          "base_url": "http://127.0.0.1:8039",
+          "board_encoding": "digits",
+          "bwrap_bin": "/usr/bin/bwrap",
+          "challenges": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_27b_autonomous_random15_20260908_dispatch/challenges.json",
+          "concurrency": "15",
+          "context_size": "65536",
+          "deadline_seconds": "0",
+          "detailed_training_feedback": true,
+          "disable_direct_candidates": true,
+          "disable_runtime_recovery": true,
+          "final_buffer_seconds": "0",
+          "model_id": "qwen38-nvfp4",
+          "no_task_timeout": true,
+          "nvarc_submission": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_27b_autonomous_random15_20260908_dispatch/empty_baseline.json",
+          "opencode_bin": "/home/ubuntu/.opencode/bin/opencode",
+          "opencode_sandbox": true,
+          "opencode_variant": "xhigh",
+          "output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/submission.json",
+          "output_limit": "32768",
+          "prompt_only_test_inputs": true,
+          "records_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/records.json",
+          "rlm_compaction_policy": "qwen27_nonthinking_matched",
+          "rlm_training_context": true,
+          "sandbox_network_mode": "isolated",
+          "scratch_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/scratch",
+          "single_code_only": true,
+          "stop_on_training_pass": true
+        }
+      },
+      "execution": {
+        "autonomous_artifact_contract": true,
+        "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+        "compaction_policy": "qwen27_nonthinking_matched",
+        "concurrency": 15,
+        "kv_cache_bytes": 42949672960,
+        "panel": "random15",
+        "panel_selection_seed": 202609072127,
+        "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_owned_tail_transport_canary_after_autonomous_20260908",
+        "predecessor_gate": {
+          "failure_policy": "fail_closed",
+          "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_owned_tail_transport_canary_after_autonomous_20260908",
+          "require_empty_gpu_after_gate": true,
+          "require_no_failed_marker": true,
+          "required_result_schema": "opencode-owned-tail-transport-canary-v1",
+          "result_receipt": "transport/TRANSPORT_CANARY_RECEIPT.json",
+          "result_status_field": "status",
+          "result_success_value": "passed",
+          "schema": "opencode-owned-tail-transport-canary-success-gate-v1",
+          "success_marker_semantics": "TERMINAL.json is the controller terminal marker; status=passed is required in its JSON receipt.",
+          "terminal_marker": "TERMINAL.json",
+          "terminal_receipt": "TERMINAL.json",
+          "terminal_status_field": "status",
+          "terminal_success_value": "passed"
+        },
+        "predecessor_success_marker": "TERMINAL.json",
+        "predecessor_terminal_marker": "TERMINAL.json",
+        "query_count": 23,
+        "root_context_size": 65536,
+        "root_output_limit": 32768,
+        "root_task_deadline": null,
+        "run_deadline": null,
+        "seed": 20260910,
+        "server_context_limit": 262144,
+        "single_arm_command_reference": "matched_public_rlm_plus_compaction",
+        "task_count": 15
+      },
+      "lifecycle": {
+        "clock_exists": true,
+        "clock_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/CLOCK.json",
+        "clock_sha256": "0cc7fc1e2391985ff7644af6ac18ce0fee3bc39b5fc582956d89c6dc682498a5",
+        "markers": {
+          "COMPLETED": true,
+          "FAILED": false,
+          "READY": false,
+          "STARTED": true,
+          "TERMINAL": true
+        },
+        "status_as_of_audit": "completed"
+      },
+      "model_identity": {
+        "expected_source_command_sha256": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4",
+        "expected_source_image": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+        "expected_source_mounts": [
+          [
+            "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+            "/models/Qwen3.8-27B-NVFP4",
+            "bind"
+          ]
+        ],
+        "kv_cache_memory_bytes_from_expected_command": 55834574848,
+        "max_num_batched_tokens": 32768,
+        "max_num_seqs": 30,
+        "model": "Qwen3.8-27B NVFP4",
+        "model_context_limit": 262144,
+        "model_id": "qwen38-nvfp4",
+        "quantization": "compressed-tensors",
+        "source_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "speculative_config": {
+          "method": "mtp",
+          "num_speculative_tokens": 2
+        }
+      },
+      "role": "autonomous27b",
+      "run_id": "opencode_rlm_27b_autonomous_random15_20260908",
+      "startup_inclusive_seconds": 10064.0446870327
+    },
+    "early_control": {
+      "artifacts": {
+        "commands": {
+          "bytes": 5862,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_control_random15_20260909/bundle/COMMANDS.json",
+          "sha256": "16e555e091be05d1a403504f66c1c9408bb16abfc4aee742e60fcd61872efc3c"
+        },
+        "dispatch_receipt": {
+          "bytes": 1187,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_control_random15_20260909/DISPATCH_RECEIPT.json",
+          "sha256": "6b3f31f467713889990401d17987d3e3c588d780c3442d37e8c36613ad4c9a6c"
+        },
+        "plan": {
+          "bytes": 17458,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_control_random15_20260909/bundle/PLAN.json",
+          "sha256": "af54b21c572343d0eaee09bd689db5b69b0fe8b96fe6d7371997f1166382159a"
+        }
+      },
+      "command": {
+        "argv_sha256_canonical": "ca3300f37b92468776d65c5fbc0beebd7b4b57f95778ef6d19953b44abac184d",
+        "commands_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_control_random15_20260909/bundle/COMMANDS.json",
+        "commands_sha256": "16e555e091be05d1a403504f66c1c9408bb16abfc4aee742e60fcd61872efc3c",
+        "flags": {
+          "airv_mode": "single",
+          "autonomous_artifact_contract": true,
+          "base_url": "http://127.0.0.1:8043",
+          "board_encoding": "digits",
+          "bwrap_bin": "/usr/bin/bwrap",
+          "challenges": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_27b_early_hypothesis_control_random15_20260909/challenges.json",
+          "concurrency": "15",
+          "context_size": "65536",
+          "deadline_seconds": "0",
+          "detailed_training_feedback": true,
+          "disable_direct_candidates": true,
+          "disable_runtime_recovery": true,
+          "final_buffer_seconds": "0",
+          "model_id": "qwen38-nvfp4",
+          "no_task_timeout": true,
+          "nvarc_submission": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_27b_early_hypothesis_control_random15_20260909/empty_baseline.json",
+          "opencode_bin": "/home/ubuntu/.opencode/bin/opencode",
+          "opencode_sandbox": true,
+          "opencode_variant": "xhigh",
+          "output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909/text/pilot/submission.json",
+          "output_limit": "32768",
+          "prompt_only_test_inputs": true,
+          "records_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909/text/pilot/records.json",
+          "rlm_compaction_policy": "qwen27_nonthinking_matched",
+          "rlm_training_context": true,
+          "sandbox_network_mode": "isolated",
+          "scratch_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909/text/pilot/scratch",
+          "single_code_only": true,
+          "stop_on_training_pass": true
+        }
+      },
+      "execution": {
+        "autonomous_artifact_contract": true,
+        "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+        "compaction_policy": "qwen27_nonthinking_matched",
+        "concurrency": 15,
+        "early_runnable_hypothesis": false,
+        "early_runnable_hypothesis_effective_prompt_sha256": null,
+        "kv_cache_bytes": 42949672960,
+        "native_compaction_continue": false,
+        "panel": "random15",
+        "panel_selection_seed": 202609072127,
+        "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_native_continue_random15_20260909",
+        "predecessor_gate": null,
+        "predecessor_success_marker": "COMPLETED",
+        "predecessor_terminal_marker": "TERMINAL",
+        "query_count": 23,
+        "root_context_size": 65536,
+        "root_output_limit": 32768,
+        "root_task_deadline": null,
+        "run_deadline": null,
+        "seed": 20260910,
+        "server_context_limit": 262144,
+        "single_arm_command_reference": "matched_public_rlm_plus_compaction",
+        "task_count": 15
+      },
+      "lifecycle": {
+        "clock_exists": false,
+        "clock_path": null,
+        "clock_sha256": null,
+        "markers": {
+          "COMPLETED": false,
+          "FAILED": false,
+          "READY": false,
+          "STARTED": false,
+          "TERMINAL": false
+        },
+        "status_as_of_audit": "queued_pre_start"
+      },
+      "model_identity": {
+        "expected_source_command_sha256": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4",
+        "expected_source_image": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+        "expected_source_mounts": [
+          [
+            "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+            "/models/Qwen3.8-27B-NVFP4",
+            "bind"
+          ]
+        ],
+        "kv_cache_memory_bytes_from_expected_command": 55834574848,
+        "max_num_batched_tokens": 32768,
+        "max_num_seqs": 30,
+        "model": "Qwen3.8-27B NVFP4",
+        "model_context_limit": 262144,
+        "model_id": "qwen38-nvfp4",
+        "quantization": "compressed-tensors",
+        "source_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "speculative_config": {
+          "method": "mtp",
+          "num_speculative_tokens": 2
+        }
+      },
+      "role": "early_control",
+      "run_id": "opencode_rlm_27b_early_hypothesis_control_random15_20260909",
+      "startup_inclusive_seconds": null
+    },
+    "early_treatment": {
+      "artifacts": {
+        "commands": {
+          "bytes": 5891,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_random15_20260909/bundle/COMMANDS.json",
+          "sha256": "b75ea1b2cd07ff6adc56c633cb3a0358e112381e10bfd93d66c61096590a49e6"
+        },
+        "dispatch_receipt": {
+          "bytes": 1156,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_random15_20260909/DISPATCH_RECEIPT.json",
+          "sha256": "3549ee56c2b3e764ffa4a8102cc2cad259169121c3cede24419615004a948ee4"
+        },
+        "plan": {
+          "bytes": 17598,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_random15_20260909/bundle/PLAN.json",
+          "sha256": "6b3dbeece2fe1f9be3f89ffa11b83f66843883f6ef4591dd62775970154ceb57"
+        }
+      },
+      "command": {
+        "argv_sha256_canonical": "700b112e6adfc45ca7725cb78d9a2e7fcbfbed794b72b7f33a9bb189e112bc05",
+        "commands_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_early_hypothesis_random15_20260909/bundle/COMMANDS.json",
+        "commands_sha256": "b75ea1b2cd07ff6adc56c633cb3a0358e112381e10bfd93d66c61096590a49e6",
+        "flags": {
+          "airv_mode": "single",
+          "autonomous_artifact_contract": true,
+          "base_url": "http://127.0.0.1:8045",
+          "board_encoding": "digits",
+          "bwrap_bin": "/usr/bin/bwrap",
+          "challenges": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_27b_early_hypothesis_random15_20260909/challenges.json",
+          "concurrency": "15",
+          "context_size": "65536",
+          "deadline_seconds": "0",
+          "detailed_training_feedback": true,
+          "disable_direct_candidates": true,
+          "disable_runtime_recovery": true,
+          "early_runnable_hypothesis": true,
+          "final_buffer_seconds": "0",
+          "model_id": "qwen38-nvfp4",
+          "no_task_timeout": true,
+          "nvarc_submission": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_27b_early_hypothesis_random15_20260909/empty_baseline.json",
+          "opencode_bin": "/home/ubuntu/.opencode/bin/opencode",
+          "opencode_sandbox": true,
+          "opencode_variant": "xhigh",
+          "output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_random15_20260909/text/pilot/submission.json",
+          "output_limit": "32768",
+          "prompt_only_test_inputs": true,
+          "records_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_random15_20260909/text/pilot/records.json",
+          "rlm_compaction_policy": "qwen27_nonthinking_matched",
+          "rlm_training_context": true,
+          "sandbox_network_mode": "isolated",
+          "scratch_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_random15_20260909/text/pilot/scratch",
+          "single_code_only": true,
+          "stop_on_training_pass": true
+        }
+      },
+      "execution": {
+        "autonomous_artifact_contract": true,
+        "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+        "compaction_policy": "qwen27_nonthinking_matched",
+        "concurrency": 15,
+        "early_runnable_hypothesis": true,
+        "early_runnable_hypothesis_effective_prompt_sha256": "19acbb64d189a868500fe7df00916188e370ccce492a9d69bcc1d5566bc61233",
+        "kv_cache_bytes": 42949672960,
+        "native_compaction_continue": false,
+        "panel": "random15",
+        "panel_selection_seed": 202609072127,
+        "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_27b_early_hypothesis_control_random15_20260909",
+        "predecessor_gate": null,
+        "predecessor_success_marker": "COMPLETED",
+        "predecessor_terminal_marker": "TERMINAL",
+        "query_count": 23,
+        "root_context_size": 65536,
+        "root_output_limit": 32768,
+        "root_task_deadline": null,
+        "run_deadline": null,
+        "seed": 20260910,
+        "server_context_limit": 262144,
+        "single_arm_command_reference": "matched_public_rlm_plus_compaction",
+        "task_count": 15
+      },
+      "lifecycle": {
+        "clock_exists": false,
+        "clock_path": null,
+        "clock_sha256": null,
+        "markers": {
+          "COMPLETED": false,
+          "FAILED": false,
+          "READY": false,
+          "STARTED": false,
+          "TERMINAL": false
+        },
+        "status_as_of_audit": "queued_pre_start"
+      },
+      "model_identity": {
+        "expected_source_command_sha256": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4",
+        "expected_source_image": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+        "expected_source_mounts": [
+          [
+            "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+            "/models/Qwen3.8-27B-NVFP4",
+            "bind"
+          ]
+        ],
+        "kv_cache_memory_bytes_from_expected_command": 55834574848,
+        "max_num_batched_tokens": 32768,
+        "max_num_seqs": 30,
+        "model": "Qwen3.8-27B NVFP4",
+        "model_context_limit": 262144,
+        "model_id": "qwen38-nvfp4",
+        "quantization": "compressed-tensors",
+        "source_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+        "speculative_config": {
+          "method": "mtp",
+          "num_speculative_tokens": 2
+        }
+      },
+      "role": "early_treatment",
+      "run_id": "opencode_rlm_27b_early_hypothesis_random15_20260909",
+      "startup_inclusive_seconds": null
+    }
+  },
+  "generated_utc": "2026-09-09T07:50:41.036542+00:00",
+  "historical_noncomparable_reference": {
+    "audit_doc": {
+      "bytes": 6249,
+      "path": "/home/jcole75/arc2026/docs/experiments/opencode_original_random15_baseline_audit_20260908.md",
+      "sha256": "94a4e66e7bd78e34196f3591e5f27fe1f4b77419532305fb8eb2e95223d6ca40"
+    },
+    "description": "The usual historical original reference cited by the existing audit is confirmation/digits-r0 at c4, 6/15 and 2776.883651 seconds. It is useful historical context only, not the current matched c15 denominator."
+  },
+  "invalid_or_unsafe_claims": [
+    "Do not call autonomous27B or early control a matched original-policy speed baseline: both add autonomous artifact contract, training context, no-task-timeout, stop-on-training-pass, direct/runtime recovery changes, and qwen27_nonthinking_matched compaction policy.",
+    "Do not treat 1050.2663223743439 seconds as proof that the original baseline achieved its target. The immutable half-budget audit recorded 3.0 live top2 points at 699.2627611160278 seconds and target_score_demonstrated_by_budget=false; the original completed at 3.0/15 after 2100.5326447486877 seconds.",
+    "Do not compare the current c15 random15 reference to the historical confirmation/digits-r0 c4 reference as if they were the same baseline; that older result uses a different panel, query count, concurrency, and policy.",
+    "Do not infer early-pair wall time from queued receipts or predecessor wait time. Measure generation and startup clocks after both arms actually start, with predecessor/setup intervals retained separately."
+  ],
+  "limitations": [
+    "The plans pin the serving image digest, source container, model mount, and expected compressed-tensors vLLM command; they do not expose a separate model-revision field. The equality conclusion is therefore at the recorded image/mount/command level.",
+    "This report compares configuration and lifecycle provenance. It does not use query solutions, task outputs, or host scores as solver feedback.",
+    "The raw byte hash of submission.json differs from the recorded submission digest because the recorder hashes canonical parsed JSON; canonical hashes and coherent checkpoint metadata match exactly. This is serialization difference, not stale score data.",
+    "The raw byte hash of submission.json differs from the recorded submission digest because the recorder hashes canonical parsed JSON; canonical hashes and coherent checkpoint metadata match exactly. This is serialization difference, not stale score data.",
+    "The raw byte hash of submission.json differs from the recorded submission digest because the recorder hashes canonical parsed JSON; canonical hashes and coherent checkpoint metadata match exactly. This is serialization difference, not stale score data."
+  ],
+  "policy_timeout_matrix": [
+    {
+      "field": "stage_timeout",
+      "values": {
+        "autonomous27b": false,
+        "early_control": false,
+        "early_treatment": false,
+        "reference_original": "1200"
+      }
+    },
+    {
+      "field": "max_unmodified_solver_steps",
+      "values": {
+        "autonomous27b": false,
+        "early_control": false,
+        "early_treatment": false,
+        "reference_original": "6"
+      }
+    },
+    {
+      "field": "no_write_rescue_timeout",
+      "values": {
+        "autonomous27b": false,
+        "early_control": false,
+        "early_treatment": false,
+        "reference_original": "600"
+      }
+    },
+    {
+      "field": "no_write_rescue_max_steps",
+      "values": {
+        "autonomous27b": false,
+        "early_control": false,
+        "early_treatment": false,
+        "reference_original": "8"
+      }
+    },
+    {
+      "field": "reconcile_timeout",
+      "values": {
+        "autonomous27b": false,
+        "early_control": false,
+        "early_treatment": false,
+        "reference_original": "900"
+      }
+    },
+    {
+      "field": "deadline_seconds",
+      "values": {
+        "autonomous27b": "0",
+        "early_control": "0",
+        "early_treatment": "0",
+        "reference_original": "0"
+      }
+    },
+    {
+      "field": "no_task_timeout",
+      "values": {
+        "autonomous27b": true,
+        "early_control": true,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    },
+    {
+      "field": "stop_on_training_pass",
+      "values": {
+        "autonomous27b": true,
+        "early_control": true,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    },
+    {
+      "field": "disable_runtime_recovery",
+      "values": {
+        "autonomous27b": true,
+        "early_control": true,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    },
+    {
+      "field": "disable_direct_candidates",
+      "values": {
+        "autonomous27b": true,
+        "early_control": true,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    },
+    {
+      "field": "rlm_training_context",
+      "values": {
+        "autonomous27b": true,
+        "early_control": true,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    },
+    {
+      "field": "rlm_compaction_policy",
+      "values": {
+        "autonomous27b": "qwen27_nonthinking_matched",
+        "early_control": "qwen27_nonthinking_matched",
+        "early_treatment": "qwen27_nonthinking_matched",
+        "reference_original": false
+      }
+    },
+    {
+      "field": "autonomous_artifact_contract",
+      "values": {
+        "autonomous27b": true,
+        "early_control": true,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    },
+    {
+      "field": "early_runnable_hypothesis",
+      "values": {
+        "autonomous27b": false,
+        "early_control": false,
+        "early_treatment": true,
+        "reference_original": false
+      }
+    }
+  ],
+  "prior_report_snapshot": {
+    "path": "/home/jcole75/arc2026/docs/experiments/opencode_27b_runtime_reference_comparison_20260909_pre_provenance.json",
+    "sha256": "7b8a246957b07db9e4c957babd045488edc719b0c678194d753583b64f36e267"
+  },
+  "provenance_reconciliation": {
+    "arms": {
+      "autonomous27b": {
+        "arm": "autonomous27b",
+        "final_clock": {
+          "budget_seconds": null,
+          "generation_exit_code": 0,
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/CLOCK.json",
+          "raw_sha256": "0cc7fc1e2391985ff7644af6ac18ce0fee3bc39b5fc582956d89c6dc682498a5",
+          "root_task_deadline": null,
+          "startup_inclusive_elapsed_seconds": 10064.0446870327
+        },
+        "immutable_score_snapshot": {
+          "checkpoint_sequence": 17,
+          "checkpoint_startup_inclusive_seconds": 10063.396162509918,
+          "checkpoint_unix": 1788939686.5139098,
+          "frozen": true,
+          "official_top1_points": 7.5,
+          "official_top2_points": 7.5,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/live_score/checkpoints/text/00000017-16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539.json",
+          "raw_sha256": "a515e5b38e0a3b48549ac27c228565db77d1b15c248c29433fdccbcb0f2b3065",
+          "status": "frozen",
+          "submission_sha256": "16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539"
+        },
+        "independent_host_score": {
+          "official_top1_points": 7.5,
+          "official_top2_points": 7.5,
+          "query_count": 23,
+          "task_count": 15
+        },
+        "score_matches_immutable_snapshot": true,
+        "submission_binding": {
+          "canonical_binding_matches_metadata": true,
+          "metadata_checkpoint_sequence": 17,
+          "metadata_finished_unix": 1788939686.4795663,
+          "metadata_last_checkpoint_record_count": 23,
+          "metadata_last_checkpoint_submission_sha256": "16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539",
+          "metadata_last_checkpoint_unix": 1788939686.5139098,
+          "metadata_started_unix": 1788929916.8945427,
+          "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/records.json",
+          "records_re_read_unchanged": true,
+          "records_sha256": "5971bb738965f80eb5fe5ef9d4c6b16a492c60c25e367389990e13810ebc9570",
+          "submission_canonical_sha256": "16ae1f41c56bccc54da066f22908c55b0370259a2d40221de72c2e9a0d1d8539",
+          "submission_key_count": 15,
+          "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_27b_autonomous_random15_20260908/text/pilot/submission.json",
+          "submission_raw_sha256": "0e3f8e3b9a0059034a06ab35091bc003f4b76f5846fea1036a496523e40ea8c8"
+        }
+      },
+      "matched_original": {
+        "arm": "matched_original",
+        "final_clock": {
+          "budget_seconds": null,
+          "generation_exit_code": 0,
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/CLOCK.json",
+          "raw_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+          "root_task_deadline": null,
+          "startup_inclusive_elapsed_seconds": 2100.5326447486877
+        },
+        "immutable_score_snapshot": {
+          "checkpoint_sequence": 17,
+          "checkpoint_startup_inclusive_seconds": 2100.257888317108,
+          "checkpoint_unix": 1788880681.1541739,
+          "frozen": true,
+          "official_top1_points": 3.0,
+          "official_top2_points": 3.0,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/original/00000017-71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b.json",
+          "raw_sha256": "4cc5b3c1857ed89e00b9fb2d3e80dcd4a052427120536c6dae03b5c527fafa53",
+          "status": "frozen",
+          "submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b"
+        },
+        "independent_host_score": {
+          "official_top1_points": 3.0,
+          "official_top2_points": 3.0,
+          "query_count": 23,
+          "task_count": 15
+        },
+        "score_matches_immutable_snapshot": true,
+        "submission_binding": {
+          "canonical_binding_matches_metadata": true,
+          "metadata_checkpoint_sequence": 17,
+          "metadata_finished_unix": 1788880681.149312,
+          "metadata_last_checkpoint_record_count": 23,
+          "metadata_last_checkpoint_submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+          "metadata_last_checkpoint_unix": 1788880681.1541739,
+          "metadata_started_unix": 1788878874.9217563,
+          "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+          "records_re_read_unchanged": true,
+          "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+          "submission_canonical_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+          "submission_key_count": 15,
+          "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/submission.json",
+          "submission_raw_sha256": "e713a4fae8b966f4f7f54da0759cb0860cb6b52621fd19c24d643e3fe1916e60"
+        }
+      },
+      "matched_rlm": {
+        "arm": "matched_rlm",
+        "final_clock": {
+          "budget_seconds": null,
+          "generation_exit_code": 0,
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/CLOCK.json",
+          "raw_sha256": "904661eefe278f099e0be9853882e0453962f387f84169ed5aac8c044398a17e",
+          "root_task_deadline": null,
+          "startup_inclusive_elapsed_seconds": 7837.533213853836
+        },
+        "immutable_score_snapshot": {
+          "checkpoint_sequence": 17,
+          "checkpoint_startup_inclusive_seconds": 7836.993706226349,
+          "checkpoint_unix": 1788888519.199817,
+          "frozen": true,
+          "official_top1_points": 7.5,
+          "official_top2_points": 7.5,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/checkpoints/rlm/00000017-7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27.json",
+          "raw_sha256": "4a6bb3a80465ffe918d99bcf4337dd4012d7b986029fc9a8845c1ea189d2a92d",
+          "status": "frozen",
+          "submission_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27"
+        },
+        "independent_host_score": {
+          "official_top1_points": 7.5,
+          "official_top2_points": 7.5,
+          "query_count": 23,
+          "task_count": 15
+        },
+        "score_matches_immutable_snapshot": true,
+        "submission_binding": {
+          "canonical_binding_matches_metadata": true,
+          "metadata_checkpoint_sequence": 17,
+          "metadata_finished_unix": 1788888519.1585002,
+          "metadata_last_checkpoint_record_count": 23,
+          "metadata_last_checkpoint_submission_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27",
+          "metadata_last_checkpoint_unix": 1788888519.199817,
+          "metadata_started_unix": 1788880792.2430165,
+          "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+          "records_re_read_unchanged": true,
+          "records_sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+          "submission_canonical_sha256": "7a9ce9327672746dc0133bb229788644ebcdaaa45a00aeae24c9a9f28998be27",
+          "submission_key_count": 15,
+          "submission_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/submission.json",
+          "submission_raw_sha256": "612b92aef9db8ea3a32917aff2e2052b23dcf71a731b6b8e6535c53e5c8f2840"
+        }
+      }
+    },
+    "canonical_hash_rule": "sha256(json.dumps(parsed_submission, sort_keys=True, separators=(',', ':')).encode())",
+    "challenges_artifact": {
+      "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/challenges.json",
+      "raw_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0"
+    },
+    "generated_utc": "2026-09-09T08:01:15.139015+00:00",
+    "receipt_classification": {
+      "confirmed_final": [
+        {
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/live_score/LIVE_SCORE.json",
+          "reason": "final frozen matched-pair host score",
+          "sha256": "59c567453171fc7107dfe2a43c9eaa4c691ee4744eb583386fb568c539f2fac3"
+        },
+        {
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_27b_autonomous_random15_20260908/live_score/LIVE_SCORE.json",
+          "reason": "final frozen autonomous27b host score",
+          "sha256": "c74b76dc3dbde39643a937920fbfd425fb84c3891d8e15f44b2d30f4eeb8f33b"
+        },
+        {
+          "path": "/home/jcole75/arc2026/docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+          "reason": "independently recomputed final comparison binding",
+          "sha256": "d04c0ce87991eb5eaeebe95cd0ee28c9690724e4f94486fb7b46d149e6860a8b"
+        }
+      ],
+      "interim_not_used_as_final": [
+        {
+          "all_arms_frozen": false,
+          "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/HALF_BASELINE_LIVE_SCORE_SNAPSHOT.json",
+          "reason": "half-budget running snapshot; retained only for the budget audit",
+          "sha256": "05a1a3c2ff6acd90033784e5aceb11761c2681efff75cc78a995a0d92253500c",
+          "status": "running"
+        }
+      ],
+      "raw_vs_canonical_difference": {
+        "interpretation": "The embedded 71b... digest is canonical JSON, not the raw pretty-printed file bytes. The current submission content is bound to the immutable score snapshot; the prior report incorrectly called the raw-format difference stale receipt drift.",
+        "matched_original_canonical_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b",
+        "matched_original_raw_sha256": "e713a4fae8b966f4f7f54da0759cb0860cb6b52621fd19c24d643e3fe1916e60"
+      }
+    },
+    "schema_version": "opencode-score-provenance-reconciliation-v1",
+    "scope": "Host-side reconciliation of canonical submission bindings and immutable final score snapshots. Query labels were read only by the host scorer and were not sent to any solver.",
+    "solutions_artifact": {
+      "path": "/home/jcole75/arc2026/data/arc-agi-2_evaluation_solutions.json",
+      "raw_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1"
+    }
+  },
+  "reference": {
+    "artifacts": {
+      "clock": {
+        "bytes": 147,
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/CLOCK.json",
+        "sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb"
+      },
+      "commands": {
+        "bytes": 4033,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority/COMMANDS.json",
+        "sha256": "b724d3760d1c6f0ef6e7afcca8d6339aeceb6bb737a2a1a57f230a843b9fd1f0"
+      },
+      "dispatch_receipt": {
+        "bytes": 1081,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/DISPATCH_RECEIPT.json",
+        "sha256": "6791e05d96fbfd193393312486a94b0c64a407a70b12ecaa822e4d003010536f"
+      },
+      "final_comparison": {
+        "bytes": 25483,
+        "path": "/home/jcole75/arc2026/docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+        "sha256": "d04c0ce87991eb5eaeebe95cd0ee28c9690724e4f94486fb7b46d149e6860a8b"
+      },
+      "half_baseline_checkpoint_audit": {
+        "bytes": 1384,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/HALF_BASELINE_CHECKPOINT_AUDIT.json",
+        "sha256": "f4f52f1a827fbd87e1a05cf824b6cc559f2fdc0f9ac9443f1148c9a228b61713"
+      },
+      "measured_target": {
+        "bytes": 2240,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/MEASURED_TARGET.json",
+        "sha256": "2b353f732c8bab72810ab11d2bd1ee5c4986781485cda9b0913536e7284d5bcf"
+      },
+      "plan": {
+        "bytes": 4365,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority/PLAN.json",
+        "sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286"
+      },
+      "records": {
+        "bytes": 22466326,
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+        "sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca"
+      },
+      "top_level_plan": {
+        "bytes": 4365,
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/PLAN.json",
+        "sha256": "91b24c0fa9198b3cadab14dd00bd713ed139625a777a6f524f8733936fae5286"
+      }
+    },
+    "command": {
+      "argv_sha256_canonical": "30e1ea7630110a21817b37513e351fd4f54fed158fdf0f9a6ba269832866170c",
+      "commands_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_matched_public_pairs_20260908/random15/bundle_public_priority/COMMANDS.json",
+      "commands_sha256": "b724d3760d1c6f0ef6e7afcca8d6339aeceb6bb737a2a1a57f230a843b9fd1f0",
+      "flags": {
+        "airv_mode": "single",
+        "base_url": "http://127.0.0.1:8017",
+        "board_encoding": "digits",
+        "bwrap_bin": "/usr/bin/bwrap",
+        "challenges": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_matched_random15_20260908_public_priority/challenges.json",
+        "code_only_phase2_prompt": true,
+        "concurrency": "15",
+        "context_size": "65536",
+        "deadline_seconds": "0",
+        "detailed_training_feedback": true,
+        "direct_candidate_output_limit": "12288",
+        "direct_output_limit": "8192",
+        "final_buffer_seconds": "0",
+        "final_candidate_reasoning_budget": "2048",
+        "final_candidate_timeout": "1",
+        "job_order": "visible-sjf",
+        "max_unmodified_solver_steps": "6",
+        "model_id": "qwen38-nvfp4",
+        "no_write_rescue_max_steps": "8",
+        "no_write_rescue_timeout": "600",
+        "no_write_rescue_variant": "xhigh",
+        "nvarc_submission": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_matched_random15_20260908_public_priority/empty_baseline.json",
+        "opencode_bin": "/home/ubuntu/.opencode/bin/opencode",
+        "opencode_sandbox": true,
+        "opencode_variant": "xhigh",
+        "output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/original/pilot/submission.json",
+        "output_limit": "32768",
+        "precommit_output_limit": "1",
+        "precommit_reasoning_budget": "8192",
+        "precommit_timeout": "1",
+        "progressive_repair_opencode_variant": "xhigh",
+        "prompt_only_test_inputs": true,
+        "reconcile_output_limit": "12288",
+        "reconcile_timeout": "900",
+        "records_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+        "recovery_timeout": "1",
+        "sandbox_network_mode": "isolated",
+        "scratch_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_matched_random15_20260908/original/pilot/scratch",
+        "single_code_only": true,
+        "stage_timeout": "1200",
+        "structured_synthesis_prompt": true
+      }
+    },
+    "execution": {
+      "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+      "compaction_policy": "default",
+      "concurrency": 15,
+      "kv_cache_bytes": 42949672960,
+      "panel": "random15",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_summary_pair_training15_20260908",
+      "predecessor_success_marker": "TERMINAL",
+      "query_count": 23,
+      "root_context_size": 65536,
+      "root_output_limit": 32768,
+      "root_task_deadline": null,
+      "run_deadline": null,
+      "seed": 20260910,
+      "server_context_limit": 262144,
+      "task_count": 15
+    },
+    "half_time_gate": {
+      "generation_stopped_by_budget": false,
+      "half_checkpoint_live_completed_tasks": 3,
+      "half_checkpoint_live_top2_points": 3.0,
+      "half_checkpoint_seconds": 699.2627611160278,
+      "half_of_reference_seconds": 1050.2663223743439,
+      "max_startup_inclusive_seconds": 1050.2663223743439,
+      "required_top2_points": 6.0,
+      "target_score_demonstrated_by_budget": false
+    },
+    "model_identity": {
+      "expected_source_command_sha256": "4e13223a1b8998981433c233cf8e5384ca176599965f2b77b37e4849fc356fe4",
+      "expected_source_image": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+      "expected_source_mounts": [
+        [
+          "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+          "/models/Qwen3.8-27B-NVFP4",
+          "bind"
+        ]
+      ],
+      "kv_cache_memory_bytes_from_expected_command": 55834574848,
+      "max_num_batched_tokens": 32768,
+      "max_num_seqs": 30,
+      "model": "Qwen3.8-27B NVFP4",
+      "model_context_limit": 262144,
+      "model_id": "qwen38-nvfp4",
+      "quantization": "compressed-tensors",
+      "source_container": "qwen38-nvfp4-opencode-taskgroup-c30",
+      "speculative_config": {
+        "method": "mtp",
+        "num_speculative_tokens": 2
+      }
+    },
+    "panel": "random15",
+    "record_hashes_as_embedded_in_final_comparison": {
+      "clock_sha256": "b16a3a94d031b0cee80ce42e9834eefac35b2510fb8927b931a1b9356f67c4cb",
+      "final_checkpoint_sha256": "4cc5b3c1857ed89e00b9fb2d3e80dcd4a052427120536c6dae03b5c527fafa53",
+      "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+      "submission_sha256": "71b1147042bad7ee5c37b8e9d0cfa65ce614c73ba25316bfe94cbb4167e9704b"
+    },
+    "result": {
+      "checkpoint_sequence": 17,
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "startup_inclusive_seconds": 2100.5326447486877,
+      "startup_inclusive_seconds_source": "final comparison arm summary",
+      "status": "terminal_complete_independently_recomputed",
+      "terminal_marker": "1788880682.1981769"
+    },
+    "role": "matched_original_reference",
+    "run_id": "opencode_rlm_matched_random15_20260908"
+  },
+  "schema_version": "opencode-27b-runtime-reference-comparison-v2",
+  "scope": "Read-only provenance comparison of the matched random15 original reference and current 27B autonomous/early-hypothesis plans; no query labels or solver-facing outputs were read.",
+  "updated_utc": "2026-09-09T08:01:15.139015+00:00",
+  "valid_claims": [
+    "The authoritative current matched-original comparator is the original arm of opencode_rlm_matched_random15_20260908: random15, 15 tasks, 23 queries, official top1/top2 3.0/15, startup-inclusive 2100.5326447486877 seconds.",
+    "The half-time denominator is 1050.2663223743439 startup-inclusive seconds for a candidate required to reach 6.0 top2 points; this is a candidate gate, not a result achieved by the original arm.",
+    "Autonomous27B and both early-hypothesis plans match the reference on recorded model-serving identity, random15 challenge hash/counts, generation seed, c15 concurrency, root/server context, output limit, and null outer/task deadlines.",
+    "The early control/treatment pair is a valid one-factor pair for the early-runnable-hypothesis flag: after excluding run-specific paths, ports, and identity metadata, the recorded plan and argv fields match except the opt-in flag and its effective-prompt identity; both arms deliberately retain the RLM/nonthinking-compaction policy.",
+    "The autonomous27B startup clock is a completed-run measurement (10064.0446870327 seconds), while the early pair was queued without STARTED/CLOCK markers at this audit snapshot, so no early-pair runtime comparison is available yet.",
+    "The original score is independently recomputed as 3.0/15 top1 and 3.0/15 top2 from the current coherent submission whose canonical SHA256 is 71b114...; that canonical digest matches the immutable checkpoint, records metadata, LIVE_SCORE, and final comparison.",
+    "The completed autonomous27B submission independently recomputes to 7.5/15 top1 and 7.5/15 top2; its immutable final checkpoint records 10063.396162509918 seconds to checkpoint and the terminal CLOCK records 10064.0446870327 startup-inclusive seconds.",
+    "The original score is independently recomputed as 3.0/15 top1 and 3.0/15 top2 from the current coherent submission whose canonical SHA256 is 71b114...; that canonical digest matches the immutable checkpoint, records metadata, LIVE_SCORE, and final comparison.",
+    "The completed autonomous27B submission independently recomputes to 7.5/15 top1 and 7.5/15 top2; its immutable final checkpoint records 10063.396162509918 seconds to checkpoint and the terminal CLOCK records 10064.0446870327 startup-inclusive seconds.",
+    "The original score is independently recomputed as 3.0/15 top1 and 3.0/15 top2 from the current coherent submission whose canonical SHA256 is 71b114...; that canonical digest matches the immutable checkpoint, records metadata, LIVE_SCORE, and final comparison.",
+    "The completed autonomous27B submission independently recomputes to 7.5/15 top1 and 7.5/15 top2; its immutable final checkpoint records 10063.396162509918 seconds to checkpoint and the terminal CLOCK records 10064.0446870327 startup-inclusive seconds."
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "arms": [
+    {
+      "coder_endpoint": "coder_base_url/coder_model_id (27B)",
+      "coder_model": "Qwen3.8-27B NVFP4",
+      "handoff_sha": "same frozen handoff as 9B arm",
+      "name": "rlm27b_pseudocode_to_27b_code",
+      "teacher": "shared_frozen_27b_rlm_pseudocode"
+    },
+    {
+      "coder_endpoint": "coder_base_url/coder_model_id (9B)",
+      "coder_model": "Qwen3.5-9B BF16",
+      "handoff_sha": "same frozen handoff as 27B arm",
+      "name": "rlm27b_pseudocode_to_9b_code",
+      "teacher": "shared_frozen_27b_rlm_pseudocode"
+    }
+  ],
+  "created_utc": "2026-09-08",
+  "dispatch": {
+    "command": [
+      "/lambda/nfs/east-3/arc2026-drm/venv/bin/python",
+      "-u",
+      "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_pseudocode_crossmodel_training15_20260908/scripts/run_rlm_pseudocode_crossmodel_queue.py",
+      "--bundle",
+      "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_pseudocode_crossmodel_training15_20260908"
+    ],
+    "dispatched_unix": 1788862745.1021664,
+    "manifest_sha256": "ec71713ea519282a22cad2f3268171203b04e8bde9ed78d9ed55096fb2aa022f",
+    "official_score_claimed": false,
+    "pid": 3806308,
+    "query_labels_deployed": false,
+    "remote_host": "ubuntu@192.222.56.189",
+    "remote_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_pseudocode_crossmodel_training15_20260908",
+    "status": "queue_process_dispatched",
+    "verified_live_utc": "2026-09-08T10:24:00Z"
+  },
+  "execution_sequence": [
+    "Freeze a new design-specific bundle directory containing the fixed panel copy, empty baseline, scripts, prompt hashes, model endpoint declarations, and this plan; do not alter existing training15 or 9B bundles.",
+    "Implement the new runner and pseudocode handoff schema with no GPU dispatch.",
+    "Run CPU unit tests and a fake dual-endpoint end-to-end handoff/coder smoke; require exact handoff-byte equality, model-route separation, query-label absence, and training-only verifier use.",
+    "After the queued summary comparison succeeds and the GH200 is empty, perform pinned model admission checks before each stage; Vast funding is not a prerequisite for this GH200 queue.",
+    "Run exactly one 27B RLM teacher pass at c15 over the fixed training15 panel; freeze handoff and all teacher records before either coder arm.",
+    "Run the 27B coder and 9B coder arms separately with the same handoff, panel, seed policy, verifier, and uncapped root settings. Use one primary candidate per task/arm for this comparison; add a duplicate top2 slot only as a separately declared matched follow-up, never mixed across arms.",
+    "Score each completed task host-side as it arrives using official-equivalent top1/top2 calculations. Never return score/pass/fail information to the model, helper, scheduler, or later task.",
+    "Compare quality, completion wall time, total/generated tokens, per-item tokens, concurrency, natural completion versus infrastructure failure, and solves/hour. Treat the model-family/precision caveat as part of the result."
+  ],
+  "experiment": "opencode_rlm_pseudocode_code_crossmodel_training15_20260908",
+  "handoff": {
+    "binding_limit": "Hashes bind frozen inputs. The current native CPU smoke proves actual teacher/helper and coder route separation plus common handoff consumption with scripted responses; actual Qwen routing/admission remains to be measured.",
+    "freeze_boundary": "Teacher generation and RLM journals are frozen before either coder arm starts. Both coders consume byte-identical handoff and panel files.",
+    "required_provenance": [
+      "panel challenge SHA256",
+      "task digest",
+      "teacher model/endpoint identifier",
+      "seed and slot policy",
+      "teacher prompt hash",
+      "RLM helper journal hashes",
+      "teacher completion and per-task status",
+      "query_inputs_visible=true",
+      "query_labels_deployed=false",
+      "query_outputs_available=false"
+    ],
+    "schema": "opencode-rlm-pseudocode-handoff-v1 (new)",
+    "teacher_artifact": "One immutable per-task artifact containing pseudocode text only plus provenance and optional teacher reasoning summary; no solver.py source, code blocks, query renderings, query outputs, or labels.",
+    "validation": "Reject handoff if it contains Python/source markers, fenced executable code, rendered test grids, output labels, or a task/panel digest mismatch. Pseudocode syntax validation is allowed; training correctness is established only by coder execution of the supplied-training verifier."
+  },
+  "implementation_files": [
+    "scripts/run_rlm_pseudocode_crossmodel_queue.py",
+    "scripts/run_opencode_rlm_pseudocode_teacher_panel.py",
+    "scripts/run_rlm_pseudocode_coder_arm.py",
+    "scripts/opencode_rlm_pseudocode_handoff.py"
+  ],
+  "implementation_gaps_historical": [
+    {
+      "change": "Create new scripts/run_opencode_rlm_pseudocode_code_crossmodel.py (do not edit frozen bundles) with explicit teacher_base_url/teacher_model_id and coder_base_url/coder_model_id, separate captures, and immutable arm records.",
+      "gap": "No isolated two-endpoint cross-model runner.",
+      "id": "G1"
+    },
+    {
+      "change": "Add a new prompt and parser that asks for a general transformation in pseudocode, forbids solver.py/source/query renderings, and writes one task artifact before coder dispatch.",
+      "gap": "No pseudocode-only RLM output contract.",
+      "id": "G2"
+    },
+    {
+      "change": "Implement opencode-rlm-pseudocode-handoff-v1 builder/loader with task/panel/source hashes, RLM journal hashes, and content rejection rules; add immutable handoff hash to every coder record.",
+      "gap": "Existing handoff schemas either expose verified code or prior reasoning.",
+      "id": "G3"
+    },
+    {
+      "change": "Keep root RLM endpoint on teacher; build coder workspaces/config separately so coder calls never accidentally route to the teacher or helper endpoint.",
+      "gap": "Current evaluator installs RLM config for the same model endpoint only.",
+      "id": "G4"
+    },
+    {
+      "change": "Record teacher generation, handoff freeze, coder model/endpoint, prompt hashes, slot seed, startup/generation clocks, token usage, stop reason, training verifier result, and host-only score checkpoint per task.",
+      "gap": "No matched two-arm durable record contract.",
+      "id": "G5"
+    },
+    {
+      "change": "Add fake dual-loopback endpoint tests: helper/root requests reach the teacher, code requests reach the selected coder, both coders read identical handoff bytes, verifier sees training outputs only, and a query label injected into host scorer never reaches any request.",
+      "gap": "No CPU proof of endpoint separation and label safety.",
+      "id": "G6"
+    },
+    {
+      "change": "Before 15 tasks, run label-free model and native OpenCode tool smoke for 27B teacher, 27B coder, and 9B coder; record cold startup separately from warm generation and preserve the full context/output policy.",
+      "gap": "Runtime admission/streaming and native tool gates must be repeated for each endpoint/runtime.",
+      "id": "G7"
+    }
+  ],
+  "implementation_history_note": "Historical design gaps above are implemented by the frozen 33-file bundle; actual GPU admission and generation are still pending.",
+  "implementation_status": {
+    "G1": "single-task adapters and concurrent teacher panel runner implemented; hardware lifecycle and matched coder-arm dispatch binding remain",
+    "G2": "implemented; current native CPU smoke passed",
+    "G3": "implemented; immutable handoff tested",
+    "G4": "native CPU route separation passed",
+    "G5": "atomic per-task/panel records, ordered freeze clocks, and timing accountant implemented; actual GPU phase receipts pending",
+    "G6": "native scripted endpoint smoke passed; zero GPU requests",
+    "G7": "pending actual model runtime availability"
+  },
+  "models": {
+    "coder_27b": {
+      "family": "Qwen3.8-27B",
+      "precision": "NVFP4",
+      "role": "matched native OpenCode code phase"
+    },
+    "coder_9b": {
+      "family": "Qwen3.5-9B",
+      "precision": "BF16",
+      "role": "matched native OpenCode code phase"
+    },
+    "comparison_caveat": "The 27B NVFP4 and 9B BF16 deployed configurations differ in family, precision, and runtime; this is a system comparison, not a size-only causal estimate.",
+    "teacher": {
+      "family": "Qwen3.8-27B",
+      "precision": "NVFP4",
+      "role": "one RLM pseudocode pass, with existing depth-one helper policy"
+    }
+  },
+  "native_panel_smoke": {
+    "concurrency": 2,
+    "gpu_requests": 0,
+    "handoff_sha256": "90312752a55340df4ac788f96c3fd8a4953bdf0eb25cdc5c45ad93a613356d22",
+    "passed": true,
+    "receipt": "eval_out/opencode_rlm_pseudocode_native_smoke_20260908/panel-native-v1/RECEIPT.json",
+    "task_count": 2
+  },
+  "next_implementation_step": "Freeze a fresh experiment bundle with teacher panel runner and matched existing coder commands, bind actual server clocks/runtime admission receipts on an available owned GPU host, then run shared teacher and both coder arms. Preserve active GH full120 and queued vision/summary runs.",
+  "not_done": [
+    "No GPU run was started.",
+    "No Vast instance was restarted, rented, or billed.",
+    "No active or frozen bundle was modified.",
+    "No claim about 27B\u21929B transfer quality is made until the matched arms run."
+  ],
+  "objective": "Compare a label-safe 27B RLM pseudocode teacher followed by matched 27B and 9B OpenCode coder arms on the same fixed training15 panel, while preserving the uncapped root policy.",
+  "panel": {
+    "path": "eval_out/opencode_rlm_training15_20260907/bundle/challenges.json",
+    "query_labels_deployed": false,
+    "query_outputs_available_to_model": false,
+    "sha256": "8da48cdb70c3525764b6a5ae10be0db26df0163cbe6eee60c800898ead403dc0",
+    "source_challenges": "data/arc-agi-2_training_challenges.json",
+    "source_solutions_host_only": "data/arc-agi-2_training_solutions.json",
+    "task_count": 15,
+    "task_ids": [
+      "332efdb3",
+      "d4c90558",
+      "18286ef8",
+      "4258a5f9",
+      "712bf12e",
+      "b0f4d537",
+      "42f14c03",
+      "2697da3f",
+      "a04b2602",
+      "22168020",
+      "39e1d7f9",
+      "5ad4f10b",
+      "1a07d186",
+      "ae3edfdc",
+      "42a15761"
+    ]
+  },
+  "policy": {
+    "candidate_slots_per_coder": 1,
+    "concurrency": 15,
+    "deadline_seconds": 0,
+    "final_buffer_seconds": 0,
+    "helper_max_calls_per_task": 2,
+    "helper_max_tokens": 8192,
+    "helper_thinking": true,
+    "helper_timeout_seconds": 90,
+    "no_task_timeout": true,
+    "query_inputs": "root prompt only; never helper calls, REPL context, or verifier feedback",
+    "repair_or_direct_grid_fallback": false,
+    "root_context_tokens": 65536,
+    "root_output_tokens": 32768,
+    "root_task_deadline_seconds": null,
+    "run_deadline_seconds": null,
+    "seed": 20260909,
+    "slot_policy": "One primary candidate per task/arm. A duplicate top2 slot may be added only as a separately declared, matched follow-up; it is not part of this first comparison and must never be mixed across arms.",
+    "training_verifier": "same host-owned supplied-training verifier for both coder arms; stop_on_training_pass is allowed"
+  },
+  "prerequisite_gates": [
+    "Fixed panel and challenge SHA match the canonical training15 files.",
+    "Teacher handoff has no source code, query rendering/output, or labels; coverage and digests are complete.",
+    "Both coder arms consume the exact same handoff SHA and panel SHA.",
+    "Fake endpoint test proves teacher/helper/coder routing and rejects accidental cross-route calls.",
+    "Training verifier is identical across arms and executes no test inputs.",
+    "Native OpenCode tool/parser, streaming capture, worker, and model admission smokes pass for every endpoint actually used.",
+    "No arbitrary task cutoff; any deliberate hardware/credit/transport stop is recorded as infrastructure and is not counted as a solve failure."
+  ],
+  "schema": "opencode-rlm-pseudocode-code-crossmodel-plan-v1",
+  "source_audit": [
+    {
+      "finding": "Current RLM evaluator has one base_url/model_id and CODE_ONLY_PROMPT; it is not a two-endpoint pseudocode-only runner.",
+      "path": "eval_out/opencode_rlm_training15_20260907/bundle/scripts/eval_opencode_precommit_reconcile_arc2.py"
+    },
+    {
+      "finding": "Helper config is loopback-only and hardcodes one model_id; preserve its counter, journal, query-input exclusion, and host budget semantics while adding teacher routing in a new runtime.",
+      "path": "eval_out/opencode_rlm_training15_20260907/bundle/scripts/arc_rlm_support.py"
+    },
+    {
+      "finding": "Existing handoff exposes verified rule/evidence from a completed code teacher; schema does not represent live RLM pseudocode or teacher/coder endpoints.",
+      "path": "scripts/opencode_text_handoff.py"
+    },
+    {
+      "finding": "Existing handoff includes prior code/reasoning and is therefore unsuitable as a pseudocode-only artifact.",
+      "path": "scripts/prepare_opencode_reasoning_code_handoff.py"
+    },
+    {
+      "finding": "Single-model direct code stage and repair_think4k assumptions; cannot run matched 27B/9B coder arms.",
+      "path": "scripts/run_opencode_reasoning_code_handoff.py"
+    },
+    {
+      "finding": "Historical pseudocode\u2192code pair is direct same-model inference, not RLM and not a frozen cross-model handoff.",
+      "path": "scripts/run_arc_visual_pseudocode_pair.py"
+    },
+    {
+      "finding": "SFT corpus builder contains teacher source and host re-execution; it must not be reused as a live model handoff.",
+      "path": "scripts/build_qwen_pseudocode_code_distill_corpus.py"
+    },
+    {
+      "finding": "Historical mixed27to9 arm proves two-endpoint routing precedent, but its fixed timeout/repair policy is not comparable to this uncapped RLM protocol.",
+      "path": "eval_out/opencode_qwen35_9b_comparison_20260906/run_arm.sh"
+    },
+    {
+      "finding": "Existing host-side checkpoint/scoring path can be reused after adapting records to the new teacher/coder provenance; no query labels may enter the model process.",
+      "path": "scripts/opencode_early_answer_consumer.py"
+    },
+    {
+      "finding": "Existing worker/host-verifier contract is the intended training-only validation boundary.",
+      "path": "scripts/opencode_early_answer_worker.py"
+    }
+  ],
+  "status": "queued_on_gh200_waiting_for_predecessor",
+  "timing_accounting": {
+    "promotion": "Shared-teacher reconstruction is exploratory and cannot establish matched end-to-end half-time. Confirm a winner with an independently measured complete pipeline.",
+    "script": "scripts/account_rlm_crossmodel_timing.py",
+    "teacher_cost": "Charge full teacher cost to each reconstructed candidate; never treat reused teacher output as free.",
+    "warm_reuse": "Cold startup unknown for reused server; never encode missing startup as zero."
+  }
+}

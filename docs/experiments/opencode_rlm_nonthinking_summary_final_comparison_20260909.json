@@ -1,0 +1,467 @@
+{
+  "budget_curve": {
+    "checkpoints": [
+      {
+        "complete_tasks": 0,
+        "elapsed_seconds": 294.07367610931396,
+        "points": 0.0,
+        "points_per_hour": 0.0,
+        "receipt_sha256": "78eefc78d8357c86bca89d9fdfe917f48e880c3edaba0a9226a895605c709379",
+        "sequence": 1,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 1,
+        "elapsed_seconds": 843.8921363353729,
+        "points": 1.0,
+        "points_per_hour": 4.265948034109085,
+        "receipt_sha256": "1203a42042d18e8ad2d3368ee393dc08e9b2d73533eae0eb8c9064d8a32aa2bd",
+        "sequence": 2,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 2,
+        "elapsed_seconds": 1263.2632071971893,
+        "points": 2.0,
+        "points_per_hour": 5.699524817139801,
+        "receipt_sha256": "6d7285298b293d4bb3479faea911a4c44bbd8a371a6d62f5a2d28a550daf6158",
+        "sequence": 3,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 3,
+        "elapsed_seconds": 1306.957393169403,
+        "points": 3.0,
+        "points_per_hour": 8.26346754411767,
+        "receipt_sha256": "9c3c3278303e077de5ba0c033a7209ee2a0d5f4fcf6946061ca95fe1684bf46a",
+        "sequence": 4,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 4,
+        "elapsed_seconds": 1637.2239875793457,
+        "points": 4.0,
+        "points_per_hour": 8.795375653694498,
+        "receipt_sha256": "85e3b5e27da3d2a9bcb24e136da70bea81142b613775fc12d9ecb5f9cc5f2c26",
+        "sequence": 5,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 5,
+        "elapsed_seconds": 1707.7529437541962,
+        "points": 4.5,
+        "points_per_hour": 9.486149656042832,
+        "receipt_sha256": "c7790820920a8821853bdb31bfba3a178b882fa06955c0cd65dbf1c5c58479f5",
+        "sequence": 6,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 6,
+        "elapsed_seconds": 1845.556484222412,
+        "points": 5.5,
+        "points_per_hour": 10.728471422722306,
+        "receipt_sha256": "b53b2ad10c2196500a5d2a15eb68effbf7b68b1d11afe7e31c241c38bca1b012",
+        "sequence": 7,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 7,
+        "elapsed_seconds": 1949.4582176208496,
+        "points": 6.5,
+        "points_per_hour": 12.00333497198916,
+        "receipt_sha256": "c0047001f94ad84e18bc56edaf0dd4230a51d0e031d7fd2f17e9e992df307b57",
+        "sequence": 8,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 8,
+        "elapsed_seconds": 2111.665509223938,
+        "points": 6.5,
+        "points_per_hour": 11.081300470072922,
+        "receipt_sha256": "c3625f4678ad1fb29cc3a7a89c5ef08a55f292adc105ce3d7c0c4f28afab35d0",
+        "sequence": 9,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 9,
+        "elapsed_seconds": 2253.4495193958282,
+        "points": 6.5,
+        "points_per_hour": 10.38407996211682,
+        "receipt_sha256": "4348602fb24864aa286ffd0c4a345a47226cc0e1ffc3baa9e852914bb3698666",
+        "sequence": 10,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 10,
+        "elapsed_seconds": 2465.487357378006,
+        "points": 6.5,
+        "points_per_hour": 9.491024129560092,
+        "receipt_sha256": "d53cc5d78a41eb928a27b8102025e5514e531f86b5abc057b09bcdf682f45005",
+        "sequence": 11,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 11,
+        "elapsed_seconds": 7694.541230678558,
+        "points": 7.5,
+        "points_per_hour": 3.5089811322797932,
+        "receipt_sha256": "eb88d729096230e512db5c96d58439215374445508853ad35c1fc49b6a678c6f",
+        "sequence": 12,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 12,
+        "elapsed_seconds": 7754.14536690712,
+        "points": 7.5,
+        "points_per_hour": 3.4820084899658563,
+        "receipt_sha256": "344d00e1557ac4840ae09b67fd8e465539cb11e727f789175161a595cb6ca914",
+        "sequence": 13,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "complete_tasks": 13,
+        "elapsed_seconds": 8390.125091791153,
+        "points": 7.5,
+        "points_per_hour": 3.2180688255073377,
+        "receipt_sha256": "9cc44ba20ee0c5faf2b41c4d4db16bf5ae1d19d5663ba420c3ae612730ba6d01",
+        "sequence": 14,
+        "source": "preserved partial checkpoint audit"
+      },
+      {
+        "checkpoint_elapsed_seconds": 13585.479059457779,
+        "checkpoint_sha256": "ca494ee3f1ddfdb9bfa1d537c79753090c514cfb03397039828eaabc8625faf0",
+        "complete_tasks": 15,
+        "elapsed_seconds": 13586.302106142044,
+        "points": 8.0,
+        "points_per_hour": 2.119782099279259,
+        "sequence": 17,
+        "source": "final immutable checkpoint/live score",
+        "submission_sha256": "5dcc1f45566583948fff5cd448cf03ecaf9db0ac8e821528a436306d4a97fec3"
+      }
+    ],
+    "fixed_budget_projections": [
+      {
+        "banked_points": 1.0,
+        "budget_seconds": 1050.2663223743439,
+        "complete_tasks": 1,
+        "label": "matched half-baseline target",
+        "last_checkpoint_sequence": 2,
+        "points_per_hour_at_budget": 3.4277020250077683
+      },
+      {
+        "banked_points": 6.5,
+        "budget_seconds": 2100.5326447486877,
+        "complete_tasks": 7,
+        "label": "matched original baseline wall",
+        "last_checkpoint_sequence": 8,
+        "points_per_hour_at_budget": 11.140031581275247
+      },
+      {
+        "banked_points": 6.5,
+        "budget_seconds": 3600.0,
+        "complete_tasks": 10,
+        "label": "one hour",
+        "last_checkpoint_sequence": 11,
+        "points_per_hour_at_budget": 6.5
+      },
+      {
+        "banked_points": 6.5,
+        "budget_seconds": 7200.0,
+        "complete_tasks": 10,
+        "label": "two hours",
+        "last_checkpoint_sequence": 11,
+        "points_per_hour_at_budget": 3.25
+      }
+    ],
+    "note": "The prior checkpoint audit is retained unchanged. Sequence 17 is appended here as the final endpoint; sequences 15 and 16 were not observed, so no score/time interpolation is claimed.",
+    "partial_audit_status": "running_not_final",
+    "preserved_partial_audit_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_nonthinking_summary_random15_20260908/FIXED_BUDGET_CURVE_AUDIT_20260908.json",
+    "preserved_partial_audit_sha256": "984243824475da66c40327ed1fc3833f0eeb457875b091c204d902eacd2678c7",
+    "target": {
+      "at_half_baseline": {
+        "banked_points": 1.0,
+        "complete_tasks": 1,
+        "runtime_target_boundary": true,
+        "score_target_met": false
+      },
+      "final_runtime_target_met": false,
+      "final_score_target_met": true,
+      "max_startup_inclusive_seconds": 1050.2663223743439,
+      "overall_gate_met": false,
+      "score_points": 6.0
+    }
+  },
+  "comparisons": {
+    "nonthinking_rlm_final": {
+      "label": "Current nonthinking compaction RLM",
+      "model_or_policy": "Qwen3.8-27B NVFP4 RLM \u00b7 qwen27_nonthinking_matched",
+      "official_top1_points": 8.0,
+      "official_top2_points": 8.0,
+      "points_per_hour": 2.119782099279259,
+      "points_per_hour_ratio_vs_original": 0.4122843980824062,
+      "records_sha256": "915ea31797317aa370562674e6350fd5e0b055e5a2494b46dc2acf7d52f527d4",
+      "runtime_ratio_vs_original": 6.468027116887554,
+      "score_delta_vs_original": 5.0,
+      "score_ratio_vs_original": 2.6666666666666665,
+      "source_artifact": "eval_out/opencode_rlm_nonthinking_summary_random15_20260908/live_score/LIVE_SCORE.json",
+      "startup_inclusive_seconds": 13586.302106142044,
+      "submission_sha256": "5dcc1f45566583948fff5cd448cf03ecaf9db0ac8e821528a436306d4a97fec3"
+    },
+    "original_text_baseline": {
+      "label": "Matched original baseline",
+      "model_or_policy": "Original matched public arm",
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "points_per_hour": 5.1415530375116525,
+      "points_per_hour_ratio_vs_original": 1.0,
+      "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+      "runtime_ratio_vs_original": 1.0,
+      "score_delta_vs_original": 0.0,
+      "score_ratio_vs_original": 1.0,
+      "source_artifact": "docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+      "startup_inclusive_seconds": 2100.5326447486877
+    },
+    "text_rlm_baseline": {
+      "label": "Matched text RLM",
+      "model_or_policy": "Qwen3.8-27B RLM matched text policy",
+      "official_top1_points": 7.5,
+      "official_top2_points": 7.5,
+      "points_per_hour": 3.4449614774549304,
+      "points_per_hour_ratio_vs_original": 0.6700235225273844,
+      "records_sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+      "runtime_ratio_vs_original": 3.7312122872489493,
+      "score_delta_vs_original": 4.5,
+      "score_ratio_vs_original": 2.5,
+      "source_artifact": "docs/experiments/opencode_matched_random15_final_comparison_20260908.json",
+      "startup_inclusive_seconds": 7837.533213853836
+    },
+    "vision_rlm": {
+      "label": "Matched text + vision RLM",
+      "model_or_policy": "Qwen3.8-27B RLM with vision input",
+      "official_top1_points": 7.0,
+      "official_top2_points": 7.0,
+      "points_per_hour": 2.566089386819424,
+      "points_per_hour_ratio_vs_original": 0.49908838207012435,
+      "records_sha256": "ea777e4d5c1378ca9105eb3c7178432095f8e7262d84e4db3728216263767cd3",
+      "runtime_ratio_vs_original": 4.675190641896145,
+      "score_delta_vs_original": 4.0,
+      "score_ratio_vs_original": 2.3333333333333335,
+      "source_artifact": "eval_out/opencode_rlm_matched_public_vision_random15_20260908/FINAL_SCORE_INDEPENDENT.json",
+      "startup_inclusive_seconds": 9820.390563726425
+    }
+  },
+  "current_run": {
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "checkpoint_elapsed_seconds": 13585.479059457779,
+    "checkpoint_sequence": 17,
+    "checkpoint_sha256": "ca494ee3f1ddfdb9bfa1d537c79753090c514cfb03397039828eaabc8625faf0",
+    "compaction_policy": "qwen27_nonthinking_matched",
+    "complete_tasks": 15,
+    "dispatch_bundle_manifest_sha256": "275135aabe6b0963eb761ca4db74298a2fb62ceadd4d00b72e7da4e76ce7f938",
+    "dispatch_receipt_sha256": "6e97f3ad5ad3e9d6ee4097d196b7008ff443797da398ba3e5a54c081023eac89",
+    "generation_exit_code": 0,
+    "independent_host_rescore": {
+      "full_denominator": true,
+      "query_labels_sent_remote": false,
+      "score_source": "scripts.observe_opencode_eval15_pair.score with data/arc-agi-2_evaluation_solutions.json",
+      "top1_points": 8.0,
+      "top2_points": 8.0
+    },
+    "live_score_sha256": "99c0f203d4cc398bb0d623e1d7e0681a9b48034cf596c3a0c757cd7cbcfa0c7f",
+    "model": "Qwen3.8-27B NVFP4",
+    "official_top1_points": 8.0,
+    "official_top1_rate": 0.5333333333333333,
+    "official_top2_points": 8.0,
+    "official_top2_rate": 0.5333333333333333,
+    "plan_sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf",
+    "points_per_hour": 2.119782099279259,
+    "query_rows": 23,
+    "recorded_tasks": 15,
+    "remote_bundle": "/lambda/nfs/east-3/arc2026-drm/bundles/opencode_rlm_nonthinking_summary_random15_20260908_text_arm",
+    "remote_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm_nonthinking_summary_random15_20260908",
+    "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+    "run_terminal": true,
+    "startup_inclusive_minutes": 226.43836843570074,
+    "startup_inclusive_seconds": 13586.302106142044,
+    "status": "complete",
+    "submission_sha256": "5dcc1f45566583948fff5cd448cf03ecaf9db0ac8e821528a436306d4a97fec3",
+    "terminal_evidence": {
+      "archive_sync_receipt": {
+        "interpretation": "Key final files are hash-equal to remote; the broader archive receipt had not yet flipped to complete at report time.",
+        "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_nonthinking_summary_random15_20260908/FINAL_ARCHIVE_RECEIPT.json",
+        "status_at_report": "running"
+      },
+      "clock_content": {
+        "budget_seconds": null,
+        "generation_exit_code": 0,
+        "root_task_deadline": null,
+        "startup_inclusive_elapsed_seconds": 13586.302106142044
+      },
+      "local_archive_hashes_match_remote": true,
+      "marker_contents": {
+        "COMPLETED": "1788914769.15629",
+        "TERMINAL": "1788914769.1613863",
+        "text_COMPLETED": "1788914768.3631644",
+        "text_GENERATION_EXIT_CODE": "0",
+        "text_TERMINAL": "1788914769.150806"
+      },
+      "remote_markers_and_artifacts_hashes": {
+        "root_COMPLETED": "4902457990954ab5d6568639be459e78cc5c21c6a6d19cd62d613f5a7f04889c",
+        "root_TERMINAL": "485f832d3540995a30f295d7bd117c9c29a85120878eda4e47da39aea3c1f606",
+        "text_CLOCK": "62a1a35c0a25e3a277e391a12292c045c1a6295b5fbbd5dbbd39ede3a71ce2a8",
+        "text_COMPLETED": "77907b89f3d5d8ec4704c50900fb3a078204ad88cc10cbed68d4ba742842a461",
+        "text_GENERATION_EXIT_CODE": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "text_GENERATION_FROZEN": "adf0e500a494473362a0c6896f67d11c2c8353420777c1f85b03cb7e46b3e44a",
+        "text_TERMINAL": "c4b79085326dcf977ac00c73e216affc24bcf03a8ef4f2266aedffc77f0aae1f",
+        "text_records": "915ea31797317aa370562674e6350fd5e0b055e5a2494b46dc2acf7d52f527d4",
+        "text_submission": "c7ab42dba0e456f71218c6c59c9c1f88aa8aa5b98d4da1b3f0f2df56dd713834"
+      },
+      "remote_pids_absent_at_probe": [
+        115263,
+        4070092
+      ]
+    },
+    "tokens": {
+      "available": true,
+      "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting.",
+      "completion": 4909266,
+      "exact": false,
+      "incomplete": true,
+      "prompt": 23392483,
+      "total": 28301749
+    }
+  },
+  "dashboard_verification": {
+    "next_stage_endpoint": {
+      "current_stage": "teacher27",
+      "final_score_allowed": false,
+      "freshness_note": "The card selects the crossmodel run, but this local snapshot predates the newer remote teacher STATUS. Remote process and teacher STATUS evidence are retained above; no score is inferred from the stale snapshot.",
+      "generated_utc": "2026-09-09T01:06:30.645841+00:00",
+      "leaderboard_eligible": false,
+      "run_id": "opencode_rlm_pseudocode_crossmodel_random15_checkpointed_20260908",
+      "selection_correct": true,
+      "status": "running",
+      "url": "http://127.0.0.1:8792/api/gh200-rlm-pseudocode-crossmodel-public"
+    },
+    "nonthinking_endpoint": {
+      "generated_utc": "2026-09-09T01:01:50.250460+00:00",
+      "official_top2_points": 8.0,
+      "run_id": "opencode_rlm_nonthinking_summary_random15_20260908",
+      "run_terminal": true,
+      "status": "complete",
+      "url": "http://127.0.0.1:8792/api/gh200-rlm-nonthinking-public-eval15",
+      "wall_seconds_startup_inclusive": 13586.302106142044
+    },
+    "production_dashboard_code_changed_for_this_report": false,
+    "service": "arc-opencode-encoding-dashboard-20260905.service",
+    "service_main_pid": 1081282,
+    "tests": {
+      "command": ".venv/bin/python -m pytest -q tests/test_opencode_encoding_dashboard.py",
+      "result": "95 passed, 14 warnings",
+      "test_fixture_fix": "Temporary nonthinking lifecycle tests now isolate the archive path so real terminal markers cannot change queued/running expectations."
+    }
+  },
+  "generated_utc": "2026-09-09T01:12:07.123005+00:00",
+  "limitations": [
+    "This is one frozen random15 public panel, not the full public evaluation and not a hidden Kaggle score.",
+    "The six listed exposure IDs disclose audited collection/validation history; absence from that list does not prove untouched model pretraining.",
+    "Task-record tokens are a lower bound with exact=false/incomplete=true; server counters and provider/helper accounting are not billed or per-item totals.",
+    "The final archive receipt was still running at report time even though key terminal files and hashes matched the remote run.",
+    "The crossmodel teacher stage has no official score yet; its dashboard snapshot was stale relative to the last remote STATUS heartbeat, so no live score or completion claim is made."
+  ],
+  "next_stage": {
+    "completed_tasks": {
+      "coder27": 0,
+      "coder9": 0,
+      "teacher27": 0
+    },
+    "controller_pid": 4098264,
+    "controller_probe": "alive",
+    "current_stage": "teacher27",
+    "dashboard_endpoint": "http://127.0.0.1:8792/api/gh200-rlm-pseudocode-crossmodel-public",
+    "final_score_allowed": false,
+    "leaderboard_eligible": false,
+    "official_top1_points": null,
+    "official_top2_points": null,
+    "query_labels_deployed": false,
+    "query_outputs_available": false,
+    "run_id": "opencode_rlm_pseudocode_crossmodel_random15_checkpointed_20260908",
+    "status_interpretation": "Remote controller and teacher process are alive; the last teacher STATUS file is older than the report, so its explicit observed timestamp is retained rather than presented as a fresh heartbeat.",
+    "teacher_stage_generation_started_unix": 1788915015.764277,
+    "teacher_stage_last_explicit_status": "running",
+    "teacher_stage_observed_unix": 1788915015.7642884,
+    "teacher_stage_process_pid": 231616,
+    "teacher_stage_status_age_seconds_at_report": 1311.3587138652802,
+    "teacher_stage_status_sha256": "a62bb86382f20cac4f745292ca1dd3a2eea3cc774e81490e4446d283cf38d1ba"
+  },
+  "occupancy_and_tail": {
+    "configured_capacity_proxy_seconds": 203794.53159213066,
+    "configured_concurrency": 15,
+    "duplicate_query_rows_collapsed": 8,
+    "interpretation": "The service-area sum is a deduplicated task-duration occupancy proxy, not measured GPU time or utilization. The longest-minus-second-longest value is a duration gap, not a measured wall-clock tail; task admission intervals are unavailable.",
+    "longest_minus_second_longest_seconds": 4549.639999999999,
+    "longest_share_of_task_service_area": 0.22363126134081399,
+    "longest_task_id": "2d0172a1",
+    "longest_task_seconds": 13290.71,
+    "max_seconds": 13290.71,
+    "mean_seconds": 3962.0906666666665,
+    "median_seconds": 1817.51,
+    "min_seconds": 549.76,
+    "p25_seconds_inclusive": 1378.35,
+    "p75_seconds_inclusive": 7430.18,
+    "record_rows": 23,
+    "second_longest_task_id": "6e4f6532",
+    "second_longest_task_seconds": 8741.07,
+    "service_area_divided_by_wall_seconds": 4.3743587869382425,
+    "service_area_fraction_of_configured_capacity": 0.29162391912921615,
+    "task_duration_seconds": {
+      "16b78196": 1817.51,
+      "2d0172a1": 13290.71,
+      "4c7dc4dd": 8095.96,
+      "58490d8a": 549.76,
+      "6e4f6532": 8741.07,
+      "7b3084d4": 7400.38,
+      "88bcf3b4": 1959.29,
+      "8e5c0c38": 1413.61,
+      "8f3a5a89": 1343.09,
+      "981571dc": 1655.31,
+      "a32d8b75": 2171.33,
+      "aa4ec2a5": 1551.41,
+      "db695cfb": 969.13,
+      "dd6b8c4b": 1012.82,
+      "faa9f03d": 7459.98
+    },
+    "task_service_area_proxy_seconds": 59431.36,
+    "unique_tasks": 15
+  },
+  "provenance_and_exposure": {
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "exposure_limitation": "Known exposure exclusion is task-ID based; served base-model pretraining is unknown. This panel has prior evaluation history.",
+    "host_solutions_path": "/home/jcole75/arc2026/data/arc-agi-2_evaluation_solutions.json",
+    "known_training_collection_overlap_ids": [
+      "4c7dc4dd",
+      "6e4f6532",
+      "8e5c0c38",
+      "8f3a5a89",
+      "db695cfb",
+      "dd6b8c4b"
+    ],
+    "label_boundary": "No query labels, query solutions, or query outputs entered remote generation or selection; host scoring happened after immutable submission publication.",
+    "plan_path": "/home/jcole75/arc2026/eval_out/opencode_rlm_nonthinking_summary_random15_20260908/bundle_text_arm/PLAN.json",
+    "plan_sha256": "0df1bd36f51e8c312a06896603411d5a4fee09cccfa2d0b43dcb18de101472bf",
+    "prior_training_overlap_count": 6
+  },
+  "schema_version": "opencode-rlm-nonthinking-summary-final-comparison-v1",
+  "scope": {
+    "kind": "ARC-AGI-2 public evaluation",
+    "panel": "random15",
+    "promotion_status": "not_promoted",
+    "query_count": 23,
+    "query_labels_used_only_host_side": true,
+    "query_outputs_on_remote": false,
+    "score": "host-only official-equivalent task-macro top1/top2",
+    "solutions_in_generation_bundle": false,
+    "task_count": 15
+  },
+  "status": "verified_host_score_and_remote_terminal"
+}
