@@ -1,0 +1,263 @@
+{
+  "excluded_artifacts": [
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909_direct",
+      "reason": "Separate direct-response attempt recorded connection refused for all 15 tasks; excluded from the four completed screens and from any conclusion."
+    }
+  ],
+  "generated_unix": 1788967370.6067886,
+  "panel": {
+    "path": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/challenges.json",
+    "query_count": 20,
+    "sha256": "6d8f558ba852863deccdbcec413dae7ec32862efd1e3d32c05b4d1608a070e83",
+    "task_count": 15
+  },
+  "runs": [
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909",
+      "concurrency": 4,
+      "config_sha256": "b6d67ea32b1a2a6d0ec7b2110467b04830c33dd1e1a568f1ac496d0999984be7",
+      "coverage": {
+        "duplicate_task_ids": [],
+        "expected_task_count": 15,
+        "missing_task_ids": [],
+        "query_count": 20,
+        "receipt_count": 15,
+        "unexpected_task_ids": [],
+        "unique_task_count": 15
+      },
+      "errors": {
+        "abstain_finish_reason:'length'": 15
+      },
+      "id": "local9b_reasoning4096",
+      "kind": "local9b_judge",
+      "label": "local 9B judge, thinking enabled, max_tokens 4096",
+      "model": "qwen35-9b-local-triage",
+      "raw_response_finish_reasons": {
+        "length": 15
+      },
+      "receipt_finish_reasons": {
+        "length": 15
+      },
+      "reference_hardware": "GH200",
+      "reference_model": "qwen38-nvfp4",
+      "seed": 20260909,
+      "shadow_flags": {
+        "query_outputs_read": false,
+        "shadow_only": true,
+        "solver_code_executed": false,
+        "sorting_or_routing": false
+      },
+      "status_counts": {
+        "abstain": 15,
+        "complete": 0
+      },
+      "summary_sha256": "1b04d65f0f704042ac94431b42134fbd71acb5f1cd0158da9ba349cdb3573c99",
+      "task_budget_seconds": 1050.2663223743439,
+      "timing": {
+        "finished_unix": 1788965782.6005895,
+        "max_task_seconds": 100.02430748939514,
+        "mean_task_seconds": 87.69628059069315,
+        "min_task_seconds": 71.87989091873169,
+        "runner_seconds": 347.4522659778595,
+        "server_launch_to_runner_finish_seconds": 540.4424223899841,
+        "server_launch_unix": 1788965242.1581671,
+        "server_ready_to_runner_start_seconds": 131.202303647995,
+        "server_ready_unix": 1788965303.94602,
+        "server_startup_attribution": "shared local server; excluded from per-screen runner_seconds",
+        "server_startup_seconds": 61.78785276412964,
+        "started_unix": 1788965435.1483235,
+        "sum_task_seconds": 1315.4442088603973
+      },
+      "token_lower_bounds": {
+        "completion_tokens_lower_bound": 61440,
+        "prompt_tokens_lower_bound": 78726,
+        "total_tokens_lower_bound": 140166
+      }
+    },
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909_reasoning1024",
+      "concurrency": 4,
+      "config_sha256": "119019c4e72489f99d2cfef015a2831bf5110e276ba1b00eaa04161b7ca1c845",
+      "coverage": {
+        "duplicate_task_ids": [],
+        "expected_task_count": 15,
+        "missing_task_ids": [],
+        "query_count": 20,
+        "receipt_count": 15,
+        "unexpected_task_ids": [],
+        "unique_task_count": 15
+      },
+      "errors": {
+        "None": 7,
+        "abstain_finish_reason:'length'": 5,
+        "response content is not JSON: Expecting value: line 1 column 1 (char 0)": 3
+      },
+      "id": "local9b_reasoning1024",
+      "kind": "local9b_judge",
+      "label": "local 9B judge, explicit reasoning_budget_tokens 1024, max_tokens 4096",
+      "model": "qwen35-9b-local-triage",
+      "raw_response_finish_reasons": {
+        "length": 5,
+        "stop": 10
+      },
+      "receipt_finish_reasons": {
+        "length": 5,
+        "stop": 10
+      },
+      "reference_hardware": "GH200",
+      "reference_model": "qwen38-nvfp4",
+      "seed": 20260909,
+      "shadow_flags": {
+        "query_outputs_read": false,
+        "shadow_only": true,
+        "solver_code_executed": false,
+        "sorting_or_routing": false
+      },
+      "status_counts": {
+        "abstain": 8,
+        "complete": 7
+      },
+      "summary_sha256": "ec0d0a934889124a3ab0dcd5cb153d57f1e3c83481fe6c12c72ce7a0452a78d1",
+      "task_budget_seconds": 1050.2663223743439,
+      "timing": {
+        "finished_unix": 1788966033.780916,
+        "max_task_seconds": 92.99928426742554,
+        "mean_task_seconds": 50.81358103752136,
+        "min_task_seconds": 24.619566202163696,
+        "runner_seconds": 210.917733669281,
+        "server_launch_to_runner_finish_seconds": 791.6227488517761,
+        "server_launch_unix": 1788965242.1581671,
+        "server_ready_to_runner_start_seconds": 518.9171624183655,
+        "server_ready_unix": 1788965303.94602,
+        "server_startup_attribution": "shared local server; excluded from per-screen runner_seconds",
+        "server_startup_seconds": 61.78785276412964,
+        "started_unix": 1788965822.8631823,
+        "sum_task_seconds": 762.2037155628204
+      },
+      "token_lower_bounds": {
+        "completion_tokens_lower_bound": 34733,
+        "prompt_tokens_lower_bound": 78726,
+        "total_tokens_lower_bound": 113459
+      }
+    },
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/screen_seed20260909_v3",
+      "concurrency": 15,
+      "config_sha256": "d41a62cc489cffd9de0a63cf4f2415b2f297a91740761d20505ac0f34f17e9d7",
+      "coverage": {
+        "duplicate_task_ids": [],
+        "expected_task_count": 15,
+        "missing_task_ids": [],
+        "query_count": 20,
+        "receipt_count": 15,
+        "unexpected_task_ids": [],
+        "unique_task_count": 15
+      },
+      "errors": {
+        "response message content is not text": 15
+      },
+      "id": "qwen27b_seed20260909",
+      "kind": "qwen27b_screen",
+      "label": "Qwen3.8 27B screen, seed 20260909",
+      "model": "qwen38-nvfp4",
+      "raw_response_finish_reasons": {
+        "length": 15
+      },
+      "receipt_finish_reasons": {
+        "None": 15
+      },
+      "reference_hardware": null,
+      "reference_model": null,
+      "seed": 20260909,
+      "shadow_flags": {
+        "query_outputs_read": false,
+        "shadow_only": true,
+        "solver_code_executed": false,
+        "sorting_or_routing": false
+      },
+      "status_counts": {
+        "abstain": 15,
+        "complete": 0
+      },
+      "summary_sha256": "36feb6233c31e43899480bc379ea9a2e1eb0c58a692e956758613d5ae0142dd7",
+      "task_budget_seconds": 1050.2663223743439,
+      "timing": {
+        "finished_unix": 1788966426.652057,
+        "max_task_seconds": 84.45432162284851,
+        "mean_task_seconds": 81.0450732866923,
+        "min_task_seconds": 78.71096706390381,
+        "runner_seconds": 84.76721024513245,
+        "server_ready_elapsed_seconds": 241.15271282196045,
+        "server_startup_attribution": "shared GH200 27B server; excluded from per-screen runner_seconds",
+        "started_unix": 1788966341.8848467,
+        "sum_task_seconds": 1215.6760993003845
+      },
+      "token_lower_bounds": {
+        "completion_tokens_lower_bound": 61440,
+        "prompt_tokens_lower_bound": 78831,
+        "total_tokens_lower_bound": 140271
+      }
+    },
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/screen_seed20260910_v3",
+      "concurrency": 15,
+      "config_sha256": "49049a34ee26ec1107778b87a2a1e1fc21c2cf294cc60875847100d5a4c2cbc3",
+      "coverage": {
+        "duplicate_task_ids": [],
+        "expected_task_count": 15,
+        "missing_task_ids": [],
+        "query_count": 20,
+        "receipt_count": 15,
+        "unexpected_task_ids": [],
+        "unique_task_count": 15
+      },
+      "errors": {
+        "response message content is not text": 15
+      },
+      "id": "qwen27b_seed20260910",
+      "kind": "qwen27b_screen",
+      "label": "Qwen3.8 27B screen, seed 20260910",
+      "model": "qwen38-nvfp4",
+      "raw_response_finish_reasons": {
+        "length": 15
+      },
+      "receipt_finish_reasons": {
+        "None": 15
+      },
+      "reference_hardware": null,
+      "reference_model": null,
+      "seed": 20260910,
+      "shadow_flags": {
+        "query_outputs_read": false,
+        "shadow_only": true,
+        "solver_code_executed": false,
+        "sorting_or_routing": false
+      },
+      "status_counts": {
+        "abstain": 15,
+        "complete": 0
+      },
+      "summary_sha256": "cdbb8648d82ad61c812fb2135f4d1fb0e93373880dd18de5f9e487d8dcb5a90a",
+      "task_budget_seconds": 1050.2663223743439,
+      "timing": {
+        "finished_unix": 1788966501.1156507,
+        "max_task_seconds": 73.46794891357422,
+        "mean_task_seconds": 71.78793829282125,
+        "min_task_seconds": 68.8604691028595,
+        "runner_seconds": 73.76156091690063,
+        "server_ready_elapsed_seconds": 241.15271282196045,
+        "server_startup_attribution": "shared GH200 27B server; excluded from per-screen runner_seconds",
+        "started_unix": 1788966427.3540897,
+        "sum_task_seconds": 1076.8190743923187
+      },
+      "token_lower_bounds": {
+        "completion_tokens_lower_bound": 61440,
+        "prompt_tokens_lower_bound": 78831,
+        "total_tokens_lower_bound": 140271
+      }
+    }
+  ],
+  "schema": "opencode-difficulty-screen-pilot-report-v1",
+  "scope": "Four completed label-safe development15 difficulty screens; no solver execution, query labels, scoring, or routing."
+}
