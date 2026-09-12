@@ -20,10 +20,10 @@ def project(gh_wall_s: float, gh_startup_s: float, l4_startup_s: float,
     factor = gh_decode_tps / l4_decode_tps
     return {
         "startup_ratio_l4_over_gh200": l4_startup_s / gh_startup_s,
-        "decode_time_ratio_l4_over_gh200": factor,
+        "batch_output_rate_ratio_gh200_over_l4": factor,
         "projected_l4_wall_seconds": l4_startup_s + (gh_wall_s - gh_startup_s) * factor,
-        "formula": "L4 startup + (GH200 wall - GH200 startup) * GH200/L4 sustained output token rate",
-        "status": "scenario_only_unpaired_throughput; do_not_use_as_validated_conversion",
+        "formula": "L4 startup + (GH200 wall - GH200 startup) * GH200/L4 matched batch output-rate ratio",
+        "status": "scenario_only_matched_short_request_replay; not_validated_for_full_solver_or_score",
     }
 
 
@@ -32,8 +32,9 @@ def main() -> None:
     parser.add_argument("--gh-wall-s", type=float, required=True)
     parser.add_argument("--gh-startup-s", type=float, default=289.554)
     parser.add_argument("--l4-startup-s", type=float, default=825.575)
-    parser.add_argument("--gh-decode-tps", type=float, default=872.8)
-    parser.add_argument("--l4-decode-tps", type=float, default=418.2)
+    # Warm c16 batch rates include prefill/setup; these are not decode-only or full solver rates.
+    parser.add_argument("--gh-decode-tps", type=float, default=642.723)
+    parser.add_argument("--l4-decode-tps", type=float, default=134.84)
     args = parser.parse_args()
     print(json.dumps(project(args.gh_wall_s, args.gh_startup_s,
                              args.l4_startup_s, args.gh_decode_tps,

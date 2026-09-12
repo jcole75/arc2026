@@ -4,12 +4,33 @@
 
 The current Qwen3.8-27B OpenCode workload is served by a single GH200 on Lambda and tensor-parallel four L4s on Kaggle. A device specification ratio is not an end-to-end conversion: Kaggle adds notebook setup, model startup, PCIe tensor-parallel communication, scheduler behavior, and a different KV/cache pressure envelope. The L4 has 24 GB and 300 GB/s memory bandwidth per GPU; GH200 has 96 GB HBM3 and up to 4 TB/s GPU bandwidth. Those figures explain why a raw FLOPS ratio is unsuitable, but are not the conversion factors used below.
 
+## September 12 matched request replay (Vast four L4s, not Kaggle)
+
+We replayed the **same 16 label-free archived OpenCode request bodies** (183,123 total prompt tokens) against Qwen3.8-27B NVFP4 on a single GH200 and a TP4 Vast L4x4 server. Both served model ID `qwen38-nvfp4`, context 262144, max sequences 16, MTP2, and a 768-token per-request output cap. The GH200 server used its existing warm Docker cache; each L4 rental had a fresh server start, with an on-disk compilation cache after the first rental. Each concurrency level sent the same 16 requests, not 16 new tasks. Every request returned without HTTP errors; generated output-token totals varied by system and level.
+
+| Order | c | GH200 wall (s) | L4x4 wall (s) | L4/GH wall | GH output tokens | L4 output tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| 8→12→16 | 8 | 28.198 | 170.205 | 6.04 | 9,850 | 8,760 |
+| 8→12→16 | 12 | 13.774 | 71.457 | 5.19 | 9,354 | 9,243 |
+| 8→12→16 | 16 | 11.801 | 69.163 | 5.86 | 7,585 | 9,326 |
+| 16→12→8 | 16 | 12.031 | 153.554 | 12.76* | 8,006 | 9,167 |
+| 16→12→8 | 12 | 12.047 | 67.871 | 5.63 | 5,936 | 8,703 |
+| 16→12→8 | 8 | 16.534 | 75.888 | 4.59 | 9,521 | 8,768 |
+
+*The reverse-order c16 request batch was cold on L4 but warm on GH200, so 12.76 is **not a hardware conversion factor**. The warm-request wall ratios span roughly 4.6–5.9, conditional on these request lengths/output caps and their differing generated lengths. The warm c16 aggregate output-rate ratio is 642.723/134.84 = 4.77; it is not a clean decode-only ratio because prefill and request setup are inside each batch wall. These are useful planning anchors, not a calibrated full OpenCode runtime or score prediction.
+
+The order reversal exposes the cache confound: L4 c8 took 170.2 seconds when first and 75.9 seconds when last; c16 took 153.6 seconds when first and 69.2 seconds when last. Thus the dramatic first sweep's c8→c16 gain is mostly warm-cache reuse. At the warm end c12 was 67.9–71.5 seconds and c16 69.2 seconds, too close to declare an optimal solver concurrency. Cold c16 was modestly faster than cold c8 on this fixed request batch, with no evidence yet about full 120-task score per hour.
+
+The two Vast rentals were stopped after complete archives; exact provider state was `exited/stopped`. The first failed start (API 429 race) and one reverse-order workspace preflight failure were separately stopped and never produced benchmark numbers. The launcher now paces Vast API calls, cancels queued starts even after ambiguous responses, verifies stopped desired and actual state, probes both SSH port representations, and uses a unique remote workspace per run.
+
+Evidence: `/media/jcole75/8T/arc2026-runs/opencode_l4_concurrency_replay_20260912_run3/` and `/media/jcole75/8T/arc2026-runs/opencode_l4_concurrency_replay_20260912_run5_reverse/`, including per-request JSON, both GH200 result copies, server logs, source request hashes, lifecycle receipts, and STOP.json. No task transformations were executed or scored. A real c8/c12/c16 OpenCode solve-rate sweep remains outstanding.
+
 | Phase | GH200 observation | Kaggle L4x4 observation | Provisional ratio |
 |---|---:|---:|---:|
 | Cold model readiness | 289.554 s, first-candidate step3 seed10 | 825.575 s, full120 c16 | 2.851 L4/GH200 |
 | Sustained aggregate output | 872.8 tokens/s median in 96 intervals with >=10 running requests, shared-backfill | 417.5 and 418.9 tokens/s with 16 active requests, warm decode | ~2.087 GH200/L4x4 |
 
-These are **unpaired observations from different runs**, not a validated conversion. The GH200 throughput sample has a different active-request distribution; the startup measurements use different container and notebook paths. The 2.087 factor is a scenario input, not a confidence interval or a score/hour forecast. `scripts/project_opencode_l4_runtime.py` computes `L4 startup + (GH200 wall - GH200 startup) * 2.087` for rough planning. It deliberately reports `scenario_only_unpaired_throughput`. A 2,100.5-second GH200 run would project to about 4,606 seconds, but the historical 2,291.7-second L4 original control is stage-timeout-censored on every task and cannot validate or refute that projection.
+These older observations are **unpaired measurements from different runs**, not a validated conversion. Their 2.087 ratio is superseded for the matched request-replay envelope above. The GH200 throughput sample has a different active-request distribution; the startup measurements use different container and notebook paths. `scripts/project_opencode_l4_runtime.py` now defaults to the matched warm c16 output-rate observations (4.77), still labels any full-run projection as a scenario, and is not a score/hour forecast. The historical 2,291.7-second L4 original control is stage-timeout-censored on every task and cannot validate or refute a full-run projection.
 
 The actual four-L4 full120 c16 run took 6,955.06 seconds, returned eight tasks, scored 5.6667 official-equivalent points, and had 16 active requests. Its cold startup consumed 825.58 seconds, leaving about 6,129.5 seconds for solver work and teardown. It is an actual L4 throughput anchor, but its task order, long-tail censoring, and score distribution must not be transferred to a 15-task GH200 panel by multiplying one wall-clock number. The later stage70/rescue10 three-hour Kaggle run also has a 6.0/120 host-score receipt; it uses a different policy and is not a hardware calibration pair.
 
