@@ -40,7 +40,8 @@ def verified_run(control: Path, archive: Path, arm: str) -> dict:
             'score': score, 'rows': rows, 'submission_sha256': digest}
 
 
-def audit(first: dict, second: dict, solutions: dict) -> dict:
+def audit(first: dict, second: dict, solutions: dict,
+          second_admission: dict | None = None) -> dict:
     if first['plan']['challenge_sha256'] != second['plan']['challenge_sha256']:
         raise ValueError('panels are not identical')
     challenges = first['challenges']
@@ -70,7 +71,7 @@ def audit(first: dict, second: dict, solutions: dict) -> dict:
                            if row.get('training_ok') is True}
     first_wall = first['score']['current']['elapsed_seconds']
     second_wall = second['score']['current']['elapsed_seconds']
-    return {
+    result = {
         'schema': 'opencode-two-run-complementarity-v1',
         'generated_utc': datetime.now(timezone.utc).isoformat(),
         'scope': 'retrospective host-only score of frozen submissions; no new inference',
@@ -99,6 +100,33 @@ def audit(first: dict, second: dict, solutions: dict) -> dict:
         'separate_run_sum_hits_per_hour': len(first_hits | second_hits) * 3600 / (first_wall + second_wall),
         'runtime_warning': 'Separate full-run wall sum is diagnostic, not measured selective-fallback runtime.',
     }
+    if second_admission is not None:
+        if second_admission.get('run_id') != second['plan']['run_id']:
+            raise ValueError('second admission run identity differs')
+        terminal = second_admission['terminal_unix']
+        admission_rows = {row['task_id']: row for row in second_admission['tasks']}
+        if set(admission_rows) != set(challenges):
+            raise ValueError('second admission tasks differ')
+        slot_seconds = 0.0
+        started = 0
+        for task_id in first_training_pass:
+            row = admission_rows[task_id]
+            start = row.get('workspace_start_proxy_unix')
+            if start is None:
+                continue
+            started += 1
+            end = row.get('completion_first_seen_unix') or terminal
+            if end < start:
+                raise ValueError(f'invalid admission interval: {task_id}')
+            slot_seconds += end - start
+        result['second_slot_seconds_on_first_training_pass_tasks'] = round(slot_seconds, 3)
+        result['second_started_first_training_pass_tasks'] = started
+        result['second_unadmitted_first_training_pass_tasks'] = len(first_training_pass) - started
+        result['slot_seconds_warning'] = (
+            'Observed slot occupancy on excluded tasks is an upper bound on reusable capacity; '
+            'a selective schedule changes all task timings and outcomes.'
+        )
+    return result
 
 
 def main() -> None:
@@ -108,12 +136,14 @@ def main() -> None:
         parser.add_argument(f'--{prefix}-archive', type=Path, required=True)
         parser.add_argument(f'--{prefix}-arm', required=True)
     parser.add_argument('--solutions', type=Path, required=True)
+    parser.add_argument('--second-admission', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     result = audit(
         verified_run(args.first_control, args.first_archive, args.first_arm),
         verified_run(args.second_control, args.second_archive, args.second_arm),
         read(args.solutions),
+        read(args.second_admission) if args.second_admission else None,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
