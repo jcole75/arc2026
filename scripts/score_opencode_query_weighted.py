@@ -116,7 +116,10 @@ def once(control: Path, archive: Path, arm: str) -> dict:
             result['submission_consistent_with_records'] = True
         else:
             result['submission_consistent_with_records'] = False
-    out = control / 'live_score/OFFICIAL_QUERY_SCORE.json'
+    if len(plan.get('arms') or []) > 1:
+        out = control / 'live_score' / f'OFFICIAL_QUERY_SCORE_{arm}.json'
+    else:
+        out = control / 'live_score/OFFICIAL_QUERY_SCORE.json'
     atomic_json(out, result)
     return result
 
