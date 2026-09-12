@@ -18,12 +18,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_l4_prepared_20260912/bundle')
-DERIVED = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_kaggle_hour_retry4_prepared_20260912/bundle')
+DERIVED = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_kaggle_hour_retry6_prepared_20260912/bundle')
 V5 = Path('/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v2_prepared/bundle')
 FULL = ROOT / 'data/arc-agi-2_evaluation_challenges.json'
-OUT = ROOT / 'notebooks/arc2026-opencode-l4x4-matched-c8-eval30-hour-retry4-20260912.ipynb'
+OUT = ROOT / 'notebooks/arc2026-opencode-l4x4-matched-c8-eval30-hour-retry6-20260912.ipynb'
 BUILDER = ROOT / 'scripts/create_opencode_kaggle_l4_solver3_submission_20260909.py'
-RUN_ID = 'opencode_l4x4_matched_c8_eval30_hour_retry4_20260912'
+BRIDGE_BACKPORT = ROOT / 'scripts/create_opencode_kaggle_first_candidate_thinking_repair_feasibility_v3_20260910.py'
+RUN_ID = 'opencode_l4x4_matched_c8_eval30_hour_retry6_20260912'
 FROZEN_RUN_ID = 'opencode_rlm27_fc_thinking_repair_n30_c8_seed1846_20260912'
 PANEL_SHA = '89d09a4dbdbbe5c512fae2e58457443620fb5b39fba6a7da983980869b937eea'
 MODEL_DATASET = 'jcole75/qwen38-27b-nvfp4-hf-snapshot'
@@ -45,6 +46,39 @@ def load_builder():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def patch_bridge_transport(bundle: Path) -> dict:
+    spec = importlib.util.spec_from_file_location('_matched_l4_bridge_backport', BRIDGE_BACKPORT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError('verified PRoot RLM bridge backport is unavailable')
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    targets = {
+        'scripts/run_nvarc_opencode_fallback.py': module._patch_fallback_for_proot_bridge,
+        'scripts/eval_opencode_precommit_reconcile_arc2.py': module._patch_eval_for_proot_bridge,
+        'src/modules/opencode_arc_runner.py': module._patch_runner_for_proot_bridge,
+    }
+    original = {}
+    patched = {}
+    for name, patcher in targets.items():
+        path = bundle / name
+        original[name] = sha(path)
+        source = patcher(path.read_text(encoding='utf-8'))
+        compile(source, name, 'exec')
+        path.write_text(source, encoding='utf-8')
+        patched[name] = sha(path)
+    bridge_source = V5 / 'src/modules/landlock_rlm_relay_20260908.py'
+    bridge_target = bundle / 'src/modules/landlock_rlm_relay_20260908.py'
+    if not bridge_source.is_file() or bridge_target.exists():
+        raise RuntimeError('verified RLM bridge module is absent or already staged')
+    shutil.copy2(bridge_source, bridge_target)
+    patched[str(bridge_target.relative_to(bundle))] = sha(bridge_target)
+    return {'schema': 'opencode-kaggle-proot-rlm-bridge-backport-v1',
+            'original_source_sha256': original, 'patched_transport_sha256': patched,
+            'reference_bridge_module_sha256': sha(bridge_source),
+            'solver_policy_preserved': True}
 
 
 def prepare_bundle() -> tuple[Path, dict]:
@@ -71,6 +105,7 @@ def prepare_bundle() -> tuple[Path, dict]:
         DERIVED.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(SOURCE, DERIVED,
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo'))
+        bridge_receipt = patch_bridge_transport(DERIVED)
         probe = V5 / 'scripts/probe_opencode_proot_native_tools.py'
         if not probe.is_file():
             raise RuntimeError('verified PRoot canary module is absent')
@@ -81,7 +116,8 @@ def prepare_bundle() -> tuple[Path, dict]:
             'frozen_command_sha256': sha(SOURCE / 'COMMANDS.json'),
             'added_trusted_preflight_only': 'scripts/probe_opencode_proot_native_tools.py',
             'added_preflight_sha256': sha(probe),
-            'solver_files_changed': False,
+            'bridge_backport': bridge_receipt,
+            'solver_files_changed_only_for_sandbox_transport': True,
             'query_labels_embedded': False,
         }
         (DERIVED / 'KAGGLE_TRANSPORT_RECEIPT.json').write_text(
@@ -92,11 +128,20 @@ def prepare_bundle() -> tuple[Path, dict]:
     if subprocess.run(['sha256sum', '-c', '--quiet', 'SHA256SUMS'],
                       cwd=DERIVED, check=False).returncode:
         raise RuntimeError('Kaggle transport bundle manifest failed')
+    transport = json.loads((DERIVED / 'KAGGLE_TRANSPORT_RECEIPT.json').read_text())
+    patched_names = set(transport['bridge_backport']['original_source_sha256'])
     for path in SOURCE.rglob('*'):
         if (path.is_file() and path.name != 'SHA256SUMS' and
                 '__pycache__' not in path.parts and path.suffix not in {'.pyc', '.pyo'}):
-            if sha(path) != sha(DERIVED / path.relative_to(SOURCE)):
+            if (str(path.relative_to(SOURCE)) not in patched_names and
+                    sha(path) != sha(DERIVED / path.relative_to(SOURCE))):
                 raise RuntimeError(f'frozen solver file changed: {path}')
+    for name, expected in transport['bridge_backport']['original_source_sha256'].items():
+        if sha(SOURCE / name) != expected:
+            raise RuntimeError(f'frozen bridge source changed: {name}')
+    for name, expected in transport['bridge_backport']['patched_transport_sha256'].items():
+        if sha(DERIVED / name) != expected:
+            raise RuntimeError(f'patched bridge transport changed: {name}')
     return DERIVED, plan
 
 
@@ -170,6 +215,14 @@ def runner_command(panel, baseline, output_dir, ids, concurrency, budget):
 
 
 def patch_source(source: str) -> str:
+    bridge_spec = importlib.util.spec_from_file_location('_matched_l4_bridge_probe', BRIDGE_BACKPORT)
+    if bridge_spec is None or bridge_spec.loader is None:
+        raise RuntimeError('verified PRoot RLM bridge CPU probe is unavailable')
+    bridge_module = importlib.util.module_from_spec(bridge_spec)
+    sys.modules[bridge_spec.name] = bridge_module
+    bridge_spec.loader.exec_module(bridge_module)
+    source = replace_once(source, '\ndef main():\n',
+        '\n' + bridge_module.proot_bridge_cpu_probe_source() + '\ndef main():\n')
     source = replace_once(source,
         '_RERUN_ENV = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()\n'
         'if _RERUN_ENV in {"", "0", "false", "no", "off"}:\n'
@@ -185,7 +238,7 @@ def patch_source(source: str) -> str:
     seed_anchor = 'env["ARC_OPENCODE_SAMPLING_SEED"] = "20260909"'
     if source.count(seed_anchor) != 2:
         raise RuntimeError('Kaggle source seed anchors changed')
-    source = source.replace(seed_anchor, 'env["ARC_OPENCODE_SAMPLING_SEED"] = "1846"')
+    source = source.replace(seed_anchor, 'env["ARC_OPENCODE_SAMPLING_SEED"] = "20260910"')
     start = source.index('def runner_command(panel, baseline, output_dir, ids, concurrency, budget):')
     end = source.index('\ndef run_runner(phase_name, panel, baseline, ids, concurrency, budget):', start)
     source = source[:start] + CUSTOM_RUNNER + source[end:]
@@ -218,6 +271,11 @@ def patch_source(source: str) -> str:
         '            raise RuntimeError("attached evaluation prefix differs from frozen panel")\n'
         '        baseline.write_bytes((bundle / "empty_baseline.json").read_bytes())\n'
         '        prepare_runtime()')
+    source = replace_once(source,
+        '        proot_cpu_probe(bundle)\n        model_root, site, runtime = prepare_assets()',
+        '        proot_cpu_probe(bundle)\n'
+        '        proot_bridge_cpu_probe(bundle)\n'
+        '        model_root, site, runtime = prepare_assets()')
     source = replace_once(source,
         '        model_admission_request()\n        budget = max(1, int(phase_deadline - now()))',
         '        model_admission_request()\n        start_capture_proxy()\n'
@@ -288,6 +346,8 @@ def main() -> None:
         'source_plan_seed': plan.get('seed'),
     }
     source = patch_source(builder.submission_source(base, bundle_raw, metadata))
+    if source.count('env["ARC_OPENCODE_SAMPLING_SEED"] = "20260910"') != 2:
+        raise RuntimeError('model sampling seed differs from the frozen GH200 c8 plan')
     notebook = {
         'cells': [
             {'cell_type': 'markdown', 'metadata': {}, 'source': [
