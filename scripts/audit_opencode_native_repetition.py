@@ -27,6 +27,8 @@ def audit_workspace(workspace: Path, stub_sha256: str | None, now: float) -> dic
     commands: list[str] = []
     outputs: list[str] = []
     steps = 0
+    rescue_prompt_unix = None
+    steps_after_rescue_prompt: list[float] = []
     last_event = 0.0
     try:
         for stamp, raw in connection.execute('SELECT time_created, data FROM part ORDER BY time_created'):
@@ -35,6 +37,12 @@ def audit_workspace(workspace: Path, stub_sha256: str | None, now: float) -> dic
             part = json.loads(raw)
             if part.get('type') == 'step-start':
                 steps += 1
+                if rescue_prompt_unix is not None:
+                    steps_after_rescue_prompt.append(stamp)
+            elif (part.get('type') == 'text' and rescue_prompt_unix is None and
+                  'The initial exploration budget ended before solver.py was changed.'
+                  in part.get('text', '')):
+                rescue_prompt_unix = stamp
             elif part.get('type') == 'tool' and part.get('tool') == 'bash':
                 state = part.get('state') or {}
                 if state.get('status') != 'completed':
@@ -51,6 +59,11 @@ def audit_workspace(workspace: Path, stub_sha256: str | None, now: float) -> dic
         'solver_sha256': digest,
         'solver_unchanged_stub': digest == stub_sha256 if stub_sha256 else None,
         'model_steps': steps,
+        'rescue_prompt_unix': rescue_prompt_unix,
+        'steps_after_rescue_prompt': len(steps_after_rescue_prompt),
+        'rescue_50th_step_unix': (
+            steps_after_rescue_prompt[49] if len(steps_after_rescue_prompt) >= 50 else None
+        ),
         'completed_bash_calls': len(commands),
         'distinct_bash_commands': len(frequencies),
         'duplicate_bash_calls': sum(count - 1 for count in frequencies.values()),
