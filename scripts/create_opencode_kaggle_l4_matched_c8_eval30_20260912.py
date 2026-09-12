@@ -18,13 +18,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_l4_prepared_20260912/bundle')
-DERIVED = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_kaggle_hour_retry6_prepared_20260912/bundle')
+DERIVED = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_kaggle_hour_retry7_prepared_20260912/bundle')
 V5 = Path('/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v2_prepared/bundle')
 FULL = ROOT / 'data/arc-agi-2_evaluation_challenges.json'
-OUT = ROOT / 'notebooks/arc2026-opencode-l4x4-matched-c8-eval30-hour-retry6-20260912.ipynb'
+OUT = ROOT / 'notebooks/arc2026-opencode-l4x4-matched-c8-eval30-hour-retry7-20260912.ipynb'
 BUILDER = ROOT / 'scripts/create_opencode_kaggle_l4_solver3_submission_20260909.py'
 BRIDGE_BACKPORT = ROOT / 'scripts/create_opencode_kaggle_first_candidate_thinking_repair_feasibility_v3_20260910.py'
-RUN_ID = 'opencode_l4x4_matched_c8_eval30_hour_retry6_20260912'
+RUN_ID = 'opencode_l4x4_matched_c8_eval30_hour_retry7_20260912'
 FROZEN_RUN_ID = 'opencode_rlm27_fc_thinking_repair_n30_c8_seed1846_20260912'
 PANEL_SHA = '89d09a4dbdbbe5c512fae2e58457443620fb5b39fba6a7da983980869b937eea'
 MODEL_DATASET = 'jcole75/qwen38-27b-nvfp4-hf-snapshot'
@@ -69,6 +69,21 @@ def patch_bridge_transport(bundle: Path) -> dict:
         compile(source, name, 'exec')
         path.write_text(source, encoding='utf-8')
         patched[name] = sha(path)
+    # The matched GH200 compaction policy pins the served model identity.  On
+    # L4, the same weights have a different vLLM alias; pass that actual alias
+    # through the existing identity check instead of bypassing the check.
+    name = 'scripts/eval_opencode_precommit_reconcile_arc2.py'
+    path = bundle / name
+    old = "apply_policy(json.loads(config_path.read_text()), provider_id='llama.cpp')"
+    new = ("apply_policy(json.loads(config_path.read_text()), "
+           "provider_id='llama.cpp', served_model_id=args.model_id)")
+    text = path.read_text(encoding='utf-8')
+    if text.count(old) != 1:
+        raise RuntimeError('compaction route identity anchor changed')
+    text = text.replace(old, new, 1)
+    compile(text, name, 'exec')
+    path.write_text(text, encoding='utf-8')
+    patched[name] = sha(path)
     bridge_source = V5 / 'src/modules/landlock_rlm_relay_20260908.py'
     bridge_target = bundle / 'src/modules/landlock_rlm_relay_20260908.py'
     if not bridge_source.is_file() or bridge_target.exists():
@@ -221,6 +236,38 @@ def patch_source(source: str) -> str:
     bridge_module = importlib.util.module_from_spec(bridge_spec)
     sys.modules[bridge_spec.name] = bridge_module
     bridge_spec.loader.exec_module(bridge_module)
+    route_probe = '''
+def compaction_route_cpu_probe(bundle):
+    import importlib.util
+    evaluator = (bundle / "scripts/eval_opencode_precommit_reconcile_arc2.py").read_text()
+    required = "provider_id='llama.cpp', served_model_id=args.model_id"
+    if evaluator.count(required) != 1:
+        raise RuntimeError("L4 compaction route does not use the actual served model ID")
+    spec = importlib.util.spec_from_file_location(
+        "_matched_compaction_route", bundle / "scripts/qwen38_compaction_routing.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    config = {"model": "llama.cpp/" + MODEL_ID,
+              "provider": {"llama.cpp": {"models": {MODEL_ID: {"id": MODEL_ID}}}}}
+    try:
+        module.apply_compaction_thinking_only_policy(config, provider_id="llama.cpp")
+    except module.RoutingIdentityError:
+        pass
+    else:
+        raise RuntimeError("compaction route accepted a wrong served model ID")
+    routed = module.apply_compaction_thinking_only_policy(
+        config, provider_id="llama.cpp", served_model_id=MODEL_ID)
+    compact = routed["provider"]["llama.cpp"]["models"][module.COMPACTION_ALIAS]
+    if compact["id"] != MODEL_ID or routed["model"] != config["model"]:
+        raise RuntimeError("compaction route changed the root model identity")
+    write_json("COMPACTION_ROUTE_CPU_PROBE.json", {
+        "served_model_id": MODEL_ID, "root_model_unchanged": True,
+        "compaction_alias": module.COMPACTION_ALIAS,
+        "wrong_model_id_rejected": True, "query_labels_read": False})
+
+'''
+    source = replace_once(source, '\ndef main():\n', '\n' + route_probe + 'def main():\n')
     source = replace_once(source, '\ndef main():\n',
         '\n' + bridge_module.proot_bridge_cpu_probe_source() + '\ndef main():\n')
     source = replace_once(source,
@@ -275,6 +322,7 @@ def patch_source(source: str) -> str:
         '        proot_cpu_probe(bundle)\n        model_root, site, runtime = prepare_assets()',
         '        proot_cpu_probe(bundle)\n'
         '        proot_bridge_cpu_probe(bundle)\n'
+        '        compaction_route_cpu_probe(bundle)\n'
         '        model_root, site, runtime = prepare_assets()')
     source = replace_once(source,
         '        model_admission_request()\n        budget = max(1, int(phase_deadline - now()))',
