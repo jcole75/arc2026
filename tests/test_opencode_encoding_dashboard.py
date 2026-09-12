@@ -1388,11 +1388,50 @@ def test_matched_runtime_target_requires_successful_completed_original(
         }},
     })
     target = module.matched_public_pair_snapshot('random15')['target']
-    assert target['official_top2_points'] == 0.8
+    assert target['official_top2_points'] == 1
+    assert target['score_unit'] == 'test_output'
     assert target['max_startup_inclusive_seconds'] == expected
     assert target['runtime_status'] == (
         'measured' if expected is not None else 'awaiting_completed_original'
     )
+
+
+def test_matched_pair_uses_identity_bound_output_scores_for_kaggle_gate(
+    monkeypatch, tmp_path,
+):
+    control, _archive, plan, tasks = _matched_pair_fixture(
+        monkeypatch, tmp_path, dispatched=True,
+    )
+    tasks['e5f6a7b8']['test'].append({'input': [[2]]})
+    plan['query_count'] = 3
+    (control / 'PLAN.json').write_text(json.dumps(plan))
+    (control / 'challenges.json').write_text(json.dumps(tasks))
+    write_json(control / 'live_score/LIVE_SCORE.json', {
+        'arms': {'original': {'status': 'complete', 'complete_tasks': 2,
+                              'official_top2_points': 1.0}},
+    })
+    receipt = {
+        'run_id': plan['run_id'], 'arm': 'original',
+        'query_count': 3, 'task_count': 2, 'run_terminal': True,
+        'submission_consistent_with_records': True,
+        'current': {'top1_query_hits': 1, 'top2_query_hits': 2},
+    }
+    write_json(control / 'live_score/OFFICIAL_QUERY_SCORE_original.json', receipt)
+
+    snapshot = module.matched_public_pair_snapshot('random15')
+    original = next(arm for arm in snapshot['arms'] if arm['name'] == 'original')
+    assert original['official_top2_points'] == 1.0  # historical task macro
+    assert original['query_score']['top2_query_hits'] == 2
+    assert original['query_score_status'] == 'final'
+    assert snapshot['target']['official_top2_points'] == 2  # ceil(40% of 3)
+    assert snapshot['target']['query_count'] == 3
+
+    receipt['run_id'] = 'wrong-run'
+    write_json(control / 'live_score/OFFICIAL_QUERY_SCORE_original.json', receipt)
+    original = next(arm for arm in module.matched_public_pair_snapshot('random15')['arms']
+                    if arm['name'] == 'original')
+    assert original['query_score'] is None
+    assert original['query_score_status'] == 'unavailable'
 
 
 def test_matched_public_pair_terminal_incomplete_overrides_unstarted_arm(monkeypatch, tmp_path):

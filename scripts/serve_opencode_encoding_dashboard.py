@@ -3163,7 +3163,8 @@ def matched_public_pair_snapshot(panel):
     A frozen PLAN.json is shown as ``prepared``.  Only a matching
     DISPATCH_RECEIPT.json promotes it to queued/running, which prevents draft
     plans from appearing as real workload.  Scores are read from local
-    LIVE_SCORE.json and remain host-side official equivalents.
+    LIVE_SCORE.json uses task-macro diagnostics.  Supplemental host-only
+    OFFICIAL_QUERY_SCORE receipts provide the Kaggle output-weighted metric.
     """
     spec = MATCHED_PUBLIC_PAIR_SPECS.get(panel)
     if spec is None:
@@ -3266,6 +3267,21 @@ def matched_public_pair_snapshot(panel):
         )
         top1 = _matched_pair_arm_score(payload, 'top1')
         top2 = _matched_pair_arm_score(payload, 'top2')
+        query_receipt = read(control / 'live_score' / f'OFFICIAL_QUERY_SCORE_{arm_name}.json')
+        query_receipt = query_receipt if isinstance(query_receipt, dict) else {}
+        query_current = query_receipt.get('current')
+        query_receipt_valid = (
+            dispatched and query_receipt.get('run_id') == spec['run_id']
+            and query_receipt.get('arm') == arm_name
+            and query_receipt.get('submission_consistent_with_records') is True
+            and query_receipt.get('query_count') == query_count
+            and query_receipt.get('task_count') == task_count
+            and isinstance(query_current, dict)
+            and all(isinstance(query_current.get(key), int)
+                    and not isinstance(query_current.get(key), bool)
+                    and 0 <= query_current[key] <= query_count
+                    for key in ('top1_query_hits', 'top2_query_hits'))
+        )
         if all_frozen and status == 'running' and completed >= task_count:
             status = 'complete'
         score_status = ('final' if status == 'complete' and top2 is not None else
@@ -3294,6 +3310,10 @@ def matched_public_pair_snapshot(panel):
             'official_top2_points': top2,
             'official_top1_rate': payload.get('official_top1_rate'),
             'official_top2_rate': payload.get('official_top2_rate'),
+            'task_macro_score_unit': 'task',
+            'query_score': query_current if query_receipt_valid else None,
+            'query_score_status': ('final' if query_receipt_valid and query_receipt.get('run_terminal')
+                                   else 'interim' if query_receipt_valid else 'unavailable'),
             'score_status': score_status,
             'submission_snapshot': payload.get('submission_snapshot'),
             'clock': clock,
@@ -3355,7 +3375,9 @@ def matched_public_pair_snapshot(panel):
     )
     target = {
         'official_top2_rate': 0.40,
-        'official_top2_points': 0.40 * task_count,
+        'official_top2_points': math.ceil(0.40 * query_count) if query_count else None,
+        'score_unit': 'test_output',
+        'query_count': query_count,
         'runtime_fraction_of_original': 0.50,
         'original_completion_seconds': original_seconds if baseline_measured else None,
         'max_startup_inclusive_seconds': original_seconds * 0.50 if baseline_measured else None,
@@ -3424,7 +3446,8 @@ def matched_public_pair_snapshot(panel):
         'provenance': (
             f"PUBLIC EVALUATION · {spec['label']} fixed 15-task panel. Matched original OpenCode "
             "and RLM arms use the same Qwen3.8-27B server, seed, concurrency and text interface. "
-            "Query labels stay host-side; official-equivalent top-1/top-2 points are local receipts. "
+            "Query labels stay host-side; the Kaggle-equivalent score counts each test output. "
+            "Older LIVE_SCORE points average within each task and are task-macro diagnostics. "
             "Target is at least 40% official top-2 at half the matched original runtime."
         ),
         'score_is_diagnostic_until_frozen': not all_frozen,
