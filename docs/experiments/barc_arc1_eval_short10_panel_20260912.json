@@ -1,0 +1,4131 @@
+{
+  "selection": "Ten tasks with lowest sum of tokenized BARC test prompt lengths across all test inputs; ties by task ID",
+  "challenge_sha256": "2b05f8f7d33b73fdbefd69914c399e9409d1949c7f16aabc78e677443a64b208",
+  "tokenizer_config_sha256": "05d0de6d831b5940c3f2eae4e495b9f77612cbb05b5804846733ab617f0dfe9b",
+  "transformers_version": "5.5.0",
+  "test_outputs_read": false,
+  "count": 10,
+  "selected": [
+    {
+      "task_id": "66e6c45b",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        289
+      ],
+      "total_prompt_tokens": 289,
+      "max_prompt_tokens": 289
+    },
+    {
+      "task_id": "00576224",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        291
+      ],
+      "total_prompt_tokens": 291,
+      "max_prompt_tokens": 291
+    },
+    {
+      "task_id": "be03b35f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        335
+      ],
+      "total_prompt_tokens": 335,
+      "max_prompt_tokens": 335
+    },
+    {
+      "task_id": "e633a9e5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        335
+      ],
+      "total_prompt_tokens": 335,
+      "max_prompt_tokens": 335
+    },
+    {
+      "task_id": "4cd1b7b2",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        337
+      ],
+      "total_prompt_tokens": 337,
+      "max_prompt_tokens": 337
+    },
+    {
+      "task_id": "ca8de6ea",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        353
+      ],
+      "total_prompt_tokens": 353,
+      "max_prompt_tokens": 353
+    },
+    {
+      "task_id": "60c09cac",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        365
+      ],
+      "total_prompt_tokens": 365,
+      "max_prompt_tokens": 365
+    },
+    {
+      "task_id": "2072aba6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        371
+      ],
+      "total_prompt_tokens": 371,
+      "max_prompt_tokens": 371
+    },
+    {
+      "task_id": "48131b3c",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        389
+      ],
+      "total_prompt_tokens": 389,
+      "max_prompt_tokens": 389
+    },
+    {
+      "task_id": "68b67ca3",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        401
+      ],
+      "total_prompt_tokens": 401,
+      "max_prompt_tokens": 401
+    }
+  ],
+  "all_task_lengths": [
+    {
+      "task_id": "66e6c45b",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        289
+      ],
+      "total_prompt_tokens": 289,
+      "max_prompt_tokens": 289
+    },
+    {
+      "task_id": "00576224",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        291
+      ],
+      "total_prompt_tokens": 291,
+      "max_prompt_tokens": 291
+    },
+    {
+      "task_id": "be03b35f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        335
+      ],
+      "total_prompt_tokens": 335,
+      "max_prompt_tokens": 335
+    },
+    {
+      "task_id": "e633a9e5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        335
+      ],
+      "total_prompt_tokens": 335,
+      "max_prompt_tokens": 335
+    },
+    {
+      "task_id": "4cd1b7b2",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        337
+      ],
+      "total_prompt_tokens": 337,
+      "max_prompt_tokens": 337
+    },
+    {
+      "task_id": "ca8de6ea",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        353
+      ],
+      "total_prompt_tokens": 353,
+      "max_prompt_tokens": 353
+    },
+    {
+      "task_id": "60c09cac",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        365
+      ],
+      "total_prompt_tokens": 365,
+      "max_prompt_tokens": 365
+    },
+    {
+      "task_id": "2072aba6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        371
+      ],
+      "total_prompt_tokens": 371,
+      "max_prompt_tokens": 371
+    },
+    {
+      "task_id": "48131b3c",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        389
+      ],
+      "total_prompt_tokens": 389,
+      "max_prompt_tokens": 389
+    },
+    {
+      "task_id": "68b67ca3",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        401
+      ],
+      "total_prompt_tokens": 401,
+      "max_prompt_tokens": 401
+    },
+    {
+      "task_id": "833dafe3",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        407
+      ],
+      "total_prompt_tokens": 407,
+      "max_prompt_tokens": 407
+    },
+    {
+      "task_id": "e133d23d",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        417
+      ],
+      "total_prompt_tokens": 417,
+      "max_prompt_tokens": 417
+    },
+    {
+      "task_id": "0c786b71",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        419
+      ],
+      "total_prompt_tokens": 419,
+      "max_prompt_tokens": 419
+    },
+    {
+      "task_id": "59341089",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        421
+      ],
+      "total_prompt_tokens": 421,
+      "max_prompt_tokens": 421
+    },
+    {
+      "task_id": "17cae0c1",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        475
+      ],
+      "total_prompt_tokens": 475,
+      "max_prompt_tokens": 475
+    },
+    {
+      "task_id": "fc754716",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        481
+      ],
+      "total_prompt_tokens": 481,
+      "max_prompt_tokens": 481
+    },
+    {
+      "task_id": "27a77e38",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        483
+      ],
+      "total_prompt_tokens": 483,
+      "max_prompt_tokens": 483
+    },
+    {
+      "task_id": "d017b73f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        487
+      ],
+      "total_prompt_tokens": 487,
+      "max_prompt_tokens": 487
+    },
+    {
+      "task_id": "e6de6e8f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        493
+      ],
+      "total_prompt_tokens": 493,
+      "max_prompt_tokens": 493
+    },
+    {
+      "task_id": "ed98d772",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        495
+      ],
+      "total_prompt_tokens": 495,
+      "max_prompt_tokens": 495
+    },
+    {
+      "task_id": "5783df64",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        497
+      ],
+      "total_prompt_tokens": 497,
+      "max_prompt_tokens": 497
+    },
+    {
+      "task_id": "3979b1a8",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        499
+      ],
+      "total_prompt_tokens": 499,
+      "max_prompt_tokens": 499
+    },
+    {
+      "task_id": "c1990cce",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        511
+      ],
+      "total_prompt_tokens": 511,
+      "max_prompt_tokens": 511
+    },
+    {
+      "task_id": "0692e18c",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        515
+      ],
+      "total_prompt_tokens": 515,
+      "max_prompt_tokens": 515
+    },
+    {
+      "task_id": "8e2edd66",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        515
+      ],
+      "total_prompt_tokens": 515,
+      "max_prompt_tokens": 515
+    },
+    {
+      "task_id": "c48954c1",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        515
+      ],
+      "total_prompt_tokens": 515,
+      "max_prompt_tokens": 515
+    },
+    {
+      "task_id": "b0722778",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        516
+      ],
+      "total_prompt_tokens": 516,
+      "max_prompt_tokens": 516
+    },
+    {
+      "task_id": "62b74c02",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        517
+      ],
+      "total_prompt_tokens": 517,
+      "max_prompt_tokens": 517
+    },
+    {
+      "task_id": "34b99a2b",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        555
+      ],
+      "total_prompt_tokens": 555,
+      "max_prompt_tokens": 555
+    },
+    {
+      "task_id": "c8b7cc0f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        559
+      ],
+      "total_prompt_tokens": 559,
+      "max_prompt_tokens": 559
+    },
+    {
+      "task_id": "506d28a5",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        571
+      ],
+      "total_prompt_tokens": 571,
+      "max_prompt_tokens": 571
+    },
+    {
+      "task_id": "8ba14f53",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        573
+      ],
+      "total_prompt_tokens": 573,
+      "max_prompt_tokens": 573
+    },
+    {
+      "task_id": "f0afb749",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        573
+      ],
+      "total_prompt_tokens": 573,
+      "max_prompt_tokens": 573
+    },
+    {
+      "task_id": "a8610ef7",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        583
+      ],
+      "total_prompt_tokens": 583,
+      "max_prompt_tokens": 583
+    },
+    {
+      "task_id": "32e9702f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        587
+      ],
+      "total_prompt_tokens": 587,
+      "max_prompt_tokens": 587
+    },
+    {
+      "task_id": "626c0bcc",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        589
+      ],
+      "total_prompt_tokens": 589,
+      "max_prompt_tokens": 589
+    },
+    {
+      "task_id": "aa18de87",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        591
+      ],
+      "total_prompt_tokens": 591,
+      "max_prompt_tokens": 591
+    },
+    {
+      "task_id": "ef26cbf6",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        621
+      ],
+      "total_prompt_tokens": 621,
+      "max_prompt_tokens": 621
+    },
+    {
+      "task_id": "15696249",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        625
+      ],
+      "total_prompt_tokens": 625,
+      "max_prompt_tokens": 625
+    },
+    {
+      "task_id": "27f8ce4f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        625
+      ],
+      "total_prompt_tokens": 625,
+      "max_prompt_tokens": 625
+    },
+    {
+      "task_id": "d19f7514",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        625
+      ],
+      "total_prompt_tokens": 625,
+      "max_prompt_tokens": 625
+    },
+    {
+      "task_id": "90347967",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        631
+      ],
+      "total_prompt_tokens": 631,
+      "max_prompt_tokens": 631
+    },
+    {
+      "task_id": "66f2d22f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        633
+      ],
+      "total_prompt_tokens": 633,
+      "max_prompt_tokens": 633
+    },
+    {
+      "task_id": "bc4146bd",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        641
+      ],
+      "total_prompt_tokens": 641,
+      "max_prompt_tokens": 641
+    },
+    {
+      "task_id": "ed74f2f2",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        643
+      ],
+      "total_prompt_tokens": 643,
+      "max_prompt_tokens": 643
+    },
+    {
+      "task_id": "0c9aba6e",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        650
+      ],
+      "total_prompt_tokens": 650,
+      "max_prompt_tokens": 650
+    },
+    {
+      "task_id": "bf32578f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        657
+      ],
+      "total_prompt_tokens": 657,
+      "max_prompt_tokens": 657
+    },
+    {
+      "task_id": "af24b4cc",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        665
+      ],
+      "total_prompt_tokens": 665,
+      "max_prompt_tokens": 665
+    },
+    {
+      "task_id": "9c56f360",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        673
+      ],
+      "total_prompt_tokens": 673,
+      "max_prompt_tokens": 673
+    },
+    {
+      "task_id": "e872b94a",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        673
+      ],
+      "total_prompt_tokens": 673,
+      "max_prompt_tokens": 673
+    },
+    {
+      "task_id": "6ad5bdfd",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        677
+      ],
+      "total_prompt_tokens": 677,
+      "max_prompt_tokens": 677
+    },
+    {
+      "task_id": "12eac192",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        679
+      ],
+      "total_prompt_tokens": 679,
+      "max_prompt_tokens": 679
+    },
+    {
+      "task_id": "332efdb3",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        681
+      ],
+      "total_prompt_tokens": 681,
+      "max_prompt_tokens": 681
+    },
+    {
+      "task_id": "6f473927",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        685
+      ],
+      "total_prompt_tokens": 685,
+      "max_prompt_tokens": 685
+    },
+    {
+      "task_id": "7953d61e",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        693
+      ],
+      "total_prompt_tokens": 693,
+      "max_prompt_tokens": 693
+    },
+    {
+      "task_id": "195ba7dc",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        695
+      ],
+      "total_prompt_tokens": 695,
+      "max_prompt_tokens": 695
+    },
+    {
+      "task_id": "a59b95c0",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        705
+      ],
+      "total_prompt_tokens": 705,
+      "max_prompt_tokens": 705
+    },
+    {
+      "task_id": "72207abc",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        707
+      ],
+      "total_prompt_tokens": 707,
+      "max_prompt_tokens": 707
+    },
+    {
+      "task_id": "d4b1c2b1",
+      "test_queries": 1,
+      "training_pairs": 7,
+      "prompt_tokens_per_query": [
+        721
+      ],
+      "total_prompt_tokens": 721,
+      "max_prompt_tokens": 721
+    },
+    {
+      "task_id": "fb791726",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        735
+      ],
+      "total_prompt_tokens": 735,
+      "max_prompt_tokens": 735
+    },
+    {
+      "task_id": "d2acf2cb",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        737
+      ],
+      "total_prompt_tokens": 737,
+      "max_prompt_tokens": 737
+    },
+    {
+      "task_id": "8597cfd7",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        739
+      ],
+      "total_prompt_tokens": 739,
+      "max_prompt_tokens": 739
+    },
+    {
+      "task_id": "c7d4e6ad",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        739
+      ],
+      "total_prompt_tokens": 739,
+      "max_prompt_tokens": 739
+    },
+    {
+      "task_id": "b7cb93ac",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        742
+      ],
+      "total_prompt_tokens": 742,
+      "max_prompt_tokens": 742
+    },
+    {
+      "task_id": "6ea4a07e",
+      "test_queries": 2,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        377,
+        377
+      ],
+      "total_prompt_tokens": 754,
+      "max_prompt_tokens": 377
+    },
+    {
+      "task_id": "5ffb2104",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        755
+      ],
+      "total_prompt_tokens": 755,
+      "max_prompt_tokens": 755
+    },
+    {
+      "task_id": "e7dd8335",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        757
+      ],
+      "total_prompt_tokens": 757,
+      "max_prompt_tokens": 757
+    },
+    {
+      "task_id": "e69241bd",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        759
+      ],
+      "total_prompt_tokens": 759,
+      "max_prompt_tokens": 759
+    },
+    {
+      "task_id": "73c3b0d8",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        801
+      ],
+      "total_prompt_tokens": 801,
+      "max_prompt_tokens": 801
+    },
+    {
+      "task_id": "67c52801",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        813
+      ],
+      "total_prompt_tokens": 813,
+      "max_prompt_tokens": 813
+    },
+    {
+      "task_id": "8fbca751",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        829
+      ],
+      "total_prompt_tokens": 829,
+      "max_prompt_tokens": 829
+    },
+    {
+      "task_id": "b15fca0b",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        831
+      ],
+      "total_prompt_tokens": 831,
+      "max_prompt_tokens": 831
+    },
+    {
+      "task_id": "93b4f4b3",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        836
+      ],
+      "total_prompt_tokens": 836,
+      "max_prompt_tokens": 836
+    },
+    {
+      "task_id": "48f8583b",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        845
+      ],
+      "total_prompt_tokens": 845,
+      "max_prompt_tokens": 845
+    },
+    {
+      "task_id": "770cc55f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        855
+      ],
+      "total_prompt_tokens": 855,
+      "max_prompt_tokens": 855
+    },
+    {
+      "task_id": "cd3c21df",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        871
+      ],
+      "total_prompt_tokens": 871,
+      "max_prompt_tokens": 871
+    },
+    {
+      "task_id": "1a2e2828",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        876
+      ],
+      "total_prompt_tokens": 876,
+      "max_prompt_tokens": 876
+    },
+    {
+      "task_id": "73182012",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        881
+      ],
+      "total_prompt_tokens": 881,
+      "max_prompt_tokens": 881
+    },
+    {
+      "task_id": "505fff84",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        883
+      ],
+      "total_prompt_tokens": 883,
+      "max_prompt_tokens": 883
+    },
+    {
+      "task_id": "9ddd00f0",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        893
+      ],
+      "total_prompt_tokens": 893,
+      "max_prompt_tokens": 893
+    },
+    {
+      "task_id": "281123b4",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        901
+      ],
+      "total_prompt_tokens": 901,
+      "max_prompt_tokens": 901
+    },
+    {
+      "task_id": "62ab2642",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        902
+      ],
+      "total_prompt_tokens": 902,
+      "max_prompt_tokens": 902
+    },
+    {
+      "task_id": "351d6448",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        903
+      ],
+      "total_prompt_tokens": 903,
+      "max_prompt_tokens": 903
+    },
+    {
+      "task_id": "6a11f6da",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        903
+      ],
+      "total_prompt_tokens": 903,
+      "max_prompt_tokens": 903
+    },
+    {
+      "task_id": "12422b43",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        905
+      ],
+      "total_prompt_tokens": 905,
+      "max_prompt_tokens": 905
+    },
+    {
+      "task_id": "2a5f8217",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        907
+      ],
+      "total_prompt_tokens": 907,
+      "max_prompt_tokens": 907
+    },
+    {
+      "task_id": "11e1fe23",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        917
+      ],
+      "total_prompt_tokens": 917,
+      "max_prompt_tokens": 917
+    },
+    {
+      "task_id": "e5790162",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        929
+      ],
+      "total_prompt_tokens": 929,
+      "max_prompt_tokens": 929
+    },
+    {
+      "task_id": "e345f17b",
+      "test_queries": 2,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        465,
+        465
+      ],
+      "total_prompt_tokens": 930,
+      "max_prompt_tokens": 465
+    },
+    {
+      "task_id": "58743b76",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        931
+      ],
+      "total_prompt_tokens": 931,
+      "max_prompt_tokens": 931
+    },
+    {
+      "task_id": "c92b942c",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        933
+      ],
+      "total_prompt_tokens": 933,
+      "max_prompt_tokens": 933
+    },
+    {
+      "task_id": "3d31c5b3",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        935
+      ],
+      "total_prompt_tokens": 935,
+      "max_prompt_tokens": 935
+    },
+    {
+      "task_id": "64a7c07e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        945
+      ],
+      "total_prompt_tokens": 945,
+      "max_prompt_tokens": 945
+    },
+    {
+      "task_id": "1c0d0a4b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        951
+      ],
+      "total_prompt_tokens": 951,
+      "max_prompt_tokens": 951
+    },
+    {
+      "task_id": "8719f442",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        965
+      ],
+      "total_prompt_tokens": 965,
+      "max_prompt_tokens": 965
+    },
+    {
+      "task_id": "03560426",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "0becf7df",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "137f0df0",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "31adaf00",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "4e469f39",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "575b1a71",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "782b5218",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "7c8af763",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "7ee1c6ea",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "94414823",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "a406ac07",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "c35c1b4c",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "cfb2ce5a",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "f3cdc58f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "f45f5ca7",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967
+      ],
+      "total_prompt_tokens": 967,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "e7a25a18",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        971
+      ],
+      "total_prompt_tokens": 971,
+      "max_prompt_tokens": 971
+    },
+    {
+      "task_id": "292dd178",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        975
+      ],
+      "total_prompt_tokens": 975,
+      "max_prompt_tokens": 975
+    },
+    {
+      "task_id": "ae58858e",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        983
+      ],
+      "total_prompt_tokens": 983,
+      "max_prompt_tokens": 983
+    },
+    {
+      "task_id": "695367ec",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        985
+      ],
+      "total_prompt_tokens": 985,
+      "max_prompt_tokens": 985
+    },
+    {
+      "task_id": "45737921",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        987
+      ],
+      "total_prompt_tokens": 987,
+      "max_prompt_tokens": 987
+    },
+    {
+      "task_id": "cad67732",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        989
+      ],
+      "total_prompt_tokens": 989,
+      "max_prompt_tokens": 989
+    },
+    {
+      "task_id": "310f3251",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1005
+      ],
+      "total_prompt_tokens": 1005,
+      "max_prompt_tokens": 1005
+    },
+    {
+      "task_id": "e78887d1",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1005
+      ],
+      "total_prompt_tokens": 1005,
+      "max_prompt_tokens": 1005
+    },
+    {
+      "task_id": "bf699163",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1020
+      ],
+      "total_prompt_tokens": 1020,
+      "max_prompt_tokens": 1020
+    },
+    {
+      "task_id": "5207a7b5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1021
+      ],
+      "total_prompt_tokens": 1021,
+      "max_prompt_tokens": 1021
+    },
+    {
+      "task_id": "ad7e01d0",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1023
+      ],
+      "total_prompt_tokens": 1023,
+      "max_prompt_tokens": 1023
+    },
+    {
+      "task_id": "22a4bbc2",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1031
+      ],
+      "total_prompt_tokens": 1031,
+      "max_prompt_tokens": 1031
+    },
+    {
+      "task_id": "e7b06bea",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1031
+      ],
+      "total_prompt_tokens": 1031,
+      "max_prompt_tokens": 1031
+    },
+    {
+      "task_id": "ce8d95cc",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1033
+      ],
+      "total_prompt_tokens": 1033,
+      "max_prompt_tokens": 1033
+    },
+    {
+      "task_id": "31d5ba1a",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        519,
+        519
+      ],
+      "total_prompt_tokens": 1038,
+      "max_prompt_tokens": 519
+    },
+    {
+      "task_id": "72a961c9",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1065
+      ],
+      "total_prompt_tokens": 1065,
+      "max_prompt_tokens": 1065
+    },
+    {
+      "task_id": "f5aa3634",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1069
+      ],
+      "total_prompt_tokens": 1069,
+      "max_prompt_tokens": 1069
+    },
+    {
+      "task_id": "5289ad53",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1070
+      ],
+      "total_prompt_tokens": 1070,
+      "max_prompt_tokens": 1070
+    },
+    {
+      "task_id": "fafd9572",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1087
+      ],
+      "total_prompt_tokens": 1087,
+      "max_prompt_tokens": 1087
+    },
+    {
+      "task_id": "ccd554ac",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1091
+      ],
+      "total_prompt_tokens": 1091,
+      "max_prompt_tokens": 1091
+    },
+    {
+      "task_id": "2c737e39",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1092
+      ],
+      "total_prompt_tokens": 1092,
+      "max_prompt_tokens": 1092
+    },
+    {
+      "task_id": "67636eac",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1095
+      ],
+      "total_prompt_tokens": 1095,
+      "max_prompt_tokens": 1095
+    },
+    {
+      "task_id": "e9ac8c9e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1097
+      ],
+      "total_prompt_tokens": 1097,
+      "max_prompt_tokens": 1097
+    },
+    {
+      "task_id": "21f83797",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1099
+      ],
+      "total_prompt_tokens": 1099,
+      "max_prompt_tokens": 1099
+    },
+    {
+      "task_id": "0bb8deee",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1105
+      ],
+      "total_prompt_tokens": 1105,
+      "max_prompt_tokens": 1105
+    },
+    {
+      "task_id": "50aad11f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1105
+      ],
+      "total_prompt_tokens": 1105,
+      "max_prompt_tokens": 1105
+    },
+    {
+      "task_id": "3b4c2228",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        545,
+        569
+      ],
+      "total_prompt_tokens": 1114,
+      "max_prompt_tokens": 569
+    },
+    {
+      "task_id": "dc2aa30b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1121
+      ],
+      "total_prompt_tokens": 1121,
+      "max_prompt_tokens": 1121
+    },
+    {
+      "task_id": "e5c44e8f",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1121
+      ],
+      "total_prompt_tokens": 1121,
+      "max_prompt_tokens": 1121
+    },
+    {
+      "task_id": "19bb5feb",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1141
+      ],
+      "total_prompt_tokens": 1141,
+      "max_prompt_tokens": 1141
+    },
+    {
+      "task_id": "e99362f0",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1141
+      ],
+      "total_prompt_tokens": 1141,
+      "max_prompt_tokens": 1141
+    },
+    {
+      "task_id": "d37a1ef5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1158
+      ],
+      "total_prompt_tokens": 1158,
+      "max_prompt_tokens": 1158
+    },
+    {
+      "task_id": "b7999b51",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1159
+      ],
+      "total_prompt_tokens": 1159,
+      "max_prompt_tokens": 1159
+    },
+    {
+      "task_id": "42a15761",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1161
+      ],
+      "total_prompt_tokens": 1161,
+      "max_prompt_tokens": 1161
+    },
+    {
+      "task_id": "b0f4d537",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1171
+      ],
+      "total_prompt_tokens": 1171,
+      "max_prompt_tokens": 1171
+    },
+    {
+      "task_id": "ea9794b1",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1171
+      ],
+      "total_prompt_tokens": 1171,
+      "max_prompt_tokens": 1171
+    },
+    {
+      "task_id": "e74e1818",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1177
+      ],
+      "total_prompt_tokens": 1177,
+      "max_prompt_tokens": 1177
+    },
+    {
+      "task_id": "c658a4bd",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1185
+      ],
+      "total_prompt_tokens": 1185,
+      "max_prompt_tokens": 1185
+    },
+    {
+      "task_id": "9a4bb226",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1193
+      ],
+      "total_prompt_tokens": 1193,
+      "max_prompt_tokens": 1193
+    },
+    {
+      "task_id": "e57337a4",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1193
+      ],
+      "total_prompt_tokens": 1193,
+      "max_prompt_tokens": 1193
+    },
+    {
+      "task_id": "9b365c51",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1194
+      ],
+      "total_prompt_tokens": 1194,
+      "max_prompt_tokens": 1194
+    },
+    {
+      "task_id": "4acc7107",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1195
+      ],
+      "total_prompt_tokens": 1195,
+      "max_prompt_tokens": 1195
+    },
+    {
+      "task_id": "69889d6e",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1195
+      ],
+      "total_prompt_tokens": 1195,
+      "max_prompt_tokens": 1195
+    },
+    {
+      "task_id": "84db8fc4",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1195
+      ],
+      "total_prompt_tokens": 1195,
+      "max_prompt_tokens": 1195
+    },
+    {
+      "task_id": "9c1e755f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1195
+      ],
+      "total_prompt_tokens": 1195,
+      "max_prompt_tokens": 1195
+    },
+    {
+      "task_id": "aa300dc3",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1195
+      ],
+      "total_prompt_tokens": 1195,
+      "max_prompt_tokens": 1195
+    },
+    {
+      "task_id": "ce039d91",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1195
+      ],
+      "total_prompt_tokens": 1195,
+      "max_prompt_tokens": 1195
+    },
+    {
+      "task_id": "817e6c09",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1207
+      ],
+      "total_prompt_tokens": 1207,
+      "max_prompt_tokens": 1207
+    },
+    {
+      "task_id": "dd2401ed",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1213
+      ],
+      "total_prompt_tokens": 1213,
+      "max_prompt_tokens": 1213
+    },
+    {
+      "task_id": "140c817e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1215
+      ],
+      "total_prompt_tokens": 1215,
+      "max_prompt_tokens": 1215
+    },
+    {
+      "task_id": "08573cc6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1219
+      ],
+      "total_prompt_tokens": 1219,
+      "max_prompt_tokens": 1219
+    },
+    {
+      "task_id": "85fa5666",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1225
+      ],
+      "total_prompt_tokens": 1225,
+      "max_prompt_tokens": 1225
+    },
+    {
+      "task_id": "b1fc8b8e",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        615,
+        615
+      ],
+      "total_prompt_tokens": 1230,
+      "max_prompt_tokens": 615
+    },
+    {
+      "task_id": "fe9372f3",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1231
+      ],
+      "total_prompt_tokens": 1231,
+      "max_prompt_tokens": 1231
+    },
+    {
+      "task_id": "8ee62060",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1251
+      ],
+      "total_prompt_tokens": 1251,
+      "max_prompt_tokens": 1251
+    },
+    {
+      "task_id": "d492a647",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1265
+      ],
+      "total_prompt_tokens": 1265,
+      "max_prompt_tokens": 1265
+    },
+    {
+      "task_id": "e9b4f6fc",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1265
+      ],
+      "total_prompt_tokens": 1265,
+      "max_prompt_tokens": 1265
+    },
+    {
+      "task_id": "b942fd60",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1279
+      ],
+      "total_prompt_tokens": 1279,
+      "max_prompt_tokens": 1279
+    },
+    {
+      "task_id": "7e02026e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1289
+      ],
+      "total_prompt_tokens": 1289,
+      "max_prompt_tokens": 1289
+    },
+    {
+      "task_id": "917bccba",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1289
+      ],
+      "total_prompt_tokens": 1289,
+      "max_prompt_tokens": 1289
+    },
+    {
+      "task_id": "9f27f097",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1289
+      ],
+      "total_prompt_tokens": 1289,
+      "max_prompt_tokens": 1289
+    },
+    {
+      "task_id": "136b0064",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1293
+      ],
+      "total_prompt_tokens": 1293,
+      "max_prompt_tokens": 1293
+    },
+    {
+      "task_id": "3f23242b",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1293
+      ],
+      "total_prompt_tokens": 1293,
+      "max_prompt_tokens": 1293
+    },
+    {
+      "task_id": "2b01abd0",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1297
+      ],
+      "total_prompt_tokens": 1297,
+      "max_prompt_tokens": 1297
+    },
+    {
+      "task_id": "2697da3f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1300
+      ],
+      "total_prompt_tokens": 1300,
+      "max_prompt_tokens": 1300
+    },
+    {
+      "task_id": "84f2aca1",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1322
+      ],
+      "total_prompt_tokens": 1322,
+      "max_prompt_tokens": 1322
+    },
+    {
+      "task_id": "ecaa0ec1",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1327
+      ],
+      "total_prompt_tokens": 1327,
+      "max_prompt_tokens": 1327
+    },
+    {
+      "task_id": "e7639916",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1329
+      ],
+      "total_prompt_tokens": 1329,
+      "max_prompt_tokens": 1329
+    },
+    {
+      "task_id": "e1baa8a4",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1335
+      ],
+      "total_prompt_tokens": 1335,
+      "max_prompt_tokens": 1335
+    },
+    {
+      "task_id": "2753e76c",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1341
+      ],
+      "total_prompt_tokens": 1341,
+      "max_prompt_tokens": 1341
+    },
+    {
+      "task_id": "c87289bb",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1343
+      ],
+      "total_prompt_tokens": 1343,
+      "max_prompt_tokens": 1343
+    },
+    {
+      "task_id": "7c9b52a0",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1344
+      ],
+      "total_prompt_tokens": 1344,
+      "max_prompt_tokens": 1344
+    },
+    {
+      "task_id": "67b4a34d",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1345
+      ],
+      "total_prompt_tokens": 1345,
+      "max_prompt_tokens": 1345
+    },
+    {
+      "task_id": "3391f8c0",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1368
+      ],
+      "total_prompt_tokens": 1368,
+      "max_prompt_tokens": 1368
+    },
+    {
+      "task_id": "f823c43c",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1373
+      ],
+      "total_prompt_tokens": 1373,
+      "max_prompt_tokens": 1373
+    },
+    {
+      "task_id": "20818e16",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1375
+      ],
+      "total_prompt_tokens": 1375,
+      "max_prompt_tokens": 1375
+    },
+    {
+      "task_id": "bbb1b8b6",
+      "test_queries": 2,
+      "training_pairs": 7,
+      "prompt_tokens_per_query": [
+        689,
+        689
+      ],
+      "total_prompt_tokens": 1378,
+      "max_prompt_tokens": 689
+    },
+    {
+      "task_id": "f9a67cb5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1384
+      ],
+      "total_prompt_tokens": 1384,
+      "max_prompt_tokens": 1384
+    },
+    {
+      "task_id": "29700607",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1385
+      ],
+      "total_prompt_tokens": 1385,
+      "max_prompt_tokens": 1385
+    },
+    {
+      "task_id": "0b17323b",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1389
+      ],
+      "total_prompt_tokens": 1389,
+      "max_prompt_tokens": 1389
+    },
+    {
+      "task_id": "50a16a69",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1403
+      ],
+      "total_prompt_tokens": 1403,
+      "max_prompt_tokens": 1403
+    },
+    {
+      "task_id": "759f3fd3",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1405
+      ],
+      "total_prompt_tokens": 1405,
+      "max_prompt_tokens": 1405
+    },
+    {
+      "task_id": "d47aa2ff",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1407
+      ],
+      "total_prompt_tokens": 1407,
+      "max_prompt_tokens": 1407
+    },
+    {
+      "task_id": "642248e4",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1409
+      ],
+      "total_prompt_tokens": 1409,
+      "max_prompt_tokens": 1409
+    },
+    {
+      "task_id": "f83cb3f6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1421
+      ],
+      "total_prompt_tokens": 1421,
+      "max_prompt_tokens": 1421
+    },
+    {
+      "task_id": "6df30ad6",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1423
+      ],
+      "total_prompt_tokens": 1423,
+      "max_prompt_tokens": 1423
+    },
+    {
+      "task_id": "5d2a5c43",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        723,
+        723
+      ],
+      "total_prompt_tokens": 1446,
+      "max_prompt_tokens": 723
+    },
+    {
+      "task_id": "cb227835",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1446
+      ],
+      "total_prompt_tokens": 1446,
+      "max_prompt_tokens": 1446
+    },
+    {
+      "task_id": "4364c1c4",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1457
+      ],
+      "total_prompt_tokens": 1457,
+      "max_prompt_tokens": 1457
+    },
+    {
+      "task_id": "8b28cd80",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        735,
+        735
+      ],
+      "total_prompt_tokens": 1470,
+      "max_prompt_tokens": 735
+    },
+    {
+      "task_id": "477d2879",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1471
+      ],
+      "total_prompt_tokens": 1471,
+      "max_prompt_tokens": 1471
+    },
+    {
+      "task_id": "e0fb7511",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1471
+      ],
+      "total_prompt_tokens": 1471,
+      "max_prompt_tokens": 1471
+    },
+    {
+      "task_id": "f5c89df1",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1471
+      ],
+      "total_prompt_tokens": 1471,
+      "max_prompt_tokens": 1471
+    },
+    {
+      "task_id": "c074846d",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        727,
+        745
+      ],
+      "total_prompt_tokens": 1472,
+      "max_prompt_tokens": 745
+    },
+    {
+      "task_id": "c64f1187",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1486
+      ],
+      "total_prompt_tokens": 1486,
+      "max_prompt_tokens": 1486
+    },
+    {
+      "task_id": "81c0276b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1492
+      ],
+      "total_prompt_tokens": 1492,
+      "max_prompt_tokens": 1492
+    },
+    {
+      "task_id": "94be5b80",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1493
+      ],
+      "total_prompt_tokens": 1493,
+      "max_prompt_tokens": 1493
+    },
+    {
+      "task_id": "aee291af",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1495
+      ],
+      "total_prompt_tokens": 1495,
+      "max_prompt_tokens": 1495
+    },
+    {
+      "task_id": "88207623",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1513
+      ],
+      "total_prompt_tokens": 1513,
+      "max_prompt_tokens": 1513
+    },
+    {
+      "task_id": "60a26a3e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1521
+      ],
+      "total_prompt_tokens": 1521,
+      "max_prompt_tokens": 1521
+    },
+    {
+      "task_id": "712bf12e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1521
+      ],
+      "total_prompt_tokens": 1521,
+      "max_prompt_tokens": 1521
+    },
+    {
+      "task_id": "7d18a6fb",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1521
+      ],
+      "total_prompt_tokens": 1521,
+      "max_prompt_tokens": 1521
+    },
+    {
+      "task_id": "9110e3c5",
+      "test_queries": 2,
+      "training_pairs": 7,
+      "prompt_tokens_per_query": [
+        761,
+        761
+      ],
+      "total_prompt_tokens": 1522,
+      "max_prompt_tokens": 761
+    },
+    {
+      "task_id": "9bebae7a",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1522
+      ],
+      "total_prompt_tokens": 1522,
+      "max_prompt_tokens": 1522
+    },
+    {
+      "task_id": "516b51b7",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1541
+      ],
+      "total_prompt_tokens": 1541,
+      "max_prompt_tokens": 1541
+    },
+    {
+      "task_id": "fea12743",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1541
+      ],
+      "total_prompt_tokens": 1541,
+      "max_prompt_tokens": 1541
+    },
+    {
+      "task_id": "423a55dc",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1547
+      ],
+      "total_prompt_tokens": 1547,
+      "max_prompt_tokens": 1547
+    },
+    {
+      "task_id": "9356391f",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1549
+      ],
+      "total_prompt_tokens": 1549,
+      "max_prompt_tokens": 1549
+    },
+    {
+      "task_id": "55059096",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1555
+      ],
+      "total_prompt_tokens": 1555,
+      "max_prompt_tokens": 1555
+    },
+    {
+      "task_id": "aab50785",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1578
+      ],
+      "total_prompt_tokens": 1578,
+      "max_prompt_tokens": 1578
+    },
+    {
+      "task_id": "baf41dbf",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1605
+      ],
+      "total_prompt_tokens": 1605,
+      "max_prompt_tokens": 1605
+    },
+    {
+      "task_id": "1acc24af",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1609
+      ],
+      "total_prompt_tokens": 1609,
+      "max_prompt_tokens": 1609
+    },
+    {
+      "task_id": "705a3229",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1614
+      ],
+      "total_prompt_tokens": 1614,
+      "max_prompt_tokens": 1614
+    },
+    {
+      "task_id": "bcb3040b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1615
+      ],
+      "total_prompt_tokens": 1615,
+      "max_prompt_tokens": 1615
+    },
+    {
+      "task_id": "604001fa",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1616
+      ],
+      "total_prompt_tokens": 1616,
+      "max_prompt_tokens": 1616
+    },
+    {
+      "task_id": "a934301b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1622
+      ],
+      "total_prompt_tokens": 1622,
+      "max_prompt_tokens": 1622
+    },
+    {
+      "task_id": "2685904e",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1651
+      ],
+      "total_prompt_tokens": 1651,
+      "max_prompt_tokens": 1651
+    },
+    {
+      "task_id": "5af49b42",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1660
+      ],
+      "total_prompt_tokens": 1660,
+      "max_prompt_tokens": 1660
+    },
+    {
+      "task_id": "ff72ca3e",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1675
+      ],
+      "total_prompt_tokens": 1675,
+      "max_prompt_tokens": 1675
+    },
+    {
+      "task_id": "15663ba9",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1676
+      ],
+      "total_prompt_tokens": 1676,
+      "max_prompt_tokens": 1676
+    },
+    {
+      "task_id": "5b6cbef5",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        1693
+      ],
+      "total_prompt_tokens": 1693,
+      "max_prompt_tokens": 1693
+    },
+    {
+      "task_id": "963f59bc",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1699
+      ],
+      "total_prompt_tokens": 1699,
+      "max_prompt_tokens": 1699
+    },
+    {
+      "task_id": "896d5239",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1720
+      ],
+      "total_prompt_tokens": 1720,
+      "max_prompt_tokens": 1720
+    },
+    {
+      "task_id": "ac605cbb",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1721
+      ],
+      "total_prompt_tokens": 1721,
+      "max_prompt_tokens": 1721
+    },
+    {
+      "task_id": "00dbd492",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1761
+      ],
+      "total_prompt_tokens": 1761,
+      "max_prompt_tokens": 1761
+    },
+    {
+      "task_id": "45bbe264",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1765
+      ],
+      "total_prompt_tokens": 1765,
+      "max_prompt_tokens": 1765
+    },
+    {
+      "task_id": "4852f2fa",
+      "test_queries": 2,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        885,
+        885
+      ],
+      "total_prompt_tokens": 1770,
+      "max_prompt_tokens": 885
+    },
+    {
+      "task_id": "99306f82",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1797
+      ],
+      "total_prompt_tokens": 1797,
+      "max_prompt_tokens": 1797
+    },
+    {
+      "task_id": "20981f0e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1805
+      ],
+      "total_prompt_tokens": 1805,
+      "max_prompt_tokens": 1805
+    },
+    {
+      "task_id": "845d6e51",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1829
+      ],
+      "total_prompt_tokens": 1829,
+      "max_prompt_tokens": 1829
+    },
+    {
+      "task_id": "e4075551",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1831
+      ],
+      "total_prompt_tokens": 1831,
+      "max_prompt_tokens": 1831
+    },
+    {
+      "task_id": "ac2e8ecf",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1835
+      ],
+      "total_prompt_tokens": 1835,
+      "max_prompt_tokens": 1835
+    },
+    {
+      "task_id": "0e671a1a",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1843
+      ],
+      "total_prompt_tokens": 1843,
+      "max_prompt_tokens": 1843
+    },
+    {
+      "task_id": "7039b2d7",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1850
+      ],
+      "total_prompt_tokens": 1850,
+      "max_prompt_tokens": 1850
+    },
+    {
+      "task_id": "1990f7a8",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1852
+      ],
+      "total_prompt_tokens": 1852,
+      "max_prompt_tokens": 1852
+    },
+    {
+      "task_id": "103eff5b",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1865
+      ],
+      "total_prompt_tokens": 1865,
+      "max_prompt_tokens": 1865
+    },
+    {
+      "task_id": "456873bc",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1865
+      ],
+      "total_prompt_tokens": 1865,
+      "max_prompt_tokens": 1865
+    },
+    {
+      "task_id": "358ba94e",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1871
+      ],
+      "total_prompt_tokens": 1871,
+      "max_prompt_tokens": 1871
+    },
+    {
+      "task_id": "1c02dbbe",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "1e81d6f9",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "692cd3b6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "b7fb29bc",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "cf133acc",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "d282b262",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "e2092e0c",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "f0df5ff0",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1877
+      ],
+      "total_prompt_tokens": 1877,
+      "max_prompt_tokens": 1877
+    },
+    {
+      "task_id": "0a2355a6",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1897
+      ],
+      "total_prompt_tokens": 1897,
+      "max_prompt_tokens": 1897
+    },
+    {
+      "task_id": "17b80ad2",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1911
+      ],
+      "total_prompt_tokens": 1911,
+      "max_prompt_tokens": 1911
+    },
+    {
+      "task_id": "ac3e2b04",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1911
+      ],
+      "total_prompt_tokens": 1911,
+      "max_prompt_tokens": 1911
+    },
+    {
+      "task_id": "3194b014",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1913
+      ],
+      "total_prompt_tokens": 1913,
+      "max_prompt_tokens": 1913
+    },
+    {
+      "task_id": "d56f2372",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1922
+      ],
+      "total_prompt_tokens": 1922,
+      "max_prompt_tokens": 1922
+    },
+    {
+      "task_id": "12997ef3",
+      "test_queries": 2,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        976,
+        952
+      ],
+      "total_prompt_tokens": 1928,
+      "max_prompt_tokens": 976
+    },
+    {
+      "task_id": "e9c9d9a1",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1933
+      ],
+      "total_prompt_tokens": 1933,
+      "max_prompt_tokens": 1933
+    },
+    {
+      "task_id": "da2b0fe3",
+      "test_queries": 2,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        967,
+        967
+      ],
+      "total_prompt_tokens": 1934,
+      "max_prompt_tokens": 967
+    },
+    {
+      "task_id": "5833af48",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1936
+      ],
+      "total_prompt_tokens": 1936,
+      "max_prompt_tokens": 1936
+    },
+    {
+      "task_id": "85b81ff1",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1960
+      ],
+      "total_prompt_tokens": 1960,
+      "max_prompt_tokens": 1960
+    },
+    {
+      "task_id": "5a5a2103",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1969
+      ],
+      "total_prompt_tokens": 1969,
+      "max_prompt_tokens": 1969
+    },
+    {
+      "task_id": "5b692c0f",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        1985
+      ],
+      "total_prompt_tokens": 1985,
+      "max_prompt_tokens": 1985
+    },
+    {
+      "task_id": "b4a43f3b",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2028
+      ],
+      "total_prompt_tokens": 2028,
+      "max_prompt_tokens": 2028
+    },
+    {
+      "task_id": "55783887",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        2042
+      ],
+      "total_prompt_tokens": 2042,
+      "max_prompt_tokens": 2042
+    },
+    {
+      "task_id": "a680ac02",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2042
+      ],
+      "total_prompt_tokens": 2042,
+      "max_prompt_tokens": 2042
+    },
+    {
+      "task_id": "d5c634a2",
+      "test_queries": 2,
+      "training_pairs": 7,
+      "prompt_tokens_per_query": [
+        1017,
+        1037
+      ],
+      "total_prompt_tokens": 2054,
+      "max_prompt_tokens": 1037
+    },
+    {
+      "task_id": "ba9d41b8",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2083
+      ],
+      "total_prompt_tokens": 2083,
+      "max_prompt_tokens": 2083
+    },
+    {
+      "task_id": "2f0c5170",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2085
+      ],
+      "total_prompt_tokens": 2085,
+      "max_prompt_tokens": 2085
+    },
+    {
+      "task_id": "8cb8642d",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2092
+      ],
+      "total_prompt_tokens": 2092,
+      "max_prompt_tokens": 2092
+    },
+    {
+      "task_id": "1da012fc",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2145
+      ],
+      "total_prompt_tokens": 2145,
+      "max_prompt_tokens": 2145
+    },
+    {
+      "task_id": "bf89d739",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2161
+      ],
+      "total_prompt_tokens": 2161,
+      "max_prompt_tokens": 2161
+    },
+    {
+      "task_id": "79369cc6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2171
+      ],
+      "total_prompt_tokens": 2171,
+      "max_prompt_tokens": 2171
+    },
+    {
+      "task_id": "414297c0",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2186
+      ],
+      "total_prompt_tokens": 2186,
+      "max_prompt_tokens": 2186
+    },
+    {
+      "task_id": "c97c0139",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2188
+      ],
+      "total_prompt_tokens": 2188,
+      "max_prompt_tokens": 2188
+    },
+    {
+      "task_id": "d4c90558",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2214
+      ],
+      "total_prompt_tokens": 2214,
+      "max_prompt_tokens": 2214
+    },
+    {
+      "task_id": "2546ccf6",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2215
+      ],
+      "total_prompt_tokens": 2215,
+      "max_prompt_tokens": 2215
+    },
+    {
+      "task_id": "73ccf9c2",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2221
+      ],
+      "total_prompt_tokens": 2221,
+      "max_prompt_tokens": 2221
+    },
+    {
+      "task_id": "1c56ad9f",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2245
+      ],
+      "total_prompt_tokens": 2245,
+      "max_prompt_tokens": 2245
+    },
+    {
+      "task_id": "13713586",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2258
+      ],
+      "total_prompt_tokens": 2258,
+      "max_prompt_tokens": 2258
+    },
+    {
+      "task_id": "992798f6",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2259
+      ],
+      "total_prompt_tokens": 2259,
+      "max_prompt_tokens": 2259
+    },
+    {
+      "task_id": "5b526a93",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2272
+      ],
+      "total_prompt_tokens": 2272,
+      "max_prompt_tokens": 2272
+    },
+    {
+      "task_id": "e21a174a",
+      "test_queries": 2,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1093,
+        1180
+      ],
+      "total_prompt_tokens": 2273,
+      "max_prompt_tokens": 1180
+    },
+    {
+      "task_id": "762cd429",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2285
+      ],
+      "total_prompt_tokens": 2285,
+      "max_prompt_tokens": 2285
+    },
+    {
+      "task_id": "4f537728",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2289
+      ],
+      "total_prompt_tokens": 2289,
+      "max_prompt_tokens": 2289
+    },
+    {
+      "task_id": "070dd51e",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2309
+      ],
+      "total_prompt_tokens": 2309,
+      "max_prompt_tokens": 2309
+    },
+    {
+      "task_id": "1a6449f1",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2313
+      ],
+      "total_prompt_tokens": 2313,
+      "max_prompt_tokens": 2313
+    },
+    {
+      "task_id": "97239e3d",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2339
+      ],
+      "total_prompt_tokens": 2339,
+      "max_prompt_tokens": 2339
+    },
+    {
+      "task_id": "0f63c0b9",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2365
+      ],
+      "total_prompt_tokens": 2365,
+      "max_prompt_tokens": 2365
+    },
+    {
+      "task_id": "54db823b",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2365
+      ],
+      "total_prompt_tokens": 2365,
+      "max_prompt_tokens": 2365
+    },
+    {
+      "task_id": "37d3e8b2",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2394
+      ],
+      "total_prompt_tokens": 2394,
+      "max_prompt_tokens": 2394
+    },
+    {
+      "task_id": "7d419a02",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2418
+      ],
+      "total_prompt_tokens": 2418,
+      "max_prompt_tokens": 2418
+    },
+    {
+      "task_id": "bd14c3bf",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2425
+      ],
+      "total_prompt_tokens": 2425,
+      "max_prompt_tokens": 2425
+    },
+    {
+      "task_id": "642d658d",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2440
+      ],
+      "total_prompt_tokens": 2440,
+      "max_prompt_tokens": 2440
+    },
+    {
+      "task_id": "e88171ec",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2443
+      ],
+      "total_prompt_tokens": 2443,
+      "max_prompt_tokens": 2443
+    },
+    {
+      "task_id": "0d87d2a6",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2445
+      ],
+      "total_prompt_tokens": 2445,
+      "max_prompt_tokens": 2445
+    },
+    {
+      "task_id": "3ee1011a",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2522
+      ],
+      "total_prompt_tokens": 2522,
+      "max_prompt_tokens": 2522
+    },
+    {
+      "task_id": "009d5c81",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        2523
+      ],
+      "total_prompt_tokens": 2523,
+      "max_prompt_tokens": 2523
+    },
+    {
+      "task_id": "94133066",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2624
+      ],
+      "total_prompt_tokens": 2624,
+      "max_prompt_tokens": 2624
+    },
+    {
+      "task_id": "79fb03f4",
+      "test_queries": 1,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        2627
+      ],
+      "total_prompt_tokens": 2627,
+      "max_prompt_tokens": 2627
+    },
+    {
+      "task_id": "50f325b5",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2633
+      ],
+      "total_prompt_tokens": 2633,
+      "max_prompt_tokens": 2633
+    },
+    {
+      "task_id": "2037f2c7",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2649
+      ],
+      "total_prompt_tokens": 2649,
+      "max_prompt_tokens": 2649
+    },
+    {
+      "task_id": "903d1b4a",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2653
+      ],
+      "total_prompt_tokens": 2653,
+      "max_prompt_tokens": 2653
+    },
+    {
+      "task_id": "a04b2602",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2685
+      ],
+      "total_prompt_tokens": 2685,
+      "max_prompt_tokens": 2685
+    },
+    {
+      "task_id": "da515329",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2767
+      ],
+      "total_prompt_tokens": 2767,
+      "max_prompt_tokens": 2767
+    },
+    {
+      "task_id": "7bb29440",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        2768
+      ],
+      "total_prompt_tokens": 2768,
+      "max_prompt_tokens": 2768
+    },
+    {
+      "task_id": "9b2a60aa",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2776
+      ],
+      "total_prompt_tokens": 2776,
+      "max_prompt_tokens": 2776
+    },
+    {
+      "task_id": "c3202e5a",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2795
+      ],
+      "total_prompt_tokens": 2795,
+      "max_prompt_tokens": 2795
+    },
+    {
+      "task_id": "96a8c0cd",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2811
+      ],
+      "total_prompt_tokens": 2811,
+      "max_prompt_tokens": 2811
+    },
+    {
+      "task_id": "14754a24",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2813
+      ],
+      "total_prompt_tokens": 2813,
+      "max_prompt_tokens": 2813
+    },
+    {
+      "task_id": "212895b5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2829
+      ],
+      "total_prompt_tokens": 2829,
+      "max_prompt_tokens": 2829
+    },
+    {
+      "task_id": "d931c21c",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2831
+      ],
+      "total_prompt_tokens": 2831,
+      "max_prompt_tokens": 2831
+    },
+    {
+      "task_id": "e9bb6954",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2847
+      ],
+      "total_prompt_tokens": 2847,
+      "max_prompt_tokens": 2847
+    },
+    {
+      "task_id": "4e45f183",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2857
+      ],
+      "total_prompt_tokens": 2857,
+      "max_prompt_tokens": 2857
+    },
+    {
+      "task_id": "9caba7c3",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2857
+      ],
+      "total_prompt_tokens": 2857,
+      "max_prompt_tokens": 2857
+    },
+    {
+      "task_id": "a3f84088",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        2887
+      ],
+      "total_prompt_tokens": 2887,
+      "max_prompt_tokens": 2887
+    },
+    {
+      "task_id": "3a301edc",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        2899
+      ],
+      "total_prompt_tokens": 2899,
+      "max_prompt_tokens": 2899
+    },
+    {
+      "task_id": "b457fec5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2943
+      ],
+      "total_prompt_tokens": 2943,
+      "max_prompt_tokens": 2943
+    },
+    {
+      "task_id": "33b52de3",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2949
+      ],
+      "total_prompt_tokens": 2949,
+      "max_prompt_tokens": 2949
+    },
+    {
+      "task_id": "639f5a19",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        2949
+      ],
+      "total_prompt_tokens": 2949,
+      "max_prompt_tokens": 2949
+    },
+    {
+      "task_id": "4b6b68e5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2973
+      ],
+      "total_prompt_tokens": 2973,
+      "max_prompt_tokens": 2973
+    },
+    {
+      "task_id": "df8cc377",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        2999
+      ],
+      "total_prompt_tokens": 2999,
+      "max_prompt_tokens": 2999
+    },
+    {
+      "task_id": "9def23fe",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3069
+      ],
+      "total_prompt_tokens": 3069,
+      "max_prompt_tokens": 3069
+    },
+    {
+      "task_id": "b20f7c8b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3095
+      ],
+      "total_prompt_tokens": 3095,
+      "max_prompt_tokens": 3095
+    },
+    {
+      "task_id": "319f2597",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3137
+      ],
+      "total_prompt_tokens": 3137,
+      "max_prompt_tokens": 3137
+    },
+    {
+      "task_id": "9772c176",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        3137
+      ],
+      "total_prompt_tokens": 3137,
+      "max_prompt_tokens": 3137
+    },
+    {
+      "task_id": "c6e1b8da",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3137
+      ],
+      "total_prompt_tokens": 3137,
+      "max_prompt_tokens": 3137
+    },
+    {
+      "task_id": "95a58926",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3151
+      ],
+      "total_prompt_tokens": 3151,
+      "max_prompt_tokens": 3151
+    },
+    {
+      "task_id": "18419cfa",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3153
+      ],
+      "total_prompt_tokens": 3153,
+      "max_prompt_tokens": 3153
+    },
+    {
+      "task_id": "e41c6fd3",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3208
+      ],
+      "total_prompt_tokens": 3208,
+      "max_prompt_tokens": 3208
+    },
+    {
+      "task_id": "8dae5dfc",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        3229
+      ],
+      "total_prompt_tokens": 3229,
+      "max_prompt_tokens": 3229
+    },
+    {
+      "task_id": "2c0b0aff",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        3258
+      ],
+      "total_prompt_tokens": 3258,
+      "max_prompt_tokens": 3258
+    },
+    {
+      "task_id": "d94c3b52",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3291
+      ],
+      "total_prompt_tokens": 3291,
+      "max_prompt_tokens": 3291
+    },
+    {
+      "task_id": "f3e62deb",
+      "test_queries": 2,
+      "training_pairs": 6,
+      "prompt_tokens_per_query": [
+        1651,
+        1651
+      ],
+      "total_prompt_tokens": 3302,
+      "max_prompt_tokens": 1651
+    },
+    {
+      "task_id": "a57f2f04",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3303
+      ],
+      "total_prompt_tokens": 3303,
+      "max_prompt_tokens": 3303
+    },
+    {
+      "task_id": "58e15b12",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3325
+      ],
+      "total_prompt_tokens": 3325,
+      "max_prompt_tokens": 3325
+    },
+    {
+      "task_id": "fd096ab6",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        3331
+      ],
+      "total_prompt_tokens": 3331,
+      "max_prompt_tokens": 3331
+    },
+    {
+      "task_id": "c62e2108",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3337
+      ],
+      "total_prompt_tokens": 3337,
+      "max_prompt_tokens": 3337
+    },
+    {
+      "task_id": "f21745ec",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3422
+      ],
+      "total_prompt_tokens": 3422,
+      "max_prompt_tokens": 3422
+    },
+    {
+      "task_id": "9b4c17c4",
+      "test_queries": 2,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1761,
+        1731
+      ],
+      "total_prompt_tokens": 3492,
+      "max_prompt_tokens": 1761
+    },
+    {
+      "task_id": "a096bf4d",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3511
+      ],
+      "total_prompt_tokens": 3511,
+      "max_prompt_tokens": 3511
+    },
+    {
+      "task_id": "fd4b2b02",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3521
+      ],
+      "total_prompt_tokens": 3521,
+      "max_prompt_tokens": 3521
+    },
+    {
+      "task_id": "d304284e",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        3524
+      ],
+      "total_prompt_tokens": 3524,
+      "max_prompt_tokens": 3524
+    },
+    {
+      "task_id": "551d5bf1",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        3531
+      ],
+      "total_prompt_tokens": 3531,
+      "max_prompt_tokens": 3531
+    },
+    {
+      "task_id": "4ff4c9da",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3593
+      ],
+      "total_prompt_tokens": 3593,
+      "max_prompt_tokens": 3593
+    },
+    {
+      "task_id": "184a9768",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3640
+      ],
+      "total_prompt_tokens": 3640,
+      "max_prompt_tokens": 3640
+    },
+    {
+      "task_id": "f8be4b64",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        3713
+      ],
+      "total_prompt_tokens": 3713,
+      "max_prompt_tokens": 3713
+    },
+    {
+      "task_id": "dc2e9a9d",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3717
+      ],
+      "total_prompt_tokens": 3717,
+      "max_prompt_tokens": 3717
+    },
+    {
+      "task_id": "bb52a14b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3739
+      ],
+      "total_prompt_tokens": 3739,
+      "max_prompt_tokens": 3739
+    },
+    {
+      "task_id": "e95e3d8e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3739
+      ],
+      "total_prompt_tokens": 3739,
+      "max_prompt_tokens": 3739
+    },
+    {
+      "task_id": "0607ce86",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3785
+      ],
+      "total_prompt_tokens": 3785,
+      "max_prompt_tokens": 3785
+    },
+    {
+      "task_id": "42918530",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        3895
+      ],
+      "total_prompt_tokens": 3895,
+      "max_prompt_tokens": 3895
+    },
+    {
+      "task_id": "1d398264",
+      "test_queries": 2,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        1893,
+        2009
+      ],
+      "total_prompt_tokens": 3902,
+      "max_prompt_tokens": 2009
+    },
+    {
+      "task_id": "0a1d4ef5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        3949
+      ],
+      "total_prompt_tokens": 3949,
+      "max_prompt_tokens": 3949
+    },
+    {
+      "task_id": "4c177718",
+      "test_queries": 2,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        1981,
+        1981
+      ],
+      "total_prompt_tokens": 3962,
+      "max_prompt_tokens": 1981
+    },
+    {
+      "task_id": "e66aafb8",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        3987
+      ],
+      "total_prompt_tokens": 3987,
+      "max_prompt_tokens": 3987
+    },
+    {
+      "task_id": "f4081712",
+      "test_queries": 1,
+      "training_pairs": 5,
+      "prompt_tokens_per_query": [
+        3996
+      ],
+      "total_prompt_tokens": 3996,
+      "max_prompt_tokens": 3996
+    },
+    {
+      "task_id": "7d1f7ee8",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4058
+      ],
+      "total_prompt_tokens": 4058,
+      "max_prompt_tokens": 4058
+    },
+    {
+      "task_id": "15113be4",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4061
+      ],
+      "total_prompt_tokens": 4061,
+      "max_prompt_tokens": 4061
+    },
+    {
+      "task_id": "1e97544e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4061
+      ],
+      "total_prompt_tokens": 4061,
+      "max_prompt_tokens": 4061
+    },
+    {
+      "task_id": "93c31fbe",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4083
+      ],
+      "total_prompt_tokens": 4083,
+      "max_prompt_tokens": 4083
+    },
+    {
+      "task_id": "256b0a75",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4088
+      ],
+      "total_prompt_tokens": 4088,
+      "max_prompt_tokens": 4088
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4105
+      ],
+      "total_prompt_tokens": 4105,
+      "max_prompt_tokens": 4105
+    },
+    {
+      "task_id": "696d4842",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4157
+      ],
+      "total_prompt_tokens": 4157,
+      "max_prompt_tokens": 4157
+    },
+    {
+      "task_id": "ea959feb",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4201
+      ],
+      "total_prompt_tokens": 4201,
+      "max_prompt_tokens": 4201
+    },
+    {
+      "task_id": "e681b708",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4215
+      ],
+      "total_prompt_tokens": 4215,
+      "max_prompt_tokens": 4215
+    },
+    {
+      "task_id": "8a371977",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4291
+      ],
+      "total_prompt_tokens": 4291,
+      "max_prompt_tokens": 4291
+    },
+    {
+      "task_id": "09c534e7",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4511
+      ],
+      "total_prompt_tokens": 4511,
+      "max_prompt_tokens": 4511
+    },
+    {
+      "task_id": "e760a62e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4625
+      ],
+      "total_prompt_tokens": 4625,
+      "max_prompt_tokens": 4625
+    },
+    {
+      "task_id": "1d0a4b61",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4747
+      ],
+      "total_prompt_tokens": 4747,
+      "max_prompt_tokens": 4747
+    },
+    {
+      "task_id": "16b78196",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        4839
+      ],
+      "total_prompt_tokens": 4839,
+      "max_prompt_tokens": 4839
+    },
+    {
+      "task_id": "25094a63",
+      "test_queries": 1,
+      "training_pairs": 2,
+      "prompt_tokens_per_query": [
+        4839
+      ],
+      "total_prompt_tokens": 4839,
+      "max_prompt_tokens": 4839
+    },
+    {
+      "task_id": "52fd389e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4967
+      ],
+      "total_prompt_tokens": 4967,
+      "max_prompt_tokens": 4967
+    },
+    {
+      "task_id": "0934a4d8",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        4968
+      ],
+      "total_prompt_tokens": 4968,
+      "max_prompt_tokens": 4968
+    },
+    {
+      "task_id": "92e50de0",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        4983
+      ],
+      "total_prompt_tokens": 4983,
+      "max_prompt_tokens": 4983
+    },
+    {
+      "task_id": "891232d6",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        5047
+      ],
+      "total_prompt_tokens": 5047,
+      "max_prompt_tokens": 5047
+    },
+    {
+      "task_id": "de493100",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        5081
+      ],
+      "total_prompt_tokens": 5081,
+      "max_prompt_tokens": 5081
+    },
+    {
+      "task_id": "e1d2900e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        5127
+      ],
+      "total_prompt_tokens": 5127,
+      "max_prompt_tokens": 5127
+    },
+    {
+      "task_id": "3490cc26",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        5189
+      ],
+      "total_prompt_tokens": 5189,
+      "max_prompt_tokens": 5189
+    },
+    {
+      "task_id": "b7f8a4d8",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        5461
+      ],
+      "total_prompt_tokens": 5461,
+      "max_prompt_tokens": 5461
+    },
+    {
+      "task_id": "c663677b",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        5489
+      ],
+      "total_prompt_tokens": 5489,
+      "max_prompt_tokens": 5489
+    },
+    {
+      "task_id": "ac0c5833",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        5517
+      ],
+      "total_prompt_tokens": 5517,
+      "max_prompt_tokens": 5517
+    },
+    {
+      "task_id": "e619ca6e",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        5552
+      ],
+      "total_prompt_tokens": 5552,
+      "max_prompt_tokens": 5552
+    },
+    {
+      "task_id": "929ab4e9",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        5605
+      ],
+      "total_prompt_tokens": 5605,
+      "max_prompt_tokens": 5605
+    },
+    {
+      "task_id": "4aab4007",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        5881
+      ],
+      "total_prompt_tokens": 5881,
+      "max_prompt_tokens": 5881
+    },
+    {
+      "task_id": "f3b10344",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        6367
+      ],
+      "total_prompt_tokens": 6367,
+      "max_prompt_tokens": 6367
+    },
+    {
+      "task_id": "40f6cd08",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        6521
+      ],
+      "total_prompt_tokens": 6521,
+      "max_prompt_tokens": 6521
+    },
+    {
+      "task_id": "05a7bcf2",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        6707
+      ],
+      "total_prompt_tokens": 6707,
+      "max_prompt_tokens": 6707
+    },
+    {
+      "task_id": "3ed85e70",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        6707
+      ],
+      "total_prompt_tokens": 6707,
+      "max_prompt_tokens": 6707
+    },
+    {
+      "task_id": "b9630600",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        6707
+      ],
+      "total_prompt_tokens": 6707,
+      "max_prompt_tokens": 6707
+    },
+    {
+      "task_id": "ca8f78db",
+      "test_queries": 1,
+      "training_pairs": 3,
+      "prompt_tokens_per_query": [
+        6707
+      ],
+      "total_prompt_tokens": 6707,
+      "max_prompt_tokens": 6707
+    },
+    {
+      "task_id": "47996f11",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        8575
+      ],
+      "total_prompt_tokens": 8575,
+      "max_prompt_tokens": 8575
+    },
+    {
+      "task_id": "981571dc",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        8575
+      ],
+      "total_prompt_tokens": 8575,
+      "max_prompt_tokens": 8575
+    },
+    {
+      "task_id": "af22c60d",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        8575
+      ],
+      "total_prompt_tokens": 8575,
+      "max_prompt_tokens": 8575
+    },
+    {
+      "task_id": "f9d67f8b",
+      "test_queries": 1,
+      "training_pairs": 4,
+      "prompt_tokens_per_query": [
+        8575
+      ],
+      "total_prompt_tokens": 8575,
+      "max_prompt_tokens": 8575
+    }
+  ]
+}
