@@ -1,0 +1,78 @@
+{
+  "schema": "opencode-public-eval-confirmation-panel-v1",
+  "created_utc": "2026-09-12T18:45:11.985796+00:00",
+  "source": {
+    "path": "data/arc-agi-2_evaluation_challenges.json",
+    "sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_count": 120
+  },
+  "selection": {
+    "algorithm": "sorted(random.Random(seed).sample(sorted(eligible), 15))",
+    "seed": 20260912,
+    "eligible_count": 16,
+    "eligible_ids_sha256": "03bcc76c1ca02cbb307588ce33cb044acd1e74536303a7b772e3adbe81680787",
+    "score_or_answer_filter": false,
+    "query_labels_read": false,
+    "known_prior_generated_and_scored_count": 15,
+    "historically_untouched_claim": false
+  },
+  "exclusions": {
+    "known_training_or_collection": {
+      "count": 51,
+      "task_ids_sha256": "69c77bc08fabef041a2038f0ecbe24d15d46e52eeedec61ef7a2a87df2d38930",
+      "source_sha256": "f507c7a29d920e89f3d6c16ac81752f4785839cf02d0ea5be76646fa6b7870d1"
+    },
+    "prior_holdout30": {
+      "count": 30,
+      "task_ids_sha256": "5f66621012f4b2a4cf1d279821106e6a1d875d99f3cf5bd8dd573a2b2cf4339b",
+      "source_sha256": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad"
+    },
+    "current_random15": {
+      "count": 15,
+      "task_ids_sha256": "3fa5418ab0a5fb31474ea7cac52335e783a5a8a33040b59269cf9213a9ef4398",
+      "source_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0"
+    },
+    "current_public30_tuning": {
+      "count": 30,
+      "task_ids_sha256": "985f1ed6bdc4a62fcb1bcce17a4991df9b529df514b47e0d8ae7e49d648d866f",
+      "source_sha256": "89d09a4dbdbbe5c512fae2e58457443620fb5b39fba6a7da983980869b937eea"
+    },
+    "prior_smallest15": {
+      "count": 15,
+      "task_ids_sha256": "f6a8005790691301d615ef27cc70b566ce9c1462103bb005fb07753d10795e42",
+      "source_sha256": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce"
+    },
+    "prior_deferred_confirmation15": {
+      "count": 15,
+      "task_ids_sha256": "cb991f629f30404a2b9e2de32944f24fccdc11ea5b07f0f27e39b1cd2e7b6048",
+      "source_sha256": "54f28d83d156e200909098e0444f5bb8f0a9a1cec4d1f0efb2d2a342520a1e61"
+    }
+  },
+  "task_count": 15,
+  "query_count_metadata_only": 19,
+  "task_ids": [
+    "135a2760",
+    "195c6913",
+    "2ba387bc",
+    "5545f144",
+    "7c66cb00",
+    "88e364bc",
+    "a25697e4",
+    "a395ee82",
+    "a47bf94d",
+    "a6f40cea",
+    "b5ca7ac4",
+    "b99e7126",
+    "c4d067a0",
+    "d8e07eb2",
+    "e87109e9"
+  ],
+  "task_ids_sha256": "6c3f16331a431b008ceac53904a695c702f86360e3bc9a0dd494b0cd8e432b00",
+  "challenge_sha256": "8982427c6f90c5636c9117f8b41a8f86bc9ab787981c25b4d60db64e8f9cb5cc",
+  "status": "frozen_for_future_confirmation; no solver dispatched",
+  "limitations": [
+    "All 120 public evaluation IDs have prior direct generation and scoring evidence.",
+    "Model pretraining exposure is unknown; no adapter is configured in the current RLM bundle.",
+    "This selection is heavily constrained by exclusion sets and is not a representative random draw from all 120 tasks."
+  ]
+}
