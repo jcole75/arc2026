@@ -1,0 +1,9 @@
+# Visible board size as an OpenCode screening signal
+
+Retrospective host-only diagnostic on the frozen seed-1846 public-evaluation 30-task panel (40 test outputs). The nine completed September 11 original-policy runs use this same panel, with differing solver and repair time allowances; they are **nine measurements of 30 tasks, not 270 independent tasks**. All 30 tasks returned in each run. Query solutions were used only to evaluate the saved predictions, never as a solver or scheduler input.
+
+I computed one inexpensive pre-run feature: total visible cells across all training inputs, training outputs, and test inputs. Across the nine saved runs, this feature had essentially no linear relationship to per-task output hits (Pearson **r = 0.011**). The size-ranked thirds yielded **17/108**, **23/126**, and **14/126** correct test outputs respectively. Training-pair count likewise had negligible association with mean task correctness (**r = 0.031** on per-task correct-query fraction). These numbers do not justify a size-only "likely solvable" screen.
+
+Size is not a dependable shortest-job proxy either. In the nine runs, its within-run correlation with recorded worker duration ranged from **-0.491 to +0.127**; 28 tasks had recorded durations in every run, and the correlation of size with their mean duration was **-0.366**. The durations depend on policy and shared-server load, so that retrospective association is not a scheduling simulation. A prospective screen should use richer visible structure or early training-verifier progress and test actual output hits per startup-inclusive hour against a matched work-conserving control.
+
+Evidence: `eval_out/opencode_original_n30_s{1200,1826,2700}_r{0,261,522}_20260911/live_score/LIVE_SCORE.json`, each matching `challenges.json`, and the corresponding archived `original/pilot/records.json` under `/media/jcole75/8T/arc2026-runs/`.
