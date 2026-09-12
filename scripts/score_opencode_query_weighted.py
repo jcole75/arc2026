@@ -116,6 +116,38 @@ def once(control: Path, archive: Path, arm: str) -> dict:
             result['submission_consistent_with_records'] = True
         else:
             result['submission_consistent_with_records'] = False
+    if result['run_terminal'] and result.get('submission_consistent_with_records'):
+        # The last prediction often precedes a budget cutoff by minutes.  A
+        # score/time curve must carry its unchanged score through the charged
+        # terminal clock, or it overstates points per hour.
+        budget_path = archive / 'BUDGET_RESULT.json'
+        budget = read(budget_path) if budget_path.is_file() else {}
+        if budget and budget.get('run_id') != plan['run_id']:
+            raise ValueError('terminal budget receipt belongs to another run')
+        elapsed = budget.get('actual_elapsed_seconds') or (
+            (arm_state.get('clock') or {}).get('startup_inclusive_elapsed_seconds'))
+        if isinstance(elapsed, (int, float)) and math.isfinite(elapsed) and elapsed >= 0:
+            previous = result['current']
+            if previous is None or elapsed + 1e-6 >= previous['elapsed_seconds']:
+                terminal = {
+                    'elapsed_seconds': elapsed,
+                    'checkpoint_unix': (budget.get('started_unix', 0) + elapsed)
+                    if budget else None,
+                    'complete_tasks': arm_state.get('complete_tasks', 0),
+                    'query_count': result['query_count'],
+                    'task_count': result['task_count'],
+                    'top1_query_hits': result['submission']['top1_query_hits'],
+                    'top1_query_rate': result['submission']['top1_query_rate'],
+                    'top2_query_hits': result['submission']['top2_query_hits'],
+                    'top2_query_rate': result['submission']['top2_query_rate'],
+                    'terminal': True,
+                    'terminal_status': budget.get('status') or live.get('status'),
+                    'score_basis': 'hash-consistent saved submission',
+                }
+                result['curve'].append(terminal)
+                result['current'] = terminal
+                result['terminal_elapsed_seconds'] = elapsed
+                result['curve_basis'] += '; hash-consistent terminal submission at charged wall clock'
     if len(plan.get('arms') or []) > 1:
         out = control / 'live_score' / f'OFFICIAL_QUERY_SCORE_{arm}.json'
     else:
