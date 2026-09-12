@@ -161,7 +161,14 @@ def main() -> None:
     solutions = read(SOLUTIONS)
     if not set(challenges).issubset(solutions):
         raise RuntimeError('host solutions lack frozen task IDs')
-    deadline = float(read(ARCHIVE / 'DISPATCH_INTENT.json')['lifecycle_deadline_unix']) + 180
+    intent_path = ARCHIVE / 'DISPATCH_INTENT.json'
+    preparation_wait = time.monotonic() + 120
+    while not intent_path.is_file() and time.monotonic() < preparation_wait:
+        time.sleep(2)
+    if not intent_path.is_file():
+        publish(None, 'not_dispatched', 'launcher did not publish dispatch intent')
+        return
+    deadline = float(read(intent_path)['lifecycle_deadline_unix']) + 180
     last: dict | None = None
     while time.time() < deadline:
         if (ARCHIVE / 'FINAL_RECEIPT.json').is_file():

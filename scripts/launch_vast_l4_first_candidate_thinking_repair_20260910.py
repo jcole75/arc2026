@@ -18,6 +18,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -354,13 +355,29 @@ def adapt_runner_argv(
     set_after(result, "--sandbox-python-bin", python)
     if "--proot-allow-bash" not in result:
         result.append("--proot-allow-bash")
-    if "--proot-rlm-bridge" not in result:
-        result.append("--proot-rlm-bridge")
     if "--terminal-artifact-recovery" in result:
         raise AdapterError("adaptation produced terminal-artifact-recovery")
     if any(old_bundle in item or old_root in item for item in result):
         raise AdapterError("adapted argv retains a GH200 path")
+    validate_runner_cli(frozen.path / "scripts/run_nvarc_opencode_fallback.py", result)
     return result
+
+
+def validate_runner_cli(script: Path, argv: list[str]) -> None:
+    """Catch unsupported adaptation flags before renting or loading the model."""
+    try:
+        full = subprocess.run(
+            [sys.executable, str(script), "--help"], capture_output=True,
+            text=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AdapterError("frozen runner help inspection failed: " + str(exc)) from exc
+    if full.returncode != 0:
+        raise AdapterError("frozen runner --help failed: " + full.stderr[-1000:])
+    unsupported = sorted({flag for flag in argv if flag.startswith("--") and
+        re.search(re.escape(flag) + r"(?=[\s=\[]|$)", full.stdout) is None})
+    if unsupported:
+        raise AdapterError("adapted runner has unsupported flags: " + repr(unsupported))
 
 
 def validate_budget_receipt(
@@ -1107,7 +1124,7 @@ def make_plan(frozen: FrozenBundle, args: argparse.Namespace, guard: dict[str, A
             "proot": args.proot_bin, "model_id": args.model_id,
             "model_port": args.model_port, "capture_port": args.capture_port,
             "server_command": server, "sandbox_network_mode": "proot",
-            "proot_rlm_bridge": True,
+            "proot_rlm_bridge": False,
             "solver_logic_source": "frozen COMMANDS.json; path/runtime adaptation only",
         },
         "proxy_command": proxy, "runner_command": runner,

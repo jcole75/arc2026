@@ -53,7 +53,7 @@ class L4AdapterTest(unittest.TestCase):
         self.assertEqual(command[command.index("--max-unmodified-solver-steps") + 1], "6")
         self.assertEqual(command[command.index("--no-write-rescue-timeout") + 1], "inf")
         self.assertEqual(command[command.index("--sandbox-network-mode") + 1], "proot")
-        self.assertIn("--proot-rlm-bridge", command)
+        self.assertNotIn("--proot-rlm-bridge", command)
         self.assertNotIn("--terminal-artifact-recovery", command)
         self.assertFalse(any("/lambda/nfs/" in value or "/home/ubuntu/.opencode" in value for value in command))
         self.assertFalse(any("SENTINEL_QUERY_LABEL" in value for value in command))
@@ -174,6 +174,8 @@ class L4AdapterTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--no-write-rescue-disable-thinking", result.stdout)
         self.assertIn("--max-unmodified-solver-steps", result.stdout)
+        with self.assertRaisesRegex(adapter.AdapterError, "unsupported flags"):
+            adapter.validate_runner_cli(fallback, ["--proot-rlm-bridge"])
 
 
 def cls_hashes(root: Path) -> dict[str, str]:
