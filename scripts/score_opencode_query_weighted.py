@@ -165,7 +165,16 @@ def main():
     parser.add_argument('--interval', type=float, default=30.0)
     args = parser.parse_args()
     while True:
-        result = once(args.control, args.archive, args.arm)
+        try:
+            result = once(args.control, args.archive, args.arm)
+        except FileNotFoundError as exc:
+            # A score watcher can be started while the frozen run is queued.
+            # The archive observer creates this receipt only after admission.
+            if not args.watch or exc.filename != str(
+                    args.control / 'live_score/LIVE_SCORE.json'):
+                raise
+            time.sleep(args.interval)
+            continue
         print(json.dumps({'run_id': result['run_id'], 'current': result['current'],
                           'run_terminal': result['run_terminal']}), flush=True)
         if not args.watch or result['run_terminal']:

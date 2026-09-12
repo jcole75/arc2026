@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sys
 
 from scripts import score_opencode_query_weighted as query_score
 from scripts.score_opencode_query_weighted import score_checkpoint, score_submission
@@ -79,3 +80,23 @@ def test_budget_censored_curve_ends_at_charged_clock(tmp_path, monkeypatch):
         (100, 1), (3603, 1)]
     assert result['current']['terminal_status'] == 'budget_censored'
     assert result['terminal_elapsed_seconds'] == 3603
+
+
+def test_watch_waits_for_queued_run_live_receipt(tmp_path, monkeypatch):
+    control = tmp_path / 'control'
+    calls = []
+
+    def fake_once(_control, _archive, _arm):
+        calls.append(1)
+        if len(calls) == 1:
+            raise FileNotFoundError(2, 'not admitted yet',
+                                    str(control / 'live_score/LIVE_SCORE.json'))
+        return {'run_id': 'r', 'current': None, 'run_terminal': True}
+
+    monkeypatch.setattr(query_score, 'once', fake_once)
+    monkeypatch.setattr(query_score.time, 'sleep', lambda _: None)
+    monkeypatch.setattr(sys, 'argv', ['score', '--control', str(control),
+                                    '--archive', str(tmp_path / 'archive'),
+                                    '--arm', 'text', '--watch'])
+    query_score.main()
+    assert len(calls) == 2
