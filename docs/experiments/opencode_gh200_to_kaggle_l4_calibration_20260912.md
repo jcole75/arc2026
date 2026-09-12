@@ -25,6 +25,12 @@ The two Vast rentals were stopped after complete archives; exact provider state 
 
 Evidence: `/media/jcole75/8T/arc2026-runs/opencode_l4_concurrency_replay_20260912_run3/` and `/media/jcole75/8T/arc2026-runs/opencode_l4_concurrency_replay_20260912_run5_reverse/`, including per-request JSON, both GH200 result copies, server logs, source request hashes, lifecycle receipts, and STOP.json. No task transformations were executed or scored. A real c8/c12/c16 OpenCode solve-rate sweep remains outstanding.
 
+### Physical OpenCode c8 dispatch attempt at 20:35 UTC
+
+The label-free, frozen 30-task/40-output c8 transport bundle under `/media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_l4_prepared_20260912/bundle` passed its manifest, exact challenge digest, adapted-runner CLI, and dry-run checks. The proposed four-L4 lifecycle was limited to 3,300 seconds including startup, a 300-second archive/stop reserve, and a $1.28 compute reserve. The fresh Vast guard projected $4.84 for the provider's UTC-day charges plus this compute and the verified retained disk's future storage. That charge accounting is not proven to equal a Chicago local day.
+
+The authorized dispatch `opencode_rlm30_c8_l4_vast_20260912_retry4` produced **no inference**: Vast immediately rejected the retained instance's start with `resources_unavailable`. The launcher canceled Vast's queued start; its [final receipt](</media/jcole75/8T/arc2026-runs/opencode_rlm30_c8_l4_vast_20260912_retry4/FINAL_RECEIPT.json>) records 2.66 seconds and failure. A separate exact-ID provider lookup verified instance `50192591` remained `exited/stopped`. A read-only offer search for verified, currently rentable four-L4 hosts returned zero even after lowering the disk threshold to 60 GB. This is a capacity failure, not a solver score or L4 runtime measurement. Retry only after a fresh capacity and budget check; do not count this attempt in a hardware calibration ratio.
+
 | Phase | GH200 observation | Kaggle L4x4 observation | Provisional ratio |
 |---|---:|---:|---:|
 | Cold model readiness | 289.554 s, first-candidate step3 seed10 | 825.575 s, full120 c16 | 2.851 L4/GH200 |
