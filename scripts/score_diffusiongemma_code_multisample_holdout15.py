@@ -166,6 +166,9 @@ def main() -> None:
                                   'training_ok': sum(x['training_ok'] for x in prior)}), flush=True)
 
     selected = select_verified(prior, plan['panel_ids'])
+    skipped_by_task = {tid: {int(row['skipped_demo_pairs']) for row in records
+                             if row['task_id'] == tid} for tid in plan['panel_ids']}
+    assert all(len(values) == 1 for values in skipped_by_task.values())
     # The only use of host-side query labels is this final scoring step.
     solutions = json.loads(args.solutions.read_text())
     top1 = top2 = 0
@@ -180,10 +183,28 @@ def main() -> None:
             hits2 += any(correct)
         top1 += hits1
         top2 += hits2
-        per_task.append({'task_id': tid, 'verified_distinct_candidates': len(choices),
+        per_task.append({'task_id': tid,
+                         'skipped_demo_pairs': next(iter(skipped_by_task[tid])),
+                         'verified_distinct_candidates': len(choices),
                          'top1_query_hits': hits1, 'top2_query_hits': hits2,
                          'query_count': len(challenges[tid]['test']), 'selected': choices})
     assert (top1, top2) == score_choices(selected, solutions, plan['panel_ids'])
+    complete_context = [row for row in per_task if row['skipped_demo_pairs'] == 0]
+    truncated_context = [row for row in per_task if row['skipped_demo_pairs'] > 0]
+    strata = {
+        'all_demos_present': {
+            'task_count': len(complete_context),
+            'query_count': sum(row['query_count'] for row in complete_context),
+            'top1_query_hits': sum(row['top1_query_hits'] for row in complete_context),
+            'top2_query_hits': sum(row['top2_query_hits'] for row in complete_context),
+        },
+        'demos_skipped': {
+            'task_count': len(truncated_context),
+            'query_count': sum(row['query_count'] for row in truncated_context),
+            'top1_query_hits': sum(row['top1_query_hits'] for row in truncated_context),
+            'top2_query_hits': sum(row['top2_query_hits'] for row in truncated_context),
+        },
+    }
     timeline_selected = {tid: [] for tid in plan['panel_ids']}
     timeline_seen = {tid: set() for tid in plan['panel_ids']}
     curve = [{'elapsed_seconds_since_generator_start': 0.0,
@@ -228,7 +249,7 @@ def main() -> None:
         'selection': plan['selection'],
         'clock_basis': 'generator STARTED to COMPLETED; offline verification and container startup excluded',
         'generation_seconds': generation_seconds,
-        'curve': curve, 'per_task': per_task,
+        'curve': curve, 'per_task': per_task, 'prompt_fit_strata': strata,
     }, indent=2) + '\n')
     print(json.dumps({'top1_query_hits': top1, 'top2_query_hits': top2,
                       'query_count': query_count,
