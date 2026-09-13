@@ -73,6 +73,17 @@ def build_timeline(plan: dict, admission: dict, records: dict, budget: dict) -> 
         })
     queued_observations = [row for row in observations if row.get('queued', 0) > 0
                            and row.get('admitted', 0) >= plan['concurrency']]
+    # The observer samples the worker queue. Weight each sample by the time
+    # until the next sample; do not present this as GPU or request occupancy.
+    queued_intervals = [
+        (max(0.0, next_row['observed_unix'] - row['observed_unix']),
+         min(plan['concurrency'], max(0, row['active'])))
+        for row, next_row in zip(observations, observations[1:])
+        if row.get('queued', 0) > 0 and row.get('admitted', 0) >= plan['concurrency']
+    ]
+    observed_seconds = sum(seconds for seconds, _ in queued_intervals)
+    occupied_slot_seconds = sum(seconds * active for seconds, active in queued_intervals)
+    available_slot_seconds = observed_seconds * plan['concurrency']
     return {
         'schema': 'opencode-admission-timeline-v1',
         'generated_utc': datetime.now(timezone.utc).isoformat(),
@@ -95,6 +106,17 @@ def build_timeline(plan: dict, admission: dict, records: dict, budget: dict) -> 
             'queued_observations_after_full_admission': len(queued_observations),
             'full_slots_in_those_observations': sum(
                 row['active'] == plan['concurrency'] for row in queued_observations),
+        },
+        'worker_admission_occupancy': {
+            'basis': 'poll-sampled active worker slots while queued work remained after initial admission',
+            'observed_seconds': round(observed_seconds, 3),
+            'occupied_slot_seconds': round(occupied_slot_seconds, 3),
+            'available_slot_seconds': round(available_slot_seconds, 3),
+            'occupancy_fraction': (
+                occupied_slot_seconds / available_slot_seconds
+                if available_slot_seconds > 0 else None),
+            'tasks_admitted_after_initial_wave': max(0, len(starts) - plan['concurrency']),
+            'limitations': 'Polling can miss short empty-slot intervals; worker occupancy is not GPU occupancy.',
         },
         'tasks': rows,
     }
