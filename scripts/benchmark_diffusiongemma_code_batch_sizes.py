@@ -61,14 +61,14 @@ def main() -> None:
     write(receipt)
     # Continue beyond 16 if capacity permits; a sample-search throughput optimum
     # is not necessarily the batch size that merely fits in memory.
-    for batch_size in (1, 2, 4, 8, 16, 24, 32, 48, 64):
+    for batch_size in (1, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64):
         case_results = []
         failed = None
         for prompt_tokens, task_id, ids, _skipped in representatives:
             times = []
             torch.cuda.reset_peak_memory_stats()
             try:
-                for trial in range(3):
+                for trial in range(4):
                     torch.manual_seed(30260913 + batch_size * 1000 + trial)
                     torch.cuda.synchronize()
                     t0 = time.time()
@@ -89,7 +89,7 @@ def main() -> None:
                     'samples_per_second': batch_size / statistics.median(times),
                     'peak_gpu_gib': torch.cuda.max_memory_allocated() / 2**30,
                 })
-            except (torch.cuda.OutOfMemoryError, RuntimeError, ValueError, AssertionError) as exc:
+            except torch.cuda.OutOfMemoryError as exc:
                 failed = f'{type(exc).__name__}: {str(exc)[:300]}'
                 torch.cuda.empty_cache()
                 break

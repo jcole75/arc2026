@@ -119,13 +119,14 @@ def main() -> None:
                                 generation_config=generation,
                             )
                         break
-                    except (torch.cuda.OutOfMemoryError, RuntimeError, ValueError) as exc:
+                    except torch.cuda.OutOfMemoryError as exc:
                         if batch_size == 1:
                             raise
                         fallback_reason = f'{type(exc).__name__}: {str(exc)[:200]}'
                         torch.cuda.empty_cache()
-                        batch_size = 1
-                        requested_batch = 1
+                        batch_size = max(size for size in (1, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64)
+                                         if size < batch_size)
+                        requested_batch = batch_size
                 sequences = result.sequences if hasattr(result, 'sequences') else result
                 assert sequences.shape[0] == batch_size
                 batch_seconds = time.time() - attempt_started
