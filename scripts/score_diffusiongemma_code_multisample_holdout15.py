@@ -83,6 +83,7 @@ def verify_one(row: dict, challenges: dict, scratch_root: Path, bwrap_bin: str) 
             checked = protocol.execute_task_solver(
                 scratch, bwrap_bin=bwrap_bin, sandbox=True,
                 sandbox_network_mode='isolated',
+                timeout_s=20,
             )
         except subprocess.TimeoutExpired as exc:
             # An individual generated program can loop forever. The sandbox

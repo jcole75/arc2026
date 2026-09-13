@@ -3110,6 +3110,7 @@ def execute_task_solver(
     sandbox_python_prefix: str | Path | None = None,
     host_fixture: dict[str, Any] | None = None,
     test_inputs: list[Any] | None = None,
+    timeout_s: float = 120,
 ) -> dict[str, Any]:
     """Verify one transform on training pairs, then apply it to all task tests.
 
@@ -3133,6 +3134,7 @@ def execute_task_solver(
         proot_lib_dir=proot_lib_dir,
         sandbox_python_bin=sandbox_python_bin,
         sandbox_python_prefix=sandbox_python_prefix,
+        timeout_s=timeout_s,
     )
     if tests.returncode != 0:
         return {
@@ -3174,6 +3176,7 @@ def execute_task_solver(
         proot_lib_dir=proot_lib_dir,
         sandbox_python_bin=sandbox_python_bin,
         sandbox_python_prefix=sandbox_python_prefix,
+        timeout_s=timeout_s,
     )
     candidates = None
     solver_errors: list[dict[str, Any]] = []

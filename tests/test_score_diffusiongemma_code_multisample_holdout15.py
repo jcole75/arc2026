@@ -69,7 +69,7 @@ def test_candidate_timeout_is_recorded_without_stopping_incremental_scoring(tmp_
                         lambda task, scratch, **kwargs: scratch.mkdir())
 
     def timed_out(scratch, **kwargs):
-        raise subprocess.TimeoutExpired(cmd=['bwrap', 'tests.py'], timeout=120)
+        raise subprocess.TimeoutExpired(cmd=['bwrap', 'tests.py'], timeout=kwargs['timeout_s'])
 
     monkeypatch.setattr(scorer.protocol, 'execute_task_solver', timed_out)
     row = {'task_id': 'a', 'sample_index': 3, 'raw_code': 'ignored',
@@ -79,7 +79,7 @@ def test_candidate_timeout_is_recorded_without_stopping_incremental_scoring(tmp_
     assert outcome['parseable_code'] and not outcome['training_ok']
     assert outcome['predictions'] is None
     assert outcome['error'] == 'candidate_execution_timeout'
-    assert outcome['verification_timeout_seconds'] == 120
+    assert outcome['verification_timeout_seconds'] == 20
     assert select_verified([outcome], ['a']) == {'a': []}
     assert not (tmp_path / 'a-0003').exists()
 
@@ -88,3 +88,22 @@ def test_syntactically_complete_but_returnless_transform_is_rejected():
     raw = 'def transform(grid):\n    while grid:\n        grid = grid[1:]\n'
     assert scorer.source_from_raw(raw) is None
     assert scorer.source_from_raw('def transform(grid):\n    return grid\n') is not None
+
+
+def test_host_verifier_applies_candidate_timeout_to_both_execution_phases(tmp_path, monkeypatch):
+    calls = []
+
+    def run_command(*args, **kwargs):
+        calls.append(kwargs['timeout_s'])
+        output = '' if len(calls) == 1 else (
+            'FINAL_SOLVER_OUTPUTS=[[[1]]]\nFINAL_SOLVER_ERRORS=[]\n'
+        )
+        return subprocess.CompletedProcess(args=[], returncode=0, stdout=output, stderr='')
+
+    monkeypatch.setattr(scorer.protocol, '_run_solver_command', run_command)
+    result = scorer.protocol.execute_task_solver(
+        tmp_path, bwrap_bin='bwrap', sandbox=False, test_inputs=[[[0]]], timeout_s=20,
+    )
+    assert result['training_ok']
+    assert result['candidates'] == [[[1]]]
+    assert calls == [20, 20]
