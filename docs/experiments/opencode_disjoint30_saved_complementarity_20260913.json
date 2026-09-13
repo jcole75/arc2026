@@ -4,8 +4,27 @@
     "The original run used visible shortest-job-first order; the RLM run used challenge order.",
     "RLM was budget-censored with incomplete groups; this is a union of saved outputs only.",
     "Oracle union assumes knowledge of query labels and is not a usable inference policy.",
-    "The exposed panel is not independent confirmation."
+    "The exposed panel is not independent confirmation.",
+    "First-wave comparison scores the same original SJF submission under two visible-only admission memberships; it is selection evidence, not a causal runtime or current-control score."
   ],
+  "original_sjf_saved_submission_by_admission_wave": {
+    "challenge_order": {
+      "first_wave_admission_spread_seconds": 0.030826330184936523,
+      "original_sjf_saved_submission_top2_hits": 3,
+      "query_count": 24,
+      "remaining_original_sjf_saved_submission_top2_hits": 5,
+      "remaining_query_count": 19,
+      "task_count": 15
+    },
+    "visible_sjf": {
+      "first_wave_admission_spread_seconds": 0.03448486328125,
+      "original_sjf_saved_submission_top2_hits": 6,
+      "query_count": 22,
+      "remaining_original_sjf_saved_submission_top2_hits": 2,
+      "remaining_query_count": 21,
+      "task_count": 15
+    }
+  },
   "panel_challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
   "query_count": 43,
   "query_labels_used_only_host_side": true,

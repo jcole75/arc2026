@@ -38,6 +38,7 @@ print(json.dumps({'observed_unix':time.time(),'starts':starts,'completed_ids':so
 
 
 def atomic_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + '.tmp')
     temp.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
     os.replace(temp, path)
