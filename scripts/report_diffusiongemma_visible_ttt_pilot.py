@@ -12,6 +12,8 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+from diagnose_diffusiongemma_visible_ttt_shapes import diagnose
+
 
 ROOT = Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-visible-ttt-paired3-20260913')
 
@@ -36,6 +38,10 @@ def main() -> None:
     completed = float((ROOT / 'generation/COMPLETED').read_text())
     wall = completed - started
     assert wall > 0
+    shape = diagnose(ROOT, ROOT / 'generation')
+    assert len(shape['items']) == 6
+    shape_path = ROOT / 'SHAPE_DIAGNOSTIC.json'
+    shape_path.write_text(json.dumps(shape, indent=2) + '\n')
 
     fig, ax = plt.subplots(figsize=(8.2, 3.8), dpi=150)
     fig.patch.set_facecolor('#101a29')
@@ -85,6 +91,17 @@ def main() -> None:
         ''.join(f"<td>{'yes' if next(row for row in score['arms'][arm]['per_item'] if row['task_id']==task_id)['selected_top2_hit'] else 'no'}</td>"
                 for arm in ('baseline', 'ttt512')) + '</tr>'
         for task_id in plan['task_ids'])
+    shape_by_item = {(row['task_id'], row['arm']): row for row in shape['items']}
+    def best_cells(task_id: str, arm: str) -> str:
+        value = shape_by_item[(task_id, arm)]['best_same_shape_cell_accuracy']
+        return f'{value:.1%}' if value is not None else 'n/a'
+
+    shape_rows = ''.join(
+        '<tr><td>' + escape(task_id) + '</td>' + ''.join(
+            f"<td>{shape_by_item[(task_id, arm)]['same_shape']}/256</td>"
+            f"<td>{best_cells(task_id, arm)}</td>"
+            for arm in ('baseline', 'ttt512')) + '</tr>'
+        for task_id in plan['task_ids'])
     report = f'''<!doctype html><html><body style="font:16px/1.5 Arial,sans-serif;color:#1b2632;max-width:780px;margin:auto;padding:20px">
 <h1 style="font-size:24px">DiffusionGemma paired visible-pair TTT: {adapted['top2_query_hits']}/3 adapted vs {baseline['top2_query_hits']}/3 baseline</h1>
 <p style="background:#fff0d8;border-left:5px solid #c27b14;padding:14px"><strong>Source-disjoint ARC-1.5 mechanism pilot, not ARC-2 or a competition score.</strong> Three tasks, one query each; 256 candidates per task per arm. Query answers were scored on the workstation only.</p>
@@ -92,16 +109,18 @@ def main() -> None:
 <table cellpadding="7" cellspacing="0" border="1"><thead><tr><th>Arm</th><th>Top-1</th><th>Selected top-2</th><th>Oracle @ 256</th><th>Samples</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 <p>GPU run wall time: <strong>{wall/60:.1f} minutes</strong>, including model load, both generation arms, and 512 optimizer updates per task. Host scoring time is separate. Measured TTT optimizer microbatch was 2; batches of 12 plus 4 generated each set of 16 samples under one prompt.</p>
 <table cellpadding="7" cellspacing="0" border="1"><thead><tr><th>ARC-1.5 task</th><th>Baseline top-2</th><th>TTT top-2</th></tr></thead><tbody>{per_item}</tbody></table>
+<p>The table below is a host-only near-miss diagnostic. Shape agreement and best cell accuracy use the query answer for analysis after generation; they were not available to candidate selection.</p>
+<table cellpadding="7" cellspacing="0" border="1"><thead><tr><th>ARC-1.5 task</th><th>Baseline correct shape</th><th>Baseline best cells</th><th>TTT correct shape</th><th>TTT best cells</th></tr></thead><tbody>{shape_rows}</tbody></table>
 <p><strong>Four-L4 points/hour implication:</strong> This three-task GH200 mechanism pilot does not supply a validated L4 conversion or ARC-2 solve-rate estimate. Do not extrapolate its task fraction to the competition.</p>
 <p><strong>Next experiment:</strong> {escape(decision)}</p>
-<p style="font-size:12px;color:#607080">Run {escape(plan['run_id'])} · plan SHA-256 {sha(ROOT/'PLAN.json')} · host score SHA-256 {sha(score_path)} · chart SHA-256 {sha(chart_path)}</p>
+<p style="font-size:12px;color:#607080">Run {escape(plan['run_id'])} · plan SHA-256 {sha(ROOT/'PLAN.json')} · host score SHA-256 {sha(score_path)} · shape diagnostic SHA-256 {sha(shape_path)} · chart SHA-256 {sha(chart_path)}</p>
 </body></html>'''
     report_path = ROOT / 'REPORT.html'
     report_path.write_text(report)
     receipt = {'schema': 'diffusiongemma-visible-ttt-paired-report-v1',
                'run_id': plan['run_id'], 'wall_seconds': wall,
                'host_score_sha256': sha(score_path), 'report_sha256': sha(report_path),
-               'chart_sha256': sha(chart_path),
+               'chart_sha256': sha(chart_path), 'shape_diagnostic_sha256': sha(shape_path),
                'selected_top2_delta': changed,
                'not_an_arc2_evaluation_score': True}
     (ROOT / 'REPORT_RECEIPT.json').write_text(json.dumps(receipt, indent=2) + '\n')
