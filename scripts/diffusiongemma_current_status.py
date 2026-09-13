@@ -16,6 +16,8 @@ import subprocess
 
 base = Path('/lambda/nfs/east-3/arc2026-drm/runs')
 jobs = [
+    ('visible_ttt_paired3', 'Current: ARC-1.5 visible-pair TTT, three tasks, paired 256-candidate arms', 'opencode_diffusiongemma_visible_ttt_paired3_20260913', 'arc-diffusiongemma-visible-ttt-paired3-20260913', 'output'),
+    ('visible_ttt_batch', 'Visible-pair TTT optimizer microbatch sweep', 'opencode_diffusiongemma_visible_ttt_batch_r3_20260913', 'arc-diffusiongemma-visible-ttt-batch-r3-20260913', 'output'),
     ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
     ('direct_eval', 'Direct-grid ARC-2 holdout15 smoke, no TTT', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
     ('code_batch_benchmark', 'Code generator batch-size benchmark, GH200', 'opencode_diffusiongemma_code_batch_benchmark_20260913', 'arc-diffusiongemma-code-batch-benchmark-20260913', 'benchmark'),
@@ -122,6 +124,25 @@ for key, title, run_id, container, output_name in jobs:
             else:
                 progress['total_steps'] = config['accepted_rows'] * config['epochs']
     else:
+        if key == 'visible_ttt_batch':
+            benchmark = read_json(out / 'BENCHMARK.json') or {}
+            progress['batch_sizes_tested'] = len({row.get('size') for row in benchmark.get('trials', [])})
+            progress['selected_batch_size'] = benchmark.get('selected_batch_size')
+            progress['planned_batch_sizes'] = [1, 2, 4]
+        if key == 'visible_ttt_paired3':
+            pilot = read_json(out / 'PROGRESS.json') or {}
+            progress['completed_arms'] = len(pilot.get('arms', []))
+            progress['planned_arms'] = 6
+            progress['completed_samples'] = sum(
+                sum(1 for _ in path.open()) for path in out.glob('task_*-*.jsonl'))
+            progress['planned_samples'] = 1536
+            for task_id in ('task_93', 'task_72', 'task_14'):
+                ttt = read_json(out / f'{task_id}-ttt-progress.json') or {}
+                updates = ttt.get('updates', [])
+                if updates:
+                    progress['ttt_task'] = task_id
+                    progress['ttt_updates'] = updates[-1]['update']
+                    progress['ttt_planned_updates'] = 512
         if output_name == 'benchmark':
             receipt = read_json(out / 'BENCHMARK.json') or {}
             trials = receipt.get('trials', [])
@@ -152,7 +173,7 @@ for key, title, run_id, container, output_name in jobs:
         if isinstance(records, list):
             progress['completed_queries'] = len(records)
         multi = read_json(out / 'PROGRESS.json')
-        if isinstance(multi, dict):
+        if isinstance(multi, dict) and key != 'visible_ttt_paired3':
             progress['completed_samples'] = multi.get('samples_total', multi.get('completed_samples'))
             progress['planned_samples'] = multi.get('planned_samples')
             progress['last_batch_seconds'] = multi.get('last_batch_seconds')
@@ -163,6 +184,11 @@ for key, title, run_id, container, output_name in jobs:
         challenges = read_json(root / 'data/challenges.json')
         if isinstance(challenges, dict):
             progress['total_queries'] = sum(len(task.get('test', [])) for task in challenges.values())
+            if key == 'visible_ttt_paired3':
+                ids = plan.get('task_ids', [])
+                progress['panel_tasks'] = len(ids)
+                progress['total_queries'] = sum(len(challenges[task_id].get('test', []))
+                                                for task_id in ids if task_id in challenges)
     result.append({'key': key, 'title': title, 'run_id': run_id, 'status': status,
                    'queue_process_live': live, 'container_status': docker.get('Status') if docker else None,
                    'container_exit_code': docker.get('ExitCode') if docker else None,
@@ -194,6 +220,8 @@ HOST_EXACT2_RECONSTRUCTION_DIAGNOSTIC = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-eos-exact2-recon15-20260913/HOST_DIAGNOSTIC.json')
 HOST_CODE_INSAMPLE5_DIAGNOSTIC = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-code-insample5-256-20260913/HOST_DIAGNOSTIC.json')
+HOST_VISIBLE_TTT_ROOT = Path(
+    '/media/jcole75/8T/arc2026-runs/diffusiongemma-visible-ttt-paired3-20260913')
 
 
 def diffusiongemma_current_snapshot() -> dict:
@@ -210,6 +238,23 @@ def diffusiongemma_current_snapshot() -> dict:
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
         for job in snapshot.get('jobs', []):
+            if job.get('key') == 'visible_ttt_paired3':
+                score_path = (HOST_VISIBLE_TTT_ROOT / 'HOST_FINAL_SCORE.json'
+                              if (HOST_VISIBLE_TTT_ROOT / 'HOST_FINAL_SCORE.json').is_file()
+                              else HOST_VISIBLE_TTT_ROOT / 'LIVE_SCORE.json')
+                if score_path.is_file():
+                    try:
+                        pilot = json.loads(score_path.read_text())
+                        if pilot.get('run_id') == job.get('run_id'):
+                            job['host_ttt_pilot'] = {
+                                'partial': pilot['partial'],
+                                'arms': {arm: {key: value[key] for key in
+                                        ('top1_query_hits', 'top2_query_hits',
+                                         'oracle_at_256_query_hits', 'query_denominator', 'samples')}
+                                         for arm, value in pilot['arms'].items()},
+                            }
+                    except (OSError, ValueError, KeyError, TypeError):
+                        pass
             if job.get('key') == 'code_insample5_256' and HOST_CODE_INSAMPLE5_DIAGNOSTIC.is_file():
                 try:
                     diagnostic = json.loads(HOST_CODE_INSAMPLE5_DIAGNOSTIC.read_text())
