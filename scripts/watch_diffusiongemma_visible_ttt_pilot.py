@@ -82,10 +82,44 @@ def score(records: dict[tuple[str, str], list[dict]], labels: dict) -> dict:
                              'selected_top1_hit': bool(hits and hits[0]),
                              'selected_top2_hit': any(hits),
                              'oracle_hit': hit_any})
+        curve = [{'elapsed_seconds': 0.0, 'top1_query_hits': 0,
+                  'top2_query_hits': 0, 'oracle_query_hits': 0}]
+        observed = {task_id: [] for task_id in IDS}
+        unique = {task_id: set() for task_id in IDS}
+        oracle_seen = set()
+        for row in sorted((row for task_id in IDS for row in records.get((task_id, arm), [])),
+                          key=lambda entry: entry['elapsed_seconds_since_start']):
+            task_id = row['task_id']
+            grid = row['prediction']
+            if valid_grid(grid):
+                if grid == labels[task_id][0]:
+                    oracle_seen.add(task_id)
+                key = json.dumps(grid, separators=(',', ':'))
+                if key not in unique[task_id]:
+                    unique[task_id].add(key)
+                    if len(observed[task_id]) < 2:
+                        observed[task_id].append(grid)
+            hits1 = sum(bool(observed[tid]) and observed[tid][0] == labels[tid][0]
+                        for tid in IDS)
+            hits2 = sum(any(candidate == labels[tid][0] for candidate in observed[tid])
+                        for tid in IDS)
+            if (hits1 != curve[-1]['top1_query_hits']
+                    or hits2 != curve[-1]['top2_query_hits']
+                    or len(oracle_seen) != curve[-1]['oracle_query_hits']):
+                curve.append({'elapsed_seconds': row['elapsed_seconds_since_start'],
+                              'top1_query_hits': hits1, 'top2_query_hits': hits2,
+                              'oracle_query_hits': len(oracle_seen)})
+        all_rows = [row for task_id in IDS for row in records.get((task_id, arm), [])]
+        if all_rows:
+            curve.append({'elapsed_seconds': max(row['elapsed_seconds_since_start']
+                                                 for row in all_rows),
+                          'top1_query_hits': top1, 'top2_query_hits': top2,
+                          'oracle_query_hits': oracle})
         arm_scores[arm] = {'top1_query_hits': top1, 'top2_query_hits': top2,
                            'oracle_at_256_query_hits': oracle,
                            'query_denominator': len(IDS), 'samples': count,
-                           'parsed_samples': parsed, 'per_item': per_item}
+                           'parsed_samples': parsed, 'per_item': per_item,
+                           'curve': curve}
     return arm_scores
 
 

@@ -250,7 +250,8 @@ def diffusiongemma_current_snapshot() -> dict:
                                 'partial': pilot['partial'],
                                 'arms': {arm: {key: value[key] for key in
                                         ('top1_query_hits', 'top2_query_hits',
-                                         'oracle_at_256_query_hits', 'query_denominator', 'samples')}
+                                         'oracle_at_256_query_hits', 'query_denominator',
+                                         'samples', 'curve')}
                                          for arm, value in pilot['arms'].items()},
                             }
                     except (OSError, ValueError, KeyError, TypeError):
