@@ -21,6 +21,8 @@ jobs = [
     ('code_batch_benchmark', 'Code generator batch-size benchmark, GH200', 'opencode_diffusiongemma_code_batch_benchmark_20260913', 'arc-diffusiongemma-code-batch-benchmark-20260913', 'benchmark'),
     ('code_expanded_train', 'Verified expanded code SFT, 847 fitting rows, four epochs', 'opencode_diffusiongemma_code_verified_expanded_4ep_20260913', 'arc-diffusiongemma-code-verified-expanded-4ep-20260913', 'train_run'),
     ('code_expanded_arc1_eval', 'Expanded code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_expanded_arc1eval15_20260913', 'arc-diffusiongemma-code-expanded-arc1eval15-20260913', 'generation'),
+    ('direct_arc15_batch', 'Direct-grid ARC-1.5 clean15 batch sweep (median and longest prompt)', 'opencode_diffusiongemma_direct_arc15_batch_20260913', 'arc-diffusiongemma-direct-arc15-batch-20260913', 'benchmark'),
+    ('direct_arc15_multisample', 'Direct-grid ARC-1.5 clean15, 256 samples/task after batch selection', 'opencode_diffusiongemma_direct_arc15_multisample256_20260913', 'arc-diffusiongemma-direct-arc15-multisample-20260913', 'generation'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -39,7 +41,12 @@ def queue_live(root):
     try:
         pid = int((root / 'QUEUE_PID').read_text().strip())
         command = (Path('/proc') / str(pid) / 'cmdline').read_bytes().replace(b'\0', b' ').decode()
-        return str(root / 'queue.sh') in command
+        cwd = (Path('/proc') / str(pid) / 'cwd').resolve()
+        owner = (base / 'opencode_diffusiongemma_direct_arc15_batch_20260913'
+                 if root.name == 'opencode_diffusiongemma_direct_arc15_multisample256_20260913'
+                 else root)
+        return str(owner / 'queue.sh') in command or (
+            cwd == owner and 'bash queue.sh' in command)
     except (OSError, ValueError):
         return False
 
@@ -72,6 +79,8 @@ for key, title, run_id, container, output_name in jobs:
         status = 'paused'
     elif live:
         status = 'queued'
+    elif (root / 'QUEUED').is_file():
+        status = 'queued'
     else:
         status = 'prepared' if root.is_dir() else 'missing'
     progress = {}
@@ -95,18 +104,19 @@ for key, title, run_id, container, output_name in jobs:
         plan = read_json(root / 'PLAN.json') or {}
         if output_name == 'benchmark':
             progress['batch_sizes_planned'] = len(plan.get('batch_sizes', []))
-        if plan.get('samples_per_task') and plan.get('task_count'):
+        if plan.get('samples_per_task') and (plan.get('task_count') or plan.get('task_ids')):
             progress['completed_samples'] = 0
-            progress['planned_samples'] = plan['samples_per_task'] * plan['task_count']
+            progress['planned_samples'] = plan['samples_per_task'] * (
+                plan.get('task_count') or len(plan['task_ids']))
         records = read_json(out / 'records.json')
         if isinstance(records, list):
             progress['completed_queries'] = len(records)
         multi = read_json(out / 'PROGRESS.json')
         if isinstance(multi, dict):
-            progress['completed_samples'] = multi.get('samples_total')
+            progress['completed_samples'] = multi.get('samples_total', multi.get('completed_samples'))
             progress['planned_samples'] = multi.get('planned_samples')
             progress['last_batch_seconds'] = multi.get('last_batch_seconds')
-            progress['last_batch_size'] = multi.get('last_batch_size')
+            progress['last_batch_size'] = multi.get('last_batch_size', multi.get('batch_size'))
         panel = read_json(root / 'data/PANEL.json') or {}
         if isinstance(panel.get('task_ids'), list):
             progress['panel_tasks'] = len(panel['task_ids'])
@@ -133,7 +143,11 @@ HOST_SCORES = {
 LIVE_SCORES = {
     'code_clean_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-clean-arc1eval15-20260913/LIVE_SCORE.json'),
     'code_expanded_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-expanded-arc1eval15-20260913/LIVE_SCORE.json'),
+    'direct_arc15_multisample': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-arc15-multisample256-20260913/LIVE_SCORE.json'),
 }
+
+HOST_SCORES['direct_arc15_multisample'] = Path(
+    '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-arc15-multisample256-20260913/HOST_FINAL_SCORE.json')
 
 
 def diffusiongemma_current_snapshot() -> dict:
@@ -155,15 +169,17 @@ def diffusiongemma_current_snapshot() -> dict:
             if score_path and score_path.is_file():
                 try:
                     score = json.loads(score_path.read_text())
+                    score_queries = score.get('query_count', score.get('query_denominator'))
+                    score_tasks = score.get('task_count', len(score.get('task_ids', [])))
                     if (score.get('run_id') == job.get('run_id')
-                            and score.get('task_count') == 15
-                            and score.get('query_count') == job.get('progress', {}).get('total_queries')):
+                            and score_tasks == 15
+                            and score_queries == job.get('progress', {}).get('total_queries')):
                         job['host_score'] = {
                             'partial': score_path != final_path,
                             'top1_query_hits': score['top1_query_hits'],
                             'top2_query_hits': score['top2_query_hits'],
-                            'query_count': score['query_count'],
-                            'verified_samples': score.get('verified_samples'),
+                            'query_count': score_queries,
+                            'verified_samples': score.get('verified_samples', score.get('samples_seen')),
                             'planned_samples': score.get('planned_samples'),
                             'generation_seconds': score.get('generation_seconds'),
                             'curve': [
