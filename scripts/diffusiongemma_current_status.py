@@ -30,6 +30,7 @@ jobs = [
     ('direct_eos_exact2_train', 'EOS-filled direct-grid SFT, exact-length pairs, four epochs', 'opencode_diffusiongemma_direct_eos_exact2_4ep_20260913', 'arc-diffusiongemma-direct-eos-exact2-train-20260913', 'train_run'),
     ('direct_eos_exact2_reconstruction', 'Exact-length SFT in-sample reconstruction gate, 16 samples/item on 15 training items', 'opencode_diffusiongemma_direct_eos_exact2_recon15_20260913', 'arc-diffusiongemma-direct-eos-exact2-recon15-20260913', 'generation'),
     ('code_insample5_256', 'Expanded-code SFT in-sample fit gate, 256 samples/item on five training episodes', 'opencode_diffusiongemma_code_insample5_256_20260913', 'arc-diffusiongemma-code-insample5-256-20260913', 'generation'),
+    ('direct_eos_exact2_lossdiag', 'Exact-length direct SFT content-versus-EOS training loss, 15 items', 'opencode_diffusiongemma_direct_eos_exact2_lossdiag15_20260913', 'arc-diffusiongemma-direct-eos-exact2-lossdiag15-20260913', 'output'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -50,6 +51,8 @@ def queue_live(root):
             'arc-diffusiongemma-direct-eos-exact2-recon15-queue-20260913.service',
         'opencode_diffusiongemma_code_insample5_256_20260913':
             'arc-diffusiongemma-code-insample5-256-queue-20260913.service',
+        'opencode_diffusiongemma_direct_eos_exact2_lossdiag15_20260913':
+            'arc-diffusiongemma-direct-eos-exact2-lossdiag15-queue-20260913.service',
     }
     service = queue_services.get(root.name)
     if service:
@@ -127,6 +130,10 @@ for key, title, run_id, container, output_name in jobs:
             progress['batch_sizes_tested'] = len(sizes) if sizes else len(trials)
             progress['selected_batch_size'] = receipt.get('selected_batch_size')
         plan = read_json(root / 'PLAN.json') or read_json(root / 'QUEUE_TEMPLATE.json') or {}
+        if key == 'direct_eos_exact2_lossdiag':
+            diagnostic = read_json(out / 'DIAGNOSTIC.json') or {}
+            progress['completed_observations'] = len(diagnostic.get('observations', []))
+            progress['planned_observations'] = plan.get('item_count', 0) * len(plan.get('corruption_levels', []))
         if output_name == 'benchmark':
             progress['batch_sizes_planned'] = len(plan.get('batch_sizes', []))
         if output_name == 'stress':
