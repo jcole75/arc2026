@@ -27,6 +27,7 @@ root = pathlib.Path(sys.argv[1])
 p = json.loads((root / 'PLAN.json').read_text())
 sha = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
 assert sha(root / 'data/challenges.json') == p['challenge_sha256']
+assert sha(root / 'data/PANEL.json') == p['panel_sha256']
 assert sha(root / 'benchmark.py') == p['benchmark_sha256']
 assert sha(root / 'eval_diffusiongemma_code_multisample_holdout15.py') == p['prompt_builder_sha256']
 assert len(json.loads((root / 'data/challenges.json').read_text())) == 15
