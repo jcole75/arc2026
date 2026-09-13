@@ -23,6 +23,7 @@ jobs = [
     ('code_expanded_arc1_eval', 'Expanded code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_expanded_arc1eval15_20260913', 'arc-diffusiongemma-code-expanded-arc1eval15-20260913', 'generation'),
     ('direct_arc15_batch', 'Direct-grid ARC-1.5 clean15 batch sweep (median and longest prompt)', 'opencode_diffusiongemma_direct_arc15_batch_20260913', 'arc-diffusiongemma-direct-arc15-batch-20260913', 'benchmark'),
     ('direct_arc15_multisample', 'Direct-grid ARC-1.5 clean15, 256 samples/task after batch selection', 'opencode_diffusiongemma_direct_arc15_multisample256_20260913', 'arc-diffusiongemma-direct-arc15-multisample-20260913', 'generation'),
+    ('direct_insample_reconstruction', 'Direct-grid in-sample reconstruction diagnostic, 16 samples/item on 15 training items', 'opencode_diffusiongemma_direct_insample_recon15_20260913', 'arc-diffusiongemma-direct-insample-recon15-20260913', 'generation'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -104,10 +105,13 @@ for key, title, run_id, container, output_name in jobs:
         plan = read_json(root / 'PLAN.json') or {}
         if output_name == 'benchmark':
             progress['batch_sizes_planned'] = len(plan.get('batch_sizes', []))
-        if plan.get('samples_per_task') and (plan.get('task_count') or plan.get('task_ids')):
+        samples_each = plan.get('samples_per_task', plan.get('samples_per_item'))
+        item_count = plan.get('task_count') or plan.get('item_count') or len(plan.get('task_ids', []))
+        if samples_each and item_count:
             progress['completed_samples'] = 0
-            progress['planned_samples'] = plan['samples_per_task'] * (
-                plan.get('task_count') or len(plan['task_ids']))
+            progress['planned_samples'] = samples_each * item_count
+            if key == 'direct_insample_reconstruction':
+                progress['panel_tasks'] = item_count
         records = read_json(out / 'records.json')
         if isinstance(records, list):
             progress['completed_queries'] = len(records)
@@ -148,6 +152,8 @@ LIVE_SCORES = {
 
 HOST_SCORES['direct_arc15_multisample'] = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-arc15-multisample256-20260913/HOST_FINAL_SCORE.json')
+HOST_RECONSTRUCTION_DIAGNOSTIC = Path(
+    '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-insample-recon15-20260913/HOST_DIAGNOSTIC.json')
 
 
 def diffusiongemma_current_snapshot() -> dict:
@@ -164,6 +170,17 @@ def diffusiongemma_current_snapshot() -> dict:
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
         for job in snapshot.get('jobs', []):
+            if job.get('key') == 'direct_insample_reconstruction' and HOST_RECONSTRUCTION_DIAGNOSTIC.is_file():
+                try:
+                    diagnostic = json.loads(HOST_RECONSTRUCTION_DIAGNOSTIC.read_text())
+                    if (diagnostic.get('run_id') == job.get('run_id')
+                            and diagnostic.get('not_an_arc_evaluation_score') is True):
+                        job['host_reconstruction_diagnostic'] = {
+                            key: diagnostic[key] for key in
+                            ('item_count', 'selected_top1_exact', 'selected_top2_exact', 'oracle_exact_at_16')
+                        }
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
             final_path = HOST_SCORES.get(job.get('key'))
             score_path = final_path if final_path and final_path.is_file() else LIVE_SCORES.get(job.get('key'))
             if score_path and score_path.is_file():
