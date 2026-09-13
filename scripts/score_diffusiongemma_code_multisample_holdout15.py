@@ -82,6 +82,9 @@ def verify_one(row: dict, challenges: dict, scratch_root: Path, bwrap_bin: str) 
             scratch, bwrap_bin=bwrap_bin, sandbox=True,
             sandbox_network_mode='isolated',
         )
+        error = checked.get('error') or ''
+        if error.startswith('bwrap:'):
+            raise RuntimeError(f'host sandbox infrastructure failed: {error[:400]}')
         result['training_ok'] = bool(checked.get('training_ok'))
         predictions = checked.get('candidates')
         if (result['training_ok'] and isinstance(predictions, list)

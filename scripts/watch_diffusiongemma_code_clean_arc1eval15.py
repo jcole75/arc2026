@@ -14,7 +14,7 @@ import time
 
 from diffusiongemma_current_status import diffusiongemma_current_snapshot
 from score_diffusiongemma_code_multisample_holdout15 import (
-    score_choices, select_verified, sha_bytes, source_from_raw, verify_one,
+    protocol, score_choices, select_verified, sha_bytes, source_from_raw, verify_one,
 )
 
 
@@ -84,6 +84,21 @@ def run(args) -> None:
     assert set(challenges).issubset(solutions)
     scratch = LOCAL / 'score-scratch'
     scratch.mkdir(exist_ok=True)
+    probe = protocol._run_solver_command(
+        scratch, ['/usr/bin/python3', '-c', 'import numpy, scipy; print("ARC_DEPS_OK")'],
+        bwrap_bin=str(ROOT / 'scripts/bwrap_arc_python_deps.py'),
+        sandbox=True, sandbox_network_mode='isolated', timeout_s=20,
+    )
+    if probe.returncode != 0 or 'ARC_DEPS_OK' not in probe.stdout:
+        detail = (probe.stdout + probe.stderr)[-800:]
+        atomic_json(LOCAL / 'WATCH_BLOCKED.json', {
+            'reason': 'host_sandbox_preflight_failed', 'detail': detail,
+        })
+        raise RuntimeError(f'host sandbox preflight failed: {detail}')
+    atomic_json(LOCAL / 'SANDBOX_PREFLIGHT.json', {
+        'status': 'passed', 'numpy_scipy_imported': True,
+        'network_mode': 'isolated', 'query_labels_available_only_host': True,
+    })
     verification = LOCAL / 'VERIFICATION.jsonl'
     prior = [json.loads(line) for line in verification.read_text().splitlines()] if verification.exists() else []
     expected_count = 15 * 256

@@ -44,3 +44,19 @@ def test_training_fit_with_missing_second_query_is_not_a_scored_candidate(tmp_pa
     with pytest.raises(ValueError, match='incomplete test predictions'):
         score_choices({'a': [{'predictions': [[[1]]]}]},
                       {'a': [[[1]], [[1]]]}, ['a'])
+
+
+def test_bubblewrap_failure_cannot_be_counted_as_a_bad_model_sample(tmp_path, monkeypatch):
+    monkeypatch.setattr(scorer, 'source_from_raw', lambda raw: 'def transform(grid):\n return grid\n')
+    monkeypatch.setattr(scorer.harness, 'seed_task_code_workspace',
+                        lambda task, scratch, **kwargs: scratch.mkdir())
+    monkeypatch.setattr(scorer.protocol, 'execute_task_solver',
+                        lambda scratch, **kwargs: {
+                            'training_ok': False,
+                            'error': 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted',
+                        })
+    row = {'task_id': 'a', 'sample_index': 0, 'raw_code': 'ignored',
+           'elapsed_seconds_since_start': 1.0}
+    with pytest.raises(RuntimeError, match='host sandbox infrastructure failed'):
+        scorer.verify_one(row, {'a': {'test': [{'input': [[0]]}]}},
+                          tmp_path, '/unused/bwrap')
