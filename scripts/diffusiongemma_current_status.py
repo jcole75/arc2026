@@ -29,6 +29,7 @@ jobs = [
     ('direct_eos_exact2_smoke', 'EOS-filled SFT exact-length batch-2 correctness smoke', 'opencode_diffusiongemma_direct_eos_exact2_smoke_20260913', 'arc-diffusiongemma-direct-eos-exact2-smoke-20260913', 'train_run'),
     ('direct_eos_exact2_train', 'EOS-filled direct-grid SFT, exact-length pairs, four epochs', 'opencode_diffusiongemma_direct_eos_exact2_4ep_20260913', 'arc-diffusiongemma-direct-eos-exact2-train-20260913', 'train_run'),
     ('direct_eos_exact2_reconstruction', 'Exact-length SFT in-sample reconstruction gate, 16 samples/item on 15 training items', 'opencode_diffusiongemma_direct_eos_exact2_recon15_20260913', 'arc-diffusiongemma-direct-eos-exact2-recon15-20260913', 'generation'),
+    ('code_insample5_256', 'Expanded-code SFT in-sample fit gate, 256 samples/item on five training episodes', 'opencode_diffusiongemma_code_insample5_256_20260913', 'arc-diffusiongemma-code-insample5-256-20260913', 'generation'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -173,6 +174,8 @@ HOST_RECONSTRUCTION_DIAGNOSTIC = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-insample-recon15-20260913/HOST_DIAGNOSTIC.json')
 HOST_EXACT2_RECONSTRUCTION_DIAGNOSTIC = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-eos-exact2-recon15-20260913/HOST_DIAGNOSTIC.json')
+HOST_CODE_INSAMPLE5_DIAGNOSTIC = Path(
+    '/media/jcole75/8T/arc2026-runs/diffusiongemma-code-insample5-256-20260913/HOST_DIAGNOSTIC.json')
 
 
 def diffusiongemma_current_snapshot() -> dict:
@@ -189,6 +192,18 @@ def diffusiongemma_current_snapshot() -> dict:
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
         for job in snapshot.get('jobs', []):
+            if job.get('key') == 'code_insample5_256' and HOST_CODE_INSAMPLE5_DIAGNOSTIC.is_file():
+                try:
+                    diagnostic = json.loads(HOST_CODE_INSAMPLE5_DIAGNOSTIC.read_text())
+                    if (diagnostic.get('run_id') == job.get('run_id')
+                            and diagnostic.get('not_an_arc_evaluation_score') is True):
+                        job['host_code_fit_diagnostic'] = {
+                            key: diagnostic[key] for key in
+                            ('item_count', 'sample_count', 'parseable_samples',
+                             'training_verified_samples', 'items_with_verified_program')
+                        }
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
             reconstruction_path = {
                 'direct_insample_reconstruction': HOST_RECONSTRUCTION_DIAGNOSTIC,
                 'direct_eos_exact2_reconstruction': HOST_EXACT2_RECONSTRUCTION_DIAGNOSTIC,
