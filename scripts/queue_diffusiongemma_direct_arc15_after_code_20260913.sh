@@ -28,9 +28,11 @@ for ((attempt=0; attempt<3600; attempt++)); do
 done
 [[ -f "$prior/QUEUE_TERMINAL" || -f "$prior/QUEUE_BLOCKED" ]]
 
-python3 - "$bench" "$search" "$adapter" <<'PY'
-import hashlib, json, pathlib, sys
-bench, search, adapter = map(pathlib.Path, sys.argv[1:])
+adapter_digest=$(sudo -n sha256sum "$adapter/adapter_model.safetensors")
+export DIRECT_ADAPTER_SHA256=${adapter_digest%% *}
+python3 - "$bench" "$search" <<'PY'
+import hashlib, json, os, pathlib, sys
+bench, search = map(pathlib.Path, sys.argv[1:])
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 b = json.loads((bench / 'PLAN.json').read_text())
 s = json.loads((search / 'PLAN.json').read_text())
@@ -48,7 +50,7 @@ for root, plan in ((bench, b), (search, s)):
     assert all(len(t['test']) == 1 and set(t['test'][0]) == {'input'} for t in challenges.values())
 assert sha(bench / 'benchmark.py') == b['benchmark_sha256']
 assert sha(search / 'generator.py') == s['generator_sha256']
-assert sha(adapter / 'adapter_model.safetensors') == b['adapter_sha256'] == s['adapter_sha256']
+assert os.environ['DIRECT_ADAPTER_SHA256'] == b['adapter_sha256'] == s['adapter_sha256']
 assert s['batch_benchmark_run_id'] == b['run_id']
 assert s['samples_per_task'] == 256
 PY
