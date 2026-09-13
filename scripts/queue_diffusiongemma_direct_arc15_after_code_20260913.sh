@@ -68,6 +68,7 @@ printf '%s direct-grid batch sweep started\n' "$(date -Is)" > "$bench/DISPATCHED
 exit_code=$(sudo docker wait arc-diffusiongemma-direct-arc15-batch-20260913)
 [[ "$exit_code" == 0 && -f "$bench/benchmark/COMPLETED" ]]
 cp "$bench/benchmark/BENCHMARK.json" "$search/data/BATCH_SELECTION.json"
+cp "$search/PLAN.json" "$search/data/PLAN.json"
 printf '%s direct-grid batch sweep completed\n' "$(date -Is)" > "$bench/QUEUE_TERMINAL"
 
 [[ -z "$(sudo docker ps --format '{{.Names}}')" ]]

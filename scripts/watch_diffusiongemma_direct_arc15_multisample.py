@@ -37,10 +37,11 @@ def remote(cmd: str) -> str:
 
 
 def remote_state() -> dict:
-    script = (f'test -f {REMOTE}/QUEUE_TERMINAL && echo terminal || '
-              f'test -f {REMOTE}/QUEUE_BLOCKED && echo blocked || '
-              f'test -f {REMOTE}/generation/STARTED && echo running || '
-              f'test -f {REMOTE}/QUEUED && echo queued || echo prepared')
+    script = (f'if test -f {REMOTE}/QUEUE_TERMINAL; then echo terminal; '
+              f'elif test -f {REMOTE}/QUEUE_BLOCKED; then echo blocked; '
+              f'elif test -f {REMOTE}/generation/STARTED; then echo running; '
+              f'elif test -f {REMOTE}/QUEUED; then echo queued; '
+              'else echo prepared; fi')
     status = remote(script).strip()
     assert status in {'terminal', 'blocked', 'running', 'queued', 'prepared'}
     return {'status': status}
