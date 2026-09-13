@@ -24,6 +24,7 @@ jobs = [
     ('direct_arc15_batch', 'Direct-grid ARC-1.5 clean15 batch sweep (median and longest prompt)', 'opencode_diffusiongemma_direct_arc15_batch_20260913', 'arc-diffusiongemma-direct-arc15-batch-20260913', 'benchmark'),
     ('direct_arc15_multisample', 'Direct-grid ARC-1.5 clean15, 256 samples/task after batch selection', 'opencode_diffusiongemma_direct_arc15_multisample256_20260913', 'arc-diffusiongemma-direct-arc15-multisample-20260913', 'generation'),
     ('direct_insample_reconstruction', 'Direct-grid in-sample reconstruction diagnostic, 16 samples/item on 15 training items', 'opencode_diffusiongemma_direct_insample_recon15_20260913', 'arc-diffusiongemma-direct-insample-recon15-20260913', 'generation'),
+    ('direct_eos_train_batch', 'EOS-filled direct-grid SFT training microbatch benchmark, short and long prompts', 'opencode_diffusiongemma_direct_eos_batch_20260913', 'arc-diffusiongemma-direct-eos-batch-20260913', 'benchmark'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
