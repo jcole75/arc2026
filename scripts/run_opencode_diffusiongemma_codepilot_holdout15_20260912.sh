@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root=/lambda/nfs/east-3/arc2026-drm/runs/opencode_diffusiongemma_codepilot_eval15_20260912
+root=${CODEPILOT_EVAL_ROOT:-/lambda/nfs/east-3/arc2026-drm/runs/opencode_diffusiongemma_codepilot_eval15_20260912}
 source_bundle=/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_fc_thinking_repair_n30_c8_seed1846_20260912/bundle
 python=/lambda/nfs/east-3/arc2026-drm/venv/bin/python
 
