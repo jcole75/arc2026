@@ -13,7 +13,8 @@ import re
 
 
 CODE_BLOCK = re.compile(r'```(?:python)?\s*\n(.*?)```', re.IGNORECASE | re.DOTALL)
-GRID_ROW = re.compile(r'(?m)^\s*(?:[0-9] +){2,}[0-9] *$')
+GRID_HEADER = re.compile(r'^(?:Test )?(?:Input|Output):$')
+LETTER_ROW = re.compile(r'^[a-j]+$')
 PREFIX = ('Find the ARC transformation from the examples. Write Python '
           'def transform(grid) that returns a grid of integer colors.\n'
           'Grid symbols encode color integers: '
@@ -22,10 +23,29 @@ PREFIX = ('Find the ARC transformation from the examples. Write Python '
 
 
 def compact_grid_rows(text: str) -> tuple[str, int]:
-    return GRID_ROW.subn(
-        lambda match: ''.join('abcdefghij'[int(char)] for char in match.group(0) if char.isdigit()),
-        text,
-    )
+    """Normalize every numeric grid row, including one- and two-cell rows.
+
+    The original regex required at least three cells, leaving short boards in
+    spaced digits while the prompt claimed all grids used lowercase letters.
+    Only rows inside labeled ARC grid blocks are converted.
+    """
+    converted = 0
+    output = []
+    inside_grid = False
+    for line in text.splitlines(keepends=True):
+        content = line.strip()
+        if GRID_HEADER.fullmatch(content):
+            inside_grid = True
+        elif inside_grid and not content:
+            inside_grid = False
+        elif inside_grid and content and all(char in '0123456789 ' for char in content):
+            digits = [char for char in content if char.isdigit()]
+            line = ''.join('abcdefghij'[int(char)] for char in digits) + ('\n' if line.endswith('\n') else '')
+            converted += 1
+        elif inside_grid and not LETTER_ROW.fullmatch(content):
+            inside_grid = False
+        output.append(line)
+    return ''.join(output), converted
 
 
 def executable_code(content: str) -> str | None:
