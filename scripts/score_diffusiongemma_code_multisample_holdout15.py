@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -70,6 +71,11 @@ def verify_one(row: dict, challenges: dict, scratch_root: Path, bwrap_bin: str) 
     }
     if code is None:
         result['error'] = 'unparseable_transform'
+        return result
+    transform = next(node for node in ast.parse(code).body
+                     if isinstance(node, ast.FunctionDef) and node.name == 'transform')
+    if not any(isinstance(node, ast.Return) for node in ast.walk(transform)):
+        result['error'] = 'missing_return_statement'
         return result
     scratch = scratch_root / f'{row["task_id"]}-{row["sample_index"]:04d}'
     assert not scratch.exists(), 'verification scratch must be fresh'

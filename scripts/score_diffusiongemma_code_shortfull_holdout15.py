@@ -30,7 +30,6 @@ def source_from_raw(raw: str) -> str | None:
         except SyntaxError:
             continue
         if any(isinstance(node, ast.FunctionDef) and node.name == 'transform'
-               and any(isinstance(child, ast.Return) for child in ast.walk(node))
                for node in tree.body):
             return option.rstrip() + '\n'
     return None

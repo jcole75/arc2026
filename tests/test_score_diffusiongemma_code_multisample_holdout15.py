@@ -86,8 +86,24 @@ def test_candidate_timeout_is_recorded_without_stopping_incremental_scoring(tmp_
 
 def test_syntactically_complete_but_returnless_transform_is_rejected():
     raw = 'def transform(grid):\n    while grid:\n        grid = grid[1:]\n'
-    assert scorer.source_from_raw(raw) is None
+    assert scorer.source_from_raw(raw) is not None
     assert scorer.source_from_raw('def transform(grid):\n    return grid\n') is not None
+
+
+def test_returnless_transform_is_invalid_without_starting_sandbox(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError('sandbox should not start')
+
+    monkeypatch.setattr(scorer.harness, 'seed_task_code_workspace', unexpected)
+    row = {'task_id': 'a', 'sample_index': 5,
+           'raw_code': 'def transform(grid):\n    while grid:\n        grid = grid[1:]\n',
+           'elapsed_seconds_since_start': 6.0}
+    outcome = scorer.verify_one(row, {'a': {'test': [{'input': [[0]]}]}},
+                                tmp_path, '/unused/bwrap')
+    assert outcome['parseable_code'] and not outcome['training_ok']
+    assert outcome['source_sha256']
+    assert outcome['error'] == 'missing_return_statement'
+    assert not (tmp_path / 'a-0005').exists()
 
 
 def test_host_verifier_applies_candidate_timeout_to_both_execution_phases(tmp_path, monkeypatch):
