@@ -45,6 +45,18 @@ def select_verified(outcomes: list[dict], panel_ids: list[str]) -> dict[str, lis
     return selected
 
 
+def score_choices(choices_by_task: dict[str, list[dict]], solutions: dict,
+                  panel_ids: list[str]) -> tuple[int, int]:
+    top1 = top2 = 0
+    for tid in panel_ids:
+        choices = choices_by_task[tid]
+        for test_index, label in enumerate(solutions[tid]):
+            hits = [entry['predictions'][test_index] == label for entry in choices]
+            top1 += bool(hits and hits[0])
+            top2 += any(hits)
+    return top1, top2
+
+
 def verify_one(row: dict, challenges: dict, scratch_root: Path, bwrap_bin: str) -> dict:
     code = source_from_raw(row.get('raw_code') or '')
     result = {
@@ -171,7 +183,36 @@ def main() -> None:
         per_task.append({'task_id': tid, 'verified_distinct_candidates': len(choices),
                          'top1_query_hits': hits1, 'top2_query_hits': hits2,
                          'query_count': len(challenges[tid]['test']), 'selected': choices})
+    assert (top1, top2) == score_choices(selected, solutions, plan['panel_ids'])
+    timeline_selected = {tid: [] for tid in plan['panel_ids']}
+    timeline_seen = {tid: set() for tid in plan['panel_ids']}
+    curve = [{'elapsed_seconds_since_generator_start': 0.0,
+              'generated_samples': 0, 'top1_query_hits': 0,
+              'top2_query_hits': 0, 'query_denominator': query_count}]
+    for index, row in enumerate(prior):
+        tid = row['task_id']
+        predictions = row.get('predictions')
+        if not row['training_ok'] or not isinstance(predictions, list):
+            continue
+        key = json.dumps(predictions, separators=(',', ':'))
+        if key in timeline_seen[tid]:
+            continue
+        timeline_seen[tid].add(key)
+        if len(timeline_selected[tid]) >= 2:
+            continue
+        timeline_selected[tid].append({'predictions': predictions})
+        at_top1, at_top2 = score_choices(timeline_selected, solutions, plan['panel_ids'])
+        curve.append({'elapsed_seconds_since_generator_start': row['elapsed_seconds_since_start'],
+                      'generated_samples': index + 1, 'top1_query_hits': at_top1,
+                      'top2_query_hits': at_top2, 'query_denominator': query_count})
+    assert (top1, top2) == score_choices(timeline_selected, solutions, plan['panel_ids'])
     assert not args.output.exists()
+    generation_seconds = float((args.generated_root / 'COMPLETED').read_text()) \
+        - float((args.generated_root / 'STARTED').read_text())
+    curve.append({'elapsed_seconds_since_generator_start': generation_seconds,
+                  'generated_samples': len(records), 'top1_query_hits': top1,
+                  'top2_query_hits': top2, 'query_denominator': query_count,
+                  'terminal': True})
     args.output.write_text(json.dumps({
         'schema': 'diffusiongemma-code-multisample-host-score-v1',
         'run_id': plan['run_id'], 'task_count': 15, 'query_count': query_count,
@@ -185,9 +226,9 @@ def main() -> None:
         'training_verified_samples': sum(x['training_ok'] for x in prior),
         'top1_query_hits': top1, 'top2_query_hits': top2,
         'selection': plan['selection'],
-        'generation_seconds': float((args.generated_root / 'COMPLETED').read_text())
-                              - float((args.generated_root / 'STARTED').read_text()),
-        'per_task': per_task,
+        'clock_basis': 'generator STARTED to COMPLETED; offline verification and container startup excluded',
+        'generation_seconds': generation_seconds,
+        'curve': curve, 'per_task': per_task,
     }, indent=2) + '\n')
     print(json.dumps({'top1_query_hits': top1, 'top2_query_hits': top2,
                       'query_count': query_count,

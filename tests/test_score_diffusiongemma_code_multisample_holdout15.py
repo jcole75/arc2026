@@ -1,4 +1,4 @@
-from scripts.score_diffusiongemma_code_multisample_holdout15 import select_verified
+from scripts.score_diffusiongemma_code_multisample_holdout15 import score_choices, select_verified
 
 
 def test_first_two_distinct_training_verified_predictions_are_selected_without_labels():
@@ -16,3 +16,4 @@ def test_first_two_distinct_training_verified_predictions_are_selected_without_l
     ]
     selected = select_verified(rows, ['a'])
     assert [entry['sample_index'] for entry in selected['a']] == [1, 3]
+    assert score_choices(selected, {'a': [[[2]]]}, ['a']) == (0, 1)
