@@ -695,19 +695,22 @@ async function updateDiffusionGemmaCurrent(){
   const order={running:0,queued:1,failed:2,completed:3,paused:4,prepared:5,missing:6};
   const ordered=[...jobs].sort((a,b)=>(order[a.status]??7)-(order[b.status]??7));
   preserveRefreshViewport(()=>{
-   panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score||job.host_reconstruction_diagnostic||job.host_code_fit_diagnostic||job.host_ttt_pilot);
+   panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score||job.host_reconstruction_diagnostic||job.host_code_fit_diagnostic||job.host_ttt_pilot||job.host_stop_ablation);
    const reconstruction=jobs.find(job=>job.key==='direct_insample_reconstruction');
    const exactTrain=jobs.find(job=>job.key==='direct_eos_exact2_train');
    const pilot=jobs.find(job=>job.key==='visible_ttt_paired3');
-   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · GH200 current: ${pilot?.status||'not observed'} paired visible-pair TTT on three source-disjoint ARC-1.5 tasks, 512 updates/task, 256 candidates before and after. Measured optimizer batch 2; batch 4 OOM on the long prompt. Corrected four-epoch SFT: ${exactTrain?.status||'not observed'}; in-sample reconstruction ${reconstruction?.status||'not observed'} (1/15 selected top-2, not an ARC score). ARC-2 no-TTT evaluation is paused. Query labels remain host-side.`;
+   const stop=jobs.find(job=>job.key==='exact2_stop_ablation5');
+   const active=jobs.find(job=>job.status==='running');
+   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · GH200 current: ${active?.title||'no active job'}. Paired visible-pair TTT: ${pilot?.status||'not observed'}, 0/3 exact top-2 in each arm on three source-disjoint ARC-1.5 tasks. In-sample stopping ablation: ${stop?.status||'not observed'}${stop?.host_stop_ablation?` · ${stop.host_stop_ablation.identical_paired_raw_outputs}/80 paired outputs identical, 0/5 exact`:''}. Corrected four-epoch SFT: ${exactTrain?.status||'not observed'}; in-sample reconstruction ${reconstruction?.status||'not observed'} (1/15 selected top-2, not an ARC score). ARC-2 no-TTT evaluation is paused. Query labels remain host-side.`;
    const table=document.createElement('table'),head=document.createElement('thead'),header=document.createElement('tr');
    for(const label of ['Job','State','Progress','Run ID']){const cell=document.createElement('th');cell.textContent=label;header.append(cell)}
    head.append(header);table.append(head);
    const body=document.createElement('tbody');
    for(const job of ordered){
     const row=document.createElement('tr'),progress=job.progress||{};
-    const score=job.host_score,diagnostic=job.host_reconstruction_diagnostic,codeFit=job.host_code_fit_diagnostic,ttt=job.host_ttt_pilot;
-    const detail=ttt?`ARC-1.5 paired pilot, ${ttt.partial?'interim':'final'} (not ARC-2) · baseline top-2 ${ttt.arms.baseline.top2_query_hits}/3, oracle ${ttt.arms.baseline.oracle_at_256_query_hits}/3 after ${ttt.arms.baseline.samples} samples · TTT top-2 ${ttt.arms.ttt512.top2_query_hits}/3, oracle ${ttt.arms.ttt512.oracle_at_256_query_hits}/3 after ${ttt.arms.ttt512.samples} samples · ${progress.completed_samples||0}/${progress.planned_samples||1536} total candidates${progress.current_task?` · now ${progress.current_task} ${progress.current_arm}`:''}${progress.ttt_updates?` · adaptation ${progress.ttt_updates}/${progress.ttt_planned_updates}`:''}`:
+    const score=job.host_score,diagnostic=job.host_reconstruction_diagnostic,codeFit=job.host_code_fit_diagnostic,ttt=job.host_ttt_pilot,stop=job.host_stop_ablation;
+    const detail=stop?`In-sample stop-rule ablation, not an ARC score · ${stop.identical_paired_raw_outputs}/${stop.paired_raw_outputs} paired raw outputs identical · default top-2 ${stop.arms.default_stop.top2_exact}/5, full-64 top-2 ${stop.arms.full_64_steps.top2_exact}/5 · ${stop.wall_seconds.toFixed(1)} s run wall`:
+     ttt?`ARC-1.5 paired pilot, ${ttt.partial?'interim':'final'} (not ARC-2) · baseline top-2 ${ttt.arms.baseline.top2_query_hits}/3, oracle ${ttt.arms.baseline.oracle_at_256_query_hits}/3 after ${ttt.arms.baseline.samples} samples · TTT top-2 ${ttt.arms.ttt512.top2_query_hits}/3, oracle ${ttt.arms.ttt512.oracle_at_256_query_hits}/3 after ${ttt.arms.ttt512.samples} samples · ${progress.completed_samples||0}/${progress.planned_samples||1536} total candidates${progress.current_task?` · now ${progress.current_task} ${progress.current_arm}`:''}${progress.ttt_updates?` · adaptation ${progress.ttt_updates}/${progress.ttt_planned_updates}`:''}`:
      codeFit?`In-sample code fit only (not ARC eval) · ${codeFit.training_verified_samples}/${codeFit.sample_count} training-verified programs · ${codeFit.items_with_verified_program}/${codeFit.item_count} items with a verified program`:
      diagnostic?`In-sample reconstruction only (not ARC eval) · selected top-1 ${diagnostic.selected_top1_exact}/${diagnostic.item_count} · top-2 ${diagnostic.selected_top2_exact}/${diagnostic.item_count} · oracle-at-16 ${diagnostic.oracle_exact_at_16}/${diagnostic.item_count}`:
      score?`${score.partial?'interim host score':'final host score'} · ${job.key==='direct_arc15_multisample'?'exact ARC-1.5':'official-equivalent'} top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.partial?` · ${score.verified_samples||0}/${score.planned_samples||'?'} ${job.key==='direct_arc15_multisample'?'grids sampled':'candidates verified'}`:''}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
@@ -778,7 +781,7 @@ function paintDiffusionGemmaHeader(){
  const age=snapshot?.observed_utc?Math.max(0,Date.now()-Date.parse(snapshot.observed_utc))/1000:Infinity;
  if(age>45)return;
  const running=(snapshot.jobs||[]).find(job=>job.status==='running');
- if(!running)return;
+ if(!running){el('live-status-gh200').textContent='GH200: no active DiffusionGemma job';el('live-status-queue').textContent=`QUEUE: ${snapshot.jobs.filter(job=>job.status==='queued').length} DiffusionGemma follow-up jobs`;return}
  const p=running.progress||{},queued=snapshot.jobs.filter(job=>job.status==='queued').length;
  el('live-status-gh200').textContent=`GH200: RUNNING · DiffusionGemma ${running.title}${p.current_task?` · ${p.current_task} ${p.current_arm}`:''}${p.ttt_updates?` ${p.ttt_updates}/${p.ttt_planned_updates} updates`:p.total_steps?` · ${p.step??0}/${p.total_steps} updates`:''}`;
  el('live-status-queue').textContent=`QUEUE: ${queued} DiffusionGemma follow-up jobs`;
@@ -786,3 +789,20 @@ function paintDiffusionGemmaHeader(){
 setInterval(paintDiffusionGemmaHeader,1000);
 setInterval(updateDiffusionGemmaCurrent,15000);updateDiffusionGemmaCurrent();
 </script></body></html>
+   const stopping=ordered.find(item=>item.key==='exact2_stop_ablation5'&&item.host_stop_ablation);
+   if(stopping){
+    const arms=stopping.host_stop_ablation.arms,allPoints=[...(arms.default_stop?.curve||[]),...(arms.full_64_steps?.curve||[])];
+    if(allPoints.length){
+     const maxX=Math.max(1,...allPoints.map(point=>Number(point.elapsed_seconds)||0));
+     const card=document.createElement('div');card.className='notice';
+     const title=document.createElement('strong');title.textContent='In-sample adaptive-stop ablation · selected top-2 over run time (5 trained items; not ARC score)';card.append(title);
+     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 620 160');svg.setAttribute('role','img');svg.setAttribute('aria-label','Selected top-two exact training items over run time; green default stopping, blue full 64 steps');svg.style.cssText='display:block;width:100%;max-width:760px;height:auto';
+     const axes=document.createElementNS(svg.namespaceURI,'path');axes.setAttribute('d','M30 12 V125 H600');axes.setAttribute('fill','none');axes.setAttribute('stroke','#74869c');svg.append(axes);
+     for(const [arm,color] of [['default_stop','#42d392'],['full_64_steps','#7dd3fc']]){
+      const points=arms[arm]?.curve||[];if(!points.length)continue;
+      const line=document.createElementNS(svg.namespaceURI,'polyline');line.setAttribute('points',points.map(point=>`${30+560*Number(point.elapsed_seconds)/maxX},${118-90*Number(point.top2_hits)/5}`).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke',color);line.setAttribute('stroke-width','3');svg.append(line);
+     }
+     for(const [x,y,label] of [[32,145,'0'],[520,145,`${maxX.toFixed(1)} s`],[35,22,'5 hits']]){const marker=document.createElementNS(svg.namespaceURI,'text');marker.setAttribute('x',x);marker.setAttribute('y',y);marker.setAttribute('fill','#9aaabe');marker.setAttribute('font-size','12');marker.textContent=label;svg.append(marker)}
+     card.append(svg);const note=document.createElement('span');note.className='muted small';note.textContent=`Green: default stopping; blue: full 64 steps. ${stopping.host_stop_ablation.identical_paired_raw_outputs}/80 paired raw outputs identical. Training episodes only.`;card.append(note);chartCards.unshift(card);
+    }
+   }

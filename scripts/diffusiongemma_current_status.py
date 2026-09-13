@@ -16,7 +16,8 @@ import subprocess
 
 base = Path('/lambda/nfs/east-3/arc2026-drm/runs')
 jobs = [
-    ('visible_ttt_paired3', 'Current: ARC-1.5 visible-pair TTT, three tasks, paired 256-candidate arms', 'opencode_diffusiongemma_visible_ttt_paired3_20260913', 'arc-diffusiongemma-visible-ttt-paired3-20260913', 'output'),
+    ('exact2_stop_ablation5', 'In-sample DiffusionGemma adaptive-stop ablation, five training episodes', 'opencode_diffusiongemma_exact2_stop_ablation5_20260913', 'arc-diffusiongemma-exact2-stop-ablation5-20260913', 'output'),
+    ('visible_ttt_paired3', 'ARC-1.5 visible-pair TTT, three tasks, paired 256-candidate arms', 'opencode_diffusiongemma_visible_ttt_paired3_20260913', 'arc-diffusiongemma-visible-ttt-paired3-20260913', 'output'),
     ('visible_ttt_batch', 'Visible-pair TTT optimizer microbatch sweep', 'opencode_diffusiongemma_visible_ttt_batch_r3_20260913', 'arc-diffusiongemma-visible-ttt-batch-r3-20260913', 'output'),
     ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
     ('direct_eval', 'Direct-grid ARC-2 holdout15 smoke, no TTT', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
@@ -49,6 +50,8 @@ def read_json(path):
 
 def queue_live(root):
     queue_services = {
+        'opencode_diffusiongemma_exact2_stop_ablation5_20260913':
+            'arc-diffusiongemma-exact2-stop-ablation5-20260913.service',
         'opencode_diffusiongemma_direct_eos_exact2_recon15_20260913':
             'arc-diffusiongemma-direct-eos-exact2-recon15-queue-20260913.service',
         'opencode_diffusiongemma_code_insample5_256_20260913':
@@ -187,6 +190,10 @@ for key, title, run_id, container, output_name in jobs:
             progress['planned_samples'] = multi.get('planned_samples')
             progress['last_batch_seconds'] = multi.get('last_batch_seconds')
             progress['last_batch_size'] = multi.get('last_batch_size', multi.get('batch_size'))
+            if key == 'exact2_stop_ablation5':
+                progress['current_item'] = multi.get('item_id')
+                progress['current_arm'] = multi.get('arm')
+                progress['panel_tasks'] = plan.get('item_count')
         panel = read_json(root / 'data/PANEL.json') or {}
         if isinstance(panel.get('task_ids'), list):
             progress['panel_tasks'] = len(panel['task_ids'])
@@ -231,6 +238,8 @@ HOST_CODE_INSAMPLE5_DIAGNOSTIC = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-code-insample5-256-20260913/HOST_DIAGNOSTIC.json')
 HOST_VISIBLE_TTT_ROOT = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-visible-ttt-paired3-20260913')
+HOST_STOP_ABLATION_DIAGNOSTIC = Path(
+    '/media/jcole75/8T/arc2026-runs/diffusiongemma-exact2-stop-ablation5-20260913/HOST_DIAGNOSTIC.json')
 
 
 def diffusiongemma_current_snapshot() -> dict:
@@ -247,6 +256,23 @@ def diffusiongemma_current_snapshot() -> dict:
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
         for job in snapshot.get('jobs', []):
+            if job.get('key') == 'exact2_stop_ablation5' and HOST_STOP_ABLATION_DIAGNOSTIC.is_file():
+                try:
+                    diagnostic = json.loads(HOST_STOP_ABLATION_DIAGNOSTIC.read_text())
+                    if (diagnostic.get('run_id') == job.get('run_id')
+                            and diagnostic.get('not_an_arc_evaluation_score') is True):
+                        job['host_stop_ablation'] = {
+                            'item_count': diagnostic['previously_trained_item_count'],
+                            'identical_paired_raw_outputs': diagnostic['identical_paired_raw_outputs'],
+                            'paired_raw_outputs': diagnostic['paired_raw_outputs'],
+                            'wall_seconds': diagnostic['wall_seconds'],
+                            'arms': {arm: {key: value[key] for key in
+                                     ('top1_exact', 'top2_exact', 'oracle_exact_at_16',
+                                      'parsed_samples', 'same_shape_samples', 'curve')}
+                                     for arm, value in diagnostic['arms'].items()},
+                        }
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
             if job.get('key') == 'visible_ttt_paired3':
                 score_path = (HOST_VISIBLE_TTT_ROOT / 'HOST_FINAL_SCORE.json'
                               if (HOST_VISIBLE_TTT_ROOT / 'HOST_FINAL_SCORE.json').is_file()
