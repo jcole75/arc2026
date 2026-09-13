@@ -47,6 +47,10 @@ def finish() -> None:
         score = json.loads(existing_score.read_text())
         assert score['not_an_arc_evaluation_score'] is True
         assert score['records_sha256'] == remote_sha
+        if not (LOCAL / 'REPORT_RECEIPT.json').is_file():
+            command(['/usr/bin/python3',
+                     '/home/jcole75/arc2026/scripts/report_diffusiongemma_direct_exact2_reconstruction.py'],
+                    timeout=120)
         (LOCAL / 'WATCH_TERMINAL').write_text(str(time.time()) + '\n')
         return
     local_records = LOCAL / 'generation/records.jsonl'
@@ -73,6 +77,10 @@ def finish() -> None:
     score = json.loads((LOCAL / 'HOST_DIAGNOSTIC.json').read_text())
     assert score['not_an_arc_evaluation_score'] is True
     assert score['records_sha256'] == remote_sha
+    command(['/usr/bin/python3',
+             '/home/jcole75/arc2026/scripts/report_diffusiongemma_direct_exact2_reconstruction.py'],
+            timeout=120)
+    assert (LOCAL / 'REPORT_RECEIPT.json').is_file()
     (LOCAL / 'WATCH_TERMINAL').write_text(str(time.time()) + '\n')
 
 
