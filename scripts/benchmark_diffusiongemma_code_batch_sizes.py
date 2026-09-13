@@ -59,7 +59,9 @@ def main() -> None:
                'max_new_tokens': 256, 'max_denoising_steps': 64,
                'gpu_total_gib': total_gib, 'trials': [], 'selected_batch_size': None}
     write(receipt)
-    for batch_size in (1, 2, 4, 8, 16):
+    # Continue beyond 16 if capacity permits; a sample-search throughput optimum
+    # is not necessarily the batch size that merely fits in memory.
+    for batch_size in (1, 2, 4, 8, 16, 24, 32, 48, 64):
         case_results = []
         failed = None
         for prompt_tokens, task_id, ids, _skipped in representatives:

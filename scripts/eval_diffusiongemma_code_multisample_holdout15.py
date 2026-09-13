@@ -77,7 +77,7 @@ def main() -> None:
         requested_batch = int(selection['selected_batch_size'])
     else:
         requested_batch = int(plan['batch_size'])
-    assert 1 <= requested_batch <= 16 and samples_per_task >= 2
+    assert 1 <= requested_batch <= 64 and samples_per_task >= 2
 
     started = time.time()
     (OUT / 'STARTED').write_text(str(started) + '\n')

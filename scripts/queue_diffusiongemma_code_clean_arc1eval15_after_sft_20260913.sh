@@ -39,7 +39,7 @@ assert epoch['epoch'] == 4 and epoch['steps_total'] == 4 * config['accepted_rows
 assert plan['panel_ids'] == panel['task_ids'] and set(challenges) == set(plan['panel_ids'])
 assert plan['samples_per_task'] == 256 and plan['batch_size_policy'] == 'benchmark'
 assert plan['benchmark_run_id'] == receipt['source_run_id']
-assert receipt['selected_batch_size'] in (1, 2, 4, 8, 16)
+assert receipt['selected_batch_size'] in (1, 2, 4, 8, 16, 24, 32, 48, 64)
 assert sha(root / 'data/challenges.json') == plan['challenge_sha256']
 assert sha(root / 'data/PANEL.json') == plan['panel_sha256']
 assert sha(root / 'generator.py') == plan['generator_sha256']

@@ -694,7 +694,7 @@ async function updateDiffusionGemmaCurrent(){
   const jobs=Array.isArray(snapshot.jobs)?snapshot.jobs:[];
   preserveRefreshViewport(()=>{
    panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score);
-   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · current GH200 chain: direct-grid SFT, batch benchmark, verified code SFT, then source-disjoint ARC-1 code search. Earlier ARC-2 results are smoke tests; scores appear after host-side scoring.`;
+   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · current GH200 chain: direct-grid SFT, code-generation batch benchmark, verified code SFT, then source-disjoint ARC-1 code search. The unadapted ARC-2 smoke is deferred; live host scores appear during the code search.`;
    const table=document.createElement('table'),head=document.createElement('thead'),header=document.createElement('tr');
    for(const label of ['Job','State','Progress','Run ID']){const cell=document.createElement('th');cell.textContent=label;header.append(cell)}
    head.append(header);table.append(head);
@@ -702,12 +702,12 @@ async function updateDiffusionGemmaCurrent(){
    for(const job of jobs){
     const row=document.createElement('tr'),progress=job.progress||{};
     const score=job.host_score;
-    const detail=score?`official top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
-     progress.batch_sizes_tested!=null?`${progress.batch_sizes_tested}/5 batch sizes tested${progress.selected_batch_size?` · selected ${progress.selected_batch_size}`:''}`:
+    const detail=score?`${score.partial?'interim host score':'final host score'} · official-equivalent top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.partial?` · ${score.verified_samples||0}/${score.planned_samples||'?'} candidates verified`:''}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
+     progress.batch_sizes_tested!=null?`${progress.batch_sizes_tested}/${progress.batch_sizes_planned||'?'} batch sizes tested${progress.selected_batch_size?` · selected ${progress.selected_batch_size}`:''}`:
      progress.completed_samples!=null?`${progress.completed_samples}/${progress.planned_samples??'—'} code samples · last batch ${progress.last_batch_size??'—'} in ${Number(progress.last_batch_seconds||0).toFixed(1)} s`:
      progress.total_steps?`${progress.step??0}/${progress.total_steps} updates · epoch ${progress.epoch??'—'}`:
      progress.completed_queries!=null?`${progress.completed_queries} queries generated${progress.total_queries?` / ${progress.total_queries}`:''}`:
-     progress.panel_tasks?`${progress.panel_tasks} ARC-2 evaluation tasks`:'—';
+     progress.panel_tasks?`${progress.panel_tasks} ${job.key?.includes('arc1')?'ARC-1':'ARC-2'} evaluation tasks`:'—';
     for(const value of [job.title||job.key,job.status||'unknown',detail,job.run_id||'']){
      const cell=document.createElement('td');cell.textContent=value;
      if(value===job.status&&job.status==='failed')cell.classList.add('bad');
@@ -723,7 +723,7 @@ async function updateDiffusionGemmaCurrent(){
     const maxY=Math.max(1,...points.map(point=>Number(point.top2_query_hits)||0));
     const card=document.createElement('div');card.className='notice';
     const title=document.createElement('strong');
-    title.textContent=`${job.title} · official-equivalent top-2 ${score.top2_query_hits}/${score.query_count} over generator time`;
+    title.textContent=`${job.title} · ${score.partial?'interim':'final'} official-equivalent top-2 ${score.top2_query_hits}/${score.query_count} over generator time`;
     card.append(title);
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 620 160');svg.setAttribute('role','img');

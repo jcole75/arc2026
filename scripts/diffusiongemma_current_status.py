@@ -91,6 +91,8 @@ for key, title, run_id, container, output_name in jobs:
             progress['batch_sizes_tested'] = len(receipt.get('trials', []))
             progress['selected_batch_size'] = receipt.get('selected_batch_size')
         plan = read_json(root / 'PLAN.json') or {}
+        if output_name == 'benchmark':
+            progress['batch_sizes_planned'] = len(plan.get('batch_sizes', []))
         if plan.get('samples_per_task') and plan.get('task_count'):
             progress['completed_samples'] = 0
             progress['planned_samples'] = plan['samples_per_task'] * plan['task_count']
@@ -125,6 +127,10 @@ HOST_SCORES = {
     'code_clean_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-clean-arc1eval15-20260913/HOST_SCORE.json'),
 }
 
+LIVE_SCORES = {
+    'code_clean_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-clean-arc1eval15-20260913/LIVE_SCORE.json'),
+}
+
 
 def diffusiongemma_current_snapshot() -> dict:
     try:
@@ -140,7 +146,8 @@ def diffusiongemma_current_snapshot() -> dict:
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
         for job in snapshot.get('jobs', []):
-            score_path = HOST_SCORES.get(job.get('key'))
+            final_path = HOST_SCORES.get(job.get('key'))
+            score_path = final_path if final_path and final_path.is_file() else LIVE_SCORES.get(job.get('key'))
             if score_path and score_path.is_file():
                 try:
                     score = json.loads(score_path.read_text())
@@ -148,9 +155,12 @@ def diffusiongemma_current_snapshot() -> dict:
                             and score.get('task_count') == 15
                             and score.get('query_count') == job.get('progress', {}).get('total_queries')):
                         job['host_score'] = {
+                            'partial': score_path != final_path,
                             'top1_query_hits': score['top1_query_hits'],
                             'top2_query_hits': score['top2_query_hits'],
                             'query_count': score['query_count'],
+                            'verified_samples': score.get('verified_samples'),
+                            'planned_samples': score.get('planned_samples'),
                             'generation_seconds': score.get('generation_seconds'),
                             'curve': [
                                 {'elapsed_seconds': point['elapsed_seconds_since_generator_start'],

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 base=/lambda/nfs/east-3/arc2026-drm/runs
-direct=$base/opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913
+direct=$base/opencode_diffusiongemma_direct_allfamilies2_4ep_20260913
+direct_container=arc-diffusiongemma-direct-allfamilies2-4ep-20260913
 train=$base/opencode_diffusiongemma_code_shortfull_4ep_20260913
 root=$base/opencode_diffusiongemma_code_batch_benchmark_20260913
 model=/lambda/nfs/east-3/arc2026-models/diffusiongemma-26B-A4B-it-f7f5b7f5/model
@@ -10,13 +11,14 @@ container=arc-diffusiongemma-code-batch-benchmark-20260913
 
 test -f "$root/PLAN.json"
 test ! -e "$root/benchmark/STARTED"
-printf '%s\n' "$(date -Is) queued after direct-grid evaluation" > "$root/QUEUED"
-for ((attempt=0; attempt<1800; attempt++)); do
-  [[ -f "$direct/QUEUE_TERMINAL" || -f "$direct/QUEUE_BLOCKED" ]] && break
-  sleep 10
-done
-if [[ ! -f "$direct/QUEUE_TERMINAL" && ! -f "$direct/QUEUE_BLOCKED" ]]; then
-  printf '%s\n' "$(date -Is) direct-grid predecessor did not terminate" > "$root/QUEUE_BLOCKED"
+printf '%s\n' "$(date -Is) queued after direct-grid training; ARC-2 no-TTT smoke deferred" > "$root/QUEUED"
+if [[ ! -f "$direct/DIRECT_CONTAINER_ID" ]]; then
+  printf '%s\n' "$(date -Is) direct-grid training was not dispatched" > "$root/QUEUE_BLOCKED"
+  exit 1
+fi
+direct_exit=$(sudo docker wait "$direct_container")
+if [[ "$direct_exit" != 0 ]] || [[ ! -f "$direct/train_run/COMPLETED" ]]; then
+  printf '%s\n' "$(date -Is) direct-grid training did not complete cleanly; exit=$direct_exit" > "$root/QUEUE_BLOCKED"
   exit 1
 fi
 python3 - "$root" <<'PY'
