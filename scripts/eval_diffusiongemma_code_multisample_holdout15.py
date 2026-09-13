@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample one task-level code pool per ARC-2 task; never read query labels."""
+"""Sample one task-level code pool per ARC task; never read query labels."""
 
 from __future__ import annotations
 
@@ -60,18 +60,32 @@ def main() -> None:
     plan = json.loads(PLAN.read_text())
     panel = json.loads(PANEL.read_text())
     challenges = json.loads(CHALLENGES.read_text())
-    assert plan['schema'] == 'diffusiongemma-code-multisample-holdout15-v1'
+    assert plan['schema'] in {
+        'diffusiongemma-code-multisample-holdout15-v1',
+        'diffusiongemma-code-multisample-panel-v1',
+    }
     assert len(panel['task_ids']) == 15 and plan['panel_ids'] == panel['task_ids']
     assert set(challenges) == set(panel['task_ids'])
     assert hashlib.sha256(CHALLENGES.read_bytes()).hexdigest() == plan['challenge_sha256']
     assert all(all(set(item) == {'input'} for item in task['test'])
                for task in challenges.values()), 'query labels in generator input'
     samples_per_task = int(plan['samples_per_task'])
-    requested_batch = int(plan['batch_size'])
-    assert 1 <= requested_batch <= 4 and samples_per_task >= 2
+    if plan.get('batch_size_policy') == 'benchmark':
+        selection = json.loads((Path('/data') / 'BATCH_SELECTION.json').read_text())
+        assert selection['schema'] == 'diffusiongemma-code-batch-benchmark-v1'
+        assert selection['source_run_id'] == plan['benchmark_run_id']
+        requested_batch = int(selection['selected_batch_size'])
+    else:
+        requested_batch = int(plan['batch_size'])
+    assert 1 <= requested_batch <= 16 and samples_per_task >= 2
 
     started = time.time()
     (OUT / 'STARTED').write_text(str(started) + '\n')
+    atomic_json(OUT / 'CONFIG.json', {
+        'run_id': plan['run_id'], 'requested_batch_size': requested_batch,
+        'samples_per_task': samples_per_task, 'task_count': len(panel['task_ids']),
+        'benchmark_run_id': plan.get('benchmark_run_id'),
+    })
     processor = AutoProcessor.from_pretrained(MODEL, local_files_only=True)
     tokenizer = processor.tokenizer
     base = DiffusionGemmaForBlockDiffusion.from_pretrained(
@@ -111,6 +125,7 @@ def main() -> None:
                         fallback_reason = f'{type(exc).__name__}: {str(exc)[:200]}'
                         torch.cuda.empty_cache()
                         batch_size = 1
+                        requested_batch = 1
                 sequences = result.sequences if hasattr(result, 'sequences') else result
                 assert sequences.shape[0] == batch_size
                 batch_seconds = time.time() - attempt_started

@@ -97,7 +97,10 @@ def main() -> None:
     assert (args.generated_root / 'COMPLETED').is_file(), 'generation must finish before scoring'
     plan = json.loads(args.plan.read_text())
     challenges = json.loads(args.challenges.read_text())
-    assert plan['schema'] == 'diffusiongemma-code-multisample-holdout15-v1'
+    assert plan['schema'] in {
+        'diffusiongemma-code-multisample-holdout15-v1',
+        'diffusiongemma-code-multisample-panel-v1',
+    }
     assert sha(args.challenges) == plan['challenge_sha256']
     assert len(plan['panel_ids']) == 15 and set(challenges) == set(plan['panel_ids'])
     assert all(all(set(q) == {'input'} for q in task['test']) for task in challenges.values())

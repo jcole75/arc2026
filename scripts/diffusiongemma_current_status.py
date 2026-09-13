@@ -21,6 +21,8 @@ jobs = [
     ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
     ('direct_eval', 'Direct-grid generation, ARC-2 holdout15', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
     ('code_multisample', 'Code generation, 256 samples/task on ARC-2 holdout15', 'opencode_diffusiongemma_code_multisample256_holdout15_20260913', 'arc-diffusiongemma-code-multisample256-20260913', 'generation'),
+    ('code_batch_benchmark', 'Code generator batch-size benchmark, GH200', 'opencode_diffusiongemma_code_batch_benchmark_20260913', 'arc-diffusiongemma-code-batch-benchmark-20260913', 'benchmark'),
+    ('code_arc1_multisample', 'Code generation, 256 samples/task on source-disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_multisample256_arc1_eval15_20260913', 'arc-diffusiongemma-code-multisample256-arc1eval15-20260913', 'generation'),
 ]
 
 def read_json(path):
@@ -55,12 +57,15 @@ for key, title, run_id, container, output_name in jobs:
     live = queue_live(root)
     done = (out / 'COMPLETED').is_file()
     blocked = (root / 'QUEUE_BLOCKED').is_file()
+    paused = (root / 'PAUSED').is_file()
     if done and (docker is None or docker.get('Status') == 'exited' and docker.get('ExitCode') == 0):
         status = 'completed'
     elif docker and docker.get('Running'):
         status = 'running'
     elif blocked or docker and docker.get('Status') == 'exited' and docker.get('ExitCode') != 0:
         status = 'failed'
+    elif paused:
+        status = 'paused'
     elif live:
         status = 'queued'
     else:
@@ -79,6 +84,10 @@ for key, title, run_id, container, output_name in jobs:
         if config.get('accepted_rows') and config.get('epochs'):
             progress['total_steps'] = config['accepted_rows'] * config['epochs']
     else:
+        if output_name == 'benchmark':
+            receipt = read_json(out / 'BENCHMARK.json') or {}
+            progress['batch_sizes_tested'] = len(receipt.get('trials', []))
+            progress['selected_batch_size'] = receipt.get('selected_batch_size')
         plan = read_json(root / 'PLAN.json') or {}
         if plan.get('samples_per_task') and plan.get('task_count'):
             progress['completed_samples'] = 0
@@ -110,6 +119,7 @@ print(json.dumps({'schema': 'diffusiongemma-gh200-current-v1',
 HOST_SCORES = {
     'code_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-shortfull-eval-holdout15-20260913/HOST_SCORE.json'),
     'direct_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-allfamilies2-eval-holdout15-20260913/HOST_SCORE.json'),
+    'code_arc1_multisample': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-multisample256-arc1-eval15-20260913/HOST_SCORE.json'),
 }
 
 
@@ -133,11 +143,11 @@ def diffusiongemma_current_snapshot() -> dict:
                     score = json.loads(score_path.read_text())
                     if (score.get('run_id') == job.get('run_id')
                             and score.get('task_count') == 15
-                            and score.get('query_count') == 25):
+                            and score.get('query_count') == job.get('progress', {}).get('total_queries')):
                         job['host_score'] = {
                             'top1_query_hits': score['top1_query_hits'],
                             'top2_query_hits': score['top2_query_hits'],
-                            'query_count': 25,
+                            'query_count': score['query_count'],
                             'generation_seconds': score.get('generation_seconds'),
                             'curve': [
                                 {'elapsed_seconds': point['elapsed_seconds_since_generator_start'],

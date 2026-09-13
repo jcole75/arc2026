@@ -703,6 +703,7 @@ async function updateDiffusionGemmaCurrent(){
     const row=document.createElement('tr'),progress=job.progress||{};
     const score=job.host_score;
     const detail=score?`official top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
+     progress.batch_sizes_tested!=null?`${progress.batch_sizes_tested}/5 batch sizes tested${progress.selected_batch_size?` · selected ${progress.selected_batch_size}`:''}`:
      progress.completed_samples!=null?`${progress.completed_samples}/${progress.planned_samples??'—'} code samples · last batch ${progress.last_batch_size??'—'} in ${Number(progress.last_batch_seconds||0).toFixed(1)} s`:
      progress.total_steps?`${progress.step??0}/${progress.total_steps} updates · epoch ${progress.epoch??'—'}`:
      progress.completed_queries!=null?`${progress.completed_queries} queries generated${progress.total_queries?` / ${progress.total_queries}`:''}`:
