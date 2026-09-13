@@ -17,8 +17,9 @@ HOST = 'ubuntu@192.222.56.189'
 KEY = '/home/jcole75/.ssh/tpu_key'
 REMOTE_PROBE = r'''
 import json, pathlib, sys, time
-root=pathlib.Path(sys.argv[1]); ids=set(json.loads(sys.stdin.read()))
-base=root/'text'/'pilot'; scratch=base/'scratch'
+root=pathlib.Path(sys.argv[1]); arm=sys.argv[2]; ids=set(json.loads(sys.stdin.read()))
+if arm not in ('text','original'): raise SystemExit('Unexpected arm')
+base=root/arm/'pilot'; scratch=base/'scratch'
 starts={}
 for p in scratch.glob('scratch_*/README.md'):
     task_id=p.parent.name.removeprefix('scratch_')
@@ -46,6 +47,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--control', type=Path, required=True)
     parser.add_argument('--remote-root', required=True)
+    parser.add_argument('--arm', choices=('text', 'original'), default='text')
     parser.add_argument('--interval', type=float, default=15.0)
     args = parser.parse_args()
     if not args.remote_root.startswith('/lambda/nfs/east-3/arc2026-drm/runs/'):
@@ -56,6 +58,7 @@ def main():
         raise SystemExit('Expected frozen 30-task panel')
     out = args.control / 'live_score' / 'ADMISSION_STATE.json'
     state = {'run_id': plan['run_id'], 'task_order': ids, 'concurrency': plan['concurrency'],
+             'arm': args.arm,
              'worker_start_proxy': 'scratch README mtime after executor admission',
              'completion_time_basis': 'first observer sighting of task records; <= interval delay',
              'poll_interval_seconds': args.interval, 'starts': {}, 'completed_first_seen': {},
@@ -63,7 +66,7 @@ def main():
     while True:
         command = ['ssh', '-i', KEY, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8',
                    HOST, 'python3 -c ' + shlex.quote(REMOTE_PROBE) + ' ' +
-                   shlex.quote(args.remote_root)]
+                   shlex.quote(args.remote_root) + ' ' + shlex.quote(args.arm)]
         probe = subprocess.run(command, input=json.dumps(ids), text=True,
                                capture_output=True, timeout=30)
         if probe.returncode == 0:
