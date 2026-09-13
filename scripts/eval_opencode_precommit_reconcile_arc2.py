@@ -4108,7 +4108,8 @@ def evaluate_code_only_task(
             config_path = scratch_dir / 'opencode.json'
             apply_policy = (apply_compaction_thinking_only_policy
                             if compaction_policy == 'qwen27_nonthinking_matched' else apply_compaction_policy)
-            policy_config = apply_policy(json.loads(config_path.read_text()), provider_id='llama.cpp')
+            policy_config = apply_policy(json.loads(config_path.read_text()),
+                                         provider_id='llama.cpp', served_model_id=args.model_id)
             config_path.write_text(json.dumps(policy_config, indent=2) + '\n')
             workspace_preflight['compaction_policy'] = {
                 'name': compaction_policy, 'solver_context': args.context_size,

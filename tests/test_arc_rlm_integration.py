@@ -38,6 +38,38 @@ def rlm_args(tmp_path):
     )
 
 
+@pytest.mark.parametrize('policy', ['qwen27_nonthinking', 'qwen27_nonthinking_matched'])
+@pytest.mark.parametrize('served_id', ['qwen38-nvfp4', 'qwen38-local-test'])
+def test_compaction_binds_to_the_configured_served_model(monkeypatch, tmp_path, policy, served_id):
+    args = rlm_args(tmp_path)
+    args.model_id = served_id
+    args.rlm_compaction_policy = policy
+    args.context_size = 65536
+    args.output_limit = 32768
+    seen = []
+
+    def stage(scratch, **kwargs):
+        config = json.loads((scratch / 'opencode.json').read_text())
+        models = config['provider']['llama.cpp']['models']
+        root = models[served_id]
+        compact = models[config['agent']['compaction']['model'].split('/', 1)[1]]
+        assert root.get('id', served_id) == compact['id'] == served_id
+        assert root['limit'] == {'context': 65536, 'output': 32768}
+        assert config['agent']['compaction']['options']['chat_template_kwargs']['enable_thinking'] is False
+        assert set(json.loads((scratch / 'arc_data.json').read_text())) == {'train'}
+        seen.append(True)
+        return {'name': 'solver', 'content': '', 'reasoning': '', 'tool_trace': [],
+                'model_result': {'usage': {'output_tokens': 1}}}
+
+    monkeypatch.setattr(evaluator, 'run_stage', stage)
+    monkeypatch.setattr(evaluator, 'execute_task_solver', lambda *a, **k:
+                        {'candidates': [[[1]]], 'training_ok': True, 'error': None})
+    evaluator.evaluate_code_only_task('abcdef12',
+        {'train': [{'input': [[0]], 'output': [[1]]}], 'test': [{'input': [[7]]}]},
+        [{'test_index': 0, 'empty_slots': ['attempt_1', 'attempt_2']}], args=args)
+    assert seen == [True]
+
+
 @pytest.mark.parametrize("capture_sources", [False, True])
 @pytest.mark.parametrize("landlock_bridge", [False, True])
 @pytest.mark.parametrize("uncapped", [False, True])
