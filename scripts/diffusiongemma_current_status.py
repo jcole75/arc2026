@@ -17,9 +17,9 @@ import subprocess
 base = Path('/lambda/nfs/east-3/arc2026-drm/runs')
 jobs = [
     ('code_train', 'Code SFT, four epochs', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
-    ('code_eval', 'Code generation, ARC-2 holdout15', 'opencode_diffusiongemma_code_shortfull_eval_holdout15_20260913', 'arc-diffusiongemma-code-shortfull-eval15-20260913', 'generation'),
+    ('code_eval', 'Code generation, one-sample ARC-2 smoke', 'opencode_diffusiongemma_code_shortfull_eval_holdout15_20260913', 'arc-diffusiongemma-code-shortfull-eval15-20260913', 'generation'),
     ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
-    ('direct_eval', 'Direct-grid generation, ARC-2 holdout15', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
+    ('direct_eval', 'Direct-grid ARC-2 holdout15 smoke, no TTT', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
     ('code_multisample', 'Code generation, 256 samples/task on ARC-2 holdout15', 'opencode_diffusiongemma_code_multisample256_holdout15_20260913', 'arc-diffusiongemma-code-multisample256-20260913', 'generation'),
     ('code_batch_benchmark', 'Code generator batch-size benchmark, GH200', 'opencode_diffusiongemma_code_batch_benchmark_20260913', 'arc-diffusiongemma-code-batch-benchmark-20260913', 'benchmark'),
     ('code_arc1_multisample', 'Code generation, 256 samples/task on source-disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_multisample256_arc1_eval15_20260913', 'arc-diffusiongemma-code-multisample256-arc1eval15-20260913', 'generation'),
