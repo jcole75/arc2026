@@ -2,7 +2,7 @@
 
 The user proposed `ukisai/Swift-Qwen3.8-27B-GGUF`. A bounded screen is justified because the [creator's model card](https://huggingface.co/ukisai/Swift-Qwen3.8-27B-GGUF) reports about 24–27% fewer mean tokens on coding benchmarks. These are the creator's results for other checkpoint formats, not independently reproduced ARC or GGUF results. The question here is whether this deployment produces useful programs sooner in our actual OpenCode harness.
 
-The finite local comparison is running on the RTX 3090. Both full model-file hashes were verified before inference. No Vast or Kaggle GPU time is allocated to this pilot.
+The finite local comparison completed on the RTX 3090. Both full model-file hashes were verified before inference. No Vast or Kaggle GPU time was allocated to this pilot.
 
 ## Frozen comparison
 
@@ -19,7 +19,17 @@ The base capacity preflight was stopped while its model read competed with the o
 
 Two transport-only attempts were invalid and retained outside the current scored run. The first exposed a compaction-policy integration bug: its caller omitted the configured served model ID and fell back to the GH200 alias. The caller now passes `args.model_id`; four regression cases cover both compaction policies and both IDs. The second exposed Ubuntu's different user-namespace permissions in an ordinary systemd service. The controller now runs under the existing Codex `chatgpt` AppArmor profile and repeats the exact sandbox/REPL smoke inside that service before model loading. No global host security setting was changed. The controller also rejects an error-only/no-inference result instead of calling its zero process exit a completed model evaluation.
 
-The corrected immutable run is `swift_qwen38_27b_local3090_20260913_retry2`, with Swift first and base second, fixed before inference. It reuses the just-verified model hashes only after checking unchanged file identity, size and modification time. The first Swift task completed in 149 seconds, passed the training verifier, and missed its held-out query. Its reasoning text is present; a zero `reasoning_tokens` field reflects the backend's missing breakdown, not disabled thinking. Total completion tokens include reasoning. Final comparison results are pending.
+The corrected immutable run is `swift_qwen38_27b_local3090_20260913_retry2`, with Swift first and base second, fixed before inference. It reuses the just-verified model hashes only after checking unchanged file identity, size and modification time. The first Swift task completed in 149 seconds, passed the training verifier, and missed its held-out query. Its reasoning text is present; a zero `reasoning_tokens` field reflects the backend's missing breakdown, not disabled thinking. Total completion tokens include reasoning.
+
+## Completed local result
+
+Both arms reached their independent 1,200-second startup-inclusive boundaries and were **budget-censored**. Each completed **one of four tasks** and scored **0/8 official top-1 and top-2 test outputs**. Both completed `7b5033c1`, passed its training verifier, and missed its held-out test. Neither reached a useful score on this small panel, so the local run does not justify promotion or establish retained ARC quality.
+
+Swift had **15.2 seconds** model startup and **19 successful generated HTTP responses**, totaling **28,495 completion tokens** in **1,211.6 charged seconds**. Base had **295.6 seconds** startup and **12 successful generated responses**, totaling **12,094 completion tokens** in **1,202.9 charged seconds**. Swift's file was warm from the preceding invalid integration attempt; base was loaded cold. This order/cache asymmetry makes the startup-inclusive work difference unsuitable as a model speedup estimate. Completed llama.cpp server responses yielded weighted active-slot decode rates of **25.25 tokens/s Swift** and **23.62 tokens/s base** (19 versus 12 responses). Those rates exclude unfinished requests and do not measure tokens needed to solve equivalent tasks. The response streams and host score receipts are retained under the run directory.
+
+The GH200 Swift pilot `swift_qwen38_27b_gh200_20260913_v1` completed after a pinned GGUF transfer and full hash check. It used the same four challenge groups and startup-inclusive 20-minute clock with two slots, but a native ARM llama.cpp/OpenCode stack. The server reached readiness in 4.1 seconds. Two tasks finished: `7b5033c1` in 374 seconds with its one held-out output correct, and `78332cb0` in 837 seconds with both held-out outputs wrong. The remaining two tasks were budget-censored. Thus the final host-scored result is **1/8 official top-1 and top-2 outputs**, based on submission and records checkpoints with matching SHA-256. There were 37 valid generated responses with 99,382 completion tokens and 480,499 prompt tokens. The server and capture units exited at the global boundary, leaving the GPU idle.
+
+The GH200 result tests deployment throughput, not a Swift advantage over the base model: there was no same-GH200 base arm. The changed output relative to the local 3090 Swift arm also combines different GPU hardware, server build, OpenCode binary and stochastic generation. This four-task screen is too small to estimate accuracy. Its observed completion and score do not yet justify a larger Swift panel or a change to the competition entry.
 
 ## Decision and limits
 
