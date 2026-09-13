@@ -128,6 +128,14 @@ def diffusiongemma_current_snapshot() -> dict:
                             'top2_query_hits': score['top2_query_hits'],
                             'query_count': 25,
                             'generation_seconds': score.get('generation_seconds'),
+                            'curve': [
+                                {'elapsed_seconds': point['elapsed_seconds_since_generator_start'],
+                                 'top2_query_hits': point['top2_query_hits']}
+                                for point in score.get('curve', [])
+                                if isinstance(point, dict)
+                                and isinstance(point.get('elapsed_seconds_since_generator_start'), (int, float))
+                                and isinstance(point.get('top2_query_hits'), (int, float))
+                            ],
                         }
                 except (OSError, ValueError, KeyError, TypeError):
                     pass

@@ -39,6 +39,7 @@ html{overflow-anchor:none}
 <h3>GH200 · DiffusionGemma training and evaluation queue</h3>
 <div id="diffusiongemma-current-summary" class="notice">Checking live GH200 jobs…</div>
 <div id="diffusiongemma-current-jobs" class="tablewrap"></div>
+<div id="diffusiongemma-current-charts"></div>
 </div>
 <div class="panel">
 <div id="running-now-summary" class="notice">Loading current GH200 workload status.</div>
@@ -713,6 +714,34 @@ async function updateDiffusionGemmaCurrent(){
     body.append(row);
    }
    table.append(body);target.replaceChildren(table);
+   const charts=el('diffusiongemma-current-charts'),chartCards=[];
+   for(const job of jobs.filter(item=>item.host_score?.curve?.length)){
+    const score=job.host_score,points=score.curve;
+    const maxX=Math.max(1,...points.map(point=>Number(point.elapsed_seconds)||0));
+    const maxY=Math.max(1,...points.map(point=>Number(point.top2_query_hits)||0));
+    const card=document.createElement('div');card.className='notice';
+    const title=document.createElement('strong');
+    title.textContent=`${job.title} · official-equivalent top-2 ${score.top2_query_hits}/${score.query_count} over generator time`;
+    card.append(title);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 620 160');svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',`${job.title}: top-2 correct queries by elapsed generator time`);
+    svg.style.cssText='display:block;width:100%;max-width:760px;height:auto';
+    const axes=document.createElementNS(svg.namespaceURI,'path');axes.setAttribute('d','M30 12 V125 H600');
+    axes.setAttribute('fill','none');axes.setAttribute('stroke','#74869c');svg.append(axes);
+    const curve=document.createElementNS(svg.namespaceURI,'polyline');
+    curve.setAttribute('points',`30,118 ${points.map(point=>`${30+560*Number(point.elapsed_seconds)/maxX},${118-90*Number(point.top2_query_hits)/maxY}`).join(' ')}`);
+    curve.setAttribute('fill','none');curve.setAttribute('stroke','#42d392');curve.setAttribute('stroke-width','3');svg.append(curve);
+    for(const [x,y,label] of [[32,145,'0'],[520,145,`${maxX.toFixed(1)} s`],[35,22,`${maxY} hits`]]){
+     const marker=document.createElementNS(svg.namespaceURI,'text');marker.setAttribute('x',x);marker.setAttribute('y',y);
+     marker.setAttribute('fill','#9aaabe');marker.setAttribute('font-size','12');marker.textContent=label;svg.append(marker);
+    }
+    card.append(svg);
+    const note=document.createElement('span');note.className='muted small';
+    note.textContent=`Measured generator clock; all ${score.query_count} outputs stay in the denominator. Container launch and host scoring are excluded.`;
+    card.append(note);chartCards.push(card);
+   }
+   charts.replaceChildren(...chartCards);
   });
  }catch(error){window.diffusionGemmaCurrentSnapshot=null;preserveRefreshViewport(()=>{panel.hidden=false;summary.textContent=`GH200 DiffusionGemma status unavailable: ${error.message}. Last displayed progress may be stale.`})}
 }
