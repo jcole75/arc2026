@@ -154,6 +154,20 @@ def fetch_rows(task_id: str, arm: str, *, final: bool) -> list[dict]:
     return rows
 
 
+def fetch_final_metadata() -> None:
+    names = ('STARTED', 'COMPLETED', 'PROGRESS.json',
+             *(f'{task_id}-ttt-progress.json' for task_id in IDS))
+    for name in names:
+        remote_file = f'{REMOTE}/output/{name}'
+        expected = command([*SSH, f'sha256sum {remote_file}']).split()[0]
+        local_file = LOCAL / 'generation' / name
+        temp = local_file.with_suffix('.copying')
+        command([*SCP, f'{HOST}:{remote_file}', str(temp)], timeout=60)
+        if sha(temp) != expected:
+            raise RuntimeError(f'final metadata SHA-256 mismatch: {name}')
+        temp.replace(local_file)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('--interval', type=float, default=30)
@@ -181,6 +195,7 @@ def main() -> None:
                        for task_id in IDS for arm in ARMS}
             if final:
                 assert all(len(rows) == 256 for rows in records.values())
+                fetch_final_metadata()
             payload = {'schema': 'diffusiongemma-visible-ttt-paired-host-v1',
                        'run_id': plan['run_id'], 'partial': not final,
                        'source_panel': 'source-disjoint ARC-1.5 clean15, three selected tasks',
@@ -190,6 +205,9 @@ def main() -> None:
             atomic_json(LOCAL / ('HOST_FINAL_SCORE.json' if final else 'LIVE_SCORE.json'), payload)
             if final:
                 (LOCAL / 'WATCH_TERMINAL').write_text(str(time.time()) + '\n')
+                command(['/usr/bin/python3',
+                         '/home/jcole75/arc2026/scripts/report_diffusiongemma_visible_ttt_pilot.py'],
+                        timeout=120)
                 return
             time.sleep(args.interval)
 
