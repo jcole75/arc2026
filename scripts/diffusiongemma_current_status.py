@@ -20,6 +20,7 @@ jobs = [
     ('code_eval', 'Code generation, ARC-2 holdout15', 'opencode_diffusiongemma_code_shortfull_eval_holdout15_20260913', 'arc-diffusiongemma-code-shortfull-eval15-20260913', 'generation'),
     ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
     ('direct_eval', 'Direct-grid generation, ARC-2 holdout15', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
+    ('code_multisample', 'Code generation, 256 samples/task on ARC-2 holdout15', 'opencode_diffusiongemma_code_multisample256_holdout15_20260913', 'arc-diffusiongemma-code-multisample256-20260913', 'generation'),
 ]
 
 def read_json(path):
@@ -78,9 +79,19 @@ for key, title, run_id, container, output_name in jobs:
         if config.get('accepted_rows') and config.get('epochs'):
             progress['total_steps'] = config['accepted_rows'] * config['epochs']
     else:
+        plan = read_json(root / 'PLAN.json') or {}
+        if plan.get('samples_per_task') and plan.get('task_count'):
+            progress['completed_samples'] = 0
+            progress['planned_samples'] = plan['samples_per_task'] * plan['task_count']
         records = read_json(out / 'records.json')
         if isinstance(records, list):
             progress['completed_queries'] = len(records)
+        multi = read_json(out / 'PROGRESS.json')
+        if isinstance(multi, dict):
+            progress['completed_samples'] = multi.get('samples_total')
+            progress['planned_samples'] = multi.get('planned_samples')
+            progress['last_batch_seconds'] = multi.get('last_batch_seconds')
+            progress['last_batch_size'] = multi.get('last_batch_size')
         panel = read_json(root / 'data/PANEL.json') or {}
         if isinstance(panel.get('task_ids'), list):
             progress['panel_tasks'] = len(panel['task_ids'])
