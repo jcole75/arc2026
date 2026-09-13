@@ -694,7 +694,7 @@ async function updateDiffusionGemmaCurrent(){
   const jobs=Array.isArray(snapshot.jobs)?snapshot.jobs:[];
   preserveRefreshViewport(()=>{
    panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score);
-   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · current GH200 chain: direct-grid SFT, code-generation batch benchmark, verified code SFT, then source-disjoint ARC-1 code search. The unadapted ARC-2 smoke is deferred; live host scores appear during the code search.`;
+   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · current GH200 chain: direct-grid SFT, code-generation batch benchmark, verified expanded code SFT (847 fitting rows), then source-disjoint ARC-1 code search. The unadapted ARC-2 smoke and smaller code SFT are paused; live host scores appear during the expanded code search.`;
    const table=document.createElement('table'),head=document.createElement('thead'),header=document.createElement('tr');
    for(const label of ['Job','State','Progress','Run ID']){const cell=document.createElement('th');cell.textContent=label;header.append(cell)}
    head.append(header);table.append(head);

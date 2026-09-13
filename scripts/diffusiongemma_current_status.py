@@ -19,6 +19,8 @@ jobs = [
     ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
     ('direct_eval', 'Direct-grid ARC-2 holdout15 smoke, no TTT', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
     ('code_batch_benchmark', 'Code generator batch-size benchmark, GH200', 'opencode_diffusiongemma_code_batch_benchmark_20260913', 'arc-diffusiongemma-code-batch-benchmark-20260913', 'benchmark'),
+    ('code_expanded_train', 'Verified expanded code SFT, 847 fitting rows, four epochs', 'opencode_diffusiongemma_code_verified_expanded_4ep_20260913', 'arc-diffusiongemma-code-verified-expanded-4ep-20260913', 'train_run'),
+    ('code_expanded_arc1_eval', 'Expanded code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_expanded_arc1eval15_20260913', 'arc-diffusiongemma-code-expanded-arc1eval15-20260913', 'generation'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -125,10 +127,12 @@ HOST_SCORES = {
     'direct_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-allfamilies2-eval-holdout15-20260913/HOST_SCORE.json'),
     'code_arc1_multisample': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-multisample256-arc1-eval15-20260913/HOST_SCORE.json'),
     'code_clean_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-clean-arc1eval15-20260913/HOST_SCORE.json'),
+    'code_expanded_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-expanded-arc1eval15-20260913/HOST_SCORE.json'),
 }
 
 LIVE_SCORES = {
     'code_clean_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-clean-arc1eval15-20260913/LIVE_SCORE.json'),
+    'code_expanded_arc1_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-expanded-arc1eval15-20260913/LIVE_SCORE.json'),
 }
 
 
