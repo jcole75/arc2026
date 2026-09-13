@@ -82,3 +82,9 @@ def test_candidate_timeout_is_recorded_without_stopping_incremental_scoring(tmp_
     assert outcome['verification_timeout_seconds'] == 120
     assert select_verified([outcome], ['a']) == {'a': []}
     assert not (tmp_path / 'a-0003').exists()
+
+
+def test_syntactically_complete_but_returnless_transform_is_rejected():
+    raw = 'def transform(grid):\n    while grid:\n        grid = grid[1:]\n'
+    assert scorer.source_from_raw(raw) is None
+    assert scorer.source_from_raw('def transform(grid):\n    return grid\n') is not None
