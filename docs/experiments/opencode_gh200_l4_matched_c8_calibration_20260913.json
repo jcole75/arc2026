@@ -1,0 +1,108 @@
+{
+  "schema": "opencode-gh200-l4x4-matched-c8-calibration-v1",
+  "scope": "same 30-task panel, order, seed and solver policy; one paired run, different serving and sandbox transports",
+  "task_count": 30,
+  "query_count": 40,
+  "task_ids": [
+    "edb79dae",
+    "e12f9a14",
+    "16b78196",
+    "dd6b8c4b",
+    "409aa875",
+    "2c181942",
+    "6e453dd6",
+    "58490d8a",
+    "3e6067c3",
+    "de809cff",
+    "dbff022c",
+    "13e47133",
+    "67e490f4",
+    "981571dc",
+    "b9e38dc0",
+    "4c416de3",
+    "e8686506",
+    "291dc1e1",
+    "28a6681f",
+    "0934a4d8",
+    "36a08778",
+    "9385bd28",
+    "9aaea919",
+    "eee78d87",
+    "5dbc8537",
+    "2d0172a1",
+    "898e7135",
+    "4a21e3da",
+    "8b9c3697",
+    "7ed72f31"
+  ],
+  "concurrency": 8,
+  "root_context_size": 262144,
+  "gh200": {
+    "startup_seconds": 290.06906723976135,
+    "charged_seconds": 3603.105040073395,
+    "completed_tasks": 12,
+    "top2_query_hits": 7,
+    "capture": {
+      "requests": 550,
+      "http_200_complete": 513,
+      "requests_with_final_usage": 513,
+      "prompt_tokens_with_usage": 41740399,
+      "completion_tokens_with_usage": 1309626,
+      "total_tokens_with_usage": 43050025,
+      "request_duration_median_seconds": 8.931048393249512,
+      "request_duration_p90_seconds": 121.53833818435669
+    }
+  },
+  "l4x4": {
+    "startup_seconds": 827.5582134723663,
+    "charged_seconds": 3359.773324728012,
+    "solver_budget_seconds": 2472,
+    "completed_tasks": 3,
+    "top2_query_hits": 1,
+    "capture": {
+      "requests": 98,
+      "http_200_complete": 84,
+      "requests_with_final_usage": 84,
+      "prompt_tokens_with_usage": 2117248,
+      "completion_tokens_with_usage": 425095,
+      "total_tokens_with_usage": 2542343,
+      "request_duration_median_seconds": 29.401979565620422,
+      "request_duration_p90_seconds": 605.8372251987457
+    }
+  },
+  "ratios": {
+    "startup_l4_over_gh200": 2.8529695404864888,
+    "matched_task_elapsed_median_l4_over_gh200": 2.056666319552918,
+    "matched_task_count": 3
+  },
+  "matched_tasks": {
+    "16b78196": {
+      "gh200_seconds": 1139.35,
+      "l4x4_seconds": 1670.16,
+      "elapsed_ratio_l4_over_gh200": 1.4658884451661036,
+      "gh200_training_verified": false,
+      "l4x4_training_verified": false
+    },
+    "409aa875": {
+      "gh200_seconds": 576.18,
+      "l4x4_seconds": 1185.01,
+      "elapsed_ratio_l4_over_gh200": 2.056666319552918,
+      "gh200_training_verified": false,
+      "l4x4_training_verified": true
+    },
+    "58490d8a": {
+      "gh200_seconds": 315.33,
+      "l4x4_seconds": 1061.88,
+      "elapsed_ratio_l4_over_gh200": 3.3675197412234805,
+      "gh200_training_verified": true,
+      "l4x4_training_verified": true
+    }
+  },
+  "limitations": [
+    "Three matched completed tasks are insufficient for a reliable full-run conversion or uncertainty interval.",
+    "Task trajectories and training verification can differ at the same seed; score ratios are not hardware multipliers.",
+    "L4 uses tensor parallelism, less per-GPU KV cache and smaller max batched tokens; serving configuration is not identical.",
+    "The Kaggle scorer labeled task-denominator rate as official; the correct query denominator is 40.",
+    "Capture usage covers only requests with a final usage chunk and includes in-flight or preflight work when present."
+  ]
+}
