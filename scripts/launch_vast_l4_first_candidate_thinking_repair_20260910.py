@@ -350,11 +350,21 @@ def adapt_runner_argv(
     set_after(result, "--opencode-bin", opencode)
     set_after(result, "--bwrap-bin", bwrap)
     set_after(result, "--base-url", "http://127.0.0.1:" + str(capture_port))
-    set_after(result, "--sandbox-network-mode", "proot")
-    set_after(result, "--proot-bin", proot)
-    set_after(result, "--sandbox-python-bin", python)
-    if "--proot-allow-bash" not in result:
-        result.append("--proot-allow-bash")
+    # RLM needs a host-owned relay. Bare PRoot is an invalid transport for the
+    # frozen runner: it rejects every task before inference. The staged runner
+    # supports the audited Landlock relay, provided its module is in the bundle.
+    if not (frozen.path / "src/modules/landlock_rlm_relay_20260908.py").is_file():
+        raise AdapterError("Landlock RLM relay module is not staged")
+    set_after(result, "--sandbox-network-mode", "landlock")
+    for flag in ("--proot-bin", "--sandbox-python-bin"):
+        if flag in result:
+            at = result.index(flag)
+            del result[at:at + 2]
+    for flag in ("--proot-allow-bash", "--proot-rlm-bridge"):
+        if flag in result:
+            result.remove(flag)
+    if "--landlock-rlm-bridge" not in result:
+        result.append("--landlock-rlm-bridge")
     if "--terminal-artifact-recovery" in result:
         raise AdapterError("adaptation produced terminal-artifact-recovery")
     if any(old_bundle in item or old_root in item for item in result):
@@ -714,6 +724,21 @@ printf 'COMPUTE_ROWS_BEGIN\\n%s\\nCOMPUTE_ROWS_END\\n' "$compute_rows"
             + "; date +%s.%N > " + shlex.quote(self.base + "/ADAPTER_REMOTE_CREATED"),
             timeout=max(10.0, timeout),
         )
+
+    def rlm_sandbox_preflight(self, timeout: float) -> CommandResult:
+        """Reject an unusable RLM transport before loading the GPU model."""
+        code = (
+            "from src.modules.opencode_arc_runner import landlock_abi_version; "
+            "from src.modules.landlock_rlm_relay_20260908 import LandlockRLMRelayBridge; "
+            "abi = landlock_abi_version(); "
+            "assert abi >= 4, f'Landlock ABI {abi} lacks TCP destination rules'; "
+            "print(f'LANDLOCK_RLM_READY_ABI={abi}')"
+        )
+        script = (
+            "set -eu; PYTHONPATH=" + shlex.quote(self.bundle)
+            + " " + shlex.quote(L4_PYTHON) + " -c " + shlex.quote(code)
+        )
+        return self.ssh(script, timeout=max(10.0, timeout))
 
     def write_file(self, relative: str, content: str, timeout: float) -> CommandResult:
         destination = self.base + "/" + relative.lstrip("/")
@@ -1123,8 +1148,8 @@ def make_plan(frozen: FrozenBundle, args: argparse.Namespace, guard: dict[str, A
             "opencode": args.opencode_bin, "bwrap": args.bwrap_bin,
             "proot": args.proot_bin, "model_id": args.model_id,
             "model_port": args.model_port, "capture_port": args.capture_port,
-            "server_command": server, "sandbox_network_mode": "proot",
-            "proot_rlm_bridge": False,
+            "server_command": server, "sandbox_network_mode": "landlock",
+            "landlock_rlm_bridge": True,
             "solver_logic_source": "frozen COMMANDS.json; path/runtime adaptation only",
         },
         "proxy_command": proxy, "runner_command": runner,
@@ -1262,6 +1287,16 @@ def run(args: argparse.Namespace) -> int:
         })
         if synced.returncode != 0:
             raise AdapterError("bundle transfer failed: " + synced.output[-2000:])
+        sandbox_preflight = remote.rlm_sandbox_preflight(
+            max(10.0, work_deadline - time.monotonic())
+        )
+        atomic_json(args.archive / "RLM_SANDBOX_PREFLIGHT.json", {
+            "returncode": sandbox_preflight.returncode,
+            "timed_out": sandbox_preflight.timed_out,
+            "output": sandbox_preflight.output,
+        })
+        if sandbox_preflight.returncode != 0:
+            raise AdapterError("RLM sandbox preflight failed: " + sandbox_preflight.output[-2000:])
         server = l4_server_command(
             vllm=args.vllm_bin, model_id=args.model_id, port=args.model_port,
             max_num_seqs=args.server_max_num_seqs,

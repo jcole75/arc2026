@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
@@ -13,18 +14,22 @@ from unittest.mock import patch
 from scripts import launch_vast_l4_first_candidate_thinking_repair_20260910 as adapter
 
 
-BUNDLE = adapter.DEFAULT_BUNDLE
+BUNDLE = Path('/media/jcole75/8T/arc2026-runs/opencode_rlm30_c16_l4_landlock_v2_20260913/bundle')
+FROZEN_RUN_ID = 'opencode_rlm27_ctx65k_n30_c16_disjoint_20260913_v4'
 
 
 class L4AdapterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.frozen = adapter.validate_bundle(BUNDLE)
+        cls.frozen = adapter.validate_bundle(BUNDLE, expected_run_id=FROZEN_RUN_ID)
         cls.plan = adapter.make_plan(
             cls.frozen,
             adapter.args_parser().parse_args(
                 [
                     "--dry-run",
+                    "--bundle", str(BUNDLE),
+                    "--frozen-run-id", FROZEN_RUN_ID,
+                    "--server-max-num-seqs", "16",
                     "--allow-stale-budget-receipt",
                     "--allow-test-paths",
                 ]
@@ -37,7 +42,7 @@ class L4AdapterTest(unittest.TestCase):
 
     def test_frozen_manifest_and_source_purity(self) -> None:
         before = cls_hashes(self.frozen.path)
-        adapter.validate_bundle(self.frozen.path)
+        adapter.validate_bundle(self.frozen.path, expected_run_id=FROZEN_RUN_ID)
         after = cls_hashes(self.frozen.path)
         self.assertEqual(before, after)
         self.assertNotIn("SENTINEL_QUERY_LABEL", (self.frozen.path / "challenges.json").read_text())
@@ -47,18 +52,19 @@ class L4AdapterTest(unittest.TestCase):
         command = self.plan["runner_command"]
         self.assertEqual(command[0], adapter.L4_PYTHON)
         self.assertIn("--context-size", command)
-        self.assertEqual(command[command.index("--context-size") + 1], "262144")
+        self.assertEqual(command[command.index("--context-size") + 1], "65536")
         self.assertEqual(command[command.index("--output-limit") + 1], "32768")
-        self.assertEqual(command[command.index("--concurrency") + 1], "15")
+        self.assertEqual(command[command.index("--concurrency") + 1], "16")
         self.assertEqual(command[command.index("--max-unmodified-solver-steps") + 1], "6")
         self.assertEqual(command[command.index("--no-write-rescue-timeout") + 1], "inf")
-        self.assertEqual(command[command.index("--sandbox-network-mode") + 1], "proot")
+        self.assertEqual(command[command.index("--sandbox-network-mode") + 1], "landlock")
+        self.assertIn("--landlock-rlm-bridge", command)
         self.assertNotIn("--proot-rlm-bridge", command)
         self.assertNotIn("--terminal-artifact-recovery", command)
         self.assertFalse(any("/lambda/nfs/" in value or "/home/ubuntu/.opencode" in value for value in command))
         self.assertFalse(any("SENTINEL_QUERY_LABEL" in value for value in command))
         self.assertFalse(self.plan["budget_semantics"]["matched_990_warm_run"])
-        self.assertEqual(self.plan["budget_semantics"]["frozen_solver_cutoff_seconds"], 990.0)
+        self.assertEqual(self.plan["budget_semantics"]["frozen_solver_cutoff_seconds"], 3600.0)
 
     def test_l4_server_profile_is_separate(self) -> None:
         server = self.plan["l4_runtime"]["server_command"]
@@ -71,6 +77,26 @@ class L4AdapterTest(unittest.TestCase):
                          "frozen COMMANDS.json; path/runtime adaptation only")
         c16 = adapter.l4_server_command(max_num_seqs=16)
         self.assertEqual(c16[c16.index("--max-num-seqs") + 1], "16")
+
+    def test_rlm_transport_requires_staged_relay_before_gpu_start(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='l4-missing-relay-') as directory:
+            frozen = replace(self.frozen, path=Path(directory))
+            with self.assertRaisesRegex(adapter.AdapterError, 'relay module is not staged'):
+                adapter.adapt_runner_argv(
+                    frozen, remote_bundle='/workspace/test/bundle',
+                    remote_root='/workspace/test',
+                )
+        remote = adapter.RemoteSession(
+            'ssh8.vast.ai', 32590, Path('/unused/key'),
+            '/workspace/test', Path('/unused/archive'),
+        )
+        commands = []
+        remote.ssh = lambda script, timeout: (
+            commands.append((script, timeout)) or adapter.CommandResult(0, 'LANDLOCK_RLM_READY_ABI=4')
+        )
+        self.assertEqual(remote.rlm_sandbox_preflight(10).returncode, 0)
+        self.assertIn('landlock_abi_version', commands[0][0])
+        self.assertIn('landlock_rlm_relay_20260908', commands[0][0])
 
     def test_ssh_readiness_refreshes_changed_vast_port(self) -> None:
         remote = adapter.RemoteSession(
