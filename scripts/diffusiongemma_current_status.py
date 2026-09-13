@@ -28,6 +28,7 @@ jobs = [
     ('direct_eos_batch2_stress', 'EOS-filled direct-grid SFT batch-2 stress, 50 steps on longest prompt', 'opencode_diffusiongemma_direct_eos_batch2_stress_20260913', 'arc-diffusiongemma-direct-eos-batch2-stress-20260913', 'stress'),
     ('direct_eos_exact2_smoke', 'EOS-filled SFT exact-length batch-2 correctness smoke', 'opencode_diffusiongemma_direct_eos_exact2_smoke_20260913', 'arc-diffusiongemma-direct-eos-exact2-smoke-20260913', 'train_run'),
     ('direct_eos_exact2_train', 'EOS-filled direct-grid SFT, exact-length pairs, four epochs', 'opencode_diffusiongemma_direct_eos_exact2_4ep_20260913', 'arc-diffusiongemma-direct-eos-exact2-train-20260913', 'train_run'),
+    ('direct_eos_exact2_reconstruction', 'Exact-length SFT in-sample reconstruction gate, 16 samples/item on 15 training items', 'opencode_diffusiongemma_direct_eos_exact2_recon15_20260913', 'arc-diffusiongemma-direct-eos-exact2-recon15-20260913', 'generation'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -113,7 +114,7 @@ for key, title, run_id, container, output_name in jobs:
                      if isinstance(trial, dict) and trial.get('batch_size') is not None}
             progress['batch_sizes_tested'] = len(sizes) if sizes else len(trials)
             progress['selected_batch_size'] = receipt.get('selected_batch_size')
-        plan = read_json(root / 'PLAN.json') or {}
+        plan = read_json(root / 'PLAN.json') or read_json(root / 'QUEUE_TEMPLATE.json') or {}
         if output_name == 'benchmark':
             progress['batch_sizes_planned'] = len(plan.get('batch_sizes', []))
         if output_name == 'stress':
@@ -170,6 +171,8 @@ HOST_SCORES['direct_arc15_multisample'] = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-arc15-multisample256-20260913/HOST_FINAL_SCORE.json')
 HOST_RECONSTRUCTION_DIAGNOSTIC = Path(
     '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-insample-recon15-20260913/HOST_DIAGNOSTIC.json')
+HOST_EXACT2_RECONSTRUCTION_DIAGNOSTIC = Path(
+    '/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-eos-exact2-recon15-20260913/HOST_DIAGNOSTIC.json')
 
 
 def diffusiongemma_current_snapshot() -> dict:
@@ -186,9 +189,13 @@ def diffusiongemma_current_snapshot() -> dict:
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
         for job in snapshot.get('jobs', []):
-            if job.get('key') == 'direct_insample_reconstruction' and HOST_RECONSTRUCTION_DIAGNOSTIC.is_file():
+            reconstruction_path = {
+                'direct_insample_reconstruction': HOST_RECONSTRUCTION_DIAGNOSTIC,
+                'direct_eos_exact2_reconstruction': HOST_EXACT2_RECONSTRUCTION_DIAGNOSTIC,
+            }.get(job.get('key'))
+            if reconstruction_path and reconstruction_path.is_file():
                 try:
-                    diagnostic = json.loads(HOST_RECONSTRUCTION_DIAGNOSTIC.read_text())
+                    diagnostic = json.loads(reconstruction_path.read_text())
                     if (diagnostic.get('run_id') == job.get('run_id')
                             and diagnostic.get('not_an_arc_evaluation_score') is True):
                         job['host_reconstruction_diagnostic'] = {
