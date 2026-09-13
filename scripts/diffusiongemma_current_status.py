@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import subprocess
 
 
@@ -95,6 +96,11 @@ print(json.dumps({'schema': 'diffusiongemma-gh200-current-v1',
                   'jobs': result}))
 '''
 
+HOST_SCORES = {
+    'code_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-code-shortfull-eval-holdout15-20260913/HOST_SCORE.json'),
+    'direct_eval': Path('/media/jcole75/8T/arc2026-runs/diffusiongemma-direct-allfamilies2-eval-holdout15-20260913/HOST_SCORE.json'),
+}
+
 
 def diffusiongemma_current_snapshot() -> dict:
     try:
@@ -109,6 +115,22 @@ def diffusiongemma_current_snapshot() -> dict:
         snapshot = json.loads(proc.stdout)
         if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
             raise ValueError('unexpected remote status schema')
+        for job in snapshot.get('jobs', []):
+            score_path = HOST_SCORES.get(job.get('key'))
+            if score_path and score_path.is_file():
+                try:
+                    score = json.loads(score_path.read_text())
+                    if (score.get('run_id') == job.get('run_id')
+                            and score.get('task_count') == 15
+                            and score.get('query_count') == 25):
+                        job['host_score'] = {
+                            'top1_query_hits': score['top1_query_hits'],
+                            'top2_query_hits': score['top2_query_hits'],
+                            'query_count': 25,
+                            'generation_seconds': score.get('generation_seconds'),
+                        }
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
         return snapshot
     except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError) as exc:
         return {'schema': 'diffusiongemma-gh200-current-v1', 'status': 'unavailable',

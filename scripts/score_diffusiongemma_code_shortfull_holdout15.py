@@ -43,6 +43,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--generated-root', required=True, type=Path)
     parser.add_argument('--challenges', required=True, type=Path)
+    parser.add_argument('--plan', required=True, type=Path)
     parser.add_argument('--solutions', default=ROOT / 'data/arc-agi-2_evaluation_solutions.json', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--scratch-root', required=True, type=Path)
@@ -52,7 +53,11 @@ def main():
     records_path = args.generated_root / 'records.json'
     records = json.loads(records_path.read_text())
     challenges = json.loads(args.challenges.read_text())
+    plan = json.loads(args.plan.read_text())
+    assert sha(args.challenges) == plan['challenge_sha256']
+    assert set(challenges) == set(plan['panel_ids'])
     assert len(challenges) == 15 and len(records) == sum(len(t['test']) for t in challenges.values())
+    assert len(records) == plan['query_count'] and len(challenges) == plan['task_count']
     assert all(all(set(q) == {'input'} for q in task['test']) for task in challenges.values())
     keys = [(row['task_id'], row['test_index']) for row in records]
     assert len(set(keys)) == len(keys)
@@ -117,6 +122,7 @@ def main():
         raise FileExistsError(args.output)
     args.output.write_text(json.dumps({
         'schema': 'diffusiongemma-code-shortfull-host-score-v1',
+        'run_id': plan['run_id'],
         'task_count': 15, 'query_count': len(records),
         'generation_records_sha256': sha(records_path),
         'challenge_sha256': sha(args.challenges),

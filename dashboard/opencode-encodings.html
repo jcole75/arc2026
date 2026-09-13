@@ -691,7 +691,7 @@ async function updateDiffusionGemmaCurrent(){
   if(snapshot.status==='unavailable')throw Error(snapshot.error||'GH200 observation unavailable');
   const jobs=Array.isArray(snapshot.jobs)?snapshot.jobs:[];
   preserveRefreshViewport(()=>{
-   panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status));
+   panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score);
    summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · four-epoch SFT and prompt-only ARC-2 holdout15 generation · scores appear only after host-side scoring.`;
    const table=document.createElement('table'),head=document.createElement('thead'),header=document.createElement('tr');
    for(const label of ['Job','State','Progress','Run ID']){const cell=document.createElement('th');cell.textContent=label;header.append(cell)}
@@ -699,7 +699,9 @@ async function updateDiffusionGemmaCurrent(){
    const body=document.createElement('tbody');
    for(const job of jobs){
     const row=document.createElement('tr'),progress=job.progress||{};
-    const detail=progress.total_steps?`${progress.step??0}/${progress.total_steps} updates · epoch ${progress.epoch??'—'}`:
+    const score=job.host_score;
+    const detail=score?`official top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
+     progress.total_steps?`${progress.step??0}/${progress.total_steps} updates · epoch ${progress.epoch??'—'}`:
      progress.completed_queries!=null?`${progress.completed_queries} queries generated${progress.total_queries?` / ${progress.total_queries}`:''}`:
      progress.panel_tasks?`${progress.panel_tasks} ARC-2 evaluation tasks`:'—';
     for(const value of [job.title||job.key,job.status||'unknown',detail,job.run_id||'']){
