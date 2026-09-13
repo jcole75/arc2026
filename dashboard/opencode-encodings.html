@@ -692,6 +692,8 @@ async function updateDiffusionGemmaCurrent(){
   if(snapshot.status==='unavailable')throw Error(snapshot.error||'GH200 observation unavailable');
   window.diffusionGemmaCurrentSnapshot=snapshot;
   const jobs=Array.isArray(snapshot.jobs)?snapshot.jobs:[];
+  const order={running:0,queued:1,failed:2,completed:3,paused:4,prepared:5,missing:6};
+  const ordered=[...jobs].sort((a,b)=>(order[a.status]??7)-(order[b.status]??7));
   preserveRefreshViewport(()=>{
    panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score);
    summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · GH200 chain: expanded code SFT, source-disjoint ARC-1 code search, then a measured direct-grid batch sweep and 256 samples/task on a content-audited ARC-1.5 mechanism panel. The early ARC-2 no-TTT smoke is paused. Query labels remain host-side.`;
@@ -699,7 +701,7 @@ async function updateDiffusionGemmaCurrent(){
    for(const label of ['Job','State','Progress','Run ID']){const cell=document.createElement('th');cell.textContent=label;header.append(cell)}
    head.append(header);table.append(head);
    const body=document.createElement('tbody');
-   for(const job of jobs){
+   for(const job of ordered){
     const row=document.createElement('tr'),progress=job.progress||{};
     const score=job.host_score;
     const detail=score?`${score.partial?'interim host score':'final host score'} · ${job.key==='direct_arc15_multisample'?'exact ARC-1.5':'official-equivalent'} top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.partial?` · ${score.verified_samples||0}/${score.planned_samples||'?'} ${job.key==='direct_arc15_multisample'?'grids sampled':'candidates verified'}`:''}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
@@ -717,7 +719,7 @@ async function updateDiffusionGemmaCurrent(){
    }
    table.append(body);target.replaceChildren(table);
    const charts=el('diffusiongemma-current-charts'),chartCards=[];
-   for(const job of jobs.filter(item=>item.host_score?.curve?.length)){
+   for(const job of ordered.filter(item=>item.host_score?.curve?.length)){
     const score=job.host_score,points=score.curve;
     const maxX=Math.max(1,...points.map(point=>Number(point.elapsed_seconds)||0));
     const maxY=Math.max(1,...points.map(point=>Number(point.top2_query_hits)||0));
