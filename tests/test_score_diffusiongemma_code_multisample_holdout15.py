@@ -1,4 +1,10 @@
-from scripts.score_diffusiongemma_code_multisample_holdout15 import score_choices, select_verified
+import pytest
+
+from scripts import score_diffusiongemma_code_multisample_holdout15 as scorer
+
+
+score_choices = scorer.score_choices
+select_verified = scorer.select_verified
 
 
 def test_first_two_distinct_training_verified_predictions_are_selected_without_labels():
@@ -17,3 +23,24 @@ def test_first_two_distinct_training_verified_predictions_are_selected_without_l
     selected = select_verified(rows, ['a'])
     assert [entry['sample_index'] for entry in selected['a']] == [1, 3]
     assert score_choices(selected, {'a': [[[2]]]}, ['a']) == (0, 1)
+
+
+def test_training_fit_with_missing_second_query_is_not_a_scored_candidate(tmp_path, monkeypatch):
+    monkeypatch.setattr(scorer, 'source_from_raw', lambda raw: 'def transform(grid):\n return grid\n')
+    monkeypatch.setattr(scorer.harness, 'seed_task_code_workspace',
+                        lambda task, scratch, **kwargs: scratch.mkdir())
+    monkeypatch.setattr(scorer.protocol, 'execute_task_solver',
+                        lambda scratch, **kwargs: {
+                            'training_ok': True, 'candidates': [[[1]]], 'error': None,
+                        })
+    row = {'task_id': 'a', 'sample_index': 0, 'raw_code': 'ignored',
+           'elapsed_seconds_since_start': 1.0}
+    challenges = {'a': {'test': [{'input': [[0]]}, {'input': [[0]]}]}}
+    outcome = scorer.verify_one(row, challenges, tmp_path, '/unused/bwrap')
+    assert outcome['training_ok']
+    assert outcome['predictions'] is None
+    assert outcome['error'] == 'invalid_or_incomplete_test_predictions'
+    assert select_verified([outcome], ['a']) == {'a': []}
+    with pytest.raises(ValueError, match='incomplete test predictions'):
+        score_choices({'a': [{'predictions': [[[1]]]}]},
+                      {'a': [[[1]], [[1]]]}, ['a'])

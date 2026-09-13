@@ -50,6 +50,8 @@ def score_choices(choices_by_task: dict[str, list[dict]], solutions: dict,
     top1 = top2 = 0
     for tid in panel_ids:
         choices = choices_by_task[tid]
+        if any(len(entry['predictions']) != len(solutions[tid]) for entry in choices):
+            raise ValueError(f'incomplete test predictions for {tid}')
         for test_index, label in enumerate(solutions[tid]):
             hits = [entry['predictions'][test_index] == label for entry in choices]
             top1 += bool(hits and hits[0])
@@ -82,11 +84,13 @@ def verify_one(row: dict, challenges: dict, scratch_root: Path, bwrap_bin: str) 
         )
         result['training_ok'] = bool(checked.get('training_ok'))
         predictions = checked.get('candidates')
-        if result['training_ok'] and isinstance(predictions, list) and all(
-            protocol.valid_grid(grid) for grid in predictions
-        ):
+        if (result['training_ok'] and isinstance(predictions, list)
+                and len(predictions) == len(challenges[row['task_id']]['test'])
+                and all(protocol.valid_grid(grid) for grid in predictions)):
             result['predictions'] = predictions
         result['error'] = checked.get('error')
+        if result['training_ok'] and result['predictions'] is None and not result['error']:
+            result['error'] = 'invalid_or_incomplete_test_predictions'
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     return result
