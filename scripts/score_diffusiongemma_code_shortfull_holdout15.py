@@ -47,7 +47,7 @@ def main():
     parser.add_argument('--solutions', default=ROOT / 'data/arc-agi-2_evaluation_solutions.json', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--scratch-root', required=True, type=Path)
-    parser.add_argument('--bwrap-bin', default='/usr/bin/bwrap')
+    parser.add_argument('--bwrap-bin', default=str(ROOT / 'scripts/bwrap_arc_python_deps.py'))
     args = parser.parse_args()
     assert (args.generated_root / 'COMPLETED').is_file(), 'generation must finish before host scoring'
     records_path = args.generated_root / 'records.json'
@@ -67,6 +67,15 @@ def main():
     solutions = json.loads(args.solutions.read_text())
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.scratch_root.mkdir(parents=True, exist_ok=True)
+    probe = protocol._run_solver_command(
+        args.scratch_root,
+        ['/usr/bin/python3', '-c', 'import numpy, scipy; print("ARC_DEPS_OK")'],
+        bwrap_bin=args.bwrap_bin, sandbox=True,
+        sandbox_network_mode='isolated', timeout_s=20,
+    )
+    if probe.returncode != 0 or 'ARC_DEPS_OK' not in probe.stdout:
+        raise RuntimeError('sandbox Python lacks the approved NumPy/SciPy runtime: '
+                           + (probe.stdout + probe.stderr)[-800:])
     outcomes = []
     curve = []
     last_elapsed = 0.0
@@ -127,6 +136,8 @@ def main():
         'generation_records_sha256': sha(records_path),
         'challenge_sha256': sha(args.challenges),
         'solutions_sha256_host_only': sha(args.solutions),
+        'sandbox_bwrap_bin': args.bwrap_bin,
+        'sandbox_numpy_scipy_verified': True,
         'top1_query_hits': sum(x['top1_hit'] for x in outcomes),
         'top2_query_hits': sum(x['top2_hit'] for x in outcomes),
         'clock_basis': 'generator STARTED to COMPLETED; excludes container launch and host scoring',
