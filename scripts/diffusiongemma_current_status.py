@@ -136,7 +136,16 @@ for key, title, run_id, container, output_name in jobs:
             progress['completed_samples'] = sum(
                 sum(1 for _ in path.open()) for path in out.glob('task_*-*.jsonl'))
             progress['planned_samples'] = 1536
-            for task_id in ('task_93', 'task_72', 'task_14'):
+            order = [(task_id, arm) for task_id in ('task_93', 'task_72', 'task_14')
+                     for arm in ('baseline', 'ttt512')]
+            current_index = len(pilot.get('arms', []))
+            if current_index < len(order):
+                task_id, arm = order[current_index]
+                progress['current_task'] = task_id
+                progress['current_arm'] = arm
+            else:
+                task_id = arm = None
+            if arm == 'ttt512':
                 ttt = read_json(out / f'{task_id}-ttt-progress.json') or {}
                 updates = ttt.get('updates', [])
                 if updates:

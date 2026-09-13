@@ -707,7 +707,7 @@ async function updateDiffusionGemmaCurrent(){
    for(const job of ordered){
     const row=document.createElement('tr'),progress=job.progress||{};
     const score=job.host_score,diagnostic=job.host_reconstruction_diagnostic,codeFit=job.host_code_fit_diagnostic,ttt=job.host_ttt_pilot;
-    const detail=ttt?`ARC-1.5 paired pilot, ${ttt.partial?'interim':'final'} (not ARC-2) · baseline top-2 ${ttt.arms.baseline.top2_query_hits}/3, oracle ${ttt.arms.baseline.oracle_at_256_query_hits}/3 after ${ttt.arms.baseline.samples} samples · TTT top-2 ${ttt.arms.ttt512.top2_query_hits}/3, oracle ${ttt.arms.ttt512.oracle_at_256_query_hits}/3 after ${ttt.arms.ttt512.samples} samples · ${progress.completed_samples||0}/${progress.planned_samples||1536} total candidates${progress.ttt_updates?` · ${progress.ttt_task} adaptation ${progress.ttt_updates}/${progress.ttt_planned_updates}`:''}`:
+    const detail=ttt?`ARC-1.5 paired pilot, ${ttt.partial?'interim':'final'} (not ARC-2) · baseline top-2 ${ttt.arms.baseline.top2_query_hits}/3, oracle ${ttt.arms.baseline.oracle_at_256_query_hits}/3 after ${ttt.arms.baseline.samples} samples · TTT top-2 ${ttt.arms.ttt512.top2_query_hits}/3, oracle ${ttt.arms.ttt512.oracle_at_256_query_hits}/3 after ${ttt.arms.ttt512.samples} samples · ${progress.completed_samples||0}/${progress.planned_samples||1536} total candidates${progress.current_task?` · now ${progress.current_task} ${progress.current_arm}`:''}${progress.ttt_updates?` · adaptation ${progress.ttt_updates}/${progress.ttt_planned_updates}`:''}`:
      codeFit?`In-sample code fit only (not ARC eval) · ${codeFit.training_verified_samples}/${codeFit.sample_count} training-verified programs · ${codeFit.items_with_verified_program}/${codeFit.item_count} items with a verified program`:
      diagnostic?`In-sample reconstruction only (not ARC eval) · selected top-1 ${diagnostic.selected_top1_exact}/${diagnostic.item_count} · top-2 ${diagnostic.selected_top2_exact}/${diagnostic.item_count} · oracle-at-16 ${diagnostic.oracle_exact_at_16}/${diagnostic.item_count}`:
      score?`${score.partial?'interim host score':'final host score'} · ${job.key==='direct_arc15_multisample'?'exact ARC-1.5':'official-equivalent'} top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.partial?` · ${score.verified_samples||0}/${score.planned_samples||'?'} ${job.key==='direct_arc15_multisample'?'grids sampled':'candidates verified'}`:''}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
@@ -780,7 +780,7 @@ function paintDiffusionGemmaHeader(){
  const running=(snapshot.jobs||[]).find(job=>job.status==='running');
  if(!running)return;
  const p=running.progress||{},queued=snapshot.jobs.filter(job=>job.status==='queued').length;
- el('live-status-gh200').textContent=`GH200: RUNNING · DiffusionGemma ${running.title}${p.total_steps?` · ${p.step??0}/${p.total_steps} updates`:''}`;
+ el('live-status-gh200').textContent=`GH200: RUNNING · DiffusionGemma ${running.title}${p.current_task?` · ${p.current_task} ${p.current_arm}`:''}${p.ttt_updates?` ${p.ttt_updates}/${p.ttt_planned_updates} updates`:p.total_steps?` · ${p.step??0}/${p.total_steps} updates`:''}`;
  el('live-status-queue').textContent=`QUEUE: ${queued} DiffusionGemma follow-up jobs`;
 }
 setInterval(paintDiffusionGemmaHeader,1000);
