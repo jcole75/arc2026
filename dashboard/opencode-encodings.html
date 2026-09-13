@@ -689,6 +689,7 @@ async function updateDiffusionGemmaCurrent(){
   if(!response.ok)throw Error('HTTP '+response.status);
   const snapshot=await response.json();
   if(snapshot.status==='unavailable')throw Error(snapshot.error||'GH200 observation unavailable');
+  window.diffusionGemmaCurrentSnapshot=snapshot;
   const jobs=Array.isArray(snapshot.jobs)?snapshot.jobs:[];
   preserveRefreshViewport(()=>{
    panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score);
@@ -713,7 +714,18 @@ async function updateDiffusionGemmaCurrent(){
    }
    table.append(body);target.replaceChildren(table);
   });
- }catch(error){preserveRefreshViewport(()=>{panel.hidden=false;summary.textContent=`GH200 DiffusionGemma status unavailable: ${error.message}. Last displayed progress may be stale.`})}
+ }catch(error){window.diffusionGemmaCurrentSnapshot=null;preserveRefreshViewport(()=>{panel.hidden=false;summary.textContent=`GH200 DiffusionGemma status unavailable: ${error.message}. Last displayed progress may be stale.`})}
 }
+function paintDiffusionGemmaHeader(){
+ const snapshot=window.diffusionGemmaCurrentSnapshot;
+ const age=snapshot?.observed_utc?Math.max(0,Date.now()-Date.parse(snapshot.observed_utc))/1000:Infinity;
+ if(age>45)return;
+ const running=(snapshot.jobs||[]).find(job=>job.status==='running');
+ if(!running)return;
+ const p=running.progress||{},queued=snapshot.jobs.filter(job=>job.status==='queued').length;
+ el('live-status-gh200').textContent=`GH200: RUNNING · DiffusionGemma ${running.title}${p.total_steps?` · ${p.step??0}/${p.total_steps} updates`:''}`;
+ el('live-status-queue').textContent=`QUEUE: ${queued} DiffusionGemma follow-up jobs`;
+}
+setInterval(paintDiffusionGemmaHeader,1000);
 setInterval(updateDiffusionGemmaCurrent,15000);updateDiffusionGemmaCurrent();
 </script></body></html>
