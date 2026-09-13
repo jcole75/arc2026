@@ -697,7 +697,8 @@ async function updateDiffusionGemmaCurrent(){
   preserveRefreshViewport(()=>{
    panel.hidden=!jobs.some(job=>['running','queued','failed'].includes(job.status)||job.host_score||job.host_reconstruction_diagnostic);
    const reconstruction=jobs.find(job=>job.key==='direct_insample_reconstruction');
-   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · GH200 chain: expanded code SFT, source-disjoint ARC-1 code search, measured direct-grid batch sweep, and 256 samples/task on a content-audited ARC-1.5 mechanism panel. In-sample reconstruction diagnostic: ${reconstruction?.status||'not observed'} (not an ARC evaluation score). The early ARC-2 no-TTT smoke is paused. Query labels remain host-side.`;
+   const exactTrain=jobs.find(job=>job.key==='direct_eos_exact2_train');
+   summary.textContent=`Observed ${snapshot.observed_utc||'unknown'} · GH200 current: ${exactTrain?.status||'not observed'} EOS-filled direct-grid SFT, four epochs, exact-length pairs (1,212/2,052 rows) and single-row leftovers. Mixed-length batch-2 logits failed consistency, even at a one-token length difference; the safe exact-length smoke passed. In-sample reconstruction diagnostic: ${reconstruction?.status||'not observed'} (0/15 selected top-2; not an ARC evaluation score). ARC-2 no-TTT evaluation is paused. Query labels remain host-side.`;
    const table=document.createElement('table'),head=document.createElement('thead'),header=document.createElement('tr');
    for(const label of ['Job','State','Progress','Run ID']){const cell=document.createElement('th');cell.textContent=label;header.append(cell)}
    head.append(header);table.append(head);
@@ -707,6 +708,7 @@ async function updateDiffusionGemmaCurrent(){
     const score=job.host_score,diagnostic=job.host_reconstruction_diagnostic;
     const detail=diagnostic?`In-sample reconstruction only (not ARC eval) · selected top-1 ${diagnostic.selected_top1_exact}/${diagnostic.item_count} · top-2 ${diagnostic.selected_top2_exact}/${diagnostic.item_count} · oracle-at-16 ${diagnostic.oracle_exact_at_16}/${diagnostic.item_count}`:
      score?`${score.partial?'interim host score':'final host score'} · ${job.key==='direct_arc15_multisample'?'exact ARC-1.5':'official-equivalent'} top-1 ${score.top1_query_hits}/${score.query_count} · top-2 ${score.top2_query_hits}/${score.query_count}${score.partial?` · ${score.verified_samples||0}/${score.planned_samples||'?'} ${job.key==='direct_arc15_multisample'?'grids sampled':'candidates verified'}`:''}${score.generation_seconds?` · ${score.generation_seconds.toFixed(1)} s generator clock`:''}`:
+     progress.planned_steps?`${progress.completed_steps||0}/${progress.planned_steps} training-batch stress steps${progress.peak_reserved_gib!=null?` · ${Number(progress.peak_reserved_gib).toFixed(1)} GiB peak reserved`:''}`:
      progress.batch_sizes_tested!=null?`${progress.batch_sizes_tested}/${progress.batch_sizes_planned||'?'} batch sizes tested${progress.selected_batch_size?` · selected ${progress.selected_batch_size}`:''}`:
      progress.completed_samples!=null?`${progress.completed_samples}/${progress.planned_samples??'—'} ${job.key?.startsWith('direct_')?'direct grids':'code samples'} · last batch ${progress.last_batch_size??'—'} in ${Number(progress.last_batch_seconds||0).toFixed(1)} s`:
      progress.total_steps?`${progress.step??0}/${progress.total_steps} updates · epoch ${progress.epoch??'—'}`:
