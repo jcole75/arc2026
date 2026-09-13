@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 
@@ -78,10 +79,17 @@ def verify_one(row: dict, challenges: dict, scratch_root: Path, bwrap_bin: str) 
             model_id='host-only', include_test_inputs=True,
         )
         (scratch / 'solver.py').write_text(code)
-        checked = protocol.execute_task_solver(
-            scratch, bwrap_bin=bwrap_bin, sandbox=True,
-            sandbox_network_mode='isolated',
-        )
+        try:
+            checked = protocol.execute_task_solver(
+                scratch, bwrap_bin=bwrap_bin, sandbox=True,
+                sandbox_network_mode='isolated',
+            )
+        except subprocess.TimeoutExpired as exc:
+            # An individual generated program can loop forever. The sandbox
+            # timeout invalidates that candidate, not the entire frozen run.
+            result['error'] = 'candidate_execution_timeout'
+            result['verification_timeout_seconds'] = float(exc.timeout)
+            return result
         error = checked.get('error') or ''
         if error.startswith('bwrap:'):
             raise RuntimeError(f'host sandbox infrastructure failed: {error[:400]}')

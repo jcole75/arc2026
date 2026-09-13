@@ -1,4 +1,5 @@
 import pytest
+import subprocess
 
 from scripts import score_diffusiongemma_code_multisample_holdout15 as scorer
 
@@ -60,3 +61,24 @@ def test_bubblewrap_failure_cannot_be_counted_as_a_bad_model_sample(tmp_path, mo
     with pytest.raises(RuntimeError, match='host sandbox infrastructure failed'):
         scorer.verify_one(row, {'a': {'test': [{'input': [[0]]}]}},
                           tmp_path, '/unused/bwrap')
+
+
+def test_candidate_timeout_is_recorded_without_stopping_incremental_scoring(tmp_path, monkeypatch):
+    monkeypatch.setattr(scorer, 'source_from_raw', lambda raw: 'def transform(grid):\n return grid\n')
+    monkeypatch.setattr(scorer.harness, 'seed_task_code_workspace',
+                        lambda task, scratch, **kwargs: scratch.mkdir())
+
+    def timed_out(scratch, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=['bwrap', 'tests.py'], timeout=120)
+
+    monkeypatch.setattr(scorer.protocol, 'execute_task_solver', timed_out)
+    row = {'task_id': 'a', 'sample_index': 3, 'raw_code': 'ignored',
+           'elapsed_seconds_since_start': 4.0}
+    outcome = scorer.verify_one(row, {'a': {'test': [{'input': [[0]]}]}},
+                                tmp_path, '/unused/bwrap')
+    assert outcome['parseable_code'] and not outcome['training_ok']
+    assert outcome['predictions'] is None
+    assert outcome['error'] == 'candidate_execution_timeout'
+    assert outcome['verification_timeout_seconds'] == 120
+    assert select_verified([outcome], ['a']) == {'a': []}
+    assert not (tmp_path / 'a-0003').exists()
