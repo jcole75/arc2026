@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Read-only, live GH200 status for the owned DiffusionGemma training queue."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+
+REMOTE = r'''
+import datetime
+import json
+from pathlib import Path
+import subprocess
+
+base = Path('/lambda/nfs/east-3/arc2026-drm/runs')
+jobs = [
+    ('code_train', 'Code SFT, four epochs', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
+    ('code_eval', 'Code generation, ARC-2 holdout15', 'opencode_diffusiongemma_code_shortfull_eval_holdout15_20260913', 'arc-diffusiongemma-code-shortfull-eval15-20260913', 'generation'),
+    ('direct_train', 'Direct-grid SFT, four epochs', 'opencode_diffusiongemma_direct_allfamilies2_4ep_20260913', 'arc-diffusiongemma-direct-allfamilies2-4ep-20260913', 'train_run'),
+    ('direct_eval', 'Direct-grid generation, ARC-2 holdout15', 'opencode_diffusiongemma_direct_allfamilies2_eval_holdout15_20260913', 'arc-diffusiongemma-direct-allfamilies2-eval15-20260913', 'generation'),
+]
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+def queue_live(root):
+    try:
+        pid = int((root / 'QUEUE_PID').read_text().strip())
+        command = (Path('/proc') / str(pid) / 'cmdline').read_bytes().replace(b'\0', b' ').decode()
+        return str(root / 'queue.sh') in command
+    except (OSError, ValueError):
+        return False
+
+def docker_state(container):
+    proc = subprocess.run(['sudo', '-n', 'docker', 'inspect', '--format', '{{json .State}}', container],
+                          text=True, capture_output=True, timeout=5)
+    if proc.returncode:
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except ValueError:
+        return None
+
+result = []
+for key, title, run_id, container, output_name in jobs:
+    root = base / run_id
+    out = root / output_name
+    docker = docker_state(container)
+    live = queue_live(root)
+    done = (out / 'COMPLETED').is_file()
+    blocked = (root / 'QUEUE_BLOCKED').is_file()
+    if done and (docker is None or docker.get('Status') == 'exited' and docker.get('ExitCode') == 0):
+        status = 'completed'
+    elif docker and docker.get('Running'):
+        status = 'running'
+    elif blocked or docker and docker.get('Status') == 'exited' and docker.get('ExitCode') != 0:
+        status = 'failed'
+    elif live:
+        status = 'queued'
+    else:
+        status = 'prepared' if root.is_dir() else 'missing'
+    progress = {}
+    if output_name == 'train_run':
+        loss_path = out / 'LOSS.jsonl'
+        if loss_path.is_file():
+            try:
+                lines = loss_path.read_text().splitlines()
+                progress = json.loads(lines[-1]) if lines else {}
+            except (OSError, ValueError):
+                pass
+        config = read_json(out / 'CONFIG.json') or {}
+        progress = {k: progress.get(k) for k in ('epoch', 'step', 'elapsed_seconds', 'peak_gpu_gib') if progress.get(k) is not None}
+        if config.get('accepted_rows') and config.get('epochs'):
+            progress['total_steps'] = config['accepted_rows'] * config['epochs']
+    else:
+        records = read_json(out / 'records.json')
+        if isinstance(records, list):
+            progress['completed_queries'] = len(records)
+        panel = read_json(root / 'data/PANEL.json') or {}
+        if isinstance(panel.get('task_ids'), list):
+            progress['panel_tasks'] = len(panel['task_ids'])
+        challenges = read_json(root / 'data/challenges.json')
+        if isinstance(challenges, dict):
+            progress['total_queries'] = sum(len(task.get('test', [])) for task in challenges.values())
+    result.append({'key': key, 'title': title, 'run_id': run_id, 'status': status,
+                   'queue_process_live': live, 'container_status': docker.get('Status') if docker else None,
+                   'container_exit_code': docker.get('ExitCode') if docker else None,
+                   'progress': progress})
+print(json.dumps({'schema': 'diffusiongemma-gh200-current-v1',
+                  'observed_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                  'jobs': result}))
+'''
+
+
+def diffusiongemma_current_snapshot() -> dict:
+    try:
+        proc = subprocess.run(
+            ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8',
+             '-i', '/home/jcole75/.ssh/tpu_key', 'ubuntu@192.222.56.189',
+             'python3 -'],
+            input=REMOTE, text=True, capture_output=True, timeout=18,
+        )
+        if proc.returncode:
+            raise RuntimeError(f'SSH exit {proc.returncode}: {proc.stderr[-200:]}')
+        snapshot = json.loads(proc.stdout)
+        if snapshot.get('schema') != 'diffusiongemma-gh200-current-v1':
+            raise ValueError('unexpected remote status schema')
+        return snapshot
+    except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError) as exc:
+        return {'schema': 'diffusiongemma-gh200-current-v1', 'status': 'unavailable',
+                'error': f'{type(exc).__name__}: {exc}', 'jobs': []}
+
+
+if __name__ == '__main__':
+    print(json.dumps(diffusiongemma_current_snapshot(), indent=2))

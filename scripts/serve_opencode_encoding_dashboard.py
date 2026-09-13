@@ -10290,6 +10290,10 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 body = json.dumps(state).encode()
             content_type = 'application/json'
+        elif path == '/api/gh200-diffusiongemma-current':
+            from diffusiongemma_current_status import diffusiongemma_current_snapshot
+            body = json.dumps(diffusiongemma_current_snapshot()).encode()
+            content_type = 'application/json'
         elif path == '/api/vastl4fix4':
             body = json.dumps(vast_l4fix4_snapshot()).encode()
             content_type = 'application/json'
