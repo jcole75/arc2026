@@ -25,6 +25,9 @@ jobs = [
     ('direct_arc15_multisample', 'Direct-grid ARC-1.5 clean15, 256 samples/task after batch selection', 'opencode_diffusiongemma_direct_arc15_multisample256_20260913', 'arc-diffusiongemma-direct-arc15-multisample-20260913', 'generation'),
     ('direct_insample_reconstruction', 'Direct-grid in-sample reconstruction diagnostic, 16 samples/item on 15 training items', 'opencode_diffusiongemma_direct_insample_recon15_20260913', 'arc-diffusiongemma-direct-insample-recon15-20260913', 'generation'),
     ('direct_eos_train_batch', 'EOS-filled direct-grid SFT training microbatch benchmark, short and long prompts', 'opencode_diffusiongemma_direct_eos_batch_20260913', 'arc-diffusiongemma-direct-eos-batch-20260913', 'benchmark'),
+    ('direct_eos_batch2_stress', 'EOS-filled direct-grid SFT batch-2 stress, 50 steps on longest prompt', 'opencode_diffusiongemma_direct_eos_batch2_stress_20260913', 'arc-diffusiongemma-direct-eos-batch2-stress-20260913', 'stress'),
+    ('direct_eos_exact2_smoke', 'EOS-filled SFT exact-length batch-2 correctness smoke', 'opencode_diffusiongemma_direct_eos_exact2_smoke_20260913', 'arc-diffusiongemma-direct-eos-exact2-smoke-20260913', 'train_run'),
+    ('direct_eos_exact2_train', 'EOS-filled direct-grid SFT, exact-length pairs, four epochs', 'opencode_diffusiongemma_direct_eos_exact2_4ep_20260913', 'arc-diffusiongemma-direct-eos-exact2-train-20260913', 'train_run'),
     ('code_verified_train', 'Verified all-width code SFT, four epochs', 'opencode_diffusiongemma_code_verified_allwidths_4ep_20260913', 'arc-diffusiongemma-code-verified-allwidths-4ep-20260913', 'train_run'),
     ('code_clean_arc1_eval', 'Clean code search, 256 samples/task on disjoint ARC-1 eval15', 'opencode_diffusiongemma_code_clean_arc1eval15_20260913', 'arc-diffusiongemma-code-clean-arc1eval15-20260913', 'generation'),
     ('code_train', 'Original code SFT, mixed short-grid encoding', 'opencode_diffusiongemma_code_shortfull_4ep_20260913', 'arc-diffusiongemma-code-shortfull-4ep-20260913', 'train_run'),
@@ -97,15 +100,27 @@ for key, title, run_id, container, output_name in jobs:
         config = read_json(out / 'CONFIG.json') or {}
         progress = {k: progress.get(k) for k in ('epoch', 'step', 'elapsed_seconds', 'peak_gpu_gib') if progress.get(k) is not None}
         if config.get('accepted_rows') and config.get('epochs'):
-            progress['total_steps'] = config['accepted_rows'] * config['epochs']
+            pairable = config.get('pairable_rows_each_epoch')
+            if pairable is not None:
+                progress['total_steps'] = (config['accepted_rows'] - pairable // 2) * config['epochs']
+            else:
+                progress['total_steps'] = config['accepted_rows'] * config['epochs']
     else:
         if output_name == 'benchmark':
             receipt = read_json(out / 'BENCHMARK.json') or {}
-            progress['batch_sizes_tested'] = len(receipt.get('trials', []))
+            trials = receipt.get('trials', [])
+            sizes = {trial.get('batch_size') for trial in trials
+                     if isinstance(trial, dict) and trial.get('batch_size') is not None}
+            progress['batch_sizes_tested'] = len(sizes) if sizes else len(trials)
             progress['selected_batch_size'] = receipt.get('selected_batch_size')
         plan = read_json(root / 'PLAN.json') or {}
         if output_name == 'benchmark':
             progress['batch_sizes_planned'] = len(plan.get('batch_sizes', []))
+        if output_name == 'stress':
+            progress['planned_steps'] = plan.get('steps')
+            stress = read_json(out / 'PROGRESS.json') or {}
+            progress['completed_steps'] = stress.get('completed_steps', 0)
+            progress['peak_reserved_gib'] = stress.get('peak_reserved_gib')
         samples_each = plan.get('samples_per_task', plan.get('samples_per_item'))
         item_count = plan.get('task_count') or plan.get('item_count') or len(plan.get('task_ids', []))
         if samples_each and item_count:
