@@ -1,0 +1,50 @@
+{
+  "deployable_selector_measured": false,
+  "limitations": [
+    "The original run used visible shortest-job-first order; the RLM run used challenge order.",
+    "RLM was budget-censored with incomplete groups; this is a union of saved outputs only.",
+    "Oracle union assumes knowledge of query labels and is not a usable inference policy.",
+    "The exposed panel is not independent confirmation."
+  ],
+  "panel_challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "query_count": 43,
+  "query_labels_used_only_host_side": true,
+  "query_overlap": {
+    "both": 5,
+    "neither": 27,
+    "original_only": 3,
+    "rlm_only": 8
+  },
+  "runs": {
+    "original_sjf": {
+      "arm": "original",
+      "challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+      "complete_tasks": 30,
+      "run_id": "opencode_original_n30_disjoint_seed20260913_20260913",
+      "submission_sha256": "8266cfaa5bb53a4b1fb5339209f92ec157bc8e1e60fb834c27432a336f7b713a",
+      "terminal_elapsed_seconds": 3298.947813272476,
+      "terminal_status": "natural_complete",
+      "top2_query_hits": 8
+    },
+    "rlm": {
+      "arm": "text",
+      "challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+      "complete_tasks": 14,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_disjoint_seed20260912_20260912",
+      "submission_sha256": "e72ec79a17058b348e903cb10a3f83afd5a06af43eb765fe62051342c13b5a7b",
+      "terminal_elapsed_seconds": 3603.9798023700714,
+      "terminal_status": "budget_censored",
+      "top2_query_hits": 13
+    }
+  },
+  "saved_output_oracle_union_top2_query_hits": 16,
+  "saved_output_oracle_union_top2_rate": 0.37209302325581395,
+  "schema": "opencode-disjoint30-saved-complementarity-v1",
+  "task_count": 30,
+  "task_group_overlap": {
+    "both": 5,
+    "neither": 18,
+    "original_only": 2,
+    "rlm_only": 5
+  }
+}
