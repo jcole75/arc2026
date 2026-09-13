@@ -63,6 +63,8 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.scratch_root.mkdir(parents=True, exist_ok=True)
     outcomes = []
+    curve = []
+    last_elapsed = 0.0
     for index, row in enumerate(records):
         tid, test_index = row['task_id'], row['test_index']
         code = source_from_raw(row.get('raw_code') or '')
@@ -93,16 +95,38 @@ def main():
             finally:
                 shutil.rmtree(scratch, ignore_errors=True)
         outcomes.append(item)
-        args.output.write_text(json.dumps({
-            'schema': 'diffusiongemma-code-shortfull-host-score-v1',
-            'task_count': 15, 'query_count': len(records),
-            'generation_records_sha256': sha(records_path),
-            'challenge_sha256': sha(args.challenges),
-            'solutions_sha256_host_only': sha(args.solutions),
-            'top1_query_hits': sum(x['top1_hit'] for x in outcomes),
-            'top2_query_hits': sum(x['top2_hit'] for x in outcomes),
-            'outcomes': outcomes,
-        }, indent=2) + '\n')
+        elapsed = float(row['elapsed_seconds_since_start'])
+        if elapsed < last_elapsed:
+            raise ValueError('generation timeline is not monotone')
+        last_elapsed = elapsed
+        curve.append({'elapsed_seconds_since_generator_start': elapsed,
+                      'generated_queries': len(outcomes),
+                      'top1_query_hits': sum(x['top1_hit'] for x in outcomes),
+                      'top2_query_hits': sum(x['top2_hit'] for x in outcomes),
+                      'query_denominator': len(records)})
+    terminal_elapsed = float((args.generated_root / 'COMPLETED').read_text()) - float(
+        (args.generated_root / 'STARTED').read_text())
+    if terminal_elapsed + 1e-3 < last_elapsed:
+        raise ValueError('terminal clock precedes last prediction')
+    curve.append({'elapsed_seconds_since_generator_start': terminal_elapsed,
+                  'generated_queries': len(records),
+                  'top1_query_hits': sum(x['top1_hit'] for x in outcomes),
+                  'top2_query_hits': sum(x['top2_hit'] for x in outcomes),
+                  'query_denominator': len(records), 'terminal': True})
+    if args.output.exists():
+        raise FileExistsError(args.output)
+    args.output.write_text(json.dumps({
+        'schema': 'diffusiongemma-code-shortfull-host-score-v1',
+        'task_count': 15, 'query_count': len(records),
+        'generation_records_sha256': sha(records_path),
+        'challenge_sha256': sha(args.challenges),
+        'solutions_sha256_host_only': sha(args.solutions),
+        'top1_query_hits': sum(x['top1_hit'] for x in outcomes),
+        'top2_query_hits': sum(x['top2_hit'] for x in outcomes),
+        'clock_basis': 'generator STARTED to COMPLETED; excludes container launch and host scoring',
+        'generation_seconds': terminal_elapsed,
+        'curve': curve, 'outcomes': outcomes,
+    }, indent=2) + '\n')
     print(json.dumps({'top1_query_hits': sum(x['top1_hit'] for x in outcomes),
                       'top2_query_hits': sum(x['top2_hit'] for x in outcomes),
                       'query_count': len(records),
