@@ -93,8 +93,12 @@ def main() -> None:
         for task_id in plan['task_ids'])
     shape_by_item = {(row['task_id'], row['arm']): row for row in shape['items']}
     def best_cells(task_id: str, arm: str) -> str:
-        value = shape_by_item[(task_id, arm)]['best_same_shape_cell_accuracy']
-        return f'{value:.1%}' if value is not None else 'n/a'
+        row = shape_by_item[(task_id, arm)]
+        value = row['best_same_shape_cell_accuracy']
+        foreground = row['best_same_shape_foreground_recall']
+        if value is None:
+            return 'n/a'
+        return f'{value:.1%} cells; {foreground:.1%} foreground' if foreground is not None else f'{value:.1%} cells'
 
     shape_rows = ''.join(
         '<tr><td>' + escape(task_id) + '</td>' + ''.join(
@@ -109,7 +113,7 @@ def main() -> None:
 <table cellpadding="7" cellspacing="0" border="1"><thead><tr><th>Arm</th><th>Top-1</th><th>Selected top-2</th><th>Oracle @ 256</th><th>Samples</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 <p>GPU run wall time: <strong>{wall/60:.1f} minutes</strong>, including model load, both generation arms, and 512 optimizer updates per task. Host scoring time is separate. Measured TTT optimizer microbatch was 2; batches of 12 plus 4 generated each set of 16 samples under one prompt.</p>
 <table cellpadding="7" cellspacing="0" border="1"><thead><tr><th>ARC-1.5 task</th><th>Baseline top-2</th><th>TTT top-2</th></tr></thead><tbody>{per_item}</tbody></table>
-<p>The table below is a host-only near-miss diagnostic. Shape agreement and best cell accuracy use the query answer for analysis after generation; they were not available to candidate selection.</p>
+<p>The table below is a host-only near-miss diagnostic. Shape agreement and accuracy use the query answer for analysis after generation; they were not available to candidate selection. Foreground means cells differing from the answer's most frequent color.</p>
 <table cellpadding="7" cellspacing="0" border="1"><thead><tr><th>ARC-1.5 task</th><th>Baseline correct shape</th><th>Baseline best cells</th><th>TTT correct shape</th><th>TTT best cells</th></tr></thead><tbody>{shape_rows}</tbody></table>
 <p><strong>Four-L4 points/hour implication:</strong> This three-task GH200 mechanism pilot does not supply a validated L4 conversion or ARC-2 solve-rate estimate. Do not extrapolate its task fraction to the competition.</p>
 <p><strong>Next experiment:</strong> {escape(decision)}</p>

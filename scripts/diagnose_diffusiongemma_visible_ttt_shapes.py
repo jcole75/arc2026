@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -32,6 +33,9 @@ def diagnose(root: Path, candidate_dir: Path) -> dict:
     for task_id in TASKS:
         target = labels[task_id][0]
         target_shape = [len(target), len(target[0])]
+        target_cells = [cell for row in target for cell in row]
+        background = Counter(target_cells).most_common(1)[0][0]
+        foreground_cells = sum(cell != background for cell in target_cells)
         for arm in ARMS:
             file = candidate_dir / f'{task_id}-{arm}.jsonl'
             if not file.exists():
@@ -42,6 +46,7 @@ def diagnose(root: Path, candidate_dir: Path) -> dict:
             assert len(rows) == 256
             assert all(row['task_id'] == task_id and row['arm'] == arm for row in rows)
             accuracies = []
+            closest = None
             parsed = 0
             for row in rows:
                 grid = row['prediction']
@@ -53,11 +58,19 @@ def diagnose(root: Path, candidate_dir: Path) -> dict:
                     for candidate_row in grid
                 ):
                     continue
-                accuracies.append(sum(
+                correct = sum(
                     actual == expected
                     for actual_row, target_row in zip(grid, target)
                     for actual, expected in zip(actual_row, target_row)
-                ) / (target_shape[0] * target_shape[1]))
+                )
+                foreground_correct = sum(
+                    actual == expected and expected != background
+                    for actual_row, target_row in zip(grid, target)
+                    for actual, expected in zip(actual_row, target_row)
+                )
+                accuracies.append(correct / len(target_cells))
+                if closest is None or (correct, foreground_correct) > closest:
+                    closest = (correct, foreground_correct)
             result['items'].append({
                 'task_id': task_id,
                 'arm': arm,
@@ -67,6 +80,10 @@ def diagnose(root: Path, candidate_dir: Path) -> dict:
                 'target_shape': target_shape,
                 'same_shape': len(accuracies),
                 'best_same_shape_cell_accuracy': max(accuracies) if accuracies else None,
+                'best_same_shape_foreground_recall': (
+                    closest[1] / foreground_cells if closest and foreground_cells else None
+                ),
+                'target_foreground_cells': foreground_cells,
                 'median_same_shape_cell_accuracy': statistics.median(accuracies) if accuracies else None,
                 'exact_candidates': sum(accuracy == 1 for accuracy in accuracies),
             })
