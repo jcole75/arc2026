@@ -1161,6 +1161,17 @@ def run(args: argparse.Namespace) -> int:
     # model start, while leaving the frozen solver bundle untouched.
     runtime_sources = validate_saved_l4_runtime_sources()
     frozen = validate_bundle(args.bundle, expected_run_id=args.frozen_run_id)
+    if read_json(args.bundle / "COMMANDS.json").get(
+        "must_match_actual_GH200_command_before_L4_dispatch"
+    ):
+        raise AdapterError(
+            "planned GH200 argv is not an actual-run command receipt; "
+            "verify the started GH200 command and freeze a new L4 bundle"
+        )
+    if frozen.plan.get("concurrency") != args.server_max_num_seqs:
+        raise AdapterError(
+            "L4 server max-num-seqs must match the frozen solver concurrency"
+        )
     guard = validate_budget_receipt(
         args.budget_receipt,
         max_age_seconds=None if args.allow_stale_budget_receipt else args.budget_max_age_seconds,
