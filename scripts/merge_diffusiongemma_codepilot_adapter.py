@@ -27,11 +27,17 @@ def main() -> None:
         MODEL, torch_dtype=torch.bfloat16, device_map='cuda', local_files_only=True)
     adapted = PeftModel.from_pretrained(base, ADAPTER, is_trainable=False)
     before = None
-    probe_name = None
+    probe_suffix = None
     for name, param in adapted.named_parameters():
         if name.endswith('q_proj.base_layer.weight'):
             before = param.detach().float().cpu().clone()
-            probe_name = name.replace('.base_layer.weight', '.weight').removeprefix('base_model.model.')
+            normalized = name.replace('.base_layer.weight', '.weight')
+            if 'encoder.language_model' in normalized:
+                probe_suffix = 'encoder.language_model' + normalized.split('encoder.language_model', 1)[1]
+            elif 'decoder' in normalized:
+                probe_suffix = 'decoder' + normalized.split('decoder', 1)[1]
+            else:
+                raise RuntimeError(f'unexpected LoRA probe name: {name}')
             print(json.dumps({'probe_parameter': name,
                               'probe_elements': int(param.numel())}), flush=True)
             break
@@ -40,7 +46,7 @@ def main() -> None:
     merged = adapted.merge_and_unload()
     max_delta = None
     for name, param in merged.named_parameters():
-        if name == probe_name:
+        if name.endswith(probe_suffix):
             max_delta = float((param.detach().float().cpu() - before).abs().max())
             break
     if max_delta is None or max_delta <= 0:
