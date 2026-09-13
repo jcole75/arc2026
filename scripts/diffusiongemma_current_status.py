@@ -45,6 +45,17 @@ def read_json(path):
         return None
 
 def queue_live(root):
+    queue_services = {
+        'opencode_diffusiongemma_direct_eos_exact2_recon15_20260913':
+            'arc-diffusiongemma-direct-eos-exact2-recon15-queue-20260913.service',
+        'opencode_diffusiongemma_code_insample5_256_20260913':
+            'arc-diffusiongemma-code-insample5-256-queue-20260913.service',
+    }
+    service = queue_services.get(root.name)
+    if service:
+        state = subprocess.run(['systemctl', '--user', 'is-active', service],
+                               text=True, capture_output=True, timeout=5)
+        return state.stdout.strip() == 'active'
     try:
         pid = int((root / 'QUEUE_PID').read_text().strip())
         command = (Path('/proc') / str(pid) / 'cmdline').read_bytes().replace(b'\0', b' ').decode()
