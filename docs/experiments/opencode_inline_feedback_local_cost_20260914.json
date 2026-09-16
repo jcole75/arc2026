@@ -1,0 +1,65 @@
+{
+  "limit": "CPU fixture cost and feedback size only. Not model behavior, GH200 cost, or population verifier latency.",
+  "max_seconds": 0.04204213002230972,
+  "median_seconds": 0.0395133615238592,
+  "recorded_utc": "2026-09-14T19:04:31.966620+00:00",
+  "results": [
+    {
+      "feedback_chars": 88,
+      "query_inputs_executed": false,
+      "seconds": 0.03874150203773752,
+      "source_sha256": "8d166a6a795e33c9978fea2db8fa073e735935a544a763f8d2fb59e4ac7e9b4a",
+      "status": "pass",
+      "task_id": "136b0064",
+      "variant": "frozen_final"
+    },
+    {
+      "feedback_chars": 244,
+      "query_inputs_executed": false,
+      "seconds": 0.04028522100998089,
+      "source_sha256": "4802f28c07f8a2650546f33ce303dfdbd04e960a0787ba0a2f630e40dcfe597b",
+      "status": "fail",
+      "task_id": "136b0064",
+      "variant": "synthetic_wrong_rule"
+    },
+    {
+      "feedback_chars": 88,
+      "query_inputs_executed": false,
+      "seconds": 0.04126154899131507,
+      "source_sha256": "db89a883427964f7d2a0e0931cfd0c2785d4341d1d85c5250be2d6ca7be33272",
+      "status": "pass",
+      "task_id": "247ef758",
+      "variant": "frozen_final"
+    },
+    {
+      "feedback_chars": 904,
+      "query_inputs_executed": false,
+      "seconds": 0.03806705598253757,
+      "source_sha256": "85491c2525c82752d286089ab42c140d4e8ebd5d7618173c9b3a8ec77bec3ab5",
+      "status": "fail",
+      "task_id": "247ef758",
+      "variant": "synthetic_wrong_rule"
+    },
+    {
+      "feedback_chars": 88,
+      "query_inputs_executed": false,
+      "seconds": 0.04204213002230972,
+      "source_sha256": "11077366089647ce3c1d7c43beb5901c8236dbcdba08fa341dc6d072b3bd6c71",
+      "status": "pass",
+      "task_id": "269e22fb",
+      "variant": "frozen_final"
+    },
+    {
+      "feedback_chars": 360,
+      "query_inputs_executed": false,
+      "seconds": 0.03806485398672521,
+      "source_sha256": "629570df45bd43b78fc3c91c87df2604595f4b4e85e50c5c56f023da95a7ac8c",
+      "status": "fail",
+      "task_id": "269e22fb",
+      "variant": "synthetic_wrong_rule"
+    }
+  ],
+  "sample": "three distinct returned tasks; frozen final solver and synthetic append-only identity override; task train only; no query inputs or labels",
+  "schema": "opencode-inline-training-feedback-local-cost-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_prompt_control_20260914_v4"
+}

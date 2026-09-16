@@ -1,0 +1,34 @@
+{
+  "event_count": 1,
+  "gpu_calls": false,
+  "inline_feedback_events": [
+    {
+      "feedback_chars": 197,
+      "forwarded_request_sha256": "328a86fea480b6169f6abfb040fa62e198c9338d4e43f54abff667253d2a98eb",
+      "original_request_sha256": "58818d44a3084c93f1295ade9677bf0da246aac0e2b24e2efece6f6dfa4a8101",
+      "seconds": 0.04238999600056559,
+      "source_sha256": "30cf2f62449a8664cf9f9c677f2a642d79662deee72ec5c15c7e9293101a2f78",
+      "status": "pass"
+    }
+  ],
+  "observed_unix": 1789411151.1940053,
+  "opencode_result_status": null,
+  "opencode_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+  "passed": true,
+  "provider_requests": 2,
+  "query_inputs_executed": false,
+  "raw_bytes": 84,
+  "runner_sha256": "d7aeb7ef92bcdd696e785c21a542c73b6c91070b99fb03704968429a87505849",
+  "runner_source": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_inline_feedback_treatment_20260914_v1_prepared/bundle/src/modules/opencode_arc_runner.py",
+  "schema": "opencode-inline-feedback-pure-sandbox-smoke-v1",
+  "source_sha256": "30cf2f62449a8664cf9f9c677f2a642d79662deee72ec5c15c7e9293101a2f78",
+  "synthetic_only": true,
+  "tool_result_host_pass": true,
+  "verifier_calls": 1,
+  "verifier_seconds": [
+    0.04165873001329601
+  ],
+  "verifier_statuses": [
+    "pass"
+  ]
+}

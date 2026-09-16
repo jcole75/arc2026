@@ -1,0 +1,70 @@
+{
+  "control_records_sha256": "3fae6fcf11214fc8f29760b0befe5903692abc8ddf38b3dc1409d90155f32082",
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1",
+  "draw_seed": "20260914-inline-feedback-source-first",
+  "drawn": [
+    {
+      "draw_rank_sha256": "14f272c2840575852e6d6ae20f4b3cc99b2f724c62e16ac13c87b9363eac5a4e",
+      "stage_names": [
+        "solver",
+        "no_write_rescue",
+        "first_candidate_thinking_repair"
+      ],
+      "stage_seconds_sum": 756.5300000000001,
+      "task_id": "7b5033c1"
+    },
+    {
+      "draw_rank_sha256": "6b116104b722ffa9975093311d3e0aaa0ee0fca570e4c769228c3d0c020b8788",
+      "stage_names": [
+        "solver",
+        "no_write_rescue",
+        "first_candidate_thinking_repair"
+      ],
+      "stage_seconds_sum": 854.59,
+      "task_id": "38007db0"
+    }
+  ],
+  "limits": "Post-run duration targets mechanism/risk cases, not an unbiased outcome sample. Two hash-ranked draws cover the remainder. Full trace content has not yet been reviewed.",
+  "schema": "opencode-inline-feedback-source-first-selection-v1",
+  "selection_inputs": "control task IDs, stage names and durations only; no scores or query labels",
+  "targeted": [
+    {
+      "reason": "three longest summed recorded stages",
+      "stage_names": [
+        "solver",
+        "no_write_rescue"
+      ],
+      "stage_seconds_sum": 1929.72,
+      "task_id": "80a900e0"
+    },
+    {
+      "reason": "three longest summed recorded stages",
+      "stage_names": [
+        "solver",
+        "no_write_rescue",
+        "first_candidate_thinking_repair"
+      ],
+      "stage_seconds_sum": 1863.15,
+      "task_id": "53fb4810"
+    },
+    {
+      "reason": "three longest summed recorded stages",
+      "stage_names": [
+        "solver",
+        "no_write_rescue",
+        "first_candidate_thinking_repair"
+      ],
+      "stage_seconds_sum": 1476.83,
+      "task_id": "136b0064"
+    },
+    {
+      "reason": "shortest one-stage trajectory",
+      "stage_names": [
+        "solver"
+      ],
+      "stage_seconds_sum": 335.74,
+      "task_id": "45a5af55"
+    }
+  ],
+  "unique_control_task_groups": 11
+}

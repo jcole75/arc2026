@@ -1,0 +1,136 @@
+{
+  "schema": "opencode-inline-feedback-live-initial-payload-audit-v1",
+  "observed_utc": "2026-09-14T19:26:29.381892+00:00",
+  "reference_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_prompt_control_20260914_v4",
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1",
+  "source": "remote text/http_capture/*/request.body; first 120 sequence folders per arm",
+  "matching": "sha256 of JSON-canonical first user-message content; not request arrival order",
+  "reference_folders_scanned": 120,
+  "control_folders_scanned": 120,
+  "reference_unique_initial_users": 15,
+  "control_unique_initial_users": 16,
+  "matched_initial_users": 15,
+  "reference_only_users": [],
+  "control_only_users": [
+    "f512fceecbbad8433ee71f42c2109d52c23427f0fcbb2e1ff2e11c6e5b36df38"
+  ],
+  "field_mismatch_counts": {
+    "max_tokens": 0,
+    "messages": 0,
+    "model": 0,
+    "seed": 0,
+    "stream": 0,
+    "stream_options": 0,
+    "tool_choice": 0,
+    "tools": 0
+  },
+  "matched_requests": [
+    {
+      "user_content_sha256": "35583b48c11cfd59e8e05e7cab018170614db2d3f45a4f21035be27ade5237fa",
+      "reference_folder": "000014_post_2e3b96fc12",
+      "control_folder": "000013_post_2e3b96fc12",
+      "request_sha256": "9033091066ece6bf2edff25968ade12526bbaa1a8064e4d8f8524f0275c6ffe9",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "4809bb0239c903053de13bd05ab4b8a9920c2061064a687480ba6da27fe16c1a",
+      "reference_folder": "000010_post_2e3b96fc12",
+      "control_folder": "000004_post_2e3b96fc12",
+      "request_sha256": "a90a5527eaafd97f6f3e03a50e5a0fa22bfb5f0ca892a4e4d2e47763fa810f2e",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "70f6c4abbe1094e717682ca9df83dddaf16c3535e21aee4e80d36ceb285b24f0",
+      "reference_folder": "000002_post_2e3b96fc12",
+      "control_folder": "000011_post_2e3b96fc12",
+      "request_sha256": "45aee84e7edf3e8eaaf8d32646ad24b13d806093f513778f62778fe6659a36f0",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "722f700f4924c092b1d0091be02be98decc7948ee92c4c5a440955a365137530",
+      "reference_folder": "000001_post_2e3b96fc12",
+      "control_folder": "000008_post_2e3b96fc12",
+      "request_sha256": "f04acd68d7d71cd3b1a9da58933bf9c0c54910ad9399aa130101f60c5871a88d",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "7f379b2616abb99687a467240eb47ae41d8f7f5ef8012ce0fc419c8853f6fc49",
+      "reference_folder": "000011_post_2e3b96fc12",
+      "control_folder": "000001_post_2e3b96fc12",
+      "request_sha256": "ddb4ca7dc7c1e18188900220d058a28edb6a27a6a3bd76421fc336a337812450",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "98135ccdcf64a30d7b260ca9ea63a05e265928aa41e1166c44b1359ba11fc091",
+      "reference_folder": "000003_post_2e3b96fc12",
+      "control_folder": "000014_post_2e3b96fc12",
+      "request_sha256": "71665dec88b01ef44fd9511d95999d9f97962b9de728e63bf60a444044ff6742",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "a0227aa3732dcf3e648ddcdf17b4c3c55af1ea7b52deecc659cd2640857fbb56",
+      "reference_folder": "000007_post_2e3b96fc12",
+      "control_folder": "000007_post_2e3b96fc12",
+      "request_sha256": "a748a55ddb113691666f212b2b6f78c1154bcbeac39134ed9efa9611c0cfb597",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "b003b2523ca3c726a56d0be7b56df0e42549ffea9a36bc0380443249530b6d72",
+      "reference_folder": "000008_post_2e3b96fc12",
+      "control_folder": "000006_post_2e3b96fc12",
+      "request_sha256": "4856574db5cd7c8ded23a6aa3d0c51d6744b334b9355aa71f01b232b8ff940af",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "c6cb2e2177b6acc59e530d81ae7244859cc952d92cdab596dd4767858252d772",
+      "reference_folder": "000006_post_2e3b96fc12",
+      "control_folder": "000009_post_2e3b96fc12",
+      "request_sha256": "a054ea43e3fccf37ae25fc415a5be0e4c93855550ac099681c4fb4c0101f6abb",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "c82b559eb8c1049c31f88463629807982832865cc4a974491ce7259559ed2516",
+      "reference_folder": "000012_post_2e3b96fc12",
+      "control_folder": "000005_post_2e3b96fc12",
+      "request_sha256": "3ce03f58bd68ed9ea76d498d15042fe7275b971d3454d61364685a01e325694b",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "c930f14c17775dde7947c34d9cc0719c0f5461857267c964515dacd026dbea68",
+      "reference_folder": "000009_post_2e3b96fc12",
+      "control_folder": "000015_post_2e3b96fc12",
+      "request_sha256": "7ed6edb4548c9634cfda6962c716e413678a315d67cb8db206f58c142507696f",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "cbe577c4ee26cf2ef59000e676729145b8a3bd7186b72d2a6b13e14095ebb16c",
+      "reference_folder": "000004_post_2e3b96fc12",
+      "control_folder": "000010_post_2e3b96fc12",
+      "request_sha256": "fd8f29642269d81aee4549666eb7c0f18824a5f152c224d4673221d66d04f996",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "d4d6523afdae0f38013c7eff543bbb913cfa3bd12693643c407d76272e8afd43",
+      "reference_folder": "000015_post_2e3b96fc12",
+      "control_folder": "000012_post_2e3b96fc12",
+      "request_sha256": "1017f92cb603b26e7fe07b22250ef29ee62490c8ac30cb3fe5b3de6c1aad74d8",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "e2dfe7ba4643d1851edf4faeeb4b035ec54428ceff3573c48c0096b7adb9a375",
+      "reference_folder": "000005_post_2e3b96fc12",
+      "control_folder": "000002_post_2e3b96fc12",
+      "request_sha256": "1cc9ce5baf83ca0944ae433c6593fccc1c7badda98511e0ee23e38f0d3169217",
+      "equal": true
+    },
+    {
+      "user_content_sha256": "f5c3045788cb8a36ce258cc3f15180a0a34ddfd89fa834b69bcb96e34b75eb50",
+      "reference_folder": "000013_post_2e3b96fc12",
+      "control_folder": "000003_post_2e3b96fc12",
+      "request_sha256": "c2ed4b293b92a687d2e9aca628717c007ddfb72dfbe400c2997f57bbe210c9bb",
+      "equal": true
+    }
+  ],
+  "query_labels_used": false,
+  "limit": "Initial root requests only; later native continuations and model-output equivalence not established."
+}

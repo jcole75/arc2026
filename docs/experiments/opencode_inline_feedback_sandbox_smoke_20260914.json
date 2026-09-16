@@ -1,0 +1,15 @@
+{
+  "event_count": 1,
+  "gpu_calls": false,
+  "observed_unix": 1789408662.33845,
+  "opencode_result_status": null,
+  "opencode_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+  "passed": false,
+  "plugin_sha256": "a7fc588966aa8f3fc03489fbd1796b6e1ab8dfbc94b9c6b4c5931c230b9b91ce",
+  "provider_requests": 0,
+  "raw_bytes": 1293,
+  "schema": "opencode-inline-feedback-sandbox-smoke-v1",
+  "source_sha256": "30cf2f62449a8664cf9f9c677f2a642d79662deee72ec5c15c7e9293101a2f78",
+  "synthetic_only": true,
+  "tool_result_host_pass": false
+}

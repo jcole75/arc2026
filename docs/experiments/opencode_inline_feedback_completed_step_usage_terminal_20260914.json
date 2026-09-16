@@ -1,0 +1,227 @@
+{
+  "arms": {
+    "control": {
+      "by_task": {
+        "136b0064": {
+          "input_tokens": 269836,
+          "output_tokens": 61997,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 14
+        },
+        "247ef758": {
+          "input_tokens": 151683,
+          "output_tokens": 56044,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 11
+        },
+        "31f7f899": {
+          "input_tokens": 93823,
+          "output_tokens": 28846,
+          "reasoning_tokens": 0,
+          "stage_count": 2,
+          "stages_with_usage": 2,
+          "steps": 7
+        },
+        "38007db0": {
+          "input_tokens": 136781,
+          "output_tokens": 35703,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 10
+        },
+        "45a5af55": {
+          "input_tokens": 80305,
+          "output_tokens": 15382,
+          "reasoning_tokens": 0,
+          "stage_count": 1,
+          "stages_with_usage": 1,
+          "steps": 6
+        },
+        "53fb4810": {
+          "input_tokens": 414884,
+          "output_tokens": 76120,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 19
+        },
+        "58f5dbd5": {
+          "input_tokens": 82394,
+          "output_tokens": 33132,
+          "reasoning_tokens": 0,
+          "stage_count": 1,
+          "stages_with_usage": 1,
+          "steps": 6
+        },
+        "78332cb0": {
+          "input_tokens": 341135,
+          "output_tokens": 37525,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 12
+        },
+        "7b5033c1": {
+          "input_tokens": 112678,
+          "output_tokens": 32125,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 9
+        },
+        "80a900e0": {
+          "input_tokens": 603481,
+          "output_tokens": 79786,
+          "reasoning_tokens": 0,
+          "stage_count": 2,
+          "stages_with_usage": 2,
+          "steps": 32
+        },
+        "d35bdbdc": {
+          "input_tokens": 164810,
+          "output_tokens": 28371,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 13
+        }
+      },
+      "record_rows": 16,
+      "records_sha256": "3fae6fcf11214fc8f29760b0befe5903692abc8ddf38b3dc1409d90155f32082",
+      "returned_task_groups": 11,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1",
+      "totals": {
+        "input_tokens": 2451810,
+        "output_tokens": 485031,
+        "reasoning_tokens": 0,
+        "steps": 139
+      }
+    },
+    "treatment": {
+      "by_task": {
+        "135a2760": {
+          "input_tokens": 312853,
+          "output_tokens": 101798,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 19
+        },
+        "136b0064": {
+          "input_tokens": 1178234,
+          "output_tokens": 80216,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 57
+        },
+        "269e22fb": {
+          "input_tokens": 931681,
+          "output_tokens": 80781,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 41
+        },
+        "31f7f899": {
+          "input_tokens": 193496,
+          "output_tokens": 47218,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 13
+        },
+        "38007db0": {
+          "input_tokens": 125841,
+          "output_tokens": 22179,
+          "reasoning_tokens": 0,
+          "stage_count": 2,
+          "stages_with_usage": 2,
+          "steps": 10
+        },
+        "45a5af55": {
+          "input_tokens": 396166,
+          "output_tokens": 49406,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 16
+        },
+        "53fb4810": {
+          "input_tokens": 435116,
+          "output_tokens": 67098,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 25
+        },
+        "62593bfd": {
+          "input_tokens": 281571,
+          "output_tokens": 53410,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 14
+        },
+        "7b5033c1": {
+          "input_tokens": 210852,
+          "output_tokens": 66024,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 15
+        },
+        "80a900e0": {
+          "input_tokens": 119289,
+          "output_tokens": 32704,
+          "reasoning_tokens": 0,
+          "stage_count": 2,
+          "stages_with_usage": 2,
+          "steps": 10
+        },
+        "a395ee82": {
+          "input_tokens": 366619,
+          "output_tokens": 130341,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 22
+        },
+        "c7f57c3e": {
+          "input_tokens": 262355,
+          "output_tokens": 75343,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 14
+        },
+        "d35bdbdc": {
+          "input_tokens": 161544,
+          "output_tokens": 50809,
+          "reasoning_tokens": 0,
+          "stage_count": 3,
+          "stages_with_usage": 3,
+          "steps": 11
+        }
+      },
+      "record_rows": 18,
+      "records_sha256": "48379cb51025bd7e49c5c888d35f1db953f7bdac423e91eee96256a114b205fe",
+      "returned_task_groups": 13,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_inline_feedback_treatment_20260914_v1",
+      "totals": {
+        "input_tokens": 4975617,
+        "output_tokens": 857327,
+        "reasoning_tokens": 0,
+        "steps": 267
+      }
+    }
+  },
+  "limitations": "Not provider invoice totals: unfinished task groups and interrupted turns are excluded. Reasoning tokens were not separately reported. Input token counters include repeated context and must not be interpreted as unique prompt text.",
+  "schema": "opencode-inline-feedback-completed-step-usage-v1",
+  "scope": "OpenCode step_finish counters in returned task groups only"
+}
