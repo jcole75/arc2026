@@ -1,0 +1,53 @@
+{
+  "archive_reserve_seconds_each": 180.0,
+  "arms": [
+    {
+      "accelerator": "nvidiaL4",
+      "arm": "off",
+      "kernel_metadata": "dist/kaggle-kernels-conditional-c15-rescue-l4-20260915/opencode-l4-c15-rescue-off-s17-hour/kernel-metadata.json",
+      "kernel_metadata_sha256": "10c7bea21b32ce76d4c9c7137a94ae7dde87981bebb966891ea95443b88bf4cc",
+      "kernel_slug": "jcole75/opencode-l4-c15-rescue-off-s17-hour",
+      "machine_shape": "NvidiaL4",
+      "notebook": "dist/kaggle-kernels-conditional-c15-rescue-l4-20260915/opencode-l4-c15-rescue-off-s17-hour/arc2026-opencode-l4x4-c15-rescue-off-s17-hour-20260915.ipynb",
+      "notebook_sha256": "fa84ec98f3815ca0ed9af791bd782f0d8b38f135215820acf3fe9c3221503b6c",
+      "source_manifest_sha256": "9c66ab0db1c091651b88f5b13d542adb9c6e599e3bc4eea3c338b698f1024395",
+      "source_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+      "transport_manifest_sha256": "e1cfe8590f46fd5ebc535541d5245ce0ef04b035799d70d6b1ac0abcabb8816b"
+    },
+    {
+      "accelerator": "nvidiaL4",
+      "arm": "on",
+      "kernel_metadata": "dist/kaggle-kernels-conditional-c15-rescue-l4-20260915/opencode-l4-c15-rescue-on-s17-hour/kernel-metadata.json",
+      "kernel_metadata_sha256": "d5df1855e057c5398a5942bfa252123344fc2758e0a8fe7a3425f99f903fd8bd",
+      "kernel_slug": "jcole75/opencode-l4-c15-rescue-on-s17-hour",
+      "machine_shape": "NvidiaL4",
+      "notebook": "dist/kaggle-kernels-conditional-c15-rescue-l4-20260915/opencode-l4-c15-rescue-on-s17-hour/arc2026-opencode-l4x4-c15-rescue-on-s17-hour-20260915.ipynb",
+      "notebook_sha256": "362dfb1f90ac8691023a030865b5f0a50e0335c0e6ca83483ee60248ad315ae4",
+      "source_manifest_sha256": "d6e3652c81884adc5b37a2464f7a83fb408ebd387ab3e1b92eb10360b177acaa",
+      "source_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "transport_manifest_sha256": "a1ff908465a0586d5298b53931e3e0bc50a157aa4e264ad0b4e32e6085003d8d"
+    }
+  ],
+  "competition_rerun_refused": true,
+  "concurrency": 15,
+  "context_size": 65536,
+  "continuous_admission": true,
+  "dispatch_order": [
+    "off",
+    "on"
+  ],
+  "eligibility_gate": "pooled ON minus OFF correct-output rate at least +1/hour, both paired rate deltas positive, and aggregate ON official-equivalent points strictly greater than OFF",
+  "internal_seconds_each": 3480.0,
+  "limit": "Prepared physical-hardware diagnostic only. It makes no runtime or score claim until both notebooks run successfully after the GH200 gate passes.",
+  "maximum_daily_four_l4_wall_seconds_if_both_run": 7200,
+  "panel_sha256": "b5e0c135ac4932fe3a6933adba686c1d7f00897947e82d4ac323638779691ca9",
+  "prepared_unix": 1789476571.2123375,
+  "provider_limit_seconds_each": 3600,
+  "query_count": 49,
+  "query_labels_deployed_to_solver": false,
+  "schema": "opencode-c15-rescue-physical-l4-pair-preparation-v1",
+  "seed": 20260917,
+  "status": "prepared_conditional_not_uploaded_not_run",
+  "task_count": 30,
+  "upload_or_dispatch_performed": false
+}

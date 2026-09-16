@@ -1,0 +1,23 @@
+{
+  "budget_seconds_each": 3600,
+  "limit": "Dispatch proves queue identity only; startup, completion, score, and charged time remain unobserved.",
+  "query_labels_deployed": false,
+  "results": [
+    {
+      "dispatch": "",
+      "predecessor": "arcgentica_qwen38_nvfp4_80a900e0_nonthinking_r12_20260915_v8",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+      "unit": "arc-c15-rescue-off-seed20260910-20260915.service"
+    },
+    {
+      "dispatch": "",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "unit": "arc-c15-rescue-on-seed20260910-20260915.service"
+    }
+  ],
+  "sampling_seed": 20260910,
+  "schema": "opencode-c15-rescue-on-off-pair-dispatch-v1",
+  "status": "queued_not_scored",
+  "task_order_seed": 20260912
+}

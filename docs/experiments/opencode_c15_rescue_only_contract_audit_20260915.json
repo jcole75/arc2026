@@ -1,0 +1,58 @@
+{
+  "bundle_inventory_equal": true,
+  "candidate_boundary_fixture": {
+    "candidate_unchanged": true,
+    "control_enters_repair": true,
+    "treatment_enters_repair": false
+  },
+  "candidate_capture_changed": false,
+  "changed_files": [
+    "PLAN.json",
+    "SHA256SUMS",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "scripts/run_nvarc_opencode_fallback.py",
+    "scripts/run_rlm_vision_pair.py"
+  ],
+  "host_execution_and_exporter_changed": false,
+  "limit": "Local source, command and deterministic boundary evidence. Live batching, capture identity, slot release, score and replication remain unobserved.",
+  "only_generated_command_difference": "--disable-first-candidate-thinking-repair",
+  "parsed_arguments": {
+    "disable_first_candidate_thinking_repair": true,
+    "no_write_rescue_disable_thinking": true,
+    "no_write_rescue_timeout": "inf",
+    "stop_on_training_pass": true
+  },
+  "plan_differences": [
+    "comparison_limit",
+    "comparison_scope",
+    "container",
+    "disable_first_candidate_thinking_repair",
+    "experiment",
+    "predecessor",
+    "purpose",
+    "remote_bundle",
+    "remote_output",
+    "run_id",
+    "source_run_id"
+  ],
+  "query_labels_deployed": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_only_seed20260910_20260915_v1",
+  "schema": "opencode-c15-rescue-only-contract-audit-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+  "status": "local_contract_verified_not_dispatched_or_scored",
+  "unchanged_functions": {
+    "_finalize_submission_attempts": {
+      "identical": true,
+      "sha256": "c4aad5672056e726a2ee56b4d725b8df3d9f137fd638eb2cdacd3ccbbc8225d3"
+    },
+    "execute_task_solver": {
+      "identical": true,
+      "sha256": "5d107e578a5b35e00b230ecbacfe7407484803c1ad94663afb4744215049d93a"
+    },
+    "run_stage": {
+      "identical": true,
+      "sha256": "8f57067328ceadd6a65ee4d0fe450e7804271f0eacf956d2c54689397434e6a6"
+    }
+  },
+  "worker_argument_preserved": true
+}

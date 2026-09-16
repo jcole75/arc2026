@@ -1,0 +1,545 @@
+{
+  "comparison": "no-write rescue OFF minus ON",
+  "decision": "pending GPT-6 Pro adjudication and replication decision",
+  "delta": {
+    "charged_seconds": -1886.2303071022034,
+    "complete_tasks": 14,
+    "official_top2_points": -7.5,
+    "top2_correct_outputs": -12,
+    "top2_correct_outputs_per_charged_hour": -8.696081247344498
+  },
+  "generated_unix": 1789456735.4404433,
+  "largest_absolute_task_contribution": 1.0,
+  "limits": [
+    "Single paired sampling seed on an exposed public30 development panel.",
+    "Host scoring is retrospective and was unavailable to generation.",
+    "No causal claim or promotion is made before Pro review and any warranted replication."
+  ],
+  "off": {
+    "censored_tasks": 0,
+    "charged_seconds": 1717.8666694164276,
+    "complete_tasks": 30,
+    "input_tokens": 2806028,
+    "manifest_sha256": "ee52b51637a161a251ed1948b6870a449968c92b1aca5c4f4c42446e1ddd69e2",
+    "official_top1_points": 3.0,
+    "official_top2_points": 3.0,
+    "official_top2_points_per_charged_hour": 6.286867422411102,
+    "output_tokens": 978059,
+    "panel_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "plan_sha256": "56163a4f59c0e636fe11d512492b1eca370743923d30afe74a631e81b8b25b40",
+    "query_count": 43,
+    "query_labels_deployed": false,
+    "rescue_task_count": 0,
+    "rescue_task_ids": [],
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+    "score_curve_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1/score_curve.jsonl",
+    "status": "natural_complete",
+    "task_count": 30,
+    "task_rows": {
+      "135a2760": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "135a2760",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "136b0064": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "136b0064",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "247ef758": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "247ef758",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "269e22fb": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "269e22fb",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "271d71e2": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "271d71e2",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "31f7f899": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "31f7f899",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "35ab12c3": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "35ab12c3",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "38007db0": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "38007db0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "446ef5d2": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "446ef5d2",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "45a5af55": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "45a5af55",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "4c3d4a41": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "4c3d4a41",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "53fb4810": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "53fb4810",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "58f5dbd5": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "58f5dbd5",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "62593bfd": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "62593bfd",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "6ffbe589": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "6ffbe589",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "71e489b6": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "71e489b6",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7666fa5d": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "7666fa5d",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "78332cb0": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "78332cb0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7b0280bc": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "7b0280bc",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7b5033c1": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "7b5033c1",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "80a900e0": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "80a900e0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "89565ca0": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "89565ca0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "8b7bacbf": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "8b7bacbf",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a395ee82": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "a395ee82",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "c4d067a0": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "c4d067a0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "c7f57c3e": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "c7f57c3e",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "cbebaa4b": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "cbebaa4b",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "d35bdbdc": {
+        "complete": true,
+        "query_count": 3,
+        "task_id": "d35bdbdc",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "da515329": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "da515329",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "f931b4a8": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "f931b4a8",
+        "top1_hits": 0,
+        "top2_hits": 0
+      }
+    },
+    "token_usage_incomplete": true,
+    "top1_correct_outputs": 3,
+    "top2_correct_outputs": 3,
+    "top2_correct_outputs_per_charged_hour": 6.286867422411102,
+    "total_tokens": 3784087
+  },
+  "on": {
+    "censored_tasks": 14,
+    "charged_seconds": 3604.096976518631,
+    "complete_tasks": 16,
+    "input_tokens": 10607694,
+    "manifest_sha256": "52b7cc71c2da78ab15b83ef86a1efb880c71bf10dd3ca48e65ce813198551080",
+    "official_top1_points": 10.5,
+    "official_top2_points": 10.5,
+    "official_top2_points_per_charged_hour": 10.488064068828919,
+    "output_tokens": 2082323,
+    "panel_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "plan_sha256": "348b1dcbdebbc7bd4b5c4e5bd82ff2e4cd47bb1acbe5eee2dc1fe79a02d6c037",
+    "query_count": 43,
+    "query_labels_deployed": false,
+    "rescue_task_count": 14,
+    "rescue_task_ids": [
+      "135a2760",
+      "136b0064",
+      "247ef758",
+      "269e22fb",
+      "31f7f899",
+      "45a5af55",
+      "4c3d4a41",
+      "53fb4810",
+      "62593bfd",
+      "7b5033c1",
+      "80a900e0",
+      "a395ee82",
+      "c7f57c3e",
+      "d35bdbdc"
+    ],
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+    "score_curve_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/score_curve.jsonl",
+    "status": "budget_censored",
+    "task_count": 30,
+    "task_rows": {
+      "135a2760": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "135a2760",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "136b0064": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "136b0064",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "247ef758": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "247ef758",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "269e22fb": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "269e22fb",
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      "271d71e2": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "271d71e2",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "31f7f899": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "31f7f899",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "35ab12c3": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "35ab12c3",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "38007db0": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "38007db0",
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      "446ef5d2": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "446ef5d2",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "45a5af55": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "45a5af55",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "4c3d4a41": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "4c3d4a41",
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      "53fb4810": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "53fb4810",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "58f5dbd5": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "58f5dbd5",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "62593bfd": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "62593bfd",
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      "6ffbe589": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "6ffbe589",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "71e489b6": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "71e489b6",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7666fa5d": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "7666fa5d",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "78332cb0": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "78332cb0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7b0280bc": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "7b0280bc",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7b5033c1": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "7b5033c1",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "80a900e0": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "80a900e0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "89565ca0": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "89565ca0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "8b7bacbf": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "8b7bacbf",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a395ee82": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "a395ee82",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "c4d067a0": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "c4d067a0",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "c7f57c3e": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "c7f57c3e",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "cbebaa4b": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "cbebaa4b",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "d35bdbdc": {
+        "complete": true,
+        "query_count": 3,
+        "task_id": "d35bdbdc",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "da515329": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "da515329",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "f931b4a8": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "f931b4a8",
+        "top1_hits": 0,
+        "top2_hits": 0
+      }
+    },
+    "token_usage_incomplete": true,
+    "top1_correct_outputs": 15,
+    "top2_correct_outputs": 15,
+    "top2_correct_outputs_per_charged_hour": 14.982948669755599,
+    "total_tokens": 12690017
+  },
+  "schema": "opencode-c15-rescue-on-off-pair-result-v1",
+  "status": "terminal_host_scored_development_result",
+  "task_contributions": [
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "136b0064"
+    },
+    {
+      "off_minus_on_official_top2_points": -0.5,
+      "task_id": "247ef758"
+    },
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "269e22fb"
+    },
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "38007db0"
+    },
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "4c3d4a41"
+    },
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "53fb4810"
+    },
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "58f5dbd5"
+    },
+    {
+      "off_minus_on_official_top2_points": -1.0,
+      "task_id": "62593bfd"
+    }
+  ]
+}

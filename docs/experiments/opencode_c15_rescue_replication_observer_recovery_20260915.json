@@ -1,0 +1,53 @@
+{
+  "checks": [
+    {
+      "local_queued_marker": true,
+      "local_started_marker": true,
+      "local_terminal_marker": false,
+      "observer_state_after_repair": "active",
+      "observer_unit": "arc-observe-c15-onoff-s15-a.service",
+      "remote_unit": "arc-c15-onoff-s15-a.service",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260915_replication_20260915_v1"
+    },
+    {
+      "local_queued_marker": true,
+      "local_started_marker": false,
+      "local_terminal_marker": false,
+      "observer_state_after_repair": "active",
+      "observer_unit": "arc-observe-c15-onoff-s15-b.service",
+      "remote_unit": "arc-c15-onoff-s15-b.service",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1"
+    },
+    {
+      "local_queued_marker": true,
+      "local_started_marker": false,
+      "local_terminal_marker": false,
+      "observer_state_after_repair": "active",
+      "observer_unit": "arc-observe-c15-onoff-s16-a.service",
+      "remote_unit": "arc-c15-onoff-s16-a.service",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1"
+    },
+    {
+      "local_queued_marker": true,
+      "local_started_marker": false,
+      "local_terminal_marker": false,
+      "observer_state_after_repair": "active",
+      "observer_unit": "arc-observe-c15-onoff-s16-b.service",
+      "remote_unit": "arc-c15-onoff-s16-b.service",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260916_replication_20260915_v1"
+    }
+  ],
+  "dispatcher_sha256": "be6544176a2cedcbd06b7e674e3829cce54566e9d7202cdf283b4f89d989d03e",
+  "failure": "All four newly launched local observers exited immediately with ValueError: Unexpected run ID.",
+  "first_remote_run_was_already_started_before_repair": true,
+  "focused_tests_passed": 28,
+  "limit": "Recovery receipt proves current observer state and marker synchronization; final score and terminal completeness remain pending.",
+  "observed_unix": 1789463182.5840423,
+  "observer_script_sha256": "0e78ced28a3964519d33cfd7fff749af3ad4a8bc6946ca2390da379d188f9867",
+  "query_labels_deployed": false,
+  "remote_inference_continued_during_repair": true,
+  "repair": "Added an exact frozen replication run-ID matcher for the two branches, two seeds and allowed arms; reused it for text-layout capture and observer admission. Dispatcher validation now requires observer admission and verifies the launched observer remains active.",
+  "schema": "opencode-c15-rescue-replication-observer-recovery-v1",
+  "scope": "Host-only mirroring, scoring, dashboard and terminal aggregation. Remote inference units were not stopped or restarted.",
+  "status": "observer_allowlist_repaired_live_inference_preserved"
+}

@@ -1,0 +1,27 @@
+{
+  "run_id": "opencode_original_early_rescue2_random15_20260909",
+  "status": "completed_controller_with_existing_stage_stopping_policy",
+  "tasks": 15,
+  "completed_tasks": 15,
+  "official_top1_points": 1.0,
+  "official_top2_points": 1.0,
+  "startup_inclusive_seconds": 1874.6090972423553,
+  "score_points_per_hour": 1.9204003678931154,
+  "source_written_tasks": 3,
+  "training_pass_tasks": 2,
+  "tokens_lower_bound": {
+    "available": true,
+    "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting.",
+    "completion": 771799,
+    "exact": false,
+    "incomplete": true,
+    "measured_completed_tasks": 15,
+    "prompt": 1436190,
+    "tokens_per_measured_completed_task": 147199.26666666666,
+    "total": 2207989
+  },
+  "full_denominator": true,
+  "query_scoring_host_only": true,
+  "comparison": "Same seed10 panel as6/15 original baseline; earlier unchanged-stub rescue2 versus6 steps. Existing stage timeouts retained; no globalbudget cutoff hit.",
+  "decision": "Do not promote earlier2-step rescue; faster completion and fewer measuredtokens did not preserve score."
+}

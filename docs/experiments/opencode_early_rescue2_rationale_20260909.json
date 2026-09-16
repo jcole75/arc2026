@@ -1,0 +1,130 @@
+{
+  "run_id": "opencode_original_current_source_random15_20260909",
+  "scope": "Training execution metadata only; no query correctness used",
+  "tasks": 15,
+  "rescue_tasks": 12,
+  "rescue_immediate_training_pass": 3,
+  "rescue_stage_seconds": 6240.9,
+  "rows": [
+    {
+      "task_id": "16b78196",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1457.07
+    },
+    {
+      "task_id": "2d0172a1",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 994.48
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1198.2
+    },
+    {
+      "task_id": "58490d8a",
+      "no_write_rescue_ran": false,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": true,
+      "training_ok_final": true,
+      "seconds": 442.61
+    },
+    {
+      "task_id": "6e4f6532",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 866.13
+    },
+    {
+      "task_id": "7b3084d4",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1804.55
+    },
+    {
+      "task_id": "88bcf3b4",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1293.23
+    },
+    {
+      "task_id": "8e5c0c38",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1363.48
+    },
+    {
+      "task_id": "8f3a5a89",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": true,
+      "source_written": true,
+      "training_ok_final": true,
+      "seconds": 884.22
+    },
+    {
+      "task_id": "981571dc",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": true,
+      "source_written": true,
+      "training_ok_final": true,
+      "seconds": 969.07
+    },
+    {
+      "task_id": "a32d8b75",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1482.41
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "no_write_rescue_ran": false,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": true,
+      "training_ok_final": true,
+      "seconds": 949.53
+    },
+    {
+      "task_id": "db695cfb",
+      "no_write_rescue_ran": false,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": true,
+      "training_ok_final": true,
+      "seconds": 718.67
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": true,
+      "source_written": true,
+      "training_ok_final": true,
+      "seconds": 1670.16
+    },
+    {
+      "task_id": "faa9f03d",
+      "no_write_rescue_ran": true,
+      "no_write_rescue_training_ok_immediate": false,
+      "source_written": false,
+      "training_ok_final": false,
+      "seconds": 1254.27
+    }
+  ]
+}

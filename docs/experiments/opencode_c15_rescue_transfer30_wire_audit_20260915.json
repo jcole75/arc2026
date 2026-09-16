@@ -1,0 +1,283 @@
+{
+  "limit": "Within-seed initial forwarded-request identity only; later request sequences, serving trajectories, and terminal outcomes are outside this audit.",
+  "pairs": [
+    {
+      "all_normalized_bodies_equal": true,
+      "captured_unix": 1789479028.4049573,
+      "comparisons": [
+        {
+          "first_request_id": "000005_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000014_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "04080033223f9949c65df47d799d59b4a72088b8b3a2e9a659670fdac28d76e4"
+        },
+        {
+          "first_request_id": "000008_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000005_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "463e31a26fcd77f3c6b53754f9f2fb9c8d5e80e0d49031d3154a09511d06fe2e"
+        },
+        {
+          "first_request_id": "000013_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000010_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "502e98dac82a87f51e2157f8800334eb444f1a1d7f9f68aeedb4615260bdc52f"
+        },
+        {
+          "first_request_id": "000011_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000006_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "60526b43ec9ed2c5a45db5824dd6524df7e0eea06f52f297326fd42453befd9d"
+        },
+        {
+          "first_request_id": "000010_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000004_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "77e9101533f9660d7637420a26cef7f058a4ed42abc0436e6bf454301166b2c4"
+        },
+        {
+          "first_request_id": "000015_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000003_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "8145259484fb7f5b9301b571d517d47730ace4b7dd617dbc5a839bf617b01c22"
+        },
+        {
+          "first_request_id": "000004_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000002_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "81c7d168410f4c749df29e1e08ac2cbcd9b2ebe72a9aa8c6ad08ab92ee38acba"
+        },
+        {
+          "first_request_id": "000012_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000001_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "956a81c24444d646ac9b26a4e9ec84d2b021f32183174d83bf1efa903d4ca390"
+        },
+        {
+          "first_request_id": "000007_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000008_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "a149d3089f522feb51511b14f0ab945473c3a5b1f16c013b2cf57a3f798f3294"
+        },
+        {
+          "first_request_id": "000001_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000011_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "c1b400063b20568b34635bd6eee612ace8edffcd153536a85e9136b907bef78c"
+        },
+        {
+          "first_request_id": "000006_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000007_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "c47e93ea90499d5d8c949a2b41bcec455d7822942ecbeedccb4d17d5f8211a02"
+        },
+        {
+          "first_request_id": "000003_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000009_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "c9319365b043f9bb0d7e0ee1a71a091c76ee73849feec54a37b6136c627c9ae9"
+        },
+        {
+          "first_request_id": "000014_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000013_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "d3a6edfb694802995145e2a09fa70ede343484fd07d0edd824c15f57d5ddc420"
+        },
+        {
+          "first_request_id": "000002_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000015_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "d722553c457b7e1aeeaea3483b20c359bf7d3c72781b57c21e166614f7128cb8"
+        },
+        {
+          "first_request_id": "000009_post_2e3b96fc12",
+          "first_seed": 20260917,
+          "normalized_body_equal": true,
+          "second_request_id": "000012_post_2e3b96fc12",
+          "second_seed": 20260917,
+          "user_prompt_sha256": "efc72961ad78a88edd0f6aaa1bfbae8d6149d63a9e5faa72190e54109369b4bd"
+        }
+      ],
+      "first_initial_root_requests": 15,
+      "first_prompts_missing_from_second": [],
+      "first_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "limit": "Matches the 15 initial root requests within one seed pair after normalizing only the seed field. Later requests, realized batching, and outcomes remain outside this audit.",
+      "query_labels_deployed": false,
+      "schema": "opencode-c15-rescue-transfer30-pair-wire-v1",
+      "second_initial_root_requests": 15,
+      "second_prompts_missing_from_first": [],
+      "second_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+      "seed": 20260917,
+      "status": "paired_first_waves_match"
+    },
+    {
+      "all_normalized_bodies_equal": true,
+      "captured_unix": 1789481959.2054517,
+      "comparisons": [
+        {
+          "first_request_id": "000014_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000010_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "04080033223f9949c65df47d799d59b4a72088b8b3a2e9a659670fdac28d76e4"
+        },
+        {
+          "first_request_id": "000009_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000015_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "463e31a26fcd77f3c6b53754f9f2fb9c8d5e80e0d49031d3154a09511d06fe2e"
+        },
+        {
+          "first_request_id": "000006_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000013_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "502e98dac82a87f51e2157f8800334eb444f1a1d7f9f68aeedb4615260bdc52f"
+        },
+        {
+          "first_request_id": "000007_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000003_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "60526b43ec9ed2c5a45db5824dd6524df7e0eea06f52f297326fd42453befd9d"
+        },
+        {
+          "first_request_id": "000003_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000005_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "77e9101533f9660d7637420a26cef7f058a4ed42abc0436e6bf454301166b2c4"
+        },
+        {
+          "first_request_id": "000015_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000011_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "8145259484fb7f5b9301b571d517d47730ace4b7dd617dbc5a839bf617b01c22"
+        },
+        {
+          "first_request_id": "000005_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000009_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "81c7d168410f4c749df29e1e08ac2cbcd9b2ebe72a9aa8c6ad08ab92ee38acba"
+        },
+        {
+          "first_request_id": "000012_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000007_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "956a81c24444d646ac9b26a4e9ec84d2b021f32183174d83bf1efa903d4ca390"
+        },
+        {
+          "first_request_id": "000008_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000001_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "a149d3089f522feb51511b14f0ab945473c3a5b1f16c013b2cf57a3f798f3294"
+        },
+        {
+          "first_request_id": "000011_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000012_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "c1b400063b20568b34635bd6eee612ace8edffcd153536a85e9136b907bef78c"
+        },
+        {
+          "first_request_id": "000001_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000002_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "c47e93ea90499d5d8c949a2b41bcec455d7822942ecbeedccb4d17d5f8211a02"
+        },
+        {
+          "first_request_id": "000013_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000004_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "c9319365b043f9bb0d7e0ee1a71a091c76ee73849feec54a37b6136c627c9ae9"
+        },
+        {
+          "first_request_id": "000002_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000006_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "d3a6edfb694802995145e2a09fa70ede343484fd07d0edd824c15f57d5ddc420"
+        },
+        {
+          "first_request_id": "000010_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000008_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "d722553c457b7e1aeeaea3483b20c359bf7d3c72781b57c21e166614f7128cb8"
+        },
+        {
+          "first_request_id": "000004_post_2e3b96fc12",
+          "first_seed": 20260918,
+          "normalized_body_equal": true,
+          "second_request_id": "000014_post_2e3b96fc12",
+          "second_seed": 20260918,
+          "user_prompt_sha256": "efc72961ad78a88edd0f6aaa1bfbae8d6149d63a9e5faa72190e54109369b4bd"
+        }
+      ],
+      "first_initial_root_requests": 15,
+      "first_prompts_missing_from_second": [],
+      "first_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260918_pair_20260915_v1",
+      "limit": "Matches the 15 initial root requests within one seed pair after normalizing only the seed field. Later requests, realized batching, and outcomes remain outside this audit.",
+      "query_labels_deployed": false,
+      "schema": "opencode-c15-rescue-transfer30-pair-wire-v1",
+      "second_initial_root_requests": 15,
+      "second_prompts_missing_from_first": [],
+      "second_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+      "seed": 20260918,
+      "status": "paired_first_waves_match"
+    }
+  ],
+  "query_labels_deployed": false,
+  "schema": "opencode-c15-rescue-transfer30-wire-summary-v1",
+  "status": "both_pair_first_waves_match",
+  "updated_unix": 1789481959.2060375
+}

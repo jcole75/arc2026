@@ -1,0 +1,25 @@
+{
+  "created_unix": 1789451886.5106971,
+  "deduplication": "If a targeted rule duplicates an earlier task, take the next task under the same ordered rule. If a category is absent, record the gap and do not substitute by score.",
+  "draw_seed": "rescue-pair-pro-review-20260915-v1",
+  "mechanism_targeted_selection_after_terminal": [
+    "ON-arm rescued task with greatest recorded task seconds",
+    "ON-arm rescued task with smallest recorded task seconds",
+    "ON-arm rescued task with a source mutation but no training pass, if available",
+    "ON-arm rescued task with training pass, if available"
+  ],
+  "outcome_blinding": "Targeted selection reads stage/trace fields but not host query labels, HOST_SCORE, predictions versus labels, or task contribution.",
+  "outcome_independent_draw_method": "Python random.Random with the recorded string seed; sample 2 without replacement from frozen PLAN task order, then sort IDs",
+  "pair_run_ids": [
+    "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1"
+  ],
+  "panel_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "random_task_ids": [
+    "247ef758",
+    "c4d067a0"
+  ],
+  "review_sequence": "First source and trace packet without prior reviewer narrative or outcome. Then results adjudication with host scores and alternative explanations.",
+  "schema": "opencode-rescue-pair-pro-trace-selection-preregistration-v1",
+  "semantic_review_target": "Four mechanism/risk cases plus these two random cases, with exact duplicate mappings and declared missing evidence."
+}

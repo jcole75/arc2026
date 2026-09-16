@@ -56,8 +56,14 @@ def main():
             '/usr/bin/python3', '-u', str(BASE / 'controller.py'), str(BASE),
         ]
         output = remote(*command)
-        if 'Running as unit:' not in output:
-            raise RuntimeError('Base launch was not acknowledged: ' + output)
+        # systemd-run can write its acknowledgment to stderr over SSH.  The
+        # authoritative post-launch check is the named unit's active state;
+        # never start a second copy merely because stdout was empty.
+        launched_state = remote('systemctl', '--user', 'show', BASE_UNIT,
+                                '-p', 'ActiveState', '--value').strip()
+        if launched_state not in ('active', 'activating'):
+            raise RuntimeError('Base unit did not become active: ' +
+                               repr((output, launched_state)))
         subprocess.run([
             'systemd-run', '--user', f'--unit={OBSERVER_UNIT}', '--collect',
             '--property=RuntimeMaxSec=4500',

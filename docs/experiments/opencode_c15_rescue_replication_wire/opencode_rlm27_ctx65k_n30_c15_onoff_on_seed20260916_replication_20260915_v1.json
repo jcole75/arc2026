@@ -1,0 +1,139 @@
+{
+  "all_current_normalized_bodies_equal_reference": true,
+  "all_seeds_changed_from_20260910_to_expected": true,
+  "arm": "on",
+  "captured_unix": 1789468311.4742553,
+  "comparisons": [
+    {
+      "current_request_id": "000012_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000003_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "0b61ce59c10322951bd4e02dbe306e383aac17cd405d089c1c86e7cd82e4e0f8"
+    },
+    {
+      "current_request_id": "000014_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000009_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "17d5c6b0afe30b9a49e8c3041a353acffb822612606a3438d72f3466946f1370"
+    },
+    {
+      "current_request_id": "000003_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000001_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "4086ff3bf495b641bf8471baf08a72f8854422c31df5682e1b053708fc2ad9c5"
+    },
+    {
+      "current_request_id": "000004_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000013_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "47b4b01ae6877adb4b4921577bd8576ed5b4431dd4547d348369e0033a40031d"
+    },
+    {
+      "current_request_id": "000015_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000011_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "4884a70cc442a10245882a8d57183cf0aa9301ac16515a97215b2af52193b14c"
+    },
+    {
+      "current_request_id": "000001_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000005_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "4b2dcaa0355f7266b83bcd16b514df61eb4ae313af0fad6c7d3033921c317a24"
+    },
+    {
+      "current_request_id": "000009_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000015_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "4f90d3074e5911ddef75320c36219fa42e12160fa8c1ab948b668f2adf51cd88"
+    },
+    {
+      "current_request_id": "000008_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000014_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "64a5cb9b52bd2dc833bbc9032ff99ac8c47cfa89243f419f089b8ff2647dbd87"
+    },
+    {
+      "current_request_id": "000007_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000012_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "65fae8a828a2df8ec7946abd38c2e0eb72a0b1e7a9fd6a782db7469443b4d1d2"
+    },
+    {
+      "current_request_id": "000010_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000007_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "7ca192129896f0f586c669cf88def41153cff5cc4cfe9cf667ca7dbab621c204"
+    },
+    {
+      "current_request_id": "000002_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000008_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "a5530eb8a73aa4c6afe989bd1c231ad0148ab5185d8f291c869beb9ecc377aab"
+    },
+    {
+      "current_request_id": "000011_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000004_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "ac3cc55aac4226f47aff8c213f7d73500031b03ca4420fe92435e5ffbb3bc9ef"
+    },
+    {
+      "current_request_id": "000013_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000010_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "e84bae7ea58634ce9d140ed9de87f7d35914f1402140d4994314cfd708aa4db9"
+    },
+    {
+      "current_request_id": "000006_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000002_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "e90e4afe3ffe650800b21da9ed1d53b4cf27aa44f1ec642ecf435c86a7c22727"
+    },
+    {
+      "current_request_id": "000005_post_2e3b96fc12",
+      "current_seed": 20260916,
+      "normalized_body_equal": true,
+      "reference_request_id": "000006_post_2e3b96fc12",
+      "reference_seed": 20260910,
+      "user_prompt_sha256": "f5753b78f86b55b735e2e6f4d2d429f8ef1cf0a272e797f4d22c76ec2c35b069"
+    }
+  ],
+  "current_initial_root_requests": 15,
+  "current_prompts_missing_from_reference": [],
+  "current_run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1",
+  "limit": "Matches the 15 initial root requests admitted before any task returned. It does not cover later continuations, later task admission, terminal scoring, or live batching equivalence.",
+  "query_labels_deployed": false,
+  "reference_initial_root_requests": 15,
+  "reference_prompts_missing_from_current": [],
+  "reference_run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+  "schema": "opencode-c15-rescue-fresh-arm-live-wire-v1",
+  "seed": 20260916,
+  "status": "first_wave_live_wire_match"
+}

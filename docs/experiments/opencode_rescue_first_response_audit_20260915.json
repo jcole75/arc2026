@@ -1,0 +1,415 @@
+{
+  "scope": "first completed step only; no query outcomes used",
+  "raw_prefixes": "docs/experiments/pro_reviews/20260915_rescue_feedback_handoff_source_review/first_response_events.json",
+  "rows": [
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "135a2760",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 24697,
+        "input": 24609,
+        "output": 88,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 37,
+      "prefix_sha256": "fdc4f7d5f1e70988cbae8a43fabb827ca2e7b72b2bf78a8991f374a5be9863b7"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "136b0064",
+      "first_command_class": "non_bash",
+      "event_error": null,
+      "tool_count": 0,
+      "one_message": false,
+      "finished": true,
+      "tokens": {
+        "total": 60657,
+        "input": 28657,
+        "output": 32000,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 0,
+      "prefix_sha256": "734b6325392c077b2868ae3136b4179741d7557c9a3db405e7db9020efb3a8eb"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "269e22fb",
+      "first_command_class": "other_bash",
+      "event_error": null,
+      "tool_count": 0,
+      "one_message": false,
+      "finished": true,
+      "tokens": {
+        "total": 18831,
+        "input": 15496,
+        "output": 3335,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 0,
+      "prefix_sha256": "529df09dae52e4d74b0cdc8168a556585c0fc75b9a357ae20c1699a0d66d9b0b"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "31f7f899",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 13712,
+        "input": 13669,
+        "output": 43,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 36,
+      "prefix_sha256": "dfc433609a315738b368ba32b4d9b7a6ce717f3fc6b7847c480ab7383eb49465"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "45a5af55",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 20451,
+        "input": 20391,
+        "output": 60,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 36,
+      "prefix_sha256": "69da52592717958c8a62c0d1aee82317d1d99cd88691834a6a481fc69ccc7880"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "53fb4810",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 14475,
+        "input": 14355,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 34,
+      "prefix_sha256": "de453fa34ef3e26926902996e6c1062f53a22c66ed73be9ff9fba1b9ad4b60da"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "62593bfd",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 0,
+      "one_message": false,
+      "finished": true,
+      "tokens": {
+        "total": 53507,
+        "input": 21507,
+        "output": 32000,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 0,
+      "prefix_sha256": "e2f25ae00f5549d46918c2120419c58139166ef0003fa4af2eed22eb5a025a65"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "a395ee82",
+      "first_command_class": "test_with_output_filter",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 24551,
+        "input": 24481,
+        "output": 70,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 42,
+      "prefix_sha256": "017ec01f5cc3b521559e42a65ba3564b53014df38be5e60c5805ade6538abf90"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "c7f57c3e",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 16107,
+        "input": 16038,
+        "output": 69,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 39,
+      "prefix_sha256": "83584d9cb6e315eabf1fb00f6c3af150744257e42c888a7e356becc791c87cd5"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "task_id": "d35bdbdc",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 17522,
+        "input": 17479,
+        "output": 43,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 38,
+      "prefix_sha256": "b144f657c9007cd2bbd1f08a6e8cb86fff79cc7092c66ad9a729d5b19f6a60bb"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "135a2760",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 0,
+      "one_message": false,
+      "finished": true,
+      "tokens": {
+        "total": 44247,
+        "input": 39994,
+        "output": 4253,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 0,
+      "prefix_sha256": "5fb8645453c97edb20fdefca18a8bc5605d879a7a69c82f8c3c12f2f3ee0200e"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "136b0064",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 21748,
+        "input": 21693,
+        "output": 55,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 41,
+      "prefix_sha256": "4246c2cd10089f15aa32d1d1d9493352aafc6bad76e9a64ebaae851704cdd827"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "247ef758",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 22214,
+        "input": 22159,
+        "output": 55,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 49,
+      "prefix_sha256": "e98fec9ac013174c10577552d27cc2fa304f3b7ac1a74f003cfe8e8ee8a7882a"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "4c3d4a41",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 20873,
+        "input": 20818,
+        "output": 55,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 33,
+      "prefix_sha256": "b823a07209e3d123639cae9563d23e3451ee539c84459384200b8b6237a86243"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "53fb4810",
+      "first_command_class": "non_bash",
+      "event_error": null,
+      "tool_count": 0,
+      "one_message": false,
+      "finished": true,
+      "tokens": {
+        "total": 51025,
+        "input": 19025,
+        "output": 32000,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 0,
+      "prefix_sha256": "dac7e87e1fdae744bf8329a808e1e024eb2d009eecb682719240672b5f3fd687"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "58f5dbd5",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 22987,
+        "input": 22932,
+        "output": 55,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 36,
+      "prefix_sha256": "e07b6015e352dfb2adf09d343bc179e80694eacd3bc4375472e007d7d4c6d09a"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "a395ee82",
+      "first_command_class": "other_bash",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 45028,
+        "input": 16723,
+        "output": 28305,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 42,
+      "prefix_sha256": "d8e713b2d9667976a0d03738b28abd4003c4d9c05f10d8819cc54bf466b0b2af"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "c4d067a0",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 17164,
+        "input": 17067,
+        "output": 97,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 39,
+      "prefix_sha256": "48505e5011fff082822fe7e2a1d9b13eb1159e39c1a68e9fac4fbdfbcd72b507"
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "task_id": "cbebaa4b",
+      "first_command_class": "test_only_command",
+      "event_error": null,
+      "tool_count": 1,
+      "one_message": true,
+      "finished": true,
+      "tokens": {
+        "total": 31499,
+        "input": 31444,
+        "output": 55,
+        "reasoning": 0,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "tool_duration_ms": 39,
+      "prefix_sha256": "ced0ca5306716be03ba61fa9586483f156d54b124351d98387dd9456058d8318"
+    }
+  ],
+  "summary": {
+    "entries": 19,
+    "first_completed_step_only_test_tool": 13,
+    "reported_input_tokens_sum": 267135,
+    "reported_output_tokens_sum": 865,
+    "tool_duration_ms_sum": 499,
+    "host_workspace_equivalence_verified": false,
+    "request_latency_measured": false,
+    "interpretation": "13 complete first steps contain exactly one test tool call. Token fields are event-reported usage, not net saved tokens; request latency and execution equivalence remain unverified."
+  }
+}

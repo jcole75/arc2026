@@ -1,0 +1,48 @@
+{
+  "independent_confirmation": false,
+  "limit": "Queue and frozen identity evidence only. No transfer result, target-runtime validation, unexposed confirmation, or promotion claim.",
+  "preregistration_path": "docs/experiments/opencode_c15_rescue_transfer30_pair_preregistration_20260915.json",
+  "preregistration_sha256": "87282d0700933bdbbfa017cf5fccb913b26e2a31be9ec9e094be017916bf8ef5",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "runs": [
+    {
+      "arm": "on",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-transfer-on-s17.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260916_replication_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "seed": 20260917,
+      "unit": "arc-c15-transfer-on-s17.service"
+    },
+    {
+      "arm": "off",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-transfer-off-s17.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+      "seed": 20260917,
+      "unit": "arc-c15-transfer-off-s17.service"
+    },
+    {
+      "arm": "off",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-transfer-off-s18.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260918_pair_20260915_v1",
+      "seed": 20260918,
+      "unit": "arc-c15-transfer-off-s18.service"
+    },
+    {
+      "arm": "on",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-transfer-on-s18.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260918_pair_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+      "seed": 20260918,
+      "unit": "arc-c15-transfer-on-s18.service"
+    }
+  ],
+  "schema": "opencode-c15-rescue-transfer30-pair-dispatch-v1",
+  "status": "four_preregistered_arms_queued_not_scored"
+}

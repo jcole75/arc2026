@@ -1,0 +1,1343 @@
+{
+  "admitted_tasks": 30,
+  "capture_implementation_sha256": "50c619322ae0a9ca4c4a20fe23826e48e9daa436d5967e22762b91226ca0b38d",
+  "complete_tasks": 21,
+  "host_received_unix": 1789452712.5569167,
+  "host_scores_read": false,
+  "modal_solver_count": 26,
+  "modal_solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+  "nonmodal_solver_tasks": 4,
+  "observed_unix": 1789452712.4969075,
+  "query_count": 43,
+  "query_labels_read": false,
+  "query_outputs_included": false,
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+  "rows": [
+    {
+      "admitted_unix_approx": 1789451518.8160734,
+      "event_files": [
+        {
+          "bytes": 47874,
+          "modified_unix": 1789451994.4545164,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 47874,
+          "modified_unix": 1789451994.4545164,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 3372,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451993.173817,
+      "solver_sha256": "edc20d64d21d8dd8e27d57b50471fcb7c813994bb02861bdc50ba93498135ccf",
+      "storage_bytes": 4052138,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.2709959,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3934632,
+          "modified_unix": 1789451994.4555385,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451994.6219335,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 47874,
+          "modified_unix": 1789451993.5996718,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "a395ee82"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8202448,
+      "event_files": [
+        {
+          "bytes": 53102,
+          "modified_unix": 1789452669.760231,
+          "nonblank_lines": 24,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 53102,
+          "modified_unix": 1789452669.760231,
+          "nonblank_lines": 24,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 48,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8295736,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 4185086,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451519.9564211,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 4062352,
+          "modified_unix": 1789452669.764005,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452669.8817813,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 53102,
+          "modified_unix": 1789452669.7285416,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "247ef758"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8255248,
+      "event_files": [
+        {
+          "bytes": 35768,
+          "modified_unix": 1789451636.9887273,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 35768,
+          "modified_unix": 1789451636.9887273,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.844185,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3693952,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.2563365,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3588552,
+          "modified_unix": 1789451636.990881,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451637.0676882,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 35768,
+          "modified_unix": 1789451636.969054,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "38007db0"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8193402,
+      "event_files": [
+        {
+          "bytes": 45937,
+          "modified_unix": 1789452099.963876,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 45937,
+          "modified_unix": 1789452099.963876,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8282235,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3926601,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.212774,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3811032,
+          "modified_unix": 1789452099.9620652,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452100.7265933,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 45937,
+          "modified_unix": 1789452099.9361029,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "cbebaa4b"
+    },
+    {
+      "admitted_unix_approx": 1789451518.82296,
+      "event_files": [
+        {
+          "bytes": 67407,
+          "modified_unix": 1789452167.851413,
+          "nonblank_lines": 25,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 67407,
+          "modified_unix": 1789452167.851413,
+          "nonblank_lines": 25,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 50,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8369584,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 4953511,
+      "storage_files": [
+        {
+          "bytes": 679936,
+          "modified_unix": 1789452167.7495515,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 4140632,
+          "modified_unix": 1789452167.850945,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452168.8556504,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 67407,
+          "modified_unix": 1789452167.8233447,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "d35bdbdc"
+    },
+    {
+      "admitted_unix_approx": 1789451518.828701,
+      "event_files": [
+        {
+          "bytes": 32648,
+          "modified_unix": 1789452201.219408,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 32648,
+          "modified_unix": 1789452201.219408,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8408625,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3760872,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.2070327,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3658592,
+          "modified_unix": 1789452201.2201922,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452201.3337982,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 32648,
+          "modified_unix": 1789452201.1996553,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "c7f57c3e"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8449645,
+      "event_files": [
+        {
+          "bytes": 33501,
+          "modified_unix": 1789451742.0671937,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 33501,
+          "modified_unix": 1789451742.0671937,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.856707,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3621645,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451519.9669232,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3518512,
+          "modified_unix": 1789451742.0714931,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451742.1459475,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 33501,
+          "modified_unix": 1789451742.04573,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "62593bfd"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8318865,
+      "event_files": [
+        {
+          "bytes": 42088,
+          "modified_unix": 1789451693.512235,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 42088,
+          "modified_unix": 1789451693.512235,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8506548,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3926872,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.2590191,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3815152,
+          "modified_unix": 1789451693.5146196,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451693.587657,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 42088,
+          "modified_unix": 1789451693.495281,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "269e22fb"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8294191,
+      "event_files": [
+        {
+          "bytes": 37560,
+          "modified_unix": 1789452508.092739,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 37560,
+          "modified_unix": 1789452508.092739,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8405206,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3823464,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.3183784,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3716272,
+          "modified_unix": 1789452508.0976655,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452508.2042968,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 37560,
+          "modified_unix": 1789452508.0596752,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "135a2760"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8279295,
+      "event_files": [
+        {
+          "bytes": 56718,
+          "modified_unix": 1789452126.5767994,
+          "nonblank_lines": 25,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 56718,
+          "modified_unix": 1789452126.5767994,
+          "nonblank_lines": 25,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 50,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8403609,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 4209302,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451519.912494,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 4082952,
+          "modified_unix": 1789452126.5798721,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452126.7083664,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 56718,
+          "modified_unix": 1789452126.5449953,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "80a900e0"
+    },
+    {
+      "admitted_unix_approx": 1789451518.842916,
+      "event_files": [
+        {
+          "bytes": 30992,
+          "modified_unix": 1789451660.0011902,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 30992,
+          "modified_unix": 1789451660.0011902,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.854715,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3615016,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451519.9989905,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3514392,
+          "modified_unix": 1789451660.0042467,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451660.077378,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 30992,
+          "modified_unix": 1789451659.9848192,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "8b7bacbf"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8344007,
+      "event_files": [
+        {
+          "bytes": 39058,
+          "modified_unix": 1789451637.1900294,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 39058,
+          "modified_unix": 1789451637.1900294,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.846305,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3709602,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451519.9274213,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3600912,
+          "modified_unix": 1789451637.1917472,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451637.2769892,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 39058,
+          "modified_unix": 1789451637.170823,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "71e489b6"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8382041,
+      "event_files": [
+        {
+          "bytes": 43884,
+          "modified_unix": 1789452365.9874125,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 43884,
+          "modified_unix": 1789452365.9874125,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8512204,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3809188,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451521.2699203,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3695672,
+          "modified_unix": 1789452365.9890146,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452366.1291587,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 43884,
+          "modified_unix": 1789452365.961304,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "136b0064"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8427765,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8546665,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 2752982,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451521.2662773,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 2665672,
+          "modified_unix": 1789452114.4070446,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452109.977803,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 17678,
+          "modified_unix": 1789452110.1808026,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "7666fa5d"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8362556,
+      "event_files": [
+        {
+          "bytes": 49347,
+          "modified_unix": 1789451856.928658,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 49347,
+          "modified_unix": 1789451856.928658,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8502538,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 4012411,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451520.004028,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3893432,
+          "modified_unix": 1789451856.9307506,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451857.0190737,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 49347,
+          "modified_unix": 1789451856.905907,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "53fb4810"
+    },
+    {
+      "admitted_unix_approx": 1789451637.3949583,
+      "event_files": [
+        {
+          "bytes": 38388,
+          "modified_unix": 1789451919.8834062,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 38388,
+          "modified_unix": 1789451919.8834062,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 1747,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451918.7868931,
+      "solver_sha256": "27e52e85288536905af16d5c10afac9c3c84c272933dcc1f1b8042168b7d9aa8",
+      "storage_bytes": 3416412,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451638.2367535,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3308392,
+          "modified_unix": 1789451919.8484893,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451919.9837844,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 38388,
+          "modified_unix": 1789451919.1630633,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "31f7f899"
+    },
+    {
+      "admitted_unix_approx": 1789451637.5849087,
+      "event_files": [
+        {
+          "bytes": 26462,
+          "modified_unix": 1789452372.3505163,
+          "nonblank_lines": 19,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 26462,
+          "modified_unix": 1789452372.3505163,
+          "nonblank_lines": 19,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 38,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451637.5935113,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3614606,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451638.4275177,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3518512,
+          "modified_unix": 1789452372.3525229,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452372.485024,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 26462,
+          "modified_unix": 1789452372.3278437,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "446ef5d2"
+    },
+    {
+      "admitted_unix_approx": 1789451660.3537712,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451660.3617942,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3375313,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451661.1483483,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3275432,
+          "modified_unix": 1789452172.776029,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452167.7994778,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 30249,
+          "modified_unix": 1789452168.065662,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "da515329"
+    },
+    {
+      "admitted_unix_approx": 1789451693.8765345,
+      "event_files": [
+        {
+          "bytes": 56025,
+          "modified_unix": 1789451832.0799646,
+          "nonblank_lines": 33,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 56025,
+          "modified_unix": 1789451832.0799646,
+          "nonblank_lines": 33,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 66,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 1847,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451830.9702067,
+      "solver_sha256": "6c7c05f25d6d57a859aba33201b28499246448c44daa1db920ff64091449ff8d",
+      "storage_bytes": 4770193,
+      "storage_files": [
+        {
+          "bytes": 491520,
+          "modified_unix": 1789451813.2218583,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 4157112,
+          "modified_unix": 1789451831.2723114,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789451832.1661952,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 56025,
+          "modified_unix": 1789451831.271611,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "45a5af55"
+    },
+    {
+      "admitted_unix_approx": 1789451742.464278,
+      "event_files": [
+        {
+          "bytes": 56099,
+          "modified_unix": 1789452326.3291316,
+          "nonblank_lines": 25,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 56099,
+          "modified_unix": 1789452326.3291316,
+          "nonblank_lines": 25,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 50,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 689,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452325.1943715,
+      "solver_sha256": "3501fc55b5f064060f260f5b26c51c6bccf9acbcdd196ca40aeefc6a09da243b",
+      "storage_bytes": 4163363,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451743.3472733,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 4037632,
+          "modified_unix": 1789452326.3297338,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452326.4750645,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 56099,
+          "modified_unix": 1789452325.497557,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "7b5033c1"
+    },
+    {
+      "admitted_unix_approx": 1789451832.5619016,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451832.570574,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3755995,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451833.4075835,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3642112,
+          "modified_unix": 1789452605.928653,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452603.6660855,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 44251,
+          "modified_unix": 1789452603.80498,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "271d71e2"
+    },
+    {
+      "admitted_unix_approx": 1789451857.3784752,
+      "event_files": [
+        {
+          "bytes": 49272,
+          "modified_unix": 1789452541.283291,
+          "nonblank_lines": 22,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 49272,
+          "modified_unix": 1789452541.283291,
+          "nonblank_lines": 22,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 44,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451857.3907363,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3896976,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451858.2345617,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3778072,
+          "modified_unix": 1789452541.286326,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452541.4096062,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 49272,
+          "modified_unix": 1789452541.2536175,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "89565ca0"
+    },
+    {
+      "admitted_unix_approx": 1789451920.3682976,
+      "event_files": [
+        {
+          "bytes": 40925,
+          "modified_unix": 1789452457.6532955,
+          "nonblank_lines": 24,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 40925,
+          "modified_unix": 1789452457.6532955,
+          "nonblank_lines": 24,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 48,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451920.376961,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 4090509,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451921.2171474,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3979952,
+          "modified_unix": 1789452457.6530008,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452458.5450191,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 40925,
+          "modified_unix": 1789452457.6246853,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "78332cb0"
+    },
+    {
+      "admitted_unix_approx": 1789451995.205372,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451995.2223022,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 2766619,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789451996.2931328,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 2678032,
+          "modified_unix": 1789452628.4558165,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452625.678719,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 18955,
+          "modified_unix": 1789452625.850648,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "58f5dbd5"
+    },
+    {
+      "admitted_unix_approx": 1789452101.1966238,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452101.2093072,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 2787553,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789452102.1664736,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 2690392,
+          "modified_unix": 1789452330.4722543,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452326.9124804,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 27529,
+          "modified_unix": 1789452326.97667,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "35ab12c3"
+    },
+    {
+      "admitted_unix_approx": 1789452127.0923102,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452127.1011996,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 2899985,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789452128.0071313,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 2785152,
+          "modified_unix": 1789452167.6547666,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452165.0879955,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 45201,
+          "modified_unix": 1789452165.3707836,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "4c3d4a41"
+    },
+    {
+      "admitted_unix_approx": 1789452169.3493187,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452169.3640058,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 2768316,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789452170.3356233,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 2673912,
+          "modified_unix": 1789452200.9352415,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452199.4580736,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 24772,
+          "modified_unix": 1789452199.6174479,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "c4d067a0"
+    },
+    {
+      "admitted_unix_approx": 1789452201.8062532,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452201.8199308,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3472769,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789452202.7850888,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3337232,
+          "modified_unix": 1789452411.8793545,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452406.691578,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 65905,
+          "modified_unix": 1789452406.9180138,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "7b0280bc"
+    },
+    {
+      "admitted_unix_approx": 1789452327.0434833,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452327.057654,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 2972997,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789452328.1509092,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 2867552,
+          "modified_unix": 1789452363.2398493,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452358.3578756,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 35813,
+          "modified_unix": 1789452358.5174415,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "f931b4a8"
+    },
+    {
+      "admitted_unix_approx": 1789452366.6899183,
+      "event_files": [
+        {
+          "bytes": 45540,
+          "modified_unix": 1789452616.7936282,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 45540,
+          "modified_unix": 1789452616.7936282,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452366.7036793,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "storage_bytes": 3827324,
+      "storage_files": [
+        {
+          "bytes": 4096,
+          "modified_unix": 1789452367.7373557,
+          "path": ".local/share/opencode/opencode.db"
+        },
+        {
+          "bytes": 3712152,
+          "modified_unix": 1789452616.7984047,
+          "path": ".local/share/opencode/opencode.db-wal"
+        },
+        {
+          "bytes": 65536,
+          "modified_unix": 1789452616.9102602,
+          "path": ".local/share/opencode/opencode.db-shm"
+        },
+        {
+          "bytes": 45540,
+          "modified_unix": 1789452616.7723227,
+          "path": ".sandbox/opencode.raw.stdout"
+        }
+      ],
+      "task_id": "6ffbe589"
+    }
+  ],
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+  "schema": "opencode-label-free-live-progress-snapshot-v1",
+  "task_count": 30
+}

@@ -1,0 +1,42 @@
+{
+  "alternative_explanations": [
+    "Stage seconds overlap across concurrent tasks and must not be read as wall time.",
+    "Returned groups exclude censored rescue trajectories.",
+    "The repair may create correct outputs and therefore cannot be removed based on cost alone."
+  ],
+  "completed_task_groups": 19,
+  "generated_unix": 1789452496.7461042,
+  "host_scores_read": false,
+  "mechanism_hypothesis": "Much of rescue-enabled slot occupancy is caused by the conditional training-repair continuation, not candidate delivery itself.",
+  "observed_fact": "The downstream first-candidate thinking repair occurred in 15/17 rescued returned groups and used 17043.67 summed task-slot seconds; the rescue stage itself used 2157.50.",
+  "query_labels_read": false,
+  "query_outputs_included": false,
+  "repair_trigger_definition": "A no-write rescue first candidate was captured and failed its immediate training-only verifier.",
+  "rescue_groups_with_final_nonstub_source": 17,
+  "rescue_groups_with_final_training_pass": 17,
+  "rescue_task_groups": 17,
+  "schema": "opencode-rescue-repair-label-free-mechanism-v1",
+  "smallest_falsifier": "Matched rescue-enabled public30 arm with conditional first-candidate repair disabled versus the identical current rescue-enabled reference, only if the active rescue OFF/ON result makes that decision consequential.",
+  "source_records_sha256": "1faeeaf5b5d719c88ccf55d812ffb1d84c35a4a4d2844011e2fd7ed48c8589bf",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1",
+  "stage_time_summary": {
+    "first_candidate_thinking_repair": {
+      "count": 15,
+      "mean_seconds": 1136.2446666666667,
+      "median_seconds": 1137.88,
+      "sum_seconds": 17043.67
+    },
+    "no_write_rescue": {
+      "count": 17,
+      "mean_seconds": 126.91176470588235,
+      "median_seconds": 30.09,
+      "sum_seconds": 2157.5
+    },
+    "solver": {
+      "count": 17,
+      "mean_seconds": 584.9658823529412,
+      "median_seconds": 722.77,
+      "sum_seconds": 9944.42
+    }
+  }
+}

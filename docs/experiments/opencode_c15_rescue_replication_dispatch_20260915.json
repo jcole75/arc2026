@@ -1,0 +1,46 @@
+{
+  "branch": "on_vs_off",
+  "limit": "Queue and frozen identity evidence only; no fresh-seed result or confirmation claim.",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "runs": [
+    {
+      "arm": "off",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-onoff-s15-a.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_rescue_only_seed20260910_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260915_replication_20260915_v1",
+      "seed": 20260915,
+      "unit": "arc-c15-onoff-s15-a.service"
+    },
+    {
+      "arm": "on",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-onoff-s15-b.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260915_replication_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "seed": 20260915,
+      "unit": "arc-c15-onoff-s15-b.service"
+    },
+    {
+      "arm": "on",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-onoff-s16-a.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1",
+      "seed": 20260916,
+      "unit": "arc-c15-onoff-s16-a.service"
+    },
+    {
+      "arm": "off",
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-onoff-s16-b.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260916_replication_20260915_v1",
+      "seed": 20260916,
+      "unit": "arc-c15-onoff-s16-b.service"
+    }
+  ],
+  "schema": "opencode-c15-rescue-replication-dispatch-v1",
+  "status": "selected_branch_queued_not_scored"
+}

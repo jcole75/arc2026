@@ -1,0 +1,640 @@
+{
+  "admitted_tasks": 30,
+  "capture_implementation_sha256": "efb897d9f305cd0c2449e54d9340f68998414d560122b0106f8843dfae95c730",
+  "complete_tasks": 20,
+  "host_received_unix": 1789452660.301012,
+  "host_scores_read": false,
+  "modal_solver_count": 26,
+  "modal_solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+  "nonmodal_solver_tasks": 4,
+  "observed_unix": 1789452660.2196987,
+  "query_count": 43,
+  "query_labels_read": false,
+  "query_outputs_included": false,
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+  "rows": [
+    {
+      "admitted_unix_approx": 1789451518.8160734,
+      "event_files": [
+        {
+          "bytes": 47874,
+          "modified_unix": 1789451994.4545164,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 47874,
+          "modified_unix": 1789451994.4545164,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 3372,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451993.173817,
+      "solver_sha256": "edc20d64d21d8dd8e27d57b50471fcb7c813994bb02861bdc50ba93498135ccf",
+      "task_id": "a395ee82"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8202448,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8295736,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "247ef758"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8255248,
+      "event_files": [
+        {
+          "bytes": 35768,
+          "modified_unix": 1789451636.9887273,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 35768,
+          "modified_unix": 1789451636.9887273,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.844185,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "38007db0"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8193402,
+      "event_files": [
+        {
+          "bytes": 45937,
+          "modified_unix": 1789452099.963876,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 45937,
+          "modified_unix": 1789452099.963876,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8282235,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "cbebaa4b"
+    },
+    {
+      "admitted_unix_approx": 1789451518.82296,
+      "event_files": [
+        {
+          "bytes": 67407,
+          "modified_unix": 1789452167.851413,
+          "nonblank_lines": 25,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 67407,
+          "modified_unix": 1789452167.851413,
+          "nonblank_lines": 25,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 50,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8369584,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "d35bdbdc"
+    },
+    {
+      "admitted_unix_approx": 1789451518.828701,
+      "event_files": [
+        {
+          "bytes": 32648,
+          "modified_unix": 1789452201.219408,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 32648,
+          "modified_unix": 1789452201.219408,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8408625,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "c7f57c3e"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8449645,
+      "event_files": [
+        {
+          "bytes": 33501,
+          "modified_unix": 1789451742.0671937,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 33501,
+          "modified_unix": 1789451742.0671937,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.856707,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "62593bfd"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8318865,
+      "event_files": [
+        {
+          "bytes": 42088,
+          "modified_unix": 1789451693.512235,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 42088,
+          "modified_unix": 1789451693.512235,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8506548,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "269e22fb"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8294191,
+      "event_files": [
+        {
+          "bytes": 37560,
+          "modified_unix": 1789452508.092739,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 37560,
+          "modified_unix": 1789452508.092739,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8405206,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "135a2760"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8279295,
+      "event_files": [
+        {
+          "bytes": 56718,
+          "modified_unix": 1789452126.5767994,
+          "nonblank_lines": 25,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 56718,
+          "modified_unix": 1789452126.5767994,
+          "nonblank_lines": 25,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 50,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8403609,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "80a900e0"
+    },
+    {
+      "admitted_unix_approx": 1789451518.842916,
+      "event_files": [
+        {
+          "bytes": 30992,
+          "modified_unix": 1789451660.0011902,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 30992,
+          "modified_unix": 1789451660.0011902,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.854715,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "8b7bacbf"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8344007,
+      "event_files": [
+        {
+          "bytes": 39058,
+          "modified_unix": 1789451637.1900294,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 39058,
+          "modified_unix": 1789451637.1900294,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.846305,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "71e489b6"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8382041,
+      "event_files": [
+        {
+          "bytes": 43884,
+          "modified_unix": 1789452365.9874125,
+          "nonblank_lines": 21,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 43884,
+          "modified_unix": 1789452365.9874125,
+          "nonblank_lines": 21,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 42,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8512204,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "136b0064"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8427765,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8546665,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "7666fa5d"
+    },
+    {
+      "admitted_unix_approx": 1789451518.8362556,
+      "event_files": [
+        {
+          "bytes": 49347,
+          "modified_unix": 1789451856.928658,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 49347,
+          "modified_unix": 1789451856.928658,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451518.8502538,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "53fb4810"
+    },
+    {
+      "admitted_unix_approx": 1789451637.3949583,
+      "event_files": [
+        {
+          "bytes": 38388,
+          "modified_unix": 1789451919.8834062,
+          "nonblank_lines": 20,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 38388,
+          "modified_unix": 1789451919.8834062,
+          "nonblank_lines": 20,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 40,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 1747,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451918.7868931,
+      "solver_sha256": "27e52e85288536905af16d5c10afac9c3c84c272933dcc1f1b8042168b7d9aa8",
+      "task_id": "31f7f899"
+    },
+    {
+      "admitted_unix_approx": 1789451637.5849087,
+      "event_files": [
+        {
+          "bytes": 26462,
+          "modified_unix": 1789452372.3505163,
+          "nonblank_lines": 19,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 26462,
+          "modified_unix": 1789452372.3505163,
+          "nonblank_lines": 19,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 38,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451637.5935113,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "446ef5d2"
+    },
+    {
+      "admitted_unix_approx": 1789451660.3537712,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451660.3617942,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "da515329"
+    },
+    {
+      "admitted_unix_approx": 1789451693.8765345,
+      "event_files": [
+        {
+          "bytes": 56025,
+          "modified_unix": 1789451832.0799646,
+          "nonblank_lines": 33,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 56025,
+          "modified_unix": 1789451832.0799646,
+          "nonblank_lines": 33,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 66,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 1847,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451830.9702067,
+      "solver_sha256": "6c7c05f25d6d57a859aba33201b28499246448c44daa1db920ff64091449ff8d",
+      "task_id": "45a5af55"
+    },
+    {
+      "admitted_unix_approx": 1789451742.464278,
+      "event_files": [
+        {
+          "bytes": 56099,
+          "modified_unix": 1789452326.3291316,
+          "nonblank_lines": 25,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 56099,
+          "modified_unix": 1789452326.3291316,
+          "nonblank_lines": 25,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 50,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 689,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452325.1943715,
+      "solver_sha256": "3501fc55b5f064060f260f5b26c51c6bccf9acbcdd196ca40aeefc6a09da243b",
+      "task_id": "7b5033c1"
+    },
+    {
+      "admitted_unix_approx": 1789451832.5619016,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451832.570574,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "271d71e2"
+    },
+    {
+      "admitted_unix_approx": 1789451857.3784752,
+      "event_files": [
+        {
+          "bytes": 49272,
+          "modified_unix": 1789452541.283291,
+          "nonblank_lines": 22,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 49272,
+          "modified_unix": 1789452541.283291,
+          "nonblank_lines": 22,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 44,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451857.3907363,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "89565ca0"
+    },
+    {
+      "admitted_unix_approx": 1789451920.3682976,
+      "event_files": [
+        {
+          "bytes": 40925,
+          "modified_unix": 1789452457.6532955,
+          "nonblank_lines": 24,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 40925,
+          "modified_unix": 1789452457.6532955,
+          "nonblank_lines": 24,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 48,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451920.376961,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "78332cb0"
+    },
+    {
+      "admitted_unix_approx": 1789451995.205372,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789451995.2223022,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "58f5dbd5"
+    },
+    {
+      "admitted_unix_approx": 1789452101.1966238,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452101.2093072,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "35ab12c3"
+    },
+    {
+      "admitted_unix_approx": 1789452127.0923102,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452127.1011996,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "4c3d4a41"
+    },
+    {
+      "admitted_unix_approx": 1789452169.3493187,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452169.3640058,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "c4d067a0"
+    },
+    {
+      "admitted_unix_approx": 1789452201.8062532,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452201.8199308,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "7b0280bc"
+    },
+    {
+      "admitted_unix_approx": 1789452327.0434833,
+      "event_files": [],
+      "event_nonblank_lines": 0,
+      "record_complete": false,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452327.057654,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "f931b4a8"
+    },
+    {
+      "admitted_unix_approx": 1789452366.6899183,
+      "event_files": [
+        {
+          "bytes": 45540,
+          "modified_unix": 1789452616.7936282,
+          "nonblank_lines": 23,
+          "path": ".sandbox/opencode.events.jsonl"
+        },
+        {
+          "bytes": 45540,
+          "modified_unix": 1789452616.7936282,
+          "nonblank_lines": 23,
+          "path": ".sandbox/solver.events.jsonl"
+        }
+      ],
+      "event_nonblank_lines": 46,
+      "record_complete": true,
+      "scratch_present": true,
+      "solver_bytes": 212,
+      "solver_done_present": false,
+      "solver_modified_unix": 1789452366.7036793,
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "6ffbe589"
+    }
+  ],
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+  "schema": "opencode-label-free-live-progress-snapshot-v1",
+  "task_count": 30
+}

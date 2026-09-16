@@ -18,6 +18,7 @@ RUNS = {
     'rlm': ('opencode_rlm27_ctx65k_n30_c15_disjoint_seed20260912_20260912', 'text'),
     'original_sjf': ('opencode_original_n30_disjoint_seed20260913_20260913', 'original'),
 }
+CHALLENGE_ORDER_RUN_ID = 'opencode_original_n30_challengeorder_20260913'
 OUTPUT = ROOT / 'docs/experiments/opencode_disjoint30_saved_complementarity_20260913.json'
 
 
@@ -76,12 +77,39 @@ def main() -> None:
     assert sum(counts.values()) == 43 and sum(groups.values()) == 30
     assert counts['both'] + counts['rlm_only'] == rlm_receipt['top2_query_hits']
     assert counts['both'] + counts['original_only'] == original_receipt['top2_query_hits']
+    first_waves = {}
+    for label, run_id in (
+        ('visible_sjf', RUNS['original_sjf'][0]),
+        ('challenge_order', CHALLENGE_ORDER_RUN_ID),
+    ):
+        control = ROOT / 'eval_out' / run_id
+        assert (control / 'challenges.json').read_bytes() == challenge_bytes
+        admission = json.loads((control / 'live_score/ADMISSION_STATE.json').read_text())
+        assert admission['run_id'] == run_id and admission['concurrency'] == 15
+        starts = admission['starts']
+        assert len(starts) >= 15 and set(starts).issubset(challenge)
+        first = sorted(starts, key=lambda task_id: (starts[task_id], task_id))[:15]
+        query_count = sum(len(challenge[task_id]['test']) for task_id in first)
+        hits = sum(any(original[task_id][index].get(f'attempt_{n}') == target
+                       for n in (1, 2))
+                   for task_id in first
+                   for index, target in enumerate(targets[task_id]))
+        first_waves[label] = {
+            'task_count': 15, 'query_count': query_count,
+            'original_sjf_saved_submission_top2_hits': hits,
+            'remaining_query_count': 43 - query_count,
+            'remaining_original_sjf_saved_submission_top2_hits':
+                original_receipt['top2_query_hits'] - hits,
+            'first_wave_admission_spread_seconds':
+                max(starts[task_id] for task_id in first) - min(starts[task_id] for task_id in first),
+        }
     payload = {
         'schema': 'opencode-disjoint30-saved-complementarity-v1',
         'panel_challenge_sha256': hashlib.sha256(challenge_bytes).hexdigest(),
         'task_count': 30, 'query_count': 43,
         'runs': {'rlm': rlm_receipt, 'original_sjf': original_receipt},
         'query_overlap': counts, 'task_group_overlap': groups,
+        'original_sjf_saved_submission_by_admission_wave': first_waves,
         'saved_output_oracle_union_top2_query_hits': 43 - counts['neither'],
         'saved_output_oracle_union_top2_rate': (43 - counts['neither']) / 43,
         'query_labels_used_only_host_side': True,
@@ -91,6 +119,7 @@ def main() -> None:
             'RLM was budget-censored with incomplete groups; this is a union of saved outputs only.',
             'Oracle union assumes knowledge of query labels and is not a usable inference policy.',
             'The exposed panel is not independent confirmation.',
+            'First-wave comparison scores the same original SJF submission under two visible-only admission memberships; it is selection evidence, not a causal runtime or current-control score.',
         ],
     }
     OUTPUT.write_text(json.dumps(payload, indent=2, sort_keys=True) + '\n')
