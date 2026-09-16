@@ -244,6 +244,34 @@ def test_explicit_helper_max_tokens_reaches_request_and_journal(monkeypatch, tmp
     assert event['request_seed'] == 101
 
 
+def test_per_call_max_tokens_and_optional_context_reach_request(monkeypatch, tmp_path):
+    write_config(tmp_path)
+    captured = []
+
+    def urlopen(req, timeout):
+        captured.append(json.loads(req.data))
+        return FakeResponse(sse({'choices': [{'delta': {'content': 'brief'},
+                                               'finish_reason': 'stop'}]}))
+
+    monkeypatch.setattr(rlm.request, 'urlopen', urlopen)
+    result = rlm.make_helper(tmp_path)('Summarize the selected evidence', max_tokens=256)
+    assert result['content'] == 'brief'
+    assert captured[0]['max_tokens'] == 256
+    assert 'Selected training context:\n' in captured[0]['messages'][1]['content']
+    event = rlm.helper_stages(tmp_path)[0]
+    assert event['max_tokens'] == 256
+    assert event['helper_max_tokens'] == rlm.DEFAULT_HELPER_MAX_TOKENS
+
+
+@pytest.mark.parametrize('cap', [0, -1, 8193, True, 256.0, '256'])
+def test_per_call_max_tokens_rejects_invalid_before_consuming_call(tmp_path, cap):
+    write_config(tmp_path)
+    helper = rlm.make_helper(tmp_path)
+    with pytest.raises(ValueError, match='max_tokens'):
+        helper('question', max_tokens=cap)
+    assert not (tmp_path / rlm.STATE_NAME).exists()
+
+
 @pytest.mark.parametrize('cap', [0, -1, 32769, True, 8192.0, '8192'])
 def test_helper_max_tokens_rejects_invalid_config(tmp_path, cap):
     write_config(tmp_path)

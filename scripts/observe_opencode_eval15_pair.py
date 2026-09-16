@@ -1012,6 +1012,11 @@ def arm_names(plan):
     if 'public_eval_single_arm' in plan and plan.get('public_eval_single_arm') is not False:
         if plan.get('public_eval_single_arm') is not True:
             raise ValueError('public_eval_single_arm must be literal true')
+        # The independently queued original baseline references a comparison
+        # in its frozen metadata, but contains only one actual solver arm.
+        # Preserve that frozen plan and score the explicit original arm.
+        if plan.get('arms') == [{'name': 'original', 'policy': 'original', 'vision': False}]:
+            return ('original',)
         if plan.get('public_eval_comparison') is True:
             raise ValueError('Single-arm public eval cannot be a matched comparison')
         arms = plan.get('arms')

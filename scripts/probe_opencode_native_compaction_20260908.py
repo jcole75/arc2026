@@ -186,6 +186,7 @@ class FakeProviderHandler(http.server.BaseHTTPRequestHandler):
                     "max_tokens",
                     "max_completion_tokens",
                     "reasoning_effort",
+                    "chat_template_kwargs",
                     "temperature",
                     "top_p",
                 )
@@ -199,7 +200,10 @@ class FakeProviderHandler(http.server.BaseHTTPRequestHandler):
                     "messages": message_summary(body.get("messages")),
                 }
             )
-            text = COMPACTION_RESPONSE if model == "compact" else ROOT_RESPONSE
+            text = (COMPACTION_RESPONSE
+                    if model == "compact" or body.get("chat_template_kwargs", {}).get("enable_thinking") is False
+                    else ROOT_RESPONSE)
+            usage = self.server.next_usage(model)
             if body.get("stream"):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -220,7 +224,7 @@ class FakeProviderHandler(http.server.BaseHTTPRequestHandler):
                     "created": int(time.time()),
                     "model": model,
                     "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13},
+                    "usage": usage,
                 }
                 self.wfile.write(("data: " + json.dumps(first) + "\n\n").encode("utf-8"))
                 self.wfile.write(("data: " + json.dumps(second) + "\n\n").encode("utf-8"))
@@ -233,7 +237,7 @@ class FakeProviderHandler(http.server.BaseHTTPRequestHandler):
                     "object": "chat.completion",
                     "model": model,
                     "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13},
+                    "usage": usage,
                 }
             )
             return
@@ -245,6 +249,12 @@ class FakeProviderServer(http.server.ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), FakeProviderHandler)
         self.chats: list[dict[str, Any]] = []
+        self.usage_sequence: list[dict[str, int]] = []
+
+    def next_usage(self, _model: str) -> dict[str, int]:
+        if self.usage_sequence:
+            return self.usage_sequence.pop(0)
+        return {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13}
 
 
 def compact_config(fake_port: int) -> dict[str, Any]:

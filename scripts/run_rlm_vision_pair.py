@@ -7,6 +7,7 @@ import base64
 import fcntl
 import hashlib
 import json
+import math
 from pathlib import Path
 import subprocess
 import time
@@ -19,7 +20,8 @@ def write_json(path, value):
 
 def validate_public_inputs(plan, bundle):
     """Reject mismatched panels or seeded answers before any queue/GPU action."""
-    if not (plan.get('public_eval_comparison') or plan.get('public_eval_single_arm')):
+    if not (plan.get('public_eval_comparison') or plan.get('public_eval_single_arm')
+            or plan.get('public_eval_shared_pilot')):
         return
     raw = (bundle / 'challenges.json').read_bytes()
     if hashlib.sha256(raw).hexdigest() != plan.get('challenge_sha256'):
@@ -137,14 +139,26 @@ def validate_early_runnable_hypothesis_plan(plan):
 
 
 def _append_prompt_treatment_flags(run, plan):
-    """Add opt-in prompt flags while leaving legacy argv byte-for-byte stable."""
+    """Add opt-in prompt/interface flags while leaving legacy argv stable."""
     early = validate_early_runnable_hypothesis_plan(plan)
     contract = plan.get('autonomous_artifact_contract', False)
+    compact_skill = plan.get('compact_arc_skill', False)
+    if type(compact_skill) is not bool:
+        raise ValueError('compact_arc_skill must be a boolean')
+    prune_tools = plan.get('prune_unused_opencode_tools', False)
+    if type(prune_tools) is not bool:
+        raise ValueError('prune_unused_opencode_tools must be a boolean')
     requested = []
     if contract is True:
         requested.append('--autonomous-artifact-contract')
     if early:
         requested.append('--early-runnable-hypothesis')
+    if compact_skill:
+        if '--structured-synthesis-prompt' in run or '--arc2-agent-skill' in run:
+            raise ValueError('compact ARC skill cannot be combined with the structured skill')
+        requested.append('--compact-arc-skill')
+    if prune_tools:
+        requested.append('--prune-unused-opencode-tools')
     if not requested:
         return run
     try:
@@ -155,6 +169,60 @@ def _append_prompt_treatment_flags(run, plan):
         if flag not in run:
             run.insert(insert_at, flag)
             insert_at += 1
+    return run
+
+
+def _append_generic_arc_dsl_flag(run, plan, bundle):
+    """Expose only a validated, bundle-local generic primitive source."""
+    relative = plan.get('generic_arc_dsl_bundle_subdir')
+    if relative is None:
+        return run
+    if relative != 'third_party/arc_dsl_generic':
+        raise ValueError('generic ARC-DSL source must use the pinned bundle subdirectory')
+    source = bundle / relative
+    pinned_hashes = {
+        'LICENSE': '6f85db3b07ba2c63579f35419820732c5e7eef8ba8f5f1516acaa4bfe0285ec1',
+        'arc_types.py': '139d189d40fe7bfb6a70f3d8bfe6bc71dda340b0d2c4d13b459015d7a8794ec3',
+        'constants.py': '8f89201bbc565325d78095f22c8984b202c587ceca2999c22718d8ffb6cc09fa',
+        'dsl.py': '1589a0a036c9378e5708d1d8393152bbde71b115b9d9f4486822d98fcad0bb3a',
+    }
+    expected = {'SOURCE_RECEIPT.json', *pinned_hashes}
+    if not source.is_dir() or {p.name for p in source.iterdir()} != expected:
+        raise ValueError('generic ARC-DSL bundle source must contain exactly the pinned generic files')
+    if any(p.is_symlink() or not p.is_file() for p in source.iterdir()):
+        raise ValueError('generic ARC-DSL bundle source contains a symlink or non-file')
+    receipt = json.loads((source / 'SOURCE_RECEIPT.json').read_text())
+    if receipt.get('commit') != '635de4902a5fb4e376f27333feaa396d3f5dfdcb':
+        raise ValueError('generic ARC-DSL source revision differs from pinned commit')
+    files = receipt.get('files')
+    if not isinstance(files, list) or len(files) != len(pinned_hashes):
+        raise ValueError('generic ARC-DSL receipt must list exactly the pinned generic files')
+    by_name = {entry.get('name'): entry for entry in files if isinstance(entry, dict)}
+    if set(by_name) != set(pinned_hashes) or len(by_name) != len(files):
+        raise ValueError('generic ARC-DSL receipt must list exactly the pinned generic files')
+    if not {'solvers.py', 'tests.py'}.issubset(set(receipt.get('excluded') or [])):
+        raise ValueError('generic ARC-DSL receipt lacks task-specific solver exclusions')
+    for name, expected_hash in pinned_hashes.items():
+        path = source / name
+        actual_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+        entry = by_name[name]
+        if (actual_hash != expected_hash or entry.get('sha256') != expected_hash
+                or entry.get('bytes') != path.stat().st_size):
+            raise ValueError(f'generic ARC-DSL source content mismatch: {name}')
+    run.extend(['--generic-arc-dsl-source', str(source)])
+    return run
+
+
+def _append_job_order_flag(run, plan):
+    """Select an existing label-free admission policy only when opted in."""
+    order = plan.get('job_order')
+    if order is None:
+        return run
+    if order != 'visible-sjf':
+        raise ValueError('the matched admission-order treatment must use visible-sjf')
+    if '--job-order' in run:
+        raise ValueError('generation command already sets job order')
+    run.extend(['--job-order', order])
     return run
 
 
@@ -453,6 +521,83 @@ def vision_preflight(base, model, output):
         'meaning': 'Image accepted and model content delivered; not an ARC accuracy result'})
 
 
+def _append_passive_candidate_flags(run, plan):
+    """Forward the same disclosed prompt to both arms and a bounded host worker to treatment."""
+    disclosed = plan.get('passive_candidate_prompt', False)
+    if type(disclosed) is not bool:
+        raise ValueError('passive_candidate_prompt must be boolean')
+    capture = plan.get('passive_candidate_capture')
+    if capture is None and not disclosed:
+        return run
+    if disclosed:
+        run.append('--passive-candidate-prompt')
+    if capture is None:
+        return run
+    if not disclosed or not isinstance(capture, dict):
+        raise ValueError('passive capture requires matched prompt disclosure and explicit limits')
+    if not (plan.get('public_eval_comparison') or plan.get('public_eval_single_arm')):
+        raise ValueError('passive capture requires an explicit public-evaluation panel')
+    workers, max_events = capture.get('workers'), capture.get('max_events')
+    timeout, reserve = capture.get('verifier_timeout_seconds'), capture.get('cleanup_reserve_seconds')
+    budget = plan.get('external_budget_seconds')
+    if (type(workers) is not int or workers < 1 or type(max_events) is not int or max_events < 1
+        or type(timeout) not in (float, int) or not math.isfinite(timeout) or timeout <= 0
+        or type(reserve) not in (float, int) or not math.isfinite(reserve) or reserve <= 0
+        or type(budget) not in (float, int) or not math.isfinite(budget) or reserve >= budget):
+        raise ValueError('passive capture requires explicit finite limits and cleanup reserve')
+    started_path = Path(plan['remote_output']) / 'STARTED'
+    started = float(started_path.read_text())
+    if not math.isfinite(started):
+        raise ValueError('passive capture has no authoritative controller STARTED clock')
+    cutoff = started + budget - reserve
+    if cutoff <= time.time():
+        raise ValueError('passive capture cutoff already elapsed')
+    run.extend(['--passive-candidate-cutoff-unix', repr(cutoff),
+                '--passive-candidate-workers', str(workers),
+                '--passive-candidate-max-events', str(max_events),
+                '--passive-candidate-verifier-timeout', str(timeout)])
+    return run
+
+
+def _append_inline_training_feedback_flags(run, plan):
+    enabled = plan.get('inline_training_feedback', False)
+    if type(enabled) is not bool:
+        raise ValueError('inline_training_feedback must be boolean')
+    if not enabled:
+        return run
+    timeout = plan.get('inline_training_feedback_timeout', 30.0)
+    if type(timeout) not in (float, int) or not math.isfinite(timeout) or not 0 < timeout <= 120:
+        raise ValueError('inline training feedback timeout must be between 0 and 120 seconds')
+    if '--detailed-training-feedback' not in run or '--prompt-only-test-inputs' not in run:
+        raise ValueError('inline training feedback requires detailed prompt-only training validation')
+    run.extend(['--inline-training-feedback', '--inline-training-feedback-timeout', str(timeout)])
+    return run
+
+
+def _append_second_guess_diff_flags(run, plan):
+    enabled = plan.get('second_guess_solver_diff', False)
+    if type(enabled) is not bool:
+        raise ValueError('second_guess_solver_diff must be boolean')
+    if not enabled:
+        return run
+    timeout = plan.get('second_guess_diff_timeout', 120.0)
+    max_chars = plan.get('second_guess_diff_max_chars', 6000)
+    publish_timeout = plan.get('second_guess_primary_publish_timeout', 15.0)
+    if type(timeout) not in (float, int) or not math.isfinite(timeout) or not 0 < timeout <= 300:
+        raise ValueError('second-guess diff timeout must be between 0 and 300 seconds')
+    if type(max_chars) is not int or not 256 <= max_chars <= 12000:
+        raise ValueError('second-guess diff character bound must be between 256 and 12000')
+    if (type(publish_timeout) not in (float, int) or not math.isfinite(publish_timeout)
+            or publish_timeout <= 0):
+        raise ValueError('second-guess primary publish timeout must be positive')
+    if '--single-code-only' not in run or '--prompt-only-test-inputs' not in run:
+        raise ValueError('second-guess solver diff requires single-code prompt-only execution')
+    run.extend(['--second-guess-solver-diff', '--second-guess-diff-timeout', str(timeout),
+                '--second-guess-diff-max-chars', str(max_chars),
+                '--second-guess-primary-publish-timeout', str(publish_timeout)])
+    return run
+
+
 def generation_command(plan, arm, folder, bundle):
     """Select a frozen policy without changing the legacy vision pair."""
     validate_early_runnable_hypothesis_plan(plan)
@@ -461,9 +606,10 @@ def generation_command(plan, arm, folder, bundle):
             from opencode_matched_eval_policy import build_generation_command
         except ModuleNotFoundError:
             from scripts.opencode_matched_eval_policy import build_generation_command
-        return _append_prompt_treatment_flags(
-            build_generation_command(plan, arm, folder, bundle), plan
-        )
+        return _append_second_guess_diff_flags(_append_inline_training_feedback_flags(_append_passive_candidate_flags(_append_job_order_flag(_append_generic_arc_dsl_flag(
+            _append_prompt_treatment_flags(build_generation_command(plan, arm, folder, bundle), plan),
+            plan, bundle,
+        ), plan), plan), plan), plan)
     run = [plan['python'], '-u', str(bundle / 'scripts/run_nvarc_opencode_fallback.py'),
         '--single-code-only', '--airv-mode', 'single', '--prompt-only-test-inputs',
         '--disable-runtime-recovery', '--disable-direct-candidates', '--rlm-training-context',
@@ -479,7 +625,8 @@ def generation_command(plan, arm, folder, bundle):
     if arm['vision']:
         run.extend(['--rlm-vision', '--rlm-vision-cell-size', '32'])
     run.extend(arm_policy_arguments(arm))
-    return run
+    return _append_second_guess_diff_flags(_append_inline_training_feedback_flags(_append_passive_candidate_flags(
+        _append_job_order_flag(_append_generic_arc_dsl_flag(run, plan, bundle), plan), plan), plan), plan)
 
 
 def main():

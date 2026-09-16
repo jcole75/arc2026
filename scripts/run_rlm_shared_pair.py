@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -17,23 +18,66 @@ def validate_shared_plan(plan):
     if type(capacity) is not int or capacity != 15:
         raise ValueError('Initial shared-server experiment requires exactly 15 global task slots')
     arms = plan.get('arms', [])
-    if len(arms) != 2 or len({arm['name'] for arm in arms}) != 2:
-        raise ValueError('Shared pair requires two separately named arms')
+    if len(arms) not in (2, 3) or len({arm['name'] for arm in arms}) != len(arms):
+        raise ValueError('Shared run requires two or three separately named arms')
     ports = plan.get('shared_capture_ports', {})
     if set(ports) != {arm['name'] for arm in arms}:
         raise ValueError('Each shared arm requires its own capture port')
     values = list(ports.values()) + [plan['model_port']]
-    if len(set(values)) != 3 or any(type(p) is not int or not 1024 <= p <= 65535 for p in values):
+    if len(set(values)) != len(arms) + 1 or any(type(p) is not int or not 1024 <= p <= 65535 for p in values):
         raise ValueError('Shared capture and model ports must be distinct valid ports')
     if plan.get('early_source_capture'):
         raise ValueError('Shared early-source consumers need a separate lifecycle validation')
-    if plan.get('concurrency') != 15:
-        raise ValueError('Shared pair preserves per-arm concurrency15 with global15 admission')
+    required_arm_concurrency = 15 if len(arms) == 2 else 5
+    if plan.get('concurrency') != required_arm_concurrency:
+        raise ValueError(f'Shared {len(arms)}-arm run requires per-arm concurrency{required_arm_concurrency} with global15 admission')
+    budget = plan.get('shared_budget_seconds')
+    if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)
+                            or not math.isfinite(budget) or budget <= 0):
+        raise ValueError('Shared budget must be a finite positive number')
+    if plan.get('matched_public_shared') and (len(arms) != 3 or budget is None):
+        raise ValueError('Matched public microbatch requires three arms and an explicit global budget')
     return True
 
 
 def generation_command(plan, arm, folder, bundle, fingerprint):
     from run_rlm_vision_pair import arm_policy_arguments
+    if plan.get('matched_public_shared'):
+        reference = plan.get('matched_reference_argv')
+        old_root = plan.get('matched_reference_root')
+        if (not isinstance(reference, list) or not reference or
+            not all(isinstance(value, str) for value in reference) or
+            not isinstance(old_root, str) or not old_root.startswith('/lambda/nfs/')):
+            raise ValueError('Matched shared command requires an exact captured reference argv and root')
+        import hashlib
+        digest = hashlib.sha256(json.dumps(reference, separators=(',', ':')).encode()).hexdigest()
+        if digest != plan.get('matched_reference_argv_sha256'):
+            raise ValueError('Captured reference argv digest differs')
+        run = [value.replace(old_root + '/bundle/', str(bundle) + '/')
+               .replace(old_root + '/text/', str(folder) + '/')
+               for value in reference]
+        def replace_flag(flag, before, after):
+            if run.count(flag) != 1 or run[run.index(flag) + 1] != before:
+                raise ValueError(f'Unexpected captured {flag} anchor')
+            run[run.index(flag) + 1] = after
+        replace_flag('--concurrency', '15', str(plan['concurrency']))
+        replace_flag('--base-url', 'http://127.0.0.1:8043',
+                     f"http://127.0.0.1:{plan['shared_capture_ports'][arm['name']]}")
+        if arm.get('compaction_policy') == 'default':
+            marker = ['--rlm-compaction-policy', 'qwen27_nonthinking_matched']
+            if run[-2:] != marker:
+                raise ValueError('Unexpected captured compaction marker')
+            del run[-2:]
+        elif arm.get('compaction_policy') not in (None, 'qwen27_nonthinking_matched'):
+            raise ValueError('Unknown matched compaction treatment')
+        if arm.get('vision'):
+            run.extend(['--rlm-vision', '--rlm-vision-cell-size', '32'])
+        run.extend(['--shared-slot-pool', str(Path(plan['remote_output']) / 'shared_slots'),
+                    '--shared-slot-capacity', str(plan['shared_task_slots']),
+                    '--shared-slot-server-fingerprint', fingerprint,
+                    '--shared-slot-run-id', plan['experiment'],
+                    '--shared-slot-arm', arm['name']])
+        return run
     run = [plan['python'], '-u', str(bundle / 'scripts/run_nvarc_opencode_fallback.py'),
         '--single-code-only', '--airv-mode', 'single', '--prompt-only-test-inputs',
         '--disable-runtime-recovery', '--disable-direct-candidates', '--rlm-training-context',
@@ -131,6 +175,8 @@ def run_shared_pair(plan, root, bundle):
     validate_shared_plan(plan)
     states = []
     started = time.time()
+    budget_seconds = plan.get('shared_budget_seconds')
+    cutoff = started + budget_seconds if budget_seconds is not None else None
     owned_container_id = None
     failure = None
     old_sigterm = signal.getsignal(signal.SIGTERM)
@@ -169,7 +215,7 @@ def run_shared_pair(plan, root, bundle):
         SharedSlotPool(root / 'shared_slots', pool_id=fingerprint,
                        capacity=plan['shared_task_slots'], model_identity=plan['model_id'],
                        server_fingerprint=fingerprint)
-        # Both synthetic preflights precede either arm's ARC generation.
+        # Every synthetic preflight precedes all ARC generation.
         for arm in plan['arms']:
             folder = root / arm['name']
             folder.mkdir(exist_ok=False)
@@ -210,7 +256,27 @@ def run_shared_pair(plan, root, bundle):
                 'challenge_sha256': plan['challenge_sha256'], 'server_fingerprint': fingerprint,
                 'global_task_slots': plan['shared_task_slots'], 'per_arm_concurrency': plan['concurrency']})
         last_server_poll = 0.0
+        budget_censored = False
         while any(state['exit'] is None for state in states):
+            if cutoff is not None and time.time() >= cutoff and not budget_censored:
+                budget_censored = True
+                write_json(root / 'BUDGET_CUTOFF.json', {'cutoff_unix': cutoff,
+                    'signal_unix': time.time(), 'budget_seconds': budget_seconds,
+                    'live_arms': [s['arm']['name'] for s in states if s['exit'] is None]})
+                # Broadcast before waiting so one slow cleanup does not grant
+                # a later arm extra inference time.
+                for state in states:
+                    if state['exit'] is None and state['generation'].poll() is None:
+                        state['censored_signal'] = True
+                        state['generation'].terminate()
+            if budget_censored and time.time() >= cutoff + 30:
+                for state in states:
+                    if state['exit'] is None and state['generation'].poll() is None:
+                        state['censored_hard_kill'] = True
+                        try:
+                            os.killpg(state['generation'].pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
             if time.monotonic() - last_server_poll > 10:
                 last_server_poll = time.monotonic()
                 try:
@@ -239,7 +305,7 @@ def run_shared_pair(plan, root, bundle):
                 for name in ('GENERATION_TERMINAL', 'GENERATION_FROZEN', 'TERMINAL'):
                     (folder / name).write_text(str(finished))
                 (folder / 'GENERATION_EXIT_CODE').write_text(str(code))
-                if code == 0:
+                if code == 0 and not state.get('censored_signal', False):
                     (folder / 'COMPLETED').write_text(str(finished))
                 write_json(folder / 'CLOCK.json', {'generation_exit_code': code,
                     'arm_dispatch_unix': state['dispatch'], 'finished_unix': finished,
@@ -249,7 +315,7 @@ def run_shared_pair(plan, root, bundle):
                     'root_task_deadline': None, 'budget_seconds': None})
                 drain_capture(folder, state['proxy'])
                 _stop_owned(state['proxy'])
-                if code != 0:
+                if code != 0 and not state.get('censored_signal', False):
                     # A killed generator may leave native grandchildren. End
                     # this shared server before releasing it to another run.
                     raise RuntimeError(f"Shared arm {state['arm']['name']} exited {code}")
@@ -257,8 +323,11 @@ def run_shared_pair(plan, root, bundle):
         write_json(root / 'SHARED_PAIR_CLOCK.json', {'started_unix': started, 'ready_unix': ready,
                    'finished_unix': time.time(), 'startup_seconds': ready - started,
                    'pair_elapsed_seconds': time.time() - started,
+                   'budget_seconds': budget_seconds, 'cutoff_unix': cutoff,
+                   'budget_censored': budget_censored,
                    'arm_exit_codes': {s['arm']['name']: s['exit'] for s in states}})
-        if any(state['exit'] != 0 for state in states):
+        if any(state['exit'] != 0 and not state.get('censored_signal', False)
+               for state in states):
             raise RuntimeError('A shared arm failed; preserve peer results without promotion')
     except BaseException as exc:
         failure = f'{type(exc).__name__}: {exc}'
@@ -297,6 +366,13 @@ def run_shared_pair(plan, root, bundle):
                                stdout=(root / 'server_stop.txt').open('w'))
             except Exception as exc:
                 cleanup_errors.append(f'owned server cleanup: {exc}')
+        write_json(root / 'SHARED_RESOURCE_RELEASE.json', {
+            'controller_started_unix': started,
+            'resource_release_observed_unix': time.time(),
+            'charged_seconds_through_cleanup': time.time() - started,
+            'owned_container_id': owned_container_id,
+            'cleanup_errors': cleanup_errors,
+        })
         signal.signal(signal.SIGTERM, old_sigterm)
         if cleanup_errors:
             write_json(root/'CLEANUP_ERRORS.json', {'errors': cleanup_errors})

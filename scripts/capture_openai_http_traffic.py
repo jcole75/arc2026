@@ -129,6 +129,47 @@ def prepare_usage_request(
     return forwarded, info
 
 
+def strip_opencode_boilerplate(request_body: bytes, *, enabled: bool) -> tuple[bytes, dict[str, Any]]:
+    """Remove only the pinned OpenCode model/env/skill suffix from chat system text.
+
+    This is an explicit model-facing ablation. The original client bytes remain
+    in request.body; forwarded_request.body and request.json bind the rewrite.
+    Unknown suffixes fail closed instead of silently dropping instructions.
+    """
+    info: dict[str, Any] = {"requested": bool(enabled), "stripped": False}
+    if not enabled:
+        return request_body, info
+    payload = json.loads(request_body)
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        raise ValueError("boilerplate ablation requires chat messages")
+    systems = [message for message in messages if isinstance(message, dict)
+               and message.get("role") == "system"]
+    if len(systems) != 1 or not isinstance(systems[0].get("content"), str):
+        raise ValueError("boilerplate ablation requires exactly one text system message")
+    original = systems[0]["content"]
+    marker = "\nYou are powered by the model named "
+    if original.count(marker) != 1:
+        raise ValueError("unrecognized OpenCode model/environment suffix")
+    kept, suffix = original.split(marker, 1)
+    if ("Here is some useful information about the environment you are running in:" not in suffix
+            or suffix.count("<env>") != 1 or suffix.count("</env>") != 1):
+        raise ValueError("unrecognized OpenCode environment suffix")
+    tail = suffix.split("</env>", 1)[1].strip()
+    if tail and not (tail.startswith("Skills provide specialized instructions and workflows")
+                     and tail.endswith("</available_skills>")):
+        raise ValueError("unknown instructions after OpenCode environment suffix")
+    kept = kept.rstrip()
+    if not kept:
+        raise ValueError("boilerplate ablation would remove the entire system prompt")
+    systems[0]["content"] = kept
+    forwarded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    info.update({"stripped": True, "removed_characters": len(original) - len(kept),
+                 "original_system_sha256": sha256_bytes(original.encode()),
+                 "forwarded_system_sha256": sha256_bytes(kept.encode())})
+    return forwarded, info
+
+
 class UsageCapture:
     """Parse usage events from a streamed response without retaining its body."""
 
@@ -259,6 +300,7 @@ class CaptureServer(ThreadingHTTPServer):
         capture_root: Path,
         connect_timeout: float,
         include_usage: bool = False,
+        strip_opencode_boilerplate: bool = False,
         response_body_max_bytes: int | None = None,
     ) -> None:
         super().__init__(address, handler)
@@ -269,6 +311,7 @@ class CaptureServer(ThreadingHTTPServer):
         self.capture_root = capture_root
         self.connect_timeout = connect_timeout
         self.include_usage = bool(include_usage)
+        self.strip_opencode_boilerplate = bool(strip_opencode_boilerplate)
         self.response_body_max_bytes = response_body_max_bytes
         self._sequence = 0
         self._sequence_lock = threading.Lock()
@@ -322,6 +365,7 @@ class CaptureHandler(BaseHTTPRequestHandler):
         request_body = b""
         forwarded_body = b""
         usage_injection: dict[str, Any] = {}
+        prompt_filter: dict[str, Any] = {}
         upstream_status: int | None = None
         upstream_reason: str | None = None
         content_type = ""
@@ -342,6 +386,16 @@ class CaptureHandler(BaseHTTPRequestHandler):
                 path=self.path,
                 enabled=self.server.include_usage,
             )
+            if (getattr(self.server, "strip_opencode_boilerplate", False) and self.command == "POST"
+                    and self.path.split("?", 1)[0] == CHAT_USAGE_REQUEST_PATH):
+                try:
+                    forwarded_body, prompt_filter = strip_opencode_boilerplate(
+                        forwarded_body, enabled=True)
+                except (ValueError, TypeError, KeyError) as exc:
+                    # An unfamiliar OpenCode request must not break a solve.
+                    # Preserve it verbatim and record why the filter skipped it.
+                    prompt_filter = {"requested": True, "stripped": False,
+                                     "reason": f"unrecognized_request: {type(exc).__name__}: {exc}"}
             (capture_dir / "request.body").write_bytes(request_body)
             if forwarded_body != request_body:
                 (capture_dir / "forwarded_request.body").write_bytes(forwarded_body)
@@ -359,6 +413,7 @@ class CaptureHandler(BaseHTTPRequestHandler):
                     "forwarded_body_bytes": len(forwarded_body),
                     "forwarded_body_sha256": sha256_bytes(forwarded_body),
                     "usage_injection": usage_injection,
+                    "prompt_filter": prompt_filter,
                 },
             )
 
@@ -465,6 +520,7 @@ class CaptureHandler(BaseHTTPRequestHandler):
                     "forwarded_body_bytes": len(forwarded_body),
                     "forwarded_body_sha256": sha256_bytes(forwarded_body),
                     "usage_injection": usage_injection,
+                    "prompt_filter": prompt_filter,
                     "upstream_status": upstream_status,
                     "upstream_reason": upstream_reason,
                     "response_body_bytes": response_body_bytes,
@@ -502,6 +558,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--capture-root", type=Path, required=True)
     parser.add_argument("--connect-timeout", type=float, default=1800.0)
     parser.add_argument(
+        "--strip-opencode-boilerplate",
+        action="store_true",
+        help="ablate only the pinned OpenCode model/environment/skill suffix; preserve both request bodies",
+    )
+    parser.add_argument(
         "--include-usage",
         action="store_true",
         help="request stream_options.include_usage=true and capture parsed usage sidecars",
@@ -528,6 +589,7 @@ def main() -> None:
             "started_unix": time.time(),
             "pid": os.getpid(),
             "include_usage": bool(args.include_usage),
+            "strip_opencode_boilerplate": bool(args.strip_opencode_boilerplate),
             "response_body_max_bytes": args.response_body_max_bytes,
         },
     )
@@ -539,6 +601,7 @@ def main() -> None:
         capture_root=args.capture_root,
         connect_timeout=args.connect_timeout,
         include_usage=args.include_usage,
+        strip_opencode_boilerplate=args.strip_opencode_boilerplate,
         response_body_max_bytes=args.response_body_max_bytes,
     )
     print(

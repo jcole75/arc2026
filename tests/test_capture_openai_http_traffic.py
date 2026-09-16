@@ -9,12 +9,37 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import scripts.capture_openai_http_traffic as capture
+import pytest
 
 
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+def test_boilerplate_ablation_preserves_solver_and_user_messages():
+    solver = 'Solve ARC with training verification.'
+    suffix = ('\nYou are powered by the model named qwen. The exact model ID is llama.cpp/qwen\n'
+              'Here is some useful information about the environment you are running in:\n'
+              '<env>\n  Working directory: /workspace\n</env>\n'
+              'Skills provide specialized instructions and workflows for specific tasks.\n'
+              'Use the skill tool to load a skill when a task matches its description.\n'
+              '<available_skills><skill>irrelevant</skill></available_skills>')
+    request = {'model': 'qwen', 'temperature': 1, 'messages': [
+        {'role': 'system', 'content': solver + suffix},
+        {'role': 'user', 'content': 'Run python3 tests.py on training only.'}]}
+    forwarded, receipt = capture.strip_opencode_boilerplate(
+        json.dumps(request).encode(), enabled=True)
+    observed = json.loads(forwarded)
+    assert observed['messages'][0]['content'] == solver
+    assert observed['messages'][1] == request['messages'][1]
+    assert observed['temperature'] == request['temperature']
+    assert receipt['stripped'] and receipt['removed_characters'] == len(suffix)
+    with pytest.raises(ValueError, match='unknown instructions'):
+        capture.strip_opencode_boilerplate(json.dumps({**request, 'messages': [
+            {'role': 'system', 'content': solver + suffix + '\nIMPORTANT EXTRA INSTRUCTION'}]}).encode(),
+            enabled=True)
 
 
 def test_downstream_disconnect_closes_upstream(monkeypatch, tmp_path: Path):

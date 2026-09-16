@@ -89,6 +89,16 @@ def test_public_single_arm_mode_accepts_exact_text_arm_only():
                       'arms': [{'name': 'text', 'vision': False}]}) == ('text',)
 
 
+def test_independent_original_baseline_has_one_scored_arm():
+    from scripts.observe_opencode_eval15_pair import arm_names
+
+    plan = {'public_eval_single_arm': True, 'public_eval_comparison': True,
+            'arms': [{'name': 'original', 'policy': 'original', 'vision': False}]}
+    assert arm_names(plan) == ('original',)
+    with pytest.raises(ValueError):
+        arm_names({**plan, 'arms': [{'name': 'original', 'policy': 'rlm', 'vision': False}]})
+
+
 def test_public_single_arm_mode_rejects_matched_or_wrong_arm_shapes():
     from scripts.observe_opencode_eval15_pair import arm_names
 

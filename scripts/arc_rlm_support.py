@@ -50,10 +50,12 @@ for i, pair in enumerate(train):
           len(pair["output"]), len(pair["output"][0]))
 PY
 
-You can call `llm_query(question, context)` from a cell to ask a helper model
+You can call `llm_query(question, context="", max_tokens=None)` from a cell to ask a helper model
 about selected training examples or derived summaries. `context` can be a string,
 list or dictionary; only that context and your question reach the helper.
 You may omit the context argument when the question already contains the selected context.
+Set `max_tokens` to a positive integer no larger than the configured helper cap
+when a shorter answer is sufficient; omitting it uses that cap.
 Its response is a dictionary with content, reasoning, error and finish_reason.
 Use helper calls when useful for the transformation; they have no tools and their
 suggestions are fallible. Up to two calls are available per task, each with the
@@ -166,9 +168,19 @@ def make_helper(workspace):
     helper_wall_seconds = _helper_wall_seconds(config)
     endpoint = config['base_url'].rstrip('/') + '/v1/arc-rlm/chat/completions'
 
-    def query_impl(question, context):
+    def query_impl(question, context, requested_max_tokens):
         if not isinstance(question, str) or not question.strip():
             raise ValueError('question must be a nonempty string')
+        if requested_max_tokens is None:
+            output_cap = helper_max_tokens
+        elif (isinstance(requested_max_tokens, bool)
+              or not isinstance(requested_max_tokens, int)
+              or not 0 < requested_max_tokens <= helper_max_tokens):
+            raise ValueError(f'max_tokens must be an integer from 1 to {helper_max_tokens}')
+        else:
+            output_cap = requested_max_tokens
+        if thinking_budget is not None and thinking_budget >= output_cap:
+            raise ValueError('max_tokens must leave room for a final answer after helper thinking')
         context_text = context if isinstance(context, str) else json.dumps(context)
         prompt = question + '\n\nSelected training context:\n' + context_text
         if len(prompt) > MAX_INPUT_CHARS:
@@ -206,7 +218,7 @@ def make_helper(workspace):
                 {'role': 'user', 'content': prompt},
             ],
             'stream': True, 'stream_options': {'include_usage': True},
-            'max_tokens': helper_max_tokens, 'temperature': 0.6,
+            'max_tokens': output_cap, 'temperature': 0.6,
             'seed': request_seed,
             'chat_template_kwargs': {'enable_thinking': True},
         }
@@ -242,7 +254,7 @@ def make_helper(workspace):
                  'last_sse_data_seconds': None,
                  'sse_data_event_count': 0,
                  'sse_data_bytes': 0,
-                 'error': None, 'max_tokens': helper_max_tokens,
+                 'error': None, 'max_tokens': output_cap,
                  # This is the seed placed in the child request.  A host relay
                  # may still rewrite it from an explicit process policy, so
                  # retain the outbound value for provenance rather than
@@ -354,7 +366,7 @@ def make_helper(workspace):
             journal.write(json.dumps({**event, 'event': 'finished'}) + '\n')
         return {key: event[key] for key in ('content', 'reasoning', 'finish_reason', 'error')}
 
-    def llm_query(question, context=""):
+    def llm_query(question, context="", max_tokens=None):
         # Reject concurrent calls, including user-created REPL threads. One
         # helper replaces the waiting root request instead of adding streams.
         with (workspace / '.rlm-request.lock').open('a') as lock:
@@ -362,7 +374,7 @@ def make_helper(workspace):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise RuntimeError('A helper request is already active for this task') from exc
-            return query_impl(question, context)
+            return query_impl(question, context, max_tokens)
 
     return llm_query
 

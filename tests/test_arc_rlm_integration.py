@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -68,6 +69,31 @@ def test_compaction_binds_to_the_configured_served_model(monkeypatch, tmp_path, 
         {'train': [{'input': [[0]], 'output': [[1]]}], 'test': [{'input': [[7]]}]},
         [{'test_index': 0, 'empty_slots': ['attempt_1', 'attempt_2']}], args=args)
     assert seen == [True]
+
+
+def test_passive_capture_and_control_send_identical_solver_prompt(monkeypatch, tmp_path):
+    task = {'train': [{'input': [[0]], 'output': [[1]]}],
+            'test': [{'input': [[7]]}]}
+    args = rlm_args(tmp_path)
+    args.passive_candidate_prompt = True
+    prompts = []
+
+    def stage(scratch, *, name, prompt, **kwargs):
+        prompts.append(prompt)
+        (scratch / 'solver.py').write_text('def transform(grid): return [[1]]\n')
+        return {'name': name, 'content': '', 'reasoning': '', 'tool_trace': [],
+                'model_result': {'usage': {'output_tokens': 1}}}
+
+    monkeypatch.setattr(evaluator, 'run_stage', stage)
+    monkeypatch.setattr(evaluator, 'execute_task_solver', lambda *a, **k:
+                        {'candidates': [[[1]]], 'training_ok': True, 'error': None})
+    specs = [{'test_index': 0, 'empty_slots': ['attempt_1', 'attempt_2']}]
+    evaluator.evaluate_code_only_task('abcdef12', task, specs, args=args)
+    args._completed_candidate_sink = lambda source, event: None
+    args._completed_candidate_cutoff_unix = time.time() + 10
+    evaluator.evaluate_code_only_task('abcdef12', task, specs, args=args)
+    assert len(prompts) == 2 and prompts[0] == prompts[1]
+    assert 'host may independently apply saved candidates' in prompts[0]
 
 
 @pytest.mark.parametrize("capture_sources", [False, True])

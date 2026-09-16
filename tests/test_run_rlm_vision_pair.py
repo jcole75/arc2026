@@ -1,11 +1,80 @@
 import json
 import hashlib
 from pathlib import Path
+import shutil
 import subprocess
+import time
 
 import pytest
 
 from run_rlm_vision_pair import wait_for_model
+
+
+def test_passive_flags_use_controller_started_clock_and_match_prompt(tmp_path):
+    from run_rlm_vision_pair import _append_passive_candidate_flags
+    started = time.time()
+    (tmp_path/'STARTED').write_text(str(started))
+    common = {'public_eval_single_arm': True, 'remote_output': str(tmp_path),
+              'external_budget_seconds': 3600, 'passive_candidate_prompt': True}
+    control = _append_passive_candidate_flags(['python'], dict(common))
+    assert control == ['python', '--passive-candidate-prompt']
+    treatment = _append_passive_candidate_flags(['python'], {
+        **common, 'passive_candidate_capture': {
+            'workers': 2, 'max_events': 100,
+            'verifier_timeout_seconds': 120, 'cleanup_reserve_seconds': 20,
+        },
+    })
+    assert treatment[:2] == control
+    flag = treatment.index('--passive-candidate-cutoff-unix')
+    assert float(treatment[flag+1]) == started + 3580
+    assert treatment[-2:] == ['--passive-candidate-verifier-timeout', '120']
+    with pytest.raises(ValueError, match='cleanup reserve'):
+        _append_passive_candidate_flags(['python'], {
+            **common, 'passive_candidate_capture': {
+                'workers': 2, 'max_events': 100,
+                'verifier_timeout_seconds': 120, 'cleanup_reserve_seconds': 0,
+            },
+        })
+
+
+def test_inline_training_feedback_is_one_opt_in_generation_change(tmp_path):
+    from run_rlm_vision_pair import generation_command
+
+    plan = _runnable_hypothesis_command_plan()
+    arm = plan['arms'][0]
+    baseline = generation_command(plan, arm, tmp_path / 'arm', tmp_path / 'bundle')
+    treatment = dict(plan, inline_training_feedback=True, inline_training_feedback_timeout=30.0)
+    actual = generation_command(treatment, arm, tmp_path / 'arm', tmp_path / 'bundle')
+    assert actual == baseline + ['--inline-training-feedback', '--inline-training-feedback-timeout', '30.0']
+    with pytest.raises(ValueError, match='timeout'):
+        generation_command(dict(treatment, inline_training_feedback_timeout=0), arm,
+                           tmp_path / 'arm', tmp_path / 'bundle')
+
+
+def test_unused_tool_pruning_is_opt_in_and_preserves_other_policy(tmp_path):
+    from run_rlm_vision_pair import _append_prompt_treatment_flags
+    from src.modules.opencode_arc_efficiency import prune_observed_unused_tools
+
+    argv = ['python3', '--detailed-training-feedback', '--concurrency', '15']
+    assert _append_prompt_treatment_flags(argv.copy(), {}) == argv
+    assert _append_prompt_treatment_flags(argv.copy(), {'prune_unused_opencode_tools': True}) == [
+        'python3', '--prune-unused-opencode-tools', '--detailed-training-feedback', '--concurrency', '15'
+    ]
+    with pytest.raises(ValueError, match='prune_unused_opencode_tools'):
+        _append_prompt_treatment_flags(argv.copy(), {'prune_unused_opencode_tools': 'true'})
+
+    config = {'agent': {'build': {'prompt': 'fixed ARC system prompt'}},
+              'permission': {'*': 'allow', 'webfetch': 'deny', 'task': 'allow', 'glob': 'allow'}}
+    (tmp_path / 'opencode.json').write_text(json.dumps(config))
+    receipt = prune_observed_unused_tools(tmp_path)
+    changed = json.loads((tmp_path / 'opencode.json').read_text())
+    assert changed['agent'] == config['agent']
+    assert {name for name, value in changed['permission'].items() if value == 'deny'} == {
+        'webfetch', 'skill', 'todowrite', 'todoread', 'grep'
+    }
+    assert changed['permission']['task'] == 'allow'
+    assert changed['permission']['glob'] == 'allow'
+    assert receipt['config_sha256'] == hashlib.sha256((tmp_path / 'opencode.json').read_bytes()).hexdigest()
 
 
 @pytest.mark.parametrize('fault', ['ids', 'query_count', 'answer', 'query_label', 'plan_count', None])
@@ -144,6 +213,60 @@ def test_early_runnable_hypothesis_plan_requires_autonomous_contract(tmp_path):
     plan = dict(_runnable_hypothesis_command_plan(), early_runnable_hypothesis=True)
     with pytest.raises(ValueError, match='requires autonomous_artifact_contract=true'):
         generation_command(plan, plan['arms'][0], tmp_path / 'arm', tmp_path / 'bundle')
+
+
+def test_generic_arc_dsl_command_is_opt_in_and_bundle_local(tmp_path):
+    from run_rlm_vision_pair import generation_command
+
+    source = Path('/media/jcole75/8T/arc2026-cache/arc-dsl-generic-635de490')
+    if not source.is_dir():
+        pytest.skip('Pinned generic ARC-DSL cache unavailable')
+    bundle = tmp_path / 'bundle'
+    generic = bundle / 'third_party/arc_dsl_generic'
+    generic.mkdir(parents=True)
+    for name in ('SOURCE_RECEIPT.json', 'LICENSE', 'arc_types.py', 'constants.py', 'dsl.py'):
+        shutil.copyfile(source / name, generic / name)
+    plan = _runnable_hypothesis_command_plan()
+    baseline = generation_command(plan, plan['arms'][0], tmp_path / 'arm', bundle)
+    treatment = dict(plan, generic_arc_dsl_bundle_subdir='third_party/arc_dsl_generic')
+    command = generation_command(treatment, treatment['arms'][0], tmp_path / 'arm', bundle)
+    assert command == baseline + ['--generic-arc-dsl-source', str(generic)]
+    (generic / 'solvers.py').write_text('# task-indexed solver must not be bundled')
+    with pytest.raises(ValueError, match='exactly the pinned generic files'):
+        generation_command(treatment, treatment['arms'][0], tmp_path / 'arm', bundle)
+    (generic / 'solvers.py').unlink()
+    (generic / 'dsl.py').write_text((generic / 'dsl.py').read_text() + '\n# altered')
+    with pytest.raises(ValueError, match='source content mismatch: dsl.py'):
+        generation_command(treatment, treatment['arms'][0], tmp_path / 'arm', bundle)
+
+
+def test_compact_arc_skill_changes_only_one_generation_flag(tmp_path):
+    from run_rlm_vision_pair import generation_command
+
+    plan = _runnable_hypothesis_command_plan()
+    bundle = tmp_path / 'bundle'
+    baseline = generation_command(plan, plan['arms'][0], tmp_path / 'arm', bundle)
+    treatment = dict(plan, compact_arc_skill=True)
+    command = generation_command(treatment, treatment['arms'][0], tmp_path / 'arm', bundle)
+    assert command.count('--compact-arc-skill') == 1
+    assert [arg for arg in command if arg != '--compact-arc-skill'] == baseline
+    with pytest.raises(ValueError, match='must be a boolean'):
+        generation_command(dict(plan, compact_arc_skill='yes'), plan['arms'][0],
+                           tmp_path / 'arm', bundle)
+
+
+def test_visible_size_order_changes_only_runner_job_order(tmp_path):
+    from run_rlm_vision_pair import generation_command
+
+    plan = _runnable_hypothesis_command_plan()
+    bundle = tmp_path / 'bundle'
+    baseline = generation_command(plan, plan['arms'][0], tmp_path / 'arm', bundle)
+    treatment = dict(plan, job_order='visible-sjf')
+    command = generation_command(treatment, treatment['arms'][0], tmp_path / 'arm', bundle)
+    assert command == baseline + ['--job-order', 'visible-sjf']
+    with pytest.raises(ValueError, match='must use visible-sjf'):
+        generation_command(dict(plan, job_order='random'), plan['arms'][0],
+                           tmp_path / 'arm', bundle)
 
 
 def _early_pair_plan():
