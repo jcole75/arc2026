@@ -1,0 +1,17 @@
+{
+  "bundle_manifest_sha256": "47c5f2eb04d2d7f26e45db4badb24e0514bf8790965f0bed7dc4634c74bdfb84",
+  "dispatch": "",
+  "dispatched_unix": 1789512728.6914272,
+  "invalidated_unix": 1789513576.5643947,
+  "invalidation_reason": "stopped before STARTED; attempt2 publication was outside optional-stage acknowledgement boundary",
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "predecessor_state_at_dispatch": "active",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "remote_unit": "arc-second-guess-diff-30min-s20-v2.service",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v2",
+  "runtime_max": "infinity",
+  "schema": "opencode-second-guess-diff-30min-dispatch-v2",
+  "started_marker_observed": false,
+  "status": "invalidated_stopped_before_start_not_scored"
+}

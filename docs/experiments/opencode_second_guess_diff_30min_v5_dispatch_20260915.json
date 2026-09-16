@@ -1,0 +1,15 @@
+{
+  "bundle_manifest_sha256": "169e7611e36d4fcee33bd8c07ac38686cf50963ece00707ea3133312f79150e0",
+  "dispatch": "",
+  "dispatched_unix": 1789516298.413596,
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+  "predecessor_state_at_dispatch": "failed",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "remote_unit": "arc-second-guess-diff-30min-s20-v5.service",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v5",
+  "runtime_max": "infinity",
+  "schema": "opencode-second-guess-diff-30min-dispatch-v5",
+  "status": "dispatched_after_invalid_v4_terminal",
+  "warmed_container_state_at_dispatch": "exited"
+}

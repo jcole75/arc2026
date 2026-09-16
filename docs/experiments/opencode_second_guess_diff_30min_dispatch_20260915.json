@@ -1,0 +1,19 @@
+{
+  "bundle_manifest_sha256": "b52c19b0e3f1b0697a697abf977ff5a1932dc9617b20a1f139865a3c730a790b",
+  "dispatch": "",
+  "dispatched_unix": 1789505339.6353638,
+  "invalidated_unix": 1789511767.5013914,
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "predecessor_state_at_dispatch": "active",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "reason": "Source-first Pro audit found unresolved proof obligations: primary must be durably published before optional stage, tools denied before execution, and 120s enforced admission-through-terminal handling.",
+  "remote_unit": "arc-second-guess-diff-30min-s20.service",
+  "remote_unit_final_state": "inactive/dead",
+  "replacement_run_required": true,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v1",
+  "runtime_max": "infinity",
+  "schema": "opencode-second-guess-diff-30min-dispatch-v1",
+  "started_marker_observed": false,
+  "status": "invalidated_stopped_before_start_after_gpt6_pro_source_review"
+}

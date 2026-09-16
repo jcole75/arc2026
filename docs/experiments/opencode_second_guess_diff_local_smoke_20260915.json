@@ -1,0 +1,21 @@
+{
+  "alternative_sha256": "19227569cddb8a89a13dde30372dd04be0920ff11f482da3d248ba9705176f9a",
+  "completed_unix": 1789514039.729882,
+  "diff_characters": 159,
+  "hunks": 1,
+  "negative_cases_rejected": [
+    "multi_file",
+    "context_mismatch",
+    "wrong_target",
+    "identical"
+  ],
+  "next_gate": "Same-session model mechanism check on development tasks; record request tokens, latency, tool-call violations, patch applicability, distinctness, training pass, and incremental top-2 correct outputs before a 30-task run.",
+  "primary_immutable": true,
+  "primary_sha256": "e42a8c7d8715bda5c259163e1a51386ef38ec48060a2c8055195f9c0e23f07e1",
+  "prompt": "Your current solver.py passes every training example. Give one materially different,\nplausible second-best general transformation. Return only a minimal unified diff for\nsolver.py, with no explanation and no tool calls. Keep the patch under 6000\ncharacters. If you do not have a defensible alternative, return exactly NO_ALTERNATIVE.\nThe host will apply the patch to a separate copy, require it to pass every training pair,\nand use its test outputs only as attempt 2; the passing primary remains unchanged.",
+  "query_labels_used": false,
+  "schema": "opencode-second-guess-diff-local-smoke-v1",
+  "seconds": 0.0006170272827148438,
+  "status": "passed_local_mechanism_contract_not_model_evaluated",
+  "training_pairs_passed": 2
+}

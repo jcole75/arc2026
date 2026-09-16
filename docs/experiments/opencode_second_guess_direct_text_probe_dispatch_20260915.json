@@ -1,0 +1,11 @@
+{
+  "bundle_manifest_sha256": "0350c8f58e169110a9c878b8a8da83771770a028f2cd4e0e03ad4aeb1f89a1d7",
+  "dispatched_unix": 1789517156.8983364,
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v5",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "remote_unit": "arc-second-guess-direct-text-probe-s20-v1.service",
+  "run_id": "opencode_second_guess_direct_text_probe_seed20260920_20260915_v1",
+  "schema": "opencode-second-guess-direct-text-probe-dispatch-v1",
+  "status": "queued_behind_v5_not_started"
+}

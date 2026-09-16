@@ -1,0 +1,49 @@
+{
+  "concurrency": 15,
+  "decision_rule": {
+    "hold_if": "any missing primary or alternative publication acknowledgement, extra generation, accepted tool use, invalid deadline, missing provenance, or post-deadline credit",
+    "matched_followup_only_if": "at least one valid on-time alternative-only correct output is observed and all requests/costs reconcile",
+    "reject_exact_implementation_if": "no accepted valid distinct alternative after at least four eligible requests"
+  },
+  "evidence": {
+    "docs/experiments/opencode_second_guess_diff_30min_v4_preparation_20260915.json": {
+      "sha256": "e09eeba700c1128c00603ef93839059ac1cbff5eb67eda86364aebc9c971afba"
+    },
+    "docs/experiments/pro_reviews/20260915_second_guess_diff_source_review/receipt.json": {
+      "sha256": "0537a3f0314f325c14b31b219adbb9b3ee8f58d28f88321216b8e52bbb9e5eb8"
+    },
+    "docs/experiments/pro_reviews/20260915_second_guess_diff_source_review/response.md": {
+      "sha256": "b7144c9642f53f447e9e555b26c301dd79785ab8a61afd664f0545f727395120"
+    }
+  },
+  "external_budget_seconds": 1800,
+  "interpretation": "Unpaired feasibility/value-density only; any throughput claim requires a fresh matched comparison.",
+  "preregistered_unix": 1789513576.5637436,
+  "primary_mechanism_metrics": [
+    "requested tasks",
+    "valid patch rate",
+    "training-pass rate",
+    "distinct attempt-2 output count",
+    "extra stage seconds",
+    "extra input and output tokens"
+  ],
+  "primary_value_metric": "incremental host-scored top-2 correct outputs over top-1 within the fixed 63-output denominator",
+  "protocol_revision": "gpt6-pro-source-audit-v4-alternative-publication",
+  "protocol_validity_gates": {
+    "all_tools_denied_before_optional_dispatch": true,
+    "attempt1_checkpoint_ack_precedes_optional_admission": true,
+    "attempt2_checkpoint_ack_within_optional_deadline": true,
+    "candidate_source_hash_unchanged_through_verification": true,
+    "exactly_one_provider_step_start_required": true,
+    "optional_budget_admission_through_terminal_handling_seconds": 120.0,
+    "strict_raw_diff_no_fence_recovery": true
+  },
+  "query_count": 63,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+  "sampling_seed": 20260920,
+  "schema": "opencode-second-guess-diff-30min-preregistration-v4",
+  "status": "frozen_before_upload_and_start",
+  "task_count": 30
+}

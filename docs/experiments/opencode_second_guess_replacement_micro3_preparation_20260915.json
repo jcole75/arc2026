@@ -1,0 +1,15 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_second_guess_replacement_json_micro3_seed20260925_20260915_v1_prepared/bundle",
+  "manifest_sha256": "0a784c18ae4e7522458fe8232a9f8e31b936126e423713c7174e53028285202f",
+  "prepared_unix": 1789518616.85727,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_second_guess_replacement_json_micro3_seed20260925_20260915_v1",
+  "schema": "opencode-second-guess-replacement-micro3-preparation-v1",
+  "status": "prepared_not_uploaded_not_started",
+  "tasks": [
+    "1ae2feb7",
+    "38007db0",
+    "4c3d4a41"
+  ]
+}

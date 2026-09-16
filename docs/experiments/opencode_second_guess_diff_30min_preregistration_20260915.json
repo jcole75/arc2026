@@ -1,0 +1,40 @@
+{
+  "concurrency": 15,
+  "decision_rule": {
+    "otherwise": "insufficient evidence",
+    "promising_if": "at least one added correct output from at least one accepted alternative",
+    "reject_if": "at least four requests and zero accepted alternatives, or tool-call violations exceed half of requests",
+    "viable_but_inconclusive_if": "at least four requests and acceptance rate at least 0.5 with zero observed added correct output"
+  },
+  "evidence": {
+    "docs/experiments/opencode_second_guess_diff_30min_dispatch_20260915.json": {
+      "sha256": "6c82d4dee49fda3cb96dc2f03c55d793c1c69653dd9ef273a06a18ffab04549f"
+    },
+    "docs/experiments/opencode_second_guess_diff_30min_preparation_20260915.json": {
+      "sha256": "ee38c680cd5933c7bdbb9ffe0d8fcf610fb4f0e7a908eed731677a514def1bac"
+    },
+    "docs/experiments/opencode_second_guess_diff_design_20260915.json": {
+      "sha256": "a33bc250fac50afb10664ccfe5e75c84ae6469d1a530013cceac13453d62f3d8"
+    }
+  },
+  "external_budget_seconds": 1800,
+  "frozen_unix": 1789505476.5838835,
+  "primary_mechanism_metrics": [
+    "requested tasks",
+    "valid patch rate",
+    "training-pass rate",
+    "distinct attempt-2 output count",
+    "extra stage seconds",
+    "extra input and output tokens"
+  ],
+  "primary_value_metric": "incremental host-scored top-2 correct outputs over top-1 within the fixed 63-output denominator",
+  "promotion_limit": "An unpaired 30-minute feasibility run cannot estimate displaced primary throughput. Any promising result requires a fresh matched control/treatment comparison.",
+  "query_count": 63,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v1",
+  "sampling_seed": 20260920,
+  "schema": "opencode-second-guess-diff-30min-preregistration-v1",
+  "status": "frozen_while_queued_before_started",
+  "task_count": 30
+}

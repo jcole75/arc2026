@@ -1,0 +1,13 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_second_guess_direct_text_probe_seed20260920_20260915_v1_prepared/bundle",
+  "manifest_sha256": "0350c8f58e169110a9c878b8a8da83771770a028f2cd4e0e03ad4aeb1f89a1d7",
+  "prepared_unix": 1789517123.674725,
+  "purpose": "Test whether removing the agent tool schema yields a compact second-solver diff within the same 120-second optional budget.",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_second_guess_direct_text_probe_seed20260920_20260915_v1",
+  "schema": "opencode-second-guess-direct-text-probe-preparation-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v5",
+  "source_task_id": "1ae2feb7",
+  "status": "prepared_not_uploaded_not_queued"
+}

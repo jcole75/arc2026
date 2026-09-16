@@ -1,0 +1,30 @@
+{
+  "disable_thinking": true,
+  "evidence": {
+    "docs/experiments/opencode_second_guess_replacement_json_v4_preparation_20260915.json": {
+      "sha256": "7dc96cb1896a6e9e81eaf6f053f8cc3bd4fef9922ebc123435f25eac5b864caf"
+    },
+    "tests/test_opencode_second_guess_replace.py": {
+      "sha256": "c197e43b329b5af5e93bce4756468f965a513f97b0ad77417559b59b72acd218",
+      "tests_passed": 4
+    },
+    "v3_result_captured_before_v4_freeze": {
+      "sha256": "0e74b4c190b6b4a75e68c798ca739bc1ed4ffbe97206abd9fdcedd732cbff336",
+      "status": "strict_diff_rejected_fenced_and_wrong_range"
+    }
+  },
+  "interpretation": "serialization and mechanism feasibility on a second task; no throughput or score claim",
+  "max_tokens": 2048,
+  "preregistered_unix": 1789518320.3433716,
+  "primary_question": "Can provider-enforced exact-replacement JSON yield one concise, training-valid alternative without diff-format failure?",
+  "query_labels_deployed": false,
+  "rejection_gate": "timeout, schema/replacement rejection, decline, or training failure",
+  "run_id": "opencode_second_guess_replacement_json_seed20260923_20260915_v4",
+  "sampling_seed": 20260923,
+  "schema": "opencode-second-guess-replacement-json-preregistration-v4",
+  "source_task_id": "269e22fb",
+  "status": "frozen_before_upload_and_start",
+  "success_gate": "one distinct exact replacement that passes every supplied training pair",
+  "timeout_seconds": 60,
+  "tools_supplied": false
+}

@@ -1,0 +1,11 @@
+{
+  "eligible_as_attempt2": false,
+  "old_block_unique": true,
+  "query_labels_used": false,
+  "schema": "opencode-second-guess-rejected-response-offline-diagnostic-v1",
+  "source_response_status": "rejected_bare_hunk_header",
+  "syntactic_reconstruction_used_for_diagnostic_only": true,
+  "training_returncode": 1,
+  "training_stderr": "training verification failed\n",
+  "training_stdout": "FAILED on training pairs (training labels only):\ntraining pair 1: MISMATCH matched=171/176 accuracy=0.9716 first_differences=[row,column,expected,actual][[3, 6, 1, 2], [3, 8, 1, 2], [3, 10, 1, 2], [3, 12, 1, 2], [3, 14, 1, 2]]\n"
+}

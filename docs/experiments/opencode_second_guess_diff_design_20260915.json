@@ -1,0 +1,34 @@
+{
+  "default_enabled": false,
+  "evidence": {
+    "docs/experiments/opencode_second_guess_diff_local_smoke_20260915.json": {
+      "sha256": "54d77058796e1c0fb1e9d04d01d2c581a86d0f9a4b3cab024236c564cc97696a"
+    },
+    "scripts/eval_opencode_precommit_reconcile_arc2.py": {
+      "sha256": "effa0c4052319b76934e8e8c6434617cfaa90297bc75911c3af1fa78cd8ed2a4"
+    },
+    "scripts/opencode_second_guess_diff.py": {
+      "sha256": "648dd0dddbba75a37f9afc5fe0443295b4dd29ffb0eaf422d70f0b682b5b85a4"
+    },
+    "scripts/run_nvarc_opencode_fallback.py": {
+      "sha256": "d608023032ac01583ccb2411c0909d092b7e028db829c937318590b3d020716b"
+    },
+    "scripts/run_rlm_vision_pair.py": {
+      "sha256": "c38dc68bf1d94c937f058c84c30230ebe52b7bb3d89e99199da676a100eaf374"
+    },
+    "tests/test_opencode_second_guess_diff.py": {
+      "sha256": "ef638f859b832088cf7f116b565e18dcd3e937f0ecda7efdc28d13f41160eaa3"
+    }
+  },
+  "failure_policy": "No valid diff, any tool call, patch rejection, training failure, or duplicate outputs leaves attempt_2 empty. It never replaces attempt_1 and does not fall back to a full direct-grid request.",
+  "label_safety": "The model receives no query answers. Alternative validation uses training pairs only; query execution is host-side and its result is never fed back.",
+  "local_test_result": "3 passed",
+  "local_tests": "PYTHONPATH=. .venv/bin/pytest -q tests/test_opencode_second_guess_diff.py",
+  "mechanism": "After a training-verified primary, reuse the same OpenCode session for one no-tools minimal unified diff or NO_ALTERNATIVE. Restore the immutable primary, apply the diff to a separate workspace, require all training pairs, execute test inputs host-side, and accept only distinct outputs into attempt_2.",
+  "model_gate": "Run a small development mechanism check and record request input/output tokens, latency, tool-call violations, NO_ALTERNATIVE rate, patch apply rate, training-pass rate, output diversity, and added top-2 outputs before any 30-task treatment.",
+  "response_character_limit_default": 6000,
+  "schema": "opencode-second-guess-solver-diff-design-v1",
+  "stage_timeout_seconds_default": 120,
+  "status": "implemented_and_local_contract_tested_not_model_evaluated",
+  "updated_unix": 1789504705.543253
+}

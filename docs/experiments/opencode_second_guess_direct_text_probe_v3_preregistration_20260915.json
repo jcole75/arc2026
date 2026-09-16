@@ -1,0 +1,30 @@
+{
+  "disable_thinking": true,
+  "evidence": {
+    "docs/experiments/opencode_second_guess_direct_text_probe_v3_preparation_20260915.json": {
+      "sha256": "d7244f30d39592bdc47d4ec4db40435388be49affa7c60558d8e3a84b90934a6"
+    },
+    "docs/experiments/opencode_second_guess_direct_v1_rejected_patch_diagnostic_20260915.json": {
+      "sha256": "63e523a05963bb55c30fdee155c625ed2ef4ecd7260719ff5c17e1125f2f1550"
+    },
+    "v2_result_captured_before_v3_freeze": {
+      "sha256": "d80710534eee4ff0414c275497c30bc5632eb0053b52729b9785f30575e27f15",
+      "status": "truncated_missing_file_headers"
+    }
+  },
+  "interpretation": "final bounded plumbing feasibility probe; no throughput or score claim",
+  "max_tokens": 2048,
+  "preregistered_unix": 1789518098.3327167,
+  "primary_question": "Can nonthinking direct generation produce a strict, concise, training-valid alternative within 60 seconds?",
+  "query_labels_deployed": false,
+  "rejection_gate": "timeout, malformed/declined diff, or training failure",
+  "run_id": "opencode_second_guess_direct_text_probe_seed20260922_20260915_v3",
+  "sampling_seed": 20260922,
+  "schema": "opencode-second-guess-direct-text-probe-preregistration-v3",
+  "source_task_id": "1ae2feb7",
+  "status": "frozen_before_upload_and_start",
+  "stopping_rule": "Reject compact second-answer mechanism after this probe if unsuccessful.",
+  "success_gate": "one distinct strict diff that passes every supplied training pair",
+  "timeout_seconds": 60,
+  "tools_supplied": false
+}

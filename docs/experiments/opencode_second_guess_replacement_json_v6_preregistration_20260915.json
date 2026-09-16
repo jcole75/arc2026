@@ -1,0 +1,29 @@
+{
+  "evidence": {
+    "docs/experiments/opencode_second_guess_replacement_json_v4_validation_20260915.json": {
+      "sha256": "0dec82ce034c8fa75d7ee2d1362376b8eb7dc578b014ac819c8c8e706435f714"
+    },
+    "docs/experiments/opencode_second_guess_replacement_json_v6_preparation_20260915.json": {
+      "sha256": "5f877b9f616ebdf5c446b0fdd267e761a5fba6506a84df255697d670906b839f"
+    },
+    "docs/experiments/opencode_second_guess_replacement_micro3_preregistration_20260915.json": {
+      "sha256": "83c4ea831e1999fd3c38924b713d1815fd3ebeb0f64a7662bb7f32144458845d"
+    }
+  },
+  "max_tokens": 3072,
+  "preregistered_unix": 1789518682.4894633,
+  "primary_question": "Can bounded thinking produce one structured, training-valid, all-query-valid alternative at acceptable cost?",
+  "promotion_gate": "host score shows at least one incremental top-2 correct output",
+  "query_labels_deployed": false,
+  "rejection_gate": "any interface/verification/query failure, decline, or no incremental correct output",
+  "run_id": "opencode_second_guess_replacement_json_thinking_seed20260928_20260915_v6",
+  "sampling_seed": 20260928,
+  "schema": "opencode-second-guess-replacement-json-preregistration-v6",
+  "status": "frozen_before_upload_and_start",
+  "stopping_rule": "Reject second-answer research branch after this request unless both success and promotion gates pass.",
+  "success_gate": "distinct replacement passes training and yields valid grids for both test inputs",
+  "task_id": "269e22fb",
+  "thinking_budget": 2048,
+  "timeout_seconds": 60,
+  "tools_supplied": false
+}

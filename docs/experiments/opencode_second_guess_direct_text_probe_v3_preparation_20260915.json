@@ -1,0 +1,12 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_second_guess_direct_text_probe_seed20260922_20260915_v3_prepared/bundle",
+  "isolated_change": "thinking disabled; max_tokens 2048; timeout 60s",
+  "manifest_sha256": "89ba65761727e57a854e1bba852d92f2920ef2ab3b97c238ba1d5738dff16941",
+  "prepared_unix": 1789518098.3325653,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_second_guess_direct_text_probe_seed20260922_20260915_v3",
+  "schema": "opencode-second-guess-direct-text-probe-preparation-v3",
+  "source_task_id": "1ae2feb7",
+  "status": "prepared_not_uploaded_not_queued"
+}

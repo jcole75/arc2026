@@ -1,0 +1,19 @@
+{
+  "decision": "not an accepted attempt-2 candidate; correct probe contract and rerun with unlabeled test inputs plus all-query execution gate",
+  "observed": {
+    "completion_tokens": 517,
+    "error": "IndexError on non-square second test input",
+    "model_seconds": 4.359750747680664,
+    "query_execution_errors": 1,
+    "test_input_count_actual": 2,
+    "test_inputs_in_model_context": 0,
+    "training_pairs_passed": 5,
+    "valid_query_candidates": 1
+  },
+  "query_labels_used": false,
+  "recorded_unix": 1789518507.2983348,
+  "run_id": "opencode_second_guess_replacement_json_seed20260923_20260915_v4",
+  "schema": "opencode-second-guess-replacement-json-validation-v4",
+  "status": "training_valid_but_deployment_invalid",
+  "task_id": "269e22fb"
+}

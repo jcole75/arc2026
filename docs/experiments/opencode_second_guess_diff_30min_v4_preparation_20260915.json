@@ -1,0 +1,25 @@
+{
+  "budget_seconds": 1800.0,
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4_prepared/bundle",
+  "concurrency": 15,
+  "gates": {
+    "alternative_checkpoint_ack_within_deadline": true,
+    "candidate_hash_bound_verification": true,
+    "end_to_end_optional_deadline": true,
+    "one_generation_required_from_event_log": true,
+    "primary_checkpoint_before_optional": true,
+    "stage_local_tools_denied_before_dispatch": true,
+    "strict_raw_unified_diff": true
+  },
+  "manifest_sha256": "62a68216a02d58496b1beae4da95b71b06a10bce8267b9eb162c226399b75db0",
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "prepared_unix": 1789513531.5384183,
+  "query_count": 63,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+  "schema": "opencode-second-guess-diff-30min-preparation-v4",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v1",
+  "status": "prepared_not_uploaded_not_queued_not_scored",
+  "task_count": 30
+}

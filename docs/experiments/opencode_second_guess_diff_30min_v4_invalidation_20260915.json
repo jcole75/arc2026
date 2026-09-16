@@ -1,0 +1,32 @@
+{
+  "container": {
+    "compile_cache_preserved": true,
+    "exit_code": 0,
+    "name": "arc-second-guess-diff-30min-s20-v4",
+    "terminal_state": "exited"
+  },
+  "decision": "exclude from efficacy comparisons; retain all artifacts as infrastructure-failure evidence",
+  "effect": "outer scheduler unwound into executor shutdown; original 15 tasks continued but no request was durably published and no replacement task could be admitted",
+  "observed_exception": "TypeError: publish_progress() got an unexpected keyword argument 'passive_candidates'",
+  "recorded_unix": 1789516274.9071991,
+  "root_cause": "copied queue writer passed passive_candidates kwargs to the frozen baseline publish_progress function, whose signature does not accept them",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+  "safety": {
+    "fake_validation_ack_removed": true,
+    "live_submission_or_records_mutated_by_validation": false,
+    "primary_request_timed_out_without_optional_admission": true,
+    "query_labels_used": false
+  },
+  "schema": "opencode-second-guess-diff-30min-invalidation-v4",
+  "status": "invalid_after_started_no_attempt2_result",
+  "termination": {
+    "charged_elapsed_seconds": 1320.2074618,
+    "exact_generation_pid": 2529259,
+    "generation_exit_code": 143,
+    "ready_unix": 1789515013.9806807,
+    "root_started_unix": 1789514721.3625672,
+    "root_terminal_unix": 1789516041.570029,
+    "signal": "SIGTERM",
+    "startup_seconds": 292.6181135
+  }
+}

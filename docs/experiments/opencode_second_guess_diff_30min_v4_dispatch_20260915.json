@@ -1,0 +1,15 @@
+{
+  "bundle_manifest_sha256": "62a68216a02d58496b1beae4da95b71b06a10bce8267b9eb162c226399b75db0",
+  "dispatch": "",
+  "dispatched_unix": 1789513585.994797,
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "predecessor_state_at_dispatch": "active",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "remote_unit": "arc-second-guess-diff-30min-s20-v4.service",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+  "runtime_max": "infinity",
+  "schema": "opencode-second-guess-diff-30min-dispatch-v4",
+  "started_marker_observed": false,
+  "status": "queued_behind_seed19_control_not_started_not_scored"
+}

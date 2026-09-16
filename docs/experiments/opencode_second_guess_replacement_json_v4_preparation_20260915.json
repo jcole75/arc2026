@@ -1,0 +1,13 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_second_guess_replacement_json_seed20260923_20260915_v4_prepared/bundle",
+  "isolated_change": "strict provider JSON schema with exact old/new replacement",
+  "manifest_sha256": "dc550e23c09fffc9624e952c959af8727206e7cf7b7db9ed25d1ebaf45b03346",
+  "prepared_unix": 1789518320.3431218,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_second_guess_replacement_json_seed20260923_20260915_v4",
+  "schema": "opencode-second-guess-replacement-json-preparation-v4",
+  "source_task_id": "269e22fb",
+  "source_task_selection": "second eligible v5 primary; chosen before replacement output",
+  "status": "prepared_not_uploaded_not_queued"
+}

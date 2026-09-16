@@ -1,0 +1,29 @@
+{
+  "disable_thinking": true,
+  "evidence": {
+    "docs/experiments/opencode_second_guess_replacement_json_v4_validation_20260915.json": {
+      "sha256": "0dec82ce034c8fa75d7ee2d1362376b8eb7dc578b014ac819c8c8e706435f714"
+    },
+    "docs/experiments/opencode_second_guess_replacement_json_v5_preparation_20260915.json": {
+      "sha256": "5fb9251d1af24e9005ea82decbcf3d5867fc60c904fb591a0b8c3ee298d3b883"
+    },
+    "tests/test_opencode_second_guess_replace.py": {
+      "sha256": "c197e43b329b5af5e93bce4756468f965a513f97b0ad77417559b59b72acd218",
+      "tests_passed": 4
+    }
+  },
+  "interpretation": "corrected end-to-end mechanism feasibility; no score or throughput claim",
+  "max_tokens": 2048,
+  "preregistered_unix": 1789518507.3516347,
+  "primary_question": "Can structured replacement produce a concise training-valid alternative that executes validly on every visible test input?",
+  "query_labels_deployed": false,
+  "rejection_gate": "timeout, schema/replacement rejection, decline, training failure, or any invalid query execution",
+  "run_id": "opencode_second_guess_replacement_json_seed20260924_20260915_v5",
+  "sampling_seed": 20260924,
+  "schema": "opencode-second-guess-replacement-json-preregistration-v5",
+  "status": "frozen_before_upload_and_start",
+  "success_gate": "one distinct replacement passing every training pair and yielding valid grids for both unlabeled test inputs",
+  "task_id": "269e22fb",
+  "timeout_seconds": 60,
+  "tools_supplied": false
+}

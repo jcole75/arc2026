@@ -1,0 +1,41 @@
+{
+  "concurrency": 3,
+  "disable_thinking": true,
+  "evidence": {
+    "docs/experiments/opencode_second_guess_replacement_json_v4_validation_20260915.json": {
+      "sha256": "0dec82ce034c8fa75d7ee2d1362376b8eb7dc578b014ac819c8c8e706435f714"
+    },
+    "docs/experiments/opencode_second_guess_replacement_json_v5_preregistration_20260915.json": {
+      "sha256": "f80df70b8f0c3b68fc1a318314739b4050133937f19199f31ad58b130e23d560"
+    },
+    "docs/experiments/opencode_second_guess_replacement_micro3_preparation_20260915.json": {
+      "sha256": "e8640181faf2a0c148380dd67e863cf5cc9768f9e586a37e7dc06dcc459685f4"
+    },
+    "tests/test_opencode_second_guess_replace.py": {
+      "sha256": "c197e43b329b5af5e93bce4756468f965a513f97b0ad77417559b59b72acd218"
+    }
+  },
+  "interpretation": "exposed mechanism feasibility only",
+  "max_tokens": 2048,
+  "preregistered_unix": 1789518616.857552,
+  "primary_metrics": [
+    "accepted training-verified query-valid alternatives",
+    "request seconds",
+    "prompt and completion tokens",
+    "distinct query outputs"
+  ],
+  "promotion_gate": "host-scored incremental correct output required before matched run",
+  "query_labels_deployed": false,
+  "run_id": "opencode_second_guess_replacement_json_micro3_seed20260925_20260915_v1",
+  "schema": "opencode-second-guess-replacement-micro3-preregistration-v1",
+  "status": "frozen_before_upload_and_start",
+  "success_gate": "at least one accepted query-valid alternative across three tasks at median request time under 15 seconds",
+  "task_selection": "all remaining v5 training-verified primaries, recorded before microbatch outputs",
+  "tasks": [
+    "1ae2feb7",
+    "38007db0",
+    "4c3d4a41"
+  ],
+  "timeout_seconds": 60,
+  "tools_supplied": false
+}

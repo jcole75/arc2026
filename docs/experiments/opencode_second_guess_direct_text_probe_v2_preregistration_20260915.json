@@ -1,0 +1,30 @@
+{
+  "evidence": {
+    "docs/experiments/opencode_second_guess_direct_text_probe_dispatch_20260915.json": {
+      "sha256": "620d7bcea7c0ebc3e7e4373e094bcda7b378adfb7baa609849d2c49df9f7fd2f"
+    },
+    "docs/experiments/opencode_second_guess_direct_text_probe_v2_preparation_20260915.json": {
+      "sha256": "434d61dcba015dbbd2f01e0d1c19ca4cfa50b359d283458ceda387d92c4f5473"
+    },
+    "v1_result_captured_before_v2_freeze": {
+      "sha256": "8283a9d0838b2a0f705d16247966ca6bc1f8da2481c421adab33d7bdb78c794e",
+      "status": "diff_rejected_bare_hunk_header"
+    }
+  },
+  "interpretation": "format-correction plumbing feasibility only; no throughput or score claim",
+  "max_tokens": 4096,
+  "preregistered_unix": 1789517945.1159558,
+  "primary_question": "Does explicit numbered-hunk syntax turn the fast no-tools response into an applicable training-verified diff?",
+  "query_labels_deployed": false,
+  "reasoning_budget": 3072,
+  "rejection_gate": "timeout, malformed/declined diff, or training failure",
+  "run_id": "opencode_second_guess_direct_text_probe_seed20260921_20260915_v2",
+  "sampling_seed": 20260921,
+  "schema": "opencode-second-guess-direct-text-probe-preregistration-v2",
+  "source_task_id": "1ae2feb7",
+  "source_task_selection": "same outcome-independent v1 task",
+  "status": "frozen_before_upload_and_start",
+  "success_gate": "one distinct strict diff that passes every supplied training pair",
+  "timeout_seconds": 120,
+  "tools_supplied": false
+}

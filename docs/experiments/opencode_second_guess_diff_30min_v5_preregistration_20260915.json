@@ -1,0 +1,44 @@
+{
+  "concurrency": 15,
+  "decision_rule": {
+    "hold_if": "missing publication acknowledgement, extra generation, tool use, invalid deadline, provenance mismatch, or post-deadline credit",
+    "matched_followup_only_if": "at least one valid on-time alternative-only correct output and all requests/costs reconcile",
+    "reject_exact_implementation_if": "no accepted valid distinct alternative after at least four eligible requests"
+  },
+  "evidence": {
+    "docs/experiments/opencode_second_guess_diff_30min_v4_invalidation_20260915.json": {
+      "sha256": "94e7864bcbc3406eedcd1beb5968a9c011c029a0d75f6610f9fcbe9f0fad4f1b"
+    },
+    "docs/experiments/opencode_second_guess_diff_30min_v5_preparation_20260915.json": {
+      "sha256": "924795a0b250a58a02a1ac39efd1de92f639072372e1ba44e53fb52ec3074225"
+    },
+    "docs/experiments/pro_reviews/20260915_second_guess_diff_source_review/receipt.json": {
+      "sha256": "0537a3f0314f325c14b31b219adbb9b3ee8f58d28f88321216b8e52bbb9e5eb8"
+    },
+    "docs/experiments/pro_reviews/20260915_second_guess_diff_source_review/response.md": {
+      "sha256": "b7144c9642f53f447e9e555b26c301dd79785ab8a61afd664f0545f727395120"
+    }
+  },
+  "external_budget_seconds": 1800,
+  "interpretation": "Unpaired plumbing and value-density pilot. Warm-server reuse removes repeated compile overhead; score/throughput promotion still requires a fresh matched comparison.",
+  "preregistered_unix": 1789516274.9074268,
+  "primary_value_metric": "incremental host-scored top-2 correct outputs over top-1 within the fixed 63-output denominator",
+  "protocol_revision": "gpt6-pro-source-audit-v5-compatible-warm-server",
+  "protocol_validity_gates": {
+    "attempt1_checkpoint_ack_precedes_optional_admission": true,
+    "attempt2_checkpoint_ack_within_optional_deadline": true,
+    "compatibility_safe_publication_call": true,
+    "exactly_one_provider_step_start_required": true,
+    "reused_container_identity_verified_before_start": true,
+    "strict_raw_diff_no_fence_recovery": true
+  },
+  "query_count": 63,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v5",
+  "sampling_seed": 20260920,
+  "schema": "opencode-second-guess-diff-30min-preregistration-v5",
+  "server_clock_policy": "record prior compile cost and retained-server idle interval separately; do not relabel warm startup as cold competition runtime",
+  "status": "frozen_before_upload_and_start",
+  "task_count": 30
+}

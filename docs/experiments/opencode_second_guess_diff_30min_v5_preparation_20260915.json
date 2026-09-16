@@ -1,0 +1,17 @@
+{
+  "budget_seconds": 1800.0,
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v5_prepared/bundle",
+  "compatibility_fix": "omit passive publication kwargs when passive capture is disabled",
+  "concurrency": 15,
+  "manifest_sha256": "169e7611e36d4fcee33bd8c07ac38686cf50963ece00707ea3133312f79150e0",
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+  "prepared_unix": 1789516128.7759933,
+  "query_count": 63,
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v5",
+  "schema": "opencode-second-guess-diff-30min-preparation-v5",
+  "server_policy": "reuse identity-verified stopped v4 container and retain it running after terminal",
+  "status": "prepared_not_uploaded_not_queued_not_scored",
+  "task_count": 30
+}

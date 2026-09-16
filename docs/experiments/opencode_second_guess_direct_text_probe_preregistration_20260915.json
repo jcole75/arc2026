@@ -1,0 +1,25 @@
+{
+  "evidence": {
+    "docs/experiments/opencode_second_guess_direct_text_probe_preparation_20260915.json": {
+      "sha256": "7818479aaa1788363422639b708e367d88749cc0385d551501d526c6e71efe56"
+    }
+  },
+  "interpretation": "plumbing feasibility only; no throughput or score claim",
+  "max_diff_characters": 6000,
+  "max_tokens": 4096,
+  "preregistered_unix": 1789517153.9646215,
+  "primary_question": "Does a no-tools provider payload return a parseable strict diff within 120 seconds?",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "reasoning_budget": 3072,
+  "rejection_gate": "timeout, malformed/declined diff, or training failure",
+  "run_id": "opencode_second_guess_direct_text_probe_seed20260920_20260915_v1",
+  "sampling_seed": 20260920,
+  "schema": "opencode-second-guess-direct-text-probe-preregistration-v1",
+  "source_task_id": "1ae2feb7",
+  "source_task_selection": "first v5 primary checkpoint observed; selected before direct-text response exists",
+  "status": "frozen_before_upload_and_start",
+  "success_gate": "one distinct strict diff that passes every supplied training pair",
+  "timeout_seconds": 120,
+  "tools_supplied": false
+}
