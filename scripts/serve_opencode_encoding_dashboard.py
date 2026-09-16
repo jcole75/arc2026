@@ -7,6 +7,7 @@ import math
 import os
 import re
 import subprocess
+import stat
 import sys
 import threading
 import time
@@ -18,6 +19,8 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / 'scripts') not in sys.path:
     sys.path.insert(0, str(ROOT / 'scripts'))
+
+from qwen38_gh200_dashboard_current import snapshot as qwen38_gh200_snapshot, detail as qwen38_gh200_detail
 ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/opencode-board-encoding-retry1-v2-20260905')
 EVAL_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/opencode-board-encoding-eval15-20260905')
 WAVE2_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/opencode-board-encoding-wave2-20260905')
@@ -110,6 +113,13 @@ RLM_NATIVE_COMPACTION_CONTROL_ARCHIVE = Path(
 )
 RLM_NATIVE_COMPACTION_TREATMENT_ARCHIVE = Path(
     '/media/jcole75/8T/arc2026-runs/' + RLM_NATIVE_COMPACTION_TREATMENT_NAME
+)
+# Final read-only execution observation for the treatment.  The observer keeps
+# only lifecycle metadata and completed native step token counters, so it can
+# supplement a lagging host score without exposing model output or labels.
+RLM_NATIVE_COMPACTION_TREATMENT_EXECUTION_OBSERVATION = Path(
+    '/media/jcole75/8T/arc2026-runs/opencode_native_treatment_efficiency_20260909/'
+    'FINAL_EXECUTION_OBSERVATION.json'
 )
 # The native-treatment queue may be held behind the label-free development
 # shadow screen.  This is a scheduler-side gate only: it must never replace
@@ -208,6 +218,215 @@ SINGLE_CALL_TEACHER_CODERS_PREPARATION = Path(
 SINGLE_CALL_TEACHER_CODERS_ARCHIVE = Path(
     '/media/jcole75/8T/arc2026-runs/' + SINGLE_CALL_TEACHER_CODERS_RUN_ID
 )
+# Current GH200 27B-teacher -> 9B-coder public random15 pilot.  The live card
+# is receipt/observer gated and reads only the local host-observer snapshot;
+# the prepared bundle and remote output never become dashboard state by
+# themselves.
+TEACHER_ANALYSIS_9B_RUN_ID = 'opencode_teacher_analysis_to_9b_random15_20260909_hashfix1'
+TEACHER_ANALYSIS_9B_CONTROL = ROOT / 'eval_out' / TEACHER_ANALYSIS_9B_RUN_ID
+TEACHER_ANALYSIS_9B_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_9B_RUN_ID + '_prepared'
+)
+TEACHER_ANALYSIS_9B_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_9B_RUN_ID
+)
+# Current GH200 27B-teacher -> 27B-coder public random15 control queued
+# behind the 9B arm.  It uses the same host-only observer contract, with the
+# frozen 27B server profile and coder27 stage kept separate from the 9B route.
+TEACHER_ANALYSIS_27B_RUN_ID = 'opencode_teacher_analysis_to_27b_random15_20260909'
+TEACHER_ANALYSIS_27B_CONTROL = ROOT / 'eval_out' / TEACHER_ANALYSIS_27B_RUN_ID
+TEACHER_ANALYSIS_27B_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_27B_RUN_ID + '_prepared'
+)
+TEACHER_ANALYSIS_27B_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_27B_RUN_ID
+)
+# Successor 27B tool-first queue. It reuses the same observer contract but
+# has its own receipt/control/archive roots so the current run remains the
+# primary route until this predecessor finishes.
+TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID = 'opencode_teacher_analysis_to_27b_toolfirst_random15_20260909'
+TEACHER_ANALYSIS_27B_TOOLFIRST_CONTROL = ROOT / 'eval_out' / TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID
+TEACHER_ANALYSIS_27B_TOOLFIRST_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID + '_prepared'
+)
+TEACHER_ANALYSIS_27B_TOOLFIRST_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID
+)
+# Recovery's successor is a distinct run and therefore needs its own
+# receipt/archive identity.  The recovery snapshot exposes this arm through
+# ``next_experiments``; keeping the paths explicit lets task details and the
+# score timeline follow it once it starts without collapsing the terminal
+# recovery run into the new current route.
+TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID = (
+    'opencode_teacher_analysis_to_27b_recovery_toolfirst_random15_20260910'
+)
+TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_CONTROL = (
+    ROOT / 'eval_out' / TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID
+)
+TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID + '_prepared'
+)
+TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID
+)
+# Successor recovery arm for the response-limit continuation.  This uses the
+# same frozen teacher-analysis observer contract as the control/tool-first
+# arms, but has an independent receipt, preparation, archive, and dashboard
+# route.  Until its matching bundle and queue receipt exist it must remain
+# unavailable/prepared; a sibling bundle never activates it.
+TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID = 'opencode_teacher_analysis_to_27b_recovery_random15_20260909'
+TEACHER_ANALYSIS_27B_RECOVERY_CONTROL = ROOT / 'eval_out' / TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID
+TEACHER_ANALYSIS_27B_RECOVERY_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID + '_prepared'
+)
+TEACHER_ANALYSIS_27B_RECOVERY_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID
+)
+# Current admitted direct 27B text-RLM public run.  The dashboard delegates
+# lifecycle/scoring semantics to the bounded host observer; this route never
+# starts a service or infers queue state from the prepared bundle alone.
+RLM27_EARLYCODE_RECOVERY_RUN_ID = (
+    'opencode_rlm27_first_candidate_executable_first_training_repair_halfbudget_random15_20260910'
+)
+RLM27_EARLYCODE_RECOVERY_CONTROL = ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_RUN_ID
+RLM27_EARLYCODE_RECOVERY_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/' + RLM27_EARLYCODE_RECOVERY_RUN_ID + '_prepared'
+)
+RLM27_EARLYCODE_RECOVERY_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + RLM27_EARLYCODE_RECOVERY_RUN_ID
+)
+# The completed predecessor remains an explicit historical direct-RLM entry
+# after the executable-first training-repair run is promoted to current.  Its
+# own host final receipt is the only source for its final timeline point.
+RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID = (
+    'opencode_rlm27_commit_only_rescue_halfbudget_random15_20260910'
+)
+RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_CONTROL = (
+    ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID
+)
+RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID + '_prepared'
+)
+RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID
+)
+# Prepared step12 first-candidate control.  Keep this independent of the
+# current executable-first training-repair pointer until root records its own
+# remote STARTED/admission receipt.
+RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID = (
+    'opencode_rlm27_first_candidate_step12_halfbudget_random15_20260910'
+)
+RLM27_EARLYCODE_RECOVERY_STEP12_CONTROL = (
+    ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID
+)
+RLM27_EARLYCODE_RECOVERY_STEP12_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID + '_prepared'
+)
+RLM27_EARLYCODE_RECOVERY_STEP12_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID
+)
+# Prepared executable-first plus initial-training-repair successor. Keep this
+# identity separate until its own queue/admission receipts authorize promotion
+# of the current dashboard route.
+RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_RUN_ID = (
+    'opencode_rlm27_first_candidate_executable_first_training_repair_halfbudget_random15_20260910'
+)
+RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_CONTROL = (
+    ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_RUN_ID
+)
+RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_RUN_ID + '_prepared'
+)
+RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_RUN_ID
+)
+# The completed corrected text-only v2 run remains an explicit historical
+# direct-RLM entry after the commit-only rescue run is admitted.
+RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID = (
+    'opencode_rlm27_first_candidate_text_only_runtime_v2_halfbudget_random15_20260910'
+)
+RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_CONTROL = (
+    ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID
+)
+RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_PREPARATION = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID + '_prepared'
+)
+RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID
+)
+# The completed executable-first successor remains an explicit historical
+# direct-RLM entry after the corrected text-only v2 run is admitted. Keep its
+# identities separate so current-route changes cannot hide its final score.
+RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID = (
+    'opencode_rlm27_first_candidate_executable_first_halfbudget_random15_20260910'
+)
+RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_CONTROL = (
+    ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID
+)
+RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    + RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID
+)
+# The completed continuous-AIRV seed09 run remains an immutable historical
+# entry after the text-only successor is admitted.  Keep its identity explicit
+# so history never depends on archive discovery or the current pointer.
+RLM27_EARLYCODE_RECOVERY_OUTER_SEED09_RUN_ID = (
+    'opencode_rlm27_first_candidate_outer_airv_max2_halfbudget_seed09_random15_20260910'
+)
+# The immediately preceding text-only admission attempt failed before model
+# execution with an HTTP 400; retain its identity for provenance without
+# allowing it to become a current or scored experiment.
+RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_FAILED_RUN_ID = (
+    'opencode_rlm27_first_candidate_text_only_runtime_halfbudget_random15_20260910'
+)
+# Direct-RLM half-budget repeat and its completed seed10 sibling.  These are
+# explicit host-observer identities, not archive discovery; the timeline keeps
+# seed09 current while retaining seed10's immutable budget-censored result.
+RLM27_EARLYCODE_RECOVERY_SEED10_RUN_ID = (
+    'opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1'
+)
+RLM27_EARLYCODE_RECOVERY_SEED10_CONTROL = ROOT / 'eval_out' / RLM27_EARLYCODE_RECOVERY_SEED10_RUN_ID
+RLM27_EARLYCODE_RECOVERY_SEED10_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + RLM27_EARLYCODE_RECOVERY_SEED10_RUN_ID
+)
+# Explicit identities for the six-step no-write-resume pair.  The seed09
+# control remains the current direct-RLM pointer above; these aliases make the
+# matched history unambiguous without changing which run drives the live card.
+RLM27_NOWRITE6_SEED10_RUN_ID = (
+    'opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910'
+)
+RLM27_NOWRITE6_SEED10_CONTROL = ROOT / 'eval_out' / RLM27_NOWRITE6_SEED10_RUN_ID
+RLM27_NOWRITE6_SEED10_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + RLM27_NOWRITE6_SEED10_RUN_ID
+)
+RLM27_NOWRITE6_SEED09_RUN_ID = (
+    'opencode_rlm27_nowrite6_resume_halfbudget_seed09_random15_20260910'
+)
+RLM27_NOWRITE6_SEED09_CONTROL = ROOT / 'eval_out' / RLM27_NOWRITE6_SEED09_RUN_ID
+RLM27_NOWRITE6_SEED09_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + RLM27_NOWRITE6_SEED09_RUN_ID
+)
+# A later rescue-only nonthinking phase is prepared by the recovery queue.  It
+# is deliberately not the current pointer; once its observer publishes a
+# label-safe curve, the timeline can include it using the explicit variant and
+# treatment fields copied from its PLAN/LIVE_STATUS.
+RLM27_NOWRITE6_NONTHINKING_RUN_ID = (
+    'opencode_rlm27_nowrite6_nonthinking_resume_halfbudget_random15_20260910_validationfix2'
+)
+RLM27_NOWRITE6_NONTHINKING_CONTROL = ROOT / 'eval_out' / RLM27_NOWRITE6_NONTHINKING_RUN_ID
+RLM27_NOWRITE6_NONTHINKING_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + RLM27_NOWRITE6_NONTHINKING_RUN_ID
+)
 # Development-only triage shadow screen.  This controller has two seeded
 # shadow passes over the frozen development15 panel; it has no solver score
 # projection.  Keep the 8T receipt root explicit because a prepared PLAN in
@@ -221,6 +440,11 @@ TRIAGE_SHADOW_SCREEN_LABEL = 'development15 shadow screening, 2 seeds, no solver
 TRIAGE_DEVELOPMENT_PANEL_ROOT = Path(
     '/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909'
 )
+# Current Kaggle full-public-evaluation L4x4 run.  This is a provider
+# lifecycle receipt only; it intentionally contains no per-task predictions or
+# scores.  The dashboard must never infer solver progress from its existence.
+KAGGLE_FULL_EVAL_CONTROL = ROOT / 'eval_out/opencode_kaggle_l4_full_eval_c16_20260909'
+KAGGLE_FULL_EVAL_STATUS = KAGGLE_FULL_EVAL_CONTROL / 'PROVIDER_STATUS.json'
 # Fresh current-source original OpenCode control assigned behind the local
 # shadow gate.  Its local queue receipt is the only pre-inference admission
 # evidence; the prepared bundle itself must not look queued.
@@ -232,8 +456,329 @@ ORIGINAL_CURRENT_SOURCE_CONTROL = ROOT / 'eval_out' / ORIGINAL_CURRENT_SOURCE_RU
 ORIGINAL_CURRENT_SOURCE_ARCHIVE = Path(
     '/media/jcole75/8T/arc2026-runs/' + ORIGINAL_CURRENT_SOURCE_RUN_ID
 )
+# A second seed-matched original arm is launched independently so the score
+# timeline can show repeat-run variance without replacing the first run's
+# immutable record.  Its plan, archive, and score paths are all explicit;
+# dashboard discovery never scans the run archive.
+ORIGINAL_CURRENT_SOURCE_SEED09_RUN_ID = (
+    'opencode_original_current_source_random15_seed09_20260909_seedfix1'
+)
+ORIGINAL_CURRENT_SOURCE_SEED09_CONTROL = (
+    ROOT / 'eval_out' / ORIGINAL_CURRENT_SOURCE_SEED09_RUN_ID
+)
+ORIGINAL_CURRENT_SOURCE_SEED09_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + ORIGINAL_CURRENT_SOURCE_SEED09_RUN_ID
+)
+EARLY_RESCUE2_RUN_ID = 'opencode_original_early_rescue2_random15_20260909'
+EARLY_RESCUE2_CONTROL = ROOT / 'eval_out' / EARLY_RESCUE2_RUN_ID
+EARLY_RESCUE2_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / EARLY_RESCUE2_RUN_ID
+# Optional fixed-path L4 host score and its execution curve.  A diagnostic
+# score is included only after its self-contained panel/timing binding
+# validates; provider status alone never manufactures a chart point.  The
+# curve is nested under the immutable live archive because the provider export
+# keeps the run directory there rather than at the archive root.
+SCORE_TIMELINE_L4_HOST_SCORE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    'opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/HOST_SCORE.json'
+)
+SCORE_TIMELINE_L4_CURVE = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    'opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/'
+    'opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5/'
+    'L4_SCORE_TIME_CURVE_20260909.json'
+)
+SCORE_TIMELINE_L4_RUN_ID = 'opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5'
+# One-off pre-inference scheduling revision.  The immutable prepared bundle
+# remains the default for tests and history; production selects this binding
+# only when its receipt and plan hashes agree.  The terminal revision is the
+# currently dispatched queue; the earlier ``schedule_revision_early`` tree is
+# preserved as history and must not continue to drive the live card.
+ORIGINAL_CURRENT_SOURCE_DEFAULT_PREPARATION = ORIGINAL_CURRENT_SOURCE_PREPARATION
+ORIGINAL_CURRENT_SOURCE_REVISION_ROOT = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    'opencode_original_current_source_random15_20260909_schedule_revision_terminal'
+)
 ORIGINAL_CURRENT_SOURCE_UNIT = 'arc-original-after-shadow-20260909.service'
 ORIGINAL_CURRENT_SOURCE_LABEL = 'fresh original policy · current matched source · random15'
+# Live GH200 original OpenCode full-120 public eval with 1200s stage timeout.
+# Explicit paths only; dashboard discovery never scans the run archive.
+ORIGINAL_FULL120_STAGE1200_RUN_ID = 'opencode_original_full120_stage1200_20260910'
+ORIGINAL_FULL120_RUN_ID = 'opencode_original_full120_stage1826_rescue261_20260911'
+ORIGINAL_FULL120_CONTROL = ROOT / 'eval_out' / ORIGINAL_FULL120_RUN_ID
+ORIGINAL_FULL120_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + ORIGINAL_FULL120_RUN_ID
+)
+ORIGINAL_FULL120_PREPARED = Path(
+    '/media/jcole75/8T/arc2026-runs/' + ORIGINAL_FULL120_RUN_ID + '_prepared'
+)
+ORIGINAL_FULL120_LABEL = (
+    'Original OpenCode · full120 · 30.4 min stage + 4.4 min rescue'
+)
+RLM30_RUN_ID = 'opencode_rlm27_fc_thinking_repair_n30_seed1846_20260912'
+RLM30_CONTROL = ROOT / 'eval_out' / RLM30_RUN_ID
+RLM30_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_RUN_ID
+RLM30_C8_RUN_ID = 'opencode_rlm27_fc_thinking_repair_n30_c8_seed1846_20260912'
+RLM30_C8_CONTROL = ROOT / 'eval_out' / RLM30_C8_RUN_ID
+RLM30_C8_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_C8_RUN_ID
+RLM30_C12_RUN_ID = 'opencode_rlm27_fc_thinking_repair_n30_c12_seed1846_20260912'
+RLM30_C12_CONTROL = ROOT / 'eval_out' / RLM30_C12_RUN_ID
+RLM30_C12_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_C12_RUN_ID
+RLM30_CTX65_RUN_ID = 'opencode_rlm27_ctx65k_n30_c12_seed1846_20260912'
+RLM30_CTX65_CONTROL = ROOT / 'eval_out' / RLM30_CTX65_RUN_ID
+RLM30_CTX65_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_CTX65_RUN_ID
+RLM30_CTX65_C15_RUN_ID = 'opencode_rlm27_ctx65k_n30_c15_seed1846_20260912'
+RLM30_CTX65_C15_CONTROL = ROOT / 'eval_out' / RLM30_CTX65_C15_RUN_ID
+RLM30_CTX65_C15_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_CTX65_C15_RUN_ID
+RLM30_CTX65_C15_RESCUE50_RUN_ID = 'opencode_rlm27_ctx65k_n30_c15_rescue50_seed1846_20260912'
+RLM30_CTX65_C15_RESCUE50_CONTROL = ROOT / 'eval_out' / RLM30_CTX65_C15_RESCUE50_RUN_ID
+RLM30_CTX65_C15_RESCUE50_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_CTX65_C15_RESCUE50_RUN_ID
+RLM30_CTX65_C15_DISJOINT_RUN_ID = 'opencode_rlm27_ctx65k_n30_c15_disjoint_seed20260912_20260912'
+RLM30_CTX65_C15_DISJOINT_CONTROL = ROOT / 'eval_out' / RLM30_CTX65_C15_DISJOINT_RUN_ID
+RLM30_CTX65_C15_DISJOINT_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_CTX65_C15_DISJOINT_RUN_ID
+RLM30_MATCHED_CONTROL = ROOT / 'eval_out/opencode_original_n30_s2700_r261_20260911'
+ORIGINAL_DISJOINT30_RUN_ID = 'opencode_original_n30_disjoint_seed20260913_20260913'
+ORIGINAL_DISJOINT30_CONTROL = ROOT / 'eval_out' / ORIGINAL_DISJOINT30_RUN_ID
+ORIGINAL_DISJOINT30_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / ORIGINAL_DISJOINT30_RUN_ID
+ORIGINAL_CHALLENGEORDER30_RUN_ID = 'opencode_original_n30_challengeorder_20260913'
+ORIGINAL_CHALLENGEORDER30_CONTROL = ROOT / 'eval_out' / ORIGINAL_CHALLENGEORDER30_RUN_ID
+ORIGINAL_CHALLENGEORDER30_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / ORIGINAL_CHALLENGEORDER30_RUN_ID
+RLM30_CTX65_C16_DISJOINT_RUN_ID = 'opencode_rlm27_ctx65k_n30_c16_disjoint_20260913_v4'
+RLM30_CTX65_C16_DISJOINT_CONTROL = ROOT / 'eval_out' / RLM30_CTX65_C16_DISJOINT_RUN_ID
+RLM30_CTX65_C16_DISJOINT_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_CTX65_C16_DISJOINT_RUN_ID
+RLM30_CTX65_C16_SJF_RUN_ID = 'opencode_rlm27_ctx65k_n30_c16_sjf_disjoint_20260913_v1'
+RLM30_CTX65_C16_SJF_CONTROL = ROOT / 'eval_out' / RLM30_CTX65_C16_SJF_RUN_ID
+RLM30_CTX65_C16_SJF_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_CTX65_C16_SJF_RUN_ID
+RLM30_BATCH8192_RUN_ID = 'opencode_rlm27_ctx65k_n30_c16_sjf_batch8192_20260913_v1'
+RLM30_BATCH8192_CONTROL = ROOT / 'eval_out' / RLM30_BATCH8192_RUN_ID
+RLM30_BATCH8192_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs') / RLM30_BATCH8192_RUN_ID
+
+
+def rlm30_dashboard_selection():
+    if ((RLM30_BATCH8192_ARCHIVE / 'STARTED').is_file() or
+            (RLM30_CTX65_C16_SJF_ARCHIVE / 'TERMINAL').is_file() and
+            (RLM30_BATCH8192_ARCHIVE / 'QUEUED').is_file()):
+        return RLM30_BATCH8192_RUN_ID, RLM30_BATCH8192_CONTROL, RLM30_BATCH8192_ARCHIVE, RLM30_CTX65_C16_SJF_CONTROL
+    if ((RLM30_CTX65_C16_SJF_ARCHIVE / 'STARTED').is_file() or
+            (RLM30_CTX65_C16_DISJOINT_ARCHIVE / 'TERMINAL').is_file() and
+            (RLM30_CTX65_C16_SJF_ARCHIVE / 'QUEUED').is_file()):
+        return RLM30_CTX65_C16_SJF_RUN_ID, RLM30_CTX65_C16_SJF_CONTROL, RLM30_CTX65_C16_SJF_ARCHIVE, RLM30_CTX65_C16_DISJOINT_CONTROL
+    if ((RLM30_CTX65_C16_DISJOINT_ARCHIVE / 'STARTED').is_file() or
+            (ORIGINAL_CHALLENGEORDER30_ARCHIVE / 'TERMINAL').is_file() and
+            (RLM30_CTX65_C16_DISJOINT_ARCHIVE / 'QUEUED').is_file()):
+        return RLM30_CTX65_C16_DISJOINT_RUN_ID, RLM30_CTX65_C16_DISJOINT_CONTROL, RLM30_CTX65_C16_DISJOINT_ARCHIVE, RLM30_CTX65_C15_DISJOINT_CONTROL
+    if ((ORIGINAL_CHALLENGEORDER30_ARCHIVE / 'STARTED').is_file() or
+            (ORIGINAL_DISJOINT30_ARCHIVE / 'TERMINAL').is_file() and
+            (ORIGINAL_CHALLENGEORDER30_ARCHIVE / 'QUEUED').is_file()):
+        return ORIGINAL_CHALLENGEORDER30_RUN_ID, ORIGINAL_CHALLENGEORDER30_CONTROL, ORIGINAL_CHALLENGEORDER30_ARCHIVE, RLM30_CTX65_C15_DISJOINT_CONTROL
+    if (ORIGINAL_DISJOINT30_ARCHIVE / 'STARTED').is_file():
+        return ORIGINAL_DISJOINT30_RUN_ID, ORIGINAL_DISJOINT30_CONTROL, ORIGINAL_DISJOINT30_ARCHIVE, RLM30_CTX65_C15_DISJOINT_CONTROL
+    if (RLM30_CTX65_C15_DISJOINT_ARCHIVE / 'STARTED').is_file():
+        return RLM30_CTX65_C15_DISJOINT_RUN_ID, RLM30_CTX65_C15_DISJOINT_CONTROL, RLM30_CTX65_C15_DISJOINT_ARCHIVE, RLM30_CTX65_C15_CONTROL
+    if (RLM30_CTX65_C15_RESCUE50_ARCHIVE / 'STARTED').is_file():
+        return RLM30_CTX65_C15_RESCUE50_RUN_ID, RLM30_CTX65_C15_RESCUE50_CONTROL, RLM30_CTX65_C15_RESCUE50_ARCHIVE, RLM30_CTX65_C15_CONTROL
+    if (RLM30_CTX65_C15_ARCHIVE / 'STARTED').is_file():
+        return RLM30_CTX65_C15_RUN_ID, RLM30_CTX65_C15_CONTROL, RLM30_CTX65_C15_ARCHIVE, RLM30_CTX65_CONTROL
+    if (RLM30_CTX65_ARCHIVE / 'STARTED').is_file():
+        return RLM30_CTX65_RUN_ID, RLM30_CTX65_CONTROL, RLM30_CTX65_ARCHIVE, RLM30_C12_CONTROL
+    if (RLM30_C12_ARCHIVE / 'STARTED').is_file():
+        return RLM30_C12_RUN_ID, RLM30_C12_CONTROL, RLM30_C12_ARCHIVE, RLM30_C8_CONTROL
+    if (RLM30_C8_ARCHIVE / 'STARTED').is_file():
+        return RLM30_C8_RUN_ID, RLM30_C8_CONTROL, RLM30_C8_ARCHIVE, RLM30_CONTROL
+    return RLM30_RUN_ID, RLM30_CONTROL, RLM30_ARCHIVE, RLM30_MATCHED_CONTROL
+
+
+def rlm30_current_snapshot():
+    """Host-scored, label-safe status for the fixed public-evaluation 30."""
+    run_id, control, archive, matched_control = rlm30_dashboard_selection()
+    original_disjoint = run_id in (ORIGINAL_DISJOINT30_RUN_ID, ORIGINAL_CHALLENGEORDER30_RUN_ID)
+    arm_name = 'original' if original_disjoint else 'text'
+    next_status = read(RLM30_C12_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    c12_queued = (
+        run_id == RLM30_C8_RUN_ID and
+        next_status.get('run_id') == RLM30_C12_RUN_ID and
+        next_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(next_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - next_status['observed_unix'] < 90 and
+        not (RLM30_C12_ARCHIVE / 'STARTED').is_file()
+    )
+    ctx65_status = read(RLM30_CTX65_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    ctx65_queued = (
+        run_id == RLM30_C12_RUN_ID and
+        ctx65_status.get('run_id') == RLM30_CTX65_RUN_ID and
+        ctx65_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(ctx65_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - ctx65_status['observed_unix'] < 90 and
+        not (RLM30_CTX65_ARCHIVE / 'STARTED').is_file()
+    )
+    c15_status = read(RLM30_CTX65_C15_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    c15_queued = (
+        run_id == RLM30_CTX65_RUN_ID and
+        c15_status.get('run_id') == RLM30_CTX65_C15_RUN_ID and
+        c15_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(c15_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - c15_status['observed_unix'] < 90 and
+        not (RLM30_CTX65_C15_ARCHIVE / 'STARTED').is_file()
+    )
+    rescue50_status = read(RLM30_CTX65_C15_RESCUE50_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    rescue50_queued = (
+        run_id == RLM30_CTX65_C15_RUN_ID and
+        rescue50_status.get('run_id') == RLM30_CTX65_C15_RESCUE50_RUN_ID and
+        rescue50_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(rescue50_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - rescue50_status['observed_unix'] < 90 and
+        not (RLM30_CTX65_C15_RESCUE50_ARCHIVE / 'STARTED').is_file()
+    )
+    disjoint_status = read(RLM30_CTX65_C15_DISJOINT_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    disjoint_queued = (
+        run_id == RLM30_CTX65_C15_RESCUE50_RUN_ID and
+        disjoint_status.get('run_id') == RLM30_CTX65_C15_DISJOINT_RUN_ID and
+        disjoint_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(disjoint_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - disjoint_status['observed_unix'] < 90 and
+        not (RLM30_CTX65_C15_DISJOINT_ARCHIVE / 'STARTED').is_file()
+    )
+    challenge_order_queued = (
+        run_id == ORIGINAL_DISJOINT30_RUN_ID and
+        (ORIGINAL_CHALLENGEORDER30_ARCHIVE / 'QUEUED').is_file() and
+        not (ORIGINAL_CHALLENGEORDER30_ARCHIVE / 'STARTED').is_file()
+    )
+    c16_disjoint_status = read(RLM30_CTX65_C16_DISJOINT_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    c16_disjoint_queued = (
+        run_id == ORIGINAL_CHALLENGEORDER30_RUN_ID and
+        c16_disjoint_status.get('run_id') == RLM30_CTX65_C16_DISJOINT_RUN_ID and
+        c16_disjoint_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(c16_disjoint_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - c16_disjoint_status['observed_unix'] < 90 and
+        not (RLM30_CTX65_C16_DISJOINT_ARCHIVE / 'STARTED').is_file()
+    )
+    c16_sjf_status = read(RLM30_CTX65_C16_SJF_ARCHIVE / 'EXTERNAL_BUDGET_STATUS.json') or {}
+    c16_sjf_waiting = (
+        c16_sjf_status.get('run_id') == RLM30_CTX65_C16_SJF_RUN_ID and
+        c16_sjf_status.get('status') == 'waiting_for_controller_started' and
+        isinstance(c16_sjf_status.get('observed_unix'), (int, float)) and
+        0 <= time.time() - c16_sjf_status['observed_unix'] < 90 and
+        not (RLM30_CTX65_C16_SJF_ARCHIVE / 'STARTED').is_file()
+    )
+    c16_sjf_queued = run_id == RLM30_CTX65_C16_DISJOINT_RUN_ID and c16_sjf_waiting
+    plan = read(control / 'PLAN.json') or {}
+    score = read(control / 'live_score/LIVE_SCORE.json') or {}
+    query_score = read(control / 'live_score/OFFICIAL_QUERY_SCORE.json') or {}
+    matched_plan = read(matched_control / 'PLAN.json') or {}
+    matched_query_score = read(matched_control / 'live_score/OFFICIAL_QUERY_SCORE.json') or {}
+    if matched_plan.get('challenge_sha256') != plan.get('challenge_sha256'):
+        matched_query_score = {}
+    admission = read(control / 'live_score/ADMISSION_STATE.json') or {}
+    arm = (score.get('arms') or {}).get(arm_name) or {}
+    rows = arm.get('task_rows') or []
+    query_current = (query_score.get('current') or {}) if query_score.get('run_id') == run_id else {}
+    query_curve = (query_score.get('curve') or []) if query_score.get('run_id') == run_id else []
+    task_macro_curve = []
+    for path in sorted((control / 'live_score/checkpoints' / arm_name).glob('*.json')):
+        point = read(path) or {}
+        if isinstance(point.get('checkpoint_startup_inclusive_seconds'), (int, float)):
+            task_macro_curve.append({
+                'seconds': point['checkpoint_startup_inclusive_seconds'],
+                'top1_points': point.get('official_top1_points', 0),
+                'top2_points': point.get('official_top2_points', 0),
+                'complete_tasks': point.get('complete_tasks', 0),
+            })
+    curve = [{
+        'seconds': point.get('elapsed_seconds'),
+        'top1_points': point.get('top1_query_hits'),
+        'top2_points': point.get('top2_query_hits'),
+        'complete_tasks': point.get('complete_tasks'),
+    } for point in query_curve]
+    return {
+        'run_id': run_id,
+        'arm_name': arm_name,
+        'policy_label': (
+            'GH200 L4 batch calibration · c16 · SJF · 8192 batch tokens' if run_id == RLM30_BATCH8192_RUN_ID else
+            'RLM · c16 · 65k context · visible SJF' if run_id == RLM30_CTX65_C16_SJF_RUN_ID else
+            'RLM · c16 · 65k context' if run_id == RLM30_CTX65_C16_DISJOINT_RUN_ID else
+            'original OpenCode · challenge order' if run_id == ORIGINAL_CHALLENGEORDER30_RUN_ID else
+            'original OpenCode · visible SJF' if original_disjoint else 'RLM'
+        ),
+        'panel': (
+            'ARC-AGI-2 public evaluation, disjoint seed-20260912 30-task panel'
+            if run_id in (RLM30_CTX65_C15_DISJOINT_RUN_ID, RLM30_CTX65_C16_DISJOINT_RUN_ID,
+                           RLM30_BATCH8192_RUN_ID,
+                           RLM30_CTX65_C16_SJF_RUN_ID,
+                           ORIGINAL_DISJOINT30_RUN_ID,
+                           ORIGINAL_CHALLENGEORDER30_RUN_ID) else
+            'ARC-AGI-2 public evaluation, seed-1846 30-task prefix'
+        ),
+        'plan_valid': bool(plan.get('run_id') == run_id and len(rows) == 30),
+        'status': (
+            'starting' if score.get('status') == 'running' and
+            not (archive / arm_name / 'READY').is_file() else
+            score.get('status', 'awaiting host observation')
+        ),
+        'generated_utc': score.get('generated_utc'),
+        'run_terminal': bool(score.get('run_terminal')),
+        'expected_tasks': 30,
+        'concurrency': plan.get('concurrency'),
+        'root_context_size': plan.get('root_context_size'),
+        'rescue_step_cap': plan.get('no_write_rescue_max_steps'),
+        'completed_tasks': arm.get('complete_tasks', 0),
+        'recorded_tasks': arm.get('recorded_tasks', 0),
+        'official_top1_points': query_current.get('top1_query_hits'),
+        'official_top2_points': query_current.get('top2_query_hits'),
+        'official_query_count': query_current.get('query_count'),
+        'task_macro_top1_points': arm.get('official_top1_points', 0),
+        'task_macro_top2_points': arm.get('official_top2_points', 0),
+        'row_score_basis': 'per-task mean of query correctness; macro diagnostic',
+        'startup_inclusive_seconds': (
+            max(0.0, time.time() - (
+                arm['checkpoint_unix'] - arm['checkpoint_startup_inclusive_seconds']))
+            if not score.get('run_terminal') and
+               isinstance(arm.get('checkpoint_unix'), (int, float)) and
+               isinstance(arm.get('checkpoint_startup_inclusive_seconds'), (int, float))
+            else arm.get('checkpoint_startup_inclusive_seconds')
+        ),
+        'rows': rows,
+        'admission': admission if admission.get('run_id') == run_id else {},
+        'curve': curve,
+        'task_macro_curve': task_macro_curve,
+        'query_score': query_score if query_score.get('run_id') == run_id else {},
+        'matched_control_query_score': matched_query_score,
+        'matched_control_label': (
+            'GH200 RLM c16 · same SJF policy · 32768 batch tokens' if run_id == RLM30_BATCH8192_RUN_ID else
+            'RLM c16 · 65k context · challenge order · same disjoint panel' if run_id == RLM30_CTX65_C16_SJF_RUN_ID else
+            'RLM c15 · 65k context · same disjoint panel' if run_id == RLM30_CTX65_C16_DISJOINT_RUN_ID else
+            'RLM c15 · 65k context · same disjoint panel' if original_disjoint else
+            'RLM c15 · 65k context · different task panel (score comparison unavailable)' if run_id == RLM30_CTX65_C15_DISJOINT_RUN_ID else
+            'RLM c15 · 65k context · unbounded rescue' if run_id == RLM30_CTX65_C15_RESCUE50_RUN_ID else
+            'RLM c12 · 65k context' if run_id == RLM30_CTX65_C15_RUN_ID else
+            'RLM c12 · 262k context' if run_id == RLM30_CTX65_RUN_ID else
+            'RLM c8' if run_id == RLM30_C12_RUN_ID else
+            'RLM c15' if run_id == RLM30_C8_RUN_ID else 'original c15'
+        ),
+        'queued_next_run': (
+            RLM30_CTX65_C16_SJF_RUN_ID if c16_sjf_queued else
+            RLM30_CTX65_C16_DISJOINT_RUN_ID if c16_disjoint_queued else
+            ORIGINAL_CHALLENGEORDER30_RUN_ID if challenge_order_queued else
+            RLM30_CTX65_C15_DISJOINT_RUN_ID if disjoint_queued else
+            RLM30_CTX65_C15_RESCUE50_RUN_ID if rescue50_queued else
+            RLM30_CTX65_C15_RUN_ID if c15_queued else
+            RLM30_CTX65_RUN_ID if ctx65_queued else
+            RLM30_C12_RUN_ID if c12_queued else
+            RLM30_C8_RUN_ID if run_id == RLM30_RUN_ID and
+            (RLM30_C8_ARCHIVE / 'bundle/PLAN.json').is_file() else None
+        ),
+        'queued_after_next_run': (
+            RLM30_CTX65_C16_SJF_RUN_ID
+            if c16_disjoint_queued and c16_sjf_waiting else None
+        ),
+        'queued_next_concurrency': 16 if c16_sjf_queued or c16_disjoint_queued else 15 if challenge_order_queued or disjoint_queued or rescue50_queued or c15_queued else 12 if ctx65_queued or c12_queued else 8 if run_id == RLM30_RUN_ID else None,
+        'queued_next_context_size': 65536 if c16_sjf_queued or c16_disjoint_queued or challenge_order_queued or disjoint_queued or rescue50_queued or c15_queued or ctx65_queued else 262144 if c12_queued else None,
+        'queued_next_rescue_step_cap': 50 if rescue50_queued else None,
+        'runtime_metrics': (score.get('vllm_runtime_metrics') or {}).get(arm_name),
+        'source': 'host-side public evaluation scoring; remote challenge inputs have no query labels',
+    }
+ORIGINAL_FULL120_STAGE1200_CONTROL = ROOT / 'eval_out' / ORIGINAL_FULL120_STAGE1200_RUN_ID
+ORIGINAL_FULL120_STAGE1200_ARCHIVE = Path(
+    '/media/jcole75/8T/arc2026-runs/' + ORIGINAL_FULL120_STAGE1200_RUN_ID
+)
 # Two ordinary-RLM development measurements prepared behind the fresh current
 # source baseline.  These are public-evaluation-derived development data, not
 # an unseen panel.  Keep the per-seed paths explicit so a prepared sibling or
@@ -262,6 +807,38 @@ TRIAGE_SOLVER_CLOCKFIX2_ARMS = (
 TRIAGE_SOLVER_CLOCKFIX2_LABEL = (
     'development15 ordinary RLM measurement · 2 seeds · no solver scores'
 )
+# Budgeted ordinary-RLM validation.  This is deliberately a separate source
+# family from CLOCKFIX2: the queue dispatch marker is the opt-in boundary, and
+# the two arm plans/receipts retain their own run IDs and hashes.  A prepared
+# bundle alone must therefore never replace the historical dashboard card.
+TRIAGE_SOLVER_BUDGETED_PREPARED = Path(
+    '/media/jcole75/8T/arc2026-runs/'
+    'opencode_task_triage_budgeted15_20260909_prepared'
+)
+TRIAGE_SOLVER_BUDGETED_CONTROL_ROOT = ROOT / 'eval_out'
+TRIAGE_SOLVER_BUDGETED_ARCHIVE_ROOT = Path('/media/jcole75/8T/arc2026-runs')
+TRIAGE_SOLVER_BUDGETED_OBSERVER_ROOT = Path(
+    '/media/jcole75/8T/arc2026-runs/opencode_task_triage_budgeted_host_candidates_20260909'
+)
+TRIAGE_SOLVER_BUDGETED_QUEUE_DISPATCH = Path(
+    '/media/jcole75/8T/arc2026-runs/opencode_budgeted_triage_queue_20260909/QUEUE_DISPATCH.json'
+)
+TRIAGE_SOLVER_BUDGETED_ARMS = (
+    {
+        'seed': 20260909,
+        'run_id': 'opencode_task_triage_budgeted15_seed20260909_20260909',
+        'observer_unit': 'arc-triage-budgeted-20260909-observer-20260909.service',
+    },
+    {
+        'seed': 20260910,
+        'run_id': 'opencode_task_triage_budgeted15_seed20260910_20260909',
+        'observer_unit': 'arc-triage-budgeted-20260910-observer-20260909.service',
+    },
+)
+TRIAGE_SOLVER_BUDGETED_LABEL = 'Budgeted ordinary RLM validation · 2 seeds'
+TRIAGE_SOLVER_BUDGET_SECONDS = 1050.2663223743439
+TRIAGE_SOLVER_BUDGET_DRAIN_SECONDS = 20.0
+TRIAGE_SOLVER_BUDGET_GUARD_SECONDS = 2400.0
 # GPU-only resource/admission smoke.  It is deliberately opt-in and has no
 # ARC task or score projection; the companion observer activates it only after
 # a dispatch receipt binds the exact local plan.
@@ -394,6 +971,29 @@ def _apply_queue_deferred(snapshot, control, expected_run_id):
                 row['ready'] = False
                 row['top1_points'] = None
                 row['top2_points'] = None
+    # Cross-model cards use ``stages`` rather than ``arms``.  A deliberate
+    # pre-inference deferral must clear both shapes so a parked teacher/coder
+    # cannot retain an apparent queued score or task count.
+    for stage in result.get('stages') or []:
+        if not isinstance(stage, dict):
+            continue
+        stage['status'] = 'deferred'
+        stage['completed_tasks'] = 0
+        stage['official_top1_points'] = None
+        stage['official_top2_points'] = None
+        stage['score_status'] = 'unavailable'
+        for row in stage.get('rows') or []:
+            if isinstance(row, dict):
+                row['status'] = 'deferred'
+                row['ready'] = False
+                row['top1_points'] = None
+                row['top2_points'] = None
+    for row in result.get('rows') or []:
+        if isinstance(row, dict):
+            row['status'] = 'deferred'
+            row['ready'] = False
+            row['top1_points'] = None
+            row['top2_points'] = None
     result['warning'] = result['deferred_reason']
     result['provenance'] = str(result.get('provenance') or '') + (
         ' This queue handle was explicitly deferred before inference; '
@@ -664,6 +1264,71 @@ def current_rlm_eval_name():
 NVARC_RECOVERY_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/nvarc_random_eval15_2gpu_recovery_20260907')
 state = {'observed_unix': None, 'error': 'Connecting to GH200', 'panels': {}}
 lock = threading.Lock()
+_qwen38_snapshot_lock = threading.Lock()
+_qwen38_snapshot_cache = {'body': None, 'expires': 0.0, 'last_good': None}
+_score_timelines_lock = threading.Lock()
+_score_timelines_cache = {'body': None, 'expires': 0.0}
+
+
+def _qwen38_snapshot_is_complete(snapshot):
+    """Reject a transient partial archive scan before it replaces live state."""
+    if not isinstance(snapshot, dict):
+        return False
+    arms = snapshot.get('arms')
+    if not isinstance(arms, list) or len(arms) < 10:
+        return False
+    identities = {
+        arm.get('run_id') for arm in arms
+        if isinstance(arm, dict) and isinstance(arm.get('run_id'), str)
+    }
+    return len(identities) == len(arms)
+
+
+def qwen38_snapshot_body():
+    """Share one recent-run scan across dashboard tabs for ten seconds."""
+    now = time.monotonic()
+    if _qwen38_snapshot_cache['body'] is not None and now < _qwen38_snapshot_cache['expires']:
+        return _qwen38_snapshot_cache['body']
+    with _qwen38_snapshot_lock:
+        now = time.monotonic()
+        if _qwen38_snapshot_cache['body'] is not None and now < _qwen38_snapshot_cache['expires']:
+            return _qwen38_snapshot_cache['body']
+        snapshot = qwen38_gh200_snapshot()
+        if not _qwen38_snapshot_is_complete(snapshot):
+            retry = qwen38_gh200_snapshot()
+            if len(retry.get('arms') or []) > len(snapshot.get('arms') or []):
+                snapshot = retry
+        if _qwen38_snapshot_is_complete(snapshot):
+            _qwen38_snapshot_cache['last_good'] = snapshot
+        elif isinstance(_qwen38_snapshot_cache.get('last_good'), dict):
+            snapshot = dict(_qwen38_snapshot_cache['last_good'])
+            snapshot['snapshot_warning'] = (
+                'A transient incomplete archive scan was rejected; showing the last complete snapshot.'
+            )
+        else:
+            snapshot = dict(snapshot) if isinstance(snapshot, dict) else {'arms': []}
+            snapshot['snapshot_warning'] = (
+                'The archive scan is incomplete; live state will retry without replacing prior browser data.'
+            )
+        body = json.dumps(snapshot).encode()
+        _qwen38_snapshot_cache.update(body=body, expires=time.monotonic() + 10.0)
+        return body
+
+
+def score_timelines_body():
+    """Cache the archive-heavy historical projection across dashboard tabs."""
+    now = time.monotonic()
+    if (_score_timelines_cache['body'] is not None
+            and now < _score_timelines_cache['expires']):
+        return _score_timelines_cache['body']
+    with _score_timelines_lock:
+        now = time.monotonic()
+        if (_score_timelines_cache['body'] is not None
+                and now < _score_timelines_cache['expires']):
+            return _score_timelines_cache['body']
+        body = json.dumps(score_timelines_snapshot()).encode()
+        _score_timelines_cache.update(body=body, expires=time.monotonic() + 30.0)
+        return body
 SEEDED_EVAL_PANELS = tuple(f'seededeval{i}' for i in range(2, 7))
 SEEDED_HOLDOUT_PANELS = tuple(f'seededholdout{i}' for i in range(1, 3))
 
@@ -673,6 +1338,42 @@ def read(path):
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return None
+
+
+def kaggle_full_eval_snapshot():
+    """Return the explicit Kaggle provider receipt without inventing results."""
+    receipt = read(KAGGLE_FULL_EVAL_STATUS)
+    if not isinstance(receipt, dict):
+        return {
+            'provider': 'Kaggle',
+            'status': 'unavailable',
+            'provider_status_only': True,
+            'source_path': str(KAGGLE_FULL_EVAL_STATUS),
+            'message': 'No provider status receipt has been written yet.',
+            'official_score_available': False,
+            'per_task_progress_available': False,
+        }
+    allowed = {
+        'run_id', 'status', 'kernel_id', 'version', 'url', 'observed_utc',
+        'concurrency', 'max_seconds', 'scope', 'no_task_timeout',
+    }
+    result = {key: receipt[key] for key in allowed if key in receipt}
+    result.update({
+        'provider': 'Kaggle',
+        'provider_status_only': True,
+        'source_path': str(KAGGLE_FULL_EVAL_STATUS),
+        'official_score_available': False,
+        'per_task_progress_available': False,
+    })
+    score = read(KAGGLE_FULL_EVAL_CONTROL / 'HOST_FINAL_SCORE.json')
+    if (isinstance(score, dict) and score.get('run_id') == receipt.get('run_id')
+            and score.get('task_count') == 120 and score.get('leaderboard_score') is False):
+        result.update(provider_status_only=False, official_score_available=True,
+                      per_task_progress_available=True, host_score=score,
+                      message='Visible public test scored host-side; solver stopped at its global budget. This is not a leaderboard score.')
+    if not isinstance(result.get('status'), str) or not result['status']:
+        result['status'] = 'unknown'
+    return result
 
 
 def _early_sha256(data):
@@ -2153,6 +2854,268 @@ def _local_early_pair_timing(metadata, metadata_path, *, score=None,
     }
 
 
+_PENDING_TASK_ID_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z')
+_OUTER_AIRV_SAMPLE_RE = re.compile(
+    r'(?:identity|rot90|rot180|rot270|hmirror|vmirror|dmirror|cmirror)-[0-9]{4}\Z'
+)
+_PENDING_ARTIFACT_MAX_BYTES = 256 * 1024
+_PENDING_ARTIFACT_MAX_TOTAL_BYTES = 1024 * 1024
+_PENDING_ARTIFACT_MAX_JSONL_ENTRIES = 2048
+
+
+def _pending_task_id_is_safe(task_id):
+    """Return whether a task id is safe to use below a task scratch root."""
+    return isinstance(task_id, str) and bool(_PENDING_TASK_ID_RE.fullmatch(task_id))
+
+
+def _pending_regular_file_bytes(path, *, max_bytes=_PENDING_ARTIFACT_MAX_BYTES):
+    """Read one allowlisted task artifact without following a symlink.
+
+    The live scratch tree is written by a separate process and can disappear
+    between the directory scan and the read.  Treat every such race as an
+    unavailable artifact rather than allowing the dashboard to escape its
+    task root or fail the whole task-detail request.
+    """
+    path = Path(path)
+    try:
+        if path.is_symlink() or _early_path_has_symlink(path):
+            return None
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+        fd = os.open(path, flags)
+        try:
+            stat_result = os.fstat(fd)
+            if not stat.S_ISREG(stat_result.st_mode):
+                return None
+            chunks = []
+            remaining = int(max_bytes) + 1
+            while remaining > 0:
+                chunk = os.read(fd, min(65536, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            data = b''.join(chunks)
+        finally:
+            os.close(fd)
+    except (OSError, ValueError, TypeError):
+        return None
+    return {
+        'data': data[:max_bytes],
+        'bytes_read': min(len(data), max_bytes),
+        'truncated': len(data) > max_bytes,
+    }
+
+
+def _pending_artifact_text(path, *, max_bytes=_PENDING_ARTIFACT_MAX_BYTES):
+    value = _pending_regular_file_bytes(path, max_bytes=max_bytes)
+    if value is None:
+        return None
+    value['text'] = value.pop('data').decode('utf-8', errors='replace')
+    return value
+
+
+def _pending_jsonl_entries(text):
+    entries = []
+    for line in str(text or '').splitlines()[:_PENDING_ARTIFACT_MAX_JSONL_ENTRIES]:
+        try:
+            value = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(value, dict):
+            entries.append(value)
+    return entries
+
+
+def _pending_task_scratch_root(record_dir, task_id):
+    """Return the exact task scratch root, or None for unsafe/unavailable data."""
+    if not _pending_task_id_is_safe(task_id):
+        return None
+    record_dir = Path(record_dir)
+    if _early_path_has_symlink(record_dir):
+        return None
+    root = record_dir / 'scratch' / f'scratch_{task_id}'
+    try:
+        if not (_early_path_has_symlink(root) or not root.is_dir() or root.is_symlink()):
+            root.resolve().relative_to(record_dir.resolve())
+            return root
+    except (OSError, ValueError):
+        pass
+
+    # Outer AIRV keeps each independent sample in a task-local view directory:
+    # ``scratch/airv_views/<task>/<sample_key>/scratch_<task>``.  Select the
+    # highest numeric sample key after validating every path component.  The
+    # direct layout above remains authoritative when present for older runs.
+    outer_root = record_dir / 'scratch' / 'airv_views' / task_id
+    try:
+        if (_early_path_has_symlink(outer_root) or not outer_root.is_dir()
+                or outer_root.is_symlink()):
+            return None
+        candidates = []
+        for sample_dir in outer_root.iterdir():
+            if len(candidates) >= 32:
+                break
+            if (sample_dir.is_symlink() or not sample_dir.is_dir()
+                    or not _OUTER_AIRV_SAMPLE_RE.fullmatch(sample_dir.name)
+                    or _early_path_has_symlink(sample_dir)):
+                continue
+            candidate = sample_dir / f'scratch_{task_id}'
+            if (candidate.is_symlink() or not candidate.is_dir()
+                    or _early_path_has_symlink(candidate)):
+                continue
+            candidate.resolve().relative_to(record_dir.resolve())
+            try:
+                sample_index = int(sample_dir.name.rsplit('-', 1)[1])
+            except (IndexError, ValueError):
+                continue
+            candidates.append((sample_index, sample_dir.name, candidate))
+        if candidates:
+            return max(candidates, key=lambda item: (item[0], item[1]))[2]
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def _pending_task_artifacts(record_dir, task_id):
+    """Read bounded, allowlisted artifacts for a live/censored task.
+
+    This intentionally excludes the OpenCode database, caches, configuration,
+    and arbitrary workspace files.  It returns model-generated source and
+    stream material only; score evidence comes separately from immutable
+    host-observer checkpoints and never from this live artifact fallback.
+    """
+    root = _pending_task_scratch_root(record_dir, task_id)
+    result = {
+        'available': False,
+        'provisional': True,
+        'root': str(root) if root is not None else None,
+        'files': {},
+        'events': [],
+        'raw_stdout': None,
+        'stderr': None,
+        'solver_source': None,
+        'training_repl_journal': None,
+    }
+    if root is None:
+        return result
+    allowed = [root / 'solver.py', root / 'training_repl_journal.jsonl']
+    sandbox = root / '.sandbox'
+    try:
+        if sandbox.is_dir() and not sandbox.is_symlink() and not _early_path_has_symlink(sandbox):
+            for child in sorted(sandbox.iterdir(), key=lambda item: item.name):
+                if (child.name.endswith('.events.jsonl') or
+                        child.name.endswith('.stderr') or
+                        child.name.endswith('.stdout')):
+                    allowed.append(child)
+    except OSError:
+        pass
+    total = 0
+    for path in allowed:
+        try:
+            path.relative_to(root)
+        except ValueError:
+            continue
+        if total >= _PENDING_ARTIFACT_MAX_TOTAL_BYTES:
+            break
+        remaining = min(_PENDING_ARTIFACT_MAX_BYTES,
+                        _PENDING_ARTIFACT_MAX_TOTAL_BYTES - total)
+        value = _pending_artifact_text(path, max_bytes=remaining)
+        if value is None:
+            continue
+        total += int(value.get('bytes_read') or 0)
+        relative = str(path.relative_to(root))
+        result['files'][relative] = {
+            'path': str(path),
+            'bytes_read': value['bytes_read'],
+            'truncated': value['truncated'],
+            'text': value['text'],
+        }
+        result['available'] = True
+        if relative == 'solver.py':
+            result['solver_source'] = value['text']
+        elif relative == 'training_repl_journal.jsonl':
+            result['training_repl_journal'] = {
+                'scope': 'training_only',
+                'path': str(path),
+                'entries': _pending_jsonl_entries(value['text']),
+                'truncated': value['truncated'],
+            }
+        elif relative.startswith('.sandbox/'):
+            if relative.endswith('.events.jsonl'):
+                result['events'].extend(_pending_jsonl_entries(value['text']))
+            elif relative.endswith('.stdout'):
+                result['raw_stdout'] = value['text']
+            elif relative.endswith('.stderr'):
+                result['stderr'] = value['text']
+    return result
+
+
+def _host_checkpoint_task_score(archive, arm, task_id):
+    """Return the latest immutable host score row for one task.
+
+    The host observer writes one receipt per content-addressed submission
+    checkpoint.  Those receipts contain only aggregate per-task scores and
+    timing metadata; they do not contain query targets.  Keep this lookup
+    separate from the worker ``records.json`` path so a live task can become
+    scoreable as soon as its host checkpoint is complete, without treating a
+    missing worker record as a completed task.
+    """
+    if not _pending_task_id_is_safe(task_id):
+        return None
+    checkpoint_root = Path(archive) / 'host_observer' / 'live_score' / 'checkpoints' / str(arm)
+    if _early_path_has_symlink(checkpoint_root) or not checkpoint_root.is_dir():
+        return None
+    candidates = []
+    try:
+        candidates = [path for path in checkpoint_root.glob('*.receipt.json')
+                      if path.is_file() and not path.is_symlink()
+                      and not _early_path_has_symlink(path)]
+    except OSError:
+        return None
+
+    def ordering(value):
+        sequence = value.get('checkpoint_sequence')
+        try:
+            sequence = int(sequence)
+        except (TypeError, ValueError):
+            sequence = -1
+        observed = value.get('observed_unix')
+        try:
+            observed = float(observed)
+        except (TypeError, ValueError):
+            observed = float('-inf')
+        return sequence, observed
+
+    latest = None
+    for path in candidates:
+        receipt = read(path)
+        if not isinstance(receipt, dict):
+            continue
+        rows = receipt.get('task_scores')
+        if not isinstance(rows, list):
+            continue
+        row = next((item for item in rows
+                    if isinstance(item, dict) and str(item.get('task_id')) == str(task_id)), None)
+        if row is None:
+            continue
+        value = {
+            'checkpoint_id': receipt.get('checkpoint_id'),
+            'checkpoint_sequence': receipt.get('checkpoint_sequence'),
+            'observed_unix': receipt.get('observed_unix'),
+            'observed_utc': receipt.get('observed_utc'),
+            'score_status': receipt.get('score_status') or 'interim',
+            'receipt_path': str(path),
+            'complete': bool(row.get('complete')) or row.get('status') == 'complete',
+            'status': row.get('status'),
+            'query_count': row.get('query_count', row.get('expected_queries')),
+            'completed_queries': row.get('completed_queries'),
+            'top1_points': row.get('top1_points'),
+            'top2_points': row.get('top2_points'),
+        }
+        if latest is None or ordering(value) > ordering(latest):
+            latest = value
+    return latest
+
+
 def read_training_repl_journal(record_dir, task_id):
     """Read the optional training-only REPL journal for one task.
 
@@ -2161,32 +3124,29 @@ def read_training_repl_journal(record_dir, task_id):
     different task must never be shown in this task's detail view, and a
     run-level journal without task identifiers cannot be safely attributed.
     """
-    task_dir = record_dir / 'scratch' / f'scratch_{task_id}'
-    candidates = (
-        task_dir / 'training_repl_journal.jsonl',
+    if not _pending_task_id_is_safe(task_id):
+        return None
+    record_dir = Path(record_dir)
+    task_dir = _pending_task_scratch_root(record_dir, task_id)
+    candidates = [
+        task_dir / 'training_repl_journal.jsonl'
+        for task_dir in (task_dir,) if task_dir is not None
+    ]
+    candidates.extend((
+        record_dir / 'scratch' / f'scratch_{task_id}' / 'training_repl_journal.jsonl',
         record_dir / f'scratch_{task_id}' / 'training_repl_journal.jsonl',
         record_dir / 'scratch' / task_id / 'training_repl_journal.jsonl',
-    )
+    ))
     for path in candidates:
-        if not path.is_file():
+        value = _pending_artifact_text(path)
+        if value is None:
             continue
-        try:
-            entries = []
-            for line in path.read_text(encoding='utf-8').splitlines():
-                try:
-                    entry = json.loads(line)
-                except ValueError:
-                    # A process can be killed while appending the final JSONL
-                    # line.  Preserve the valid preceding entries.
-                    continue
-                if isinstance(entry, dict):
-                    entries.append(entry)
-        except OSError:
-            continue
+        entries = _pending_jsonl_entries(value['text'])
         return {
             'scope': 'training_only',
             'path': str(path),
             'entries': entries,
+            'truncated': value['truncated'],
         }
     return None
 
@@ -2212,8 +3172,104 @@ def vast_l4fix4_snapshot():
         }
 
 
+def rlm27_earlycode_recovery_snapshot():
+    """Return the read-only host projection for the current direct-RLM run."""
+    try:
+        from watch_opencode_rlm_public_run import snapshot as observer_snapshot
+
+        control = Path(RLM27_EARLYCODE_RECOVERY_CONTROL)
+        preparation = Path(RLM27_EARLYCODE_RECOVERY_PREPARATION) / 'bundle'
+        plan = control / 'PLAN.json'
+        challenges = control / 'challenges.json'
+        if not plan.is_file():
+            plan = preparation / 'PLAN.json'
+        if not challenges.is_file():
+            challenges = preparation / 'challenges.json'
+        result = observer_snapshot(
+            run_id=RLM27_EARLYCODE_RECOVERY_RUN_ID,
+            plan_path=plan,
+            challenges_path=challenges,
+            archive_root=Path(RLM27_EARLYCODE_RECOVERY_ARCHIVE),
+            control_root=control,
+            solutions_path=ROOT / 'data/arc-agi-2_evaluation_solutions.json',
+        )
+        # The shared observer also serves sequential teacher/coder routes and
+        # leaves their generic timing prose in the live document.  This route
+        # is a single direct text arm: keep the numeric clock unchanged but
+        # state exactly what its root STARTED interval covers.
+        timing = result.get('timing') if isinstance(result.get('timing'), dict) else None
+        if isinstance(timing, dict):
+            timing['pipeline_time_basis'] = (
+                'local observation minus root STARTED; includes direct model '
+                'startup, generation, and cleanup'
+            )
+        next_path = control / 'NEXT_EXPERIMENT.json'
+        if next_path.is_file():
+            result['next_experiments'] = [json.loads(next_path.read_text())]
+        salvage_path = control / 'HOST_SALVAGE_SCORE_CURVE.json'
+        if salvage_path.is_file() and result.get('treatment', {}).get('candidate_salvage_shadow'):
+            result['candidate_salvage'] = json.loads(salvage_path.read_text())
+        telemetry_path = control / 'RUNTIME_TELEMETRY.json'
+        if telemetry_path.is_file():
+            result['runtime_telemetry'] = json.loads(telemetry_path.read_text())
+        return result
+    except Exception as exc:
+        return {
+            'schema_version': 'opencode-rlm-public-run-observer-v1',
+            'run': 'rlm27earlycoderecovery',
+            'run_id': RLM27_EARLYCODE_RECOVERY_RUN_ID,
+            'title': 'PUBLIC EVALUATION · direct27B RLM · executable hypothesis first · initial training repair · random15',
+            'variant': 'direct27B RLM · executable hypothesis first · initial training repair',
+            'variant_key': 'initial_candidate_training_repair',
+            'treatment': {
+                'terminal_artifact_recovery': False,
+                'max_unmodified_solver_steps': 6,
+                'no_write_rescue_max_steps': 0,
+                'no_write_rescue_timeout': 'inf',
+                'initial_candidate_training_repair': {
+                    'enabled': True,
+                    'natural_nonstub_only': True,
+                    'same_session': True,
+                    'training_only_feedback': True,
+                    'variant': 'xhigh',
+                },
+                'initial_root_thinking_retained': True,
+                'helpers_unchanged': True,
+            },
+            'scope': 'PUBLIC EVALUATION',
+            'metadata_revision': 'executable-first-plus-failed-nonstub-training-repair-v1',
+            'status': 'unavailable',
+            'state': {'name': 'unavailable', 'active': False, 'final': False},
+            'expected_tasks': 15,
+            'expected_queries': 23,
+            'completed_tasks': 0,
+            'completed_queries': 0,
+            'rows': [],
+            'official_top1_points': None,
+            'official_top2_points': None,
+            'completed_official_top1_points': None,
+            'completed_official_top2_points': None,
+            'budget': {
+                'solver_cutoff_seconds': 990.0,
+                'startup_inclusive_acceptance_seconds': 1049.0468481779099,
+                'shutdown_records_reserve_seconds': 59.04684817790985,
+                'status': 'unknown',
+            },
+            'prepared': False,
+            'plan_valid': False,
+            'archive_root': str(RLM27_EARLYCODE_RECOVERY_ARCHIVE),
+            'provenance': 'Host observer unavailable; no score is displayed.',
+            'warning': f'{type(exc).__name__}: {exc}',
+        }
+
+
 def research_task_detail(run, arm, task_id):
     """Local dashboard-only boards and traces; never consumed by inference."""
+    if run in ('qwen38swift', 'qwen38base'):
+        expected_arm = 'swift' if run == 'qwen38swift' else 'base'
+        if arm != expected_arm:
+            raise ValueError('GH200 run arm mismatch')
+        return qwen38_gh200_detail(arm, task_id)
     names = {'tooldelivery': 'opencode_tool_delivery_training15_20260907',
              'native9b': 'opencode_9b_native_training15_20260907',
              'originalrandom': 'opencode_original_random_eval15_control_20260907',
@@ -2256,7 +3312,24 @@ def research_task_detail(run, arm, task_id):
              'pseudocodecrossmodelpublic': PSEUDOCODE_CROSSMODEL_PUBLIC_CONTROL_NAME,
              'pseudocoderecoverypublic': 'opencode_rlm_pseudocode_recovery_coders_random15_20260909',
              'singlecallteachercoders': SINGLE_CALL_TEACHER_CODERS_RUN_ID,
-             'rlmeval': current_rlm_eval_name()}
+             'teacheranalysis9b': TEACHER_ANALYSIS_9B_RUN_ID,
+             'teacheranalysis27b': TEACHER_ANALYSIS_27B_RUN_ID,
+             'teacheranalysis27btoolfirst': TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID,
+             'teacheranalysis27brecovery': TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID,
+             'teacheranalysis27brecoverytoolfirst': TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID,
+             'rlm27earlycoderecovery': RLM27_EARLYCODE_RECOVERY_RUN_ID,
+             'rlm27commitonly': RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID,
+             'rlm27step12': RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID,
+             'rlm27initialtrainingrepair': RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_RUN_ID,
+             'rlm27textonlyv2': RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID,
+             'rlm27executablefirst': RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID,
+             'rlmeval': current_rlm_eval_name(),
+             'originalcurrentsource': ORIGINAL_CURRENT_SOURCE_RUN_ID,
+             'originalseed09': ORIGINAL_CURRENT_SOURCE_SEED09_RUN_ID,
+             'earlyrescue2': EARLY_RESCUE2_RUN_ID,
+             'originalfull120': ORIGINAL_FULL120_RUN_ID,
+             'rlm30current': rlm30_dashboard_selection()[0],
+             'originalfull120stage1200': ORIGINAL_FULL120_STAGE1200_RUN_ID}
     if run not in names:
         raise ValueError('Unknown research run')
     control = ROOT / 'eval_out' / names[run]
@@ -2264,6 +3337,24 @@ def research_task_detail(run, arm, task_id):
         control = Path('/media/jcole75/8T/arc2026-runs') / names[run]
     if run == 'singlecallteachercoders':
         control = _single_call_teacher_control_root()
+    if run == 'teacheranalysis9b':
+        control = TEACHER_ANALYSIS_9B_CONTROL
+    if run == 'teacheranalysis27b':
+        control = TEACHER_ANALYSIS_27B_CONTROL
+    if run == 'teacheranalysis27btoolfirst':
+        control = TEACHER_ANALYSIS_27B_TOOLFIRST_CONTROL
+    if run == 'teacheranalysis27brecovery':
+        control = TEACHER_ANALYSIS_27B_RECOVERY_CONTROL
+    if run == 'rlm27earlycoderecovery':
+        control = RLM27_EARLYCODE_RECOVERY_CONTROL
+    if run == 'rlm27commitonly':
+        control = RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_CONTROL
+    if run == 'rlm27step12':
+        control = RLM27_EARLYCODE_RECOVERY_STEP12_CONTROL
+    if run == 'rlm27textonlyv2':
+        control = RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_CONTROL
+    if run == 'rlm27executablefirst':
+        control = RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_CONTROL
     native_compaction_run = run in (
         'rlmnativecompactioncontrol', 'rlmnativecompactiontreatment',
     )
@@ -2281,6 +3372,14 @@ def research_task_detail(run, arm, task_id):
     tasks = (_nvarc_challenges(control)[0] if run == 'nvarc'
              else _crossmodel_panel(control, _crossmodel_plan()[1])[0]
              if run == 'pseudocodecrossmodel'
+             else read(TEACHER_ANALYSIS_9B_PREPARATION / 'bundle/challenges.json') or {}
+             if run == 'teacheranalysis9b'
+             else read((TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_PREPARATION if run == 'teacheranalysis27brecoverytoolfirst'
+                        else TEACHER_ANALYSIS_27B_TOOLFIRST_PREPARATION if run == 'teacheranalysis27btoolfirst'
+                        else TEACHER_ANALYSIS_27B_RECOVERY_PREPARATION if run == 'teacheranalysis27brecovery'
+                        else TEACHER_ANALYSIS_27B_PREPARATION) / 'bundle/challenges.json') or {}
+             if run in ('teacheranalysis27b', 'teacheranalysis27btoolfirst',
+                        'teacheranalysis27brecovery', 'teacheranalysis27brecoverytoolfirst')
              else read(control / 'bundle/challenges.json') or {}
              if run in ('pseudocodecrossmodelpublic', 'singlecallteachercoders')
              else read(ROOT / 'eval_out/opencode_rlm_matched_public_pairs_20260908' /
@@ -2310,6 +3409,33 @@ def research_task_detail(run, arm, task_id):
                    )[0]
              if run in ('rlmall9bpublic', 'rlmall9bautonomouspublic', 'rlm27bautonomouspublic', 'rlmnonthinkingpublic', 'rlmvisionpublic')
              else read(control / 'bundle/challenges.json') or {})
+    if run in (
+        'rlm27earlycoderecovery',
+        'rlm27commitonly',
+        'rlm27step12',
+        'rlm27initialtrainingrepair',
+        'rlm27textonlyv2',
+        'rlm27executablefirst',
+    ):
+        direct_preparation = (
+            RLM27_EARLYCODE_RECOVERY_PREPARATION
+            if run == 'rlm27earlycoderecovery'
+            else RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_PREPARATION
+            if run == 'rlm27commitonly'
+            else RLM27_EARLYCODE_RECOVERY_STEP12_PREPARATION
+            if run == 'rlm27step12'
+            else RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_PREPARATION
+            if run == 'rlm27initialtrainingrepair'
+            else RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_PREPARATION
+            if run == 'rlm27textonlyv2'
+            else Path(
+                '/media/jcole75/8T/arc2026-runs/'
+                + RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID + '_prepared'
+            )
+        )
+        tasks = read(direct_preparation / 'bundle/challenges.json') or tasks
+    if run == 'rlm30current':
+        tasks = read(control / 'challenges.json') or {}
     if native_compaction_run or early_hypothesis_run:
         # Native pair controls use the same frozen prompt-only challenge file
         # as the dashboard arm, while the run-specific archive is selected
@@ -2337,6 +3463,24 @@ def research_task_detail(run, arm, task_id):
                    else RLM_NATIVE_COMPACTION_TREATMENT_ARCHIVE)
         if _early_path_has_symlink(archive):
             raise ValueError('Native compaction archive crosses a symlink')
+        external_tail_stop = _native_compaction_external_tail_stop(
+            archive,
+            expected_run_id=expected_run_id,
+            task_ids=tasks.keys(),
+        )
+        execution_observation = _native_compaction_execution_observation(
+            expected_run_id=expected_run_id,
+            expected_plan_sha256=_native_repl_plan_hash(plan_path),
+            task_ids=tasks.keys(),
+        )
+        observed_execution_tokens = (
+            execution_observation.get('tasks', {}).get(str(task_id))
+            if execution_observation.get('valid') else None
+        )
+        externally_censored = bool(
+            external_tail_stop.get('valid')
+            and str(external_tail_stop.get('task_id')) == str(task_id)
+        )
         record_dir = archive / 'text' / 'pilot'
         records_payload = read(record_dir / 'records.json') or {}
         raw_records = records_payload.get('records') if isinstance(records_payload, dict) else []
@@ -2384,6 +3528,30 @@ def research_task_detail(run, arm, task_id):
             'source': record.get('solver_source_final') or record.get('source'),
             'tool_trace': record.get('tool_trace'),
             'error': record.get('error'),
+            'tokens': observed_execution_tokens,
+            'observed_execution_tokens': observed_execution_tokens,
+            'execution_observation': {
+                key: execution_observation.get(key)
+                for key in (
+                    'present', 'valid', 'path', 'source_sha256', 'task_count',
+                    'deduplicated_step_count', 'duplicate_step_count',
+                    'malformed_step_count', 'incomplete', 'reason',
+                )
+            },
+            'status': ('externally_stopped_censored' if externally_censored else
+                       ('complete' if record else 'pending')),
+            'external_tail_stop': external_tail_stop if externally_censored else None,
+            'externally_censored': externally_censored,
+            'natural_completion_time_claim_allowed': (
+                False if externally_censored else None
+            ),
+            'final_duration_is_natural_completion': (
+                False if externally_censored else None
+            ),
+            'duration_basis': (
+                'external stop time; not natural completion'
+                if externally_censored else None
+            ),
             'training_ok': record.get('training_ok_final', record.get('training_ok')),
             'training_repl_journal': read_training_repl_journal(record_dir, task_id),
             'rlm': record.get('rlm'),
@@ -2472,6 +3640,289 @@ def research_task_detail(run, arm, task_id):
             'concurrency': plan.get('concurrency'),
             'generated_utc': record.get('generated_utc'),
         }
+    if run in (
+        'rlm27earlycoderecovery',
+        'rlm27commitonly',
+        'rlm27step12',
+        'rlm27initialtrainingrepair',
+        'rlm27textonlyv2',
+        'rlm27executablefirst',
+    ):
+        if arm != 'text':
+            raise ValueError('Unknown direct-RLM arm')
+        direct_control = (
+            RLM27_EARLYCODE_RECOVERY_CONTROL
+            if run == 'rlm27earlycoderecovery'
+            else RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_CONTROL
+            if run == 'rlm27commitonly'
+            else RLM27_EARLYCODE_RECOVERY_STEP12_CONTROL
+            if run == 'rlm27step12'
+            else RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_CONTROL
+            if run == 'rlm27initialtrainingrepair'
+            else RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_CONTROL
+            if run == 'rlm27textonlyv2'
+            else RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_CONTROL
+        )
+        direct_preparation = (
+            RLM27_EARLYCODE_RECOVERY_PREPARATION
+            if run == 'rlm27earlycoderecovery'
+            else RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_PREPARATION
+            if run == 'rlm27commitonly'
+            else RLM27_EARLYCODE_RECOVERY_STEP12_PREPARATION
+            if run == 'rlm27step12'
+            else RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_PREPARATION
+            if run == 'rlm27initialtrainingrepair'
+            else RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_PREPARATION
+            if run == 'rlm27textonlyv2'
+            else Path(
+                '/media/jcole75/8T/arc2026-runs/'
+                + RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID + '_prepared'
+            )
+        )
+        direct_run_id = (
+            RLM27_EARLYCODE_RECOVERY_RUN_ID
+            if run == 'rlm27earlycoderecovery'
+            else RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID
+            if run == 'rlm27commitonly'
+            else RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID
+            if run == 'rlm27step12'
+            else RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_RUN_ID
+            if run == 'rlm27initialtrainingrepair'
+            else RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID
+            if run == 'rlm27textonlyv2'
+            else RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID
+        )
+        direct_archive = (
+            RLM27_EARLYCODE_RECOVERY_ARCHIVE
+            if run == 'rlm27earlycoderecovery'
+            else RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_ARCHIVE
+            if run == 'rlm27commitonly'
+            else RLM27_EARLYCODE_RECOVERY_STEP12_ARCHIVE
+            if run == 'rlm27step12'
+            else RLM27_EARLYCODE_RECOVERY_INITIAL_TRAINING_REPAIR_ARCHIVE
+            if run == 'rlm27initialtrainingrepair'
+            else RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_ARCHIVE
+            if run == 'rlm27textonlyv2'
+            else RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_ARCHIVE
+        )
+        archive = Path(direct_archive)
+        record_dir = archive / 'text' / 'pilot'
+        records_payload = read(record_dir / 'records.json') or {}
+        raw_records = records_payload.get('records') if isinstance(records_payload, dict) else []
+        raw_records = raw_records if isinstance(raw_records, list) else []
+        task_records = [row for row in raw_records
+                        if isinstance(row, dict) and str(row.get('task_id')) == str(task_id)]
+        submission = read(record_dir / 'submission.json') or {}
+        attempts = submission.get(task_id) if isinstance(submission, dict) else None
+        attempts = attempts if isinstance(attempts, list) else []
+        expected = len(tasks[task_id].get('test') or [])
+        if len(attempts) < expected:
+            by_index = {
+                int(row.get('test_index')): row for row in task_records
+                if row.get('test_index') is not None
+            }
+            attempts = [
+                {'attempt_1': by_index[index].get('attempt_1') if index in by_index else None,
+                 'attempt_2': by_index[index].get('attempt_2') if index in by_index else None}
+                for index in range(expected)
+            ]
+        candidates = [row.get('attempt_1') if isinstance(row, dict) else None
+                      for row in attempts]
+        record = next((row for row in task_records if row.get('test_index') == 0),
+                      task_records[0] if task_records else {})
+        terminal = any((archive / marker).is_file() for marker in ('TERMINAL', 'COMPLETED'))
+        solutions = read(ROOT / 'data/arc-agi-2_evaluation_solutions.json') or {} if terminal else {}
+        artifacts = _pending_task_artifacts(record_dir, task_id)
+        training_repl_journal = read_training_repl_journal(record_dir, task_id)
+        if training_repl_journal is None:
+            training_repl_journal = artifacts.get('training_repl_journal')
+        has_record = bool(task_records)
+        expected_query_count = len(tasks[task_id].get('test') or [])
+        recorded_indices = {
+            row.get('test_index') for row in task_records
+            if isinstance(row.get('test_index'), int)
+            and not isinstance(row.get('test_index'), bool)
+        }
+        records_complete = bool(expected_query_count) and all(
+            index in recorded_indices for index in range(expected_query_count)
+        )
+        # A worker record says that model output exists; the immutable host
+        # checkpoint says whether the complete task was actually scored.  A
+        # live checkpoint is valid evidence for an interim score, even before
+        # the run's terminal marker.  Keep the record requirement so a
+        # checkpoint cannot make a missing/censored worker look complete.
+        host_score = _host_checkpoint_task_score(archive, arm, task_id)
+        host_score_complete = bool(host_score and host_score.get('complete'))
+        scored = bool(records_complete and host_score_complete)
+        top1_points = host_score.get('top1_points') if scored else None
+        top2_points = host_score.get('top2_points') if scored else None
+        score_outcome = None
+        if scored and top2_points is not None:
+            try:
+                top2_value = float(top2_points)
+            except (TypeError, ValueError):
+                top2_value = None
+            if top2_value is not None:
+                score_outcome = (
+                    'pass' if math.isclose(top2_value, 1.0) else
+                    'partial' if top2_value > 0.0 else 'fail'
+                )
+        # A terminal run can still lack a task record when the global budget
+        # censors that worker.  Keep that state visibly distinct from a normal
+        # completed record: the source/event fallback is useful for debugging,
+        # but it is not a prediction and cannot receive an official score.
+        task_status = 'complete' if scored else ('censored' if terminal and not has_record else 'pending')
+        task_score_status = (
+            'official_equivalent_available' if scored and terminal else
+            'interim' if scored else
+            'censored_unscored' if terminal else 'pending_unscored'
+        )
+        fallback_source = artifacts.get('solver_source')
+        fallback_events = artifacts.get('events') or None
+        fallback_output = artifacts.get('raw_stdout')
+        plan_path = Path(direct_control) / 'PLAN.json'
+        if not plan_path.is_file():
+            plan_path = Path(direct_preparation) / 'bundle/PLAN.json'
+        plan = read(plan_path) or {}
+        return {
+            'schema_version': 'opencode-rlm-public-task-detail-v1',
+            'run': run,
+            'run_id': direct_run_id,
+            'arm': arm,
+            'task_id': task_id,
+            'task': tasks[task_id],
+            'candidates': candidates,
+            'rlm_attempts': attempts,
+            'provenance': (
+                'Public EVALUATION task · direct Qwen3.8-27B text RLM; '
+                'host-only labels and immutable full-panel scoring'
+            ),
+            'gold': solutions.get(task_id),
+            'prompts': {'solver': record.get('prompt')} if record.get('prompt') else {},
+            'reasoning': record.get('reasoning'),
+            'output': record.get('content') or fallback_output,
+            'source': record.get('solver_source_final') or record.get('source') or fallback_source,
+            'tool_trace': record.get('tool_trace') or fallback_events,
+            'error': record.get('error') or artifacts.get('stderr'),
+            'training_ok': record.get('training_ok_final', record.get('training_ok')),
+            'training_repl_journal': training_repl_journal,
+            'rlm': record.get('rlm'),
+            'helper_stages': [stage for stage in (record.get('stages') or [])
+                             if isinstance(stage, dict) and stage.get('depth') == 1],
+            'tokens': record.get('tokens') or record.get('usage'),
+            'seconds': record.get('seconds'),
+            'status': task_status,
+            'provisional': not scored,
+            'records_complete': records_complete,
+            'scored': scored,
+            'score_status': task_score_status,
+            'official_score_claim': bool(scored and terminal),
+            'official_equivalent_top1_points': top1_points,
+            'official_equivalent_top2_points': top2_points,
+            'top1_points': top1_points,
+            'top2_points': top2_points,
+            'score_outcome': score_outcome,
+            'host_score_checkpoint': host_score,
+            'query_labels_released': bool(terminal),
+            'artifact_status': (
+                'live_provisional' if artifacts.get('available') and not has_record else
+                'record_backed' if has_record else 'unavailable'
+            ),
+            'artifacts': artifacts,
+            'plan_path': str(plan_path),
+            'archive_root': str(archive),
+            'concurrency': plan.get('concurrency'),
+            'generated_utc': record.get('generated_utc'),
+        }
+    if run in ('originalcurrentsource', 'originalseed09', 'earlyrescue2',
+               'originalfull120', 'originalfull120stage1200', 'rlm30current'):
+        if arm not in ('original', 'text'):
+            raise ValueError('Unknown current-source original arm')
+        # The current-source observer archives one record per public query
+        # under original/pilot.  Keep this route read-only and use the frozen
+        # local challenge/solution files only for dashboard rendering.
+        archive = RESEARCH_ARCHIVE_ROOT / names[run]
+        current_arm = ('original' if run == 'rlm30current' and names[run] in
+                       (ORIGINAL_DISJOINT30_RUN_ID, ORIGINAL_CHALLENGEORDER30_RUN_ID)
+                       else 'text' if run == 'rlm30current' else 'original')
+        record_dir = archive / current_arm / 'pilot'
+        records_payload = read(record_dir / 'records.json') or {}
+        raw_records = records_payload.get('records') if isinstance(records_payload, dict) else []
+        raw_records = raw_records if isinstance(raw_records, list) else []
+        task_records = [row for row in raw_records
+                        if isinstance(row, dict) and str(row.get('task_id')) == str(task_id)]
+        expected = len(tasks[task_id].get('test') or [])
+        submission = read(record_dir / 'submission.json') or {}
+        attempts = submission.get(task_id) if isinstance(submission, dict) else None
+        attempts = attempts if isinstance(attempts, list) else []
+        if len(attempts) < expected:
+            by_index = {
+                int(row.get('test_index')): row for row in task_records
+                if row.get('test_index') is not None
+            }
+            attempts = [
+                {
+                    'attempt_1': by_index[index].get('attempt_1') if index in by_index else None,
+                    'attempt_2': by_index[index].get('attempt_2') if index in by_index else None,
+                }
+                for index in range(expected)
+            ]
+        candidates = [row.get('attempt_1') if isinstance(row, dict) else None
+                      for row in attempts]
+        record = next((row for row in task_records if row.get('test_index') == 0),
+                      task_records[0] if task_records else {})
+        prompts = {'solver': record.get('prompt')} if record.get('prompt') else {}
+        reasoning_parts = [str(row.get('reasoning') or '') for row in task_records
+                           if row.get('reasoning')]
+        output_parts = [str(row.get('content') or '') for row in task_records
+                        if row.get('content')]
+        source = next((row.get('solver_source_final') or row.get('source')
+                       for row in reversed(task_records)
+                       if row.get('solver_source_final') or row.get('source')), None)
+        errors = [str(row.get('error')) for row in task_records if row.get('error')]
+        plan = read(control / 'PLAN.json') or {}
+        return {
+            'schema_version': 'opencode-original-current-source-task-detail-v1',
+            'task_id': task_id,
+            'run': run,
+            'run_id': names[run],
+            'arm': current_arm,
+            'task': tasks[task_id],
+            'candidates': candidates,
+            'rlm_attempts': attempts,
+            'provenance': (
+                ('Public EVALUATION · fixed seed-20260912 disjoint 30-task panel · '
+                 + ('original 27B OpenCode' if names[run] in (
+                     ORIGINAL_DISJOINT30_RUN_ID, ORIGINAL_CHALLENGEORDER30_RUN_ID)
+                    else '27B RLM') + '; labels host-side'
+                 if names[run] in (ORIGINAL_DISJOINT30_RUN_ID, ORIGINAL_CHALLENGEORDER30_RUN_ID,
+                                   RLM30_BATCH8192_RUN_ID,
+                                   RLM30_CTX65_C16_DISJOINT_RUN_ID,
+                                   RLM30_CTX65_C16_SJF_RUN_ID) else
+                 'Public EVALUATION · fixed seed-1846 30-task prefix · 27B RLM; labels host-side')
+                if run == 'rlm30current' else
+                'Public EVALUATION task · fresh original OpenCode policy using the '
+                'current matched executable source · random15; labels remain host-side'
+            ),
+            'gold': (read(ROOT / 'data/arc-agi-2_evaluation_solutions.json') or {}).get(task_id),
+            'prompts': prompts,
+            'reasoning': '\n\n'.join(reasoning_parts) or None,
+            'output': '\n\n'.join(output_parts) or None,
+            'source': source,
+            'tool_trace': record.get('tool_trace'),
+            'error': '\n\n'.join(errors) or None,
+            'training_ok': record.get('training_ok_final', record.get('training_ok')),
+            'training_repl_journal': None,
+            'rlm': record.get('rlm'),
+            'helper_stages': [stage for stage in (record.get('stages') or [])
+                             if isinstance(stage, dict) and stage.get('depth') == 1],
+            'seconds': record.get('seconds'),
+            'tokens': record.get('tokens') or record.get('usage'),
+            'plan_path': str(control / 'PLAN.json'),
+            'archive_root': str(archive),
+            'concurrency': plan.get('concurrency'),
+            'generated_utc': record.get('generated_utc'),
+        }
     if run == 'nvarc':
         if arm not in ('nvarc', 'replacement2', 'qwen4b'):
             raise ValueError('Unknown NVARC arm')
@@ -2496,6 +3947,133 @@ def research_task_detail(run, arm, task_id):
             'error': None,
             'training_ok': None,
             'training_repl_journal': None,
+        }
+    if run == 'teacheranalysis9b':
+        if arm != 'coder9':
+            raise ValueError('Unknown teacher-analysis coder stage')
+        archive = Path(TEACHER_ANALYSIS_9B_ARCHIVE)
+        stage_root = archive / 'coder9'
+        if _early_path_has_symlink(stage_root):
+            raise ValueError('Teacher-analysis coder path crosses a symlink')
+        teacher_stage_output = lambda root: root
+        try:
+            from observe_opencode_rlm_pseudocode_crossmodel_public_random15 import (
+                _record_map as teacher_record_map,
+                _records_payload as teacher_records_payload,
+                _stage_output as teacher_stage_output,
+            )
+            record = teacher_record_map(teacher_records_payload(stage_root)).get(task_id) or {}
+        except Exception:
+            record = {}
+        output_root = teacher_stage_output(stage_root)
+        submission = read(output_root / 'submission.json')
+        attempts = submission.get(task_id) if isinstance(submission, dict) else None
+        attempts = attempts if isinstance(attempts, list) else []
+        expected = len(tasks[task_id].get('test') or [])
+        candidates = [item.get('attempt_1') if isinstance(item, dict) else None
+                      for item in attempts]
+        if not candidates and isinstance(record.get('attempt_1'), list):
+            candidates = record.get('attempt_1')
+        # The coder's top-level usage is often an empty compatibility field;
+        # the measured provider usage lives under stages[].model_result.usage.
+        # Reuse the dashboard's nested-stage extractor so task details expose
+        # the same accounting as the current-run table.
+        usage = _crossmodel_usage(record)
+        return {
+            'schema_version': 'opencode-teacher-analysis-9b-task-detail-v1',
+            'task_id': task_id, 'run': run, 'run_id': TEACHER_ANALYSIS_9B_RUN_ID,
+            'arm': arm, 'task': tasks[task_id], 'candidates': candidates,
+            'rlm_attempts': attempts,
+            'provenance': (
+                'Public EVALUATION task · 9B coder using frozen 27B teacher-analysis '
+                'context; labels remain host-side'
+            ),
+            'gold': (read(ROOT / 'data/arc-agi-2_evaluation_solutions.json') or {}).get(task_id),
+            'prompts': {'solver': record.get('prompt')} if record.get('prompt') else {},
+            'reasoning': record.get('reasoning') or '\n\n'.join(
+                stage.get('reasoning') or '' for stage in record.get('stages') or []
+                if isinstance(stage, dict)
+            ),
+            'output': record.get('content'),
+            'source': record.get('solver_source_final') or record.get('source'),
+            'tool_trace': record.get('tool_trace'), 'error': record.get('error'),
+            'training_ok': record.get('training_ok_final', record.get('training_ok')),
+            'training_repl_journal': None, 'rlm': record.get('rlm'),
+            'helper_stages': [stage for stage in (record.get('stages') or [])
+                             if isinstance(stage, dict) and stage.get('depth') == 1],
+            'tokens': usage,
+            'seconds': record.get('seconds', record.get('elapsed_seconds')),
+            'archive_root': str(archive), 'records_path': str(output_root / 'records.json'),
+            'submission_path': str(output_root / 'submission.json'),
+        }
+    if run in ('teacheranalysis27b', 'teacheranalysis27btoolfirst',
+               'teacheranalysis27brecovery', 'teacheranalysis27brecoverytoolfirst'):
+        if arm != 'coder27':
+            raise ValueError('Unknown teacher-analysis coder stage')
+        recovery_toolfirst = run == 'teacheranalysis27brecoverytoolfirst'
+        toolfirst = run in ('teacheranalysis27btoolfirst', 'teacheranalysis27brecoverytoolfirst')
+        recovery = run in ('teacheranalysis27brecovery', 'teacheranalysis27brecoverytoolfirst')
+        run_id = (TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID if recovery_toolfirst
+                  else TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID if toolfirst
+                  else TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID if recovery
+                  else TEACHER_ANALYSIS_27B_RUN_ID)
+        archive = Path(TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_ARCHIVE if recovery_toolfirst
+                       else TEACHER_ANALYSIS_27B_TOOLFIRST_ARCHIVE if toolfirst
+                       else TEACHER_ANALYSIS_27B_RECOVERY_ARCHIVE if recovery
+                       else TEACHER_ANALYSIS_27B_ARCHIVE)
+        stage_root = archive / 'coder27'
+        if _early_path_has_symlink(stage_root):
+            raise ValueError('Teacher-analysis coder path crosses a symlink')
+        teacher_stage_output = lambda root: root
+        try:
+            from observe_opencode_rlm_pseudocode_crossmodel_public_random15 import (
+                _record_map as teacher_record_map,
+                _records_payload as teacher_records_payload,
+                _stage_output as teacher_stage_output,
+            )
+            record = teacher_record_map(teacher_records_payload(stage_root)).get(task_id) or {}
+        except Exception:
+            record = {}
+        output_root = teacher_stage_output(stage_root)
+        submission = read(output_root / 'submission.json')
+        attempts = submission.get(task_id) if isinstance(submission, dict) else None
+        attempts = attempts if isinstance(attempts, list) else []
+        expected = len(tasks[task_id].get('test') or [])
+        candidates = [item.get('attempt_1') if isinstance(item, dict) else None
+                      for item in attempts]
+        if not candidates and isinstance(record.get('attempt_1'), list):
+            candidates = record.get('attempt_1')
+        # The coder's top-level usage is often an empty compatibility field;
+        # the measured provider usage lives under stages[].model_result.usage.
+        # Reuse the dashboard's nested-stage extractor so task details expose
+        # the same accounting as the current-run table.
+        usage = _crossmodel_usage(record)
+        return {
+            'schema_version': 'opencode-teacher-analysis-27b-task-detail-v1',
+            'task_id': task_id, 'run': run, 'run_id': run_id,
+            'arm': arm, 'task': tasks[task_id], 'candidates': candidates,
+            'rlm_attempts': attempts,
+            'provenance': (
+                'Public EVALUATION task · 27B coder using frozen 27B teacher-analysis '
+                f"context ({'recovery + early executable' if recovery_toolfirst else 'tool-first' if toolfirst else 'recovery' if recovery else 'standard'}); labels remain host-side"
+            ),
+            'gold': (read(ROOT / 'data/arc-agi-2_evaluation_solutions.json') or {}).get(task_id),
+            'prompts': {'solver': record.get('prompt')} if record.get('prompt') else {},
+            'reasoning': record.get('reasoning') or '\n\n'.join(
+                stage.get('reasoning') or '' for stage in record.get('stages') or []
+                if isinstance(stage, dict)
+            ),
+            'output': record.get('content'),
+            'source': record.get('solver_source_final') or record.get('source'),
+            'tool_trace': record.get('tool_trace'), 'error': record.get('error'),
+            'training_ok': record.get('training_ok_final', record.get('training_ok')),
+            'training_repl_journal': None, 'rlm': record.get('rlm'),
+            'helper_stages': [stage for stage in (record.get('stages') or [])
+                             if isinstance(stage, dict) and stage.get('depth') == 1],
+            'tokens': usage,
+            'seconds': record.get('seconds', record.get('elapsed_seconds')),
+            'archive_root': str(archive), 'records_path': str(output_root / 'records.json'),
+            'submission_path': str(output_root / 'submission.json'),
         }
     if run in ('pseudocodecrossmodelpublic', 'pseudocoderecoverypublic', 'singlecallteachercoders'):
         if run == 'pseudocoderecoverypublic' and arm not in ('coder27', 'coder9'):
@@ -3489,7 +5067,7 @@ def gh200_rlm_matched_public_pairs_snapshot():
         'pairs': pairs, 'current_pair': current,
         'target': {'official_top2_rate': 0.40,
                    'runtime_fraction_of_original': 0.50},
-        'provenance': 'PUBLIC EVALUATION matched original-vs-RLM pairs; host-only official-equivalent scoring.',
+        'provenance': 'PUBLIC EVALUATION matched original-vs-RLM pairs; host-only output-weighted score receipts and separate task-macro diagnostics.',
     }
 
 
@@ -4941,7 +6519,7 @@ def single_call_teacher_coders_public_snapshot():
             ),
         })
         result['source']['challenge_sha256'] = binding['challenge_sha256']
-        return result
+        return _apply_queue_deferred(result, control, run_id)
 
     stage_status = status if receipt_valid else 'prepared'
 
@@ -4972,7 +6550,7 @@ def single_call_teacher_coders_public_snapshot():
         fallback_stage('coder27', '27B OpenCode pseudocode coder'),
         fallback_stage('coder9', '9B OpenCode pseudocode coder'),
     ]
-    return {
+    return _apply_queue_deferred({
         **base,
         'status': status,
         'state': {'name': status, 'active': status in {'queued', 'running'}, 'final': False},
@@ -5001,6 +6579,680 @@ def single_call_teacher_coders_public_snapshot():
                    'pipeline_elapsed_frozen': False,
                    'pipeline_time_basis': 'unavailable before a dispatched source clock',
                    'stage_timings': {}, 'stage_comparison_eligible': True},
+    }, control, run_id)
+
+
+def _teacher_analysis_9b_dispatch(control, plan_path, plan):
+    """Find a matching explicit dispatch receipt for the teacher->9B run."""
+    control = Path(control)
+    expected_run_id = TEACHER_ANALYSIS_9B_RUN_ID
+    try:
+        plan_sha = hashlib.sha256(Path(plan_path).read_bytes()).hexdigest()
+    except OSError:
+        plan_sha = None
+    expected_output = plan.get('remote_output') or plan.get('output')
+    first = ({}, False, False, 'No matching dispatch receipt exists.')
+    for filename in ('DISPATCH_RECEIPT.json', 'REMOTE_DISPATCH.json', 'REMOTE_DISPATCH_RECEIPT.json', 'QUEUE_RECEIPT.json'):
+        path = control / filename
+        receipt = read(path)
+        if not isinstance(receipt, dict):
+            continue
+        if first[2] is False:
+            first = (receipt, False, True, 'Dispatch receipt is present but does not bind the frozen run.')
+        try:
+            pid = int(receipt.get('controller_pid') or receipt.get('pid') or receipt.get('dispatcher_pid') or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        observed_output = (receipt.get('remote_run_root') or receipt.get('remote_output')
+                           or receipt.get('output'))
+        observed_plan = receipt.get('plan_sha256')
+        observed_challenge = receipt.get('challenge_sha256')
+        valid = bool(
+            str(receipt.get('run_id') or '') == expected_run_id and pid > 0
+            and (observed_plan is None or plan_sha is None or str(observed_plan) == plan_sha)
+            and (observed_challenge is None or str(observed_challenge) == str(
+                hashlib.sha256((Path(plan_path).parent / 'challenges.json').read_bytes()).hexdigest()
+            ))
+            and (observed_output is None or expected_output is None or str(observed_output) == str(expected_output))
+        )
+        if valid:
+            return receipt, True, True, 'Matching dispatch receipt verified.'
+    return first
+
+
+def _teacher_analysis_9b_enrich_rows(result, observer, archive):
+    """Add coder evidence omitted by older observer snapshots.
+
+    The observer's score projection is authoritative for status and points,
+    but its early snapshots predate the ``source_written`` column.  Recover
+    that display-only field from the mirrored records and use the same nested
+    ``stages[].model_result.usage`` extractor for tokens when necessary.
+    """
+    try:
+        stage_root = Path(archive) / 'coder9'
+        records = observer.base._record_map(observer.base._records_payload(stage_root))
+    except Exception:
+        records = {}
+
+    def enrich(rows):
+        if not isinstance(rows, list):
+            return
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            record = records.get(str(row.get('task_id') or ''))
+            if not record:
+                continue
+            if row.get('source_written') is None:
+                source_written = record.get('source_written')
+                if source_written is None:
+                    source_written = bool(record.get('solver_source_final') or record.get('source'))
+                row['source_written'] = bool(source_written)
+            usage = _crossmodel_usage(record)
+            if usage.get('available') and not row.get('tokens_available'):
+                row['tokens'] = {key: usage.get(key, 0) for key in ('prompt', 'completion', 'total')}
+                row['tokens_available'] = True
+                row['token_usage_incomplete'] = bool(usage.get('incomplete'))
+
+    # A live arm's default rows are placeholders until the host observer has
+    # published a task record.  Keep that distinction explicit: an absent
+    # per-task record is unreturned evidence, not a queued task.
+    def mark_unreturned(rows):
+        if not isinstance(rows, list) or str(result.get('status') or '').lower() != 'running':
+            return
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get('status') or '').lower() in {'queued', 'pending', 'pending_result'}:
+                row['status'] = 'unreturned'
+                row['score_status'] = 'pending'
+                row['unreturned_reason'] = (
+                    'No per-task live evidence has been published; the task may still be running.'
+                )
+
+    enrich(result.get('rows'))
+    mark_unreturned(result.get('rows'))
+    stage = result.get('current_stage_progress')
+    if isinstance(stage, dict):
+        enrich(stage.get('rows'))
+        mark_unreturned(stage.get('rows'))
+        if not isinstance(result.get('tokens'), dict) or not result['tokens'].get('available'):
+            tokens = stage.get('tokens')
+            if isinstance(tokens, dict) and tokens.get('available'):
+                result['tokens'] = dict(tokens)
+                result['total_tokens'] = tokens.get('total')
+    return result
+
+
+def _teacher_analysis_protocol_projection(result):
+    """Treat the frozen arm receipt as authoritative when root RESULT is absent."""
+    if not isinstance(result, dict):
+        return result
+    root_result_status = str(result.get('root_result_status') or '').lower()
+    if (root_result_status in {'', 'unknown', 'missing'}
+            and result.get('final_score_allowed') is True
+            and result.get('status') == 'complete'):
+        result['protocol_status'] = 'arm_authoritative'
+        result['protocol_warning'] = (
+            'This frozen controller does not emit generic root RESULT.json; '
+            'ARM_RECEIPT + COMPLETED + TERMINAL + the full host checkpoint are '
+            'authoritative for this completed arm.'
+        )
+    return result
+
+
+def teacher_analysis_to_9b_snapshot():
+    """Project the current GH200 public 27B-analysis -> 9B coder arm.
+
+    The local host observer owns task scoring.  This adapter intentionally
+    refuses to infer coder progress from the prepared bundle or from a stale
+    live file whose run/panel binding does not match the current hashfix1 run.
+    """
+    run_id = TEACHER_ANALYSIS_9B_RUN_ID
+    control = Path(TEACHER_ANALYSIS_9B_CONTROL)
+    preparation = Path(TEACHER_ANALYSIS_9B_PREPARATION)
+    plan_path = preparation / 'bundle/PLAN.json'
+    challenge_path = preparation / 'bundle/challenges.json'
+    base = {
+        'schema_version': 'opencode-teacher-analysis-9b-public-host-observer-v1',
+        'run': 'teacheranalysis9b', 'run_id': run_id,
+        'title': 'PUBLIC EVALUATION · 27B teacher analysis → 9B coder · random15',
+        'scope': 'PUBLIC EVALUATION', 'training_only': False,
+        'leaderboard_eligible': False, 'promotion_status': 'not_promoted',
+        'query_labels_deployed': False, 'query_outputs_available': False,
+        'final_score_allowed': False,
+    }
+    if not plan_path.is_file() or not challenge_path.is_file():
+        return {**base, 'status': 'unavailable',
+                'state': {'name': 'unavailable', 'active': False, 'final': False},
+                'reason': 'Teacher-analysis 9B frozen bundle is unavailable.'}
+    try:
+        import observe_opencode_teacher_analysis_to_9b_random15_20260909 as observer
+        plan, _challenges, task_ids, binding = observer.validate_public_binding(
+            plan_path, challenge_path, preparation / 'bundle/teacher_analysis_handoff.json',
+            run_id=run_id,
+        )
+    except Exception as exc:
+        return {**base, 'status': 'unavailable',
+                'state': {'name': 'unavailable', 'active': False, 'final': False},
+                'reason': f'Frozen teacher-analysis binding is invalid: {type(exc).__name__}: {exc}'}
+    receipt, receipt_valid, receipt_present, receipt_reason = _teacher_analysis_9b_dispatch(
+        control, plan_path, plan,
+    )
+    live = read(control / 'LIVE_STATUS.json')
+    live = live if isinstance(live, dict) else {}
+    live_source = live.get('source') if isinstance(live.get('source'), dict) else {}
+    live_valid = bool(
+        receipt_valid and live.get('run_id') == run_id
+        and live.get('schema_version') == getattr(observer, 'SCHEMA', None)
+        and str(live_source.get('challenge_sha256') or '') == str(binding['challenge_sha256'])
+    )
+    if not live_valid:
+        live = {}
+    receipt_status = str(receipt.get('status') or '').lower() if isinstance(receipt, dict) else ''
+    status = str(live.get('status') or (receipt_status if receipt_status in {'paused', 'queued'} else ('queued' if receipt_valid else 'prepared'))).lower()
+    if status not in {'prepared', 'paused', 'queued', 'running', 'complete', 'terminal_incomplete', 'budget_censored', 'failed'}:
+        status = 'queued' if receipt_valid else 'prepared'
+    try:
+        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    except OSError:
+        plan_digest = None
+    source = {
+        'kind': 'arc2_public_evaluation', 'panel': plan.get('panel', 'random15'),
+        'task_count': len(task_ids), 'query_count': binding['query_count'],
+        'task_ids': task_ids, 'challenge_sha256': binding['challenge_sha256'],
+        'teacher_analysis_handoff_sha256': binding['teacher_analysis_handoff_sha256'],
+        'query_labels_used_only_host_side': True, 'query_outputs_on_remote': False,
+        'solutions_in_generation_bundle': False, 'teacher_mode': 'analysis_context',
+        'archive_root': str(TEACHER_ANALYSIS_9B_ARCHIVE),
+        'remote_run_root': plan.get('remote_output') or plan.get('output'),
+        'plan_path': str(plan_path), 'preparation_root': str(preparation),
+        'observer_control_root': str(control),
+    }
+    if live:
+        result = {**base, **live}
+        for key, value in base.items():
+            result[key] = value
+        result.update({
+            'status': status,
+            'state': {'name': status, 'active': status in {'queued', 'running'},
+                      'final': status in {'complete', 'terminal_incomplete', 'failed'}},
+            'prepared': False, 'plan_valid': True, 'plan_sha256': plan_digest,
+            'dispatch_receipt_present': receipt_present,
+            'dispatch_receipt_valid': receipt_valid,
+        'dispatch_receipt_reason': receipt_reason,
+        'queue_status': receipt if receipt_present and str(receipt.get('status') or '').lower() == 'queued' else None,
+            'source': {**source, **(live.get('source') if isinstance(live.get('source'), dict) else {})},
+            'final_score_allowed': bool(live.get('final_score_allowed', False)),
+        })
+        result['source']['challenge_sha256'] = binding['challenge_sha256']
+        return _teacher_analysis_protocol_projection(
+            _teacher_analysis_9b_enrich_rows(result, observer, TEACHER_ANALYSIS_9B_ARCHIVE)
+        )
+
+    # Before the host observer has published its first snapshot, expose only
+    # the explicit queue state and static cost context.  No coder row or score
+    # is fabricated from teacher handoff metadata.
+    context = observer._teacher_context(plan, binding)
+    stage_status = status
+    rows = [{
+        'task_id': task_id, 'status': stage_status,
+        'query_count': len((_challenges.get(task_id) or {}).get('test') or []),
+        'completed_queries': 0, 'score_status': 'pending',
+        'official_equivalent_top1_points': None, 'official_equivalent_top2_points': None,
+        'tokens': {'prompt': 0, 'completion': 0, 'total': 0}, 'tokens_available': False,
+        'token_usage_incomplete': True,
+    } for task_id in task_ids]
+    stage = {
+        'name': 'coder9', 'label': '9B OpenCode coder · 27B teacher-analysis context',
+        'status': stage_status, 'complete': 0, 'completed_tasks': 0,
+        'observed_records_tasks': 0, 'task_count': len(task_ids), 'scoreable_tasks': 0,
+        'official_equivalent_top1_points': None, 'official_equivalent_top2_points': None,
+        'official_top1_points': None, 'official_top2_points': None, 'score_status': 'unavailable',
+        'tokens': {'prompt': 0, 'completion': 0, 'total': 0, 'available': False, 'incomplete': True},
+        'tokens_per_observed_task': None, 'rows': rows,
+    }
+    return {
+        **base, 'status': status,
+        'state': {'name': status, 'active': status in {'queued', 'running'}, 'final': False},
+        'prepared': not receipt_valid, 'plan_valid': True, 'plan_sha256': plan_digest,
+        'dispatch_receipt_present': receipt_present, 'dispatch_receipt_valid': receipt_valid,
+        'dispatch_receipt_reason': receipt_reason, 'receipt': receipt if receipt_valid else None,
+        'current_stage': 'coder9' if receipt_valid else None,
+        'current_stage_progress': stage, 'expected_tasks': len(task_ids),
+        'expected_queries': binding['query_count'], 'completed_tasks': 0,
+        'completed_queries': 0, 'observed_records_tasks': 0,
+        'stages': [stage], 'arms': [stage],
+        'rows': [{**row, 'stage': 'coder9', 'stage_label': stage['label'],
+                  'score_source': 'host_public_solutions'} for row in rows],
+        'official_top1_points': None, 'official_top2_points': None,
+        'completed_official_top1_points': None, 'completed_official_top2_points': None,
+        'score_status': 'unavailable', 'final_score_allowed': False,
+        'model': 'Qwen3.5-9B BF16', 'model_id': 'qwen35-9b',
+        'concurrency': int(plan.get('concurrency') or 15),
+        'teacher_context': context, 'teacher_charge': context, 'source': source,
+        'provenance': (
+            'PUBLIC EVALUATION fixed random15 (15 tasks / 23 queries). The 27B '
+            'teacher-analysis entries are context only and have no solve score; '
+            'coder scores begin only after the host observer publishes a coherent '
+            'submission/records checkpoint.'
+        ),
+    }
+
+
+def _teacher_analysis_27b_dispatch(control, plan_path, plan, *, expected_run_id=None):
+    """Find a matching explicit dispatch receipt for the teacher->27B run."""
+    control = Path(control)
+    expected_run_id = expected_run_id or TEACHER_ANALYSIS_27B_RUN_ID
+    try:
+        plan_sha = hashlib.sha256(Path(plan_path).read_bytes()).hexdigest()
+    except OSError:
+        plan_sha = None
+    expected_output = plan.get('remote_output') or plan.get('output')
+    first = ({}, False, False, 'No matching dispatch receipt exists.')
+    for filename in ('DISPATCH_RECEIPT.json', 'REMOTE_DISPATCH.json', 'REMOTE_DISPATCH_RECEIPT.json', 'QUEUE_RECEIPT.json'):
+        path = control / filename
+        receipt = read(path)
+        if not isinstance(receipt, dict):
+            continue
+        if first[2] is False:
+            first = (receipt, False, True, 'Dispatch receipt is present but does not bind the frozen run.')
+        try:
+            pid = int(receipt.get('controller_pid') or receipt.get('pid') or receipt.get('dispatcher_pid') or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        observed_output = (receipt.get('remote_run_root') or receipt.get('remote_output')
+                           or receipt.get('output'))
+        observed_plan = receipt.get('plan_sha256')
+        observed_challenge = receipt.get('challenge_sha256')
+        valid = bool(
+            str(receipt.get('run_id') or '') == expected_run_id and pid > 0
+            and (observed_plan is None or plan_sha is None or str(observed_plan) == plan_sha)
+            and (observed_challenge is None or str(observed_challenge) == str(
+                hashlib.sha256((Path(plan_path).parent / 'challenges.json').read_bytes()).hexdigest()
+            ))
+            and (observed_output is None or expected_output is None or str(observed_output) == str(expected_output))
+        )
+        if valid:
+            return receipt, True, True, 'Matching dispatch receipt verified.'
+    return first
+
+
+def _teacher_analysis_27b_enrich_rows(result, observer, archive):
+    """Add coder evidence omitted by older observer snapshots.
+
+    The observer's score projection is authoritative for status and points,
+    but its early snapshots predate the ``source_written`` column.  Recover
+    that display-only field from the mirrored records and use the same nested
+    ``stages[].model_result.usage`` extractor for tokens when necessary.
+    """
+    try:
+        stage_root = Path(archive) / 'coder27'
+        records = observer.base._record_map(observer.base._records_payload(stage_root))
+    except Exception:
+        records = {}
+
+    def enrich(rows):
+        if not isinstance(rows, list):
+            return
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            record = records.get(str(row.get('task_id') or ''))
+            if not record:
+                continue
+            if row.get('source_written') is None:
+                source_written = record.get('source_written')
+                if source_written is None:
+                    source_written = bool(record.get('solver_source_final') or record.get('source'))
+                row['source_written'] = bool(source_written)
+            usage = _crossmodel_usage(record)
+            if usage.get('available') and not row.get('tokens_available'):
+                row['tokens'] = {key: usage.get(key, 0) for key in ('prompt', 'completion', 'total')}
+                row['tokens_available'] = True
+                row['token_usage_incomplete'] = bool(usage.get('incomplete'))
+
+    # The observer may expose all panel rows before any individual coder
+    # record is available.  Mark those rows unreturned so the UI cannot call
+    # them queued while the run is already admitted and executing.
+    def mark_unreturned(rows):
+        if not isinstance(rows, list) or str(result.get('status') or '').lower() != 'running':
+            return
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get('status') or '').lower() in {'queued', 'pending', 'pending_result'}:
+                row['status'] = 'unreturned'
+                row['score_status'] = 'pending'
+                row['unreturned_reason'] = (
+                    'No per-task live evidence has been published; the task may still be running.'
+                )
+
+    enrich(result.get('rows'))
+    mark_unreturned(result.get('rows'))
+    stage = result.get('current_stage_progress')
+    if isinstance(stage, dict):
+        enrich(stage.get('rows'))
+        mark_unreturned(stage.get('rows'))
+        if not isinstance(result.get('tokens'), dict) or not result['tokens'].get('available'):
+            tokens = stage.get('tokens')
+            if isinstance(tokens, dict) and tokens.get('available'):
+                result['tokens'] = dict(tokens)
+                result['total_tokens'] = tokens.get('total')
+    return result
+
+
+def teacher_analysis_to_27b_snapshot(*, run_id=None, control=None,
+                                     preparation=None, archive=None,
+                                     run_key='teacheranalysis27b',
+                                     title=None, variant_label=None):
+    """Project one GH200 public 27B-analysis -> 27B coder arm.
+
+    The local host observer owns task scoring.  This adapter intentionally
+    refuses to infer coder progress from the prepared bundle or from a stale
+    live file whose run/panel binding does not match the selected run.
+
+    The optional paths are used by the response-limit recovery arm.  Keeping
+    the implementation shared prevents a future arm from accidentally
+    loosening the receipt, panel, or host-score gates.
+    """
+    run_id = str(run_id or TEACHER_ANALYSIS_27B_RUN_ID)
+    control = Path(control or TEACHER_ANALYSIS_27B_CONTROL)
+    preparation = Path(preparation or TEACHER_ANALYSIS_27B_PREPARATION)
+    archive = Path(archive or TEACHER_ANALYSIS_27B_ARCHIVE)
+    variant_label = variant_label or 'current'
+    title = title or 'PUBLIC EVALUATION · 27B teacher analysis → 27B coder · random15'
+    plan_path = preparation / 'bundle/PLAN.json'
+    challenge_path = preparation / 'bundle/challenges.json'
+    base = {
+        'schema_version': 'opencode-teacher-analysis-27b-public-host-observer-v1',
+        'run': run_key, 'run_id': run_id, 'title': title,
+        'scope': 'PUBLIC EVALUATION', 'training_only': False,
+        'leaderboard_eligible': False, 'promotion_status': 'not_promoted',
+        'query_labels_deployed': False, 'query_outputs_available': False,
+        'final_score_allowed': False,
+    }
+    if not plan_path.is_file() or not challenge_path.is_file():
+        return {**base, 'status': 'unavailable',
+                'state': {'name': 'unavailable', 'active': False, 'final': False},
+                'reason': f'Teacher-analysis 27B {variant_label} frozen bundle is unavailable.'}
+    try:
+        import observe_opencode_teacher_analysis_to_27b_random15_20260909 as observer
+        plan, _challenges, task_ids, binding = observer.validate_public_binding(
+            plan_path, challenge_path, preparation / 'bundle/teacher_analysis_handoff.json',
+            run_id=run_id,
+        )
+    except Exception as exc:
+        return {**base, 'status': 'unavailable',
+                'state': {'name': 'unavailable', 'active': False, 'final': False},
+                'reason': f'Frozen teacher-analysis binding is invalid: {type(exc).__name__}: {exc}'}
+    receipt, receipt_valid, receipt_present, receipt_reason = _teacher_analysis_27b_dispatch(
+        control, plan_path, plan, expected_run_id=run_id,
+    )
+    live = read(control / 'LIVE_STATUS.json')
+    live = live if isinstance(live, dict) else {}
+    live_source = live.get('source') if isinstance(live.get('source'), dict) else {}
+    live_valid = bool(
+        receipt_valid and live.get('run_id') == run_id
+        and live.get('schema_version') == getattr(observer, 'SCHEMA', None)
+        and str(live_source.get('challenge_sha256') or '') == str(binding['challenge_sha256'])
+    )
+    if not live_valid:
+        live = {}
+    status = str(live.get('status') or ('queued' if receipt_valid else 'prepared')).lower()
+    if status not in {'prepared', 'paused', 'queued', 'running', 'complete', 'terminal_incomplete', 'budget_censored', 'failed'}:
+        status = 'queued' if receipt_valid else 'prepared'
+    try:
+        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    except OSError:
+        plan_digest = None
+    source = {
+        'kind': 'arc2_public_evaluation', 'panel': plan.get('panel', 'random15'),
+        'task_count': len(task_ids), 'query_count': binding['query_count'],
+        'task_ids': task_ids, 'challenge_sha256': binding['challenge_sha256'],
+        'teacher_analysis_handoff_sha256': binding['teacher_analysis_handoff_sha256'],
+        'query_labels_used_only_host_side': True, 'query_outputs_on_remote': False,
+        'solutions_in_generation_bundle': False, 'teacher_mode': 'analysis_context',
+        'archive_root': str(archive),
+        'remote_run_root': plan.get('remote_output') or plan.get('output'),
+        'plan_path': str(plan_path), 'preparation_root': str(preparation),
+        'observer_control_root': str(control),
+    }
+    if live:
+        result = {**base, **live}
+        for key, value in base.items():
+            result[key] = value
+        result.update({
+            'status': status,
+            'state': {'name': status, 'active': status in {'queued', 'running'},
+                      'final': status in {'complete', 'terminal_incomplete', 'failed'}},
+            'prepared': False, 'plan_valid': True, 'plan_sha256': plan_digest,
+            'dispatch_receipt_present': receipt_present,
+            'dispatch_receipt_valid': receipt_valid,
+            'dispatch_receipt_reason': receipt_reason,
+            'queue_status': receipt if receipt_present and str(receipt.get('status') or '').lower() in {'queued', 'paused'} else None,
+            'source': {**source, **(live.get('source') if isinstance(live.get('source'), dict) else {})},
+            'final_score_allowed': bool(live.get('final_score_allowed', False)),
+        })
+        result['source']['challenge_sha256'] = binding['challenge_sha256']
+        return _teacher_analysis_protocol_projection(
+            _teacher_analysis_27b_enrich_rows(result, observer, archive)
+        )
+
+    # Before the host observer has published its first snapshot, expose only
+    # the explicit queue state and static cost context.  No coder row or score
+    # is fabricated from teacher handoff metadata.
+    context = observer._teacher_context(plan, binding)
+    stage_status = status
+    rows = [{
+        'task_id': task_id, 'status': stage_status,
+        'query_count': len((_challenges.get(task_id) or {}).get('test') or []),
+        'completed_queries': 0, 'score_status': 'pending',
+        'official_equivalent_top1_points': None, 'official_equivalent_top2_points': None,
+        'tokens': {'prompt': 0, 'completion': 0, 'total': 0}, 'tokens_available': False,
+        'token_usage_incomplete': True,
+    } for task_id in task_ids]
+    stage = {
+        'name': 'coder27', 'label': '27B OpenCode coder · 27B teacher-analysis context',
+        'status': stage_status, 'complete': 0, 'completed_tasks': 0,
+        'observed_records_tasks': 0, 'task_count': len(task_ids), 'scoreable_tasks': 0,
+        'official_equivalent_top1_points': None, 'official_equivalent_top2_points': None,
+        'official_top1_points': None, 'official_top2_points': None, 'score_status': 'unavailable',
+        'tokens': {'prompt': 0, 'completion': 0, 'total': 0, 'available': False, 'incomplete': True},
+        'tokens_per_observed_task': None, 'rows': rows,
+    }
+    return {
+        **base, 'status': status,
+        'state': {'name': status, 'active': status in {'queued', 'running'}, 'final': False},
+        'prepared': not receipt_valid, 'plan_valid': True, 'plan_sha256': plan_digest,
+        'dispatch_receipt_present': receipt_present, 'dispatch_receipt_valid': receipt_valid,
+        'dispatch_receipt_reason': receipt_reason, 'receipt': receipt if receipt_valid else None,
+        'queue_status': receipt if receipt_present and str(receipt.get('status') or '').lower() in {'queued', 'paused'} else None,
+        'current_stage': 'coder27' if receipt_valid else None,
+        'current_stage_progress': stage, 'expected_tasks': len(task_ids),
+        'expected_queries': binding['query_count'], 'completed_tasks': 0,
+        'completed_queries': 0, 'observed_records_tasks': 0,
+        'stages': [stage], 'arms': [stage],
+        'rows': [{**row, 'stage': 'coder27', 'stage_label': stage['label'],
+                  'score_source': 'host_public_solutions'} for row in rows],
+        'official_top1_points': None, 'official_top2_points': None,
+        'completed_official_top1_points': None, 'completed_official_top2_points': None,
+        'score_status': 'unavailable', 'final_score_allowed': False,
+        'model': 'Qwen3.8-27B NVFP4', 'model_id': 'qwen38-nvfp4',
+        'concurrency': int(plan.get('concurrency') or 15),
+        'teacher_context': context, 'teacher_charge': context, 'source': source,
+        'provenance': (
+            f'PUBLIC EVALUATION fixed random15 (15 tasks / 23 queries). The 27B '
+            'teacher-analysis entries are context only and have no solve score; '
+            f'{variant_label} coder scores begin only after the host observer publishes a coherent '
+            'submission/records checkpoint.'
+        ),
+    }
+
+
+def teacher_analysis_to_27b_recovery_snapshot():
+    """Project the response-limit recovery arm using the shared 27B gates."""
+    result = teacher_analysis_to_27b_snapshot(
+        run_id=TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID,
+        control=TEACHER_ANALYSIS_27B_RECOVERY_CONTROL,
+        preparation=TEACHER_ANALYSIS_27B_RECOVERY_PREPARATION,
+        archive=TEACHER_ANALYSIS_27B_RECOVERY_ARCHIVE,
+        run_key='teacheranalysis27brecovery',
+        title='PUBLIC EVALUATION · 27B teacher analysis → 27B coder · recovery random15',
+        variant_label='recovery',
+    )
+
+    successor_id = TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID
+    successor_preparation = TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_PREPARATION
+    if (successor_preparation / 'bundle/PLAN.json').is_file():
+        successor = teacher_analysis_to_27b_snapshot(
+            run_id=successor_id, control=ROOT / 'eval_out' / successor_id,
+            preparation=successor_preparation,
+            archive=TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_ARCHIVE,
+            run_key='teacheranalysis27brecoverytoolfirst',
+            title='PUBLIC EVALUATION · 27B teacher analysis → 27B coder · recovery + early executable',
+            variant_label='recovery + early executable',
+        )
+        result['next_experiments'] = [successor]
+    return result
+
+
+def teacher_analysis_to_27b_toolfirst_snapshot():
+    """Project the receipt-bound successor tool-first 27B coder run.
+
+    This stays separate from the current 27B arm so a prepared successor
+    cannot replace the live table.  Once its host observer publishes
+    ``LIVE_STATUS.json`` the same row/detail shape is used and the frontend
+    can promote it to the current route.
+    """
+    run_id = TEACHER_ANALYSIS_27B_TOOLFIRST_RUN_ID
+    control = Path(TEACHER_ANALYSIS_27B_TOOLFIRST_CONTROL)
+    preparation = Path(TEACHER_ANALYSIS_27B_TOOLFIRST_PREPARATION)
+    archive = Path(TEACHER_ANALYSIS_27B_TOOLFIRST_ARCHIVE)
+    plan_path = preparation / 'bundle/PLAN.json'
+    challenge_path = preparation / 'bundle/challenges.json'
+    base = {
+        'schema_version': 'opencode-teacher-analysis-27b-public-host-observer-v1',
+        'run': 'teacheranalysis27btoolfirst', 'run_id': run_id,
+        'title': 'PUBLIC EVALUATION · 27B teacher analysis → 27B coder · tool-first random15',
+        'scope': 'PUBLIC EVALUATION', 'training_only': False,
+        'leaderboard_eligible': False, 'promotion_status': 'not_promoted',
+        'query_labels_deployed': False, 'query_outputs_available': False,
+        'final_score_allowed': False,
+    }
+    if not plan_path.is_file() or not challenge_path.is_file():
+        return {**base, 'status': 'unavailable',
+                'state': {'name': 'unavailable', 'active': False, 'final': False},
+                'reason': 'Tool-first teacher-analysis 27B frozen bundle is unavailable.'}
+    try:
+        import observe_opencode_teacher_analysis_to_27b_random15_20260909 as observer
+        plan, challenges, task_ids, binding = observer.validate_public_binding(
+            plan_path, challenge_path, preparation / 'bundle/teacher_analysis_handoff.json',
+            run_id=run_id,
+        )
+    except Exception as exc:
+        return {**base, 'status': 'unavailable',
+                'state': {'name': 'unavailable', 'active': False, 'final': False},
+                'reason': f'Tool-first teacher-analysis binding is invalid: {type(exc).__name__}: {exc}'}
+    receipt, receipt_valid, receipt_present, receipt_reason = _teacher_analysis_27b_dispatch(
+        control, plan_path, plan, expected_run_id=run_id,
+    )
+    live = read(control / 'LIVE_STATUS.json')
+    live = live if isinstance(live, dict) else {}
+    live_source = live.get('source') if isinstance(live.get('source'), dict) else {}
+    live_valid = bool(
+        receipt_valid and live.get('run_id') == run_id
+        and live.get('schema_version') == getattr(observer, 'SCHEMA', None)
+        and str(live_source.get('challenge_sha256') or '') == str(binding['challenge_sha256'])
+    )
+    if not live_valid:
+        live = {}
+    receipt_status = str(receipt.get('status') or '').lower() if isinstance(receipt, dict) else ''
+    status = str(live.get('status') or (receipt_status if receipt_status in {'paused', 'queued'} else ('queued' if receipt_valid else 'prepared'))).lower()
+    if status not in {'prepared', 'paused', 'queued', 'running', 'complete', 'terminal_incomplete', 'budget_censored', 'failed'}:
+        status = 'queued' if receipt_valid else 'prepared'
+    try:
+        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    except OSError:
+        plan_digest = None
+    source = {
+        'kind': 'arc2_public_evaluation', 'panel': plan.get('panel', 'random15'),
+        'task_count': len(task_ids), 'query_count': binding['query_count'],
+        'task_ids': task_ids, 'challenge_sha256': binding['challenge_sha256'],
+        'teacher_analysis_handoff_sha256': binding['teacher_analysis_handoff_sha256'],
+        'query_labels_used_only_host_side': True, 'query_outputs_on_remote': False,
+        'solutions_in_generation_bundle': False, 'teacher_mode': 'analysis_context',
+        'archive_root': str(archive),
+        'remote_run_root': plan.get('remote_output') or plan.get('output'),
+        'plan_path': str(plan_path), 'preparation_root': str(preparation),
+        'observer_control_root': str(control),
+    }
+    if live:
+        result = {**base, **live}
+        for key, value in base.items():
+            result[key] = value
+        result.update({
+            'status': status,
+            'state': {'name': status, 'active': status in {'queued', 'running'},
+                      'final': status in {'complete', 'terminal_incomplete', 'failed'}},
+            'prepared': False, 'plan_valid': True, 'plan_sha256': plan_digest,
+            'dispatch_receipt_present': receipt_present,
+            'dispatch_receipt_valid': receipt_valid,
+            'dispatch_receipt_reason': receipt_reason,
+            'queue_status': receipt if receipt_present and str(receipt.get('status') or '').lower() == 'queued' else None,
+            'source': {**source, **(live.get('source') if isinstance(live.get('source'), dict) else {})},
+            'final_score_allowed': bool(live.get('final_score_allowed', False)),
+        })
+        result['source']['challenge_sha256'] = binding['challenge_sha256']
+        return _teacher_analysis_protocol_projection(
+            _teacher_analysis_27b_enrich_rows(result, observer, archive)
+        )
+
+    context = observer._teacher_context(plan, binding)
+    rows = [{
+        'task_id': task_id, 'status': status,
+        'query_count': len((challenges.get(task_id) or {}).get('test') or []),
+        'completed_queries': 0, 'score_status': 'pending',
+        'official_equivalent_top1_points': None, 'official_equivalent_top2_points': None,
+        'tokens': {'prompt': 0, 'completion': 0, 'total': 0}, 'tokens_available': False,
+        'token_usage_incomplete': True,
+    } for task_id in task_ids]
+    stage = {
+        'name': 'coder27', 'label': '27B OpenCode coder · tool-first teacher-analysis context',
+        'status': status, 'complete': 0, 'completed_tasks': 0,
+        'observed_records_tasks': 0, 'task_count': len(task_ids), 'scoreable_tasks': 0,
+        'official_equivalent_top1_points': None, 'official_equivalent_top2_points': None,
+        'official_top1_points': None, 'official_top2_points': None, 'score_status': 'unavailable',
+        'tokens': {'prompt': 0, 'completion': 0, 'total': 0, 'available': False, 'incomplete': True},
+        'tokens_per_observed_task': None, 'rows': rows,
+    }
+    return {
+        **base, 'status': status,
+        'state': {'name': status, 'active': status in {'queued', 'running'}, 'final': False},
+        'prepared': not receipt_valid, 'plan_valid': True, 'plan_sha256': plan_digest,
+        'dispatch_receipt_present': receipt_present, 'dispatch_receipt_valid': receipt_valid,
+        'dispatch_receipt_reason': receipt_reason, 'receipt': receipt if receipt_valid else None,
+        'queue_status': receipt if receipt_present and str(receipt.get('status') or '').lower() in {'queued', 'paused'} else None,
+        'queue_state': status if receipt_valid and status in {'queued', 'paused'} else None,
+        'current_stage': 'coder27' if receipt_valid else None,
+        'current_stage_progress': stage, 'expected_tasks': len(task_ids),
+        'expected_queries': binding['query_count'], 'completed_tasks': 0,
+        'completed_queries': 0, 'observed_records_tasks': 0,
+        'stages': [stage], 'arms': [stage],
+        'rows': [{**row, 'stage': 'coder27', 'stage_label': stage['label'],
+                  'score_source': 'host_public_solutions'} for row in rows],
+        'official_top1_points': None, 'official_top2_points': None,
+        'completed_official_top1_points': None, 'completed_official_top2_points': None,
+        'score_status': 'unavailable', 'final_score_allowed': False,
+        'model': 'Qwen3.8-27B NVFP4', 'model_id': 'qwen38-nvfp4',
+        'concurrency': int(plan.get('concurrency') or 15),
+        'teacher_context': context, 'teacher_charge': context, 'source': source,
+        'provenance': (
+            'PUBLIC EVALUATION fixed random15 (15 tasks / 23 queries). The 27B '
+            'teacher-analysis entries are context only and have no solve score; '
+            'tool-first coder scores begin only after its host observer publishes '
+            'a coherent submission/records checkpoint.'
+        ),
     }
 
 
@@ -5070,6 +7322,650 @@ def _receipt_process_evidence(receipt, expected_script):
     return {'status': 'running', 'pid': pid, 'evidence': 'proc_command_bound', 'stale': False}
 
 
+def _original_current_source_queue_receipt(root, plan, plan_digest,
+                                           manifest_digest=None,
+                                           *, expected_run_id=None,
+                                           expected_unit=None):
+    """Select the newest hash-bound queue receipt for the original run.
+
+    The first schedule revision used a local gate receipt.  Later dispatches
+    publish a remote receipt in the revision root, and the direct replacement
+    uses ``SCHEDULING_REVISION_DISPATCH.json``.  Keep the selection explicit so
+    a stale local receipt cannot hide a newer remote queue (or vice versa).
+    """
+    root = Path(root)
+    expected_run_id = str(expected_run_id or ORIGINAL_CURRENT_SOURCE_RUN_ID)
+    expected_unit = str(expected_unit or ORIGINAL_CURRENT_SOURCE_UNIT)
+    candidates = (
+        ('SCHEDULING_REVISION_DISPATCH.json', 'revision_dispatch'),
+        ('REMOTE_DISPATCH.json', 'remote_dispatch'),
+        ('REMOTE_DISPATCH_RECEIPT.json', 'remote_dispatch'),
+        ('DISPATCH_RECEIPT.json', 'remote_dispatch'),
+        ('LOCAL_QUEUE_RECEIPT.json', 'local_queue'),
+    )
+    first_present = None
+    for filename, kind in candidates:
+        path = root / filename
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+        except OSError:
+            continue
+        receipt = read(path)
+        if not isinstance(receipt, dict) or not receipt:
+            continue
+        item = (path, receipt, kind)
+        if first_present is None:
+            first_present = item
+        if _original_current_source_queue_valid(
+                receipt, kind=kind, plan=plan, plan_digest=plan_digest,
+                manifest_digest=manifest_digest,
+                expected_run_id=expected_run_id, expected_unit=expected_unit):
+            return item
+    if first_present is not None:
+        return first_present
+    return root / 'LOCAL_QUEUE_RECEIPT.json', {}, 'missing'
+
+
+def _original_current_source_queue_valid(receipt, *, kind, plan,
+                                         plan_digest, manifest_digest=None,
+                                         expected_run_id=None,
+                                         expected_unit=None):
+    """Validate local or remote admission evidence against the frozen plan."""
+    expected_run_id = str(expected_run_id or ORIGINAL_CURRENT_SOURCE_RUN_ID)
+    expected_unit = str(expected_unit or ORIGINAL_CURRENT_SOURCE_UNIT)
+    if not isinstance(receipt, dict) or not isinstance(plan, dict):
+        return False
+    if not plan_digest or receipt.get('plan_sha256') != plan_digest:
+        return False
+    receipt_run_id = receipt.get('run_id')
+    if receipt_run_id is not None and receipt_run_id != expected_run_id:
+        return False
+    if manifest_digest is not None and receipt.get('manifest_sha256') is not None:
+        if receipt.get('manifest_sha256') != manifest_digest:
+            return False
+    if kind == 'local_queue':
+        return (
+            receipt.get('unit') == expected_unit
+            and receipt.get('state') in {
+                'queued_local_gate', 'queued_schedule_revision', 'running',
+                'complete', 'failed',
+            }
+        )
+    if receipt.get('schema') != 'arc2-pre-inference-schedule-revision-dispatch-v1':
+        return False
+    try:
+        if int(receipt.get('pid')) <= 0:
+            return False
+    except (TypeError, ValueError):
+        return False
+    expected_bundle = plan.get('remote_bundle') or plan.get('bundle')
+    observed_bundle = receipt.get('bundle') or receipt.get('remote_bundle')
+    if expected_bundle and observed_bundle != expected_bundle:
+        return False
+    expected_output = plan.get('remote_output') or plan.get('output')
+    observed_output = receipt.get('output') or receipt.get('remote_output')
+    if expected_output and observed_output != expected_output:
+        return False
+    return receipt.get('state') in {
+        'runner_dispatched',
+        'runner_dispatched_not_model_ready',
+        'runner_dispatched_waiting_for_early_terminal',
+        'runner_dispatched_waiting_for_early_predecessor',
+        'remote_runner_dispatched',
+        'remote_runner_dispatched_waiting_for_early_predecessor',
+        'running', 'complete', 'failed',
+    }
+
+
+def _original_current_source_remote_process_evidence(receipt):
+    """Represent a remote dispatch without a misleading local ``/proc`` check."""
+    raw_pid = receipt.get('pid') if isinstance(receipt, dict) else None
+    try:
+        pid = int(raw_pid)
+    except (TypeError, ValueError):
+        pid = None
+    return {
+        'status': 'remote_dispatched',
+        'pid': pid,
+        'evidence': 'remote_dispatch_receipt',
+        'stale': False,
+        'remote_state': receipt.get('state') if isinstance(receipt, dict) else None,
+        'host_process_check': 'not_applicable',
+    }
+
+
+def _original_current_source_live_score(
+    control, archive, plan, lifecycle_status, *, challenge_path=None,
+    expected_run_id=None,
+):
+    """Project the original arm's identity-bound host-side live score.
+
+    A live score checkpoint can arrive before the remote lifecycle markers.
+    Keep score progress separate from lifecycle state so a checkpoint never
+    promotes a queued/running run to complete.
+    """
+    control = Path(control)
+    archive = Path(archive)
+    expected_run_id = str(expected_run_id or ORIGINAL_CURRENT_SOURCE_RUN_ID)
+    expected_task_ids = [str(task_id) for task_id in (plan.get('task_ids') or [])]
+    try:
+        expected_tasks = int(plan.get('task_count') or len(expected_task_ids) or 15)
+    except (TypeError, ValueError):
+        expected_tasks = len(expected_task_ids) or 15
+
+    # Query counts belong to the visible challenge panel, not to the score
+    # writer.  The latter only emits rows after a task completes, which used
+    # to leave every current-run row with a blank query count.  Prefer the
+    # challenge file next to the identity-bound plan (the frozen prompt-only
+    # bundle), then the explicitly bound control paths.  Never read a
+    # solutions file here.
+    challenge_candidates = []
+    if challenge_path is not None:
+        challenge_candidates.append(Path(challenge_path))
+    challenge_candidates.extend((
+        control / 'bundle/challenges.json',
+        control / 'challenges.json',
+    ))
+    visible_challenges = {}
+    for candidate in challenge_candidates:
+        value = read(candidate)
+        if isinstance(value, dict) and value:
+            visible_challenges = value
+            break
+
+    def visible_query_count(task_id):
+        task = visible_challenges.get(task_id)
+        if not isinstance(task, dict) or not isinstance(task.get('test'), list):
+            return None
+        return len(task['test'])
+
+    score_path = None
+    score = None
+    for candidate in (
+        control / 'live_score' / 'LIVE_SCORE.json',
+        archive / 'live_score' / 'LIVE_SCORE.json',
+    ):
+        value = read(candidate)
+        if isinstance(value, dict):
+            score_path = candidate
+            score = value
+            break
+
+    def unavailable(reason=None):
+        result = {
+            'available': False,
+            'binding_valid': False,
+            'path': str(score_path) if score_path is not None else None,
+            'score': None,
+            'arm': None,
+            'task_ids': expected_task_ids,
+            'task_rows': [],
+            'rows': [],
+            'official_top1_points': None,
+            'official_top2_points': None,
+            'official_top1_rate': None,
+            'official_top2_rate': None,
+            'completed_tasks': None,
+            'completed_queries': None,
+            'score_status': 'unavailable',
+            'clock': _matched_pair_arm_clock({}),
+            'tokens': _matched_pair_arm_tokens({}),
+            'server_metrics': _matched_pair_arm_vllm_metrics(
+                {}, run_id=expected_run_id,
+                arm_name='original', plan=plan,
+            ),
+            'server_metrics_last_observed': _matched_pair_arm_last_observed_vllm_metrics(
+                {}, run_id=expected_run_id,
+                arm_name='original', plan=plan,
+            ),
+        }
+        if reason:
+            result['binding_reason'] = reason
+        return result
+
+    if not isinstance(score, dict):
+        return unavailable()
+    schema_valid = score.get('schema') == 'opencode-eval15-live-host-score-v1'
+    score_run_id = score.get('run_id')
+    run_id_valid = score_run_id in (None, expected_run_id)
+    remote_root = str(score.get('remote_run_root') or '').rstrip('/')
+    remote_root_valid = (not remote_root
+                         or remote_root.rsplit('/', 1)[-1] == expected_run_id)
+    score_panel_ids = score.get('panel_ids')
+    panel_valid = (
+        isinstance(score_panel_ids, list)
+        and [str(task_id) for task_id in score_panel_ids] == expected_task_ids
+        and bool(expected_task_ids)
+    )
+    single_arm_valid = score.get('public_eval_single_arm') is True
+    labels_safe = score.get('query_outputs_and_labels_absent_from_remote') is not False
+    score_arms = score.get('arms') if isinstance(score.get('arms'), dict) else {}
+    score_arm = score_arms.get('original')
+    arm_valid = isinstance(score_arm, dict)
+    if arm_valid and score_arm.get('arm') not in (None, 'original'):
+        arm_valid = False
+    try:
+        score_task_count = (int(score_arm.get('panel_task_count') or expected_tasks)
+                            if arm_valid else -1)
+    except (TypeError, ValueError):
+        score_task_count = -1
+    binding_valid = bool(
+        schema_valid and run_id_valid and remote_root_valid and panel_valid
+        and single_arm_valid and labels_safe and arm_valid
+        and score_task_count == expected_tasks
+    )
+    if not binding_valid:
+        return unavailable('schema_or_run_panel_arm_binding_mismatch')
+
+    raw_rows = score_arm.get('task_rows')
+    raw_rows = raw_rows if isinstance(raw_rows, list) else []
+    by_task = {
+        str(row.get('task_id')): row for row in raw_rows
+        if isinstance(row, dict) and row.get('task_id') is not None
+    }
+    rows = []
+    for task_id in expected_task_ids:
+        row = by_task.get(task_id, {})
+        ready = row.get('ready') is True
+        row_status = 'complete' if ready else (
+            lifecycle_status if lifecycle_status != 'complete' else 'terminal_incomplete'
+        )
+        projected = {
+            'task_id': task_id,
+            'arm': 'original',
+            'policy': 'original',
+            'status': row_status,
+            'ready': ready,
+            # The score writer emits zero placeholders before a task is ready;
+            # keep per-task score cells blank until the full query set exists.
+            'top1_points': row.get('top1_points') if ready else None,
+            'top2_points': row.get('top2_points') if ready else None,
+            'query_count': visible_query_count(task_id),
+        }
+        if ready:
+            for key in ('seconds', 'seconds_basis', 'tokens', 'tokens_available',
+                        'token_usage_incomplete', 'training_ok', 'source_written'):
+                if key in row:
+                    projected[key] = row.get(key)
+        rows.append(projected)
+
+    completed_raw = score_arm.get('complete_tasks')
+    if completed_raw is None:
+        completed_raw = score_arm.get('completed_tasks')
+    try:
+        completed_tasks = int(completed_raw) if completed_raw is not None else sum(
+            1 for row in raw_rows if isinstance(row, dict) and row.get('ready') is True
+        )
+    except (TypeError, ValueError):
+        completed_tasks = sum(1 for row in raw_rows
+                             if isinstance(row, dict) and row.get('ready') is True)
+    available_queries = score_arm.get('available_query_rows')
+    try:
+        completed_queries = int(available_queries) if available_queries is not None else None
+    except (TypeError, ValueError):
+        completed_queries = None
+    clock = _matched_pair_arm_clock(score_arm)
+    if clock.get('startup_inclusive_elapsed_seconds') is None:
+        checkpoint_elapsed = score_arm.get('checkpoint_startup_inclusive_seconds')
+        if checkpoint_elapsed is not None:
+            clock['startup_inclusive_elapsed_seconds'] = checkpoint_elapsed
+    tokens = _matched_pair_arm_tokens(score_arm)
+    top1 = _matched_pair_arm_score(score_arm, 'top1')
+    top2 = _matched_pair_arm_score(score_arm, 'top2')
+    all_frozen = bool(score.get('all_arms_frozen'))
+    score_status = ('final' if all_frozen and top2 is not None else
+                    'interim' if top2 is not None else 'unavailable')
+    server_metrics = _matched_pair_arm_vllm_metrics(
+        score_arm, run_id=expected_run_id,
+        arm_name='original', plan=plan,
+    )
+    last_observed_metrics = _matched_pair_arm_last_observed_vllm_metrics(
+        score_arm, run_id=expected_run_id,
+        arm_name='original', plan=plan,
+    )
+    arm = {
+        'name': 'original',
+        'arm': 'original',
+        'label': 'Original OpenCode',
+        'policy': 'original',
+        'status': lifecycle_status,
+        'completed_tasks': completed_tasks,
+        'task_count': expected_tasks,
+        'available_query_rows': completed_queries,
+        'official_top1_points': top1,
+        'official_top2_points': top2,
+        'official_top1_rate': score_arm.get('official_top1_rate'),
+        'official_top2_rate': score_arm.get('official_top2_rate'),
+        'score_status': score_status,
+        'submission_snapshot': score_arm.get('submission_snapshot'),
+        'checkpoint_unix': score_arm.get('checkpoint_unix'),
+        'checkpoint_sequence': score_arm.get('checkpoint_sequence'),
+        'submission_sha256': score_arm.get('submission_sha256'),
+        'clock': clock,
+        'tokens': tokens,
+        'server_metrics': server_metrics,
+        'server_metrics_last_observed': last_observed_metrics,
+        'rows': rows,
+    }
+    return {
+        'available': True,
+        'binding_valid': True,
+        'path': str(score_path),
+        'score': score,
+        'arm': arm,
+        'task_ids': expected_task_ids,
+        'task_rows': raw_rows,
+        'rows': rows,
+        'official_top1_points': top1,
+        'official_top2_points': top2,
+        'official_top1_rate': score_arm.get('official_top1_rate'),
+        'official_top2_rate': score_arm.get('official_top2_rate'),
+        'completed_tasks': completed_tasks,
+        'completed_queries': completed_queries,
+        'score_status': score_status,
+        'clock': clock,
+        'tokens': tokens,
+        'server_metrics': server_metrics,
+        'server_metrics_last_observed': last_observed_metrics,
+        'generated_utc': score.get('generated_utc'),
+        'checkpoint_unix': score_arm.get('checkpoint_unix'),
+        'checkpoint_sequence': score_arm.get('checkpoint_sequence'),
+        'all_arms_frozen': all_frozen,
+        'run_terminal': bool(score.get('run_terminal')),
+        'score_is_diagnostic_until_frozen': bool(
+            score.get('score_is_diagnostic_until_frozen', not all_frozen)
+        ),
+    }
+
+
+def _original_current_source_revision_binding():
+    """Return the verified pre-inference revision, if one is prepared.
+
+    Tests and historical callers monkeypatch the original preparation path;
+    that must continue to select the old fixture directly.  In production,
+    the revision receipt is an explicit opt-in and its plan/manifest identity
+    is checked before it can replace the prepared card.
+    """
+    if Path(ORIGINAL_CURRENT_SOURCE_PREPARATION) != Path(
+            ORIGINAL_CURRENT_SOURCE_DEFAULT_PREPARATION):
+        return None
+    root = Path(ORIGINAL_CURRENT_SOURCE_REVISION_ROOT)
+    receipt_path = root / 'SCHEDULING_REVISION_RECEIPT.json'
+    plan_path = root / 'bundle/PLAN.json'
+    manifest_path = root / 'bundle/SHA256SUMS'
+    receipt = read(receipt_path)
+    if not isinstance(receipt, dict) or not plan_path.is_file() or not manifest_path.is_file():
+        return None
+    plan = read(plan_path)
+    if not isinstance(plan, dict):
+        return None
+    try:
+        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+        manifest_digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+    receipt_remote_bundle = (
+        receipt.get('new_remote_bundle')
+        or receipt.get('remote_bundle')
+        or (plan.get('scheduling_revision') or {}).get('new_remote_bundle')
+    )
+    receipt_predecessor = receipt.get('new_predecessor') or receipt.get('predecessor')
+    if (
+        receipt.get('schema') != 'arc2-pre-inference-schedule-revision-v1'
+        or receipt.get('run_id') != ORIGINAL_CURRENT_SOURCE_RUN_ID
+        or receipt.get('revision_plan_sha256') != plan_digest
+        or receipt.get('revision_manifest_sha256') != manifest_digest
+        or plan.get('run_id') != ORIGINAL_CURRENT_SOURCE_RUN_ID
+        or plan.get('scheduling_revision', {}).get('pre_inference_only') is not True
+        or plan.get('predecessor') != receipt_predecessor
+        or plan.get('remote_bundle') != receipt_remote_bundle
+    ):
+        return None
+    return {
+        'root': root,
+        'receipt_path': receipt_path,
+        'receipt': receipt,
+        'plan_path': plan_path,
+        'manifest_path': manifest_path,
+        'plan': plan,
+        'plan_sha256': plan_digest,
+        'manifest_sha256': manifest_digest,
+        'remote_bundle': receipt_remote_bundle,
+        'predecessor': receipt_predecessor,
+    }
+
+
+def _original_variant_snapshot(run_id, control, archive, route, label, seed):
+    """Expose only an explicitly dispatched, identity-bound variant."""
+    control, archive = Path(control), Path(archive)
+    bundle = control / 'bundle'
+    plan = read(bundle / 'PLAN.json') or {}
+    receipt = read(archive / 'REMOTE_DISPATCH.json') or {}
+    try:
+        bound = (
+            plan.get('run_id') == receipt.get('run_id') == run_id
+            and receipt.get('plan_sha256') == hashlib.sha256((bundle / 'PLAN.json').read_bytes()).hexdigest()
+            and receipt.get('manifest_sha256') == hashlib.sha256((bundle / 'SHA256SUMS').read_bytes()).hexdigest()
+            and plan.get('challenge_sha256') == hashlib.sha256((bundle / 'challenges.json').read_bytes()).hexdigest()
+            and receipt.get('output') == plan.get('remote_output')
+            and receipt.get('bundle') == plan.get('remote_bundle')
+            and plan.get('seed') == seed
+            and plan.get('query_solutions_deployed') is False
+            and plan.get('query_outputs_on_remote') is False
+        )
+    except OSError:
+        bound = False
+    if not bound:
+        return None
+    live = _original_current_source_live_score(
+        control, archive, plan,
+        str((read(control / 'live_score/LIVE_SCORE.json') or {}).get('status') or 'queued'),
+        challenge_path=bundle / 'challenges.json', expected_run_id=run_id,
+    )
+    if not live.get('binding_valid'):
+        return {'run_id': run_id, 'run': route, 'label': label, 'status': 'queued',
+                'expected_tasks': plan.get('task_count'), 'concurrency': plan.get('concurrency'),
+                'model': plan.get('model'), 'predecessor': plan.get('predecessor'),
+                'queue_receipt_valid': True, 'observed_unix': receipt.get('observed_unix')}
+
+    score = live.get('score') or {}
+    status = str(score.get('status') or 'unavailable')
+    terminal = bool(live.get('run_terminal'))
+    if terminal:
+        status = 'complete' if live.get('completed_tasks') == plan.get('task_count') else 'terminal_incomplete'
+    budget = read(archive / 'EXTERNAL_BUDGET_RESULT.json') or {}
+    if budget.get('run_id') == run_id and budget.get('status') == 'budget_censored':
+        status = 'budget_censored'
+        terminal = True
+        for row in live.get('rows') or []:
+            if row.get('status') != 'complete':
+                row['status'] = 'budget_censored'
+    tokens = live.get('tokens') or {}
+    return {
+        'schema_version': 'opencode-original-current-source-dashboard-v1',
+        'run': route, 'run_id': run_id,
+        'label': label,
+        'title': 'PUBLIC EVALUATION · '+label,
+        'status': status, 'lifecycle': 'terminal' if terminal else status,
+        'run_terminal': terminal, 'queue_receipt_valid': True,
+        'score_available': live.get('available'), 'score_binding_valid': True,
+        'model': plan.get('model'), 'concurrency': plan.get('concurrency'),
+        'seed': plan.get('seed'), 'expected_tasks': plan.get('task_count'),
+        'expected_queries': plan.get('query_count'),
+        'panel_task_count': plan.get('task_count'), 'panel_ids': plan.get('task_ids'),
+        'rows': live.get('rows') or [], 'arms': [live.get('arm')],
+        'completed_tasks': live.get('completed_tasks'),
+        'completed_queries': live.get('completed_queries'),
+        'official_top1_points': live.get('official_top1_points'),
+        'official_top2_points': live.get('official_top2_points'),
+        'completed_official_top1_points': live.get('official_top1_points'),
+        'completed_official_top2_points': live.get('official_top2_points'),
+        'score_status': live.get('score_status'),
+        'tokens': tokens, 'total_tokens': tokens.get('total'),
+        'wall_seconds_startup_inclusive': live.get('clock', {}).get('startup_inclusive_elapsed_seconds'),
+        'wall_time_basis': 'startup-inclusive arm checkpoint',
+        'generated_utc': live.get('generated_utc'),
+        'server_metrics': live.get('server_metrics'),
+        'server_metrics_last_observed': live.get('server_metrics_last_observed'),
+        'source': {'plan_path': str(bundle / 'PLAN.json'),
+                   'score_path': live.get('path'), 'seed': plan.get('seed'),
+                   'remote_output': plan.get('remote_output')},
+    }
+
+def original_seed09_snapshot():
+    return _original_variant_snapshot(
+        ORIGINAL_CURRENT_SOURCE_SEED09_RUN_ID, ORIGINAL_CURRENT_SOURCE_SEED09_CONTROL,
+        ORIGINAL_CURRENT_SOURCE_SEED09_ARCHIVE, 'originalseed09',
+        'Original OpenCode · random15 · seed09 repeat', 20260909)
+
+
+def early_rescue2_snapshot():
+    return _original_variant_snapshot(
+        EARLY_RESCUE2_RUN_ID, EARLY_RESCUE2_CONTROL, EARLY_RESCUE2_ARCHIVE,
+        'earlyrescue2', 'Original OpenCode · earlier rescue after 2 steps · random15', 20260910)
+
+
+def original_full120_snapshot():
+    """Project the live GH200 original full-120 run from explicit host paths."""
+    run_id = ORIGINAL_FULL120_RUN_ID
+    control = Path(ORIGINAL_FULL120_CONTROL)
+    archive = Path(ORIGINAL_FULL120_ARCHIVE)
+    plan_path = next(
+        (path for path in (
+            control / 'PLAN.json',
+            archive / 'bundle/PLAN.json',
+            ORIGINAL_FULL120_PREPARED / 'bundle/PLAN.json',
+        ) if path.is_file()),
+        control / 'PLAN.json',
+    )
+    plan = read(plan_path) or {}
+    challenge_path = next(
+        (path for path in (
+            control / 'challenges.json',
+            archive / 'bundle/challenges.json',
+            ORIGINAL_FULL120_PREPARED / 'bundle/challenges.json',
+        ) if path.is_file()),
+        control / 'challenges.json',
+    )
+    try:
+        challenge_digest = hashlib.sha256(challenge_path.read_bytes()).hexdigest()
+    except OSError:
+        challenge_digest = None
+    bound = bool(
+        plan.get('run_id') == run_id
+        and plan.get('public_eval_comparison') is True
+        and plan.get('public_eval_single_arm') is True
+        and plan.get('query_solutions_deployed') is False
+        and plan.get('query_outputs_on_remote') is False
+        and plan.get('task_count') == 120
+        and isinstance(plan.get('task_ids'), list)
+        and len(plan.get('task_ids') or []) == 120
+        and plan.get('challenge_sha256') == challenge_digest
+        and ((plan.get('arms') or [{}])[0] or {}).get('policy') == 'original'
+    )
+    if not bound:
+        return None
+    terminal = (archive / 'TERMINAL').is_file() or (control / 'TERMINAL').is_file()
+    lifecycle = 'complete' if terminal else 'running'
+    live = _original_current_source_live_score(
+        control, archive, plan, lifecycle,
+        challenge_path=challenge_path, expected_run_id=run_id,
+    )
+    if not live.get('binding_valid'):
+        return {
+            'schema_version': 'opencode-original-current-source-dashboard-v1',
+            'run': 'originalfull120',
+            'run_id': run_id,
+            'label': ORIGINAL_FULL120_LABEL,
+            'title': 'PUBLIC EVALUATION · ' + ORIGINAL_FULL120_LABEL,
+            'status': 'queued' if not terminal else 'unavailable',
+            'lifecycle': 'queued' if not terminal else 'unavailable',
+            'expected_tasks': plan.get('task_count'),
+            'expected_queries': plan.get('query_count'),
+            'concurrency': plan.get('concurrency'),
+            'model': plan.get('model'),
+            'queue_receipt_valid': True,
+            'score_available': False,
+            'score_binding_valid': False,
+        }
+    score = live.get('score') or {}
+    status = str(score.get('status') or lifecycle)
+    if terminal:
+        status = (
+            'complete'
+            if live.get('completed_tasks') == plan.get('task_count')
+            else 'terminal_incomplete'
+        )
+    tokens = live.get('tokens') or {}
+    return {
+        'schema_version': 'opencode-original-current-source-dashboard-v1',
+        'run': 'originalfull120',
+        'run_id': run_id,
+        'label': ORIGINAL_FULL120_LABEL,
+        'title': 'PUBLIC EVALUATION · ' + ORIGINAL_FULL120_LABEL,
+        'status': status,
+        'lifecycle': 'terminal' if terminal else status,
+        'run_terminal': terminal,
+        'queue_receipt_valid': True,
+        'score_available': live.get('available'),
+        'score_binding_valid': True,
+        'model': plan.get('model'),
+        'concurrency': plan.get('concurrency'),
+        'seed': plan.get('seed'),
+        'expected_tasks': plan.get('task_count'),
+        'expected_queries': plan.get('query_count'),
+        'panel_task_count': plan.get('task_count'),
+        'panel_ids': plan.get('task_ids'),
+        'rows': live.get('rows') or [],
+        'arms': [live.get('arm')],
+        'completed_tasks': live.get('completed_tasks'),
+        'completed_queries': live.get('completed_queries'),
+        'official_top1_points': live.get('official_top1_points'),
+        'official_top2_points': live.get('official_top2_points'),
+        'completed_official_top1_points': live.get('official_top1_points'),
+        'completed_official_top2_points': live.get('official_top2_points'),
+        'score_status': live.get('score_status'),
+        'tokens': tokens,
+        'total_tokens': tokens.get('total'),
+        'wall_seconds_startup_inclusive': (
+            (live.get('clock') or {}).get('startup_inclusive_elapsed_seconds')
+        ),
+        'wall_time_basis': 'startup-inclusive arm checkpoint',
+        'generated_utc': live.get('generated_utc'),
+        'server_metrics': live.get('server_metrics'),
+        'server_metrics_last_observed': live.get('server_metrics_last_observed'),
+        'source': {
+            'plan_path': str(plan_path),
+            'score_path': live.get('path'),
+            'control_root': str(control),
+            'archive_root': str(archive),
+            'seed': plan.get('seed'),
+            'remote_output': plan.get('remote_output'),
+            'stage_timeout_seconds': plan.get('original_stage_timeout_seconds', 1200),
+        },
+        'provenance': (
+            'PUBLIC EVALUATION full120. Original OpenCode policy, 1826-second '
+            'stage timeout plus 261-second no-write rescue (L4 70+10 / 2.3), '
+            'concurrency 15. Query labels remain host-side.'
+        ),
+    }
+
+
+def original_active_snapshot():
+    live_full120 = original_full120_snapshot()
+    if live_full120 and live_full120.get('status') not in ('queued', 'unavailable'):
+        return live_full120
+    treatment = early_rescue2_snapshot()
+    repeat = original_seed09_snapshot()
+    if treatment and treatment.get('status') not in ('queued', 'unavailable'):
+        return treatment
+    result = dict(repeat or original_current_source_snapshot())
+    result['queued_experiments'] = [treatment] if treatment and treatment.get('status') == 'queued' else []
+    return result
+
+
+
 def original_current_source_snapshot():
     """Project the fresh original current-source control lifecycle.
 
@@ -5079,7 +7975,9 @@ def original_current_source_snapshot():
     model.  Once runtime markers appear, the same projection can expose
     running/terminal state without inventing intermediate task progress.
     """
-    preparation = Path(ORIGINAL_CURRENT_SOURCE_PREPARATION)
+    revision_binding = _original_current_source_revision_binding()
+    preparation = (revision_binding['root'] if revision_binding is not None
+                   else Path(ORIGINAL_CURRENT_SOURCE_PREPARATION))
     control = Path(ORIGINAL_CURRENT_SOURCE_CONTROL)
     archive = Path(ORIGINAL_CURRENT_SOURCE_ARCHIVE)
     plan_candidates = (
@@ -5087,12 +7985,25 @@ def original_current_source_snapshot():
         control / 'bundle/PLAN.json',
         control / 'PLAN.json',
     )
-    plan_path = next((path for path in plan_candidates if path.is_file()), plan_candidates[0])
-    queue_path = preparation / 'LOCAL_QUEUE_RECEIPT.json'
+    plan_path = (revision_binding['plan_path'] if revision_binding is not None
+                 else next((path for path in plan_candidates if path.is_file()), plan_candidates[0]))
     gate_path = preparation / 'GATE_STATUS.json'
-    local_queue = read(queue_path)
     gate = read(gate_path)
     plan = read(plan_path)
+    try:
+        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    except OSError:
+        plan_digest = None
+    manifest_path = preparation / 'bundle/SHA256SUMS'
+    try:
+        manifest_digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    except OSError:
+        manifest_digest = None
+    queue_path, queue_receipt, queue_receipt_kind = _original_current_source_queue_receipt(
+        preparation, plan if isinstance(plan, dict) else {}, plan_digest,
+        manifest_digest,
+    )
+    local_queue = queue_receipt if queue_receipt_kind == 'local_queue' else {}
     base = {
         'schema_version': 'opencode-original-current-source-dashboard-v1',
         'run': 'originalcurrentsource',
@@ -5108,14 +8019,26 @@ def original_current_source_snapshot():
         'prepared': False,
         'queue_receipt_present': False,
         'queue_receipt_valid': False,
+        'score_binding_valid': False,
+        'score_receipt_path': None,
         'status': 'unavailable',
         'lifecycle': 'unavailable',
         'state': {'name': 'unavailable', 'active': False, 'final': False},
         'official_top1_points': None,
         'official_top2_points': None,
+        'official_top1_rate': None,
+        'official_top2_rate': None,
         'completed_tasks': None,
         'completed_queries': None,
         'score_status': 'unavailable',
+        'panel_ids': [],
+        'arms': [],
+        'rows': [],
+        'tokens': _matched_pair_arm_tokens({}),
+        'total_tokens': None,
+        'tokens_per_completed_task': None,
+        'wall_seconds_startup_inclusive': None,
+        'wall_time_basis': 'startup-inclusive arm clock; unavailable until a score checkpoint is observed',
         'predecessor': None,
         'process_evidence': {'status': 'unknown', 'pid': None, 'evidence': 'receipt_unavailable', 'stale': False},
         'source': {
@@ -5124,6 +8047,7 @@ def original_current_source_snapshot():
             'archive_root': str(archive),
             'plan_path': str(plan_path),
             'queue_receipt_path': str(queue_path),
+            'queue_receipt_kind': queue_receipt_kind,
             'gate_status_path': str(gate_path),
             'unit': ORIGINAL_CURRENT_SOURCE_UNIT,
             'label': ORIGINAL_CURRENT_SOURCE_LABEL,
@@ -5137,14 +8061,11 @@ def original_current_source_snapshot():
     }
     if not isinstance(plan, dict):
         return {**base, 'reason': 'original_current_source_plan_missing'}
-    try:
-        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
-    except OSError:
-        plan_digest = None
     plan_arm = ((plan.get('arms') or [{}])[0]
                 if isinstance(plan.get('arms'), list) and plan.get('arms') else {})
     source = {**base['source'],
               'plan_sha256': plan_digest,
+              'manifest_sha256': manifest_digest,
               'challenge_sha256': plan.get('challenge_sha256'),
               'source_manifest_sha256': plan.get('source_manifest_sha256'),
               'panel_manifest_sha256': plan.get('panel_manifest_sha256'),
@@ -5153,7 +8074,16 @@ def original_current_source_snapshot():
               'concurrency': plan.get('concurrency'),
               'stage_timeout_seconds': plan.get('original_stage_timeout_seconds', 1200),
               'run_deadline': plan.get('run_deadline'),
-              'policy': plan_arm.get('policy'), 'vision': plan_arm.get('vision')}
+              'policy': plan_arm.get('policy'), 'vision': plan_arm.get('vision'),
+              'revision_id': (revision_binding['receipt'].get('revision_id')
+                              if revision_binding is not None else
+                              (plan.get('scheduling_revision') or {}).get('revision_id')),
+              'revision_root': str(preparation) if revision_binding is not None else None,
+              'remote_bundle': plan.get('remote_bundle'),
+              'remote_output': plan.get('remote_output') or plan.get('output'),
+              'task_ids': [str(task_id) for task_id in (plan.get('task_ids') or [])],
+              'predecessor_success_marker': plan.get('predecessor_success_marker'),
+              'predecessor_failure_policy': plan.get('predecessor_failure_policy')}
     result = {
         **base,
         'source': source,
@@ -5165,13 +8095,28 @@ def original_current_source_snapshot():
         'seed': plan.get('seed'),
         'predecessor': plan.get('predecessor'),
         'local_dispatch_gate': plan.get('local_dispatch_gate'),
-        'queue_status': local_queue if isinstance(local_queue, dict) else None,
+        'queue_status': queue_receipt if isinstance(queue_receipt, dict) else None,
+        'queue_receipt': queue_receipt if isinstance(queue_receipt, dict) else None,
+        'queue_receipt_kind': queue_receipt_kind,
+        'remote_bundle': plan.get('remote_bundle'),
+        'remote_output': plan.get('remote_output') or plan.get('output'),
         'gate_status': gate if isinstance(gate, dict) else None,
-        'queue_receipt_present': isinstance(local_queue, dict),
-        'process_evidence': _receipt_process_evidence(
-            local_queue or {}, 'dispatch_original_after_shadow_20260909.py',
+        'scheduling_revision': (
+            revision_binding['receipt'] if revision_binding is not None else None
         ),
-        'observed_unix': (local_queue.get('observed_unix') if isinstance(local_queue, dict)
+        'scheduling_revision_dispatch': (
+            queue_receipt if queue_receipt_kind in {'revision_dispatch', 'remote_dispatch'}
+            else None
+        ),
+        'queue_receipt_present': isinstance(queue_receipt, dict),
+        'process_evidence': (
+            _original_current_source_remote_process_evidence(queue_receipt)
+            if queue_receipt_kind != 'local_queue' and isinstance(queue_receipt, dict)
+            else _receipt_process_evidence(
+                local_queue or {}, 'dispatch_original_after_shadow_20260909.py',
+            )
+        ),
+        'observed_unix': (queue_receipt.get('observed_unix') if isinstance(queue_receipt, dict)
                           else gate.get('observed_unix') if isinstance(gate, dict)
                           else None),
     }
@@ -5186,17 +8131,14 @@ def original_current_source_snapshot():
         and plan_arm.get('policy') == 'original'
         and plan_arm.get('vision') is False
     )
-    queue_plan = local_queue.get('plan_sha256') if isinstance(local_queue, dict) else None
-    queue_valid = bool(
-        isinstance(local_queue, dict)
-        and local_queue.get('plan_sha256') == plan_digest
-        and local_queue.get('unit') == ORIGINAL_CURRENT_SOURCE_UNIT
-        and local_queue.get('state') in {'queued_local_gate', 'running', 'complete', 'failed'}
+    queue_valid = _original_current_source_queue_valid(
+        queue_receipt, kind=queue_receipt_kind, plan=plan,
+        plan_digest=plan_digest, manifest_digest=manifest_digest,
     )
     result['plan_valid'] = plan_valid
     result['queue_receipt_valid'] = queue_valid
     result['queue_receipt_reason'] = (
-        'valid' if queue_valid else 'missing_or_binding_mismatch' if isinstance(local_queue, dict)
+        'valid' if queue_valid else 'missing_or_binding_mismatch' if isinstance(queue_receipt, dict)
         else 'missing'
     )
     if not plan_valid:
@@ -5210,7 +8152,7 @@ def original_current_source_snapshot():
         result.update({
             'status': 'prepared', 'lifecycle': 'prepared', 'prepared': True,
             'state': {'name': 'prepared', 'active': False, 'final': False},
-            'reason': 'no_matching_local_queue_receipt',
+            'reason': 'no_matching_queue_receipt',
         })
         return result
 
@@ -5235,15 +8177,1344 @@ def original_current_source_snapshot():
         'state': {'name': status, 'active': status in {'queued', 'running'},
                   'final': lifecycle == 'terminal'},
         'terminal_marker': bool(failed or completed or terminal),
-        'queue_state': (local_queue or {}).get('state'),
+        'queue_state': (queue_receipt or {}).get('state'),
         'gate_state': gate_state or None,
-        'remote_model_started': (local_queue or {}).get('remote_model_started'),
+        'remote_model_started': (queue_receipt or {}).get('remote_model_started'),
         'lifecycle_marker': ('FAILED' if failed else 'COMPLETED' if completed else
                              'TERMINAL' if terminal else 'STARTED' if started else None),
     })
-    if status == 'queued' and result['process_evidence'].get('stale'):
+    live_score = _original_current_source_live_score(
+        control, archive, plan, status,
+        challenge_path=plan_path.parent / 'challenges.json',
+    )
+    result.update({
+        'score_available': bool(live_score.get('available')),
+        'score_binding_valid': bool(live_score.get('binding_valid')),
+        'score_receipt_path': live_score.get('path'),
+        'panel_ids': live_score.get('task_ids') or [
+            str(task_id) for task_id in (plan.get('task_ids') or [])
+        ],
+        'score_binding_reason': live_score.get('binding_reason'),
+    })
+    if live_score.get('available'):
+        score_tokens = live_score['tokens']
+        completed_score_tasks = live_score.get('completed_tasks')
+        result.update({
+            # These are host-side official-equivalent checkpoints.  A value
+            # of zero is still a real observed score and must not be treated
+            # as unavailable merely because no task has completed yet.
+            'official_top1_points': live_score.get('official_top1_points'),
+            'official_top2_points': live_score.get('official_top2_points'),
+            'official_top1_rate': live_score.get('official_top1_rate'),
+            'official_top2_rate': live_score.get('official_top2_rate'),
+            'completed_official_top1_points': live_score.get('official_top1_points'),
+            'completed_official_top2_points': live_score.get('official_top2_points'),
+            'completed_tasks': completed_score_tasks,
+            'complete': completed_score_tasks,
+            'completed_queries': live_score.get('completed_queries'),
+            'score_status': live_score.get('score_status'),
+            'score_is_diagnostic_until_frozen': live_score.get(
+                'score_is_diagnostic_until_frozen', True,
+            ),
+            'score_run_terminal_observed': bool(live_score.get('run_terminal')),
+            'generated_utc': live_score.get('generated_utc'),
+            'checkpoint_unix': live_score.get('checkpoint_unix'),
+            'checkpoint_sequence': live_score.get('checkpoint_sequence'),
+            'panel_task_count': len(live_score.get('task_ids') or []),
+            'tokens': score_tokens,
+            'total_tokens': score_tokens.get('total'),
+            'tokens_per_completed_task': (
+                score_tokens.get('total') / completed_score_tasks
+                if score_tokens.get('available') is True
+                and completed_score_tasks and score_tokens.get('total') is not None
+                else None
+            ),
+            'wall_seconds_startup_inclusive': live_score['clock'].get(
+                'startup_inclusive_elapsed_seconds',
+            ),
+            'wall_time_basis': (
+                'startup-inclusive arm checkpoint; score is interim until frozen'
+                if live_score.get('score_status') != 'final'
+                else 'startup-inclusive arm checkpoint'
+            ),
+            'arms': [live_score['arm']],
+            'rows': live_score.get('rows') or [],
+            'server_metrics': live_score.get('server_metrics'),
+            'server_metrics_last_observed': live_score.get('server_metrics_last_observed'),
+        })
+        result['source'].update({
+            'score_path': live_score.get('path'),
+            'score_schema': (live_score.get('score') or {}).get('schema'),
+            'score_run_id': (live_score.get('score') or {}).get('run_id'),
+            'score_panel_ids': live_score.get('task_ids'),
+            'score_status': live_score.get('score_status'),
+            'score_is_diagnostic_until_frozen': live_score.get(
+                'score_is_diagnostic_until_frozen', True,
+            ),
+            'query_outputs_and_labels_absent_from_remote': (
+                (live_score.get('score') or {}).get(
+                    'query_outputs_and_labels_absent_from_remote',
+                )
+            ),
+        })
+    if (status == 'queued' and queue_receipt_kind == 'local_queue'
+            and result['process_evidence'].get('stale')):
         result['warning'] = 'Local queue receipt is present but its recorded controller PID is stale or mismatched.'
     return result
+
+
+SCORE_TIMELINES_SCHEMA = 'opencode-score-timelines-v1'
+SCORE_TIMELINE_TASK_COUNT = 15
+SCORE_TIMELINE_QUERY_COUNT = 23
+
+
+def _score_timeline_number(value):
+    """Return a finite numeric value, preserving zero as an observation."""
+    if isinstance(value, bool) or value is None or value == '':
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _score_timeline_panel_binding():
+    """Read the fixed random15 panel identity from explicit plan paths.
+
+    Timeline data is label-safe: this reads task IDs and counts from frozen
+    challenge plans only.  It never opens a solutions file or discovers runs
+    by scanning an archive.
+    """
+    candidates = (
+        ORIGINAL_CURRENT_SOURCE_CONTROL / 'bundle/PLAN.json',
+        ORIGINAL_CURRENT_SOURCE_SEED09_CONTROL / 'bundle/PLAN.json',
+        ORIGINAL_CURRENT_SOURCE_REVISION_ROOT / 'bundle/PLAN.json',
+        RLM_EARLY_HYPOTHESIS_TREATMENT / 'bundle/PLAN.json',
+        RLM_NATIVE_COMPACTION_TREATMENT / 'bundle/PLAN.json',
+    )
+    for path in candidates:
+        plan = read(path)
+        if not isinstance(plan, dict):
+            continue
+        raw_ids = plan.get('task_ids')
+        if not isinstance(raw_ids, list):
+            continue
+        task_ids = [str(value) for value in raw_ids]
+        if len(task_ids) != SCORE_TIMELINE_TASK_COUNT or len(set(task_ids)) != len(task_ids):
+            continue
+        query_count = plan.get('query_count')
+        if not isinstance(query_count, int) or isinstance(query_count, bool):
+            query_count = SCORE_TIMELINE_QUERY_COUNT
+        return tuple(task_ids), query_count
+    return (), SCORE_TIMELINE_QUERY_COUNT
+
+
+def _score_timeline_panel_ids_valid(ids, expected_ids):
+    """Check an observed panel list without requiring it to be present."""
+    if not isinstance(ids, list):
+        return True
+    actual = [str(value) for value in ids]
+    if len(actual) != SCORE_TIMELINE_TASK_COUNT or len(set(actual)) != len(actual):
+        return False
+    return not expected_ids or actual == list(expected_ids)
+
+
+def _score_timeline_identity_valid(live, expected_run_id, expected_ids):
+    """Accept only a public, label-safe host-score document."""
+    if not isinstance(live, dict):
+        return False
+    if live.get('schema') != 'opencode-eval15-live-host-score-v1':
+        return False
+    observed_run_id = live.get('run_id')
+    if observed_run_id not in (None, expected_run_id):
+        return False
+    if live.get('public_eval_single_arm') is not True:
+        return False
+    if live.get('query_outputs_and_labels_absent_from_remote') is not True:
+        return False
+    return _score_timeline_panel_ids_valid(live.get('panel_ids'), expected_ids)
+
+
+def _score_timeline_value(mapping, keys, denominator):
+    """Pick an explicit full-panel point from a host-score row."""
+    if not isinstance(mapping, dict):
+        return None
+    for key in keys:
+        value = _score_timeline_number(mapping.get(key))
+        if value is None:
+            continue
+        # ``official_equivalent_topN`` is a rate in the early-capture curve;
+        # all keys ending in ``_points`` already carry task-macro points.
+        if key in {'official_equivalent_top1', 'official_equivalent_top2'}:
+            if 0 <= value <= 1:
+                value *= denominator
+            else:
+                continue
+        if 0 <= value <= denominator:
+            return value
+    return None
+
+
+def _score_timeline_point_seconds(mapping):
+    if not isinstance(mapping, dict):
+        return None
+    clock = mapping.get('clock') if isinstance(mapping.get('clock'), dict) else {}
+    for key in (
+        'checkpoint_startup_inclusive_seconds',
+        'arm_charged_elapsed_seconds',
+        'startup_inclusive_stage_wall_seconds',
+        'startup_inclusive_seconds',
+        'startup_inclusive_elapsed_seconds',
+        'elapsed_seconds',
+        'seconds',
+    ):
+        value = _score_timeline_number(mapping.get(key))
+        if value is not None and value >= 0:
+            return value
+    for key in ('startup_inclusive_elapsed_seconds', 'startup_inclusive_seconds'):
+        value = _score_timeline_number(clock.get(key))
+        if value is not None and value >= 0:
+            return value
+    return None
+
+
+def _score_timeline_completed_tasks(mapping):
+    if not isinstance(mapping, dict):
+        return None
+    for key in ('complete_tasks', 'completed_tasks', 'recorded_tasks',
+                'observed_records_tasks'):
+        value = _score_timeline_number(mapping.get(key))
+        if value is not None and value >= 0 and value.is_integer():
+            return int(value)
+    return None
+
+
+def _score_timeline_points(rows, *, denominator=SCORE_TIMELINE_TASK_COUNT):
+    """Normalize score checkpoints and retain explicit zeros/missing counts.
+
+    A point is admitted only when both top-1 and top-2 full-panel scores and a
+    startup-inclusive clock are present.  Task counts remain ``None`` when a
+    source did not publish them; they are never inferred from query counts.
+    """
+    points = []
+    if not isinstance(rows, list):
+        return points
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        seconds = _score_timeline_point_seconds(row)
+        top1 = _score_timeline_value(
+            row, ('top1_points', 'official_top1_points',
+                  'full_denominator_top1_points', 'official_equivalent_top1_points',
+                  'official_equivalent_top1'), denominator,
+        )
+        top2 = _score_timeline_value(
+            row, ('top2_points', 'official_top2_points',
+                  'full_denominator_top2_points', 'official_equivalent_top2_points',
+                  'official_equivalent_top2'), denominator,
+        )
+        if seconds is None or top1 is None or top2 is None:
+            continue
+        sequence = _score_timeline_number(row.get('checkpoint_sequence'))
+        points.append({
+            'seconds': seconds,
+            'top1_points': top1,
+            'top2_points': top2,
+            'completed_tasks': _score_timeline_completed_tasks(row),
+            'checkpoint_sequence': int(sequence) if sequence is not None and sequence.is_integer() else None,
+            'observed_unix': _score_timeline_number(
+                row.get('checkpoint_unix', row.get('observed_unix', row.get('submission_durable_unix')))
+            ),
+            '_source_index': index,
+        })
+    points.sort(key=lambda row: (
+        row['seconds'],
+        row.get('checkpoint_sequence') if row.get('checkpoint_sequence') is not None else float('inf'),
+        row['_source_index'],
+    ))
+    # A repeated observation at the same timestamp is not a new elapsed-time
+    # point.  Keep the last one so a late score write cannot create a false
+    # backwards segment while allowing genuine plateaus at different times.
+    deduped = []
+    for point in points:
+        if deduped and point['seconds'] == deduped[-1]['seconds']:
+            deduped[-1] = point
+        else:
+            deduped.append(point)
+    for point in deduped:
+        point.pop('_source_index', None)
+    return deduped
+
+
+def _score_timeline_series(*, series_id, label, hardware, run_id, status,
+                           points, query_count, basis, source_path,
+                           elapsed_seconds=None, history_available=None,
+                           panel_task_count=SCORE_TIMELINE_TASK_COUNT,
+                           score_status=None):
+    points = list(points or [])
+    if elapsed_seconds is None and points:
+        elapsed_seconds = points[-1].get('seconds')
+    if history_available is None:
+        history_available = len(points) > 1
+    return {
+        'id': series_id,
+        'label': label,
+        'hardware': hardware,
+        'run_id': run_id,
+        'status': status,
+        'basis': basis,
+        'source_path': str(source_path) if source_path is not None else None,
+        'panel_task_count': panel_task_count,
+        'query_count': query_count,
+        'points': points,
+        'elapsed_seconds': elapsed_seconds,
+        'history_available': bool(history_available),
+        'score_status': score_status or ('available' if points else 'unavailable'),
+    }
+
+
+def _score_timeline_live_score(root):
+    path = Path(root) / 'live_score/LIVE_SCORE.json'
+    value = read(path)
+    return path, value if isinstance(value, dict) else None
+
+
+def _score_timeline_checkpoint_series(*, root, checkpoint_arm, series_id,
+                                      label, hardware, run_id, expected_ids,
+                                      query_count, notes):
+    """Build a canonical live-score curve from one explicit checkpoint dir."""
+    live_path, live = _score_timeline_live_score(root)
+    if live is not None and not _score_timeline_identity_valid(live, run_id, expected_ids):
+        notes.append(f'{label}: live score identity or panel binding was rejected.')
+        return None
+    checkpoint_root = Path(root) / 'live_score/checkpoints' / checkpoint_arm
+    rows = []
+    try:
+        paths = sorted(checkpoint_root.glob('*.json')) if checkpoint_root.is_dir() else []
+    except OSError:
+        paths = []
+    for path in paths:
+        if path.name.endswith(('.receipt.json', '.observer.json')):
+            continue
+        value = read(path)
+        if not isinstance(value, dict):
+            continue
+        if value.get('panel_task_count') != SCORE_TIMELINE_TASK_COUNT:
+            continue
+        if value.get('query_labels_used_only_host_side') is not True:
+            continue
+        if not _score_timeline_panel_ids_valid(value.get('panel_ids'), expected_ids):
+            continue
+        rows.append(value)
+    points = _score_timeline_points(rows)
+    if not points and live is not None:
+        arms = live.get('arms') if isinstance(live.get('arms'), dict) else {}
+        arm = arms.get(checkpoint_arm)
+        if not isinstance(arm, dict) and len(arms) == 1:
+            arm = next(iter(arms.values()))
+        if isinstance(arm, dict):
+            points = _score_timeline_points([arm])
+    if live is None and not points:
+        return None
+    live_status = str((live or {}).get('status') or '').lower()
+    arm_status = ''
+    if isinstance(live, dict) and isinstance(live.get('arms'), dict):
+        arm = live['arms'].get(checkpoint_arm)
+        if isinstance(arm, dict):
+            arm_status = str(arm.get('status') or '').lower()
+    status = live_status or arm_status or ('complete' if points else 'unavailable')
+    score_status = 'final' if any(
+        isinstance(row, dict) and row.get('frozen') is True for row in rows
+    ) else ('interim' if points else 'unavailable')
+    # The last checkpoint can precede the run's final durable clock by a small
+    # amount (or by the external budget-stop drain).  Keep that final clock in
+    # the series metadata without inventing an additional score observation.
+    elapsed_seconds = None
+    if isinstance(live, dict):
+        arms = live.get('arms') if isinstance(live.get('arms'), dict) else {}
+        live_arm = arms.get(checkpoint_arm)
+        if not isinstance(live_arm, dict) and len(arms) == 1:
+            live_arm = next(iter(arms.values()))
+        clock = live_arm.get('clock') if isinstance(live_arm, dict) else None
+        if isinstance(clock, dict):
+            for key in ('startup_inclusive_elapsed_seconds',
+                        'terminal_receipt_elapsed_seconds',
+                        'elapsed_seconds'):
+                elapsed_seconds = _score_timeline_number(clock.get(key))
+                if elapsed_seconds is not None and elapsed_seconds >= 0:
+                    break
+    return _score_timeline_series(
+        series_id=series_id, label=label, hardware=hardware, run_id=run_id,
+        status=status, points=points, query_count=query_count,
+        basis='startup-inclusive host score checkpoints; full frozen random15 denominator',
+        source_path=(checkpoint_root if checkpoint_root.is_dir() else live_path),
+        elapsed_seconds=elapsed_seconds,
+        score_status=score_status,
+    )
+
+
+def _score_timeline_early_curve(*, root, role, series_id, label, hardware,
+                                run_id, expected_ids, query_count, notes):
+    """Read the explicit label-safe early-capture host curve."""
+    live_path, live = _score_timeline_live_score(root)
+    if live is None:
+        return None
+    if not _score_timeline_identity_valid(live, run_id, expected_ids):
+        notes.append(f'{label}: live score identity or panel binding was rejected.')
+        return None
+    capture_map = live.get('early_capture') if isinstance(live.get('early_capture'), dict) else {}
+    capture = capture_map.get(role) if isinstance(capture_map.get(role), dict) else {}
+    if capture.get('generation_query_labels_read') is not False:
+        notes.append(f'{label}: capture was not explicitly label-safe; curve omitted.')
+        return None
+    if capture.get('selection_or_scheduling_feedback') is True:
+        notes.append(f'{label}: capture selection feedback was present; curve omitted.')
+        return None
+    points = _score_timeline_points(capture.get('curve'))
+    if not points:
+        return None
+    return _score_timeline_series(
+        series_id=series_id, label=label, hardware=hardware, run_id=run_id,
+        status=str(live.get('status') or 'unknown').lower(), points=points,
+        query_count=capture.get('expected_queries', query_count),
+        basis='label-safe early-hypothesis host curve; full-panel official-equivalent checkpoints',
+        source_path=live_path, score_status='final' if live.get('run_terminal') else 'interim',
+    )
+
+
+def _score_timeline_coder_points(rows, stage, teacher_seconds):
+    """Charge each coder to teacher startup plus its own stage only.
+
+    The normal public observer records ``startup_inclusive_elapsed_seconds``
+    from the pipeline root, which would charge coder9 for coder27's time.  Use
+    an explicit charged value when published; otherwise reconstruct a prefix
+    from the coder's own container clock and checkpoint observation.  A
+    pipeline elapsed value alone is intentionally never used here.
+    """
+    teacher_seconds = _score_timeline_number(teacher_seconds)
+    if teacher_seconds is None or teacher_seconds < 0:
+        teacher_seconds = None
+    clock = stage.get('clock') if isinstance(stage, dict) and isinstance(stage.get('clock'), dict) else {}
+    raw = clock.get('raw') if isinstance(clock.get('raw'), dict) else {}
+    stage_start = None
+    for key in ('container_create_invoked_unix', 'container_start_invoked_unix',
+                'started_unix', 'generation_started_unix'):
+        stage_start = _score_timeline_number(raw.get(key))
+        if stage_start is not None:
+            break
+    if stage_start is None:
+        stage_start = _score_timeline_number(clock.get('container_start_invoked_unix'))
+    prepared = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        value = None
+        for key in ('arm_charged_elapsed_seconds', 'teacher_plus_coder_seconds'):
+            value = _score_timeline_number(row.get(key))
+            if value is not None and value >= 0:
+                break
+        if value is None:
+            own = _score_timeline_number(row.get('startup_inclusive_stage_wall_seconds'))
+            if own is None:
+                own = _score_timeline_number(row.get('coder_startup_inclusive_seconds'))
+            if own is not None and own >= 0 and teacher_seconds is not None:
+                value = teacher_seconds + own
+        if value is None and stage_start is not None and teacher_seconds is not None:
+            observed = _score_timeline_number(
+                row.get('observed_unix', row.get('checkpoint_unix'))
+            )
+            if observed is not None and observed >= stage_start:
+                value = teacher_seconds + observed - stage_start
+        if value is None:
+            # The generic checkpoint receipt's pipeline elapsed field is not a
+            # coder-arm charge and must not be plotted as one.
+            continue
+        copy = dict(row)
+        copy['seconds'] = value
+        prepared.append(copy)
+    return _score_timeline_points(prepared)
+
+
+def _score_timeline_singlecall(query_count, expected_ids, notes):
+    try:
+        snapshot = single_call_teacher_coders_public_snapshot()
+    except Exception as exc:
+        notes.append(f'Single-call coder timeline unavailable: {type(exc).__name__}.')
+        return []
+    stages = snapshot.get('stages') if isinstance(snapshot, dict) else []
+    stages = stages if isinstance(stages, list) else []
+    stage_by_name = {stage.get('name'): stage for stage in stages if isinstance(stage, dict)}
+    teacher = stage_by_name.get('teacher27') or {}
+    teacher_clock = teacher.get('clock') if isinstance(teacher.get('clock'), dict) else {}
+    teacher_seconds = (
+        teacher.get('teacher_startup_inclusive_seconds')
+        or teacher_clock.get('startup_inclusive_stage_wall_seconds')
+        or ((snapshot.get('timing') or {}).get('teacher_startup_inclusive_seconds')
+            if isinstance(snapshot.get('timing'), dict) else None)
+    )
+    series = []
+    for name, label in (
+        ('coder27', 'Single-call · 27B pseudocode coder'),
+        ('coder9', 'Single-call · 9B pseudocode coder'),
+    ):
+        stage = stage_by_name.get(name) or {}
+        checkpoint = stage.get('checkpoint') if isinstance(stage.get('checkpoint'), dict) else {}
+        curve_doc = checkpoint.get('curve') if isinstance(checkpoint.get('curve'), dict) else {}
+        rows = curve_doc.get('curve') if isinstance(curve_doc.get('curve'), list) else []
+        points = _score_timeline_coder_points(rows, stage, teacher_seconds)
+        # A stage-level charged value is safe only for a single authoritative
+        # score point.  It cannot stand in for an omitted multi-point history.
+        if not points and len(rows) == 1:
+            points = _score_timeline_coder_points(
+                [dict(rows[0], arm_charged_elapsed_seconds=(
+                    stage.get('arm_charged_elapsed_seconds')
+                    or stage.get('teacher_plus_coder_seconds')
+                ))], stage, teacher_seconds,
+            )
+        series.append(_score_timeline_series(
+            series_id='singlecall-' + name,
+            label=label,
+            hardware='GH200',
+            run_id=str(snapshot.get('run_id') or SINGLE_CALL_TEACHER_CODERS_RUN_ID),
+            status=('not_run' if not points and snapshot.get('status') == 'failed'
+                    else str(stage.get('status') or snapshot.get('status') or 'unavailable').lower()),
+            points=points,
+            query_count=query_count,
+            basis=('teacher startup-inclusive charge + this coder own startup-inclusive '
+                   'stage time; coder27/coder9 are charged independently'),
+            source_path=(checkpoint.get('curve') or {}).get('directory')
+            if isinstance(checkpoint.get('curve'), dict) else None,
+            score_status=str(stage.get('score_status') or ('interim' if points else 'unavailable')),
+        ))
+    # Keep the teacher visible as an explicit non-score stage for the details
+    # table, while never turning pseudocode output into a solve point.
+    series.append(_score_timeline_series(
+        series_id='singlecall-teacher27',
+        label='Single-call · 27B pseudocode teacher (no ARC solve score)',
+        hardware='GH200',
+        run_id=str(snapshot.get('run_id') or SINGLE_CALL_TEACHER_CODERS_RUN_ID),
+        status=str(teacher.get('status') or snapshot.get('status') or 'unavailable').lower(),
+        points=[], query_count=query_count,
+        basis='teacher output only; pseudocode generation has no ARC solve score',
+        source_path=teacher.get('records_path'), history_available=False,
+        score_status='not_applicable',
+    ))
+    if not any(item.get('points') for item in series):
+        notes.append('Single-call teacher failed its handoff gate; coders were not run. No ARC solve score.'
+                     if snapshot.get('status') == 'failed' else
+                     'Single-call stages have no solve-score checkpoints; teacher output is not an ARC score.')
+    return series
+
+
+def _score_timeline_teacher_analysis_curve(*, control, run_id, series_id,
+                                           label, coder_stage, expected_ids,
+                                           query_count, notes, archive=None):
+    """Build a score curve from one current teacher-analysis coder arm.
+
+    These observers publish a different, but equally explicit, receipt shape
+    from the older generic ``LIVE_SCORE`` observer: the immutable host score
+    checkpoints live at ``arms[].checkpoint.curve.curve``.  The coder clock is
+    relative to its own root STARTED marker, so the frozen teacher charge is
+    added exactly once for the combined-arm timeline.
+    """
+    live_path = Path(control) / 'LIVE_STATUS.json'
+    live = read(live_path)
+    if not isinstance(live, dict) or live.get('run_id') != run_id:
+        return None
+    source = live.get('source') if isinstance(live.get('source'), dict) else {}
+    if (source.get('query_labels_used_only_host_side') is not True
+            or source.get('query_outputs_on_remote') is not False
+            or source.get('solutions_in_generation_bundle') is not False):
+        notes.append(f'{label}: label-safety source binding was not explicit; curve omitted.')
+        return None
+    observed_ids = source.get('task_ids')
+    # These cross-model bundles preserve the same fixed random15 challenge
+    # hash but may serialize task IDs in a different order.  The set and full
+    # count are the panel identity here; the source challenge hash is retained
+    # in the receipt for audit provenance.
+    if (not isinstance(observed_ids, list)
+            or len(observed_ids) != SCORE_TIMELINE_TASK_COUNT
+            or set(map(str, observed_ids)) != set(map(str, expected_ids))):
+        notes.append(f'{label}: panel identity mismatch; curve omitted.')
+        return None
+    arms = live.get('arms') if isinstance(live.get('arms'), list) else []
+    arm = next((item for item in arms
+                if isinstance(item, dict) and item.get('name') == coder_stage), None)
+    if not isinstance(arm, dict):
+        notes.append(f'{label}: coder arm checkpoint is unavailable.')
+        return None
+    checkpoint = arm.get('checkpoint') if isinstance(arm.get('checkpoint'), dict) else {}
+    curve_doc = checkpoint.get('curve') if isinstance(checkpoint.get('curve'), dict) else {}
+    raw_curve = curve_doc.get('curve') if isinstance(curve_doc.get('curve'), list) else []
+    teacher = live.get('teacher_context') if isinstance(live.get('teacher_context'), dict) else {}
+    teacher_seconds = _score_timeline_number(teacher.get('startup_inclusive_seconds'))
+    if teacher_seconds is None or teacher_seconds < 0:
+        notes.append(f'{label}: teacher charge is unavailable; combined curve omitted.')
+        return None
+    # Prefer the immutable observer sidecars when the explicit archive is
+    # available.  LIVE_STATUS is still the binding/status receipt, while each
+    # sidecar is a content-addressed checkpoint that cannot be rewritten by a
+    # later poll.  The fallback below keeps the helper usable with lightweight
+    # test fixtures that only provide LIVE_STATUS.json.
+    immutable_root = None
+    immutable_rows = []
+    if archive is not None:
+        candidate_root = Path(archive) / 'host_observer/live_score/checkpoints' / coder_stage
+        try:
+            candidate_ok = candidate_root.is_dir() and not candidate_root.is_symlink()
+        except OSError:
+            candidate_ok = False
+        if candidate_ok:
+            run_started = _score_timeline_number(
+                (live.get('timing') if isinstance(live.get('timing'), dict) else {}).get(
+                    'pipeline_start_unix'
+                )
+            )
+            if run_started is None:
+                try:
+                    run_started = _score_timeline_number(
+                        (candidate_root.parents[3] / 'STARTED').read_text().strip()
+                    )
+                except (OSError, ValueError):
+                    run_started = None
+            by_sequence = {
+                int(row.get('checkpoint_sequence')): row
+                for row in raw_curve
+                if isinstance(row, dict)
+                and _score_timeline_number(row.get('checkpoint_sequence')) is not None
+            }
+            try:
+                sidecars = sorted(candidate_root.glob('*.observer.json'))
+            except OSError:
+                sidecars = []
+            for sidecar_path in sidecars:
+                if sidecar_path.is_symlink():
+                    continue
+                sidecar = read(sidecar_path)
+                if not isinstance(sidecar, dict):
+                    continue
+                if (sidecar.get('run_id') != run_id
+                        or sidecar.get('arm') != coder_stage
+                        or _score_timeline_number(sidecar.get('observed_unix')) is None):
+                    continue
+                observed = _score_timeline_number(sidecar.get('observed_unix'))
+                base_seconds = (observed - run_started
+                                if observed is not None and run_started is not None else None)
+                if base_seconds is None or base_seconds < 0:
+                    continue
+                sequence_value = _score_timeline_number(sidecar.get('checkpoint_sequence'))
+                source_row = (by_sequence.get(int(sequence_value))
+                              if sequence_value is not None and sequence_value.is_integer()
+                              else None)
+                row = {
+                    'startup_inclusive_elapsed_seconds': base_seconds,
+                    'full_denominator_top1_points': sidecar.get('full_denominator_top1_points'),
+                    'full_denominator_top2_points': sidecar.get('full_denominator_top2_points'),
+                    'completed_tasks': (source_row or {}).get('completed_tasks'),
+                    'completed_queries': (source_row or {}).get('completed_queries'),
+                    'checkpoint_sequence': int(sequence_value) if sequence_value is not None and sequence_value.is_integer() else None,
+                    'observed_unix': observed,
+                }
+                immutable_rows.append(row)
+            if immutable_rows:
+                immutable_root = candidate_root
+                raw_curve = immutable_rows
+
+    prepared = []
+    for index, raw in enumerate(raw_curve):
+        if not isinstance(raw, dict):
+            continue
+        base_seconds = _score_timeline_number(raw.get('startup_inclusive_elapsed_seconds'))
+        if base_seconds is None or base_seconds < 0:
+            continue
+        row = dict(raw)
+        combined_seconds = teacher_seconds + base_seconds
+        # The generic normalizer checks this key first.  Overwrite it rather
+        # than allowing the coder-only timestamp to leak into the combined
+        # teacher→coder series.
+        row['checkpoint_startup_inclusive_seconds'] = combined_seconds
+        row['startup_inclusive_seconds'] = combined_seconds
+        row['top1_points'] = raw.get('full_denominator_top1_points')
+        row['top2_points'] = raw.get('full_denominator_top2_points')
+        row.setdefault('checkpoint_sequence', index)
+        prepared.append(row)
+    points = _score_timeline_points(prepared)
+    if not points:
+        return None
+    status = str(live.get('status') or arm.get('status') or 'unknown').lower()
+    final = status == 'complete' and live.get('final_score_allowed') is True
+    timing = live.get('timing') if isinstance(live.get('timing'), dict) else {}
+    coder_elapsed = _score_timeline_number(timing.get('pipeline_elapsed_seconds'))
+    elapsed_seconds = teacher_seconds + coder_elapsed if coder_elapsed is not None and coder_elapsed >= 0 else None
+    series = _score_timeline_series(
+        series_id=series_id,
+        label=label,
+        hardware='GH200',
+        run_id=run_id,
+        status=status,
+        points=points,
+        query_count=query_count,
+        basis=(
+            'host-scored arm.checkpoint.curve.curve; observed checkpoint times '
+            'are upper bounds; teacher startup charge + coder root-started '
+            'clock, charged exactly once; full random15 denominator'
+        ),
+        source_path=immutable_root or live_path,
+        elapsed_seconds=elapsed_seconds,
+        history_available=len(points) > 1,
+        score_status='final' if final else 'interim',
+    )
+    series.update({
+        'checkpoint_artifacts_immutable': immutable_root is not None,
+        'teacher_startup_inclusive_seconds': teacher_seconds,
+        'coder_startup_inclusive_elapsed_seconds': (
+            points[-1]['seconds'] - teacher_seconds if points else None
+        ),
+        'teacher_charge_count': 1,
+    })
+    return series
+
+
+def _score_timeline_direct_rlm_curve(*, control, run_id, series_id, label,
+                                     expected_ids, query_count, archive=None,
+                                     notes=None):
+    """Build a timeline for a direct-RLM text arm with no teacher stage.
+
+    The direct observer uses ``opencode-rlm-public-run-observer-v1`` and
+    publishes its score checkpoints under ``arms[].checkpoint.curve``.  A
+    terminal ``HOST_FINAL_SCORE.json`` may add one whole-pipeline point after
+    the last immutable checkpoint, especially for a budget-censored run.
+    """
+    notes = notes if notes is not None else []
+    control = Path(control)
+
+    def plan_treatment_metadata():
+        """Return only treatment fields explicitly declared by PLAN.json."""
+        plan_paths = [control / 'PLAN.json', control / 'bundle/PLAN.json']
+        if archive is not None:
+            archive_path = Path(archive)
+            plan_paths.extend((archive_path / 'PLAN.json', archive_path / 'bundle/PLAN.json'))
+        for plan_path in plan_paths:
+            plan = read(plan_path)
+            if not isinstance(plan, dict):
+                continue
+            single_factor = plan.get('single_factor_treatment')
+            metadata = {'plan_path': str(plan_path)}
+            for key in (
+                'run_id', 'experiment', 'variant', 'variant_key',
+                'compaction_policy', 'no_write_rescue_treatment_revision',
+            ):
+                value = plan.get(key)
+                if isinstance(value, (str, int, float, bool)):
+                    metadata[key] = value
+            for key in ('terminal_artifact_recovery', 'solver_tool_first'):
+                if isinstance(plan.get(key), bool):
+                    metadata[key] = plan[key]
+            if isinstance(single_factor, dict):
+                for key in ('factor', 'flag', 'treatment_enabled',
+                            'base_recovery_enabled', 'terminal_artifact_recovery'):
+                    value = single_factor.get(key)
+                    if isinstance(value, (str, int, float, bool)):
+                        metadata[f'single_factor_{key}'] = value
+            if len(metadata) > 1:
+                return metadata
+        return None
+
+    live_path = control / 'LIVE_STATUS.json'
+    live = read(live_path)
+    if not isinstance(live, dict) or live.get('run_id') != run_id:
+        return None
+    source = live.get('source') if isinstance(live.get('source'), dict) else {}
+    if (source.get('query_labels_used_only_host_side') is not True
+            or source.get('query_outputs_on_remote') is not False
+            or source.get('solutions_in_generation_bundle') is not False):
+        notes.append(f'{label}: label-safety source binding was not explicit; curve omitted.')
+        return None
+    observed_ids = source.get('task_ids')
+    if (not isinstance(observed_ids, list)
+            or len(observed_ids) != SCORE_TIMELINE_TASK_COUNT
+            or set(map(str, observed_ids)) != set(map(str, expected_ids))):
+        notes.append(f'{label}: panel identity mismatch; curve omitted.')
+        return None
+
+    denominator = source.get('task_count')
+    if denominator != SCORE_TIMELINE_TASK_COUNT:
+        notes.append(f'{label}: task denominator mismatch; curve omitted.')
+        return None
+    curve_paths = [control / 'HOST_SCORE_CURVE.json']
+    if archive is not None:
+        curve_paths.append(Path(archive) / 'HOST_SCORE_CURVE.json')
+    curve_path = None
+    curve_doc = None
+    for path in curve_paths:
+        value = read(path)
+        if isinstance(value, dict):
+            curve_path, curve_doc = path, value
+            break
+
+    raw_rows = []
+    if isinstance(curve_doc, dict) and isinstance(curve_doc.get('curve'), list):
+        raw_rows = curve_doc['curve']
+    if not raw_rows:
+        arms = live.get('arms') if isinstance(live.get('arms'), list) else []
+        arm = next((item for item in arms
+                    if isinstance(item, dict) and item.get('name') == 'text'), None)
+        if not isinstance(arm, dict):
+            arm = next((item for item in arms if isinstance(item, dict)), None)
+        checkpoint = arm.get('checkpoint') if isinstance(arm, dict) and isinstance(arm.get('checkpoint'), dict) else {}
+        checkpoint_curve = checkpoint.get('curve') if isinstance(checkpoint.get('curve'), dict) else {}
+        raw_rows = checkpoint_curve.get('curve') if isinstance(checkpoint_curve.get('curve'), list) else []
+
+    points = _score_timeline_points(raw_rows, denominator=SCORE_TIMELINE_TASK_COUNT)
+
+    final_paths = [control / 'HOST_FINAL_SCORE.json']
+    if archive is not None:
+        final_paths.append(Path(archive) / 'HOST_FINAL_SCORE.json')
+    final_path = None
+    final_doc = None
+    for path in final_paths:
+        value = read(path)
+        if isinstance(value, dict):
+            if value.get('run_id') not in (None, run_id):
+                continue
+            if value.get('task_count') not in (None, SCORE_TIMELINE_TASK_COUNT):
+                continue
+            final_path, final_doc = path, value
+            break
+
+    # Preserve a terminal budget/cutoff clock as an explicit plateau.  Do not
+    # manufacture a point when either score or clock is unavailable.
+    if isinstance(final_doc, dict):
+        timing = final_doc.get('timing') if isinstance(final_doc.get('timing'), dict) else {}
+        seconds = (_score_timeline_number(final_doc.get('pipeline_startup_inclusive_seconds'))
+                   or _score_timeline_number(timing.get('pipeline_startup_inclusive_seconds'))
+                   or _score_timeline_number(timing.get('startup_inclusive_elapsed_seconds')))
+        top1 = _score_timeline_number(final_doc.get('official_top1_points'))
+        top2 = _score_timeline_number(final_doc.get('official_top2_points'))
+        if (seconds is not None and seconds >= 0 and top1 is not None and top2 is not None
+                and 0 <= top1 <= SCORE_TIMELINE_TASK_COUNT
+                and 0 <= top2 <= SCORE_TIMELINE_TASK_COUNT):
+            terminal_point = {
+                'seconds': seconds,
+                'top1_points': top1,
+                'top2_points': top2,
+                'completed_tasks': final_doc.get('completed_tasks'),
+                'checkpoint_sequence': 10**9,
+            }
+            points = _score_timeline_points(
+                [*points, terminal_point], denominator=SCORE_TIMELINE_TASK_COUNT,
+            )
+
+    status = str(live.get('status') or 'unknown').lower()
+    if final_doc is not None:
+        status = str(final_doc.get('status') or status).lower()
+    timing = live.get('timing') if isinstance(live.get('timing'), dict) else {}
+    elapsed_seconds = None
+    if isinstance(final_doc, dict):
+        elapsed_seconds = _score_timeline_number(final_doc.get('pipeline_startup_inclusive_seconds'))
+        if elapsed_seconds is None:
+            final_timing = final_doc.get('timing') if isinstance(final_doc.get('timing'), dict) else {}
+            elapsed_seconds = _score_timeline_number(final_timing.get('pipeline_startup_inclusive_seconds'))
+    if elapsed_seconds is None:
+        elapsed_seconds = _score_timeline_number(timing.get('pipeline_elapsed_seconds'))
+    budget_censored = (status == 'budget_censored' or live.get('budget_censored') is True
+                       or isinstance(final_doc, dict) and final_doc.get('budget_status') == 'budget_censored')
+    source_variant = source.get('variant') if isinstance(source.get('variant'), str) else live.get('variant')
+    source_variant_key = source.get('variant_key') if isinstance(source.get('variant_key'), str) else live.get('variant_key')
+    plan_treatment = plan_treatment_metadata()
+    if not points:
+        notes.append(f'{label}: no host score checkpoints have been published yet.')
+    basis = (
+        (
+            'host-scored direct text RLM checkpoints; no teacher charge; '
+            'full random15 denominator; budget-censored terminal clock included'
+            if budget_censored else
+            'host-scored direct text RLM checkpoints; no teacher charge; '
+            'full random15 denominator'
+        )
+        if points else
+        'direct text RLM run admitted; no host score checkpoint published yet; '
+        'full random15 denominator'
+    )
+    series = _score_timeline_series(
+        series_id=series_id, label=label, hardware='GH200', run_id=run_id,
+        status='budget_censored' if budget_censored else status,
+        points=points, query_count=query_count,
+        basis=basis,
+        source_path=curve_path or live_path, elapsed_seconds=elapsed_seconds,
+        history_available=len(points) > 1,
+        score_status='host_scored' if final_doc is not None else ('interim' if points else 'unavailable'),
+    )
+    if source_variant is not None:
+        series['declared_variant'] = source_variant
+    if source_variant_key is not None:
+        series['declared_variant_key'] = source_variant_key
+    if plan_treatment is not None:
+        series['plan_treatment'] = plan_treatment
+    # A future recovery phase may use the same observer route with a distinct
+    # PLAN-declared treatment.  Surface that exact declaration in the legend
+    # only when the caller did not already name it; do not infer a policy from
+    # a run ID or a missing plan.
+    if (source_variant and source_variant.lower() not in label.lower()
+            and source_variant_key != 'six_step_no_write_resume'):
+        series['label'] = f'{label} · {source_variant}'
+    if plan_treatment is not None and 'PLAN-labelled' in label:
+        treatment_flag = plan_treatment.get('single_factor_flag')
+        if isinstance(treatment_flag, str) and treatment_flag not in series['label']:
+            series['label'] = f"{series['label']} · {treatment_flag}"
+    return series
+
+
+def _score_timeline_l4(expected_ids, query_count, notes):
+    # Prefer the execution curve, which records the exact public-start,
+    # latest-records, and terminal timestamps.  Individual task completion
+    # times were not retained, so these are intentionally sparse observations
+    # rather than a fabricated per-task staircase.
+    curve_path = Path(SCORE_TIMELINE_L4_CURVE)
+    curve = read(curve_path)
+    if isinstance(curve, dict):
+        if curve.get('schema') != 'opencode-kaggle-l4-v5-execution-and-score-curve-v1':
+            notes.append('Kaggle L4 timeline skipped: execution-curve schema mismatch.')
+        elif curve.get('run_id') != SCORE_TIMELINE_L4_RUN_ID:
+            notes.append('Kaggle L4 timeline skipped: execution-curve run identity mismatch.')
+        else:
+            task_rows = curve.get('task_rows')
+            observed_ids = [row.get('task_id') for row in task_rows
+                            if isinstance(row, dict) and row.get('task_id') is not None]
+            if (len(observed_ids) != SCORE_TIMELINE_TASK_COUNT
+                    or len(set(map(str, observed_ids))) != SCORE_TIMELINE_TASK_COUNT
+                    or (expected_ids and set(map(str, observed_ids)) != set(expected_ids))):
+                notes.append('Kaggle L4 timeline skipped: execution-curve panel identity mismatch.')
+            else:
+                raw_curve = curve.get('score_curve')
+                raw_curve = raw_curve if isinstance(raw_curve, list) else []
+                rows = []
+                for row in raw_curve:
+                    if not isinstance(row, dict) or row.get('exact_timestamp') is not True:
+                        continue
+                    point = dict(row)
+                    # This is an explicitly recorded returned-task count, not
+                    # a query-derived completion inference.
+                    if 'completed_tasks' not in point:
+                        point['completed_tasks'] = point.get('returned_task_count')
+                    rows.append(point)
+                points = _score_timeline_points(rows)
+                if points:
+                    censored = any(
+                        isinstance(row, dict) and row.get('budget_censored_task_count', 0) > 0
+                        for row in raw_curve
+                    )
+                    return _score_timeline_series(
+                        series_id='kaggle-l4-v5',
+                        label='Kaggle L4 v5 diagnostic', hardware='L4',
+                        run_id=curve.get('run_id'),
+                        status='budget_censored' if censored else 'complete',
+                        points=points, query_count=query_count,
+                        basis=('host-scored execution curve; exact public-start, '
+                               'latest-checkpoint, and terminal observations only; '
+                               'startup/canary/public/archive time included; '
+                               'individual task completion times unavailable'),
+                        source_path=curve_path, history_available=False,
+                        score_status='host_scored',
+                    )
+                notes.append('Kaggle L4 timeline skipped: execution curve has no usable exact points.')
+
+    # Keep the terminal host-score fallback for older or partially synchronized
+    # archives.  It supplies one point only and remains independently bound to
+    # its own panel/timing receipt.
+    path = Path(SCORE_TIMELINE_L4_HOST_SCORE)
+    value = read(path)
+    if not isinstance(value, dict):
+        return None
+    if value.get('schema') != 'opencode-kaggle-l4-host-score-v1':
+        notes.append('Kaggle L4 timeline skipped: host-score schema mismatch.')
+        return None
+    panel = value.get('panel') if isinstance(value.get('panel'), dict) else {}
+    if panel.get('task_count') != SCORE_TIMELINE_TASK_COUNT or panel.get('query_count') != query_count:
+        notes.append('Kaggle L4 timeline skipped: panel denominator mismatch.')
+        return None
+    if not _score_timeline_panel_ids_valid(panel.get('task_ids'), expected_ids):
+        notes.append('Kaggle L4 timeline skipped: panel identity mismatch.')
+        return None
+    outcome = value.get('run_outcome') if isinstance(value.get('run_outcome'), dict) else {}
+    if outcome.get('infrastructure_failure') is True:
+        notes.append('Kaggle L4 timeline skipped: diagnostic infrastructure failure.')
+        return None
+    scores = value.get('scores') if isinstance(value.get('scores'), dict) else {}
+    timing = value.get('timing') if isinstance(value.get('timing'), dict) else {}
+    point = {
+        'seconds': timing.get('startup_inclusive_elapsed_seconds'),
+        'top1_points': scores.get('official_top1_points'),
+        'top2_points': scores.get('official_top2_points'),
+        'completed_tasks': (
+            (value.get('records') or {}).get('recorded_task_ids')
+            if isinstance(value.get('records'), dict) else None
+        ),
+    }
+    recorded = point.get('completed_tasks')
+    if isinstance(recorded, list):
+        point['completed_tasks'] = len({str(item) for item in recorded})
+    else:
+        point['completed_tasks'] = None
+    points = _score_timeline_points([point])
+    if not points:
+        notes.append('Kaggle L4 timeline skipped: final score or timing is unavailable.')
+        return None
+    status = 'budget_censored' if outcome.get('budget_censored') is True else 'complete'
+    return _score_timeline_series(
+        series_id='kaggle-l4-v5', label='Kaggle L4 v5 diagnostic', hardware='L4',
+        run_id=value.get('run_id'), status=status, points=points,
+        query_count=query_count,
+        basis=('host-scored final diagnostic point; startup/canary/public time included; '
+               'budget-censored' if outcome.get('budget_censored') is True else
+               'host-scored final diagnostic point; startup/canary/public time included'),
+        source_path=path, history_available=False, score_status='host_scored',
+    )
+
+
+def _score_timeline_original_full120_series(
+    notes, *, run_id=None, control=None, archive=None, series_id=None, label=None,
+):
+    """Host-score curve for an original full-120 GH200 run."""
+    run_id = run_id or ORIGINAL_FULL120_RUN_ID
+    control = Path(control or ORIGINAL_FULL120_CONTROL)
+    archive = Path(archive or ORIGINAL_FULL120_ARCHIVE)
+    series_id = series_id or 'original-full120-stage1826'
+    label = label or 'Original OpenCode · full120 · 30.4 min stage'
+    plan = (
+        read(control / 'PLAN.json')
+        or read(archive / 'bundle/PLAN.json')
+        or {}
+    )
+    expected_ids = [str(task_id) for task_id in (plan.get('task_ids') or [])]
+    query_count = plan.get('query_count')
+    if len(expected_ids) != 120 or plan.get('run_id') != run_id:
+        notes.append('Original full120: plan identity was not 120 public-eval tasks.')
+        return None
+    live_path, live = _score_timeline_live_score(control)
+    if live is None:
+        notes.append('Original full120: no host LIVE_SCORE.json yet.')
+        return None
+    if live.get('schema') != 'opencode-eval15-live-host-score-v1':
+        notes.append('Original full120: live score schema was rejected.')
+        return None
+    if live.get('run_id') not in (None, run_id):
+        notes.append('Original full120: live score run_id mismatch.')
+        return None
+    if live.get('public_eval_single_arm') is not True:
+        notes.append('Original full120: not a single original arm.')
+        return None
+    if live.get('query_outputs_and_labels_absent_from_remote') is not True:
+        notes.append('Original full120: label-safety binding was not explicit.')
+        return None
+    panel_ids = [str(task_id) for task_id in (live.get('panel_ids') or [])]
+    if panel_ids != expected_ids:
+        notes.append('Original full120: panel ids do not match the frozen plan.')
+        return None
+    checkpoint_root = control / 'live_score/checkpoints/original'
+    rows = []
+    try:
+        paths = sorted(checkpoint_root.glob('*.json')) if checkpoint_root.is_dir() else []
+    except OSError:
+        paths = []
+    for path in paths:
+        if path.name.endswith(('.receipt.json', '.observer.json')):
+            continue
+        value = read(path)
+        if not isinstance(value, dict):
+            continue
+        if value.get('panel_task_count') != 120:
+            continue
+        if value.get('query_labels_used_only_host_side') is not True:
+            continue
+        rows.append(value)
+    points = _score_timeline_points(rows, denominator=120)
+    if not points:
+        arm = (live.get('arms') or {}).get('original')
+        if isinstance(arm, dict):
+            points = _score_timeline_points([arm], denominator=120)
+    if not points:
+        notes.append('Original full120: no timed official-score checkpoints yet.')
+        return None
+    arm = (live.get('arms') or {}).get('original') if isinstance(live.get('arms'), dict) else {}
+    status = str((arm or {}).get('status') or live.get('status') or 'running').lower()
+    elapsed_seconds = _score_timeline_point_seconds(arm) if isinstance(arm, dict) else None
+    return _score_timeline_series(
+        series_id=series_id,
+        label=label,
+        hardware='GH200',
+        run_id=run_id,
+        status=status,
+        points=points,
+        query_count=query_count if isinstance(query_count, int) else 172,
+        basis='startup-inclusive host score checkpoints; full 120-task public evaluation denominator',
+        source_path=checkpoint_root if checkpoint_root.is_dir() else live_path,
+        elapsed_seconds=elapsed_seconds,
+        history_available=len(points) > 1,
+        panel_task_count=120,
+        score_status='interim' if status == 'running' else 'final',
+    )
+
+
+def score_timelines_snapshot():
+    """Return explicit host score-v-time curves for the dashboard chart."""
+    expected_ids, query_count = _score_timeline_panel_binding()
+    notes = []
+    series = []
+    full120 = _score_timeline_original_full120_series(notes)
+    if full120 is not None:
+        series.append(full120)
+    stopped = _score_timeline_original_full120_series(
+        notes,
+        run_id=ORIGINAL_FULL120_STAGE1200_RUN_ID,
+        control=ORIGINAL_FULL120_STAGE1200_CONTROL,
+        archive=ORIGINAL_FULL120_STAGE1200_ARCHIVE,
+        series_id='original-full120-stage1200-stopped',
+        label='Original OpenCode · full120 · 20 min stage (stopped)',
+    )
+    if stopped is not None:
+        series.append(stopped)
+    original_specs = (
+        (
+            'original-current-source', 'Original OpenCode · current source',
+            ORIGINAL_CURRENT_SOURCE_RUN_ID, ORIGINAL_CURRENT_SOURCE_CONTROL,
+            ORIGINAL_CURRENT_SOURCE_ARCHIVE,
+        ),
+        (
+            'original-seed09', 'Original OpenCode · repeat seed09',
+            ORIGINAL_CURRENT_SOURCE_SEED09_RUN_ID,
+            ORIGINAL_CURRENT_SOURCE_SEED09_CONTROL,
+            ORIGINAL_CURRENT_SOURCE_SEED09_ARCHIVE,
+        ),
+    )
+    original_specs += (('original-early-rescue2', 'Original OpenCode · earlier rescue2',
+                        EARLY_RESCUE2_RUN_ID, EARLY_RESCUE2_CONTROL, EARLY_RESCUE2_ARCHIVE),)
+    for series_id, label, run_id, control, archive in original_specs:
+        root = control if (Path(control) / 'live_score').is_dir() else archive
+        item = _score_timeline_checkpoint_series(
+            root=root, checkpoint_arm='original', series_id=series_id,
+            label=label, hardware='GH200', run_id=run_id,
+            expected_ids=expected_ids, query_count=query_count, notes=notes,
+        )
+        if item is not None:
+            series.append(item)
+
+    # The early-capture curve is deliberately not used here: its host
+    # publication timestamps can lag the actual run terminal clock.  The
+    # ordinary text-arm checkpoints are the authoritative score timeline and
+    # carry the final external-budget clock separately.
+    early = _score_timeline_checkpoint_series(
+        root=RLM_EARLY_HYPOTHESIS_TREATMENT, checkpoint_arm='text',
+        series_id='early-hypothesis-treatment',
+        label='Early hypothesis · 27B treatment', hardware='GH200',
+        run_id=RLM_EARLY_HYPOTHESIS_TREATMENT_NAME,
+        expected_ids=expected_ids, query_count=query_count, notes=notes,
+    )
+    if early is not None:
+        series.append(early)
+    else:
+        notes.append('Early-hypothesis control/treatment has no usable host score curve.')
+
+    for series_id, label, run_id, root in (
+        (
+            'native-control', 'Native compaction · control',
+            RLM_NATIVE_COMPACTION_CONTROL_NAME, RLM_NATIVE_COMPACTION_CONTROL,
+        ),
+        (
+            'native-treatment', 'Native compaction · treatment',
+            RLM_NATIVE_COMPACTION_TREATMENT_NAME, RLM_NATIVE_COMPACTION_TREATMENT,
+        ),
+    ):
+        item = _score_timeline_checkpoint_series(
+            root=root, checkpoint_arm='text', series_id=series_id,
+            label=label, hardware='GH200', run_id=run_id,
+            expected_ids=expected_ids, query_count=query_count, notes=notes,
+        )
+        if item is not None:
+            series.append(item)
+
+    series.extend(_score_timeline_singlecall(query_count, expected_ids, notes))
+    for series_id, label, run_id, control, archive, coder_stage in (
+        (
+            'teacher-analysis-9b-current',
+            'Teacher analysis → 9B coder · current random15',
+            TEACHER_ANALYSIS_9B_RUN_ID,
+            TEACHER_ANALYSIS_9B_CONTROL,
+            TEACHER_ANALYSIS_9B_ARCHIVE,
+            'coder9',
+        ),
+        (
+            'teacher-analysis-27b-current',
+            'Teacher analysis → 27B coder · current random15',
+            TEACHER_ANALYSIS_27B_RUN_ID,
+            TEACHER_ANALYSIS_27B_CONTROL,
+            TEACHER_ANALYSIS_27B_ARCHIVE,
+            'coder27',
+        ),
+        (
+            'teacher-analysis-27b-recovery',
+            'Teacher analysis → 27B coder · recovery random15',
+            TEACHER_ANALYSIS_27B_RECOVERY_RUN_ID,
+            TEACHER_ANALYSIS_27B_RECOVERY_CONTROL,
+            TEACHER_ANALYSIS_27B_RECOVERY_ARCHIVE,
+            'coder27',
+        ),
+        (
+            'teacher-analysis-27b-recovery-toolfirst',
+            'Teacher analysis → 27B coder · recovery + early executable random15',
+            TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_RUN_ID,
+            TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_CONTROL,
+            TEACHER_ANALYSIS_27B_RECOVERY_TOOLFIRST_ARCHIVE,
+            'coder27',
+        ),
+    ):
+        item = _score_timeline_teacher_analysis_curve(
+            control=control, run_id=run_id, series_id=series_id,
+            label=label, coder_stage=coder_stage,
+            expected_ids=expected_ids, query_count=query_count, notes=notes,
+            archive=archive,
+        )
+        if item is not None:
+            series.append(item)
+    # Direct-RLM half-budget pilots use the distinct public observer schema and
+    # have no teacher stage. Keep the earlier terminal-recovery/importfix1
+    # result separate from the current six-step no-write policy so score
+    # variance and treatment identity remain visible.
+    for series_id, label, run_id, control, archive in (
+        (
+            'rlm27-earlycode-recovery-seed10',
+            'Direct RLM · 27B text · half-budget seed10',
+            RLM27_EARLYCODE_RECOVERY_SEED10_RUN_ID,
+            RLM27_EARLYCODE_RECOVERY_SEED10_CONTROL,
+            RLM27_EARLYCODE_RECOVERY_SEED10_ARCHIVE,
+        ),
+        (
+            'rlm27-nowrite6-seed09',
+            'Direct RLM · 27B text · six-step no-write resume seed09 (current)',
+            RLM27_NOWRITE6_SEED09_RUN_ID,
+            RLM27_NOWRITE6_SEED09_CONTROL,
+            RLM27_NOWRITE6_SEED09_ARCHIVE,
+        ),
+    ):
+        item = _score_timeline_direct_rlm_curve(
+            control=control, run_id=run_id, series_id=series_id,
+            label=label, expected_ids=expected_ids, query_count=query_count,
+            archive=archive, notes=notes,
+        )
+        if item is not None:
+            series.append(item)
+    # The nowrite6 seed10 predecessor is a separate frozen history point. A
+    # later rescue-only nonthinking run is also admitted here when its own
+    # observer appears; its declared PLAN/LIVE_STATUS treatment metadata is
+    # retained by _score_timeline_direct_rlm_curve rather than inferred.
+    for series_id, label, run_id, control, archive in (
+        (
+            'rlm27-nowrite6-seed10',
+            'Direct RLM · 27B text · six-step no-write resume seed10',
+            RLM27_NOWRITE6_SEED10_RUN_ID,
+            RLM27_NOWRITE6_SEED10_CONTROL,
+            RLM27_NOWRITE6_SEED10_ARCHIVE,
+        ),
+        (
+            'rlm27-nowrite6-nonthinking',
+            'Direct RLM · 27B text · rescue-only nonthinking phase (PLAN-labelled)',
+            RLM27_NOWRITE6_NONTHINKING_RUN_ID,
+            RLM27_NOWRITE6_NONTHINKING_CONTROL,
+            RLM27_NOWRITE6_NONTHINKING_ARCHIVE,
+        ),
+    ):
+        item = _score_timeline_direct_rlm_curve(
+            control=control, run_id=run_id, series_id=series_id,
+            label=label, expected_ids=expected_ids, query_count=query_count,
+            archive=archive, notes=notes,
+        )
+        if item is not None:
+            series.append(item)
+    for series_id, label, run_id in (
+        ('rlm27-current-direct',
+         'Direct RLM · current executable hypothesis first · initial training repair',
+         RLM27_EARLYCODE_RECOVERY_RUN_ID),
+        ('rlm27-step12-first-candidate',
+         'Direct RLM · first candidate after 12 unchanged steps · thinking repair',
+         RLM27_EARLYCODE_RECOVERY_STEP12_RUN_ID),
+        ('rlm27-commit-only-final',
+         'Direct RLM · first candidate delivery · commit-only rescue · final',
+         RLM27_EARLYCODE_RECOVERY_COMMIT_ONLY_RUN_ID),
+        ('rlm27-text-only-v2-final',
+         'Direct RLM · first candidate delivery · corrected text-only runtime v2 · final',
+         RLM27_EARLYCODE_RECOVERY_TEXT_ONLY_V2_RUN_ID),
+        ('rlm27-executable-first-final',
+         'Direct RLM · first candidate delivery · executable hypothesis first · final',
+         RLM27_EARLYCODE_RECOVERY_EXECUTABLE_FIRST_RUN_ID),
+        ('rlm27-outer-airv-seed09-final',
+         'Direct RLM · continuous AIRV max2 seed09',
+         RLM27_EARLYCODE_RECOVERY_OUTER_SEED09_RUN_ID),
+        ('rlm27-nonthinking-seed09-final', 'Direct RLM · nonthinking rescue seed09',
+         'opencode_rlm27_nowrite6_nonthinking_resume_halfbudget_seed09_random15_20260910_validationfix2'),
+        ('rlm27-first-candidate-seed10-final', 'Direct RLM · first candidate then thinking repair seed10',
+         'opencode_rlm27_first_candidate_thinking_repair_halfbudget_random15_20260910'),
+        ('rlm27-first-candidate-preload-seed10-final', 'Direct RLM · visible training preload seed10',
+         'opencode_rlm27_first_candidate_preload_halfbudget_random15_20260910'),
+        ('rlm27-watchdog-seed10-final', 'Direct RLM · two-step rescue watchdog seed10',
+         'opencode_rlm27_rescue_mutation_watchdog_halfbudget_random15_20260910'),
+        ('rlm27-watchdog-seed09-final', 'Direct RLM · two-step rescue watchdog seed09',
+         'opencode_rlm27_rescue_mutation_watchdog_halfbudget_seed09_random15_20260910'),
+        ('rlm27-medium-seed10-final', 'Direct RLM · medium reasoning with full output seed10',
+         'opencode_rlm27_first_candidate_medium_halfbudget_random15_20260910'),
+        ('rlm27-medium-seed09-final', 'Direct RLM · medium reasoning with full output seed09',
+         'opencode_rlm27_first_candidate_medium_halfbudget_seed09_random15_20260910'),
+        ('rlm27-outer-airv-seed10-final', 'Direct RLM · continuous AIRV max2 seed10',
+         'opencode_rlm27_first_candidate_outer_airv_max2_halfbudget_random15_20260910'),
+        ('rlm27-first-candidate-step3-seed09-final', 'Direct RLM · provisional code after three steps seed09',
+         'opencode_rlm27_first_candidate_step3_halfbudget_seed09_random15_20260910'),
+        ('rlm27-first-candidate-step3-seed10-final', 'Direct RLM · provisional code after three steps seed10',
+         'opencode_rlm27_first_candidate_step3_halfbudget_random15_20260910'),
+        ('rlm27-first-candidate-preload-seed09-final', 'Direct RLM · visible training preload seed09',
+         'opencode_rlm27_first_candidate_preload_halfbudget_seed09_random15_20260910'),
+        ('rlm27-partial-salvage-seed10-final', 'Direct RLM · partial candidate salvage · strict main seed10',
+         'opencode_rlm27_partial_candidate_salvage_halfbudget_random15_20260910'),
+        ('rlm27-first-candidate-seed09-final', 'Direct RLM · first candidate then thinking repair seed09',
+         'opencode_rlm27_first_candidate_thinking_repair_halfbudget_seed09_random15_20260910'),
+    ):
+        control = ROOT / 'eval_out' / run_id
+        archive = Path('/media/jcole75/8T/arc2026-runs') / run_id
+        item = _score_timeline_direct_rlm_curve(
+            control=control, run_id=run_id, series_id=series_id,
+            label=label, expected_ids=expected_ids, query_count=query_count,
+            archive=archive, notes=notes,
+        )
+        if item is not None:
+            series.append(item)
+    full_curve_path = KAGGLE_FULL_EVAL_CONTROL / 'HOST_SCORE_CURVE.json'
+    full_curve = read(full_curve_path)
+    full_score = read(KAGGLE_FULL_EVAL_CONTROL / 'HOST_FINAL_SCORE.json')
+    if (isinstance(full_curve, dict) and isinstance(full_score, dict)
+            and full_score.get('run_id') == 'opencode_kaggle_l4_full_eval_c16_20260909'
+            and full_curve.get('task_count') == full_score.get('task_count') == 120
+            and full_curve.get('source_sha256', {}).get('panel') == full_score.get('hashes', {}).get('panel_sha256')):
+        points = _score_timeline_points(full_curve.get('points'), denominator=120)
+        if points:
+            series.append(_score_timeline_series(
+                series_id='kaggle-l4-full120-c16', label='Kaggle L4 full public120 · c16',
+                hardware='L4', run_id=full_score['run_id'], status='budget_censored',
+                points=points, query_count=172, panel_task_count=120,
+                basis='Actual immutable submissions; full120 denominator, distinct from random15 panels',
+                source_path=full_curve_path,
+                elapsed_seconds=full_score.get('timing', {}).get('startup_inclusive_elapsed_seconds'),
+                score_status='host_scored', history_available=True))
+    l4 = _score_timeline_l4(expected_ids, query_count, notes)
+    if l4 is not None:
+        series.append(l4)
+    return {
+        'schema_version': SCORE_TIMELINES_SCHEMA,
+        'generated_utc': datetime.utcnow().isoformat() + 'Z',
+        'panel_task_count': SCORE_TIMELINE_TASK_COUNT,
+        'query_count': query_count,
+        'panel_ids': list(expected_ids),
+        'series': series,
+        'notes': notes,
+    }
 
 
 def _triage_solver_clockfix2_specs():
@@ -5267,6 +9538,35 @@ def _triage_solver_clockfix2_specs():
             'control': Path(TRIAGE_SOLVER_CLOCKFIX2_CONTROL_ROOT) / run_id,
             'archive': Path(TRIAGE_SOLVER_CLOCKFIX2_ARCHIVE_ROOT) / run_id,
             'observer_control': observer_control,
+        })
+    return specs
+
+
+def _triage_solver_budgeted_specs():
+    """Return the receipt-bound budgeted ordinary-RLM arm paths.
+
+    The queue is shared and sequential, but each arm has an independent
+    prepared plan and archive.  Keep the run identity at the arm level so a
+    stale result from either seed cannot be promoted into the other arm.
+    """
+    specs = []
+    for item in TRIAGE_SOLVER_BUDGETED_ARMS:
+        seed = int(item['seed'])
+        run_id = str(item['run_id'])
+        prepared_seed = Path(TRIAGE_SOLVER_BUDGETED_PREPARED) / f'seed{seed}'
+        observer_control = (
+            Path(TRIAGE_SOLVER_BUDGETED_OBSERVER_ROOT) / f'seed{seed}' / 'control'
+        )
+        specs.append({
+            **item,
+            'seed': seed,
+            'run_id': run_id,
+            'prepared_seed': prepared_seed,
+            'control': Path(TRIAGE_SOLVER_BUDGETED_CONTROL_ROOT) / run_id,
+            'archive': Path(TRIAGE_SOLVER_BUDGETED_ARCHIVE_ROOT) / run_id,
+            'observer_control': observer_control,
+            'budgeted': True,
+            'queue_dispatch': TRIAGE_SOLVER_BUDGETED_QUEUE_DISPATCH,
         })
     return specs
 
@@ -5307,6 +9607,64 @@ def _triage_solver_clockfix2_plan_and_receipt(spec):
     receipt = read(receipt_path)
     root_dispatch = read(spec['archive'] / 'ROOT_DISPATCH.json')
     queued_marker = _triage_shadow_marker(spec['archive'], 'QUEUED')
+    budget_result_candidates = (
+        spec['archive'] / 'BUDGET_RESULT.json',
+        spec['control'] / 'BUDGET_RESULT.json',
+        spec['prepared_seed'] / 'BUDGET_RESULT.json',
+    )
+    budget_result_path = next(
+        (p for p in budget_result_candidates if p.is_file()),
+        budget_result_candidates[-1],
+    )
+    budget_terminal = _triage_shadow_marker(spec['archive'], 'TERMINAL') or _triage_shadow_marker(
+        spec['archive'], 'TERMINAL.json'
+    )
+    raw_budget_results = [(path, read(path)) for path in budget_result_candidates if path.is_file()]
+    budget_result = next(
+        (
+            value for path, value in raw_budget_results
+            if isinstance(value, dict)
+            and value.get('run_id') == spec['run_id']
+            and value.get('plan_sha256') == plan_digest
+            and str(value.get('status') or '').strip().lower() in {
+                'natural_complete', 'budget_censored', 'infrastructure_failure',
+            }
+        ),
+        raw_budget_results[0][1] if raw_budget_results else None,
+    )
+    # Prefer a matching archive/control result when several synchronized
+    # copies exist.  A stale first copy must not hide a valid result.
+    matching_budget_path = next(
+        (
+            path for path, value in raw_budget_results
+            if isinstance(value, dict)
+            and value.get('run_id') == spec['run_id']
+            and value.get('plan_sha256') == plan_digest
+            and str(value.get('status') or '').strip().lower() in {
+                'natural_complete', 'budget_censored', 'infrastructure_failure',
+            }
+        ),
+        None,
+    )
+    if matching_budget_path is not None:
+        budget_result_path = matching_budget_path
+    budget_result_status = (
+        str(budget_result.get('status') or '').strip().lower()
+        if isinstance(budget_result, dict) else ''
+    )
+    budget_result_valid = bool(
+        spec.get('budgeted') is True
+        and isinstance(budget_result, dict)
+        and budget_result.get('run_id') == spec['run_id']
+        and budget_result.get('plan_sha256') == plan_digest
+        and isinstance(budget_terminal, dict)
+        and budget_result_status in {
+            'natural_complete', 'budget_censored', 'infrastructure_failure',
+        }
+    )
+    queue_dispatch_path = spec.get('queue_dispatch')
+    queue_dispatch = read(queue_dispatch_path) if queue_dispatch_path else None
+    queue_dispatch_present = bool(queue_dispatch_path and Path(queue_dispatch_path).is_file())
     live_score = read(spec['control'] / 'live_score' / 'LIVE_SCORE.json')
     if not isinstance(live_score, dict):
         live_score = read(spec['archive'] / 'live_score' / 'LIVE_SCORE.json')
@@ -5335,6 +9693,7 @@ def _triage_solver_clockfix2_plan_and_receipt(spec):
         isinstance(queued_marker, dict)
         or receipt_valid
         or root_dispatch_valid
+        or queue_dispatch_present
     )
     config_valid = bool(
         isinstance(observer_config, dict)
@@ -5352,6 +9711,14 @@ def _triage_solver_clockfix2_plan_and_receipt(spec):
         'root_dispatch_valid': root_dispatch_valid,
         'queued_marker': queued_marker,
         'queued_bound': queued_bound,
+        'queue_dispatch': queue_dispatch if isinstance(queue_dispatch, dict) else None,
+        'queue_dispatch_path': str(queue_dispatch_path) if queue_dispatch_path else None,
+        'queue_dispatch_present': queue_dispatch_present,
+        'budget_result': budget_result if isinstance(budget_result, dict) else None,
+        'budget_result_path': budget_result_path,
+        'budget_result_status': budget_result_status if budget_result_valid else None,
+        'budget_result_valid': budget_result_valid,
+        'budget_terminal': budget_terminal,
         'live_score': live_score if isinstance(live_score, dict) else None,
         'observer_config': observer_config if isinstance(observer_config, dict) else None,
         'observer_config_valid': config_valid,
@@ -5386,7 +9753,17 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
         isinstance(score_arm, dict) and score_arm.get('started') is True
     )
     started_observed = bool(started or remote_started_observed)
-    if failed:
+    budget_status = data.get('budget_result_status') if spec.get('budgeted') else None
+    if budget_status == 'budget_censored':
+        # A supervisor budget cutoff is a valid terminal observation with
+        # right-censored work.  It must not be collapsed into either a solver
+        # failure or a natural completion.
+        status, lifecycle = 'budget_censored', 'terminal'
+    elif budget_status == 'natural_complete':
+        status, lifecycle = 'complete', 'terminal'
+    elif budget_status == 'infrastructure_failure':
+        status, lifecycle = 'failed', 'terminal'
+    elif failed:
         status, lifecycle = 'failed', 'terminal'
     elif completed:
         status, lifecycle = 'complete', 'terminal'
@@ -5432,6 +9809,23 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
         score_arm.get('task_rows') if score_available and isinstance(score_arm.get('task_rows'), list)
         else []
     )
+    def budget_float_matches(key, expected):
+        try:
+            return math.isclose(float(plan.get(key)), expected, rel_tol=0.0, abs_tol=1e-9)
+        except (TypeError, ValueError):
+            return False
+
+    budget_plan_valid = bool(
+        not spec.get('budgeted')
+        or (
+            budget_float_matches('solver_budget_seconds', TRIAGE_SOLVER_BUDGET_SECONDS)
+            and budget_float_matches('outer_budget_seconds', TRIAGE_SOLVER_BUDGET_SECONDS)
+            and budget_float_matches('outer_budget_admission_drain_seconds', TRIAGE_SOLVER_BUDGET_DRAIN_SECONDS)
+            and budget_float_matches('hard_startup_inclusive_guard_seconds', TRIAGE_SOLVER_BUDGET_GUARD_SECONDS)
+            and plan.get('hard_guard_includes_model_startup') is True
+            and plan.get('budget_scope') == 'per-task active solver seconds after admission; outer budget begins at latest task admission plus a 20-second drain; startup-inclusive guard is supervisor-owned'
+        )
+    )
     arm = {
         'run_id': spec['run_id'],
         'seed': spec['seed'],
@@ -5453,7 +9847,9 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
         'solver_scores_available': score_available,
         'development_score_available': score_available,
         'score_status': (
-            'development_final' if score_available and completed else
+            'development_final' if score_available and status == 'complete' else
+            'development_budget_censored' if status == 'budget_censored' and score_available else
+            'budget_censored_no_score' if status == 'budget_censored' else
             'development_interim' if score_available else
             'unavailable_development_measurement'
         ),
@@ -5476,9 +9872,19 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
         'dispatch_receipt_valid': data['receipt_valid'],
         'dispatch_receipt_path': str(data['receipt_path']),
         'dispatch_state': (data['receipt'] or {}).get('state'),
+        'budgeted': bool(spec.get('budgeted')),
+        'budget_result_status': data.get('budget_result_status'),
+        'budget_result_valid': data.get('budget_result_valid') is True,
+        'budget_result_path': str(data['budget_result_path']),
+        'budget_seconds': plan.get('solver_budget_seconds') if spec.get('budgeted') else None,
+        'outer_budget_seconds': plan.get('outer_budget_seconds') if spec.get('budgeted') else None,
+        'drain_seconds': plan.get('outer_budget_admission_drain_seconds') if spec.get('budgeted') else None,
+        'global_guard_seconds': plan.get('hard_startup_inclusive_guard_seconds') if spec.get('budgeted') else None,
         'remote_controller_pid': (data['receipt'] or {}).get('pid'),
         'remote_controller_pid_is_local_evidence': False,
         'queued_marker_present': bool(data['queued_marker']),
+        'queue_dispatch_present': data.get('queue_dispatch_present') is True,
+        'queue_dispatch_path': data.get('queue_dispatch_path'),
         'plan_valid': bool(
             plan.get('run_id') == spec['run_id']
             and plan.get('seed') == spec['seed']
@@ -5490,6 +9896,7 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
             and plan.get('query_outputs_on_remote') is False
             and plan.get('unseen_claim') is False
             and plan.get('public_eval_single_arm') is True
+            and budget_plan_valid
         ),
         'plan_sha256': data['plan_sha256'],
         'source': {
@@ -5508,6 +9915,15 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
             'model_id': plan.get('model_id'),
             'concurrency': plan.get('concurrency'),
             'predecessor': plan.get('predecessor'),
+            'budget_scope': plan.get('budget_scope') if spec.get('budgeted') else None,
+            'solver_budget_seconds': plan.get('solver_budget_seconds') if spec.get('budgeted') else None,
+            'outer_budget_seconds': plan.get('outer_budget_seconds') if spec.get('budgeted') else None,
+            'outer_budget_admission_drain_seconds': (
+                plan.get('outer_budget_admission_drain_seconds') if spec.get('budgeted') else None
+            ),
+            'hard_startup_inclusive_guard_seconds': (
+                plan.get('hard_startup_inclusive_guard_seconds') if spec.get('budgeted') else None
+            ),
         },
         'predecessor': plan.get('predecessor'),
         'observed_unix': (
@@ -5515,6 +9931,9 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
             else (data['receipt'] or {}).get('created_unix')
         ),
         'lifecycle_marker': (
+            'BUDGET_CENSORED' if budget_status == 'budget_censored' else
+            'BUDGET_COMPLETE' if budget_status == 'natural_complete' else
+            'BUDGET_FAILED' if budget_status == 'infrastructure_failure' else
             'FAILED' if failed else 'COMPLETED' if completed else
             'TERMINAL' if terminal else 'STARTED' if started else
             'REMOTE_STARTED_OBSERVED' if remote_started_observed else None
@@ -5525,23 +9944,42 @@ def _triage_solver_clockfix2_arm_snapshot(spec):
         arm['lifecycle'] = 'unavailable'
         arm['state'] = {'name': 'unavailable', 'active': False, 'final': False}
         arm['reason'] = 'plan_identity_invalid'
-    elif not data['receipt_valid'] and not data['root_dispatch_valid'] and not data['queued_marker']:
+    elif (
+        not data['receipt_valid']
+        and not data['root_dispatch_valid']
+        and not data['queued_marker']
+        and not data.get('queue_dispatch_present')
+    ):
         arm['dispatch_receipt_reason'] = 'missing_or_unbound'
+    elif data.get('budget_result_valid'):
+        arm['dispatch_receipt_reason'] = 'budget_result_valid'
     else:
         arm['dispatch_receipt_reason'] = 'valid' if data['receipt_valid'] else 'root_dispatch_or_queued_marker_bound'
     return arm
 
 
-def triage_solver_development_snapshot():
-    """Expose the two CLOCKFIX2 solver arms as a scoreless queue/current card."""
-    arms = [_triage_solver_clockfix2_arm_snapshot(spec) for spec in _triage_solver_clockfix2_specs()]
+def triage_solver_development_snapshot(
+    *, specs=None, run_id=None, title=None, label=None, source_roots=None,
+):
+    """Expose a receipt-bound ordinary-RLM pair as a scoreless current card.
+
+    With no arguments this remains the historical CLOCKFIX2 projection used by
+    the dashboard and its tests.  The optional arguments let the existing API
+    project the separately dispatched budgeted pair without changing the
+    schema or allowing a prepared bundle to replace the historical card.
+    """
+    selected_specs = (
+        _triage_solver_clockfix2_specs() if specs is None else list(specs)
+    )
+    arms = [_triage_solver_clockfix2_arm_snapshot(spec) for spec in selected_specs]
     statuses = [str(arm.get('status')) for arm in arms]
     if any(status == 'running' for status in statuses):
         status, lifecycle = 'running', 'running'
     elif any(status == 'queued' for status in statuses):
         status, lifecycle = 'queued', 'queued'
-    elif statuses and all(status == 'complete' for status in statuses):
-        status, lifecycle = 'complete', 'terminal'
+    elif statuses and all(status in {'complete', 'budget_censored'} for status in statuses):
+        status = 'budget_censored' if any(status == 'budget_censored' for status in statuses) else 'complete'
+        lifecycle = 'terminal'
     elif any(status == 'failed' for status in statuses):
         status, lifecycle = 'failed', 'terminal'
     elif statuses and all(status == 'prepared' for status in statuses):
@@ -5551,12 +9989,46 @@ def triage_solver_development_snapshot():
     plan_valid = bool(arms) and all(arm.get('plan_valid') is True for arm in arms)
     receipt_valid = bool(arms) and all(arm.get('dispatch_receipt_valid') is True for arm in arms)
     model_started = any(arm.get('models_started') is True for arm in arms)
+    budgeted = any(spec.get('budgeted') is True for spec in selected_specs)
+    budget_result_valid = bool(arms) and all(
+        arm.get('budget_result_valid') is True for arm in arms
+    ) if budgeted else False
+    default_source_roots = {
+        'prepared_root': str(TRIAGE_SOLVER_CLOCKFIX2_PREPARED),
+        'control_root': str(TRIAGE_SOLVER_CLOCKFIX2_CONTROL_ROOT),
+        'archive_root': str(TRIAGE_SOLVER_CLOCKFIX2_ARCHIVE_ROOT),
+        'observer_root': str(TRIAGE_SOLVER_CLOCKFIX2_OBSERVER_ROOT),
+        'panel_root': str(TRIAGE_DEVELOPMENT_PANEL_ROOT),
+        'label': TRIAGE_SOLVER_CLOCKFIX2_LABEL,
+        'dataset_split': 'public_evaluation_reassigned_development',
+        'prior_full120_reference_exposure': True,
+        'known_training_or_collection_exposure_count': 6,
+        'unseen_claim': False,
+    }
+    roots = dict(default_source_roots)
+    if isinstance(source_roots, dict):
+        roots.update(source_roots)
+    resolved_run_id = run_id or 'opencode_task_triage_solver_development15_20260909_clockfix2'
+    resolved_title = title or 'DEVELOPMENT · ordinary RLM solver measurement · 2 seeds'
+    resolved_label = label or roots.get('label') or TRIAGE_SOLVER_CLOCKFIX2_LABEL
+    budget_contract = None
+    if budgeted:
+        budget_contract = {
+            'scope': 'per-task active solver seconds after admission',
+            'solver_budget_seconds': TRIAGE_SOLVER_BUDGET_SECONDS,
+            'outer_budget_seconds': TRIAGE_SOLVER_BUDGET_SECONDS,
+            'outer_budget_anchor': 'latest task admission plus 20-second drain',
+            'drain_seconds': TRIAGE_SOLVER_BUDGET_DRAIN_SECONDS,
+            'startup_inclusive_guard_seconds': TRIAGE_SOLVER_BUDGET_GUARD_SECONDS,
+            'startup_inclusive_guard_owner': 'supervisor',
+            'comparison_note': 'No half-time equivalence claim; this is a separately budgeted validation.',
+        }
     return {
         'schema_version': 'arc2-triage-solver-development-dashboard-v1',
         'run': 'triagesolverdevelopment',
-        'run_id': 'opencode_task_triage_solver_development15_20260909_clockfix2',
-        'title': 'DEVELOPMENT · ordinary RLM solver measurement · 2 seeds',
-        'label': TRIAGE_SOLVER_CLOCKFIX2_LABEL,
+        'run_id': resolved_run_id,
+        'title': resolved_title,
+        'label': resolved_label,
         'scope': 'DEVELOPMENT',
         'status': status,
         'lifecycle': lifecycle,
@@ -5573,6 +10045,9 @@ def triage_solver_development_snapshot():
         'score_available': False,
         'solver_scores_available': False,
         'development_score_available': any(arm.get('development_score_available') for arm in arms),
+        'budgeted': budgeted,
+        'budget_result_valid': budget_result_valid,
+        'budget_contract': budget_contract,
         'official_score_claimed': False,
         'official_top1_points': None,
         'official_top2_points': None,
@@ -5600,28 +10075,61 @@ def triage_solver_development_snapshot():
         'unseen_claim': False,
         'plan_valid': plan_valid,
         'dispatch_receipt_valid': receipt_valid,
+        'queue_dispatch_present': any(arm.get('queue_dispatch_present') is True for arm in arms),
         'predecessors': [arm.get('predecessor') for arm in arms],
         'provenance': (
+            'Budgeted ordinary text RLM validation on public-evaluation-reassigned '
+            'development15 (15 tasks / 20 queries, two seeds). The panel has prior '
+            'full120 reference exposure and six known training/collection exposures; '
+            'it is not unseen. Shadow-screen results are ignored by the solver. '
+            'Each arm has an explicit 1050.2663223743439-second per-task active '
+            'solver budget after admission, a 20-second latest-admission drain, and '
+            'a 2400-second startup-inclusive supervisor guard. This is not a '
+            'half-time equivalence claim. Scores and query labels are unavailable '
+            'by contract.'
+            if budgeted else
             'Development-only ordinary text RLM measurement on public-evaluation-'
             'reassigned development15 (15 tasks / 20 queries, two seeds). The panel '
             'has prior full120 reference exposure and six known training/collection '
             'exposures; it is not unseen. Shadow-screen results are ignored by the '
             'solver. Scores and query labels are unavailable by contract.'
         ),
-        'source': {
-            'prepared_root': str(TRIAGE_SOLVER_CLOCKFIX2_PREPARED),
-            'control_root': str(TRIAGE_SOLVER_CLOCKFIX2_CONTROL_ROOT),
-            'archive_root': str(TRIAGE_SOLVER_CLOCKFIX2_ARCHIVE_ROOT),
-            'observer_root': str(TRIAGE_SOLVER_CLOCKFIX2_OBSERVER_ROOT),
+        'source': roots,
+        'observed_unix': time.time(),
+    }
+
+
+def _triage_solver_budgeted_queue_dispatched():
+    """Return true only after the root queue writes its dispatch marker."""
+    try:
+        return Path(TRIAGE_SOLVER_BUDGETED_QUEUE_DISPATCH).is_file()
+    except OSError:
+        return False
+
+
+def triage_solver_development_current_snapshot():
+    """Select budgeted validation only after its actual queue dispatch."""
+    if not _triage_solver_budgeted_queue_dispatched():
+        return triage_solver_development_snapshot()
+    return triage_solver_development_snapshot(
+        specs=_triage_solver_budgeted_specs(),
+        run_id='opencode_task_triage_budgeted15_20260909',
+        title='Budgeted ordinary RLM validation · 2 seeds',
+        label=TRIAGE_SOLVER_BUDGETED_LABEL,
+        source_roots={
+            'prepared_root': str(TRIAGE_SOLVER_BUDGETED_PREPARED),
+            'control_root': str(TRIAGE_SOLVER_BUDGETED_CONTROL_ROOT),
+            'archive_root': str(TRIAGE_SOLVER_BUDGETED_ARCHIVE_ROOT),
+            'observer_root': str(TRIAGE_SOLVER_BUDGETED_OBSERVER_ROOT),
             'panel_root': str(TRIAGE_DEVELOPMENT_PANEL_ROOT),
-            'label': TRIAGE_SOLVER_CLOCKFIX2_LABEL,
+            'label': TRIAGE_SOLVER_BUDGETED_LABEL,
             'dataset_split': 'public_evaluation_reassigned_development',
             'prior_full120_reference_exposure': True,
             'known_training_or_collection_exposure_count': 6,
             'unseen_claim': False,
+            'queue_dispatch': str(TRIAGE_SOLVER_BUDGETED_QUEUE_DISPATCH),
         },
-        'observed_unix': time.time(),
-    }
+    )
 
 
 def triage_shadow_screen_snapshot():
@@ -8430,6 +12938,133 @@ def _early_hypothesis_plan_valid(plan, plan_path, role, expected_run_id):
     return True, None
 
 
+def _early_hypothesis_external_budget_snapshot(*, control, archive,
+                                               expected_run_id, plan_sha256,
+                                               lifecycle_status):
+    """Expose an explicit external budget without turning its plan into a result.
+
+    ``EXTERNAL_BUDGET_POLICY.json`` records a planned supervisor cutoff.  It
+    is deliberately not a lifecycle marker: only the identity-bound result
+    written after the supervisor observes the stop may classify the arm as
+    censored.  The control and archive roots are both checked because remote
+    receipts are synchronized independently from the dashboard control tree.
+    """
+    roots = []
+    for value in (control, archive):
+        path = Path(value)
+        if path not in roots:
+            roots.append(path)
+
+    def first_valid(name, validator):
+        for root in roots:
+            path = root / name
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+            except OSError:
+                continue
+            value = read(path)
+            if isinstance(value, dict) and validator(value):
+                return path, value
+        return None, None
+
+    def valid_identity(value, *, require_plan=False):
+        if value.get('schema') != 'arc-midrun-external-budget-v1':
+            return False
+        if value.get('run_id') != expected_run_id:
+            return False
+        if require_plan and value.get('plan_sha256') != plan_sha256:
+            return False
+        if value.get('plan_sha256') is not None and value.get('plan_sha256') != plan_sha256:
+            return False
+        try:
+            budget = float(value.get('budget_seconds'))
+            deadline = float(value.get('deadline_unix'))
+        except (TypeError, ValueError):
+            return False
+        return math.isfinite(budget) and budget > 0 and math.isfinite(deadline)
+
+    policy_path, policy = first_valid(
+        'EXTERNAL_BUDGET_POLICY.json',
+        lambda value: valid_identity(value),
+    )
+    result_path, result = first_valid(
+        'EXTERNAL_BUDGET_RESULT.json',
+        lambda value: valid_identity(value, require_plan=True),
+    )
+    dispatch_path, dispatch = first_valid(
+        'EXTERNAL_BUDGET_DISPATCH.json',
+        lambda value: (
+            value.get('pid') is not None
+            and (value.get('budget_seconds') is None or
+                 (policy or {}).get('budget_seconds') is None or
+                 value.get('budget_seconds') == (policy or {}).get('budget_seconds'))
+        ),
+    )
+    intent = result or policy
+    if not isinstance(intent, dict):
+        return {
+            'enabled': False, 'planned': False, 'active': False,
+            'status': 'unavailable', 'cutoff_status': 'unavailable',
+            'terminal_observed': False, 'policy_path': None,
+            'dispatch_path': None, 'result_path': None,
+            'reason': 'no_valid_external_budget_receipt',
+        }
+
+    result_status = str((result or {}).get('status') or '').strip().lower()
+    censored_statuses = {
+        'externally_budget_censored', 'externally_budget_censored',
+        'budget_censored',
+    }
+    terminal_statuses = censored_statuses | {
+        'terminal_before_cutoff', 'natural_complete', 'complete', 'completed',
+    }
+    result_terminal = bool(result and result_status in terminal_statuses)
+    if result_terminal:
+        cutoff_status = 'budget_censored' if result_status in censored_statuses else result_status
+        state = cutoff_status
+    else:
+        cutoff_status = 'scheduled'
+        state = 'active' if lifecycle_status in {'queued', 'running', 'starting'} else 'scheduled'
+    target = intent.get('target') if isinstance(intent.get('target'), dict) else {}
+    dispatch_target = dispatch if isinstance(dispatch, dict) else {}
+    return {
+        'enabled': True,
+        'planned': True,
+        'active': state == 'active',
+        'status': state,
+        'cutoff_status': cutoff_status,
+        'terminal_observed': result_terminal,
+        'budget_seconds': intent.get('budget_seconds'),
+        'started_unix': intent.get('started_unix'),
+        'deadline_unix': intent.get('deadline_unix'),
+        'decision_unix': intent.get('decision_unix'),
+        'requested_unix': result.get('requested_unix') if result else None,
+        'terminal_unix': result.get('terminal_unix') if result else None,
+        'actual_elapsed_seconds': result.get('actual_elapsed_seconds') if result else None,
+        'posthoc_policy': intent.get('posthoc_policy'),
+        'full_completion_time_available': intent.get('full_completion_time_available'),
+        'query_scores_used_for_stopping': intent.get('query_scores_used_for_stopping'),
+        'natural_completion': result.get('natural_completion') if result else None,
+        'unfinished_tasks_are_not_proven_unsolvable': (
+            result.get('unfinished_tasks_are_not_proven_unsolvable') if result else None
+        ),
+        'reason': intent.get('reason'),
+        'target_pid': target.get('pid') or dispatch_target.get('generation_pid'),
+        'policy_path': str(policy_path) if policy_path else None,
+        'dispatch_path': str(dispatch_path) if dispatch_path else None,
+        'result_path': str(result_path) if result_path else None,
+        'policy_valid': policy is not None,
+        'dispatch_present': dispatch is not None,
+        'result_valid': result is not None,
+        'note': (
+            'Explicit external budget result; the arm was censored before natural completion.'
+            if cutoff_status == 'budget_censored' else
+            'Planned supervisor cutoff; no completion or failure is claimed until an explicit result receipt.'
+        ),
+    }
+
+
 def _early_hypothesis_arm_snapshot(role):
     control, plan_path, run_id = _early_hypothesis_plan_source(role)
     plan = read(plan_path) or {}
@@ -8480,6 +13115,38 @@ def _early_hypothesis_arm_snapshot(role):
         'success_marker': plan.get('predecessor_success_marker') if plan_valid else None,
         'gate_operational': plan.get('predecessor_gate') if plan_valid else None,
     }
+    try:
+        plan_sha256 = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    except OSError:
+        plan_sha256 = snapshot.get('plan_sha256')
+    external_budget = _early_hypothesis_external_budget_snapshot(
+        control=control, archive=archive, expected_run_id=run_id,
+        plan_sha256=plan_sha256, lifecycle_status=snapshot.get('status'),
+    )
+    snapshot['external_budget'] = external_budget
+    snapshot['source']['external_budget'] = external_budget
+    if external_budget.get('cutoff_status') == 'budget_censored':
+        snapshot.update({
+            'status': 'budget_censored', 'lifecycle': 'terminal',
+            'state': {'name': 'budget_censored', 'active': False, 'final': True},
+            'run_terminal': True, 'terminal_marker_present': True,
+            'terminal_observed_unix': external_budget.get('terminal_unix'),
+            'budget_status': 'budget_censored',
+        })
+        for arm in snapshot.get('arms') or []:
+            arm.update({
+                'status': 'budget_censored', 'run_terminal': True,
+                'terminal_marker_present': True,
+                'terminal_observed_unix': external_budget.get('terminal_unix'),
+                'budget_status': 'budget_censored',
+                'external_budget': external_budget,
+            })
+        for row in snapshot.get('rows') or []:
+            if not row.get('ready'):
+                row['status'] = 'budget_censored'
+    else:
+        for arm in snapshot.get('arms') or []:
+            arm['external_budget'] = external_budget
     if not plan_valid:
         snapshot['dispatch_receipt_valid'] = False
         snapshot['prepared'] = True
@@ -8583,6 +13250,7 @@ def _rlm_early_hypothesis_pair_snapshot_unshared():
             'remote_evidence': snap.get('remote_evidence'),
             'remote_status': snap.get('remote_status'),
             'early_predictions': snap.get('early_predictions'),
+            'external_budget': snap.get('external_budget'),
             'task_route': {'api': '/api/research-task', 'run': role_run_key, 'arm': 'text'},
         })
         arm_snapshots.append(projected)
@@ -8612,6 +13280,8 @@ def _rlm_early_hypothesis_pair_snapshot_unshared():
             status = 'failed'
         elif all(value == 'complete' for value in statuses):
             status = 'complete'
+        elif any(value == 'budget_censored' for value in statuses):
+            status = 'budget_censored'
         elif any(value == 'terminal_incomplete' for value in statuses):
             status = 'terminal_incomplete'
         elif any(value == 'queued' for value in statuses):
@@ -8657,10 +13327,12 @@ def _rlm_early_hypothesis_pair_snapshot_unshared():
         pair_warning = 'Prepared metadata or dispatch receipt is present; no synchronized execution evidence has been accepted.'
     elif status in {'awaiting_remote_marker', 'awaiting_dispatch_receipt'}:
         pair_warning = 'Lifecycle is not promoted until explicit arm receipts and remote markers are present.'
+    elif status == 'budget_censored':
+        pair_warning = 'Treatment was externally budget-censored; its partial score is interim and unfinished tasks are not proven unsolvable.'
     else:
         pair_warning = None
     pair_active = status in {'queued', 'running'}
-    pair_terminal = status in {'complete', 'failed', 'terminal_incomplete'}
+    pair_terminal = status in {'complete', 'failed', 'terminal_incomplete', 'budget_censored'}
     return {
         'schema_version': 'opencode-rlm-early-hypothesis-pair-dashboard-v1',
         'generated_utc': datetime.utcnow().isoformat() + 'Z',
@@ -8696,6 +13368,14 @@ def _rlm_early_hypothesis_pair_snapshot_unshared():
                    'prompt': None, 'completion': None, 'total': None},
         'total_tokens': None,
         'arms': arm_snapshots,
+        'external_tail_stop': {
+            'control': control.get('external_tail_stop'),
+            'treatment': treatment.get('external_tail_stop'),
+        },
+        'external_budget': {
+            'control': control.get('external_budget'),
+            'treatment': treatment.get('external_budget'),
+        },
         'early_predictions': early_predictions,
         'rows': [],
         'source': source,
@@ -8770,7 +13450,7 @@ def rlm_early_hypothesis_pair_snapshot():
     snapshot['status'] = treatment['status']
     snapshot['state'] = {'name': treatment['status'],
                          'active': treatment['status'] in {'running', 'starting', 'queued'},
-                         'final': treatment['status'] in {'complete', 'failed', 'terminal_incomplete'}}
+                         'final': treatment['status'] in {'complete', 'failed', 'terminal_incomplete', 'budget_censored'}}
     snapshot['run_terminal'] = snapshot['state']['final']
     snapshot['completed_tasks'] = treatment.get('completed_tasks', 0)
     snapshot['completed_queries'] = treatment.get('available_query_rows')
@@ -8778,6 +13458,9 @@ def rlm_early_hypothesis_pair_snapshot():
     snapshot['provenance'] = 'Exploratory early-hypothesis treatment with reused native-control reference; not an independent matched replication.'
     snapshot['warning'] = ('Duplicate control skipped before inference. Reference results remain on the native-compaction control card. '
                            'Model-facing settings match, but source snapshots differ; final confirmation requires a fresh matched comparison.')
+    if treatment.get('external_budget', {}).get('cutoff_status') == 'budget_censored':
+        snapshot['warning'] += (' The treatment was externally budget-censored; its partial score is interim and '
+                                'unfinished tasks are not proven unsolvable.')
     return snapshot
 
 
@@ -8897,6 +13580,450 @@ def _native_compaction_remote_status(archive):
         except OSError:
             continue
     return {}
+
+
+def _native_compaction_external_tail_stop(archive, *, expected_run_id, task_ids):
+    """Read the explicit receipt for a manually censored stagnant tail.
+
+    ``COMPLETED`` remains a process-lifecycle marker in this case.  The
+    external-stop receipt is the separate evidence that prevents the affected
+    task (and its final elapsed time) from being presented as a natural solve
+    completion.  Invalid or mismatched receipts are diagnostic only.
+    """
+    path = Path(archive) / 'EXTERNAL_TAIL_STOP.json'
+    base = {
+        'present': False,
+        'valid': False,
+        'path': str(path),
+        'status': None,
+        'task_id': None,
+        'classification': None,
+        'reason': None,
+        'observed_unix': None,
+        'natural_completion_time_claim_allowed': None,
+        'final_duration_is_natural_completion': None,
+    }
+    try:
+        if not path.is_file() or path.is_symlink():
+            return base
+        receipt = read(path)
+    except OSError:
+        return base
+    base['present'] = True
+    if not isinstance(receipt, dict):
+        base['reason'] = 'receipt_not_object'
+        return base
+    base.update({
+        'status': 'externally_stopped_censored',
+        'task_id': receipt.get('task_id'),
+        'classification': receipt.get('classification'),
+        'reason': receipt.get('reason'),
+        'observed_unix': receipt.get('observed_unix'),
+        'natural_completion_time_claim_allowed': receipt.get(
+            'natural_completion_time_claim_allowed'
+        ),
+        'final_duration_is_natural_completion': False,
+        'signal': receipt.get('signal'),
+    })
+    expected_tasks = {str(task_id) for task_id in (task_ids or [])}
+    valid = (
+        receipt.get('schema') == 'opencode-external-tail-stop-v1'
+        and receipt.get('run_id') == expected_run_id
+        and str(receipt.get('task_id') or '') in expected_tasks
+        and receipt.get('classification') == 'externally_censored_stagnant_tail'
+        and receipt.get('query_labels_or_scores_used_for_stop') is False
+        and receipt.get('natural_completion_time_claim_allowed') is False
+    )
+    if not valid:
+        base['reason'] = 'receipt_binding_or_stop_rule_invalid'
+        return base
+    base['valid'] = True
+    return base
+
+
+def _native_compaction_execution_token_record(values, *, step_count,
+                                               incomplete=True,
+                                               cache_available=False,
+                                               cache_accounting_incomplete=True,
+                                               basis=None):
+    """Project normalized raw step counters in the same shape as score usage.
+
+    The treatment execution observer is deliberately lower-bound evidence.  A
+    ``step_finish`` record can omit a final HTTP/helper or compaction charge,
+    so this helper never marks its result exact even when every observed step
+    had a complete token object.
+    """
+    values = values if isinstance(values, dict) else {}
+    prompt = values.get('prompt_tokens')
+    completion = values.get('completion_tokens')
+    total = values.get('total_tokens')
+    numeric = lambda value: (
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+    )
+    available = bool(step_count and any(
+        numeric(values.get(key)) for key in (
+            'prompt_tokens', 'completion_tokens', 'total_tokens',
+        )
+    ))
+    result = {
+        'available': available,
+        'exact': False,
+        'incomplete': bool(incomplete),
+        'prompt': prompt if numeric(prompt) else None,
+        'completion': completion if numeric(completion) else None,
+        'total': total if numeric(total) else None,
+        'values': dict(values) if available else {},
+        'step_count': int(step_count or 0),
+        'cache_available': bool(cache_available),
+        'cache_accounting_incomplete': bool(cache_accounting_incomplete),
+        'basis': basis or (
+            'deduplicated native step_finish counters; completed-step lower bound'
+        ),
+    }
+    return result
+
+
+def _native_compaction_execution_observation(*, expected_run_id,
+                                             expected_plan_sha256, task_ids):
+    """Read the immutable treatment execution observation, label-free.
+
+    The observer file is a bounded metadata mirror, rather than a score file:
+    it contains per-task ``step_finish`` token counters and stable ``part_id``
+    values but no solver output or test labels.  Bind every use to the exact
+    treatment run, plan hash, and frozen task set.  Per-part deduplication is
+    done here so the dashboard cannot add a raw stream and a summary of that
+    stream twice.
+    """
+    path = Path(RLM_NATIVE_COMPACTION_TREATMENT_EXECUTION_OBSERVATION)
+    empty = {
+        'present': False,
+        'valid': False,
+        'path': str(path),
+        'source_sha256': None,
+        'schema': None,
+        'run_id': expected_run_id,
+        'plan_sha256': expected_plan_sha256,
+        'observed_unix': None,
+        'started_unix': None,
+        'query_labels_read': None,
+        'scope': None,
+        'task_count': 0,
+        'expected_task_count': len({str(task_id) for task_id in (task_ids or [])}),
+        'deduplicated_step_count': 0,
+        'duplicate_step_count': 0,
+        'malformed_step_count': 0,
+        'tasks': {},
+        'aggregate': None,
+        'incomplete': True,
+        'reason': 'not_present',
+    }
+    if expected_run_id != RLM_NATIVE_COMPACTION_TREATMENT_NAME:
+        empty['reason'] = 'run_not_treatment'
+        return empty
+    try:
+        if not path.is_file() or path.is_symlink():
+            return empty
+        raw_bytes = path.read_bytes()
+        payload = json.loads(raw_bytes.decode('utf-8'))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        empty['present'] = path.exists()
+        empty['reason'] = 'unreadable:' + type(exc).__name__
+        return empty
+    empty['present'] = True
+    empty['source_sha256'] = hashlib.sha256(raw_bytes).hexdigest()
+    if not isinstance(payload, dict):
+        empty['reason'] = 'observation_not_object'
+        return empty
+    empty.update({
+        'schema': payload.get('schema'),
+        'run_id': payload.get('run_id'),
+        'plan_sha256': payload.get('plan_sha256'),
+        'observed_unix': payload.get('observed_unix'),
+        'started_unix': payload.get('started_unix'),
+        'query_labels_read': payload.get('query_labels_read'),
+        'scope': payload.get('scope'),
+    })
+    expected_ids = {str(task_id) for task_id in (task_ids or [])}
+    raw_tasks = payload.get('tasks')
+    actual_ids = {
+        str(item.get('task_id')) for item in raw_tasks
+        if isinstance(item, dict) and item.get('task_id') is not None
+    } if isinstance(raw_tasks, list) else set()
+    bound = (
+        payload.get('schema') == 'arc-native-treatment-execution-observation-v1'
+        and payload.get('run_id') == expected_run_id
+        and payload.get('plan_sha256') == expected_plan_sha256
+        and payload.get('query_labels_read') is False
+        and isinstance(raw_tasks, list)
+        and len(raw_tasks) == len(expected_ids)
+        and actual_ids == expected_ids
+    )
+    if not bound:
+        empty['reason'] = 'observation_binding_invalid'
+        return empty
+
+    value_keys = (
+        'prompt_tokens', 'prompt_tokens_uncached', 'cached_prompt_tokens',
+        'cache_write_tokens', 'completion_tokens', 'uncached_total_tokens',
+        'total_tokens', 'reasoning_tokens',
+    )
+    aggregate_values = {key: 0 for key in value_keys}
+    seen_parts = set()
+    task_usage = {}
+    duplicate_steps = 0
+    malformed_steps = 0
+    deduplicated_steps = 0
+    cache_observed = False
+    cache_incomplete = False
+    for task in raw_tasks:
+        task_id = str(task.get('task_id'))
+        task_values = {key: 0 for key in value_keys}
+        task_steps = task.get('steps')
+        if not isinstance(task_steps, list):
+            task_steps = []
+            malformed_steps += 1
+        task_duplicates = 0
+        task_malformed = 0
+        task_count = 0
+        task_cache_observed = False
+        task_cache_incomplete = False
+        for step in task_steps:
+            if not isinstance(step, dict):
+                malformed_steps += 1
+                task_malformed += 1
+                continue
+            part_id = step.get('part_id')
+            if not isinstance(part_id, str) or not part_id:
+                malformed_steps += 1
+                task_malformed += 1
+                continue
+            if part_id in seen_parts:
+                duplicate_steps += 1
+                task_duplicates += 1
+                continue
+            token_data = step.get('tokens')
+            normalized = _native_repl_token_values(token_data)
+            if normalized is None:
+                malformed_steps += 1
+                task_malformed += 1
+                continue
+            seen_parts.add(part_id)
+            task_count += 1
+            deduplicated_steps += 1
+            task_cache_observed = task_cache_observed or normalized.get('cache_available', False)
+            task_cache_incomplete = task_cache_incomplete or normalized.get(
+                'cache_accounting_incomplete', True
+            )
+            cache_observed = cache_observed or normalized.get('cache_available', False)
+            cache_incomplete = cache_incomplete or normalized.get(
+                'cache_accounting_incomplete', True
+            )
+            normalized_values = normalized.get('values') or {}
+            for key in value_keys:
+                value = normalized_values.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    task_values[key] += value
+                    aggregate_values[key] += value
+        task_usage[task_id] = _native_compaction_execution_token_record(
+            task_values,
+            step_count=task_count,
+            incomplete=True,
+            cache_available=task_cache_observed,
+            cache_accounting_incomplete=(task_cache_incomplete or bool(task_malformed or task_duplicates)),
+            basis=(
+                'deduplicated native step_finish counters for task; '
+                'completed-step lower bound'
+            ),
+        )
+        task_usage[task_id].update({
+            'malformed_step_count': task_malformed,
+            'duplicate_step_count': task_duplicates,
+        })
+    aggregate = _native_compaction_execution_token_record(
+        aggregate_values,
+        step_count=deduplicated_steps,
+        incomplete=True,
+        cache_available=cache_observed,
+        cache_accounting_incomplete=(cache_incomplete or bool(malformed_steps or duplicate_steps)),
+        basis=(
+            'deduplicated native step_finish counters across the full frozen '
+            'treatment panel; completed-step token lower bound including the '
+            'externally censored task'
+        ),
+    )
+    empty.update({
+        'valid': True,
+        'reason': 'verified',
+        'task_count': len(task_usage),
+        'deduplicated_step_count': deduplicated_steps,
+        'duplicate_step_count': duplicate_steps,
+        'malformed_step_count': malformed_steps,
+        'tasks': task_usage,
+        'aggregate': aggregate,
+        'incomplete': True,
+    })
+    return empty
+
+
+def _native_compaction_apply_execution_observation(snapshot, observation):
+    """Merge missing task usage from a bound raw observation into one arm.
+
+    The host score remains authoritative for all recorded task rows.  Raw
+    counters are used only for tasks whose score record has no token usage; if
+    the score aggregate already covers the raw observation, no addition is
+    made.  This keeps repeated dashboard polls idempotent and prevents a later
+    score update from being double-counted.
+    """
+    if not isinstance(snapshot, dict) or not isinstance(observation, dict):
+        return snapshot
+    if not observation.get('valid') or not isinstance(observation.get('tasks'), dict):
+        return snapshot
+    aggregate = observation.get('aggregate') if isinstance(observation.get('aggregate'), dict) else {}
+    observed_total = aggregate.get('total')
+    existing_tokens = snapshot.get('tokens') if isinstance(snapshot.get('tokens'), dict) else {}
+    existing_total = existing_tokens.get('total')
+    numeric = lambda value: (
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+    )
+    rows = snapshot.get('rows') if isinstance(snapshot.get('rows'), list) else []
+    rows_by_id = {str(row.get('task_id')): row for row in rows if isinstance(row, dict)}
+    missing_ids = []
+    observed_usable_ids = []
+    for task_id, usage in observation['tasks'].items():
+        if not isinstance(usage, dict) or not usage.get('available'):
+            continue
+        observed_usable_ids.append(str(task_id))
+        row = rows_by_id.get(str(task_id))
+        if row is None:
+            missing_ids.append(str(task_id))
+            continue
+        row_tokens = row.get('tokens') if isinstance(row.get('tokens'), dict) else {}
+        row_has_usage = bool(
+            row_tokens.get('available') and numeric(row_tokens.get('total'))
+        )
+        if not row_has_usage:
+            row['tokens'] = dict(usage)
+            row['tokens_available'] = True
+            row['token_usage_incomplete'] = True
+            row['observed_execution_usage'] = True
+            row['token_usage_basis'] = usage.get('basis')
+            missing_ids.append(str(task_id))
+    # The full raw observation may already be represented by an aggregate
+    # score file even while a row is still being copied.  Only add a missing
+    # task when the aggregate has not explicitly covered the observed task set.
+    # A larger unrelated aggregate is not proof that the censored task was
+    # counted, so the task rows and measured-task declaration take precedence.
+    aggregate_covered = (
+        (bool(observed_usable_ids) and not missing_ids)
+        or (
+            numeric(existing_tokens.get('measured_completed_tasks'))
+            and existing_tokens.get('measured_completed_tasks') >= len(observed_usable_ids)
+        )
+        or (
+            numeric(existing_total) and numeric(observed_total)
+            and existing_total == observed_total
+        )
+    )
+    if aggregate_covered:
+        missing_ids = []
+    added_values = {key: 0 for key in (
+        'prompt_tokens', 'prompt_tokens_uncached', 'cached_prompt_tokens',
+        'cache_write_tokens', 'completion_tokens', 'uncached_total_tokens',
+        'total_tokens', 'reasoning_tokens',
+    )}
+    if not aggregate_covered:
+        for task_id in missing_ids:
+            values = (observation['tasks'][task_id].get('values') or {})
+            for key in added_values:
+                value = values.get(key)
+                if numeric(value):
+                    added_values[key] += value
+    if missing_ids and any(numeric(value) for value in added_values.values()):
+        merged = dict(existing_tokens)
+        number_or_zero = lambda value: value if numeric(value) else 0
+        base_values = {
+            'prompt_tokens': number_or_zero(existing_tokens.get('prompt')),
+            'prompt_tokens_uncached': number_or_zero(existing_tokens.get('prompt')),
+            'completion_tokens': number_or_zero(existing_tokens.get('completion')),
+            'uncached_total_tokens': (
+                number_or_zero(existing_tokens.get('prompt'))
+                + number_or_zero(existing_tokens.get('completion'))
+            ),
+            'total_tokens': number_or_zero(existing_tokens.get('total')),
+            'reasoning_tokens': 0,
+        }
+        for key in ('cached_prompt_tokens', 'cache_write_tokens'):
+            if numeric(existing_tokens.get(key)):
+                base_values[key] = existing_tokens[key]
+        merged['prompt'] = base_values['prompt_tokens'] + added_values['prompt_tokens']
+        merged['completion'] = base_values['completion_tokens'] + added_values['completion_tokens']
+        merged['total'] = base_values['total_tokens'] + added_values['total_tokens']
+        merged['available'] = True
+        merged['exact'] = False
+        merged['incomplete'] = True
+        merged['observed_execution_usage'] = True
+        merged['observed_task_count'] = len(observation['tasks'])
+        merged['observed_tasks_with_usage'] = sum(
+            1 for usage in observation['tasks'].values()
+            if isinstance(usage, dict) and usage.get('available')
+        )
+        merged['added_task_ids'] = missing_ids
+        merged['source_path'] = observation.get('path')
+        merged['source_sha256'] = observation.get('source_sha256')
+        merged['basis'] = (
+            str(existing_tokens.get('basis') or 'host-side task token counters')
+            + '; plus bound archived native step_finish counters for '
+            + ', '.join(missing_ids)
+            + '; deduplicated per part_id; completed-step lower bound'
+        )
+        merged['token_observation'] = {
+            'path': observation.get('path'),
+            'source_sha256': observation.get('source_sha256'),
+            'deduplicated_step_count': observation.get('deduplicated_step_count'),
+            'duplicate_step_count': observation.get('duplicate_step_count'),
+            'malformed_step_count': observation.get('malformed_step_count'),
+            'task_count': observation.get('task_count'),
+        }
+        snapshot['tokens'] = merged
+        snapshot['total_tokens'] = merged.get('total')
+        observed_count = merged.get('observed_task_count')
+        snapshot['tokens_per_observed_task'] = (
+            merged.get('total') / observed_count
+            if numeric(merged.get('total')) and isinstance(observed_count, int) and observed_count > 0
+            else None
+        )
+    elif aggregate_covered:
+        # Still expose the row-level archive evidence when the score aggregate
+        # has caught up, but make clear that it was not added a second time.
+        tokens = dict(existing_tokens)
+        tokens['observed_execution_usage'] = True
+        tokens['observed_task_count'] = len(observation['tasks'])
+        tokens['observed_tasks_with_usage'] = sum(
+            1 for usage in observation['tasks'].values()
+            if isinstance(usage, dict) and usage.get('available')
+        )
+        tokens['observation_already_included'] = True
+        tokens['source_path'] = observation.get('path')
+        tokens['source_sha256'] = observation.get('source_sha256')
+        snapshot['tokens'] = tokens
+        observed_count = tokens.get('observed_task_count')
+        snapshot['tokens_per_observed_task'] = (
+            tokens.get('total') / observed_count
+            if numeric(tokens.get('total')) and isinstance(observed_count, int) and observed_count > 0
+            else None
+        )
+    for arm in snapshot.get('arms') or []:
+        if not isinstance(arm, dict):
+            continue
+        arm['execution_observation'] = observation
+        arm['tokens'] = snapshot.get('tokens', arm.get('tokens'))
+        arm['total_tokens'] = (arm.get('tokens') or {}).get('total')
+        arm['tokens_per_observed_task'] = snapshot.get('tokens_per_observed_task')
+        arm['observed_execution_usage'] = bool(missing_ids or aggregate_covered)
+    snapshot['execution_observation'] = observation
+    snapshot['observed_execution_usage'] = bool(missing_ids or aggregate_covered)
+    snapshot['token_observation_added_task_ids'] = missing_ids
+    return snapshot
 
 
 def _native_shadow_priority_gate():
@@ -9160,6 +14287,107 @@ def _native_compaction_arm_snapshot(role):
     snapshot['source']['provenance_bundle'] = str(plan_path.parent)
     snapshot['source']['control_root'] = str(control)
     snapshot['source']['archive_root'] = str(archive)
+    external_tail_stop = _native_compaction_external_tail_stop(
+        archive,
+        expected_run_id=run_id,
+        task_ids=(snapshot.get('source') or {}).get('task_ids') or plan.get('task_ids'),
+    )
+    snapshot['external_tail_stop'] = external_tail_stop
+    snapshot['source']['external_tail_stop'] = external_tail_stop
+    if external_tail_stop.get('valid'):
+        stop_task_id = str(external_tail_stop.get('task_id'))
+        stop_row = next(
+            (row for row in snapshot.get('rows') or []
+             if str(row.get('task_id')) == stop_task_id),
+            None,
+        )
+        recorded_stop_as_complete = bool(
+            isinstance(stop_row, dict)
+            and (stop_row.get('ready') is True or stop_row.get('status') == 'complete')
+        )
+        recorded_completed_tasks = int(snapshot.get('completed_tasks') or 0)
+        snapshot['externally_censored_tasks'] = 1
+        snapshot['naturally_completed_tasks'] = max(
+            0, recorded_completed_tasks - (1 if recorded_stop_as_complete else 0)
+        )
+        snapshot['completed_tasks_basis'] = (
+            'completed task records; externally censored task is broken out '
+            'from natural completion count'
+        )
+        stop_warning = (
+            f'Externally stopped / censored task {stop_task_id}; '
+            'final duration is the external stop time, not natural completion.'
+        )
+        snapshot['externally_censored'] = True
+        snapshot['natural_completion_time_claim_allowed'] = False
+        snapshot['final_duration_is_natural_completion'] = False
+        snapshot['duration_basis'] = 'external stop time; not natural completion'
+        snapshot['warning'] = (str(snapshot.get('warning') or '') + ' ' + stop_warning).strip()
+        if snapshot.get('status') in {
+            'complete', 'failed', 'terminal_incomplete', 'provider_interrupted',
+        }:
+            snapshot['status'] = 'externally_stopped_censored'
+            snapshot['state'] = {
+                'name': 'externally_stopped_censored',
+                'active': False,
+                'final': True,
+            }
+        for row in snapshot.get('rows') or []:
+            if str(row.get('task_id')) != stop_task_id:
+                continue
+            row.update({
+                'status': 'externally_stopped_censored',
+                'external_tail_stop': True,
+                'externally_censored': True,
+                'natural_completion_time_claim_allowed': False,
+                'final_duration_is_natural_completion': False,
+                'warning': stop_warning,
+            })
+        for arm in snapshot.get('arms') or []:
+            arm['external_tail_stop'] = external_tail_stop
+            arm['externally_censored'] = True
+            arm['natural_completion_time_claim_allowed'] = False
+            arm['final_duration_is_natural_completion'] = False
+            arm['duration_basis'] = 'external stop time; not natural completion'
+            if arm.get('status') in {
+                'complete', 'failed', 'terminal_incomplete', 'provider_interrupted',
+            }:
+                arm['status'] = 'externally_stopped_censored'
+            for row in arm.get('rows') or []:
+                if str(row.get('task_id')) == stop_task_id:
+                    row.update({
+                        'status': 'externally_stopped_censored',
+                        'external_tail_stop': True,
+                        'externally_censored': True,
+                        'natural_completion_time_claim_allowed': False,
+                        'final_duration_is_natural_completion': False,
+                        'warning': stop_warning,
+                    })
+    else:
+        snapshot['externally_censored_tasks'] = 0
+        snapshot['naturally_completed_tasks'] = int(snapshot.get('completed_tasks') or 0)
+        snapshot['completed_tasks_basis'] = 'completed task records; no external censoring receipt'
+    for arm in snapshot.get('arms') or []:
+        if isinstance(arm, dict):
+            arm['externally_censored_tasks'] = snapshot['externally_censored_tasks']
+            arm['naturally_completed_tasks'] = snapshot['naturally_completed_tasks']
+            arm['completed_tasks_basis'] = snapshot['completed_tasks_basis']
+    execution_observation = _native_compaction_execution_observation(
+        expected_run_id=run_id,
+        expected_plan_sha256=snapshot.get('plan_sha256'),
+        task_ids=(snapshot.get('source') or {}).get('task_ids') or plan.get('task_ids'),
+    )
+    snapshot['execution_observation'] = execution_observation
+    snapshot['source']['execution_observation'] = {
+        key: execution_observation.get(key)
+        for key in (
+            'present', 'valid', 'path', 'source_sha256', 'task_count',
+            'deduplicated_step_count', 'duplicate_step_count',
+            'malformed_step_count', 'incomplete', 'reason',
+        )
+    }
+    if role == 'treatment':
+        _native_compaction_apply_execution_observation(snapshot, execution_observation)
     snapshot['predecessor'] = {
         'path': plan.get('predecessor') if plan_valid else None,
         'terminal_marker': plan.get('predecessor_terminal_marker') if plan_valid else None,
@@ -9295,6 +14523,8 @@ def rlm_native_compaction_pair_snapshot():
         statuses = [str(arm.get('status')) for arm in (control, treatment)]
         if any(value in {'running', 'starting'} for value in statuses):
             status = 'running'
+        elif any(value == 'externally_stopped_censored' for value in statuses):
+            status = 'externally_stopped_censored'
         elif any(value == 'failed' for value in statuses):
             status = 'failed'
         elif all(value == 'complete' for value in statuses):
@@ -9346,6 +14576,19 @@ def rlm_native_compaction_pair_snapshot():
         pair_warning = 'Lifecycle is not promoted until explicit arm receipts and remote markers are present.'
     else:
         pair_warning = None
+    external_stops = [
+        arm.get('external_tail_stop') for arm in (control, treatment)
+        if isinstance(arm.get('external_tail_stop'), dict)
+        and arm.get('external_tail_stop', {}).get('valid')
+    ]
+    if external_stops:
+        stop = external_stops[0]
+        pair_warning = (
+            (pair_warning + ' ' if pair_warning else '')
+            + 'Externally stopped / censored task '
+            + str(stop.get('task_id'))
+            + '; final duration is the external stop time, not natural completion.'
+        )
     if scheduler_gate.get('present'):
         if scheduler_gate.get('valid') and scheduler_gate.get('state') in {
                 'waiting', 'waiting_shadow', 'waiting_shadow_screen',
@@ -9364,7 +14607,27 @@ def rlm_native_compaction_pair_snapshot():
                 + str(scheduler_gate.get('reason') or 'invalid') + '.'
             )
     pair_active = status in {'queued', 'running'}
-    pair_terminal = status in {'complete', 'failed', 'terminal_incomplete'}
+    pair_terminal = status in {
+        'complete', 'failed', 'terminal_incomplete', 'externally_stopped_censored',
+    }
+    per_arm_expected_tasks = task_count
+    per_arm_expected_queries = query_count
+    pair_expected_tasks = per_arm_expected_tasks * len(arm_snapshots)
+    pair_expected_queries = per_arm_expected_queries * len(arm_snapshots)
+    pair_completed_tasks = sum(
+        int(arm.get('completed_tasks') or 0) for arm in (control, treatment)
+    )
+    pair_completed_queries = sum(
+        int(arm.get('completed_queries') or 0) for arm in (control, treatment)
+    )
+    pair_naturally_completed_tasks = sum(
+        int(arm.get('naturally_completed_tasks') or 0)
+        for arm in (control, treatment)
+    )
+    pair_externally_censored_tasks = sum(
+        int(arm.get('externally_censored_tasks') or 0)
+        for arm in (control, treatment)
+    )
     predecessor_chain = {
         'control': control.get('predecessor'),
         'treatment': treatment.get('predecessor'),
@@ -9391,10 +14654,42 @@ def rlm_native_compaction_pair_snapshot():
         'plan_valid': metadata_valid,
         'dispatch_receipt_present': receipt_present,
         'dispatch_receipt_valid': receipts_valid,
-        'expected_tasks': task_count,
-        'completed_tasks': sum(int(arm.get('completed_tasks') or 0) for arm in (control, treatment)),
-        'expected_queries': query_count,
-        'completed_queries': sum(int(arm.get('completed_queries') or 0) for arm in (control, treatment)),
+        # Pair-level counters aggregate the two independent arms.  The
+        # per-arm denominator remains explicit below so 29 completed records
+        # cannot be mistaken for a 29/15 single-arm result.
+        'expected_tasks': pair_expected_tasks,
+        'completed_tasks': pair_completed_tasks,
+        'expected_queries': pair_expected_queries,
+        'completed_queries': pair_completed_queries,
+        'pair_expected_tasks': pair_expected_tasks,
+        'pair_completed_tasks': pair_completed_tasks,
+        'pair_expected_queries': pair_expected_queries,
+        'pair_completed_queries': pair_completed_queries,
+        'per_arm_expected_tasks': per_arm_expected_tasks,
+        'per_arm_expected_queries': per_arm_expected_queries,
+        'per_arm_completed_tasks': {
+            'control': control.get('completed_tasks'),
+            'treatment': treatment.get('completed_tasks'),
+        },
+        'per_arm_naturally_completed_tasks': {
+            'control': control.get('naturally_completed_tasks'),
+            'treatment': treatment.get('naturally_completed_tasks'),
+        },
+        'per_arm_externally_censored_tasks': {
+            'control': control.get('externally_censored_tasks'),
+            'treatment': treatment.get('externally_censored_tasks'),
+        },
+        'naturally_completed_tasks': pair_naturally_completed_tasks,
+        'externally_censored_tasks': pair_externally_censored_tasks,
+        'completed_tasks_basis': (
+            'pair completed task records; natural completion and external '
+            'censoring are reported separately'
+        ),
+        'per_arm_completed_queries': {
+            'control': control.get('completed_queries'),
+            'treatment': treatment.get('completed_queries'),
+        },
+        'denominator_basis': 'pair aggregate = two independent arms; each arm is 15 tasks / 23 queries',
         'model': source_plan.get('model'),
         'concurrency': source_plan.get('concurrency'),
         'run_terminal': pair_terminal,
@@ -9406,6 +14701,14 @@ def rlm_native_compaction_pair_snapshot():
         'wall_seconds_startup_inclusive': None,
         'tokens': {'available': False, 'exact': False, 'incomplete': False,
                    'prompt': None, 'completion': None, 'total': None},
+        # Token accounting is intentionally per arm.  Summing two matched
+        # arms into a pair total would make the value easy to mistake for one
+        # solver run, so expose the treatment's archived tail through this
+        # explicit map instead.
+        'tokens_by_arm': {
+            'control': control.get('tokens'),
+            'treatment': treatment.get('tokens'),
+        },
         'total_tokens': None,
         'arms': arm_snapshots,
         'early_predictions': early_predictions,
@@ -10282,6 +15585,18 @@ class Handler(BaseHTTPRequestHandler):
             from dashboard_local_research_status import local_research_snapshot
             body = json.dumps(local_research_snapshot()).encode()
             content_type = 'application/json'
+        elif path == '/api/qwen38-gh200-current':
+            body = qwen38_snapshot_body()
+            content_type = 'application/json'
+        elif path == '/api/qwen38-gh200-task':
+            query = parse_qs(urlsplit(self.path).query)
+            try:
+                body = json.dumps(qwen38_gh200_detail(query.get('arm', [''])[0],
+                                                       query.get('task', [''])[0])).encode()
+            except ValueError:
+                self.send_error(400, 'Invalid task selection')
+                return
+            content_type = 'application/json'
         elif path == '/api/recovery-coders-status':
             from dashboard_local_research_status import recovery_coder_snapshot
             body = json.dumps(recovery_coder_snapshot()).encode()
@@ -10422,9 +15737,39 @@ class Handler(BaseHTTPRequestHandler):
                       '/api/rlm-single-call-teacher-coders-public-current'):
             body = json.dumps(single_call_teacher_coders_public_snapshot()).encode()
             content_type = 'application/json'
+        elif path in ('/api/gh200-teacher-analysis-9b-current',
+                      '/api/teacher-analysis-to-9b-current'):
+            body = json.dumps(teacher_analysis_to_9b_snapshot()).encode()
+            content_type = 'application/json'
+        elif path in ('/api/gh200-teacher-analysis-27b-current',
+                      '/api/teacher-analysis-to-27b-current'):
+            body = json.dumps(teacher_analysis_to_27b_snapshot()).encode()
+            content_type = 'application/json'
+        elif path in ('/api/gh200-teacher-analysis-27b-toolfirst-current',
+                      '/api/teacher-analysis-to-27b-toolfirst-current'):
+            body = json.dumps(teacher_analysis_to_27b_toolfirst_snapshot()).encode()
+            content_type = 'application/json'
+        elif path in ('/api/gh200-teacher-analysis-27b-recovery-current',
+                      '/api/teacher-analysis-to-27b-recovery-current'):
+            body = json.dumps(teacher_analysis_to_27b_recovery_snapshot()).encode()
+            content_type = 'application/json'
+        elif path in ('/api/gh200-rlm27-earlycode-recovery-current',
+                      '/api/rlm27-earlycode-recovery-current'):
+            body = json.dumps(rlm27_earlycode_recovery_snapshot()).encode()
+            content_type = 'application/json'
         elif path in ('/api/triage-shadow-screen-current',
                       '/api/opencode-task-triage-shadow-screen-current'):
             body = json.dumps(triage_shadow_screen_snapshot()).encode()
+            content_type = 'application/json'
+        elif path == '/api/opencode-original-active':
+            body = json.dumps(original_active_snapshot()).encode()
+            content_type = 'application/json'
+        elif path == '/api/opencode-rlm30-current':
+            body = json.dumps(rlm30_current_snapshot()).encode()
+            content_type = 'application/json'
+        elif path in ('/api/opencode-original-full120-current',
+                      '/api/original-full120-stage1200'):
+            body = json.dumps(original_full120_snapshot()).encode()
             content_type = 'application/json'
         elif path in ('/api/opencode-original-current-source-random15',
                       '/api/original-current-source-random15'):
@@ -10432,7 +15777,11 @@ class Handler(BaseHTTPRequestHandler):
             content_type = 'application/json'
         elif path in ('/api/triage-solver-development-current',
                       '/api/opencode-task-triage-solver-development-current'):
-            body = json.dumps(triage_solver_development_snapshot()).encode()
+            body = json.dumps(triage_solver_development_current_snapshot()).encode()
+            content_type = 'application/json'
+        elif path in ('/api/kaggle-l4-full-eval-current',
+                      '/api/opencode-kaggle-l4-full-eval-current'):
+            body = json.dumps(kaggle_full_eval_snapshot()).encode()
             content_type = 'application/json'
         elif path in ('/api/gh200-mixed-helper-gpu-smoke',
                       '/api/mixed-helper-gpu-smoke-current'):
@@ -10503,6 +15852,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(503, 'Task details temporarily unavailable')
                 return
             content_type = 'application/json'
+        elif path == '/api/score-timelines':
+            body = score_timelines_body()
+            content_type = 'application/json'
+        elif path == '/opencode-score-timelines.js':
+            body = (ROOT / 'dashboard/opencode-score-timelines.js').read_bytes()
+            content_type = 'application/javascript; charset=utf-8'
+        elif path == '/opencode-recent-score-chart.js':
+            body = (ROOT / 'dashboard/opencode-recent-score-chart.js').read_bytes()
+            content_type = 'application/javascript; charset=utf-8'
         elif path in ('/', '/grouped.html', '/grouped-encodings.html'):
             body = (ROOT / 'dashboard/opencode-encodings.html').read_bytes()
             content_type = 'text/html; charset=utf-8'

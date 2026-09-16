@@ -9,17 +9,51 @@ from urllib.request import urlopen
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
+sys.path.insert(0, str(Path(__file__).parents[1]))
+
 spec = importlib.util.spec_from_file_location('encoding_dashboard', Path(__file__).parents[1] / 'scripts/serve_opencode_encoding_dashboard.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-
-sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
-sys.path.insert(0, str(Path(__file__).parents[1]))
 
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value))
+
+
+def test_qwen38_snapshot_cache_rejects_transient_partial_scan(monkeypatch):
+    good = {
+        'generated_unix': 1,
+        'arms': [{'run_id': f'run-{index}'} for index in range(10)],
+    }
+    partial = {'generated_unix': 2, 'arms': [{'run_id': 'run-0'}]}
+    module._qwen38_snapshot_cache.update(body=None, expires=0.0, last_good=None)
+    monkeypatch.setattr(module, 'qwen38_gh200_snapshot', lambda: good)
+    assert len(json.loads(module.qwen38_snapshot_body())['arms']) == 10
+
+    module._qwen38_snapshot_cache.update(body=None, expires=0.0)
+    monkeypatch.setattr(module, 'qwen38_gh200_snapshot', lambda: partial)
+    recovered = json.loads(module.qwen38_snapshot_body())
+    assert len(recovered['arms']) == 10
+    assert 'incomplete archive scan was rejected' in recovered['snapshot_warning']
+
+
+def test_qwen38_current_header_keeps_prepared_allocation_block_visible():
+    html = (Path(__file__).parents[1] / 'dashboard/opencode-encodings.html').read_text()
+    assert 'Current GH200 allocation confirmation' in html
+    assert 'allocationCounts.running' in html
+    assert 'allocationExperiment.purpose' in html
+    assert 'paused behind current prompt run' in html
+
+
+def test_score_timeline_body_reuses_archive_heavy_projection(monkeypatch):
+    calls = []
+    module._score_timelines_cache.update(body=None, expires=0.0)
+    monkeypatch.setattr(module, 'score_timelines_snapshot',
+                        lambda: calls.append(True) or {'series': [], 'notes': []})
+    assert module.score_timelines_body() == module.score_timelines_body()
+    assert len(calls) == 1
 
 
 def test_all9b_training_panel_is_receipt_gated_and_label_safe():
@@ -1434,6 +1468,93 @@ def test_matched_pair_uses_identity_bound_output_scores_for_kaggle_gate(
     assert original['query_score_status'] == 'unavailable'
 
 
+def test_rlm30_dashboard_selects_context_followup_only_after_it_starts(
+    monkeypatch, tmp_path,
+):
+    c12 = tmp_path / 'c12'
+    ctx65 = tmp_path / 'ctx65'
+    ctx65_c15 = tmp_path / 'ctx65_c15'
+    rescue50 = tmp_path / 'rescue50'
+    disjoint = tmp_path / 'disjoint'
+    c16_disjoint = tmp_path / 'c16_disjoint'
+    c16_sjf = tmp_path / 'c16_sjf'
+    batch8192 = tmp_path / 'batch8192'
+    original_disjoint = tmp_path / 'original_disjoint'
+    challenge_order = tmp_path / 'challenge_order'
+    c12.mkdir()
+    ctx65.mkdir()
+    ctx65_c15.mkdir()
+    rescue50.mkdir()
+    disjoint.mkdir()
+    c16_disjoint.mkdir()
+    c16_sjf.mkdir()
+    batch8192.mkdir()
+    original_disjoint.mkdir()
+    challenge_order.mkdir()
+    (c12 / 'STARTED').write_text('1')
+    (ctx65 / 'QUEUED').write_text('1')
+    monkeypatch.setattr(module, 'RLM30_C12_ARCHIVE', c12)
+    monkeypatch.setattr(module, 'RLM30_CTX65_ARCHIVE', ctx65)
+    monkeypatch.setattr(module, 'RLM30_CTX65_C15_ARCHIVE', ctx65_c15)
+    monkeypatch.setattr(module, 'RLM30_CTX65_C15_RESCUE50_ARCHIVE', rescue50)
+    monkeypatch.setattr(module, 'RLM30_CTX65_C15_DISJOINT_ARCHIVE', disjoint)
+    monkeypatch.setattr(module, 'RLM30_CTX65_C16_DISJOINT_ARCHIVE', c16_disjoint)
+    monkeypatch.setattr(module, 'RLM30_CTX65_C16_SJF_ARCHIVE', c16_sjf)
+    monkeypatch.setattr(module, 'RLM30_BATCH8192_ARCHIVE', batch8192)
+    monkeypatch.setattr(module, 'ORIGINAL_DISJOINT30_ARCHIVE', original_disjoint)
+    monkeypatch.setattr(module, 'ORIGINAL_CHALLENGEORDER30_ARCHIVE', challenge_order)
+    assert module.rlm30_dashboard_selection()[0] == module.RLM30_C12_RUN_ID
+    (ctx65 / 'STARTED').write_text('2')
+    assert module.rlm30_dashboard_selection()[0] == module.RLM30_CTX65_RUN_ID
+    (ctx65_c15 / 'QUEUED').write_text('3')
+    assert module.rlm30_dashboard_selection()[0] == module.RLM30_CTX65_RUN_ID
+    (ctx65_c15 / 'STARTED').write_text('4')
+    assert module.rlm30_dashboard_selection()[0] == module.RLM30_CTX65_C15_RUN_ID
+    (rescue50 / 'QUEUED').write_text('5')
+    assert module.rlm30_dashboard_selection()[0] == module.RLM30_CTX65_C15_RUN_ID
+    (rescue50 / 'STARTED').write_text('6')
+    assert module.rlm30_dashboard_selection()[0] == module.RLM30_CTX65_C15_RESCUE50_RUN_ID
+
+
+def test_rlm30_dashboard_separates_official_query_hits_from_task_macro(
+    monkeypatch, tmp_path,
+):
+    run_id = 'score-fixture'
+    control = tmp_path / 'control'
+    archive = tmp_path / 'archive'
+    matched = tmp_path / 'matched'
+    monkeypatch.setattr(
+        module, 'rlm30_dashboard_selection',
+        lambda: (run_id, control, archive, matched),
+    )
+    write_json(control / 'PLAN.json', {'run_id': run_id, 'challenge_sha256': 'panel'})
+    write_json(matched / 'PLAN.json', {'challenge_sha256': 'panel'})
+    write_json(control / 'live_score/LIVE_SCORE.json', {
+        'status': 'running', 'run_terminal': False,
+        'arms': {'text': {
+            'task_rows': [{'task_id': str(i)} for i in range(30)],
+            'official_top1_points': 4.0, 'official_top2_points': 4.0,
+        }},
+    })
+    write_json(control / 'live_score/OFFICIAL_QUERY_SCORE.json', {
+        'run_id': run_id,
+        'current': {'query_count': 40, 'top1_query_hits': 5,
+                    'top2_query_hits': 6},
+        'curve': [{'elapsed_seconds': 120, 'top1_query_hits': 5,
+                   'top2_query_hits': 6, 'complete_tasks': 5}],
+    })
+    write_json(control / 'live_score/checkpoints/text/0001.json', {
+        'checkpoint_startup_inclusive_seconds': 120,
+        'official_top1_points': 4, 'official_top2_points': 4,
+    })
+    snapshot = module.rlm30_current_snapshot()
+    assert snapshot['official_top2_points'] == 6
+    assert snapshot['official_query_count'] == 40
+    assert snapshot['task_macro_top2_points'] == 4
+    assert snapshot['curve'][0]['top2_points'] == 6
+    assert snapshot['task_macro_curve'][0]['top2_points'] == 4
+
+
 def test_matched_public_pair_terminal_incomplete_overrides_unstarted_arm(monkeypatch, tmp_path):
     control, _archive, _plan, _tasks = _matched_pair_fixture(
         monkeypatch, tmp_path, dispatched=True,
@@ -2590,7 +2711,7 @@ def test_running_now_dashboard_is_first_and_separates_active_queue_and_teacher()
     assert '/api/gh200-rlm-27b-autonomous-public-eval15' in html
     assert 'Owned-server transport canary' in html
     assert 'teacher has no solve score' in html
-    assert 'The newest source timestamp is older than 90 seconds' in html
+    assert 'The older random15 detail panel below has a stale observation.' in html
     # The current strip is intentionally visible while the API populates it;
     # a failed poll reports unavailable instead of hiding the current-work view.
     assert '<section id="running-now-section" aria-labelledby="running-now-heading">' in html

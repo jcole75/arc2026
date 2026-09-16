@@ -297,3 +297,8 @@ drm/**/__pycache__/
 drm/drm_feature_reranker_starter.zip
 
 
+
+# Keep the dashboard score chart source; other local dashboard assets stay ignored.
+!dashboard/
+dashboard/*
+!dashboard/opencode-score-timelines.js

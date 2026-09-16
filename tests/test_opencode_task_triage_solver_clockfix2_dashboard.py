@@ -117,6 +117,99 @@ def _patch_paths(monkeypatch, paths):
     )
 
 
+def _budget_fixture(tmp_path: Path, *, result_status: str = "budget_censored", queue: bool = True):
+    prepared = tmp_path / "budget-prepared"
+    control_root = tmp_path / "budget-eval_out"
+    archive_root = tmp_path / "budget-archives"
+    observer_root = tmp_path / "budget-observers"
+    queue_dispatch = tmp_path / "QUEUE_DISPATCH.json"
+    budget_runs = (
+        (20260909, "opencode_task_triage_budgeted15_seed20260909_20260909"),
+        (20260910, "opencode_task_triage_budgeted15_seed20260910_20260909"),
+    )
+    for seed, run_id in budget_runs:
+        plan = {
+            "run_id": run_id,
+            "seed": seed,
+            "panel": "development15",
+            "dataset_split": "public_evaluation_reassigned_development",
+            "public_eval_single_arm": True,
+            "task_count": 15,
+            "query_count": 20,
+            "screen_results_ignored_for_solver": True,
+            "query_solution_file_read": False,
+            "query_outputs_on_remote": False,
+            "unseen_claim": False,
+            "prior_full120_reference_exposure": True,
+            "known_training_or_collection_exposure_count": 6,
+            "known_training_collection_overlap_ids": ["known"],
+            "model": "Qwen3.8-27B NVFP4",
+            "model_id": "qwen38-nvfp4",
+            "concurrency": 15,
+            "predecessor": "/lambda/runs/native-treatment",
+            "solver_budget_seconds": MODULE.TRIAGE_SOLVER_BUDGET_SECONDS,
+            "outer_budget_seconds": MODULE.TRIAGE_SOLVER_BUDGET_SECONDS,
+            "outer_budget_admission_drain_seconds": MODULE.TRIAGE_SOLVER_BUDGET_DRAIN_SECONDS,
+            "hard_startup_inclusive_guard_seconds": MODULE.TRIAGE_SOLVER_BUDGET_GUARD_SECONDS,
+            "hard_guard_includes_model_startup": True,
+            "budget_scope": "per-task active solver seconds after admission; outer budget begins at latest task admission plus a 20-second drain; startup-inclusive guard is supervisor-owned",
+        }
+        prepared_seed = prepared / f"seed{seed}"
+        _write(prepared_seed / "bundle/PLAN.json", plan)
+        control = control_root / run_id
+        archive = archive_root / run_id
+        _write(control / "PLAN.json", plan)
+        _write(archive / "PLAN.json", plan)
+        plan_sha = hashlib.sha256((control / "PLAN.json").read_bytes()).hexdigest()
+        _write(observer_root / f"seed{seed}" / "control/CONFIG.json", {
+            "run_id": run_id,
+            "plan_sha256": plan_sha,
+        })
+        _write(observer_root / f"seed{seed}" / "control/WATCH_LAUNCH.json", {
+            "pid": 123456,
+            "role": "control",
+            "observer_unit": f"budgeted-{seed}.service",
+        })
+        _write(archive / "DISPATCH_RECEIPT.json", {
+            "run_id": run_id,
+            "pid": 900000 + seed % 100,
+            "state": "queued",
+            "plan_sha256": plan_sha,
+        })
+        if queue:
+            _write(archive / "QUEUED", "queued\n")
+        if result_status is not None:
+            _write(archive / "TERMINAL", "terminal\n")
+            _write(archive / "BUDGET_RESULT.json", {
+                "run_id": run_id,
+                "plan_sha256": plan_sha,
+                "status": result_status,
+            })
+    if queue:
+        _write(queue_dispatch, {"schema": "opencode-budgeted-queue-dispatch-v1", "state": "queued"})
+    return prepared, control_root, archive_root, observer_root, queue_dispatch
+
+
+def _patch_budget_paths(monkeypatch, paths):
+    prepared, control_root, archive_root, observer_root, queue_dispatch = paths
+    monkeypatch.setattr(MODULE, "TRIAGE_SOLVER_BUDGETED_PREPARED", prepared)
+    monkeypatch.setattr(MODULE, "TRIAGE_SOLVER_BUDGETED_CONTROL_ROOT", control_root)
+    monkeypatch.setattr(MODULE, "TRIAGE_SOLVER_BUDGETED_ARCHIVE_ROOT", archive_root)
+    monkeypatch.setattr(MODULE, "TRIAGE_SOLVER_BUDGETED_OBSERVER_ROOT", observer_root)
+    monkeypatch.setattr(MODULE, "TRIAGE_SOLVER_BUDGETED_QUEUE_DISPATCH", queue_dispatch)
+    monkeypatch.setattr(
+        MODULE,
+        "_triage_solver_clockfix2_observer_evidence",
+        lambda launch: {
+            "status": "running",
+            "pid": launch.get("pid"),
+            "evidence": "fixture_observer_bound",
+            "stale": False,
+            "observer_unit": launch.get("observer_unit"),
+        },
+    )
+
+
 def test_clockfix2_queued_pair_is_scoreless_and_exposes_both_seeds(monkeypatch, tmp_path):
     paths = _fixture(tmp_path)
     _patch_paths(monkeypatch, paths)
@@ -239,6 +332,66 @@ def test_clockfix2_started_and_terminal_markers_never_promote_zero_score(monkeyp
     assert finished["arms"][0]["score_status"] == "development_final"
     assert finished["arms"][1]["status"] == "queued"
     assert finished["status"] == "queued"
+
+
+def test_budgeted_queue_selects_pair_and_preserves_budget_censored_state(monkeypatch, tmp_path):
+    paths = _budget_fixture(tmp_path)
+    _patch_budget_paths(monkeypatch, paths)
+
+    payload = MODULE.triage_solver_development_current_snapshot()
+
+    assert payload["run_id"] == "opencode_task_triage_budgeted15_20260909"
+    assert payload["title"] == "Budgeted ordinary RLM validation · 2 seeds"
+    assert payload["status"] == "budget_censored"
+    assert payload["lifecycle"] == "terminal"
+    assert payload["budgeted"] is True
+    assert payload["budget_result_valid"] is True
+    assert payload["queue_dispatch_present"] is True
+    assert payload["official_top2_points"] is None
+    assert payload["budget_contract"] == {
+        "scope": "per-task active solver seconds after admission",
+        "solver_budget_seconds": MODULE.TRIAGE_SOLVER_BUDGET_SECONDS,
+        "outer_budget_seconds": MODULE.TRIAGE_SOLVER_BUDGET_SECONDS,
+        "outer_budget_anchor": "latest task admission plus 20-second drain",
+        "drain_seconds": MODULE.TRIAGE_SOLVER_BUDGET_DRAIN_SECONDS,
+        "startup_inclusive_guard_seconds": MODULE.TRIAGE_SOLVER_BUDGET_GUARD_SECONDS,
+        "startup_inclusive_guard_owner": "supervisor",
+        "comparison_note": "No half-time equivalence claim; this is a separately budgeted validation.",
+    }
+    assert all(arm["status"] == "budget_censored" for arm in payload["arms"])
+    assert all(arm["lifecycle"] == "terminal" for arm in payload["arms"])
+    assert all(arm["score_status"] == "budget_censored_no_score" for arm in payload["arms"])
+    assert all(arm["budget_result_valid"] is True for arm in payload["arms"])
+    assert all(arm["dispatch_receipt_reason"] == "budget_result_valid" for arm in payload["arms"])
+
+
+def test_budgeted_result_identity_is_required_for_censored_status(monkeypatch, tmp_path):
+    paths = _budget_fixture(tmp_path)
+    _patch_budget_paths(monkeypatch, paths)
+    _, _, archive_root, _, _ = paths
+    first = archive_root / "opencode_task_triage_budgeted15_seed20260909_20260909"
+    result = json.loads((first / "BUDGET_RESULT.json").read_text())
+    result["plan_sha256"] = "stale-plan"
+    _write(first / "BUDGET_RESULT.json", result)
+
+    payload = MODULE.triage_solver_development_current_snapshot()
+
+    assert payload["status"] == "unavailable"
+    assert payload["arms"][0]["status"] == "terminal_incomplete"
+    assert payload["arms"][0]["budget_result_valid"] is False
+    assert payload["arms"][0]["status"] not in {"budget_censored", "failed", "complete"}
+
+
+def test_budgeted_current_selector_keeps_historical_card_before_dispatch(monkeypatch, tmp_path):
+    paths = _fixture(tmp_path)
+    _patch_paths(monkeypatch, paths)
+    monkeypatch.setattr(MODULE, "TRIAGE_SOLVER_BUDGETED_QUEUE_DISPATCH", tmp_path / "missing")
+
+    payload = MODULE.triage_solver_development_current_snapshot()
+
+    assert payload["run_id"] == "opencode_task_triage_solver_development15_20260909_clockfix2"
+    assert payload["budgeted"] is False
+    assert payload["status"] == "queued"
 
 
 def test_clockfix2_route_is_registered():

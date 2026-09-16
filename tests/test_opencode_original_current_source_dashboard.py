@@ -50,6 +50,7 @@ def _fixture(tmp_path: Path, *, queued: bool = True) -> tuple[Path, Path, dict]:
         "seed": 20260910,
         "task_count": 15,
         "query_count": 23,
+        "task_ids": [f"task-{index:02d}" for index in range(15)],
         "concurrency": 15,
         "original_stage_timeout_seconds": 1200,
         "run_deadline": None,
@@ -111,6 +112,104 @@ def test_original_current_source_queue_is_scoreless_and_gate_bound(monkeypatch, 
     assert payload["plan_sha256"] == hashlib.sha256((preparation / "bundle/PLAN.json").read_bytes()).hexdigest()
 
 
+def test_original_current_source_projects_bound_live_score_without_changing_lifecycle(
+    monkeypatch, tmp_path
+):
+    preparation, archive, plan = _fixture(tmp_path)
+    _patch(monkeypatch, preparation, archive)
+    _write(
+        preparation / "bundle/challenges.json",
+        {
+            task_id: {"train": [], "test": [{}] * (2 if index < 2 else 1)}
+            for index, task_id in enumerate(plan["task_ids"])
+        },
+    )
+    score = {
+        "schema": "opencode-eval15-live-host-score-v1",
+        "run_id": RUN_ID,
+        "remote_run_root": "/lambda/runs/" + RUN_ID,
+        "panel_ids": plan["task_ids"],
+        "public_eval_single_arm": True,
+        "query_outputs_and_labels_absent_from_remote": True,
+        "status": "running",
+        "all_arms_frozen": False,
+        "score_is_diagnostic_until_frozen": True,
+        "arms": {
+            "original": {
+                "arm": "original",
+                "status": "running",
+                "panel_task_count": 15,
+                "complete_tasks": 2,
+                "available_query_rows": 3,
+                "official_top1_points": 1.0,
+                "official_top2_points": 1.5,
+                "official_top1_rate": 1.0 / 15.0,
+                "official_top2_rate": 1.5 / 15.0,
+                "checkpoint_startup_inclusive_seconds": 12.5,
+                "checkpoint_sequence": 4,
+                "tokens": {
+                    "available": True,
+                    "exact": False,
+                    "incomplete": True,
+                    "prompt": 100,
+                    "completion": 40,
+                    "total": 140,
+                },
+                "task_rows": [
+                    {"task_id": plan["task_ids"][0], "ready": True,
+                     "top1_points": 0.5, "top2_points": 1.0},
+                    {"task_id": plan["task_ids"][1], "ready": True,
+                     "top1_points": 0.5, "top2_points": 0.5},
+                    {"task_id": plan["task_ids"][2], "ready": False,
+                     "top1_points": 0.0, "top2_points": 0.0},
+                ],
+            },
+        },
+    }
+    _write(preparation / "live_score/LIVE_SCORE.json", score)
+
+    payload = MODULE.original_current_source_snapshot()
+
+    # The score checkpoint is visible, but there is no STARTED marker, so the
+    # queue remains queued.  In particular, score complete_tasks is not a
+    # lifecycle signal.
+    assert payload["status"] == "queued"
+    assert payload["lifecycle"] == "queued"
+    assert payload["score_available"] is True
+    assert payload["score_binding_valid"] is True
+    assert payload["score_status"] == "interim"
+    assert payload["official_top1_points"] == 1.0
+    assert payload["official_top2_points"] == 1.5
+    assert payload["completed_tasks"] == 2
+    assert payload["completed_queries"] == 3
+    assert payload["tokens"]["total"] == 140
+    assert payload["tokens_per_completed_task"] == 70
+    assert payload["wall_seconds_startup_inclusive"] == 12.5
+    assert payload["score_receipt_path"].endswith("live_score/LIVE_SCORE.json")
+    assert len(payload["arms"]) == 1
+    assert payload["arms"][0]["status"] == "queued"
+    assert len(payload["rows"]) == 15
+    assert payload["rows"][0]["status"] == "complete"
+    assert payload["rows"][0]["query_count"] == 2
+    assert payload["rows"][1]["query_count"] == 2
+    assert payload["rows"][2]["query_count"] == 1
+    assert payload["rows"][0]["top2_points"] == 1.0
+    assert payload["rows"][2]["status"] == "queued"
+    assert payload["rows"][2]["top2_points"] is None
+
+    # Even a frozen score cannot replace the explicit lifecycle markers.
+    score["status"] = "complete"
+    score["all_arms_frozen"] = True
+    score["score_is_diagnostic_until_frozen"] = False
+    score["arms"]["original"]["complete_tasks"] = 15
+    _write(preparation / "live_score/LIVE_SCORE.json", score)
+    frozen_score = MODULE.original_current_source_snapshot()
+    assert frozen_score["status"] == "queued"
+    assert frozen_score["lifecycle"] == "queued"
+    assert frozen_score["arms"][0]["status"] == "queued"
+    assert frozen_score["score_status"] == "final"
+
+
 def test_original_current_source_running_and_terminal_markers_are_authoritative(monkeypatch, tmp_path):
     preparation, archive, _ = _fixture(tmp_path)
     _patch(monkeypatch, preparation, archive)
@@ -133,7 +232,7 @@ def test_original_current_source_http_route_and_ui_are_registered():
     source = (ROOT / "scripts/serve_opencode_encoding_dashboard.py").read_text()
     html = (ROOT / "dashboard/opencode-encodings.html").read_text()
     assert "/api/opencode-original-current-source-random15" in source
-    assert "/api/opencode-original-current-source-random15" in html
+    assert "/api/opencode-original-active" in html
     assert "Fresh original policy · current matched source" in html
     assert "usual 1200-second stage limits" in html
 

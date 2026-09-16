@@ -193,6 +193,8 @@ def test_early_hypothesis_dashboard_html_has_prepared_live_table_and_route():
     assert "earlyHypothesisCandidate" in html
     assert "early-hypothesis teacher charge is zero" in html
     assert "Candidate capture" in html
+    assert "planned external" in html
+    assert "budget censored" in html
 
 
 def test_shared_reference_never_invents_control_score(monkeypatch, tmp_path):

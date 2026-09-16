@@ -17,13 +17,14 @@ const nodes={};
 function el(id){return nodes[id]??=( {innerHTML:'',textContent:'',classList:{toggle(){}}} );}
 const esc=v=>String(v),duration=v=>String(v);
 const earlyHypothesisCurrent=null,nativeCompactionCurrent=null;
+const rlm27EarlycodeCurrent=null;
 const recoveryCoderCurrent={status:'running',run_id:'recovery-run',generated_utc:new Date().toISOString(),current_stage_progress:{name:'coder9',label:'9B coder',status:'running',completed_tasks:1,official_equivalent_top1_points:0.5,official_equivalent_top2_points:1,arm_charged_elapsed_seconds:4100,tokens:{available:true,total:100},rows:[{task_id:'live',status:'running',query_count:1},{task_id:'done',status:'complete',query_count:1,official_equivalent_top1_points:0.5,official_equivalent_top2_points:1,tokens_available:false,tokens:{total:0}},{task_id:'excluded',status:'excluded',excluded:true,query_count:2}]}};
 '''
     tail = r'''
 renderRunningNow({all9b:{status:'complete',model:'old model',completed_tasks:15},arm27:{status:'complete'}});
 console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el('running-now-tasks').innerHTML,heading:el('running-now-tasks-heading').textContent,bar:el('live-status-gh200').textContent}));
 '''
-    result = subprocess.run([node,'-e',fixture+'function renderRunningNow(sources){'+code+tail],capture_output=True,text=True,check=True)
+    result = subprocess.run([node,'-e',fixture+'function paintQwen38CurrentHeader(){}\nfunction renderRunningNow(sources){'+code+tail],capture_output=True,text=True,check=True)
     data=json.loads(result.stdout)
     assert 'recovery-run' in data['source']
     assert 'model 9B coder' in data['source']
@@ -35,6 +36,155 @@ console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el
     assert 'Frozen pseudocode → 9B coder' in data['bar']
 
 
+def test_running_original_source_is_selected_and_routes_task_details():
+    fixture = r'''
+const nodes={};
+function el(id){return nodes[id]??=( {innerHTML:'',textContent:'',classList:{toggle(){}}} );}
+const esc=v=>String(v),duration=v=>String(v);
+const earlyHypothesisCurrent=null,nativeCompactionCurrent=null,recoveryCoderCurrent=null,singleCallCurrent=null;
+'''
+    data = _run_current_renderer(
+        fixture,
+        r'''
+renderRunningNow({all9b:{status:'complete',model:'old model',completed_tasks:15},arm27:{status:'complete'},original:{
+ status:'running',run_id:'original-current-run',generated_utc:new Date().toISOString(),model:'Qwen3.8-27B NVFP4',
+ concurrency:15,expected_tasks:15,expected_queries:23,completed_tasks:2,completed_queries:3,
+ official_top1_points:1,official_top2_points:1.5,completed_official_top1_points:1,completed_official_top2_points:1.5,
+ score_available:true,score_status:'interim',wall_seconds_startup_inclusive:12.5,
+ wall_time_basis:'startup-inclusive arm checkpoint; score is interim until frozen',total_tokens:140,
+ rows:[{task_id:'done',status:'complete',top1_points:.5,top2_points:1},{task_id:'pending',status:'running'}]
+}});
+console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el('running-now-tasks').innerHTML,summary:el('running-now-summary').innerHTML,queue:el('running-now-next').innerHTML}));
+''',
+    )
+    assert 'original-current-run' in data['source']
+    assert 'old model' not in data['source']
+    assert "loadResearchTask('originalcurrentsource','text','done')" in data['tasks']
+    assert '1.50 / 15' in data['summary']
+    assert 'startup-inclusive arm checkpoint' in data['summary']
+    assert 'fresh original policy' not in data['queue']
+
+
+def test_recovery_toolfirst_successor_becomes_primary_and_keeps_own_detail_route():
+    fixture = r'''
+const nodes={};
+function el(id){return nodes[id]??=( {innerHTML:'',textContent:'',hidden:false,classList:{toggle(){}}} );}
+const esc=v=>String(v),duration=v=>String(v);
+const earlyHypothesisCurrent=null,nativeCompactionCurrent=null,recoveryCoderCurrent=null,singleCallCurrent=null;
+'''
+    data = _run_current_renderer(
+        fixture,
+        r'''
+renderRunningNow({all9b:{status:'complete',model:'old model',completed_tasks:15},arm27:{status:'complete'},
+ teacher27Recovery:{status:'complete',run:'teacheranalysis27brecovery',run_id:'recovery-run',completed_tasks:5,
+  next_experiments:[{status:'running',run:'teacheranalysis27brecoverytoolfirst',run_id:'successor-run',
+   model:'Qwen3.8-27B NVFP4',expected_tasks:15,expected_queries:23,completed_tasks:1,completed_queries:2,
+   teacher_context:{startup_inclusive_seconds:100},timing:{pipeline_elapsed_seconds:40},
+   rows:[{task_id:'done',status:'complete',query_count:2,official_equivalent_top1_points:0.5,official_equivalent_top2_points:1},
+         {task_id:'pending',status:'running',query_count:1}]}]},
+ teacher27:{status:'complete',run_id:'old-run',completed_tasks:15},teacher27Toolfirst:null});
+console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el('running-now-tasks').innerHTML,
+ summary:el('running-now-summary').innerHTML,heading:el('running-now-tasks-heading').textContent}));
+''',
+    )
+    assert 'successor-run' in data['source']
+    assert 'recovery + early executable' in data['summary']
+    assert 'old-run' not in data['source']
+    assert "loadResearchTask('teacheranalysis27brecoverytoolfirst','coder27','done')" in data['tasks']
+    assert '14 tasks unfinished' in data['heading']
+
+
+def test_recent_terminal_original_remains_current_during_handoff_gap():
+    fixture = r'''
+const nodes={};
+function el(id){return nodes[id]??=( {innerHTML:'',textContent:'',classList:{toggle(){}}} );}
+const esc=v=>String(v),duration=v=>String(v);
+const earlyHypothesisCurrent=null,nativeCompactionCurrent=null,recoveryCoderCurrent=null,singleCallCurrent=null;
+'''
+    data = _run_current_renderer(
+        fixture,
+        r'''
+renderRunningNow({all9b:{status:'complete',model:'old model',completed_tasks:15},arm27:{status:'complete'},original:{
+ status:'complete',run_id:'original-current-run',generated_utc:new Date().toISOString(),model:'Qwen3.8-27B NVFP4',
+ expected_tasks:15,expected_queries:23,completed_tasks:15,completed_queries:23,
+ official_top1_points:6,official_top2_points:7,completed_official_top1_points:6,completed_official_top2_points:7,
+ wall_seconds_startup_inclusive:120,wall_time_basis:'startup-inclusive arm checkpoint',total_tokens:140,
+ rows:[{task_id:'done',status:'complete',query_count:1,top1_points:.5,top2_points:1}]
+}});
+console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el('running-now-tasks').innerHTML,summary:el('running-now-summary').innerHTML,queue:el('running-now-next').innerHTML}));
+''',
+    )
+    assert 'original-current-run' in data['source']
+    assert 'old model' not in data['source']
+    assert "loadResearchTask('originalcurrentsource','text','done')" in data['tasks']
+    assert 'Original OpenCode · current source random15' in data['summary']
+    assert 'startup-inclusive arm checkpoint' in data['summary']
+    assert 'fresh original policy' not in data['queue']
+
+
+def test_running_original_full120_beats_stale_direct_rlm():
+    fixture = r'''
+const nodes={};
+function el(id){return nodes[id]??=( {innerHTML:'',textContent:'',classList:{toggle(){}}} );}
+const esc=v=>String(v),duration=v=>String(v);
+const earlyHypothesisCurrent=null,nativeCompactionCurrent=null,recoveryCoderCurrent=null,singleCallCurrent=null;
+rlm27EarlycodeCurrent={status:'budget_censored',run:'rlm27earlycoderecovery',run_id:'stale-15',
+ expected_tasks:15,completed_tasks:{text:1},title:'stale first-candidate 15',
+ rows:[{task_id:'only',status:'complete'}]};
+'''
+    data = _run_current_renderer(
+        fixture,
+        r'''
+renderRunningNow({all9b:{status:'complete',model:'old model',completed_tasks:15},arm27:{status:'complete'},original:{
+ status:'running',run:'originalfull120',run_id:'full120-run',generated_utc:new Date().toISOString(),
+ label:'Original OpenCode · full120 · 20 min stage + 10 min rescue',
+ model:'Qwen3.8-27B NVFP4',concurrency:15,expected_tasks:120,expected_queries:172,
+ completed_tasks:53,completed_queries:70,official_top1_points:13.5,official_top2_points:13.5,
+ completed_official_top1_points:13.5,completed_official_top2_points:13.5,score_available:true,
+ score_status:'interim',wall_seconds_startup_inclusive:5950,
+ wall_time_basis:'startup-inclusive arm checkpoint',
+ rows:[{task_id:'done',status:'complete',top2_points:1},{task_id:'live',status:'running'}]
+}});
+console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el('running-now-tasks').innerHTML,
+ summary:el('running-now-summary').innerHTML,heading:el('running-now-tasks-heading').textContent}));
+''',
+    )
+    assert 'full120-run' in data['source']
+    assert 'stale-15' not in data['source']
+    assert 'stale first-candidate' not in data['summary']
+    assert 'full120' in data['summary']
+    assert "loadResearchTask('originalfull120','text','done')" in data['tasks']
+    assert '67 tasks unfinished' in data['heading']
+
+
+def test_local_dashboard_uses_provider_label_for_kaggle():
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node is required for the dashboard JavaScript renderer')
+    html = (Path(__file__).resolve().parents[1] / 'dashboard/opencode-encodings.html').read_text()
+    code = html.split('function renderLocalResearch(data){', 1)[1].split(
+        'async function updateLocalResearch', 1
+    )[0]
+    fixture = r'''
+const nodes={'local-research-current':{innerHTML:'',textContent:'',querySelector(){return null}}};
+function el(id){return nodes[id]??=( {innerHTML:'',textContent:'',classList:{toggle(){}}} );}
+const esc=v=>String(v);
+'''
+    tail = r'''
+renderLocalResearch({status:'ok',jobs:[{status:'running',provider:'Kaggle',hardware:'NvidiaL4',title:'Kaggle v5 diagnostic',phase:'Kaggle RUNNING',detail:'15-task public evaluation'}]});
+console.log(JSON.stringify({heading:nodes['local-research-current'].innerHTML,status:nodes['live-status-local'].textContent}));
+'''
+    result = subprocess.run(
+        [node, '-e', fixture + 'function renderLocalResearch(data){' + code + tail],
+        capture_output=True, text=True, check=True,
+    )
+    data = json.loads(result.stdout)
+    assert 'KAGGLE' in data['heading']
+    assert 'LOCAL RTX 3090' not in data['heading']
+    assert data['status'].startswith('Kaggle: ')
+    assert not data['status'].startswith('Local: ')
+
+
 def _run_current_renderer(fixture, tail):
     """Run the production renderRunningNow body against a tiny DOM fixture."""
     node = shutil.which('node')
@@ -44,6 +194,9 @@ def _run_current_renderer(fixture, tail):
     code = html.split('function renderRunningNow(sources){', 1)[1].split(
         'function renderRlmAll9bAutonomousPublicEval', 1
     )[0]
+    # The extracted renderer body normally runs after this page-global state
+    # is declared. Keep the unit harness aligned with that production scope.
+    fixture = 'var rlm27EarlycodeCurrent=null;\nfunction paintQwen38CurrentHeader(){}\n' + fixture
     result = subprocess.run(
         [node, '-e', fixture + 'function renderRunningNow(sources){' + code + tail],
         capture_output=True, text=True, check=True,
@@ -199,14 +352,14 @@ def test_single_call_stage_becomes_current(stage):
 const nodes={};
 function el(id){return nodes[id]??=({innerHTML:'',textContent:'',classList:{toggle(){}}});}
 const esc=v=>String(v),duration=v=>String(v);
-const earlyHypothesisCurrent=null,nativeCompactionCurrent=null,recoveryCoderCurrent=null;
+const earlyHypothesisCurrent=null,nativeCompactionCurrent=null,recoveryCoderCurrent=null,rlm27EarlycodeCurrent=null;
 const singleCallCurrent={run_id:'new-teacher-run',status:'running',dispatch_receipt_valid:true,generated_utc:new Date().toISOString(),stages:[{name:STAGE,label:STAGE,status:'running',completed_tasks:0,rows:[{task_id:'newtask',status:'queued',query_count:1}],clock:{}},{name:'next',label:'Next coder',status:'queued'}]};
 '''.replace('STAGE', json.dumps(stage))
     tail = r'''
 renderRunningNow({all9b:{status:'complete'},arm27:{status:'complete'}});
 console.log(JSON.stringify({source:el('running-now-source').textContent,tasks:el('running-now-tasks').innerHTML,summary:el('running-now-summary').innerHTML,queue:el('running-now-next').innerHTML}));
 '''
-    result = subprocess.run([node,'-e',fixture+'function renderRunningNow(sources){'+code+tail],capture_output=True,text=True,check=True)
+    result = subprocess.run([node,'-e',fixture+'function paintQwen38CurrentHeader(){}\nfunction renderRunningNow(sources){'+code+tail],capture_output=True,text=True,check=True)
     data=json.loads(result.stdout)
     assert 'new-teacher-run' in data['source']
     assert f"loadResearchTask('singlecallteachercoders','{stage}','newtask')" in data['tasks']

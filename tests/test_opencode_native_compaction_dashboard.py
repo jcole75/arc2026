@@ -106,6 +106,10 @@ def _patch(monkeypatch, provenance, controls, archives):
     monkeypatch.setattr(MODULE, "RLM_NATIVE_COMPACTION_TREATMENT", controls / PAIR_ID)
     monkeypatch.setattr(MODULE, "RLM_NATIVE_COMPACTION_CONTROL_ARCHIVE", archives / CONTROL_ID)
     monkeypatch.setattr(MODULE, "RLM_NATIVE_COMPACTION_TREATMENT_ARCHIVE", archives / PAIR_ID)
+    monkeypatch.setattr(
+        MODULE, "RLM_NATIVE_COMPACTION_TREATMENT_EXECUTION_OBSERVATION",
+        provenance.parent / "FINAL_EXECUTION_OBSERVATION.json",
+    )
     gate_root = provenance.parent / "no_native_shadow_gate"
     monkeypatch.setattr(MODULE, "RLM_NATIVE_SHADOW_PRIORITY_GATE_ROOT", gate_root)
     monkeypatch.setattr(MODULE, "RLM_NATIVE_SHADOW_PRIORITY_GATE_CONFIG", gate_root / "CONFIG.json")
@@ -160,6 +164,31 @@ def _shadow_gate(monkeypatch, tmp_path: Path, plan_path: Path, *, state="waiting
         "observed_unix": time.time(),
     })
     return config_path, status_path
+
+
+def _execution_observation(provenance: Path, plan_path: Path) -> None:
+    """Write a label-free two-task raw step observation for merge tests."""
+    _write(provenance.parent / "FINAL_EXECUTION_OBSERVATION.json", {
+        "schema": "arc-native-treatment-execution-observation-v1",
+        "run_id": PAIR_ID,
+        "observed_unix": 1788930012.0,
+        "started_unix": 1788930000.0,
+        "plan_sha256": hashlib.sha256(plan_path.read_bytes()).hexdigest(),
+        "query_labels_read": False,
+        "scope": "completed step token counters only",
+        "tasks": [
+            {"task_id": "a1b2c3d4", "steps": [{
+                "part_id": "part-a1",
+                "tokens": {"input": 10, "output": 3, "total": 13,
+                            "cache": {"read": 0, "write": 0}},
+            }]},
+            {"task_id": "e5f6a7b8", "steps": [{
+                "part_id": "part-e5",
+                "tokens": {"input": 20, "output": 4, "total": 24,
+                            "cache": {"read": 0, "write": 0}},
+            }]},
+        ],
+    })
 
 
 def test_native_pair_prepared_metadata_never_implies_queue(monkeypatch, tmp_path):
@@ -307,6 +336,10 @@ def test_native_compaction_dashboard_renders_scheduler_and_frozen_predecessors()
     assert "scheduler_predecessor" in html
     assert "Scheduler predecessor:" in html
     assert "Frozen solver predecessor remains" in html
+    assert "EXTERNALLY STOPPED / CENSORED" in html
+    assert "Native compaction task rows" in html
+    assert "includes bound archived step counters" in html
+    assert "externally censored" in html
 
 
 def test_native_pair_terminal_projects_per_arm_score_time_tokens(monkeypatch, tmp_path):
@@ -346,6 +379,164 @@ def test_native_pair_terminal_projects_per_arm_score_time_tokens(monkeypatch, tm
     assert all(arm["clock"]["startup_inclusive_elapsed_seconds"] == 42.0
                for arm in snapshot["arms"])
     assert snapshot["predecessor_chain"]["transport_canary_used_as_gate"] is False
+
+
+def test_native_pair_merges_bound_censored_tail_tokens_without_double_counting(
+    monkeypatch, tmp_path,
+):
+    provenance, controls, archives, plans = _fixture(tmp_path)
+    _patch(monkeypatch, provenance, controls, archives)
+    for role, run_id in (("control", CONTROL_ID), ("treatment", PAIR_ID)):
+        control = controls / run_id
+        archive = archives / run_id
+        _receipt(control, plans[role])
+        _write(archive / "LIVE_STATUS.json", {"run_id": run_id, "status": "complete"})
+        (archive / "TERMINAL").write_text("1788930010\n")
+        (archive / "COMPLETED").write_text("1788930011\n")
+        if role == "control":
+            task_rows = [
+                {"task_id": task_id, "ready": True,
+                 "top1_points": 0.5, "top2_points": 0.5,
+                 "tokens": {"available": True, "prompt": 10,
+                            "completion": 3, "total": 13,
+                            "incomplete": True}}
+                for task_id in plans[role]["task_ids"]
+            ]
+            complete_tasks = 2
+            arm_tokens = {"prompt": 20, "completion": 6, "total": 26,
+                          "available": True, "exact": False, "incomplete": True}
+        else:
+            task_rows = [
+                {"task_id": "a1b2c3d4", "ready": True,
+                 "top1_points": 0.5, "top2_points": 0.5,
+                 "tokens": {"available": True, "prompt": 10,
+                            "completion": 3, "total": 13,
+                            "incomplete": True}},
+                {"task_id": "e5f6a7b8", "ready": False,
+                 "top1_points": 0.0, "top2_points": 0.0},
+            ]
+            complete_tasks = 1
+            arm_tokens = {"prompt": 10, "completion": 3, "total": 13,
+                          "available": True, "exact": False, "incomplete": True}
+        _write(control / "live_score/LIVE_SCORE.json", {
+            "status": "complete",
+            "panel_ids": plans[role]["task_ids"],
+            "arms": {"text": {
+                "status": "complete", "complete_tasks": complete_tasks,
+                "official_top1_points": complete_tasks * 0.5,
+                "official_top2_points": complete_tasks * 0.5,
+                "task_rows": task_rows,
+                "tokens": arm_tokens,
+            }},
+        })
+
+    _write(archives / PAIR_ID / "EXTERNAL_TAIL_STOP.json", {
+        "schema": "opencode-external-tail-stop-v1",
+        "run_id": PAIR_ID,
+        "task_id": "e5f6a7b8",
+        "observed_unix": 1788930012.0,
+        "classification": "externally_censored_stagnant_tail",
+        "reason": "Stopped stagnant solver tail after prolonged tool activity.",
+        "query_labels_or_scores_used_for_stop": False,
+        "natural_completion_time_claim_allowed": False,
+        "signal": "SIGTERM",
+    })
+    _execution_observation(
+        provenance, controls / PAIR_ID / "bundle/PLAN.json",
+    )
+
+    snapshot = MODULE.rlm_native_compaction_pair_snapshot()
+    treatment = snapshot["arms"][1]
+    assert treatment["tokens"]["prompt"] == 30
+    assert treatment["tokens"]["completion"] == 7
+    assert treatment["tokens"]["total"] == 37
+    assert treatment["tokens"]["incomplete"] is True
+    assert treatment["tokens"]["observed_task_count"] == 2
+    assert treatment["tokens"]["observed_tasks_with_usage"] == 2
+    assert treatment["tokens_per_observed_task"] == 18.5
+    censored = next(row for row in treatment["rows"]
+                    if row["task_id"] == "e5f6a7b8")
+    assert censored["status"] == "externally_stopped_censored"
+    assert censored["tokens"]["total"] == 24
+    assert censored["observed_execution_usage"] is True
+    assert snapshot["tokens_by_arm"]["treatment"]["total"] == 37
+    assert treatment["naturally_completed_tasks"] == 1
+    assert treatment["externally_censored_tasks"] == 1
+    assert snapshot["per_arm_naturally_completed_tasks"] == {"control": 2, "treatment": 1}
+    assert snapshot["per_arm_externally_censored_tasks"] == {"control": 0, "treatment": 1}
+
+    # Dashboard polling is idempotent: the raw observation is bound once and
+    # never accumulated again from the projected row.
+    again = MODULE.rlm_native_compaction_pair_snapshot()
+    assert again["arms"][1]["tokens"]["total"] == 37
+
+    detail = MODULE.research_task_detail(
+        "rlmnativecompactiontreatment", "text", "e5f6a7b8",
+    )
+    assert detail["tokens"]["total"] == 24
+    assert detail["observed_execution_tokens"]["total"] == 24
+
+
+def test_native_pair_marks_external_tail_stop_without_erasing_score(monkeypatch, tmp_path):
+    provenance, controls, archives, plans = _fixture(tmp_path)
+    _patch(monkeypatch, provenance, controls, archives)
+    for role, run_id in (("control", CONTROL_ID), ("treatment", PAIR_ID)):
+        control = controls / run_id
+        archive = archives / run_id
+        _receipt(control, plans[role])
+        _write(archive / "LIVE_STATUS.json", {"run_id": run_id, "status": "complete"})
+        (archive / "TERMINAL").write_text("1788930010\n")
+        (archive / "COMPLETED").write_text("1788930011\n")
+        task_rows = [
+            {"task_id": task_id, "ready": role == "control" or task_id == "a1b2c3d4",
+             "top1_points": 0.5 if role == "control" or task_id == "a1b2c3d4" else 0.0,
+             "top2_points": 0.5 if role == "control" or task_id == "a1b2c3d4" else 0.0}
+            for task_id in plans[role]["task_ids"]
+        ]
+        complete_tasks = sum(row["ready"] for row in task_rows)
+        _write(control / "live_score/LIVE_SCORE.json", {
+            "status": "complete",
+            "panel_ids": plans[role]["task_ids"],
+            "arms": {"text": {
+                "status": "complete", "complete_tasks": complete_tasks,
+                "official_top1_points": float(complete_tasks) * 0.5,
+                "official_top2_points": float(complete_tasks) * 0.5,
+                "task_rows": task_rows,
+                "clock": {"startup_inclusive_elapsed_seconds": 42.0},
+                "tokens": {"prompt": 100, "completion": 30,
+                           "total": 130, "available": True, "exact": False},
+            }},
+        })
+
+    _write(archives / PAIR_ID / "EXTERNAL_TAIL_STOP.json", {
+        "schema": "opencode-external-tail-stop-v1",
+        "run_id": PAIR_ID,
+        "task_id": "e5f6a7b8",
+        "observed_unix": 1788930012.0,
+        "classification": "externally_censored_stagnant_tail",
+        "reason": "Stopped stagnant solver tail after prolonged tool activity.",
+        "query_labels_or_scores_used_for_stop": False,
+        "natural_completion_time_claim_allowed": False,
+        "signal": "SIGTERM",
+    })
+
+    snapshot = MODULE.rlm_native_compaction_pair_snapshot()
+
+    assert snapshot["status"] == "externally_stopped_censored"
+    assert snapshot["state"]["final"] is True
+    assert snapshot["expected_tasks"] == 4
+    assert snapshot["per_arm_expected_tasks"] == 2
+    assert snapshot["pair_completed_tasks"] == 3
+    assert snapshot["per_arm_completed_tasks"] == {"control": 2, "treatment": 1}
+    assert snapshot["arms"][1]["status"] == "externally_stopped_censored"
+    assert snapshot["arms"][1]["official_top2_points"] == 0.5
+    stopped = next(row for row in snapshot["arms"][1]["rows"]
+                   if row["task_id"] == "e5f6a7b8")
+    assert stopped["status"] == "externally_stopped_censored"
+    assert stopped["external_tail_stop"] is True
+    assert stopped["top2_points"] is None
+    assert snapshot["arms"][1]["final_duration_is_natural_completion"] is False
+    assert "Externally stopped / censored task e5f6a7b8" in snapshot["warning"]
 
 
 def test_native_pair_rejects_nonnull_canary_gate(monkeypatch, tmp_path):

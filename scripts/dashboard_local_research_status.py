@@ -36,6 +36,21 @@ LOCAL9B_JUDGE27_UNIT = 'arc-local9b-judge27-pilot-20260909.service'
 LOCAL9B_JUDGE27_SERVER_UNIT = 'arc-local9b-judge27-screen-20260909.service'
 LOCAL9B_JUDGE27_REASONING_ROOT = ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_reasoning1024'
 LOCAL9B_JUDGE27_REASONING_UNIT = 'arc-local9b-judge27-reasoning1024-pilot-20260909.service'
+# Training-only local 9B coder pilot.  The controller owns the llama.cpp
+# server as a child, so lifecycle evidence is intentionally bound to the one
+# controller unit rather than inventing a second server unit.
+LOCAL9B_EARLY_ANALYSIS_CODER3_ROOT = ARCHIVE / 'opencode_local9b_early_analysis_coder3_20260909'
+LOCAL9B_EARLY_ANALYSIS_CODER3_UNIT = 'arc-local9b-early-analysis-coder3-20260909.service'
+# This is a provider-side observation, rather than a local worker.  Keep the
+# receipt path explicit so the dashboard cannot infer Kaggle state from an
+# untrusted notebook artifact or from a stale worker marker.
+KAGGLE_L4_DIAGNOSTIC_ROOT = ARCHIVE / 'opencode_kaggle_l4_diagnostic_20260909_proot_v5_prepared'
+KAGGLE_L4_DIAGNOSTIC_DISPATCH = KAGGLE_L4_DIAGNOSTIC_ROOT / 'ROOT_KAGGLE_DISPATCH.json'
+KAGGLE_PROVIDER_STALE_SECONDS = 15 * 60
+KAGGLE_FIRST_CANDIDATE_ROOT = ROOT / 'eval_out/opencode_kaggle_first_candidate_thinking_repair_feasibility_v3_20260910'
+KAGGLE_FIRST_CANDIDATE_STATUS = KAGGLE_FIRST_CANDIDATE_ROOT / 'KAGGLE_STATUS.json'
+KAGGLE_FIRST_CANDIDATE_PUSH = KAGGLE_FIRST_CANDIDATE_ROOT / 'PUSH_RECEIPT.json'
+KAGGLE_FIRST_CANDIDATE_STALE_SECONDS = 15 * 60
 _cache = None
 _cached_at = 0
 _lock = threading.Lock()
@@ -926,148 +941,1549 @@ def _local9b_judge27_screen_job(
     )
 
 
-def local_research_snapshot():
-    global _cache, _cached_at
-    with _lock:
-        if _cache is not None and time.monotonic() - _cached_at < 10:
-            return _cache
-        observed = datetime.now(timezone.utc).isoformat()
-        jobs = []
-        for pilot_spec in (
-            {},
-            {
-                'root': LOCAL9B_JUDGE27_REASONING_ROOT,
-                'unit_name': LOCAL9B_JUDGE27_REASONING_UNIT,
-                'job_id': 'local9b-judge27-reasoning1024-screen',
-                'variant_label': 'reasoning cap 1024',
-            },
-            {
-                'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_direct',
-                'unit_name': 'arc-local9b-judge27-direct-pilot-20260909.service',
-                'job_id': 'local9b-judge27-direct-screen',
-                'variant_label': 'direct response',
-            },
-            {
-                'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_direct_retry1',
-                'unit_name': 'arc-local9b-judge27-direct-retry1-pilot-20260909.service',
-                'job_id': 'local9b-judge27-direct-retry1-screen',
-                'variant_label': 'direct response · corrected launch',
-            },
-        ):
-            pilot = _local9b_judge27_screen_job(**pilot_spec)
-            if pilot is not None:
-                jobs.append(pilot)
-        try:
-            unit = _unit(PROFILE)
-            terminal = _read(ROOT / 'eval_out/uno_nvarc_qwen3_4b_step93000_20260908/profile3/NVARC_STAGE_PROFILE_CONTROLLER.json')
-            active = unit.get('ActiveState') == 'active'
-            log = _command(['journalctl', '--user', '-u', PROFILE, '-n', '120', '--no-pager', '-o', 'cat'])
-            completed = sorted(set(re.findall(r'finished group \[([a-f0-9]{8})\]', log)))
-            lines = [line for line in log.splitlines() if any(text in line for text in ('training group [', 'decoding batch ', 'finished group [', 'inference group ['))]
-            phase = lines[-1].split(': [', 1)[0] if lines else 'Starting / status unavailable'
-            status = 'running' if active else str(terminal.get('status') or 'inactive')
-            if not active and terminal.get('status') == 'failed':
-                phase = 'Process ended; completion audit failed' if terminal.get('profile_exit_code') == 0 else 'Run failed'
-            profile_summary = _read(ARCHIVE / 'uno_nvarc_qwen3_4b_stage_profile3_20260908/summary.json')
-            coverage = (f" · {len(profile_summary.get('decoded_result_keys', []))}/{len(profile_summary.get('expected_result_keys', []))} queries have decoded candidates"
-                        if profile_summary else '')
-            jobs.append(dict(id='nvarc-profile3', title='NVARC Qwen3-4B · 3-item timing profile',
-                             hardware='Local RTX 3090', status=status, phase=phase,
-                             detail=f'{len(completed)}/3 task groups processed{coverage} · no official score (timing-only run)',
-                             completed_tasks=len(completed), expected_tasks=3, unit=PROFILE))
-            uno_unit = _unit(UNO)
-            uno_root = ARCHIVE / 'uno_feasibility_20260908'
-            download = _read(uno_root / 'MODEL_DOWNLOAD_COMPLETE.json')
-            states = list((uno_root / 'ar_control/queue_runs').glob('*/STATUS.json'))
-            latest = max(states, key=lambda p: p.stat().st_mtime) if states else None
-            receipt = _read(latest) if latest else {}
-            controller_active = uno_unit.get('ActiveState') == 'active'
-            if controller_active and latest and not latest.parent.name.endswith('_' + str(uno_unit.get('MainPID'))):
-                receipt = {}  # A fresh retry must not inherit the older terminal state.
-            stage_name = None
-            if controller_active and receipt and latest:
-                for name in ('ar_initial', 'uno_initial', 'ar_benchmark', 'uno_benchmark'):
-                    if _read(latest.parent / name / 'STATUS.json').get('status') == 'running':
-                        stage_name = name
-                        break
-            phase = stage_name or str(receipt.get('status') or ('validating weights / waiting for local GPU' if download else 'waiting for model download'))
-            running_stage = stage_name is not None or receipt.get('status') == 'running'
-            status = ('running' if running_stage else 'queued') if controller_active else str(receipt.get('status') or 'inactive')
-            if status == 'gating_failed':
-                phase = 'Finished; output equality check failed; longer benchmark not started'
-            jobs.append(dict(id='uno-benchmark', title='Uno Qwen3-8B · FP32 numerical diagnostic',
-                             hardware='Local RTX 3090', status=status, phase=phase,
-                             detail=('Model download complete · ' if download else '') + 'Two 128-token arms · trace first 64 output positions · FP32 logits · diagnostic only; no throughput or ARC score', unit=UNO, run_directory=str(latest.parent) if latest else None))
-            canary_unit_name = 'arc-nvarc-uno-ar-canary-20260909.service'
-            canary_root = ARCHIVE / 'nvarc_uno_ar_canary_20260909_retry2'
-            canary = _read(canary_root / 'STATUS.json')
-            if canary:
-                canary_unit = _unit(canary_unit_name)
-                canary_active = canary_unit.get('ActiveState') == 'active'
-                canary_status = str(canary.get('status', 'unknown'))
-                if canary_active and canary_status == 'preflight':
-                    canary_status = 'running'
-                if not canary_active and canary_status in ('preflight', 'running'):
-                    canary_status = 'inactive_without_terminal_receipt'
-                canary_detail = 'Two synthetic grid prompts · greedy AR · no diffusion adapter or ARC score'
-                if canary_status == 'complete' and isinstance(canary.get('exact_match'), list):
-                    matches = canary['exact_match']
-                    canary_detail = (f'{sum(value is True for value in matches)}/{len(matches)} exact token matches'
-                                     ' · synthetic AR compatibility only · no diffusion speedup or ARC score')
-                jobs.append(dict(id='nvarc-uno-ar-canary',
-                    title='NVARC Qwen3-4B · HF / Uno-engine AR compatibility',
-                    hardware='Local RTX 3090', status=canary_status,
-                    phase=str(canary.get('stage') or canary.get('status') or canary_status),
-                    detail=canary_detail,
-                    unit=canary_unit_name, run_directory=str(canary_root)))
-            jobs.append(_uno_bf16_canary_job())
-            jobs.append(_uno_adapter_smoke_job())
-            jobs.append(_uno_grid_benchmark_job())
-            repeats = _uno_grid_repeats_job()
-            if repeats is not None:
-                jobs.append(repeats)
-            for revision in ('r2', 'r3'):
-                tiny_gate = _uno_tiny_gate_job(revision)
-                if tiny_gate is not None:
-                    jobs.append(tiny_gate)
-            for shortipc in (False, True):
-                teacher_export = _nvarc_teacher_export_job(shortipc)
-                if teacher_export is not None:
-                    jobs.append(teacher_export)
-            for retry in (False, True):
-                equivalence = _nvarc_full4b_equivalence_job(retry)
-                if equivalence is not None:
-                    jobs.append(equivalence)
-            for proposal, graphs, batch, overlap in ((False, False, False, False), (True, False, False, False), (True, True, False, False), (True, True, True, False), (True, True, True, True)):
-                probe = _nvarc_base_prefill_probe_job(proposal, graphs, batch, overlap)
-                if probe is not None:
-                    jobs.append(probe)
-            dfs = _nvarc_real_dfs_job()
-            if dfs is not None:
-                jobs.append(dfs)
-            incremental = _nvarc_real_dfs_job(True)
-            if incremental is not None:
-                jobs.append(incremental)
-            for boundary in (False, True):
-                isolation = _nvarc_branch_isolation_job(boundary)
-                if isolation is not None:
-                    jobs.append(isolation)
-            frontier = _nvarc_speculative_frontier_job()
-            if frontier is not None:
-                jobs.append(frontier)
-            full_frontier = _nvarc_speculative_full_frontier_job()
-            if full_frontier is not None:
-                jobs.append(full_frontier)
-            reuse_frontier = _nvarc_speculative_reuse_frontier_job()
-            if reuse_frontier is not None:
-                jobs.append(reuse_frontier)
-            jobs.sort(key=lambda job: 0 if job.get('status') in {'running', 'starting', 'queued'} else 1)
-            result = dict(generated_utc=observed, jobs=jobs, status='ok')
-        except (OSError, subprocess.SubprocessError) as exc:
-            result = dict(generated_utc=observed, jobs=jobs, status='unavailable', error=str(exc))
-        _cache, _cached_at = result, time.monotonic()
-        return result
+def _local9b_early_analysis_coder3_job():
+    """Project the controller-owned, training-only local 9B coder pilot.
 
+    The pilot has five model-generation cases (three ``train_only`` and two
+    ``train_plus_early_notes``) plus one explicit notes-unavailable abstention.
+    Query labels and query grids are absent by construction, so training
+    checks are never promoted to an ARC score.
+    """
+    root = Path(LOCAL9B_EARLY_ANALYSIS_CODER3_ROOT)
+    inputs_path = root / 'INPUTS.json'
+    server_plan_path = root / 'SERVER_PLAN.json'
+    if not inputs_path.is_file() and not server_plan_path.is_file():
+        return None
+
+    inputs = _read(inputs_path) if inputs_path.is_file() else {}
+    server_plan = _read(server_plan_path) if server_plan_path.is_file() else {}
+    started_path = root / 'STARTED.json'
+    ready_path = root / 'READY.json'
+    dispatch_path = root / 'PILOT_DISPATCH.json'
+    run_started_path = root / 'RUN_STARTED.json'
+    summary_path = root / 'SUMMARY.json'
+    terminal_path = root / 'TERMINAL.json'
+    controller_error_path = root / 'CONTROLLER_ERROR.json'
+    started = _read(started_path) if started_path.is_file() else {}
+    ready = _read(ready_path) if ready_path.is_file() else {}
+    dispatch = _read(dispatch_path) if dispatch_path.is_file() else {}
+    run_started = _read(run_started_path) if run_started_path.is_file() else {}
+    summary = _read(summary_path) if summary_path.is_file() else {}
+    terminal = _read(terminal_path) if terminal_path.is_file() else {}
+    controller_error = _read(controller_error_path) if controller_error_path.is_file() else {}
+
+    try:
+        unit = _unit(LOCAL9B_EARLY_ANALYSIS_CODER3_UNIT)
+    except (OSError, subprocess.SubprocessError):
+        unit = {}
+    controller_active = _live_unit(unit)
+    controller_pid = started.get('controller_pid')
+    try:
+        controller_pid = int(controller_pid)
+    except (TypeError, ValueError):
+        controller_pid = None
+    try:
+        unit_pid = int(unit.get('MainPID', '0'))
+    except (TypeError, ValueError):
+        unit_pid = None
+    controller_binding = bool(
+        controller_active
+        and started_path.is_file()
+        and (controller_pid is None or unit_pid == controller_pid)
+    )
+
+    client_pid = dispatch.get('pid')
+    try:
+        client_pid = int(client_pid)
+    except (TypeError, ValueError):
+        client_pid = None
+    client_command = _proc_cmdline(client_pid) if client_pid else ''
+    # _proc_cmdline already reads /proc and returns empty when the PID is gone;
+    # using its result keeps this adapter testable without weakening ownership
+    # to a PID-only marker.
+    client_live = bool(client_pid and client_command)
+    client_binding = bool(
+        client_live
+        and str(root.resolve()) in client_command
+        and str((root / 'run_pilot.py').resolve()) in client_command
+        and '--run' in client_command
+    )
+
+    # A Bubblewrap network-namespace failure can happen after generation has
+    # produced a perfectly valid source file.  The original case receipt
+    # therefore cannot be treated as a semantic model verdict when its
+    # training checker failed.  A host-side recheck is accepted only when its
+    # four immutable inputs (source, receipt, training inputs, and compiled
+    # checker) agree with this frozen run.
+    training_inputs_sha256 = _local9b_file_sha256(inputs_path)
+    compiled_checker_sha256 = _local9b_frozen_compiled_checker_sha256(root)
+
+    cases = []
+    cases_root = root / 'cases'
+    if cases_root.is_dir():
+        for receipt_path in sorted(cases_root.glob('*/RECEIPT.json')):
+            receipt = _read(receipt_path)
+            if not isinstance(receipt, dict):
+                continue
+            case_id = receipt.get('case_id')
+            if not isinstance(case_id, str) or case_id != receipt_path.parent.name:
+                continue
+            usage = receipt.get('usage') if isinstance(receipt.get('usage'), dict) else {}
+            training = _local9b_training_case_view(
+                receipt_path=receipt_path,
+                receipt=receipt,
+                training_inputs_sha256=training_inputs_sha256,
+                compiled_checker_sha256=compiled_checker_sha256,
+            )
+            cases.append({
+                'case_id': case_id,
+                'task_id': receipt.get('task_id'),
+                'arm': receipt.get('arm'),
+                'status': receipt.get('status') or 'unknown',
+                'elapsed_seconds': receipt.get('elapsed_seconds'),
+                'finished_unix': receipt.get('finished_unix'),
+                'request_made': receipt.get('request_made', receipt.get('arm') != 'train_plus_early_notes' or not receipt.get('abstain')),
+                'abstain': receipt.get('abstain') is True,
+                'usage': usage,
+                'tokens': _local9b_usage_tokens(usage),
+                'training_only': receipt.get('training_only') is True,
+                'accuracy_status': receipt.get('accuracy_status'),
+                'training_check_status': training['training_check_status'],
+                'training_exact': training['training_exact'],
+                'training_semantic_status': training['training_semantic_status'],
+                'training_mean_cell_score': training['training_mean_cell_score'],
+                'training_execution_error': training['training_execution_error'],
+                'training_recheck_status': training['training_recheck_status'],
+                'training_recheck_valid': training['training_recheck_valid'],
+                'training_recheck_reason': training['training_recheck_reason'],
+                'training_recheck_path': training['training_recheck_path'],
+                'receipt_path': str(receipt_path),
+            })
+
+    task_inputs = inputs.get('tasks') if isinstance(inputs.get('tasks'), list) else []
+    task_count = len(task_inputs)
+    if not task_count:
+        try:
+            task_count = int(summary.get('task_count') or run_started.get('task_count') or 3)
+        except (TypeError, ValueError):
+            task_count = 3
+    notes_available = sum(
+        isinstance(task, dict) and bool(str(task.get('early_notes') or '').strip())
+        for task in task_inputs
+    )
+    if not task_inputs:
+        try:
+            notes_available = int(summary.get('paired_comparison_task_ids') and len(summary.get('paired_comparison_task_ids')) or 2)
+        except (TypeError, ValueError):
+            notes_available = 2
+    expected_generation_cases = notes_available + task_count
+    try:
+        expected_generation_cases = int(
+            (server_plan.get('request_count_expected') if isinstance(server_plan, dict) else None)
+            or (summary.get('request_count') if isinstance(summary, dict) else None)
+            or expected_generation_cases
+        )
+    except (TypeError, ValueError):
+        expected_generation_cases = expected_generation_cases or 5
+    expected_generation_cases = max(1, expected_generation_cases)
+
+    generated_cases = [case for case in cases if not case.get('abstain') and case.get('request_made', True)]
+    completed_generation_cases = sum(
+        str(case.get('status') or '').lower() not in {'running', 'queued', 'pending'}
+        for case in generated_cases
+    )
+    pending_generation_cases = max(0, expected_generation_cases - completed_generation_cases)
+    notes_unavailable_count = sum(case.get('abstain') is True for case in cases)
+    status_values = {str(case.get('status') or '').lower() for case in generated_cases}
+    terminal_state = str(terminal.get('status') or '').lower()
+    summary_state = str(summary.get('status') or '').lower()
+    explicit_failure = bool(controller_error) or terminal_state in {
+        'failed', 'error', 'infrastructure_failure',
+    } or summary_state in {'failed', 'error'}
+    if explicit_failure:
+        status = 'failed'
+    elif terminal_path.is_file() and terminal_state in {'complete', 'completed', 'success'} and (
+        summary_state == 'complete' or (
+            summary_state == 'incomplete'
+            and completed_generation_cases == expected_generation_cases
+            and status_values <= {'completed', 'budget_censored'}
+        )
+    ):
+        status = 'complete'
+    elif controller_binding:
+        status = 'running'
+    elif started_path.is_file() or ready_path.is_file() or dispatch_path.is_file() or run_started_path.is_file():
+        # Once STARTED/RUN_STARTED exists, an inactive controller without a
+        # successful terminal receipt is an interrupted pilot, not a fresh
+        # prepared bundle.
+        status = 'failed'
+    else:
+        status = 'prepared'
+
+    if status == 'running':
+        if not ready_path.is_file():
+            phase = 'Loading local Qwen3.5-9B server · controller unit active'
+        elif not dispatch_path.is_file():
+            phase = 'Server ready; starting five-case pilot'
+        else:
+            phase = (
+                f'Running five-case training-only coder pilot · '
+                f'{completed_generation_cases}/{expected_generation_cases} generation cases complete'
+            )
+    elif status == 'complete':
+        phase = (
+            f'Pilot complete · {completed_generation_cases}/{expected_generation_cases} '
+            'generation cases complete'
+        )
+        censored = sum(case.get('status') == 'budget_censored' for case in generated_cases)
+        if censored:
+            phase += f' · {censored} budget-censored responses'
+    elif status == 'failed':
+        phase = (
+            f'Pilot failed · {completed_generation_cases}/{expected_generation_cases} '
+            'generation cases complete'
+        )
+    else:
+        phase = 'Prepared; awaiting explicit controller launch'
+
+    token_totals = _local9b_sum_usage_tokens(generated_cases)
+    provenance = (
+        'Training-only local RTX 3090 Qwen3.5-9B coder pilot on 3 public-evaluation '
+        'exploratory tasks; 5 generation calls (3 train-only, 2 train+early-notes) '
+        f'with {notes_available}/{task_count} tasks providing early notes and '
+        f'{notes_unavailable_count} explicit treatment abstentions. Query labels and '
+        'query grids are absent; training checks are not an ARC score.'
+    )
+    detail = (
+        f'Qwen3.5-9B local coder · concurrency {server_plan.get("concurrency", 2)} · '
+        f'{completed_generation_cases}/{expected_generation_cases} generation cases complete · '
+        f'{notes_unavailable_count} notes-unavailable abstain · '
+        f'{"≥ " if token_totals["incomplete"] else ""}{token_totals["total"] if token_totals["available"] else "tokens unavailable"} tokens · '
+        'training-only; no official ARC score'
+    )
+    checker_errors = [
+        str(case.get('training_execution_error')).strip()
+        for case in cases
+        if case.get('training_execution_error')
+    ]
+    if checker_errors:
+        detail += ' · training checker error: ' + checker_errors[0]
+    if not controller_binding and controller_active:
+        detail += ' · controller PID binding not verified'
+    finished_unix = None
+    if status == 'complete':
+        finished_unix = summary.get('finished_unix') or terminal.get('unix')
+    elif status == 'failed':
+        finished_unix = terminal.get('unix') or controller_error.get('unix')
+    return dict(
+        id='local9b-early-analysis-coder3',
+        title='Qwen3.5-9B local coder · early-analysis notes pilot',
+        hardware='Local RTX 3090',
+        status=status,
+        phase=phase,
+        detail=detail,
+        provenance=provenance,
+        unit=LOCAL9B_EARLY_ANALYSIS_CODER3_UNIT,
+        run_directory=str(root),
+        artifact_root=str(root),
+        controller_pid=controller_pid,
+        controller_process_active=controller_active,
+        controller_binding=controller_binding,
+        server_owned_by_controller=True,
+        server_ready=ready_path.is_file(),
+        server_startup_seconds=ready.get('startup_seconds'),
+        client_pid=client_pid,
+        client_pid_live=client_live,
+        client_binding=client_binding,
+        task_count=task_count,
+        expected_tasks=expected_generation_cases,
+        expected_generation_cases=expected_generation_cases,
+        completed_tasks=completed_generation_cases,
+        completed_generation_cases=completed_generation_cases,
+        pending_generation_cases=pending_generation_cases,
+        receipt_count=len(cases),
+        case_count=len(cases),
+        notes_available_count=notes_available,
+        notes_unavailable_count=notes_unavailable_count,
+        tokens=token_totals,
+        total_tokens=(token_totals['total'] if token_totals['available'] else None),
+        cases=cases,
+        statuses={key: sum(str(case.get('status') or '').lower() == key for case in cases) for key in sorted(status_values)},
+        query_labels_read=False,
+        query_inputs_or_outputs_available=False,
+        training_only=True,
+        confidence_is_score=False,
+        official_score_available=False,
+        predicted_score=None,
+        arc_score=None,
+        speedup_claim=False,
+        finished_unix=finished_unix,
+    )
+
+
+def _local9b_file_sha256(path):
+    """Return a file digest without making a malformed artifact look valid."""
+    try:
+        digest = hashlib.sha256()
+        with path.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except (OSError, TypeError):
+        return None
+
+
+def _local9b_frozen_compiled_checker_sha256(root):
+    """Resolve the checker digest from the run's frozen preparation receipts.
+
+    The runtime file is checked against the declared digest as well.  This
+    keeps a later replacement of the helper from making an old host recheck
+    appear to validate the generated source.
+    """
+    plan = _read(root / 'PLAN.json')
+    preparation = _read(root / 'PREPARATION_RECEIPT.json')
+    freeze = _read(root / 'ROOT_FREEZE.json')
+    candidates = []
+    for artifact in (plan, preparation):
+        if isinstance(artifact, dict):
+            value = artifact.get('compiled_helper_sha256')
+            if isinstance(value, str) and value:
+                candidates.append(value)
+            runtime_files = artifact.get('runtime_files')
+            if isinstance(runtime_files, dict):
+                value = runtime_files.get('run_arc_pseudocode_compiled.py')
+                if isinstance(value, str) and value:
+                    candidates.append(value)
+    if isinstance(freeze, dict):
+        frozen_files = freeze.get('files')
+        if isinstance(frozen_files, dict):
+            value = frozen_files.get('runtime/run_arc_pseudocode_compiled.py')
+            if isinstance(value, str) and value:
+                candidates.append(value)
+    if not candidates or len(set(candidates)) != 1:
+        return None
+    declared = candidates[0]
+    actual = _local9b_file_sha256(root / 'runtime' / 'run_arc_pseudocode_compiled.py')
+    return declared if actual == declared else None
+
+
+def _local9b_training_case_view(
+    *, receipt_path, receipt, training_inputs_sha256, compiled_checker_sha256
+):
+    """Project training semantics, separating checker infrastructure errors.
+
+    ``RECEIPT.json`` is immutable run evidence.  ``HOST_TRAINING_RECHECK.json``
+    is an optional host-side semantic check, never a replacement for that
+    evidence; it can override only the checker-derived fields after all
+    provenance hashes match the frozen bundle.
+    """
+    original_error = receipt.get('training_execution_error')
+    if original_error is not None:
+        original_error = str(original_error)
+    recheck_path = receipt_path.parent / 'HOST_TRAINING_RECHECK.json'
+    recheck = _read(recheck_path) if recheck_path.is_file() else None
+    recheck_status = 'absent'
+    recheck_valid = None
+    recheck_reason = None
+
+    # The source hash is checked against the actual extracted source when it
+    # is present, in addition to the receipt's source hash.  Missing files are
+    # treated as a failed provenance check, never as an empty source.
+    source_path = receipt_path.parent / 'extracted_transform.py'
+    receipt_source_sha256 = receipt.get('source_sha256')
+    source_sha256 = _local9b_file_sha256(source_path)
+    original_receipt_sha256 = _local9b_file_sha256(receipt_path)
+    expected = {
+        'source_sha256': receipt_source_sha256,
+        'original_receipt_sha256': original_receipt_sha256,
+        'inputs_sha256': training_inputs_sha256,
+        'checker_sha256': compiled_checker_sha256,
+    }
+    if recheck is None:
+        recheck_reason = 'no host training recheck receipt'
+    elif not isinstance(recheck, dict):
+        recheck_status = 'invalid'
+        recheck_valid = False
+        recheck_reason = 'host training recheck is not an object'
+    else:
+        recheck_status = str(recheck.get('status') or 'invalid')
+        mismatches = []
+        if recheck.get('status') != 'checked':
+            mismatches.append('status is not checked')
+        if not receipt_source_sha256 or source_sha256 != receipt_source_sha256:
+            mismatches.append('source does not match receipt')
+        for field, expected_value in expected.items():
+            if not expected_value or recheck.get(field) != expected_value:
+                mismatches.append(f'{field} mismatch')
+        result = recheck.get('result')
+        if not isinstance(result, dict) or not isinstance(result.get('exact'), bool):
+            mismatches.append('result exact verdict unavailable')
+        elif result.get('execution_error'):
+            mismatches.append('recheck result contains execution_error')
+        if mismatches:
+            recheck_status = 'invalid'
+            recheck_valid = False
+            recheck_reason = '; '.join(mismatches)
+        else:
+            recheck_status = 'checked'
+            recheck_valid = True
+
+    if recheck_valid is True:
+        result = recheck['result']
+        exact = result.get('exact')
+        return {
+            'training_check_status': 'checked',
+            'training_exact': exact,
+            'training_semantic_status': 'exact' if exact else 'not_exact',
+            'training_mean_cell_score': result.get('mean_cell_score'),
+            'training_execution_error': None,
+            'training_recheck_status': recheck_status,
+            'training_recheck_valid': True,
+            'training_recheck_reason': None,
+            'training_recheck_path': str(recheck_path),
+        }
+
+    # A checker failure is an infrastructure outcome.  Do not expose the
+    # receipt's placeholder ``training_exact: false`` as if the model had
+    # semantically failed its training examples.
+    if original_error:
+        return {
+            'training_check_status': 'execution_error',
+            'training_exact': None,
+            'training_semantic_status': 'unknown_due_to_execution_error',
+            'training_mean_cell_score': None,
+            'training_execution_error': original_error,
+            'training_recheck_status': recheck_status,
+            'training_recheck_valid': False if recheck is not None else None,
+            'training_recheck_reason': recheck_reason,
+            'training_recheck_path': str(recheck_path) if recheck_path.is_file() else None,
+        }
+    return {
+        'training_check_status': receipt.get('training_check_status'),
+        'training_exact': receipt.get('training_exact'),
+        'training_semantic_status': receipt.get('training_semantic_status'),
+        'training_mean_cell_score': receipt.get('training_mean_cell_score'),
+        'training_execution_error': None,
+        'training_recheck_status': recheck_status,
+        'training_recheck_valid': False if recheck is not None else None,
+        'training_recheck_reason': recheck_reason if recheck is not None else None,
+        'training_recheck_path': str(recheck_path) if recheck_path.is_file() else None,
+    }
+
+
+def _local9b_usage_tokens(usage):
+    """Normalize OpenAI-compatible usage without fabricating missing fields."""
+    if not isinstance(usage, dict):
+        return {'prompt': None, 'completion': None, 'total': None, 'available': False}
+    def value(*keys):
+        for key in keys:
+            candidate = usage.get(key)
+            if isinstance(candidate, (int, float)) and not isinstance(candidate, bool):
+                return candidate
+        return None
+    prompt = value('prompt_tokens', 'input_tokens', 'prompt')
+    completion = value('completion_tokens', 'output_tokens', 'completion')
+    total = value('total_tokens', 'total')
+    if total is None and prompt is not None and completion is not None:
+        total = prompt + completion
+    return {
+        'prompt': prompt,
+        'completion': completion,
+        'total': total,
+        'available': total is not None or prompt is not None or completion is not None,
+    }
+
+
+def _local9b_sum_usage_tokens(cases):
+    prompt = completion = total = 0
+    prompt_seen = completion_seen = total_seen = False
+    incomplete = False
+    for case in cases:
+        tokens = case.get('tokens') if isinstance(case, dict) else {}
+        if not isinstance(tokens, dict):
+            continue
+        if tokens.get('available') is not True or str(case.get('status') or '').lower() in {'running', 'queued', 'pending'}:
+            incomplete = True
+        if isinstance(tokens.get('prompt'), (int, float)) and not isinstance(tokens.get('prompt'), bool):
+            prompt += tokens['prompt']; prompt_seen = True
+        if isinstance(tokens.get('completion'), (int, float)) and not isinstance(tokens.get('completion'), bool):
+            completion += tokens['completion']; completion_seen = True
+        if isinstance(tokens.get('total'), (int, float)) and not isinstance(tokens.get('total'), bool):
+            total += tokens['total']; total_seen = True
+    if not total_seen and prompt_seen and completion_seen:
+        total = prompt + completion
+        total_seen = True
+    return {
+        'prompt': prompt if prompt_seen else None,
+        'completion': completion if completion_seen else None,
+        'total': total if total_seen else None,
+        'available': total_seen,
+        'incomplete': incomplete,
+    }
+
+
+def _kaggle_l4_diagnostic_job():
+    """Project the private Kaggle diagnostic from its root dispatch receipt.
+
+    Kaggle's returned kernel status is the only live evidence available to the
+    local dashboard.  In particular, a provider ``RUNNING`` state does not
+    prove that the notebook has loaded the model or produced a score, so those
+    claims stay explicitly unavailable here.  A receipt that has aged beyond
+    the observation window is surfaced as stale instead of being shown as a
+    currently running job.
+    """
+    dispatch_path = Path(KAGGLE_L4_DIAGNOSTIC_DISPATCH)
+    if not dispatch_path.is_file():
+        return None
+    dispatch = _read(dispatch_path)
+    if not isinstance(dispatch, dict) or not dispatch:
+        return None
+
+    # The root dispatch is immutable launch evidence.  A later provider poll
+    # is authoritative only when it names the same normalized kernel and
+    # version; this prevents a stale or accidentally reused status file from
+    # changing the card for this run.
+    provider_path = dispatch_path.parent / 'PROVIDER_STATUS.json'
+    provider = _read(provider_path) if provider_path.is_file() else {}
+    expected_id = str(dispatch.get('actual_id') or '')
+    expected_version = dispatch.get('version')
+    provider_matches = bool(
+        isinstance(provider, dict)
+        and provider
+        and str(provider.get('kernel_id') or '') == expected_id
+        and provider.get('version') == expected_version
+    )
+    status_receipt = provider if provider_matches else dispatch
+
+    # A provider can finish the notebook while the diagnostic itself fails
+    # before model startup (for example, an unavailable Landlock ABI).  Read
+    # the terminal receipt named by the matching provider poll so COMPLETE at
+    # the provider layer is never presented as a successful diagnostic run.
+    diagnostic_receipt = {}
+    diagnostic_receipt_path = None
+    diagnostic_status = str(status_receipt.get('diagnostic_status') or '').lower()
+    if provider_matches and status_receipt.get('receipt_path'):
+        candidate = Path(str(status_receipt.get('receipt_path')))
+        if not candidate.is_absolute():
+            candidate = dispatch_path.parent / candidate
+        if candidate.is_file():
+            diagnostic_receipt_path = candidate
+            loaded = _read(candidate)
+            if isinstance(loaded, dict):
+                diagnostic_receipt = loaded
+    diagnostic_receipt_status = str(diagnostic_receipt.get('status') or '').lower()
+    diagnostic_error = str(
+        status_receipt.get('error')
+        or diagnostic_receipt.get('error')
+        or ''
+    ).strip()
+    diagnostic_failed = bool(
+        provider_matches
+        and (
+            diagnostic_error
+            or diagnostic_status in {'error', 'failed', 'failure', 'terminal_error', 'infra_failed'}
+            or diagnostic_receipt_status in {'error', 'failed', 'failure', 'terminal_error', 'infra_failed'}
+        )
+    )
+
+    # A completed provider poll may also name a host-side score written from
+    # the preserved notebook archive.  Accept it only when its immutable
+    # receipt hash, run ID, and public-panel hash all agree with the matching
+    # terminal receipt.  This keeps a local diagnostic score visible without
+    # turning it into Kaggle's publicScore/privateScore.
+    def _bound_path(value):
+        if not value:
+            return None
+        candidate = Path(str(value))
+        return candidate if candidate.is_absolute() else dispatch_path.parent / candidate
+
+    diagnostic_receipt_hash = None
+    if diagnostic_receipt_path is not None:
+        try:
+            diagnostic_receipt_hash = hashlib.sha256(
+                diagnostic_receipt_path.read_bytes()
+            ).hexdigest()
+        except OSError:
+            diagnostic_receipt_hash = None
+
+    host_score_path = _bound_path(status_receipt.get('host_score_path')) if provider_matches else None
+    host_score = _read(host_score_path) if host_score_path and host_score_path.is_file() else {}
+    score_hashes = host_score.get('source_hashes') if isinstance(host_score, dict) else {}
+    score_panel = host_score.get('panel') if isinstance(host_score, dict) else {}
+    receipt_panel = diagnostic_receipt.get('panels', {}).get('public', {})
+    final_public_ids = diagnostic_receipt.get('public_task_ids')
+    score_panel_ids = score_panel.get('task_ids') if isinstance(score_panel, dict) else None
+    panel_hashes = (
+        score_hashes.get('panel') if isinstance(score_hashes, dict) else None,
+        score_panel.get('sha256') if isinstance(score_panel, dict) else None,
+        score_panel.get('receipt_hash') if isinstance(score_panel, dict) else None,
+        receipt_panel.get('sha256') if isinstance(receipt_panel, dict) else None,
+    )
+    panel_hash_valid = bool(panel_hashes[0]) and len(set(panel_hashes)) == 1
+    panel_ids_valid = (
+        isinstance(score_panel_ids, list)
+        and isinstance(final_public_ids, list)
+        and score_panel_ids == final_public_ids
+        and isinstance(score_panel.get('task_count'), int)
+        and score_panel.get('task_count') == len(final_public_ids)
+    )
+    run_id_valid = bool(
+        isinstance(host_score, dict)
+        and host_score.get('run_id')
+        and host_score.get('run_id') == diagnostic_receipt.get('run_id')
+    )
+    host_score_binding_valid = bool(
+        provider_matches
+        and isinstance(host_score, dict)
+        and host_score.get('schema') == 'opencode-kaggle-l4-host-score-v1'
+        and isinstance(score_hashes, dict)
+        and score_hashes.get('receipt') == diagnostic_receipt_hash
+        and diagnostic_receipt_hash is not None
+        and run_id_valid
+        and panel_hash_valid
+        and panel_ids_valid
+        and (host_score.get('run_outcome') or {}).get('infrastructure_failure') is not True
+    )
+    host_scores = host_score.get('scores') if host_score_binding_valid else {}
+    host_coverage = host_score.get('coverage') if host_score_binding_valid else {}
+    host_records = host_score.get('records') if host_score_binding_valid else {}
+    if not isinstance(host_records, dict):
+        host_records = {}
+    recorded_task_ids = host_records.get('recorded_task_ids') if isinstance(host_records, dict) else None
+    if isinstance(recorded_task_ids, list) and isinstance(score_panel_ids, list):
+        recorded_task_count = len({str(task_id) for task_id in recorded_task_ids if task_id in score_panel_ids})
+    else:
+        recorded_task_count = None
+    recorded_query_count = host_records.get('recorded_query_count') if isinstance(host_records, dict) else None
+    budget_censored = bool(
+        (host_score.get('run_outcome') or {}).get('budget_censored') is True
+        or diagnostic_status == 'public_phase_budget_censored'
+        or diagnostic_receipt_status == 'public_phase_budget_censored'
+    )
+    host_score_summary = None
+    if host_score_binding_valid:
+        host_score_summary = {
+            'schema': host_score.get('schema'),
+            'path': str(host_score_path),
+            'binding_valid': True,
+            'scope': ((host_score.get('host_scoring') or {}).get('scope')
+                      or 'visible Kaggle diagnostic artifact; not Kaggle publicScore/privateScore'),
+            'score_status': host_score.get('score_status'),
+            'official_top1_points': host_scores.get('official_top1_points'),
+            'official_top2_points': host_scores.get('official_top2_points'),
+            'official_top1_rate': host_scores.get('official_top1_rate'),
+            'official_top2_rate': host_scores.get('official_top2_rate'),
+            'expected_tasks': score_panel.get('task_count'),
+            'recorded_task_count': recorded_task_count,
+            'recorded_query_count': recorded_query_count,
+            'censored_task_count': (
+                score_panel.get('task_count') - recorded_task_count
+                if recorded_task_count is not None else None
+            ),
+            'timing': host_score.get('timing'),
+            'receipt_sha256': diagnostic_receipt_hash,
+            'panel_sha256': panel_hashes[0],
+            'budget_censored': budget_censored,
+        }
+
+    observed_unix = status_receipt.get('observed_unix')
+    try:
+        observed_unix = float(observed_unix)
+    except (TypeError, ValueError):
+        observed_unix = None
+    now = time.time()
+    age_seconds = None if observed_unix is None else max(0.0, now - observed_unix)
+    provider_status = str(status_receipt.get('provider_status') or 'UNKNOWN').upper()
+    provider_stale = (
+        observed_unix is None
+        or age_seconds is None
+        or age_seconds > KAGGLE_PROVIDER_STALE_SECONDS
+    ) and not host_score_binding_valid
+    if diagnostic_failed:
+        status = 'failed'
+    elif host_score_binding_valid and budget_censored:
+        status = 'budget_censored'
+    elif provider_stale:
+        status = 'stale'
+    elif provider_status == 'RUNNING':
+        status = 'running'
+    elif provider_status in {'COMPLETE', 'COMPLETED', 'SUCCEEDED', 'SUCCESS'}:
+        status = 'complete'
+    elif provider_status in {'FAILED', 'ERROR', 'CANCELLED', 'CANCELED'}:
+        status = 'failed'
+    elif provider_status in {'QUEUED', 'PENDING', 'CREATED'}:
+        status = 'queued'
+    else:
+        status = 'provider_' + provider_status.lower()
+
+    if observed_unix is None:
+        observed_at = None
+    else:
+        try:
+            observed_at = datetime.fromtimestamp(observed_unix, timezone.utc).isoformat()
+        except (OverflowError, OSError, ValueError):
+            observed_at = None
+
+    if diagnostic_failed:
+        phase = 'Kaggle diagnostic FAILED · infrastructure error'
+    elif host_score_binding_valid and budget_censored:
+        phase = 'Kaggle BUDGET CENSORED · host score available'
+    elif host_score_binding_valid:
+        phase = 'Kaggle COMPLETE · host score available'
+    elif provider_stale:
+        phase = (
+            'STALE Kaggle provider observation · last status '
+            f'{provider_status}; refresh required'
+        )
+    elif provider_status == 'RUNNING':
+        if provider_matches and status_receipt.get('model_readiness') == 'admission_passed':
+            runtime_phase = str(status_receipt.get('runtime_phase') or 'inference')
+            runtime_phase = {
+                'training': '3-task training canary',
+                'public_random15': '15-task public evaluation',
+            }.get(runtime_phase, runtime_phase)
+            phase = f'Kaggle RUNNING · {runtime_phase} · model admission passed'
+        else:
+            phase = 'Kaggle provider RUNNING · model readiness not observed'
+    else:
+        phase = f'Kaggle provider {provider_status} · model readiness not observed'
+
+    requested_id = str(dispatch.get('requested_id') or '')
+    actual_id = str(dispatch.get('actual_id') or requested_id)
+    url = str(dispatch.get('url') or '')
+    if not url and actual_id and '/' in actual_id:
+        url = f'https://www.kaggle.com/code/{actual_id}'
+    title = f'Kaggle private diagnostic · {actual_id or requested_id} v{dispatch.get("version", "?")}'
+    panel = '3 training tasks then 15 exposed eval tasks'
+    detail_prefix = 'STALE · ' if provider_stale else ''
+    if diagnostic_failed:
+        detail_prefix = 'FAILED · '
+    timeout_seconds = dispatch.get('requested_kernel_timeout_seconds')
+    if isinstance(timeout_seconds, (int, float)) and timeout_seconds > 0:
+        ceiling = ('2h' if timeout_seconds == 7200 else f'{timeout_seconds / 60:g} min') + ' ceiling'
+    else:
+        ceiling = 'runtime ceiling unavailable'
+    detail = (
+        f'{detail_prefix}Kaggle private v{dispatch.get("version", "?")} · {panel} '
+        f'· c3→15 · {ceiling} · official ARC score unavailable'
+    )
+    if host_score_binding_valid:
+        top1 = host_scores.get('official_top1_points')
+        top2 = host_scores.get('official_top2_points')
+        score_text = f'{top1:.2f}/{top2:.2f}' if isinstance(top1, (int, float)) and isinstance(top2, (int, float)) else 'available'
+        observed_text = (
+            f'{recorded_task_count}/15 task records'
+            if recorded_task_count is not None else 'recorded task count unavailable'
+        )
+        detail += f' · host-scored top-1/top-2 {score_text} points / 15 · {observed_text} · local diagnostic only'
+    if diagnostic_failed:
+        detail += ' · infrastructure diagnostic failed'
+        if diagnostic_error:
+            detail += f' · {diagnostic_error}'
+    diagnostic_server = diagnostic_receipt.get('server')
+    if not isinstance(diagnostic_server, dict):
+        diagnostic_server = {}
+    provenance = (
+        'Provider-side Kaggle observation with a receipt-bound host score; '
+        'the score is local diagnostic evidence and is not Kaggle publicScore/privateScore.'
+        if host_score_binding_valid else
+        'Provider-side Kaggle observation from ROOT_KAGGLE_DISPATCH.json; '
+        'no local worker, notebook readiness, or score receipt is inferred.'
+    )
+    return dict(
+        id='kaggle-l4-budgeted-diagnostic',
+        title=title,
+        hardware=str(dispatch.get('machine_shape') or 'NvidiaL4'),
+        provider='Kaggle',
+        source='Kaggle private diagnostic',
+        status=status,
+        phase=phase,
+        detail=detail,
+        provenance=provenance,
+        unit=f'kaggle://{actual_id}' if actual_id else 'kaggle',
+        run_directory=str(dispatch_path.parent),
+        artifact_root=str(dispatch_path.parent),
+        dispatch_receipt=str(dispatch_path),
+        requested_kernel_id=requested_id or None,
+        kernel_id=actual_id or None,
+        actual_id=actual_id or None,
+        canonical_url=url or None,
+        url=url or None,
+        version=dispatch.get('version'),
+        private=dispatch.get('is_private') is True,
+        accelerator=dispatch.get('notebook_accelerator'),
+        machine_shape=dispatch.get('machine_shape'),
+        internet=dispatch.get('internet'),
+        requested_kernel_timeout_seconds=dispatch.get('requested_kernel_timeout_seconds'),
+        source_cells_match_export=dispatch.get('source_cells_match_export'),
+        panel=panel,
+        panel_label='c3→15',
+        training_tasks=3,
+        eval_tasks=15,
+        provider_status=provider_status,
+        provider_status_source=str(provider_path) if provider_matches else str(dispatch_path),
+        provider_status_receipt_matches_dispatch=provider_matches,
+        provider_status_observed_unix=observed_unix,
+        provider_status_observed_at=observed_at,
+        provider_status_age_seconds=age_seconds,
+        provider_status_stale=provider_stale,
+        observation_stale=provider_stale,
+        model_readiness=status_receipt.get('model_readiness', 'not_yet_observed'),
+        model_readiness_observed=status_receipt.get('model_readiness') not in (None, 'not_yet_observed'),
+        model_ready=(True if provider_matches and status_receipt.get('model_readiness') == 'admission_passed' else None),
+        local_process_observed=False,
+        diagnostic_status=(diagnostic_status or None),
+        diagnostic_receipt_status=(diagnostic_receipt_status or None),
+        diagnostic_error=(diagnostic_error or None),
+        diagnostic_receipt_path=(str(diagnostic_receipt_path) if diagnostic_receipt_path else None),
+        diagnostic_receipt_version_bound=bool(provider_matches and diagnostic_receipt_path),
+        host_score_path=(str(host_score_path) if host_score_path else None),
+        host_score_binding_valid=host_score_binding_valid,
+        host_score_available=host_score_binding_valid,
+        host_score=host_score_summary,
+        host_score_top1_points=(host_scores.get('official_top1_points')
+                               if host_score_binding_valid else None),
+        host_score_top2_points=(host_scores.get('official_top2_points')
+                               if host_score_binding_valid else None),
+        host_score_top1_rate=(host_scores.get('official_top1_rate')
+                             if host_score_binding_valid else None),
+        host_score_top2_rate=(host_scores.get('official_top2_rate')
+                             if host_score_binding_valid else None),
+        host_score_recorded_tasks=recorded_task_count,
+        host_score_recorded_queries=recorded_query_count,
+        host_score_censored_tasks=(
+            score_panel.get('task_count') - recorded_task_count
+            if host_score_binding_valid and recorded_task_count is not None else None
+        ),
+        outputs_available=(
+            status_receipt.get('outputs_available') is True
+            and not diagnostic_failed
+        ),
+        score_available=host_score_binding_valid,
+        official_score_available=False,
+        score_status='host_scored' if host_score_binding_valid else 'unavailable',
+        predicted_score=None,
+        arc_score=None,
+        speedup_claim=False,
+        completed_tasks=recorded_task_count if host_score_binding_valid else None,
+        expected_tasks=15,
+        finished_unix=(
+            diagnostic_receipt.get('finished_unix')
+            or diagnostic_server.get('stopped_unix')
+            or status_receipt.get('finished_unix')
+            or (observed_unix if diagnostic_failed else None)
+        ),
+    )
+
+
+def _kaggle_first_candidate_job():
+    """Project the root-polled public feasibility diagnostic.
+
+    KAGGLE_STATUS.json is provider API evidence only. It must not make the
+    dashboard claim that a four-L4 process, model readiness, predictions, or a
+    score was observed.
+    """
+    status_path = Path(KAGGLE_FIRST_CANDIDATE_STATUS)
+    if not status_path.is_file():
+        return None
+    status_receipt = _read(status_path)
+    if not isinstance(status_receipt, dict) or not status_receipt:
+        return None
+    run_id = str(status_receipt.get('run_id') or '')
+    kernel_id = str(status_receipt.get('kernel_id') or '')
+    if run_id not in {
+        'opencode_kaggle_first_candidate_thinking_repair_feasibility_20260910',
+        'opencode_kaggle_first_candidate_thinking_repair_feasibility_v2_20260910',
+        'opencode_kaggle_first_candidate_thinking_repair_feasibility_v3_20260910',
+    }:
+        return None
+    push_receipt = _read(Path(KAGGLE_FIRST_CANDIDATE_PUSH))
+    if not isinstance(push_receipt, dict):
+        push_receipt = {}
+    observed_unix = status_receipt.get('observed_unix')
+    try:
+        observed_unix = float(observed_unix)
+    except (TypeError, ValueError):
+        observed_unix = None
+    age_seconds = None if observed_unix is None else max(0.0, time.time() - observed_unix)
+    provider_status = str(
+        status_receipt.get('status')
+        or status_receipt.get('provider_status')
+        or 'UNKNOWN'
+    ).upper()
+    final_score = _read(status_path.parent / 'HOST_FINAL_SCORE.json')
+    host_score_valid = (
+        isinstance(final_score, dict)
+        and final_score.get('run_id') == run_id
+        and final_score.get('model_score_valid') is True
+        and final_score.get('expected_tasks') == 15
+        and final_score.get('expected_queries') == 23
+        and isinstance(final_score.get('official_top2_points'), (int, float))
+        and 0 <= final_score['official_top2_points'] <= 15
+        and provider_status in {'COMPLETE', 'COMPLETED', 'SUCCEEDED', 'SUCCESS'}
+    )
+    stale = (
+        observed_unix is None
+        or age_seconds is None
+        or age_seconds > KAGGLE_FIRST_CANDIDATE_STALE_SECONDS
+    )
+    if host_score_valid:
+        stale = False  # An independently scored terminal artifact does not expire.
+    if provider_status == 'INFRASTRUCTURE_FAILED':
+        status = 'failed'
+        stale = False
+    elif stale:
+        status = 'stale'
+    elif provider_status in {'RUNNING', 'STARTING', 'ADMITTING'}:
+        status = 'running'
+    elif provider_status in {'COMPLETE', 'COMPLETED', 'SUCCEEDED', 'SUCCESS'}:
+        status = 'complete'
+    elif provider_status in {'FAILED', 'ERROR', 'CANCELLED', 'CANCELED'}:
+        status = 'failed'
+    elif provider_status in {'QUEUED', 'PENDING', 'CREATED'}:
+        status = 'queued'
+    else:
+        status = 'provider_' + provider_status.lower()
+
+    actual_gpu = status_receipt.get('actual_gpu_telemetry_available') is True
+    score_available = status_receipt.get('score_available') is True
+    outputs_available = status_receipt.get('outputs_available') is True
+    if host_score_valid:
+        score_available = outputs_available = True
+    public_only = status_receipt.get('public_only') is True
+    max_seconds = status_receipt.get('max_total_seconds')
+    try:
+        max_seconds = float(max_seconds)
+    except (TypeError, ValueError):
+        max_seconds = None
+    concurrency = status_receipt.get('concurrency')
+    task_count = status_receipt.get('task_count')
+    query_count = status_receipt.get('query_count')
+    if provider_status == 'INFRASTRUCTURE_FAILED':
+        phase = 'Infrastructure failure before inference · no valid model score'
+    elif stale:
+        phase = f'STALE Kaggle API {provider_status} · refresh required'
+    elif provider_status == 'RUNNING':
+        if status_receipt.get('inference_observed') is True:
+            phase = 'Four L4s observed · public random15 inference active · score pending'
+        elif status_receipt.get('model_startup_observed') is True:
+            phase = 'Four L4s observed · workspace and bridge checks passed · model starting'
+        else:
+            phase = 'Kaggle API RUNNING · actual GPU telemetry not observed · model/results pending'
+    elif provider_status in {'COMPLETE', 'COMPLETED', 'SUCCEEDED', 'SUCCESS'}:
+        phase = (
+            f"Public evaluation · top 2 {final_score['official_top2_points']:g}/15 · "
+            f"{final_score.get('status', 'complete').replace('_', ' ')}"
+            if host_score_valid else 'Kaggle API COMPLETE · model/results unavailable'
+        )
+    elif provider_status in {'FAILED', 'ERROR', 'CANCELLED', 'CANCELED'}:
+        phase = f'Kaggle API {provider_status} · diagnostic failed or stopped'
+    else:
+        phase = f'Kaggle API {provider_status} · model/results not observed'
+
+    budget_text = (
+        f'{max_seconds / 60:g}-minute startup-inclusive cap'
+        if isinstance(max_seconds, (int, float)) and max_seconds > 0
+        else 'startup-inclusive cap unavailable'
+    )
+    panel_text = (
+        f'fixed public random15 · {task_count} tasks · {query_count} queries'
+        if task_count is not None and query_count is not None
+        else 'fixed public random15 panel'
+    )
+    detail = (
+        f'API {provider_status} only · {panel_text} · c{concurrency if concurrency is not None else "—"} '
+        f'· {budget_text} · no competition submission'
+        f' · GPU telemetry {"available" if actual_gpu else "unavailable"}'
+        f' · results/score {"available" if score_available or outputs_available else "unavailable"}'
+    )
+    if host_score_valid:
+        seconds = final_score.get('pipeline_startup_inclusive_seconds')
+        elapsed = f'{seconds / 60:.2f} minutes including startup' if isinstance(seconds, (int, float)) else 'runtime unavailable'
+        detail = f"Host-scored public evaluation · {panel_text} · c{concurrency} · {elapsed} · no competition submission"
+    observed_at = None
+    if observed_unix is not None:
+        try:
+            observed_at = datetime.fromtimestamp(observed_unix, timezone.utc).isoformat()
+        except (OverflowError, OSError, ValueError):
+            observed_at = None
+    url = (
+        f'https://www.kaggle.com/code/{kernel_id}'
+        if '/' in kernel_id else None
+    )
+    return dict(
+        id='kaggle-first-candidate-feasibility',
+        title='Kaggle · first-candidate thinking-repair feasibility · public random15',
+        hardware='Kaggle · four L4s',
+        provider='Kaggle',
+        source='Kaggle private feasibility diagnostic',
+        status=status,
+        phase=phase,
+        detail=detail,
+        provenance=(
+            'Verified terminal archive and separate HOST_FINAL_SCORE.json; public evaluation host score, not a competition leaderboard score.'
+            if host_score_valid else
+            'Root-written KAGGLE_STATUS.json and PUSH_RECEIPT.json; provider API lifecycle only. '
+            'Actual GPU telemetry, model readiness, predictions, and scores remain unavailable '
+            'until separately observed.'
+        ),
+        unit=f'kaggle://{kernel_id}' if kernel_id else 'kaggle',
+        run_directory=str(status_path.parent),
+        artifact_root=str(status_path.parent),
+        status_receipt=str(status_path),
+        push_receipt=str(KAGGLE_FIRST_CANDIDATE_PUSH) if Path(KAGGLE_FIRST_CANDIDATE_PUSH).is_file() else None,
+        kernel_id=kernel_id or None,
+        actual_id=kernel_id or None,
+        canonical_url=url,
+        url=url,
+        version=status_receipt.get('version') or push_receipt.get('saved_version'),
+        private=push_receipt.get('is_private') is True,
+        accelerator=push_receipt.get('notebook_accelerator'),
+        machine_shape=push_receipt.get('machine_shape'),
+        internet=push_receipt.get('enable_internet'),
+        provider_status=provider_status,
+        provider_status_source=str(status_path),
+        provider_status_only=not host_score_valid and not bool(status_receipt.get('model_startup_observed')),
+        provider_status_observed_unix=observed_unix,
+        provider_status_observed_at=observed_at,
+        provider_status_age_seconds=age_seconds,
+        provider_status_stale=stale,
+        observation_stale=stale,
+        actual_gpu_telemetry_available=actual_gpu,
+        model_readiness='ready' if status_receipt.get('model_ready') is True else 'not_yet_observed',
+        model_readiness_observed=status_receipt.get('model_ready') is True,
+        model_ready=True if status_receipt.get('model_ready') is True else None,
+        outputs_available=outputs_available,
+        score_available=score_available,
+        official_score_available=False,
+        public_only=public_only,
+        competition_submission=False,
+        startup_inclusive=True,
+        max_total_seconds=max_seconds,
+        requested_kernel_timeout_seconds=max_seconds,
+        concurrency=concurrency,
+        task_count=task_count,
+        query_count=query_count,
+        panel='fixed public random15',
+        panel_label='public random15',
+        training_tasks=0,
+        eval_tasks=task_count,
+        completed_tasks=final_score.get('completed_tasks') if host_score_valid else None,
+        expected_tasks=task_count,
+        score_status='host_scored_final' if host_score_valid else 'unavailable',
+        arc_score=final_score['official_top2_points'] / 15 if host_score_valid else None,
+        official_top1_points=final_score.get('official_top1_points') if host_score_valid else None,
+        official_top2_points=final_score['official_top2_points'] if host_score_valid else None,
+        host_score_receipt=str(status_path.parent / 'HOST_FINAL_SCORE.json') if host_score_valid else None,
+        predicted_score=None,
+        speedup_claim=False,
+        local_process_observed=False,
+        finished_unix=None,
+    )
+
+
+def _vast_first_candidate_job():
+    root = ARCHIVE / 'opencode_rlm27_first_candidate_thinking_repair_l4_vast_20260910'
+    intent = _read(root / 'DISPATCH_INTENT.json')
+    if not intent:
+        return None
+    unit = 'arc-vast-l4-first-candidate-20260910.service'
+    try:
+        active = _live_unit(_unit(unit))
+    except (OSError, subprocess.SubprocessError):
+        active = False
+    state = _read(root / 'STATUS.json')
+    final = _read(root / 'FINAL_RECEIPT.json')
+    status = 'running' if active else state.get('status', 'inactive_without_terminal_receipt')
+    if not active and status in {'starting', 'running'}:
+        status = 'inactive_without_terminal_receipt'
+    phase = 'Starting the retained four-L4 instance and model'
+    if (root / 'SERVER_READY.json').is_file():
+        phase = 'Model ready; checking tool support and starting the solver'
+    if state.get('status') == 'running':
+        phase = 'Solving public evaluation random15 with first-candidate thinking repair'
+    if not active:
+        phase = state.get('error') or status
+    return dict(id='vast-l4-first-candidate', title='RLM 27B · first candidate then thinking repair · actual four L4s',
+                hardware='Vast · 4× L4', status=status, phase=phase,
+                detail='ARC-AGI-2 public evaluation · fixed random15, 23 queries · c15 · 60-minute total lifecycle cap including cold startup and archive · host scoring only',
+                unit=unit, process_active=active, run_directory=str(root),
+                lifecycle_deadline_unix=intent.get('lifecycle_deadline_unix'),
+                elapsed_seconds=final.get('elapsed_seconds'), arc_score=None,
+                score_status='unavailable', expected_tasks=15)
+
+
+def _vast_rlm30_c16_job(run_id):
+    """Show the owned matched four-L4 calibration without trusting stale markers."""
+    root = ARCHIVE / run_id
+    intent = _read(root / 'DISPATCH_INTENT.json')
+    if not intent:
+        return None
+    state = _read(root / 'STATUS.json')
+    final = _read(root / 'FINAL_RECEIPT.json')
+    score = _read(ROOT / 'eval_out' / run_id / 'live_score/LIVE_SCORE.json')
+    current = score.get('current') or {}
+    helper = _read(root / 'HARD_STOP_HELPER.json')
+    pid = helper.get('pid')
+    args = _command(['ps', '-p', str(pid), '-o', 'args=']) if isinstance(pid, int) else ''
+    active = (not final and '--hard-stop-helper' in args
+              and str(root / 'START_TRANSITION_ATTEMPTED.json') in args)
+    if final:
+        status = 'infrastructure_failure' if score.get('state') == 'infrastructure_failure' else 'completed'
+    elif active:
+        status = 'running' if state.get('status') == 'running' else 'starting'
+    else:
+        status = 'inactive_without_terminal_receipt'
+    phase = ('Model and solver running' if (root / 'RUNNER_COMMAND.json').is_file()
+             else 'Model serving; solver starting' if (root / 'SERVER_READY.json').is_file()
+             else 'Loading model after protected RLM transport preflight'
+             if (root / 'RLM_SANDBOX_PREFLIGHT.json').is_file()
+             else 'Starting retained four-L4 instance')
+    if status == 'infrastructure_failure':
+        phase = 'All task workers rejected before inference; archived and instance stopped'
+    elif status == 'completed':
+        phase = 'Archived; instance stopped'
+    hits = current.get('top2_query_hits')
+    deadline = intent.get('lifecycle_deadline_unix')
+    lifecycle = intent.get('lifecycle_seconds')
+    live_elapsed = (max(0.0, min(float(lifecycle), time.time() -
+                    (float(deadline) - float(lifecycle))))
+                    if active and isinstance(deadline, (int, float))
+                    and isinstance(lifecycle, (int, float)) and lifecycle > 0
+                    else None)
+    return dict(
+        id='vast-rlm30-c16-' + ('v2' if run_id.endswith('_v2') else 'v1'),
+        title='RLM 27B · matched public eval30 · actual four L4s' +
+              (' · Landlock retry' if run_id.endswith('_v2') else ' · failed transport'),
+        hardware='Vast · 4× L4', status=status, phase=phase,
+        detail='ARC-AGI-2 public evaluation · disjoint30, 43 outputs · c16 · cold-start-inclusive one-hour lifecycle · host scoring only',
+        process_active=bool(active), run_directory=str(root),
+        lifecycle_deadline_unix=intent.get('lifecycle_deadline_unix'),
+        elapsed_seconds=(final.get('elapsed_seconds') if final else
+                         live_elapsed if live_elapsed is not None else
+                         current.get('startup_inclusive_seconds')),
+        completed_tasks=(0 if status == 'infrastructure_failure'
+                         else current.get('completed_tasks')), expected_tasks=30,
+        error_recorded_tasks=(current.get('completed_tasks')
+                              if status == 'infrastructure_failure' else None),
+        official_top1_points=current.get('top1_query_hits'),
+        official_top2_points=hits,
+        arc_score=hits / 43 if isinstance(hits, (int, float)) and status != 'infrastructure_failure' else None,
+        score_status=('infrastructure_failure' if status == 'infrastructure_failure'
+                      else 'host_scored_live' if hits is not None else 'unavailable'),
+    )
+
+
+def _swift_local_pair_job():
+    root = ARCHIVE / 'swift_qwen38_27b_local3090_20260913'
+    for suffix in ('_retry2', '_retry1'):
+        retry = root.with_name(root.name + suffix)
+        if (retry / 'PLAN.json').is_file():
+            root = retry
+            break
+    if not (root / 'PLAN.json').is_file():
+        return None
+    plan = _read(root / 'PLAN.json')
+    state = _read(root / 'STATUS.json')
+    terminal = _read(root / 'TERMINAL.json')
+    unit = _unit('arc-swift-pair-20260913.service')
+    active = _live_unit(unit)
+    arm = state.get('arm') or 'base'
+    arm_starts = {name: _read(root / name / 'STARTED.json') for name in ('base', 'swift')}
+    admitted = {name: value for name, value in arm_starts.items()
+                if isinstance(value.get('unix'), (int, float))}
+    if admitted:
+        arm = max(admitted, key=lambda name: admitted[name]['unix'])
+    if arm not in {'base', 'swift'}:
+        arm = 'base'
+    ready = _read(root / arm / 'SERVER_READY.json')
+    started = _read(root / arm / 'STARTED.json')
+    score = _read(root / f'{arm}-HOST_SCORE.json')
+    if (root / 'KNOWN_INTEGRATION_INVALID.json').is_file() or terminal.get('status') == 'infrastructure_failure':
+        score = {}
+    if terminal:
+        status = terminal.get('status', 'failed')
+    elif active:
+        status = 'running' if ready else 'starting'
+    elif (root / 'CONTROLLER_STARTED.json').is_file():
+        status = 'inactive_without_terminal_receipt'
+    else:
+        status = 'prepared'
+    phase = ('Waiting for the pinned Swift model download' if not admitted and state.get('status') == 'waiting_for_download'
+             else 'Checking pinned model hashes' if not admitted and state.get('status') == 'validating_weights'
+             else f'{arm.title()} arm · model loading' if active and not ready
+             else f'{arm.title()} arm · OpenCode RLM' if active
+             else terminal.get('error') or state.get('status', 'prepared'))
+    hits = score.get('top2_hits')
+    return dict(id='swift-qwen38-local-pair-20260913',
+                title='Swift vs base Qwen3.8-27B · OpenCode pilot',
+                hardware='Local RTX 3090 · Q4 GGUF', status=status, phase=phase,
+                detail=(f'ARC-AGI-2 public evaluation · four smallest visible-cost tasks from disjoint30 · '
+                        f'8 test outputs · c2 · 20 minutes per arm including startup · '
+                        f'top 2: {hits}/8' if hits is not None else
+                        'ARC-AGI-2 public evaluation · four smallest visible-cost tasks from disjoint30 · '
+                        '8 test outputs · c2 · 20 minutes per arm including startup · score pending'),
+                process_active=active, run_directory=str(root),
+                completed_tasks=score.get('complete_tasks'), expected_tasks=plan.get('task_count'),
+                official_query_count=plan.get('query_count'),
+                official_top1_points=score.get('top1_hits'), official_top2_points=hits,
+                arc_score=score.get('top2_rate'), score_status='host_scored_live' if score else 'unavailable',
+                elapsed_seconds=max(0, time.time() - started['unix']) if active and started else score.get('elapsed_seconds'))
+
+
+def _swift_gh200_job():
+    root = ROOT / 'eval_out/swift_qwen38_27b_gh200_20260913_v1'
+    prepared = ARCHIVE / 'swift_qwen38_27b_gh200_20260913_v1_prepared'
+    if not (prepared / 'PLAN.json').is_file():
+        return None
+    plan = _read(prepared / 'PLAN.json')
+    observed = _read(root / 'STATUS.json')
+    terminal = _read(root / 'TERMINAL.json')
+    observer_terminal = _read(root / 'OBSERVER_TERMINAL.json')
+    score = _read(root / 'HOST_SCORE.json')
+    observer = _unit('arc-swift-gh200-observer-20260913.service')
+    active = _live_unit(observer)
+    raw_status = observed.get('status')
+    if terminal:
+        status = terminal.get('status', 'failed')
+    elif observer_terminal.get('remote_status') == 'inactive_without_terminal':
+        status = 'infrastructure_failure'
+    elif active and raw_status == 'running':
+        status = 'running'
+    elif active and raw_status in {'waiting_for_model', 'starting_server'}:
+        status = 'queued' if raw_status == 'waiting_for_model' else 'starting'
+    elif active:
+        status = 'queued'
+    else:
+        status = 'inactive_without_terminal_receipt'
+    phase = ('Pinned GGUF transfer and checksum' if raw_status == 'waiting_for_model'
+             else 'Loading Swift on GH200' if raw_status == 'starting_server'
+             else 'GH200 Swift OpenCode RLM' if status == 'running'
+             else str(terminal.get('error') or status))
+    hits = score.get('top2_hits')
+    started = _read(root / 'STARTED.json')
+    return dict(
+        id='swift-qwen38-gh200-pilot-20260913',
+        title='Swift Qwen3.8-27B · GH200 OpenCode pilot',
+        hardware='GH200 · Q4 GGUF', status=status, phase=phase,
+        detail=(f'ARC-AGI-2 public evaluation · same four-task, eight-output Swift panel · '
+                f'c2 · 20-minute startup-inclusive clock · top 2: {hits}/8'
+                if hits is not None else
+                'ARC-AGI-2 public evaluation · same four-task, eight-output Swift panel · '
+                'c2 · 20-minute startup-inclusive clock · host score pending'),
+        process_active=active, run_directory=str(root),
+        remote_run_directory=plan.get('remote_root'),
+        completed_tasks=score.get('complete_tasks'), expected_tasks=plan.get('task_count'),
+        official_query_count=plan.get('query_count'),
+        official_top1_points=score.get('top1_hits'), official_top2_points=hits,
+        arc_score=score.get('top2_rate'),
+        score_status='host_scored_live' if score else 'unavailable',
+        elapsed_seconds=(max(0, time.time() - started['unix'])
+                         if status in {'running', 'starting'} and started else
+                         terminal.get('startup_inclusive_seconds')),
+    )
+
+
+def _qwen38_gh200_n30_job(arm):
+    run_id = f'qwen38_{arm}_gh200_opencode_n30_c16_hour_20260913_v1'
+    prepared = ARCHIVE / f'{run_id}_prepared'
+    if not (prepared / 'PLAN.json').is_file():
+        return None
+    root = ROOT / 'eval_out' / run_id
+    plan = _read(prepared / 'PLAN.json')
+    observed = _read(root / 'STATUS.json')
+    terminal = _read(root / 'TERMINAL.json')
+    observer_terminal = _read(root / 'OBSERVER_TERMINAL.json')
+    score = _read(root / 'HOST_SCORE.json')
+    active = _live_unit(_unit(f'arc-qwen38-{arm}-gh200-n30-observer-20260913.service'))
+    raw_status = observed.get('status')
+    if terminal:
+        status = terminal.get('status', 'failed')
+    elif observer_terminal.get('remote_status') == 'inactive_without_terminal':
+        status = 'infrastructure_failure'
+    elif active and raw_status == 'running':
+        status = 'running'
+    elif active:
+        status = 'starting' if raw_status == 'starting_server' else 'queued'
+    else:
+        status = 'prepared'
+    started = _read(root / 'STARTED.json')
+    hits = score.get('top2_hits')
+    label = 'Swift' if arm == 'swift' else 'Base'
+    return dict(
+        id=f'qwen38-{arm}-gh200-n30-20260913',
+        title=f'{label} Qwen3.8-27B · GH200 OpenCode 30-task',
+        hardware='GH200 · Q4 GGUF', status=status,
+        phase=(f'{label} OpenCode RLM' if status == 'running' else
+               str(terminal.get('error') or raw_status or status)),
+        detail=(f'ARC-AGI-2 public eval · 30 tasks, 43 outputs · c16 · '
+                f'one-hour startup-inclusive · top 2: {hits}/43' if hits is not None else
+                'ARC-AGI-2 public eval · 30 tasks, 43 outputs · c16 · '
+                'one-hour startup-inclusive · score pending'),
+        process_active=active, run_directory=str(root),
+        remote_run_directory=f'/lambda/nfs/east-3/arc2026-drm/runs/{run_id}',
+        completed_tasks=score.get('complete_tasks'), expected_tasks=30,
+        official_query_count=43, official_top1_points=score.get('top1_hits'),
+        official_top2_points=hits, arc_score=score.get('top2_rate'),
+        score_status='host_scored_live' if score else 'unavailable',
+        elapsed_seconds=(max(0, time.time() - started['unix'])
+                         if status in {'running', 'starting'} and started else
+                         terminal.get('startup_inclusive_seconds')),
+    )
+
+
+def _build_local_research_snapshot():
+    observed = datetime.now(timezone.utc).isoformat()
+    jobs = []
+    swift = _swift_local_pair_job()
+    if swift is not None:
+        jobs.append(swift)
+    swift_gh200 = _swift_gh200_job()
+    if swift_gh200 is not None:
+        jobs.append(swift_gh200)
+    for arm in ('swift', 'base'):
+        job = _qwen38_gh200_n30_job(arm)
+        if job is not None:
+            jobs.append(job)
+    vast_first_candidate = _vast_first_candidate_job()
+    if vast_first_candidate is not None:
+        jobs.append(vast_first_candidate)
+    for run_id in ('opencode_rlm30_c16_l4_vast_20260913_v2',
+                   'opencode_rlm30_c16_l4_vast_20260913'):
+        matched_l4 = _vast_rlm30_c16_job(run_id)
+        if matched_l4 is not None:
+            jobs.append(matched_l4)
+    kaggle_first_candidate = _kaggle_first_candidate_job()
+    if kaggle_first_candidate is not None:
+        jobs.append(kaggle_first_candidate)
+    kaggle_l4_diagnostic = _kaggle_l4_diagnostic_job()
+    if kaggle_l4_diagnostic is not None:
+        jobs.append(kaggle_l4_diagnostic)
+    early_analysis_coder3 = _local9b_early_analysis_coder3_job()
+    if early_analysis_coder3 is not None:
+        jobs.append(early_analysis_coder3)
+    for pilot_spec in (
+        {},
+        {
+            'root': LOCAL9B_JUDGE27_REASONING_ROOT,
+            'unit_name': LOCAL9B_JUDGE27_REASONING_UNIT,
+            'job_id': 'local9b-judge27-reasoning1024-screen',
+            'variant_label': 'reasoning cap 1024',
+        },
+        {
+            'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_direct',
+            'unit_name': 'arc-local9b-judge27-direct-pilot-20260909.service',
+            'job_id': 'local9b-judge27-direct-screen',
+            'variant_label': 'direct response',
+        },
+        {
+            'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260909_direct_retry1',
+            'unit_name': 'arc-local9b-judge27-direct-retry1-pilot-20260909.service',
+            'job_id': 'local9b-judge27-direct-retry1-screen',
+            'variant_label': 'direct response · corrected launch',
+        },
+        {
+            'root': ARCHIVE / 'opencode_local9b_judge27_screen_development15_20260910_direct',
+            'unit_name': 'arc-local9b-judge27-direct-seed10-pilot-20260909.service',
+            'job_id': 'local9b-judge27-direct-seed10-screen',
+            'variant_label': 'direct response · seed 20260910',
+        },
+    ):
+        pilot = _local9b_judge27_screen_job(**pilot_spec)
+        if pilot is not None:
+            jobs.append(pilot)
+    try:
+        unit = _unit(PROFILE)
+        terminal = _read(ROOT / 'eval_out/uno_nvarc_qwen3_4b_step93000_20260908/profile3/NVARC_STAGE_PROFILE_CONTROLLER.json')
+        active = unit.get('ActiveState') == 'active'
+        log = _command(['journalctl', '--user', '-u', PROFILE, '-n', '120', '--no-pager', '-o', 'cat'])
+        completed = sorted(set(re.findall(r'finished group \[([a-f0-9]{8})\]', log)))
+        lines = [line for line in log.splitlines() if any(text in line for text in ('training group [', 'decoding batch ', 'finished group [', 'inference group ['))]
+        phase = lines[-1].split(': [', 1)[0] if lines else 'Starting / status unavailable'
+        status = 'running' if active else str(terminal.get('status') or 'inactive')
+        if not active and terminal.get('status') == 'failed':
+            phase = 'Process ended; completion audit failed' if terminal.get('profile_exit_code') == 0 else 'Run failed'
+        profile_summary = _read(ARCHIVE / 'uno_nvarc_qwen3_4b_stage_profile3_20260908/summary.json')
+        coverage = (f" · {len(profile_summary.get('decoded_result_keys', []))}/{len(profile_summary.get('expected_result_keys', []))} queries have decoded candidates"
+                    if profile_summary else '')
+        jobs.append(dict(id='nvarc-profile3', title='NVARC Qwen3-4B · 3-item timing profile',
+                         hardware='Local RTX 3090', status=status, phase=phase,
+                         detail=f'{len(completed)}/3 task groups processed{coverage} · no official score (timing-only run)',
+                         completed_tasks=len(completed), expected_tasks=3, unit=PROFILE))
+        uno_unit = _unit(UNO)
+        uno_root = ARCHIVE / 'uno_feasibility_20260908'
+        download = _read(uno_root / 'MODEL_DOWNLOAD_COMPLETE.json')
+        states = list((uno_root / 'ar_control/queue_runs').glob('*/STATUS.json'))
+        latest = max(states, key=lambda p: p.stat().st_mtime) if states else None
+        receipt = _read(latest) if latest else {}
+        controller_active = uno_unit.get('ActiveState') == 'active'
+        if controller_active and latest and not latest.parent.name.endswith('_' + str(uno_unit.get('MainPID'))):
+            receipt = {}  # A fresh retry must not inherit the older terminal state.
+        stage_name = None
+        if controller_active and receipt and latest:
+            for name in ('ar_initial', 'uno_initial', 'ar_benchmark', 'uno_benchmark'):
+                if _read(latest.parent / name / 'STATUS.json').get('status') == 'running':
+                    stage_name = name
+                    break
+        phase = stage_name or str(receipt.get('status') or ('validating weights / waiting for local GPU' if download else 'waiting for model download'))
+        running_stage = stage_name is not None or receipt.get('status') == 'running'
+        status = ('running' if running_stage else 'queued') if controller_active else str(receipt.get('status') or 'inactive')
+        if status == 'gating_failed':
+            phase = 'Finished; output equality check failed; longer benchmark not started'
+        jobs.append(dict(id='uno-benchmark', title='Uno Qwen3-8B · FP32 numerical diagnostic',
+                         hardware='Local RTX 3090', status=status, phase=phase,
+                         detail=('Model download complete · ' if download else '') + 'Two 128-token arms · trace first 64 output positions · FP32 logits · diagnostic only; no throughput or ARC score', unit=UNO, run_directory=str(latest.parent) if latest else None))
+        canary_unit_name = 'arc-nvarc-uno-ar-canary-20260909.service'
+        canary_root = ARCHIVE / 'nvarc_uno_ar_canary_20260909_retry2'
+        canary = _read(canary_root / 'STATUS.json')
+        if canary:
+            canary_unit = _unit(canary_unit_name)
+            canary_active = canary_unit.get('ActiveState') == 'active'
+            canary_status = str(canary.get('status', 'unknown'))
+            if canary_active and canary_status == 'preflight':
+                canary_status = 'running'
+            if not canary_active and canary_status in ('preflight', 'running'):
+                canary_status = 'inactive_without_terminal_receipt'
+            canary_detail = 'Two synthetic grid prompts · greedy AR · no diffusion adapter or ARC score'
+            if canary_status == 'complete' and isinstance(canary.get('exact_match'), list):
+                matches = canary['exact_match']
+                canary_detail = (f'{sum(value is True for value in matches)}/{len(matches)} exact token matches'
+                                 ' · synthetic AR compatibility only · no diffusion speedup or ARC score')
+            jobs.append(dict(id='nvarc-uno-ar-canary',
+                title='NVARC Qwen3-4B · HF / Uno-engine AR compatibility',
+                hardware='Local RTX 3090', status=canary_status,
+                phase=str(canary.get('stage') or canary.get('status') or canary_status),
+                detail=canary_detail,
+                unit=canary_unit_name, run_directory=str(canary_root)))
+        jobs.append(_uno_bf16_canary_job())
+        jobs.append(_uno_adapter_smoke_job())
+        jobs.append(_uno_grid_benchmark_job())
+        repeats = _uno_grid_repeats_job()
+        if repeats is not None:
+            jobs.append(repeats)
+        for revision in ('r2', 'r3'):
+            tiny_gate = _uno_tiny_gate_job(revision)
+            if tiny_gate is not None:
+                jobs.append(tiny_gate)
+        for shortipc in (False, True):
+            teacher_export = _nvarc_teacher_export_job(shortipc)
+            if teacher_export is not None:
+                jobs.append(teacher_export)
+        for retry in (False, True):
+            equivalence = _nvarc_full4b_equivalence_job(retry)
+            if equivalence is not None:
+                jobs.append(equivalence)
+        for proposal, graphs, batch, overlap in ((False, False, False, False), (True, False, False, False), (True, True, False, False), (True, True, True, False), (True, True, True, True)):
+            probe = _nvarc_base_prefill_probe_job(proposal, graphs, batch, overlap)
+            if probe is not None:
+                jobs.append(probe)
+        dfs = _nvarc_real_dfs_job()
+        if dfs is not None:
+            jobs.append(dfs)
+        incremental = _nvarc_real_dfs_job(True)
+        if incremental is not None:
+            jobs.append(incremental)
+        for boundary in (False, True):
+            isolation = _nvarc_branch_isolation_job(boundary)
+            if isolation is not None:
+                jobs.append(isolation)
+        frontier = _nvarc_speculative_frontier_job()
+        if frontier is not None:
+            jobs.append(frontier)
+        full_frontier = _nvarc_speculative_full_frontier_job()
+        if full_frontier is not None:
+            jobs.append(full_frontier)
+        reuse_frontier = _nvarc_speculative_reuse_frontier_job()
+        if reuse_frontier is not None:
+            jobs.append(reuse_frontier)
+        jobs.sort(key=lambda job: 0 if job.get('status') in {'running', 'starting', 'queued'} else 1)
+        result = dict(
+            generated_utc=observed,
+            jobs=jobs,
+            status='ok',
+            historical_refresh_pending=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        result = dict(generated_utc=observed, jobs=jobs, status='unavailable', error=str(exc))
+    return result
+
+
+
+def _fast_local_research_snapshot(previous=None):
+    """Return current workload cards without scanning historical archives.
+
+    The full historical card set can require tens of seconds on the mounted
+    archive.  Keep the current provider/local cards responsive while that
+    read-only work is refreshed in a daemon thread.
+    """
+    observed = datetime.now(timezone.utc).isoformat()
+    jobs = []
+    for builder in (_swift_local_pair_job, _swift_gh200_job,
+                    lambda: _qwen38_gh200_n30_job('swift'),
+                    lambda: _qwen38_gh200_n30_job('base'),
+                    _vast_first_candidate_job, _kaggle_first_candidate_job):
+        try:
+            job = builder()
+        except (OSError, subprocess.SubprocessError):
+            job = None
+        if job is not None:
+            jobs.append(job)
+    current_ids = {job.get('id') for job in jobs}
+    if isinstance(previous, dict):
+        jobs.extend(
+            job for job in previous.get('jobs', [])
+            if isinstance(job, dict) and job.get('id') not in current_ids
+        )
+    jobs.sort(key=lambda job: 0 if job.get('status') in {'running', 'starting', 'queued'} else 1)
+    return dict(
+        generated_utc=observed,
+        jobs=jobs,
+        status='ok',
+        historical_refresh_pending=True,
+    )
+
+
+_refreshing = False
+
+
+def _refresh_local_research_snapshot():
+    global _cache, _cached_at, _refreshing
+    try:
+        result = _build_local_research_snapshot()
+    except Exception as exc:  # Keep the lightweight current view available.
+        with _lock:
+            result = _fast_local_research_snapshot(_cache)
+            result['status'] = 'historical_refresh_unavailable'
+            result['error'] = str(exc)
+            _cache, _cached_at = result, time.monotonic()
+            _refreshing = False
+        return
+    result['historical_refresh_pending'] = False
+    with _lock:
+        _cache, _cached_at = result, time.monotonic()
+        _refreshing = False
+
+
+def local_research_snapshot():
+    """Serve current cards promptly and refresh historical cards off-request."""
+    global _cache, _cached_at, _refreshing
+    with _lock:
+        now = time.monotonic()
+        if _cache is not None and now - _cached_at < 10:
+            return _cache
+        _cache = _fast_local_research_snapshot(_cache)
+        _cached_at = now
+        if not _refreshing:
+            _refreshing = True
+            try:
+                threading.Thread(
+                    target=_refresh_local_research_snapshot,
+                    name='dashboard-local-research-refresh',
+                    daemon=True,
+                ).start()
+            except Exception:
+                _refreshing = False
+        return _cache
 
 def recovery_early_snapshot(stage):
     """Read explicit sidecar predictions/scores; never execute or score here."""
@@ -1176,6 +2592,37 @@ def _host_candidate_early_base(role, *, arms, scope):
     }
 
 
+def _registered_capture_launch(config_path, launch_path, *, execution_id):
+    """Validate a versioned capture config and its immutable launch receipt."""
+    config_path = Path(config_path)
+    launch_path = Path(launch_path)
+    if config_path.is_symlink() or launch_path.is_symlink():
+        return False, 'Versioned capture config or launch receipt is a symlink.'
+    if not config_path.is_file():
+        return False, 'Versioned capture config is missing.'
+    if not launch_path.is_file():
+        return False, 'Versioned capture awaits its matching launch receipt.'
+    launch = _read(launch_path)
+    if not isinstance(launch, dict):
+        return False, 'Versioned capture launch receipt is malformed.'
+    argv = launch.get('argv')
+    if (launch.get('schema') != 'opencode-capture-watch-launch-v1'
+            or launch.get('execution_id') != execution_id
+            or not isinstance(argv, list)
+            or not argv
+            or not all(isinstance(item, str) and item for item in argv)
+            or len(argv) < 2
+            or argv[-2:] != ['--config', str(config_path)]):
+        return False, 'Versioned capture launch receipt does not bind its execution or argv.'
+    try:
+        config_sha = hashlib.sha256(config_path.read_bytes()).hexdigest()
+    except OSError:
+        return False, 'Versioned capture config cannot be read.'
+    if launch.get('config_sha256') != config_sha:
+        return False, 'Versioned capture launch receipt has a config hash mismatch.'
+    return True, None
+
+
 def _host_candidate_early_snapshot(role, *, capture_dir, arms, label, scope):
     """Project one fixed host candidate sidecar without scoring generation.
 
@@ -1190,10 +2637,23 @@ def _host_candidate_early_snapshot(role, *, capture_dir, arms, label, scope):
     )
     config_path = capture_root.parent / 'CONFIG.json'
     execution_id = 'v1'
-    # Only this explicitly registered treatment has a pre-inference v2
-    # transition. Never accept arbitrary paths or silently read v1 scores.
+    # Only this explicitly registered treatment has versioned pre-inference
+    # transitions. Never accept arbitrary paths or silently read v1 scores.
+    v3_path = capture_root.parent / 'CONFIG.executionv3.json'
+    v3_launch_path = capture_root.parent / 'WATCH_LAUNCH.executionv3.json'
+    if capture_dir == EARLY_HYPOTHESIS_CAPTURE_DIR and role == 'treatment' and (
+            v3_path.exists() or v3_launch_path.exists()):
+        valid, detail = _registered_capture_launch(
+            v3_path, v3_launch_path, execution_id='v3',
+        )
+        if not valid:
+            result.update(capture_status='invalid_config', capture_status_detail=detail)
+            return result
+        config_path, execution_id = v3_path, 'v3'
     v2_path = capture_root.parent / 'CONFIG.executionv2.json'
-    if capture_dir == EARLY_HYPOTHESIS_CAPTURE_DIR and role == 'treatment' and v2_path.is_file():
+    if (execution_id == 'v1'
+            and capture_dir == EARLY_HYPOTHESIS_CAPTURE_DIR
+            and role == 'treatment' and v2_path.is_file()):
         launch = _read(capture_root.parent / 'WATCH_LAUNCH.json')
         argv = launch.get('argv', [])
         try:
@@ -1222,9 +2682,10 @@ def _host_candidate_early_snapshot(role, *, capture_dir, arms, label, scope):
         return result
 
     status = _read(capture_root / 'STATUS.json')
-    if execution_id == 'v2' and (status.get('execution_id') != execution_id or status.get('run_id') != expected_run_id):
+    if execution_id in {'v2', 'v3'} and (
+            status.get('execution_id') != execution_id or status.get('run_id') != expected_run_id):
         result.update(capture_status='awaiting_capture_status',
-                      capture_status_detail='Waiting for version 2 status; prior capture is not reused.')
+                      capture_status_detail=f'Waiting for version {execution_id[1:]} status; prior capture is not reused.')
         return result
     latest_root = capture_root / 'executions' / execution_id
     latest = _read(latest_root / 'LATEST.json')
