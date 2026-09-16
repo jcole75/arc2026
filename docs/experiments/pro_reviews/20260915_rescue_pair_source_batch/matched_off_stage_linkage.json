@@ -1,0 +1,54 @@
+{
+  "135a2760": {
+    "query_rows": 1,
+    "seconds": 989.84,
+    "source_written": false,
+    "stage_names": [
+      "solver"
+    ],
+    "stage_seconds": [
+      988.85
+    ],
+    "status": "returned",
+    "training_ok_final": false
+  },
+  "247ef758": {
+    "query_rows": 2,
+    "seconds": 1151.43,
+    "source_written": false,
+    "stage_names": [
+      "solver"
+    ],
+    "stage_seconds": [
+      1150.73
+    ],
+    "status": "returned",
+    "training_ok_final": false
+  },
+  "62593bfd": {
+    "query_rows": 2,
+    "seconds": 223.61,
+    "source_written": false,
+    "stage_names": [
+      "solver"
+    ],
+    "stage_seconds": [
+      222.93
+    ],
+    "status": "returned",
+    "training_ok_final": false
+  },
+  "7b5033c1": {
+    "query_rows": 1,
+    "seconds": 584.49,
+    "source_written": true,
+    "stage_names": [
+      "solver"
+    ],
+    "stage_seconds": [
+      583.9
+    ],
+    "status": "returned",
+    "training_ok_final": true
+  }
+}

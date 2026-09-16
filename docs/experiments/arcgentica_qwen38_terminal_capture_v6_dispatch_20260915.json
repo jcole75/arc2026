@@ -1,0 +1,11 @@
+{
+  "dispatched_unix": 1789447765,
+  "external_budget_seconds": 900,
+  "query_labels_deployed": false,
+  "remote_archive": "/lambda/nfs/east-3/arc2026-drm/runs/arcgentica_qwen38_nvfp4_80a900e0_terminal_capture_20260915_v6",
+  "remote_bundle": "/tmp/arcgentica_qwen38_nvfp4_80a900e0_terminal_capture_20260915_v6",
+  "run_id": "arcgentica_qwen38_nvfp4_80a900e0_terminal_capture_20260915_v6",
+  "schema": "arcgentica-terminal-capture-dispatch-v1",
+  "status": "running",
+  "unit": "arcgentica-qwen38-terminal-capture-v6.service"
+}

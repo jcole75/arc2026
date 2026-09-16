@@ -1,0 +1,916 @@
+{
+  "schema": "opencode-tool-pruning-payload-confounds-v1",
+  "original_schema_only_gate_passed": false,
+  "observed_intervention": "remove grep/skill/todowrite schemas and automatic built-in skill catalog",
+  "status": "combined_intervention_verified_not_isolated_schema_pruning",
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1",
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1",
+  "matched_initial_tasks": 15,
+  "captured_request_prefix_limit": 128,
+  "catalog_removed_characters": 702,
+  "catalog_removed_sha256": "e056c7eea79877e0780ba0bc8704b79c0ae70c8ff6fee56958fd56c603c0bd9e",
+  "catalog_removed_text": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+  "pairs": [
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000005_post_2e3b96fc12/request.body",
+        "request_sha256": "c260b46546198ff1db990e988a733b441f92ce53550b2be0b49aee6ad5acc976",
+        "user_sha256": "0c9cb7dbddd4ae07f4b26dbbe83494d40016eebbba13f670a2bfffd918c33629",
+        "without_tools_sha256": "e0c18c1ed81af0b4106000ab77a18721f8caba949cf21e75f6e193f83c5e116c",
+        "without_tools_and_catalog_sha256": "58c4324b41895a6239f36195d6e6858566960b271ef2864d86a3cccf080addfe",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000014_post_2e3b96fc12/request.body",
+        "request_sha256": "158ee91bb632b11b2fd960ec10833980edf83b5ddf631d38282d5094599f6391",
+        "user_sha256": "0c9cb7dbddd4ae07f4b26dbbe83494d40016eebbba13f670a2bfffd918c33629",
+        "without_tools_sha256": "58c4324b41895a6239f36195d6e6858566960b271ef2864d86a3cccf080addfe",
+        "without_tools_and_catalog_sha256": "58c4324b41895a6239f36195d6e6858566960b271ef2864d86a3cccf080addfe",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000003_post_2e3b96fc12/request.body",
+        "request_sha256": "ae760377f95731671a9ade284dc3652a37c1c4a721ad1ef2d84768cda08ce371",
+        "user_sha256": "20f2405d2a8681761af9ed8ac903d31ee24aec9dd545626b9a6b2aa1cc6cebf1",
+        "without_tools_sha256": "74ed5ca94f8bd0ec999cd390cf15d616bbc4217669fe82f01471369931073a5a",
+        "without_tools_and_catalog_sha256": "5847da9b6754719fba6d8e96100f741e53c9c2a04f68166d9f408e6092e03c1a",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000005_post_2e3b96fc12/request.body",
+        "request_sha256": "60ba89fc11193cc606ab7d73096125730592c67b5f822f5e7e45b157d3f5c7f6",
+        "user_sha256": "20f2405d2a8681761af9ed8ac903d31ee24aec9dd545626b9a6b2aa1cc6cebf1",
+        "without_tools_sha256": "5847da9b6754719fba6d8e96100f741e53c9c2a04f68166d9f408e6092e03c1a",
+        "without_tools_and_catalog_sha256": "5847da9b6754719fba6d8e96100f741e53c9c2a04f68166d9f408e6092e03c1a",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000001_post_2e3b96fc12/request.body",
+        "request_sha256": "59ed71008cbdc64d331a7dcdf6ad3c503cd33ce1f8a8472d4017dc8d8e7f2f6f",
+        "user_sha256": "2c3d0eb987ddb22c8699c141c5fcc1db5e9dc3e4b1c6486ee4d474abc7fff6ad",
+        "without_tools_sha256": "65d4e7bd48b1c747d8a9db97d6af841d167b2d4d283f39cd46794dc4b321feaf",
+        "without_tools_and_catalog_sha256": "4647c68db08de893ae5eded8ece007bc17c37f6f7172bb2d5333d2ce870114f6",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000015_post_2e3b96fc12/request.body",
+        "request_sha256": "5e79b16ec742234f656f983bf3cc691c4f24cf3d69bb8d60f8c1f7000cb0f7ac",
+        "user_sha256": "2c3d0eb987ddb22c8699c141c5fcc1db5e9dc3e4b1c6486ee4d474abc7fff6ad",
+        "without_tools_sha256": "4647c68db08de893ae5eded8ece007bc17c37f6f7172bb2d5333d2ce870114f6",
+        "without_tools_and_catalog_sha256": "4647c68db08de893ae5eded8ece007bc17c37f6f7172bb2d5333d2ce870114f6",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000007_post_2e3b96fc12/request.body",
+        "request_sha256": "5b33c195a22dae33addeb6193b45b4cf8e7a1506afbd8363b50b6407ad44090c",
+        "user_sha256": "5181f13045f13864d833fe2143f829ccab35e8f173706b57f9febacb51a5ae94",
+        "without_tools_sha256": "1789302f7afb1bd513d4a06f9d1641be695df024e69f0017bdc43b800f2bfd08",
+        "without_tools_and_catalog_sha256": "594f11a7042a3f2d7f894db1d6ba06eb6a771cfa32fd134494454d783a00c349",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000011_post_2e3b96fc12/request.body",
+        "request_sha256": "bc6e5cfcfc2cd59b563a7e35892573446828a4b0a29440563f99f7634f8a8d70",
+        "user_sha256": "5181f13045f13864d833fe2143f829ccab35e8f173706b57f9febacb51a5ae94",
+        "without_tools_sha256": "594f11a7042a3f2d7f894db1d6ba06eb6a771cfa32fd134494454d783a00c349",
+        "without_tools_and_catalog_sha256": "594f11a7042a3f2d7f894db1d6ba06eb6a771cfa32fd134494454d783a00c349",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000009_post_2e3b96fc12/request.body",
+        "request_sha256": "81a78a16468f45c001d0d4ef7951a949c16fbac31fc88b6981f659ec67228a41",
+        "user_sha256": "5f5fd35990719a06859dc39283ce1a7677de4bea5a518338b58082122aa96293",
+        "without_tools_sha256": "3131978e287e62a9edd2a79caa400a513f82056bb59a6e7dea7c46b838b536c1",
+        "without_tools_and_catalog_sha256": "33a63b965be9799769531119a28a97e252f0e1b2bbf5984e3a237a603745f5cf",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000009_post_2e3b96fc12/request.body",
+        "request_sha256": "cd54de999471df1ea46dd57e4c50f3aedff81725069ab17d8d30e7bfe46e613b",
+        "user_sha256": "5f5fd35990719a06859dc39283ce1a7677de4bea5a518338b58082122aa96293",
+        "without_tools_sha256": "33a63b965be9799769531119a28a97e252f0e1b2bbf5984e3a237a603745f5cf",
+        "without_tools_and_catalog_sha256": "33a63b965be9799769531119a28a97e252f0e1b2bbf5984e3a237a603745f5cf",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000011_post_2e3b96fc12/request.body",
+        "request_sha256": "f56cd85f8a9545a6a9f26ef65d31e2d729ecefc07f7d1d9c7e7ed71a867fae41",
+        "user_sha256": "5fdc814c9f39714c74392cea2835bc5d55c81fa522454177b74eab70ae321f8d",
+        "without_tools_sha256": "3a4f785121ac500aec54282d4296bde64a6fbf07b2911f92cf95a65d59490c56",
+        "without_tools_and_catalog_sha256": "556aa887bb369079f6f0836f07518f87cca9b30a339da45de6b97cd98abea8a7",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000004_post_2e3b96fc12/request.body",
+        "request_sha256": "7868694367d6b01e7a87020e22afd9b8be0a896320ab66412c570ca0443a5cdc",
+        "user_sha256": "5fdc814c9f39714c74392cea2835bc5d55c81fa522454177b74eab70ae321f8d",
+        "without_tools_sha256": "556aa887bb369079f6f0836f07518f87cca9b30a339da45de6b97cd98abea8a7",
+        "without_tools_and_catalog_sha256": "556aa887bb369079f6f0836f07518f87cca9b30a339da45de6b97cd98abea8a7",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000013_post_2e3b96fc12/request.body",
+        "request_sha256": "855d5e5f42c4fa92cdf72b08970b1dbf69a1e38e80055a769c75b744a28bb9dd",
+        "user_sha256": "60299bc764f79f207a8ba87bab9e5d6c611bef9ec8ad2d1a1a4ecf33abc7f9b1",
+        "without_tools_sha256": "bfd4f0b60d45c096616fe892908cc4c15d7e8fa901c62aa213522f0c50b2b99f",
+        "without_tools_and_catalog_sha256": "1dbb6cb8257474a0b0d793bc971b0b8d6ee87036e400103769457aa1d78f049e",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000003_post_2e3b96fc12/request.body",
+        "request_sha256": "f9e616216b77af773291359adb10ff4d40478d83b019c61115dbf056539ae262",
+        "user_sha256": "60299bc764f79f207a8ba87bab9e5d6c611bef9ec8ad2d1a1a4ecf33abc7f9b1",
+        "without_tools_sha256": "1dbb6cb8257474a0b0d793bc971b0b8d6ee87036e400103769457aa1d78f049e",
+        "without_tools_and_catalog_sha256": "1dbb6cb8257474a0b0d793bc971b0b8d6ee87036e400103769457aa1d78f049e",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000002_post_2e3b96fc12/request.body",
+        "request_sha256": "70bf5d7b2f7c0dd75104050ef395cd0e947c9996773a3d85e5543fbff72a96f0",
+        "user_sha256": "605b53fd1091b4b0388dc6bdefecac8e80ae07d3d6dbb178b6f0d97b65bdca6a",
+        "without_tools_sha256": "07596805d0eb4349125f943b50ab0eedbe14760676c7027e5660488f43ae3a17",
+        "without_tools_and_catalog_sha256": "96ae8ee8cf1a4251ab3fe81db278e7e79bac7207522e24aa1bfe248afdd4e868",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000010_post_2e3b96fc12/request.body",
+        "request_sha256": "ba4cdf6ea47be3d502f53a949fe51a332850a03748a7c9f44164a771c3ccb19e",
+        "user_sha256": "605b53fd1091b4b0388dc6bdefecac8e80ae07d3d6dbb178b6f0d97b65bdca6a",
+        "without_tools_sha256": "96ae8ee8cf1a4251ab3fe81db278e7e79bac7207522e24aa1bfe248afdd4e868",
+        "without_tools_and_catalog_sha256": "96ae8ee8cf1a4251ab3fe81db278e7e79bac7207522e24aa1bfe248afdd4e868",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000004_post_2e3b96fc12/request.body",
+        "request_sha256": "e028d624ef0682a6f13dbe473374362347980f022f87ae3af87f106740142d2a",
+        "user_sha256": "75639eb3d82f08bd25c30c98c7181bc099e0bc02667711466ec5e3cf1790472a",
+        "without_tools_sha256": "2bfd435f0cfa30f36b00ff1f6767858d2f80513c584902c45713b8c226c8df77",
+        "without_tools_and_catalog_sha256": "78e9df815be08dd9bf535f9e2b95a6bdb0a7b42aadd132e8e45bd9c67faad071",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000013_post_2e3b96fc12/request.body",
+        "request_sha256": "4ab54eeb0c5fe694e3d1a6965efa0c11fd71071a4d7db34b13a6d6f0c8fcfacc",
+        "user_sha256": "75639eb3d82f08bd25c30c98c7181bc099e0bc02667711466ec5e3cf1790472a",
+        "without_tools_sha256": "78e9df815be08dd9bf535f9e2b95a6bdb0a7b42aadd132e8e45bd9c67faad071",
+        "without_tools_and_catalog_sha256": "78e9df815be08dd9bf535f9e2b95a6bdb0a7b42aadd132e8e45bd9c67faad071",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000015_post_2e3b96fc12/request.body",
+        "request_sha256": "36104c1a5efde1e5cb5a2475d918d687f4db01d72e863a4931098236525d7b5b",
+        "user_sha256": "840440b92290ca0718a17de0732e267e3a47e7619976ff5b16ce9d472103ab03",
+        "without_tools_sha256": "9114f6464ca207f27c0e8458b90831c61cda4fd1a30a7e1ba0d034f556769c81",
+        "without_tools_and_catalog_sha256": "89a895cf36cc34dcd7962610ca90327f70eff904c3d0d0ae9c203a71ffbcbd43",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000002_post_2e3b96fc12/request.body",
+        "request_sha256": "2b4619e30a5bae1568051c72caff47caf38da0ea4a14ac69f793002533fe577a",
+        "user_sha256": "840440b92290ca0718a17de0732e267e3a47e7619976ff5b16ce9d472103ab03",
+        "without_tools_sha256": "89a895cf36cc34dcd7962610ca90327f70eff904c3d0d0ae9c203a71ffbcbd43",
+        "without_tools_and_catalog_sha256": "89a895cf36cc34dcd7962610ca90327f70eff904c3d0d0ae9c203a71ffbcbd43",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000006_post_2e3b96fc12/request.body",
+        "request_sha256": "b9db8585a1f5631bc1be2ad328befa8671533705c65cf01f707091b1790ff865",
+        "user_sha256": "8931bf0a7a140a85cea4fa851c3784bcf8e3d3ed0fc7d5a37424f3ff939417c4",
+        "without_tools_sha256": "45e268e968e361a63ff6ce644a7028b0f3e140f60db54b944a722289b85ac01f",
+        "without_tools_and_catalog_sha256": "f8e83d5ad282e889f92016da47992d3cdc688b723f906b1a7c03c6c11ddc23ba",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000012_post_2e3b96fc12/request.body",
+        "request_sha256": "eb0c588fe053153b61bd2802e32e00da105583ff4ab91735dfbe3b38b994f3ee",
+        "user_sha256": "8931bf0a7a140a85cea4fa851c3784bcf8e3d3ed0fc7d5a37424f3ff939417c4",
+        "without_tools_sha256": "f8e83d5ad282e889f92016da47992d3cdc688b723f906b1a7c03c6c11ddc23ba",
+        "without_tools_and_catalog_sha256": "f8e83d5ad282e889f92016da47992d3cdc688b723f906b1a7c03c6c11ddc23ba",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000014_post_2e3b96fc12/request.body",
+        "request_sha256": "ebf56c3d825f514c5e29da3e7192ac312a069efae0a7f87284ae1bceda1f8b8a",
+        "user_sha256": "a72ba180b941d68c3daed52efbb76e3f55533f7160cc15375b5d0b2145a03b9e",
+        "without_tools_sha256": "39420bf6033e53ea205968ae40151e87e6c5c33a54d652b0e08e43cb7faf1152",
+        "without_tools_and_catalog_sha256": "bb9fdfd63e88c4c3547846f7fcb6a5ca3afc60d9fc0b4d2609ab18b7a4f1a8c3",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000001_post_2e3b96fc12/request.body",
+        "request_sha256": "3e5af06a671c054e3736c1f468348b40947567410bf84fbfaa2f28934d0c055c",
+        "user_sha256": "a72ba180b941d68c3daed52efbb76e3f55533f7160cc15375b5d0b2145a03b9e",
+        "without_tools_sha256": "bb9fdfd63e88c4c3547846f7fcb6a5ca3afc60d9fc0b4d2609ab18b7a4f1a8c3",
+        "without_tools_and_catalog_sha256": "bb9fdfd63e88c4c3547846f7fcb6a5ca3afc60d9fc0b4d2609ab18b7a4f1a8c3",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000010_post_2e3b96fc12/request.body",
+        "request_sha256": "8bdb11b746188da1e4ac942de7b0967f39fe047b29b72a3ac316ec419092a197",
+        "user_sha256": "caccd89e0ea6538c520f29583e844fa8264edd796ebd10f537922b3d41623262",
+        "without_tools_sha256": "79fb13e2e755dcc37a267e45218344bc81db99dd7bebb0d74e5b17bdf4322dc6",
+        "without_tools_and_catalog_sha256": "d9ee7b2afac0368259add318cbc8db7d335e43886dd394b9b851d11ff21c9b4f",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000008_post_2e3b96fc12/request.body",
+        "request_sha256": "1d2e42fdf90b12334e1732f81e527b565e30ca7e7d67c6753aa4ccfbcbccd320",
+        "user_sha256": "caccd89e0ea6538c520f29583e844fa8264edd796ebd10f537922b3d41623262",
+        "without_tools_sha256": "d9ee7b2afac0368259add318cbc8db7d335e43886dd394b9b851d11ff21c9b4f",
+        "without_tools_and_catalog_sha256": "d9ee7b2afac0368259add318cbc8db7d335e43886dd394b9b851d11ff21c9b4f",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000008_post_2e3b96fc12/request.body",
+        "request_sha256": "e666f3d6c8e0d056d0e31ca71562271dc91b98f70ab1898e0a4cebe847f0b204",
+        "user_sha256": "ed65c48c1f349f460e326556bed3adfdeda25f5884ec3b272566f9abf319829e",
+        "without_tools_sha256": "3d328ebf46d2aef19ed264d36d43d3078d1332123ceaeb70c0523e3fc832c445",
+        "without_tools_and_catalog_sha256": "9f0b0ccc77191d91035796579ee66a304b26de2d07ad673a85493a9835ee71c0",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000006_post_2e3b96fc12/request.body",
+        "request_sha256": "36ee15d046c73a5acab4eaf612a77ee944c59ac38668715c5dfdaa8e9be1ae20",
+        "user_sha256": "ed65c48c1f349f460e326556bed3adfdeda25f5884ec3b272566f9abf319829e",
+        "without_tools_sha256": "9f0b0ccc77191d91035796579ee66a304b26de2d07ad673a85493a9835ee71c0",
+        "without_tools_and_catalog_sha256": "9f0b0ccc77191d91035796579ee66a304b26de2d07ad673a85493a9835ee71c0",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    },
+    {
+      "control": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1/text/http_capture/000012_post_2e3b96fc12/request.body",
+        "request_sha256": "397fa597b5d3001bcd7ed83bb8b142d1cb07171b2d4fd876129ebc1833cae0d1",
+        "user_sha256": "f84d7854443650ca45ea5d235614f871197e9af83e7cac47a636ad8924d1b10e",
+        "without_tools_sha256": "329aee63f0eb86c5de18b5fd85c5caf5386552058ee76a237cd5b114d81bdee3",
+        "without_tools_and_catalog_sha256": "8555839d26e129ff168286b992c6a812281018bd4325a6fe00d68ab2ea79f3c0",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "system_characters": 9876,
+        "removed_suffix": "\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\n<available_skills>\n  <skill>\n    <name>customize-opencode</name>\n    <description>Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself.</description>\n    <location>&lt;built-in&gt;</location>\n  </skill>\n</available_skills>",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      },
+      "treatment": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1/text/http_capture/000007_post_2e3b96fc12/request.body",
+        "request_sha256": "2da59f4219180c0e60d7b501421f5c49f100fbdbf3f8a624f666159b9fa85faf",
+        "user_sha256": "f84d7854443650ca45ea5d235614f871197e9af83e7cac47a636ad8924d1b10e",
+        "without_tools_sha256": "8555839d26e129ff168286b992c6a812281018bd4325a6fe00d68ab2ea79f3c0",
+        "without_tools_and_catalog_sha256": "8555839d26e129ff168286b992c6a812281018bd4325a6fe00d68ab2ea79f3c0",
+        "system_sha256": "e44011dc492547d95c3167b1cbd384916f3d4b46d15e5de382b5833d96662104",
+        "system_characters": 9174,
+        "removed_suffix": "",
+        "tool_names": [
+          "bash",
+          "edit",
+          "glob",
+          "read",
+          "task",
+          "write"
+        ],
+        "tool_hashes": {
+          "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+          "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+          "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+          "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+          "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+          "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+        }
+      }
+    }
+  ],
+  "decision": "Finish frozen pair unchanged. Report combined effect. Do not pass the original tool-schema-only promotion gate or change prompts midway."
+}

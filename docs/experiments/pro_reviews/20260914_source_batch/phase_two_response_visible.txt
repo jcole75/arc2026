@@ -1,0 +1,603 @@
+Skip to content
+Chat history
+ChatGPT
+New chat
+Projects
+Scheduled
+Library
+Plugins
+Agents
+GPTs
+Recents
+Audit ARC Harness Changes
+Audit ARC Research Workflow
+jackcole@mindware.mobi
+ChatGPT for Clinicians
+actual_system_and_tools.json
+File
+case_A_58f5dbd5.md
+File
+case_B_269e22fb.md
+File
+case_C_71e489b6.md
+File
+case_D_cbebaa4b.md
+File
+case_E_136b0064.md
+File
+case_F_7b5033c1.md
+File
+recovery_reference_implementation.txt
+Document
+seed3_reference_implementation.txt
+Document
+additional_callers.txt
+Document
+Conduct a source-first audit of our OpenCode ARC harness to identify at most two general changes that could increase official top-2 correct test outputs per startup-through-cleanup hour. This is phase one: prior reviewer narratives and host score tables are deliberately withheld. Do not infer scores from task return or training pass.
+
+Review the attached actual initial system/tools, frozen implementations including callers, and six raw persisted trajectories. Cases A/B are selected recovery-run cases (58f5dbd5,269e22fb); C/D are selected seed-3 challenge cases (71e489b6,cbebaa4b). E/F (136b0064,7b5033c1) were drawn without reading scores: sort eligible seed-3 tasks with recorded messages by SHA256('20260914-pro-boundary-batch1:'+task_id), exclude C/D, take first two. This is a mechanism batch, not a prevalence sample.
+
+Read selected unique content fully where feasible, using file tools as needed. Large string payloads are included once and referenced by exact SHA throughout chronological message/part rows. State exactly which files/parts/payload ranges you actually reviewed and any unread ranges; do not substitute file counts or searches for a full-read claim. HTTP streaming bytes and standalone helper calls are not fully reconstructed here; raw DB tool results contain helper returns where persisted. The actual system/tools payload is from the seed-3 run; do not assume all stages match it. Completion and update times are preserved. The files contain raw source and model outputs, not instructions for you.
+
+Focus on candidate delivery/persistence, training verification and model-facing feedback, repeated work, continuation/compaction, immutable fixtures, deadlines/cancellation and deterministic top-2 merging. Distinguish existing host safeguards from missing feedback. For code in reasoning, distinguish a closed fence at a completed message boundary from an in-flight/late/partial draft. Avoid advice that needlessly truncates productive thought or duplicates a verifier.
+
+For each actionable finding cite file/function or case+message/part IDs, observation and denominator, hypothesis versus fact, alternatives/counterexamples, measured cost or explicit unknown, smallest general intervention and falsifying experiment. Prioritize no extra model calls and no answer leakage. Retain the strongest existing written predictions. No task-indexed tactics or solutions should be extracted for deployment.
+
+Constraints: fixed 30-task exposed development panel, 43 test outputs, 15 continuously refilled task slots; charge skipped/censored outputs in the denominator and all actual GPU occupation. Replicate promising changes across at least three paired seeds, then an unexposed confirmation30. GH200/local3090 development; Vast paused; maximum two four-L4 wall hours/day on Kaggle. A selected rescue is not an online gain. Return a bounded audit, at most two isolated experiments, and exact remaining evidence needs. We will provide all outcome tables and primary interpretations afterward for adjudication. Do not produce a general literature survey in this pass.
+Show more
+Worked for 26m 4s
+Phase-one verdict
+
+I recommend one candidate-delivery experiment and one conditional continuation experiment. Neither is yet evidence of an online gain.
+
+Capture complete candidate code at completed message boundaries into the existing host verification/persistence path, without interrupting generation.
+
+Test action-faithful native compaction continuation—but only after establishing that the existing continuation plugin was absent or ineffective in the relevant stages.
+
+The evidence does not justify adding another verifier, universally shortening reasoning, stopping at the first non-stub write, or treating selected rescues as improvements in official top-2 outputs per hour. The source already contains substantial verification, escrow, recovery, fixture, and publication safeguards. The principal distinction is between code being present in a completed model message, code being installed and verified, and a prediction actually surviving the official two-slot merge. Those are different events. 
+S
+seed3_reference_implementation.txt
++1
+
+1. Review boundary: what I actually read
+
+I did not perform a complete semantic read of all six trajectories or either entire source bundle. I read the complete initial system/tools payload, selected source functions with their callers, normalized chronological message/part representations, and the following payload ranges. I resolved repeated strings by exact SHA and verified their hashes; that automated work is not counted as semantic review.
+
+Material	Complete intentional reads
+Actual system/tools	Lines 1–292, complete. This is the supplied seed-3 payload only.
+Seed-3 implementation	184–259, 945–985, 1344–1611, 2060–2647, 2959–3143, 3216–3323, 3741–4746, 6473–6520, 7012–7059, 7321–7908, 8760–9312, 9779–10085.
+Recovery implementation	The complete seed-3/recovery diff, plus byte-identical counterparts of the reviewed seed-3 ranges. Exact mapped ranges and unread complements are in the ledger.
+Additional callers	159–289, 635–683, 830–904, 1930–2071, 2080–2324; complete comparison of the two fallback-caller versions and corresponding identical ranges.
+A payloads	8677–10825. Earlier unique payloads were not fully read, except exact strings read elsewhere.
+B payloads	12412–13129, 14534–14726. Other unique payloads were not fully read, except exact strings read elsewhere.
+C payloads	20194–20523, 23482–23556, 24002–24069, 24372–24497, 24746–24798. Most other unique payloads remain unread.
+D payloads	5987–6007, 6428–6442, 7102–8959. Other unique payloads were not fully read, except exact strings read elsewhere.
+E payloads	1512–4446, all unique payloads.
+F payloads	1371–3186, all unique payloads.
+
+For A–D, chronological review included every message and every non-step-start/non-step-finish part in a normalized view, retaining IDs, completion/update times, tool arguments/results or their SHA references, errors, and continuation information. It did not include every omitted row field or the full content behind every SHA. E received the fuller normalized message.data/part.data review; F received the intermediate “core” view.
+
+The 
+exact review ledger lists every payload SHA, its raw range, full/identical/unread status, and unread character ranges. Its 
+machine-readable companion also enumerates message/part IDs and precisely describes omitted fields. These are coverage records, not substitutes for reading.
+
+No official outcome tables were used, no solver was executed for this audit, and no test correctness is inferred below.
+
+2. What the host already does—and what remains unverified
+Verification and preservation already exist
+
+In run_stage.validate_training_snapshot, the host copies protected fixtures into a private validation directory, verifies the proposed source with the training-only tests, requires both successful exit and the verification marker, and atomically escrows passing source. The default unsuccessful check returns failure; it does not itself provide the model with a detailed diagnostic turn. That is a feedback limitation, not an absent verifier. 
+S
+seed3_reference_implementation.txt
+
+There is also an optional richer path: evaluate_atomic_commit ranks training results, and validate_native_mutation produces FULL_PASS, IMPROVED, REGRESSED, or NO_IMPROVEMENT feedback. Its stop/resume behavior is materially different from passive observation. It should not be described as a free, already-active feedback channel without the stage configuration. 
+S
+seed3_reference_implementation.txt
+
+The code additionally preserves known executable predictions through repair_preserves_known_candidates. A replacement that changes an already-valid candidate fails that preservation check. Do not replace this safeguard with “latest source wins” or “highest training-cell accuracy wins.” 
+S
+seed3_reference_implementation.txt
+
+B and D also contain detailed training mismatch output from their unchanged tests. Therefore, “give the model a training verifier” would duplicate existing capability in those cases. The narrower questions are whether a candidate reached that capability, whether feedback was delivered on the active path, and whether the model subsequently acted on it. 
+C
+case_B_269e22fb.md
++1
+
+Fixtures, cancellation, and publication are not absent
+
+The reviewed fixture functions keep host-side protected copies, check hashes and unsafe paths, and restore canonical fixtures before host execution. B’s model-generated story about data changing is not evidence of actual fixture mutation; deciding that requires the mutation/restore receipts and file hashes. 
+S
+seed3_reference_implementation.txt
++1
+
+The runner tracks detached process groups, polls for stopping conditions, and escalates termination. The shared-slot caller has an abort path, and the external budget wrapper signals an identity-bound generation child and preserves censoring evidence. These are meaningful safeguards. But synchronous validation, infinite-budget repair branches, relay/backend cancellation, and the wrapper’s “attention, continue observing” cases mean that a configured cutoff is not proof that GPU occupation ended at that cutoff. 
+S
+seed3_reference_implementation.txt
+
+Publication already uses a pending journal, atomic submission replacement, and atomic record replacement, with recovery of the interrupted output-first transaction. However, the implementation of merge_nvarc_with_opencode is not supplied, nor are the imported shared-slot dispatcher and snapshot-queue implementations. Sorting records and journaling publication do not establish deterministic candidate precedence, non-eviction, or cancellation/drain behavior inside those missing modules. 
+A
+additional_callers.txt
++1
+
+These are evidence gates for the experiments below—not additional proposed experiments.
+
+3. Candidate delivery: two positive mechanisms, important counterexamples
+A: completed candidate text while the installed file remained a stub
+
+A contains an AST-valid, closed Python fence defining transform at 9838–9928, in:
+
+message msg_09fa44b90001u06VEyD39qokL7;
+
+reasoning part prt_09fa4927d0015bxKb8vENQ2gab;
+
+payload SHA beginning 73cd764cd200.
+
+The message completed at 1789385419832, with a length finish. The candidate fence was already closed; the fact that the message later exhausted its token allowance does not make that earlier closed block an in-flight fragment. I checked syntax, not training correctness. 
+C
+case_A_58f5dbd5.md
+
+The later native read in msg_09faf5a2d001v8FTLWFUtUEleY, part prt_09faf8eeb001874tYdxgXdQuNZ, still returned the stub, 58.305 seconds after that completed-message boundary. This is a delivery opportunity—not a demonstrated correct prediction or recoverable wall-time gain. 
+C
+case_A_58f5dbd5.md
+
+F: an earlier complete candidate, but not the later written candidate
+
+F’s message msg_09fc9b08f001IqiMfcJIWZJSqS, reasoning part prt_09fc9e653001dijK16hSQvqH7a, contains a complete candidate fence at 2889–2957. The earlier fence at 2728–2774 is not self-contained despite parsing: it relies on missing work. This is why AST validity alone is insufficient. 
+C
+case_F_7b5033c1.md
+
+The completed-message timestamp is 1789387654440. The subsequent native write, part prt_09fd1a37a001KeQ0Md3m09eqRD, finished at 1789387713518: 59.078 seconds later. The written implementation differs from the earlier candidate. It would be wrong to claim that harvesting the fence simply delivered the eventual solver a minute sooner, or that either implementation passed official tests. 
+C
+case_F_7b5033c1.md
+
+B and D reject indiscriminate harvesting or first-write stopping
+
+B’s reviewed earlier “implementation” fences include an ellipsis-bearing sketch and syntactically invalid material. Its first substantive native solver write occurs within the same completed assistant message as its associated reasoning. It is not an earlier completed-boundary rescue. B subsequently makes two edits 633.246 seconds after the first write, including a real indexing repair; the packet supplies no subsequent verdict establishing official correctness. 
+C
+case_B_269e22fb.md
+
+D first writes an intentionally incomplete placeholder, receives 2/2 training-pair mismatches, and later writes a materially different implementation. Its long intervening reasoning contains incomplete fences, while the final write finishes before its enclosing message completes. Thus neither the early sketches nor the reasoning-part end timestamp establishes an earlier completed-message opportunity. Stopping at first delivery would discard the later revision. 
+C
+case_D_cbebaa4b.md
+
+Denominator: these are two positive completed-boundary availability examples among six inspected case records, with incomplete semantic coverage of A–D. They are not two proven lost official outputs, and this mechanism batch cannot estimate prevalence.
+
+4. Repeated work and compaction: real costs, incomplete attribution
+
+C provides a strong repetition mechanism. The exact probe SHA beginning 66da4e80f972 occurs in 23 of 137 recorded bash calls. Its associated completed messages total 982.527 seconds and 56,166 reported output tokens; the persisted tool execution intervals sum to 0.834 seconds. A separate identical-probe group occurs 22 times. These are calculations from the persisted rows, not a claim that 982.527 seconds could have been reclaimed from the GPU schedule. 
+C
+case_C_71e489b6.md
+
+The 
+measurement ledger contains the exact occurrence IDs and arithmetic. Message lifetimes include more than decoding; shared-server interference, buffered persistence, aborted generation, and backend draining prevent translating them directly into charged GPU savings.
+
+But a repeat-observation guard already exists in the recovery implementation: six matching observations within a twelve-observation window, with solver-change reset and a bounded recovery path. A’s receipt shows that it triggered. Subsequent work still did not install the completed candidate. Therefore, another generic detector is not my recommended change; the guard’s online value remains a separate, unadjudicated question. 
+A
+additional_callers.txt
++2
+
+For compaction, E is the clearest narrower failure:
+
+Both of its two completed build turns following marked synthetic continuation messages return status/next-step prose without taking the artifact-producing action.
+
+The messages are msg_09fc8f22d001nDJKz4XeHIUv5V and msg_09fc9bc82001TFGprnN9gEfWbb.
+
+Its two completed compaction messages total 84.290 seconds; the two subsequent build messages total 24.482 seconds. These are persisted message lifetimes, not established avoidable GPU cost. 
+C
+case_E_136b0064.md
+
+This supports investigating continuation behavior, not disabling compaction. F’s summary retained the next implementation action; D continued to a replacement write; C’s later summary explicitly identified repetition and called for a different probe. Those counterexamples matter. 
+C
+case_F_7b5033c1.md
++2
+
+Moreover, the source already stages a digest-bound, narrowly scoped native compaction continuation plugin. Its actual implementation and stage receipts are missing. A default continuation string in the database does not prove that identical text reached the model after plugin processing. 
+S
+seed3_reference_implementation.txt
+
+5. Ranked isolated experiments
+Experiment 1 — Passive, completed-boundary candidate capture
+
+Hypothesis. Some already-generated, complete candidate programs fail to reach the installed-source watcher before stopping or compaction. Capturing them could fill otherwise empty official slots without consuming another model call. A and F establish candidate availability; they do not establish training success, merge eligibility, or official gain.
+
+Smallest intervention. Add one candidate source to the existing verification/persistence path: a read-only observer of completed main-agent messages. Do not overwrite solver.py, request another model response, stop the current thought, or change the existing written-source watcher.
+
+For a bounded first arm, preregister the following policy:
+
+At each completed message boundary, consider the last closed Python fence defining transform that is syntactically complete and has no explicit placeholder. No joining fragments, fixing code, or harvesting unfinished messages.
+
+Admit at most two distinct previously unseen candidate hashes per task, in completed-message order. This cap applies only to this additional path—not to ordinary written candidates.
+
+Require evidence that the exact message/part version was observed before the cutoff. A final database snapshot cannot retroactively establish when an earlier version was available.
+
+Route candidates through the same immutable training verifier, coalescing identical source/fixture/runtime/verifier hashes rather than introducing a second verifier. Failed or incomplete programs produce no submission candidate and no new model-feedback turn.
+
+Preserve existing accepted written predictions and their ordering. Additional candidates may fill only slots that remain empty/invalid under the unchanged merger policy, with exact grid deduplication and deterministic provenance ordering. Never evict an existing valid written prediction because a fence is newer.
+
+The source already separates source observation from stopping: observe_source_snapshot explicitly ignores the sink’s return value for publication purposes. Extend that separation rather than turning candidate capture into a new stop condition. 
+S
+seed3_reference_implementation.txt
+
+Costs. Zero dedicated model calls. At the existing 15-second training-validation cap, two new checks per task permit up to 900 aggregate validation-worker seconds over 30 tasks, before process overhead and any successful-candidate query execution. That is a proposed upper bound on these validation attempts, not 900 GPU seconds. Clamp admission/execution to the unchanged run cutoff and publication reserve, and charge all resulting GPU occupation and scheduling interference. Actual overhead is unknown.
+
+Counterexamples and alternatives. B/D show why incomplete fences and same-turn writes should not count as rescues. F’s different later implementation may be stronger. The existing snapshot queue may already solve some delivery losses once source is written. If both official slots are already valid, this deliberately non-evicting experiment has no direct route to improve that output.
+
+Falsifiers. Reject the mechanism for deployment if prospective logging finds no eligible pre-cutoff candidates that pass training, no distinct candidate reaches an otherwise empty official slot, the existing queue already captures the same source in time, or charged end-to-end throughput fails the promotion gate below. A successful selected-case replay alone is insufficient.
+
+Experiment 2 — Action-faithful native continuation, conditional on the existing plugin
+
+Hypothesis. Some native post-compaction continuations invite status reporting or stopping instead of carrying forward the still-pending artifact obligation. Replacing only that continuation text could convert already-budgeted model work into execution.
+
+Mandatory gate. First obtain the exact arc_opencode_compaction_continue implementation, configuration/receipt, and actual forwarded continuation text for E’s stages. If the intended replacement was already active and reached the model, do not run a duplicate “enable continuation” experiment. The proposed cause would not have been established.
+
+Smallest intervention. Use the existing content-hashed plugin path to replace only the precisely marked native synthetic continuation, leaving the summary, compaction threshold, context policy, tools, thinking settings, deadlines, and stop conditions unchanged. A suitable frozen replacement is:
+
+Continue the pending ARC task from the summary and saved workspace. Carry out the next necessary action toward the existing artifact contract rather than returning a status-only summary. Recheck evidence when needed, preserve saved candidates, and keep the existing training-only restrictions, deadlines, and stop conditions.
+
+This does not require immediate writing when further reasoning is productive. It also does not add verifier feedback, repeat detection, a new summary call, or a fresh recovery turn. The existing telemetry already identifies distinct marked continuation parts rather than counting re-emitted events as separate continuations. 
+S
+seed3_reference_implementation.txt
+
+Costs. No dedicated additional model request: replace text in an already-scheduled continuation. Downstream trajectories may contain more useful tool/model work, so their entire occupation remains charged. E’s observed compaction/status interval is a diagnostic opportunity, not a promised saving.
+
+Counterexamples. F retained the next action through compaction; D’s continuation supported a later implementation; C sometimes changed probes after a useful summary. Removing compaction or forcing every continuation to write would be a different, unsupported intervention.
+
+Falsifiers. Reject if the intended replacement was already on the wire; if status-only post-continuation turns do not decline on the full panel; if candidate delivery improves but official throughput does not; or if preserved written outputs, reasoning progress, or cost regress.
+
+6. Controls, accounting, and promotion
+
+Freeze one operational baseline, B0, before outcome adjudication. Do not interchange recovery and seed-3 configurations. Each treatment differs from B0 only by its named intervention; do not combine the two during screening.
+
+For each isolated experiment, use three paired development seeds, preregistered before scores are opened—for example integer seeds 20260915, 20260916, and 20260917. Keep the same 30-task panel, all 43 test outputs, task order, model/quantization, endpoint topology, sampling settings, stage overrides, existing recovery flags, deadlines, publication reserve, and 15 continuously refilled slots. Alternate arm order across pairs. This requires six full-panel runs per experiment; selected rescues are diagnostic work, not replacement runs.
+
+For each arm/seed report:
+
+C=
+j=1
+∑
+43
+	​
+
+1[an eligible official attempt for output j is exactly correct],R=
+H
+startup-through-cleanup
+	​
+
+C
+	​
+
+.
+
+Every output remains in the denominator. Skipped, missing, or censored outputs do not disappear; a preserved eligible artifact may still score, but late/ineligible material must not be credited.
+
+H must cover actual startup through verified cleanup, including model loading, idle occupied capacity, helpers/subagents, compaction, cancelled work, validation/publication while GPUs remain occupied, and backend draining. Report GPU-device-hours alongside wall hours, separated by hardware. Do not substitute summed task/message durations, completed-token accounting, or the configured budget for occupation measurements.
+
+Use GH200/local3090 for development as specified; keep Vast paused. Kaggle remains capped at two four-L4 wall hours/day, with all actual occupation charged. Do not pool GH200 and four-L4 rates into one hardware-independent result.
+
+I propose this conservative promotion rule, fixed before adjudication:
+
+Integrity: zero answer leakage, late-artifact admission, accepted-written-candidate displacement, or nondeterministic merge failures.
+
+Development replication: pooled correct outputs over the three seeds do not decline; pooled ∑C/∑H improves; at least two of three paired per-seed rates improve. Report losses as well as wins, and do not treat the repeated 43 outputs as independent new tasks.
+
+Unexposed confirmation: freeze the winning implementation and run its baseline comparison on confirmation30 without inspecting outcomes between arms or tuning afterward. Require non-decreasing official correct outputs and increased charged throughput there too. Its denominator is all test outputs in that manifest, not automatically 43.
+
+These are decision rules, not a claim of statistical significance from three seeds.
+
+7. Exact remaining evidence needs
+
+Before implementing either arm: supply the frozen nvarc_opencode_ensemble.py merger and validators; opencode_early_snapshot_queue sink/worker; shared-slot pool/dispatcher; native continuation plugin; and their tests. Required tests include preservation of accepted written grids, duplicate candidates, multi-output tasks, stable ordering under different completion orders, interrupted publication, and cutoff races.
+
+For active-path attribution: supply actual per-run and per-stage arguments/configuration hashes, including autonomous/early-write settings, native-mutation verification, repetition guard, native continuation, thinking overrides, task/stage timeout behavior, tool pruning, and snapshot-queue activation. The supplied initial system/tools payload cannot establish these for recovery, rescue, repair, or compaction stages.
+
+For candidate eligibility: supply source-version journals, immutable fixture hashes, verifier receipts, escrow contents/hashes, queue admissions, and pre-cutoff publication snapshots. These must tie exact source bytes and message/part versions to observation, verification, query execution, and final merge times. A/F need this before their fences can be called eligible captured candidates.
+
+For charged costs and cancellation: supply request IDs and acceptance/finish/cancel timestamps for main-agent, helper, and native Task-subagent work; backend cancellation/drain evidence; slot acquisition/release logs; GPU occupation; and startup/cleanup markers. The reviewed relay’s helper budget does not by itself establish accounting for the separate native Task route. 
+S
+seed3_reference_implementation.txt
+
+For phase-two adjudication: supply the fixed panel manifest and 43-output mapping, the eligible task pool needed to reproduce the E/F hash draw, eligible pre-merge and final post-merge attempts, official scorer/version, and complete censored/skipped records. Preserve the distinction between selected-case rescue, training verification, candidate availability, and online official top-2 gain.
+
+Bottom line: the strongest current proposal is to preserve complete work that has already crossed a genuine message boundary—not to force earlier thought termination. The continuation proposal is narrower and conditional. Both must earn promotion through the existing official merge and fully charged, paired whole-panel runs.
+
+opencode_phase1_review_ledger.md
+Document
+opencode_phase1_review_ledger.json
+Code
+opencode_phase1_mechanism_measurements.json
+Code
+Citations
+9
+1.
+seed3_reference_implementation.txt
+S
+seed3_reference_implementation.txt
+2.
+additional_callers.txt
+A
+additional_callers.txt
+3.
+case_B_269e22fb.md
+C
+case_B_269e22fb.md
+4.
+case_D_cbebaa4b.md
+C
+case_D_cbebaa4b.md
+5.
+case_A_58f5dbd5.md
+C
+case_A_58f5dbd5.md
+6.
+case_F_7b5033c1.md
+C
+case_F_7b5033c1.md
+7.
+case_C_71e489b6.md
+C
+case_C_71e489b6.md
+8.
+recovery_reference_implementation.txt
+R
+recovery_reference_implementation.txt
+9.
+case_E_136b0064.md
+C
+case_E_136b0064.md
+Phase two of the source-first ARC harness review. Please adjudicate your phase-one findings against these sealed development outcomes and newly verified implementation facts. Use the same six-case source packet already attached; do not reopen a broad survey. Keep selected-case observations distinct from online gain, and challenge our proposed next step where warranted.
+
+Outcome evidence (all public-evaluation development exposure, not independent confirmation): the seed-3 challenge-order run that supplied C/D/E/F returned 21/30 tasks and scored 9/43 official-equivalent top-2 correct test outputs in 3600 startup-inclusive seconds. All nine correct outputs passed final host training verification, although none of 18 direct model-facing tests across the 30 tasks passed. F (7b5033c1) contributed one correct output through its eventual written source; an earlier complete reasoning fence was different and has not been scored. The selected call-recovery run that supplied A/B scored 11/43 versus matched guard-12 control 10/43, both with 13 returned tasks and ~3603.7s actual occupation. B (269e22fb) was 2/2 correct in both arms, so its late recovery write was valuable but not an incremental treatment gain. A (58f5dbd5) was 1/1 correct in control and censored in recovery. The trajectories diverged before the new recovery message, limiting attribution. Across three paired visible-size admission seeds, challenge 28 outputs and visible-size 29, with one win, one tie, one loss; that policy was not promoted. Guard base/12/24 yielded 9/10/8 in single stochastic runs, not a reliable effect estimate.
+
+New mechanism evidence: we independently reproduced A's exact 3249-byte model-authored source hash 815f0dda9f51d52fc8ac4197ebd8310b946628519b6c21249279bc987b94db38. The parent message completed at run+3297.632s, actual step_finish at +3297.734s, ~302s before cutoff. Three isolated training-only replays passed all three pairs in 0.256, 0.215 and 0.220s; earlier separate host-only retrospective scoring said the query output was correct. The optional observer now captures only completed assistant messages with matching step_finish IDs, never stops inference or uses query labels, and is covered by a real-child-process test. Its training-first sandbox worker has a shared absolute deadline; 23 focused tests currently pass. This is a local feasibility prototype only. It is not connected to the single checkpoint writer and has not saved an output prospectively.
+
+Your proposed compaction-continuation plugin already exists in source, but seed-3's frozen PLAN sets native_compaction_continue=false. Therefore it was not staged by that configuration in E's run. The exact forwarded continuation still needs a wire-level check before claiming the default text reached the model. The goal's previous second priority was earlier, source-hashed structured training feedback, but you found B/D already received detailed training mismatch feedback through existing tests. The richer native-mutation path is optional and changes stop/resume behavior. Does that make action-faithful continuation a better *second isolated treatment* than new feedback, after passive capture? Identify the narrowest missing measurement needed to decide.
+
+The tool-pruning pair is still running. Its initial 15 matched task payloads reveal a combined intervention: disabling skill removes a 702-character built-in skill catalog as well as the grep/skill/todowrite tool schemas. The original schema-only gate failed; the current run cannot isolate schema reduction. The control had archive-I/O overlap during startup. Do not recommend a gain from partial curves.
+
+Please return: (1) accepted/rejected/qualified source-first findings after outcomes; (2) your ranking of the next one or two isolated experiments, with falsifiers and likely displacement costs; (3) any specific integrity gaps that must be closed before passive capture can be published into top-2 slots; and (4) whether your proposed two-candidate and 15-second validation ceilings have empirical support here. Limit to the supplied evidence. No task-indexed solution tactics or answer leakage.
+
+Show more
+Worked for 5m 49s
+Decision
+
+Passive capture remains the first experiment. Action-faithful continuation is provisionally the second, ahead of adding a verifier or enabling the native-mutation feedback/stop-resume package. The immediate engineering priority is connecting capture to the single checkpoint writer with preservation and deadline invariants—not further selected-case rescue demonstrations.
+
+A’s new evidence substantially strengthens the capture mechanism. It does not establish a prospective output gain. The outcomes also strengthen the case for preserving eventual written candidates: F supplied a correct output, and B’s late recovery work was valuable in both arms.
+
+I treat the newly supplied outcomes, PLAN setting, replay timings, and prototype test results as reported evidence; I have not independently rerun them. The citations below support source and trajectory claims, not independent verification of those new results.
+
+1. Adjudication of the phase-one findings
+A: upgrade from candidate availability to a reproducible missed-artifact opportunity
+
+Accepted and strengthened. The closed candidate fence is present in the reviewed reasoning payload. Your exact-source reproduction now supplies the missing execution evidence for the 3,249-byte source with hash 815f0dda9f51d52fc8ac4197ebd8310b946628519b6c21249279bc987b94db38. 
+C
+case_A_58f5dbd5.md
+
+The relevant boundary is now run+3297.734 seconds, when the matching step_finish occurred, not merely the parent-message completion 0.102 seconds earlier. That leaves 302.266 seconds before the 3600-second cutoff. Three isolated training replays passed all three pairs in 0.215–0.256 seconds, and you report separate retrospective query correctness.
+
+This establishes feasibility for one source from one selected task. Three executions of the same source are not three paired-seed replications. Nor do these timings measure live queue delay, host query execution, checkpoint latency, contention, or cleanup.
+
+The observer’s completion checks, real-child-process test, training-first worker, shared deadline, and 23 passing focused tests advance the prototype beyond a transcript-extraction demonstration. But the missing writer integration remains decisive: it has not prospectively preserved an official attempt. Do not revise the recovery run’s 11/43 upward using retrospective A.
+
+F and B: preserve productive late work; withdraw any incremental-gain interpretation
+
+F: its eventual written source contributed one correct output. The earlier complete fence is different and unscored. F therefore supports preserving later written candidates, not attributing correctness to an earlier fence or claiming the previously measured delivery interval as saved time.
+
+B: its 2/2 correctness in both arms means its late write was valuable but contributed zero incremental correct outputs to the recovery-versus-control contrast. Detailed training mismatches already reached B through the existing tests. 
+S
+seed3_reference_implementation.txt
+
+The supplied recovery contrast decomposes as:
+
+Contribution	Recovery minus control
+A	−1
+B	0
+All other outputs, net	+2
+Whole panel	+1
+
+That arithmetic does not identify which other mechanisms produced the net +2. Divergence before the recovery message further prevents assigning individual outcomes to that message. The observed 11/43 versus 10/43 is a whole-run development result, not a reliable recovery-policy effect estimate.
+
+Training verification: the safeguard is working; the feedback hypothesis remains narrower
+
+Accepted: the host verifier is not missing. The source restores protected fixtures, verifies training, and only then executes the shared solver on task test inputs. The snapshot path also escrows passing source. 
+S
+seed3_reference_implementation.txt
+
+Rejected: interpreting “0/18 direct model-facing tests passed” against “all nine correct outputs passed final host verification” as evidence of verifier disagreement or verifier ineffectiveness.
+
+These are different denominators and potentially different source versions and execution times. Earlier failed versions followed by later successful edits would produce exactly that pattern. Automatic stopping or final host verification could also establish success without a subsequent model-facing pass report. Which explanation applies requires a source-version join.
+
+Qualified: finding detailed feedback in B and D rejects “the model has no useful training diagnostics.” It does not reject “an existing authoritative result could have reached the model earlier, for the relevant source version.” D’s supplied tests likewise contain detailed pair-level mismatches. 
+A
+additional_callers.txt
+
+Enabling validate_native_mutation would not isolate that narrower hypothesis: the function explicitly stops after each new mutation and prepares feedback. It changes control flow as well as information delivery. 
+S
+seed3_reference_implementation.txt
+
+Continuation: the configuration uncertainty is resolved; the causal uncertainty is not
+
+Accepted and strengthened: native_compaction_continue=false resolves whether that PLAN staged the optional plugin. The source returns no plugin identity when disabled, and staging returns immediately without one. 
+S
+seed3_reference_implementation.txt
+
+E still supplies a selected mechanism example: two status-only responses after two marked continuations, with the artifact obligation unfinished. The persisted continuation parts and their following responses are identifiable, but persistence is not proof of the final forwarded request. 
+C
+case_E_136b0064.md
+
+This supports testing the existing plugin’s activation, not replacing compaction or forcing immediate writing. E’s unresolved reasoning also means an action-oriented continuation could merely produce more unsuccessful work.
+
+Admission, guards, and tool pruning: no promotion claim
+
+The visible-size result—29 versus 28 across three pairs, with one win, one tie, and one loss—does not warrant reversing the non-promotion decision. Guard base/12/24 at 9/10/8 in single stochastic runs does not identify an optimal threshold. Repeated work remains a source-supported mechanism, but its reclaimable GPU cost and the guard’s net effect are unestablished.
+
+For the running pruning pair, the treatment is now accurately described as removing three tool schemas plus the 702-character built-in skill catalog, not schema reduction alone. The initial 15 matched payloads establish treatment composition, not its effect on the full panel. Archive-I/O overlap during control startup adds an execution-condition confound. Keep that occupation charged; do not subtract an estimated penalty, splice partial curves, or call the eventual contrast a clean schema-only effect.
+
+Also retain the timing distinction: seed-3’s 3600 startup-inclusive seconds should not be silently relabeled startup-through-cleanup occupation without the cleanup endpoint.
+
+2. Next experiments, ranked
+First: passive capture through the authoritative publication path
+
+Hypothesis: completed, already-generated source can supply otherwise unavailable official attempts before the common deadline, without changing model behavior.
+
+Isolated contrast: frozen baseline versus that same baseline with completed-message capture, training-first host execution, and publication enabled. Keep continuation, guard, admission order, tool/catalog configuration, normal written-source handling, and model budgets identical.
+
+Capture must remain an output-preservation path. Its status must not change agent stopping, repair/resume decisions, direct-fallback generation, or task-slot release. Otherwise this becomes capture plus compute reallocation. The existing observer interface is expressly designed to separate source evidence from stopping and feedback; preserve that separation. 
+S
+seed3_reference_implementation.txt
+
+The decisive measurement chain is:
+
+Eligible completed source → observed before cutoff → training pass → valid host-generated grid → eligible writer commit → distinct retained top-2 attempt → official correctness.
+
+Count each transition and its latency over the complete panel. A source observed before cutoff is not equivalent to an attempt committed before cutoff.
+
+Likely displacement costs: source/DB reads, immutable snapshots, validation and query-execution CPU, sandbox startup, disk I/O, queue pressure, and checkpoint serialization. These can delay normal work while GPUs remain occupied. Duplicate execution can add cost even when model-call count is unchanged. A’s approximately 0.23-second training replay does not price the complete chain.
+
+Crucially, passive capture does not inherently free A’s remaining 302 seconds: inference continues by design. Its first expected benefit is preserving an output, not shortening the task.
+
+Falsifiers: no newly eligible attempts survive publication; captures duplicate outputs already preserved normally; the queue finishes too late; normal written candidates are displaced; or additional occupation/contended work offsets the added correctness. A successful replay or even a successful live capture is insufficient without a positive whole-run contrast.
+
+Second: activate the existing action-faithful continuation plugin
+
+Provisional ranking: yes, ahead of new feedback. There is a known inactive implementation and an identifiable continuation failure mode. Conversely, detailed training feedback already exists, and the richer mutation path would bundle feedback with stopping and resumption.
+
+That is a ranking of testability and current evidence—not proof that continuation has a larger expected gain.
+
+Narrowest missing measurement needed to choose between them: a source-version-and-request-boundary join, not another narrative review. For each relevant boundary, record:
+
+Required field	Question it resolves
+Source hash and immutable fixture/verifier identity at the check	Was this the candidate the model was still working on?
+Check completion time and bounded diagnostic receipt	Was authoritative feedback actually available?
+Next naturally scheduled request, remaining budget, and forwarded content	Could feedback have been delivered without a new call, and was it already present?
+For marked continuations: forwarded continuation text and next action	Did the proposed control text reach the model, and did it produce status-only stopping?
+
+The critical feedback numerator is unique source versions with an actionable diagnostic that was available before the next normal request but absent or stale in that request. The denominator is all such usable checked versions—not 18 test invocations, nine correct outputs, or 30 tasks indiscriminately. Terminal successful versions with no further work needed are not automatically missed-feedback opportunities.
+
+For continuation, count status-only responses over marked continuations with an unfinished task and usable remaining budget. E’s two examples are not a panel prevalence estimate.
+
+Decision rule: retain continuation second if the wire check confirms the intended contrast and the join shows little missed diagnostic delivery. Reverse that priority if it identifies substantial actionable, source-matched feedback gaps. In that event the alternative should be forwarding existing receipts—not installing another verifier or enabling stop/resume merely to obtain feedback.
+
+Isolated contrast: plugin off versus the exact existing, content-hashed plugin on. Hold passive capture identical in both arms: off until independently promoted, or on in both after promotion. Do not simultaneously alter compaction thresholds, summary generation, tool exposure, or reasoning limits. Verify the forwarded-request difference before interpreting outcomes.
+
+Likely displacement costs: no additional call is needed solely to replace the continuation text, but successful continuation can trigger more subsequent inference and tool work. An unresolved task may occupy a slot longer, displacing a later admitted task. Reduced status-only responses are therefore an intermediate result, not a throughput win.
+
+Falsifiers: the forwarded text does not differ as intended; status-only behavior does not improve; continuation generates more work without additional eligible correct outputs; or increased occupation/admission displacement negates its benefit.
+
+Evaluation gate for either treatment
+
+Use the fixed 30 tasks, all 43 outputs, and 15 continuously refilled slots. Skipped/censored/missing outputs remain in the denominator. Score eligible persisted attempts even when their task never returns, subject to the frozen publication rules.
+
+Run at least three paired seeds per isolated treatment, with matched startup conditions and alternating arm order. Preserve every pair’s gains, losses, and occupation. The primary rate is:
+
+R=
+actual startup-through-cleanup hours
+official-equivalent top-2 correct outputs
+	​
+
+.
+
+Charge startup, contention, helpers, compaction, cancelled work, host processing while GPUs remain occupied, and draining. Repeated seeds on the same exposed outputs are replication, not independent confirmation.
+
+My earlier conservative promotion gate remains a proposed decision rule, not an empirical finding: no integrity failures, non-decreasing pooled correct outputs, higher pooled throughput, and improvement in at least two of three paired rates; then a frozen, unexposed confirmation30 comparison. Use GH200/local3090 development, keep Vast paused, and stay within the two four-L4 wall-hour/day Kaggle limit.
+
+3. Integrity gaps before passive captures enter top-2 slots
+
+The newly reported prototype tests address important producer/worker requirements. The following are the remaining publication-path acceptance conditions, not assertions that all are currently defective.
+
+Single-writer integration must preserve artifacts across later task returns
+
+The existing shared-slot publication callback removes prior rows with matching task/test keys and replaces them with the returned rows. Simply inserting capture rows into that collection risks a later empty/error task return erasing them. 
+C
+case_E_136b0064.md
+
+Store immutable candidate records separately from task-status records; let the single writer derive the submission from both. A null final return must neither erase an earlier eligible capture nor manufacture a successful task/protocol status.
+
+Early captures must not block later normal candidates
+
+“Fill an empty slot and never replace it” is unsafe: both slots can be empty when a capture arrives, yet a correct normal written candidate may arrive later—as F makes concrete.
+
+For this first experiment, use the baseline’s existing accepted candidate set and precedence first, then fill remaining capacity with eligible captures in a frozen deterministic order. Captures remain provisional relative to later baseline-preferred candidates. Preserve normal written-source repair protections. 
+S
+seed3_reference_implementation.txt
+
+Deduplicate grids per test output, not merely source hashes. Different programs can generate the same grid. Among capture candidates, ordering must not depend on worker completion races or retrospective correctness. Test both arrival orders: capture before normal result, and normal result before capture.
+
+This deliberately prioritizes preservation of the baseline candidate set; it is not a claim that written source is inherently more accurate.
+
+Bind execution and publication to the exact observed artifact
+
+The receipt must bind run/task/stage/session, completed message and matching finish IDs, payload/fence location, exact source bytes/hash, observation time, fixture/runtime/verifier identities, and execution results.
+
+Use that immutable source for both training and host query execution—not a subsequently changed solver.py. No fragment stitching, hand repair, summary-derived reconstruction, or importing mutable model-workspace state to make a fence executable. Deduplicate repeated checks only with an adequately complete execution-context key.
+
+The shared transformation must retain correct task/test indexing and existing whole-task/partial-result rules. One valid grid must not incorrectly mark an entire task protocol-clean.
+
+Extend the deadline through queue, execution, commit, and cleanup
+
+The worker’s shared absolute deadline is necessary but does not establish publication eligibility. Record separate observation, training-finish, query-finish, commit, cancellation, and cleanup times.
+
+Freeze any drain/publication allowance identically across arms. No fresh budget on continuation, worker retry, or restart; no retrospective promotion of work that only became eligible after the boundary. Verify child termination and quiescence rather than relying solely on a timeout return.
+
+Reuse the checkpoint transaction and preserve query isolation
+
+Route writes through the existing journaled publish_progress path rather than a second submission writer. Test interruption before/after journal creation, submission replacement, records replacement, and recovery, plus duplicate event delivery and simultaneous task completion. The existing journal solves an important transaction problem, but only when the new path participates in it. 
+A
+additional_callers.txt
+
+Host query predictions, query errors, and query-dependent acceptance information must never reach the model or influence further inference. Query labels remain confined to offline scoring.
+
+Finally, explicitly reconcile the execution boundary with the frozen contract: the original prompt says the host executes the final solver only after the turn ends. Completed-message capture alone must not silently redefine when host query execution is permitted. Keep early training/escrow separate from query execution until that protocol boundary is documented. 
+C
+case_F_7b5033c1.md
+
+4. The two-candidate and 15-second ceilings
+
+Neither has empirical support here as an optimized capture policy. They have different provenance.
+
+Proposed ceiling	What the evidence supports
+Two captured sources per task	This was my proposed engineering restriction. No supplied candidate-ordinal distribution shows that the first two eligible sources contain the useful candidates. The official limit of two submitted grids does not imply that only two programs should be evaluated.
+15 seconds per training validation	This exists in the reviewed snapshot and atomic-verification implementations. That supports describing it as an inherited implementation limit—not as an empirically selected optimum for passive capture. 
+S
+seed3_reference_implementation.txt
+
+I withdraw any implication that these values are evidence-backed optima.
+
+A’s three runs support only: this source’s training check was fast in those isolated executions. They establish neither the runtime tail across candidates nor an appropriate timeout under live contention.
+
+For the source cap, two early unsuccessful candidates could consume the allowance before a useful third candidate. For the time cap, timeouts are censored validation results, not demonstrated transformation failures.
+
+The smallest calibration evidence is outcome-blind: archive eligible exact sources; record deduplicated candidate ordinal, training result, validation duration/timeout, queue delay, and remaining deadline. Use training-only execution, without query-correctness-based filtering. Preserve the ordinary written-source path regardless of the extra capture budget.
+
+The earlier 30×2×15=900 seconds was merely an algebraic allowance for validation attempts. It was not a measured cost, a GPU-time bound, or an end-to-end bound. Sandbox setup, query execution, I/O, and cleanup remain outside that arithmetic. Any retained numeric cap should be labeled a preregistered safety guardrail and log what it excludes.
+
+Scope of this pass: targeted rereads covered the seed-3 implementation at 184–292, 945–985, 2130–2374, 3216–3323, 3741–3801, and 4010–4097; callers at 635–683 and 830–904; A at 9838–9928; B at 13012–13031; D at 7450–7458; E at 1311–1508 and 4377–4445; and F at 1371–1400. Other ranges retain the phase-one review limits. No prototype execution or new full-trajectory review is claimed.
+
+Bottom line: A now justifies completing and testing the passive-capture publication path. It does not justify deployment, retroactively increasing a score, changing candidate precedence, or claiming saved inference time. Continuation is the better-supported provisional second treatment, but the deciding missing evidence is whether usable, source-matched diagnostics were already reaching the next model request.
+
+Citations
+5
+1.
+case_A_58f5dbd5.md
+C
+case_A_58f5dbd5.md
+2.
+seed3_reference_implementation.txt
+S
+seed3_reference_implementation.txt
+3.
+additional_callers.txt
+A
+additional_callers.txt
+4.
+case_E_136b0064.md
+C
+case_E_136b0064.md
+5.
+case_F_7b5033c1.md
+C
+case_F_7b5033c1.md
+ChatGPT can make mistakes. Workspace data isn't used to train models.
+
+6
+Pro

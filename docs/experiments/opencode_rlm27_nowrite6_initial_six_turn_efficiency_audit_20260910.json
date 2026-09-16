@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "title": "Initial six-turn visible-training efficiency audit",
+  "run_id": "opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910",
+  "scope": {
+    "panel": "fixed random15",
+    "read_only": true,
+    "included": [
+      "first-six solver event metadata",
+      "tool names, safe input categories, and output lengths",
+      "training-visible REPL journal metadata and AST call/function names",
+      "repeated read-output hashes"
+    ],
+    "excluded": [
+      "query labels and solutions",
+      "HOST_SCORE and scored outcomes",
+      "model prompt/completion text",
+      "GPU, source, prompt, and run changes"
+    ]
+  },
+  "provenance": {
+    "local_archive": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910",
+    "remote_event_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910/text/pilot/scratch/scratch_<id>/.sandbox/solver.events.jsonl",
+    "command_json_sha256": "121fddf9f23d9e694f05a93fd5c61a5ec38df02e57715b53cc8f50acb2267e06",
+    "records_json_sha256": "c63ccdbc98b6e8b6ca6ac6709869723421a540ba7f72af9a9fab2f5096baa35d",
+    "solver_event_manifest_sha256": "25aadeca9a8e52e32613fde397b1dc561ce72ed7e7a55009dc07e33bb593a980",
+    "run_markers": {
+      "started_unix": 1789013292.8681371,
+      "ready_unix": 1789013582.3928163,
+      "terminal_unix": 1789014286.2568052,
+      "budget_seconds": 990.0,
+      "actual_elapsed_seconds": 993.5829956531525,
+      "generation_exit_code": 143
+    }
+  },
+  "first_six_aggregate": {
+    "tasks": 15,
+    "tool_calls": 122,
+    "tools": {"read": 58, "bash": 61, "write": 2, "glob": 1},
+    "read_calls_in_turns_1_2": 55,
+    "bash_calls_by_turn": {"1": 13, "2": 3, "3": 14, "4": 14, "5": 11, "6": 6},
+    "recorded_token_sum": 1549072,
+    "recorded_token_sum_turns_1_3": 483848,
+    "recorded_token_sum_turns_4_6": 1065224
+  },
+  "turns": [
+    {"turn": 1, "finished_tasks": 15, "token_sum": 132352, "token_median": 8811, "token_min": 8041, "token_max": 9858, "finished_duration_sum_seconds": 10.544, "finished_duration_median_seconds": 0.651, "tool_calls": 36},
+    {"turn": 2, "finished_tasks": 15, "token_sum": 148689, "token_median": 9842, "token_min": 9080, "token_max": 11444, "finished_duration_sum_seconds": 7.274, "finished_duration_median_seconds": 0.52, "tool_calls": 36},
+    {"turn": 3, "finished_tasks": 15, "token_sum": 202807, "token_median": 12735, "token_min": 10228, "token_max": 17835, "finished_duration_sum_seconds": 137.197, "finished_duration_median_seconds": 0.559, "tool_calls": 17},
+    {"turn": 4, "finished_tasks": 15, "token_sum": 348131, "token_median": 18041, "token_min": 12243, "token_max": 47087, "finished_duration_sum_seconds": 1871.23, "finished_duration_median_seconds": 0.562, "tool_calls": 14},
+    {"turn": 5, "finished_tasks": 13, "token_sum": 390367, "token_median": 23784, "token_min": 15895, "token_max": 49470, "finished_duration_sum_seconds": 1618.365, "finished_duration_median_seconds": 42.718, "tool_calls": 11},
+    {"turn": 6, "finished_tasks": 9, "token_sum": 326726, "token_median": 37232, "token_min": 18470, "token_max": 56656, "finished_duration_sum_seconds": 1423.262, "finished_duration_median_seconds": 98.943, "tool_calls": 8}
+  ],
+  "repeated_visible_reads": [
+    {"category": "current solver stub", "path": "/workspace/solver.py", "file_type": ".py", "tool": "read", "count": 15, "output_chars": 333, "output_sha256": "215817164ab3cf25cdbc25afbe2282e0ee6f1fe282c5309f6b02e6d77f6bebf8"},
+    {"category": "verifier/test contract", "path": "/workspace/tests.py", "file_type": ".py", "tool": "read", "count": 15, "output_chars": 2878, "output_sha256": "18decbe24755f1e489f2bec3b468def3cec86340547514949deee7ffbcae8cbb"},
+    {"category": "training REPL helper source", "path": "/workspace/arc_training_repl.py", "file_type": ".py", "tool": "read", "count": 8, "output_chars": 5552, "output_sha256": "58cac7b6fa45a92e5e519b34c47c02f3582c816403d937e261a502f0a818e428"},
+    {"category": "tool documentation README", "path": "/workspace/README.md", "file_type": ".md", "tool": "read", "count": 6, "output_chars": 1544, "output_sha256": "dc2c66a1f9677f87f1742fc583fcce929579748f4044f3634c24a542b2ea1db4"},
+    {"category": "runtime state", "path": "/workspace", "file_type": "directory", "tool": "read", "count": 3, "output_chars": 269, "output_sha256": "191a25748deb7e0bcab4cfa43155c375abbe4ec015b3c441835abd9c813d5f5b"},
+    {"category": "directory listing", "tool": "bash", "count": 13, "note": "Turn 1 listing commands; output was metadata-only summarized and not emitted."}
+  ],
+  "substantive_analysis_evidence": {
+    "turn_3": {"bash_calls": 14, "python_data_load_or_print_calls": 14, "description": "All 14 bash calls were Python/data inspection commands over visible training/task state; no read tool was used."},
+    "turn_4": {"bash_calls": 14, "python_data_load_or_print_calls": 14, "named_operations": ["components", "holes", "deque", "popleft"], "description": "Object/component and hole analysis appears in the training-visible command AST."},
+    "turn_5": {"bash_calls": 11, "python_data_load_or_print_calls": 11, "named_operations": ["analyze", "sym_report", "true_holes", "neighbors8", "components", "Counter"], "description": "The command AST contains explicit transform-analysis helpers and aggregate/object operations."},
+    "turn_6": {"bash_calls": 6, "python_data_load_or_print_calls": 6, "named_operations": ["get_comps", "hole_clusters", "bg", "components", "Counter"], "description": "Remaining completed analysis calls continue object/background/hole reasoning; two other tasks used native write at this turn."},
+    "journal": {
+      "journal_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910/text/pilot/scratch/scratch_<id>/training_repl_journal.jsonl",
+      "tasks": 15,
+      "cells": 57,
+      "exceptions": 3,
+      "code_chars": 41559,
+      "stdout_chars": 71811,
+      "top_function_definitions": {"show": 8, "components": 4, "comps": 3, "orbit": 3, "bg0": 2, "gen": 2, "nb": 2, "hole_clusters": 1, "analyze": 1, "sym_report": 1, "true_holes": 1, "neighbors8": 1, "get_comps": 1},
+      "note": "Journal code and stdout contents were not emitted; only AST names and lengths were retained."
+    }
+  },
+  "interpretation": {
+    "discovery_fraction": "Turns 1-2 are predominantly fixed discovery/context loading: 55 of 58 read calls, 15 identical /workspace/solver.py reads, 15 identical /workspace/tests.py reads, 8 identical /workspace/arc_training_repl.py helper-source reads, 6 identical /workspace/README.md reads, and 13 directory listings.",
+    "reasoning_fraction": "The complete first-six trace is not predominantly fetching. From turn 3 onward, the model uses Python over visible training/task data, then explicit component/hole/symmetry/background helpers; recorded token totals rise sharply in turns 4-6.",
+    "answer": "The cost has two separable parts: a removable deterministic discovery tax in turns 1-2 and genuine hypothesis/object analysis in turns 3-6."
+  },
+  "recommendation": {
+    "name": "controller-generated visible_context.json",
+    "payload": [
+      "current solver stub bytes and hash",
+      "verifier contract summary and hash",
+      "visible training input/output grids with shapes and color histograms",
+      "canonical read-only paths and allowed tool names"
+    ],
+    "safety": "Build it only from the visible training split and runtime contract; omit all test/query labels, query grids, HOST_SCORE, and candidate feedback.",
+    "integration": "Inject the payload at session start while keeping the existing RLM tools available, so the model can verify or inspect further when needed.",
+    "expected_effect": "Remove repeated solver/verifier reads and directory/document discovery without precomputing a transformation hypothesis or changing the RLM reasoning path."
+  }
+}

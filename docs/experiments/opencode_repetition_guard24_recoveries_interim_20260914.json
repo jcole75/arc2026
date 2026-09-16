@@ -1,0 +1,127 @@
+{
+  "caveat": "A guard trigger followed by a changed solver and correct host output is observational only. It does not establish a causal gain over an unguarded stochastic run.",
+  "checkpoint_elapsed_seconds_approx": 2191.8109645843506,
+  "complete_tasks": 7,
+  "host_score_sha256": "afee5f9cc5deae9d143b31804fb953344acde292c90ed0a955eceb17ba7d90b0",
+  "records_sha256": "1d959f45397c23686fe257167daa166f651a30cfedf3f371cf440375ba56d436",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1",
+  "schema": "opencode-repetition-recovery-audit-v1",
+  "task_rows": [
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "13037a949245b703cf0781a0db90bc0a135cda59861788c5a438f9ba360e1b6d",
+      "host_top1_hits": 2,
+      "host_top2_hits": 2,
+      "query_count": 2,
+      "record_rows": 2,
+      "recoveries": [
+        {
+          "receipt": {
+            "observation_sha256": "6e6618957c4bd5a3d997621504628676480dc39a8f6cd908089d83a3136dc821",
+            "repeats": 6,
+            "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+            "tool": "bash",
+            "window": 24
+          },
+          "stage": "no_write_rescue",
+          "stage_seconds": 511.34
+        }
+      ],
+      "recovery_count": 1,
+      "seconds": 1067.05,
+      "task_id": "247ef758",
+      "training_ok_final": true
+    },
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "6b6e8e29ef94dcdbf405ebbf5b9a9eff249031a4ab8fc6e263b692e3c624096c",
+      "host_top1_hits": 2,
+      "host_top2_hits": 2,
+      "query_count": 2,
+      "record_rows": 2,
+      "recoveries": [
+        {
+          "receipt": {
+            "observation_sha256": "4a2d2f02d81a9c557ea460a4a6acfc511e5c6d194d7eeae362929ac84b5f3713",
+            "repeats": 6,
+            "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+            "tool": "bash",
+            "window": 24
+          },
+          "stage": "no_write_rescue",
+          "stage_seconds": 893.31
+        }
+      ],
+      "recovery_count": 1,
+      "seconds": 1050.72,
+      "task_id": "269e22fb",
+      "training_ok_final": true
+    },
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "e56eb2a9d219e269f5cf11f103ff62e0ca92f2adc5bf27551129ef5baa9dbbc5",
+      "host_top1_hits": 0,
+      "host_top2_hits": 0,
+      "query_count": 1,
+      "record_rows": 1,
+      "recoveries": [],
+      "recovery_count": 0,
+      "seconds": 86.87,
+      "task_id": "31f7f899",
+      "training_ok_final": true
+    },
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "20c45a8387ec4d86ea591a8affb189562ab3679d76fab57575537cce7b0a16c4",
+      "host_top1_hits": 2,
+      "host_top2_hits": 2,
+      "query_count": 2,
+      "record_rows": 2,
+      "recoveries": [],
+      "recovery_count": 0,
+      "seconds": 251.65,
+      "task_id": "38007db0",
+      "training_ok_final": true
+    },
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "dbd9239655488208d430d66bc0f28c182a33c036df07c6d079eb71f7ded5302a",
+      "host_top1_hits": 1,
+      "host_top2_hits": 1,
+      "query_count": 1,
+      "record_rows": 1,
+      "recoveries": [],
+      "recovery_count": 0,
+      "seconds": 259.09,
+      "task_id": "45a5af55",
+      "training_ok_final": true
+    },
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "105a854b4c2108192e40bd26fd33a73d4af43124b541964635b3e611de21f1c6",
+      "host_top1_hits": 0,
+      "host_top2_hits": 0,
+      "query_count": 1,
+      "record_rows": 1,
+      "recoveries": [],
+      "recovery_count": 0,
+      "seconds": 120.85,
+      "task_id": "7b5033c1",
+      "training_ok_final": true
+    },
+    {
+      "complete_in_host_score": true,
+      "final_solver_sha256": "7139bc56fb621be420ee42703f06e99a5e6281e1a8da619cbd70589e7f9e9775",
+      "host_top1_hits": 0,
+      "host_top2_hits": 0,
+      "query_count": 1,
+      "record_rows": 1,
+      "recoveries": [],
+      "recovery_count": 0,
+      "seconds": 996.9,
+      "task_id": "80a900e0",
+      "training_ok_final": true
+    }
+  ],
+  "top2_hits": 7
+}

@@ -1,0 +1,1545 @@
+{
+  "completed_200_by_text": {
+    "arc_replacement": 686
+  },
+  "completed_200_exact_by_text": {
+    "arc_replacement": 650
+  },
+  "completed_200_occurrences": 686,
+  "first_exact_exposures": [
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f6c24fe5f19f3b32fbf40689464cfcabf93ae33c73728979b8027ae2465dbb98",
+      "message_index": 23,
+      "request_started_unix": 1789424814.607253,
+      "sequence": 96,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "c0d2a47357a83061d06fa8633b04bc5a0968ce94431befd1bc79887dc19a03b6",
+      "message_index": 13,
+      "request_started_unix": 1789424838.5359142,
+      "sequence": 104,
+      "session_id": "ses_f5dfc62c9ffezNiArc6dvgGkzd"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fac08fd7757f137b36f1ce51c092a23b14ac92c7f8e1276f439aee3fdf35e07b",
+      "message_index": 9,
+      "request_started_unix": 1789424841.4797263,
+      "sequence": 105,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fac08fd7757f137b36f1ce51c092a23b14ac92c7f8e1276f439aee3fdf35e07b",
+      "message_index": 12,
+      "request_started_unix": 1789424841.4797263,
+      "sequence": 105,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2febbd0f005fae1a39245bf309f3f43ce4cc124a93831ef8cf97afc7511b6e64",
+      "message_index": 19,
+      "request_started_unix": 1789424978.7847161,
+      "sequence": 126,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f11601e99d269684d4a54d117af3fddfdd1d8ba2340c5565960bbdc29a46b218",
+      "message_index": 3,
+      "request_started_unix": 1789424987.8427432,
+      "sequence": 127,
+      "session_id": "ses_f5dfc62c9ffezNiArc6dvgGkzd"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f11601e99d269684d4a54d117af3fddfdd1d8ba2340c5565960bbdc29a46b218",
+      "message_index": 24,
+      "request_started_unix": 1789424987.8427432,
+      "sequence": 127,
+      "session_id": "ses_f5dfc62c9ffezNiArc6dvgGkzd"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "5f0aedea44bc0c003ec691551f64bf18bf5df36a21c4446a288ce918c42a21c8",
+      "message_index": 5,
+      "request_started_unix": 1789424998.8435516,
+      "sequence": 131,
+      "session_id": "ses_f5dfc5ff5ffeWh0KTpYQ27n8XJ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "df90b84dfb4069097a4cda31642ba444c7300d98749ab5b0f91c66d4c1e2814a",
+      "message_index": 8,
+      "request_started_unix": 1789425006.7493627,
+      "sequence": 133,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "df90b84dfb4069097a4cda31642ba444c7300d98749ab5b0f91c66d4c1e2814a",
+      "message_index": 11,
+      "request_started_unix": 1789425006.7493627,
+      "sequence": 133,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f8afa79f7cf6869cbf1d68f50c21ca3e406ae398973d387bb5ba7f69043f3bcf",
+      "message_index": 19,
+      "request_started_unix": 1789425056.2803302,
+      "sequence": 145,
+      "session_id": "ses_f5dfc62fcffeSyQ3GT2fsAjN75"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3a87c86efbe762f76c44387354bc7b518cfd9f44152221a162f3532a8e878fc8",
+      "message_index": 6,
+      "request_started_unix": 1789425084.2809849,
+      "sequence": 151,
+      "session_id": "ses_f5dfc62fcffeSyQ3GT2fsAjN75"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3a87c86efbe762f76c44387354bc7b518cfd9f44152221a162f3532a8e878fc8",
+      "message_index": 9,
+      "request_started_unix": 1789425084.2809849,
+      "sequence": 151,
+      "session_id": "ses_f5dfc62fcffeSyQ3GT2fsAjN75"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "708c3567cf042eaac9e56b255168ca894d19ae5a165c766d1e5bbcf20ce48c4f",
+      "message_index": 23,
+      "request_started_unix": 1789425092.7135072,
+      "sequence": 155,
+      "session_id": "ses_f5dfc61b2ffeT4dtVmJRBDzt8g"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3979fc08fa72d1a807a7910df639acc5cec1e0a3fb02c8f394c1c88e11f751a4",
+      "message_index": 22,
+      "request_started_unix": 1789425143.5538807,
+      "sequence": 163,
+      "session_id": "ses_f5dfc6195ffemkZCkAb1w1i4wE"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "be37fb99cdfe0d3d330121797f4e351e7c38663f55913acc8f16be997a32a2d5",
+      "message_index": 20,
+      "request_started_unix": 1789425200.2880583,
+      "sequence": 176,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8c76b0c7924ff9f187338996c8c5c88e3252a209f509ea779763e3f59782ef4b",
+      "message_index": 3,
+      "request_started_unix": 1789425208.778778,
+      "sequence": 178,
+      "session_id": "ses_f5dfc5fdbffeO7OgT5cjiyPKum"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a62abc639e0820cfed6cf319a97473616798b79aff1bb4a8d64e8f44eb4a088f",
+      "message_index": 19,
+      "request_started_unix": 1789425219.8039753,
+      "sequence": 182,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a24f119bc0d6b9406cfe8788c8d8c61dd5d538b5a6fbfa37fd1547ae9de59894",
+      "message_index": 3,
+      "request_started_unix": 1789425230.404232,
+      "sequence": 184,
+      "session_id": "ses_f5dfc5ff4ffeCCCndhSGXAhEwV"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f48a1ed952a5f58c0ec3ce6f5c19944b976c9449f69eb22134210a0959b7c5a0",
+      "message_index": 6,
+      "request_started_unix": 1789425237.7785394,
+      "sequence": 186,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f48a1ed952a5f58c0ec3ce6f5c19944b976c9449f69eb22134210a0959b7c5a0",
+      "message_index": 9,
+      "request_started_unix": 1789425237.7785394,
+      "sequence": 186,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f61da2e3b5b142cd12f74a5ca6afd89d48d94f18f75283871c6e7af3c0a2e8b5",
+      "message_index": 19,
+      "request_started_unix": 1789425254.0115666,
+      "sequence": 191,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fafbd2f7e4393b7f8da93fa55768391e017c489901949f4e7f9e508713c627cd",
+      "message_index": 6,
+      "request_started_unix": 1789425286.7745965,
+      "sequence": 199,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fafbd2f7e4393b7f8da93fa55768391e017c489901949f4e7f9e508713c627cd",
+      "message_index": 9,
+      "request_started_unix": 1789425286.7745965,
+      "sequence": 199,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2aa42a12579b9b1272f02732119745cda8de1d5da6d0b161f032572489965629",
+      "message_index": 3,
+      "request_started_unix": 1789425310.9696717,
+      "sequence": 208,
+      "session_id": "ses_f5dfc5e18ffeo4dqH0E0TYSCdH"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "ce0fbb3461158058b260212a07dd540a8a03eb1bf981a1e47c2281a8acf6bf5e",
+      "message_index": 25,
+      "request_started_unix": 1789425336.0900233,
+      "sequence": 222,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "49efefaf533b8ddf051ce3fbfac32e0935d2229f31866c309753bb6ab713f03f",
+      "message_index": 6,
+      "request_started_unix": 1789425367.344221,
+      "sequence": 235,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "49efefaf533b8ddf051ce3fbfac32e0935d2229f31866c309753bb6ab713f03f",
+      "message_index": 12,
+      "request_started_unix": 1789425367.344221,
+      "sequence": 235,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "49efefaf533b8ddf051ce3fbfac32e0935d2229f31866c309753bb6ab713f03f",
+      "message_index": 15,
+      "request_started_unix": 1789425367.344221,
+      "sequence": 235,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a087a18c658802b9ddd4f1689d39070e6098d0fea63ffcf8495aaf3be5b8d498",
+      "message_index": 35,
+      "request_started_unix": 1789425427.0029738,
+      "sequence": 256,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "1b18c43ec91a81ac40bd32519bf63206d13a5d3b84dd1da17aeac93c6ab7ac7e",
+      "message_index": 33,
+      "request_started_unix": 1789425471.6688137,
+      "sequence": 272,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3bc6d952e6b630da3cc9b7bbdda7e9973747d1ee7afc2217aeaa9a5b453e6836",
+      "message_index": 3,
+      "request_started_unix": 1789425522.097864,
+      "sequence": 294,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "bd7182cff62bf5403eb12df29abe86c14d76f9e1e0d08cdd378ede495fb4c4ec",
+      "message_index": 41,
+      "request_started_unix": 1789425595.0388513,
+      "sequence": 317,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "11e61b7c0ab37775c317056885cb83ce37d7146765525cddd7206fc4c1b5658d",
+      "message_index": 3,
+      "request_started_unix": 1789425601.3389654,
+      "sequence": 319,
+      "session_id": "ses_f5dfc62a8ffe6JAEAspqNRhnbC"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8f0ded261f68589c07cce36e43db1e47c4f7f0cfe79c4f8005ba57b11013ef6d",
+      "message_index": 3,
+      "request_started_unix": 1789425639.7586286,
+      "sequence": 334,
+      "session_id": "ses_f5dfc6195ffemkZCkAb1w1i4wE"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "116acf1a3aa8fead7a017858f17bea3bdcb9afa5de04daa22109d29a49a17e57",
+      "message_index": 3,
+      "request_started_unix": 1789425741.468555,
+      "sequence": 372,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "116acf1a3aa8fead7a017858f17bea3bdcb9afa5de04daa22109d29a49a17e57",
+      "message_index": 40,
+      "request_started_unix": 1789425741.468555,
+      "sequence": 372,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "efde6d3c8cf87d4f30b871f1b6a78ce900a81f2ff13c0a8d0fab50e8a51c6a9f",
+      "message_index": 51,
+      "request_started_unix": 1789425744.319002,
+      "sequence": 373,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "cff92f30b4a348727083066dd94f0c84579ad58713f5069ef8649baf60968799",
+      "message_index": 3,
+      "request_started_unix": 1789425757.2117655,
+      "sequence": 379,
+      "session_id": "ses_f5dfc618effeEPxPL57SBcWTd0"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8494d7b16063e24cf7964f16169a76ad092b8228273c05f4ab3e854cd891ae70",
+      "message_index": 3,
+      "request_started_unix": 1789425857.4629345,
+      "sequence": 421,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "669faa3cb658db868365d6c0ded4cc2e3788ddf56cf9f602705d5e83960eb2c3",
+      "message_index": 55,
+      "request_started_unix": 1789426012.7266421,
+      "sequence": 471,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "5889e514569e7e31a9ae90294e29bfeecd1712645403aa3c4d32eaef47eb46d0",
+      "message_index": 34,
+      "request_started_unix": 1789426057.2564485,
+      "sequence": 479,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "86f5b49c8a115b1e01f909f84ae179ff8d425051b423e067aba918042ac0c150",
+      "message_index": 3,
+      "request_started_unix": 1789426079.7748203,
+      "sequence": 485,
+      "session_id": "ses_f5df0621effeHyJhl8V5YOme6K"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "273cfc5b8c1591313dd9301d729f1b20f4af1dd2f64d7a0d451020332eac13a8",
+      "message_index": 19,
+      "request_started_unix": 1789426185.667831,
+      "sequence": 510,
+      "session_id": "ses_f5deb52d9ffeyenOjAA4zzs2IH"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "700b83ec1a7a48177e0d1cb81f04aeb58bbe0570bb57115e7454413fa6158ed2",
+      "message_index": 3,
+      "request_started_unix": 1789426271.6646838,
+      "sequence": 538,
+      "session_id": "ses_f5deded5bffeRDZaVySCpsr6cj"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "dfc03d3a7c0c9b7eb56e87289f8d1d49eb59ccab4845dfd6b2a6470e65644a45",
+      "message_index": 53,
+      "request_started_unix": 1789426333.2002354,
+      "sequence": 550,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "81ebbfae747a7c1d0f491b1f62b4de66ddefc0c8c73d0d8d70c92f85ff627c86",
+      "message_index": 3,
+      "request_started_unix": 1789426406.10489,
+      "sequence": 568,
+      "session_id": "ses_f5dee0522ffeLhC8XtffE1EjdY"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a7059987faecb7a0ef3fd1b36333a93bc9681622342f62669655c93a406cea9b",
+      "message_index": 3,
+      "request_started_unix": 1789426544.6729226,
+      "sequence": 606,
+      "session_id": "ses_f5de90db2ffeAhy93TcOGsHLAF"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "9218c36920d4cf9e795d5497726467d6f01f856a0d05c1a819f9d6f8e70291eb",
+      "message_index": 3,
+      "request_started_unix": 1789426565.1047957,
+      "sequence": 618,
+      "session_id": "ses_f5de6e8f8ffeLUORCDp3bS4xuv"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "28d3dbf12569de61d5ecd1fab087ab3aa1ca873e532148bddf890928e69f929f",
+      "message_index": 3,
+      "request_started_unix": 1789426886.4564073,
+      "sequence": 675,
+      "session_id": "ses_f5de204e0ffeyv3BD9SAfVPabM"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "4502844dbe37126d0a37f1986c3862500f909d2275c5bae554f90f4ed814b16f",
+      "message_index": 3,
+      "request_started_unix": 1789426944.2283323,
+      "sequence": 683,
+      "session_id": "ses_f5de69d1bffeAoQ2X1wnoxHTSq"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "9af5fd9b937aa4f15e2406842f2e5e9ce41c6e796610f7369bf47c6da1097d89",
+      "message_index": 3,
+      "request_started_unix": 1789426955.917378,
+      "sequence": 690,
+      "session_id": "ses_f5de7775dffenmEf0YgELNHnSb"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "06329f99f093f036e156074d51e5eb15b135ea24402e933244701d59f0c20ae7",
+      "message_index": 18,
+      "request_started_unix": 1789427152.3513775,
+      "sequence": 720,
+      "session_id": "ses_f5de32773ffel2SDIf35Qhsba4"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2357c4d655eff88b518c4eb062f594ad0a0b0e28d8b541241cb03f8bfeb3e9be",
+      "message_index": 6,
+      "request_started_unix": 1789427195.8471076,
+      "sequence": 724,
+      "session_id": "ses_f5de32773ffel2SDIf35Qhsba4"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2357c4d655eff88b518c4eb062f594ad0a0b0e28d8b541241cb03f8bfeb3e9be",
+      "message_index": 9,
+      "request_started_unix": 1789427195.8471076,
+      "sequence": 724,
+      "session_id": "ses_f5de32773ffel2SDIf35Qhsba4"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8d4b49a4b2c5c492f306f733f8dcf021fe517bd0369f63a9c86d34c537f96ddb",
+      "message_index": 3,
+      "request_started_unix": 1789427284.8467822,
+      "sequence": 743,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "c874e98d252bc614c4b05fafc17c08195fe32c74ce69c6d63eb9040f546c8162",
+      "message_index": 45,
+      "request_started_unix": 1789427431.0320492,
+      "sequence": 796,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "88323b87009190f7f745d278f581250636cf57a7fda6279b2e029418348300c0",
+      "message_index": 17,
+      "request_started_unix": 1789427486.9608026,
+      "sequence": 814,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "57a8c5a77c81f80709f94b390b5a731fa309da2d6187b4a077c18049536cb3b5",
+      "message_index": 9,
+      "request_started_unix": 1789427554.6741908,
+      "sequence": 831,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "57a8c5a77c81f80709f94b390b5a731fa309da2d6187b4a077c18049536cb3b5",
+      "message_index": 32,
+      "request_started_unix": 1789427554.6741908,
+      "sequence": 831,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "aec8c07f5c582bdd9dd8890f9df6f2ee4a4dbe19051c49655b6206dcf8316ae8",
+      "message_index": 28,
+      "request_started_unix": 1789427605.2478158,
+      "sequence": 842,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "aec8c07f5c582bdd9dd8890f9df6f2ee4a4dbe19051c49655b6206dcf8316ae8",
+      "message_index": 31,
+      "request_started_unix": 1789427605.2478158,
+      "sequence": 842,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "845e5833d966eb2dbf73967619fe83161a9e689ad0f1eb2889151c8f2e4b23ed",
+      "message_index": 3,
+      "request_started_unix": 1789427633.2061238,
+      "sequence": 850,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "630e1f3a371b46074feb5a190cf3e5eafdf37618e168d1c79e244fb6faacb5dd",
+      "message_index": 25,
+      "request_started_unix": 1789427646.2501142,
+      "sequence": 853,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "630e1f3a371b46074feb5a190cf3e5eafdf37618e168d1c79e244fb6faacb5dd",
+      "message_index": 30,
+      "request_started_unix": 1789427646.2501142,
+      "sequence": 853,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "630e1f3a371b46074feb5a190cf3e5eafdf37618e168d1c79e244fb6faacb5dd",
+      "message_index": 33,
+      "request_started_unix": 1789427646.2501142,
+      "sequence": 853,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "096cd96eaee7dcfe39f2a834a498fe5a1437da8f87b83c54d9a784985e4e9ae2",
+      "message_index": 8,
+      "request_started_unix": 1789427680.8021343,
+      "sequence": 860,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "096cd96eaee7dcfe39f2a834a498fe5a1437da8f87b83c54d9a784985e4e9ae2",
+      "message_index": 13,
+      "request_started_unix": 1789427680.8021343,
+      "sequence": 860,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "096cd96eaee7dcfe39f2a834a498fe5a1437da8f87b83c54d9a784985e4e9ae2",
+      "message_index": 16,
+      "request_started_unix": 1789427680.8021343,
+      "sequence": 860,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    }
+  ],
+  "first_exact_exposures_by_text": {
+    "arc_replacement": 69
+  },
+  "first_exposures": [
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f6c24fe5f19f3b32fbf40689464cfcabf93ae33c73728979b8027ae2465dbb98",
+      "message_index": 23,
+      "request_started_unix": 1789424814.607253,
+      "sequence": 96,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "c0d2a47357a83061d06fa8633b04bc5a0968ce94431befd1bc79887dc19a03b6",
+      "message_index": 13,
+      "request_started_unix": 1789424838.5359142,
+      "sequence": 104,
+      "session_id": "ses_f5dfc62c9ffezNiArc6dvgGkzd"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fac08fd7757f137b36f1ce51c092a23b14ac92c7f8e1276f439aee3fdf35e07b",
+      "message_index": 9,
+      "request_started_unix": 1789424841.4797263,
+      "sequence": 105,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fac08fd7757f137b36f1ce51c092a23b14ac92c7f8e1276f439aee3fdf35e07b",
+      "message_index": 12,
+      "request_started_unix": 1789424841.4797263,
+      "sequence": 105,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2febbd0f005fae1a39245bf309f3f43ce4cc124a93831ef8cf97afc7511b6e64",
+      "message_index": 19,
+      "request_started_unix": 1789424978.7847161,
+      "sequence": 126,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f11601e99d269684d4a54d117af3fddfdd1d8ba2340c5565960bbdc29a46b218",
+      "message_index": 3,
+      "request_started_unix": 1789424987.8427432,
+      "sequence": 127,
+      "session_id": "ses_f5dfc62c9ffezNiArc6dvgGkzd"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f11601e99d269684d4a54d117af3fddfdd1d8ba2340c5565960bbdc29a46b218",
+      "message_index": 24,
+      "request_started_unix": 1789424987.8427432,
+      "sequence": 127,
+      "session_id": "ses_f5dfc62c9ffezNiArc6dvgGkzd"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "5f0aedea44bc0c003ec691551f64bf18bf5df36a21c4446a288ce918c42a21c8",
+      "message_index": 5,
+      "request_started_unix": 1789424998.8435516,
+      "sequence": 131,
+      "session_id": "ses_f5dfc5ff5ffeWh0KTpYQ27n8XJ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "df90b84dfb4069097a4cda31642ba444c7300d98749ab5b0f91c66d4c1e2814a",
+      "message_index": 8,
+      "request_started_unix": 1789425006.7493627,
+      "sequence": 133,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "df90b84dfb4069097a4cda31642ba444c7300d98749ab5b0f91c66d4c1e2814a",
+      "message_index": 11,
+      "request_started_unix": 1789425006.7493627,
+      "sequence": 133,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f8afa79f7cf6869cbf1d68f50c21ca3e406ae398973d387bb5ba7f69043f3bcf",
+      "message_index": 19,
+      "request_started_unix": 1789425056.2803302,
+      "sequence": 145,
+      "session_id": "ses_f5dfc62fcffeSyQ3GT2fsAjN75"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3a87c86efbe762f76c44387354bc7b518cfd9f44152221a162f3532a8e878fc8",
+      "message_index": 6,
+      "request_started_unix": 1789425084.2809849,
+      "sequence": 151,
+      "session_id": "ses_f5dfc62fcffeSyQ3GT2fsAjN75"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3a87c86efbe762f76c44387354bc7b518cfd9f44152221a162f3532a8e878fc8",
+      "message_index": 9,
+      "request_started_unix": 1789425084.2809849,
+      "sequence": 151,
+      "session_id": "ses_f5dfc62fcffeSyQ3GT2fsAjN75"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "708c3567cf042eaac9e56b255168ca894d19ae5a165c766d1e5bbcf20ce48c4f",
+      "message_index": 23,
+      "request_started_unix": 1789425092.7135072,
+      "sequence": 155,
+      "session_id": "ses_f5dfc61b2ffeT4dtVmJRBDzt8g"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3979fc08fa72d1a807a7910df639acc5cec1e0a3fb02c8f394c1c88e11f751a4",
+      "message_index": 22,
+      "request_started_unix": 1789425143.5538807,
+      "sequence": 163,
+      "session_id": "ses_f5dfc6195ffemkZCkAb1w1i4wE"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "be37fb99cdfe0d3d330121797f4e351e7c38663f55913acc8f16be997a32a2d5",
+      "message_index": 20,
+      "request_started_unix": 1789425200.2880583,
+      "sequence": 176,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8c76b0c7924ff9f187338996c8c5c88e3252a209f509ea779763e3f59782ef4b",
+      "message_index": 3,
+      "request_started_unix": 1789425208.778778,
+      "sequence": 178,
+      "session_id": "ses_f5dfc5fdbffeO7OgT5cjiyPKum"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a62abc639e0820cfed6cf319a97473616798b79aff1bb4a8d64e8f44eb4a088f",
+      "message_index": 19,
+      "request_started_unix": 1789425219.8039753,
+      "sequence": 182,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a24f119bc0d6b9406cfe8788c8d8c61dd5d538b5a6fbfa37fd1547ae9de59894",
+      "message_index": 3,
+      "request_started_unix": 1789425230.404232,
+      "sequence": 184,
+      "session_id": "ses_f5dfc5ff4ffeCCCndhSGXAhEwV"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f48a1ed952a5f58c0ec3ce6f5c19944b976c9449f69eb22134210a0959b7c5a0",
+      "message_index": 6,
+      "request_started_unix": 1789425237.7785394,
+      "sequence": 186,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f48a1ed952a5f58c0ec3ce6f5c19944b976c9449f69eb22134210a0959b7c5a0",
+      "message_index": 9,
+      "request_started_unix": 1789425237.7785394,
+      "sequence": 186,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "f61da2e3b5b142cd12f74a5ca6afd89d48d94f18f75283871c6e7af3c0a2e8b5",
+      "message_index": 19,
+      "request_started_unix": 1789425254.0115666,
+      "sequence": 191,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fafbd2f7e4393b7f8da93fa55768391e017c489901949f4e7f9e508713c627cd",
+      "message_index": 6,
+      "request_started_unix": 1789425286.7745965,
+      "sequence": 199,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "fafbd2f7e4393b7f8da93fa55768391e017c489901949f4e7f9e508713c627cd",
+      "message_index": 9,
+      "request_started_unix": 1789425286.7745965,
+      "sequence": 199,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2aa42a12579b9b1272f02732119745cda8de1d5da6d0b161f032572489965629",
+      "message_index": 3,
+      "request_started_unix": 1789425310.9696717,
+      "sequence": 208,
+      "session_id": "ses_f5dfc5e18ffeo4dqH0E0TYSCdH"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "ce0fbb3461158058b260212a07dd540a8a03eb1bf981a1e47c2281a8acf6bf5e",
+      "message_index": 25,
+      "request_started_unix": 1789425336.0900233,
+      "sequence": 222,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "49efefaf533b8ddf051ce3fbfac32e0935d2229f31866c309753bb6ab713f03f",
+      "message_index": 6,
+      "request_started_unix": 1789425367.344221,
+      "sequence": 235,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "49efefaf533b8ddf051ce3fbfac32e0935d2229f31866c309753bb6ab713f03f",
+      "message_index": 12,
+      "request_started_unix": 1789425367.344221,
+      "sequence": 235,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "49efefaf533b8ddf051ce3fbfac32e0935d2229f31866c309753bb6ab713f03f",
+      "message_index": 15,
+      "request_started_unix": 1789425367.344221,
+      "sequence": 235,
+      "session_id": "ses_f5dfc62b7ffeIWHfJJOBy5lsLk"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "0e74e66c7dc25ce64d22d2d4456cff48b662f194d4f48cc43115da3316498ad5",
+      "message_index": 1,
+      "request_started_unix": 1789425409.615426,
+      "sequence": 252,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a087a18c658802b9ddd4f1689d39070e6098d0fea63ffcf8495aaf3be5b8d498",
+      "message_index": 35,
+      "request_started_unix": 1789425427.0029738,
+      "sequence": 256,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "7f684b830be1e8698211baf0b329f950a8151f49adb873e553b35cf6863ad2c6",
+      "message_index": 1,
+      "request_started_unix": 1789425447.6219995,
+      "sequence": 265,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "1b18c43ec91a81ac40bd32519bf63206d13a5d3b84dd1da17aeac93c6ab7ac7e",
+      "message_index": 33,
+      "request_started_unix": 1789425471.6688137,
+      "sequence": 272,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "16a6097a4c0f4ac70af977bd8201c3d2b6d9962e434a05e63384b44e3214cede",
+      "message_index": 1,
+      "request_started_unix": 1789425481.4883645,
+      "sequence": 276,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "3bc6d952e6b630da3cc9b7bbdda7e9973747d1ee7afc2217aeaa9a5b453e6836",
+      "message_index": 3,
+      "request_started_unix": 1789425522.097864,
+      "sequence": 294,
+      "session_id": "ses_f5dfc62b9ffev1oJhoNwzixB6R"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "bd7182cff62bf5403eb12df29abe86c14d76f9e1e0d08cdd378ede495fb4c4ec",
+      "message_index": 41,
+      "request_started_unix": 1789425595.0388513,
+      "sequence": 317,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "11e61b7c0ab37775c317056885cb83ce37d7146765525cddd7206fc4c1b5658d",
+      "message_index": 3,
+      "request_started_unix": 1789425601.3389654,
+      "sequence": 319,
+      "session_id": "ses_f5dfc62a8ffe6JAEAspqNRhnbC"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "5aaa4193766eb14a835d8f0d6c2f405728eb64f6e807b55f6c444840c713e7a7",
+      "message_index": 1,
+      "request_started_unix": 1789425615.7418127,
+      "sequence": 324,
+      "session_id": "ses_f5dfc6195ffemkZCkAb1w1i4wE"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8f0ded261f68589c07cce36e43db1e47c4f7f0cfe79c4f8005ba57b11013ef6d",
+      "message_index": 3,
+      "request_started_unix": 1789425639.7586286,
+      "sequence": 334,
+      "session_id": "ses_f5dfc6195ffemkZCkAb1w1i4wE"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "116acf1a3aa8fead7a017858f17bea3bdcb9afa5de04daa22109d29a49a17e57",
+      "message_index": 3,
+      "request_started_unix": 1789425741.468555,
+      "sequence": 372,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "116acf1a3aa8fead7a017858f17bea3bdcb9afa5de04daa22109d29a49a17e57",
+      "message_index": 40,
+      "request_started_unix": 1789425741.468555,
+      "sequence": 372,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "efde6d3c8cf87d4f30b871f1b6a78ce900a81f2ff13c0a8d0fab50e8a51c6a9f",
+      "message_index": 51,
+      "request_started_unix": 1789425744.319002,
+      "sequence": 373,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "cff92f30b4a348727083066dd94f0c84579ad58713f5069ef8649baf60968799",
+      "message_index": 3,
+      "request_started_unix": 1789425757.2117655,
+      "sequence": 379,
+      "session_id": "ses_f5dfc618effeEPxPL57SBcWTd0"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "abeea7b3a646a20ef7ebb3a2ab47edf408880f709a5abc1f8834d564927f9273",
+      "message_index": 1,
+      "request_started_unix": 1789425813.3907888,
+      "sequence": 406,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "f64746f6715484594cc475e170acfbc04df35e3b9aad185e8308a86d9e1c8092",
+      "message_index": 1,
+      "request_started_unix": 1789425851.2871566,
+      "sequence": 420,
+      "session_id": "ses_f5dfc5fdbffeO7OgT5cjiyPKum"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8494d7b16063e24cf7964f16169a76ad092b8228273c05f4ab3e854cd891ae70",
+      "message_index": 3,
+      "request_started_unix": 1789425857.4629345,
+      "sequence": 421,
+      "session_id": "ses_f5dfc62ceffefRwXqDI6Scd586"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "669faa3cb658db868365d6c0ded4cc2e3788ddf56cf9f602705d5e83960eb2c3",
+      "message_index": 55,
+      "request_started_unix": 1789426012.7266421,
+      "sequence": 471,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "5889e514569e7e31a9ae90294e29bfeecd1712645403aa3c4d32eaef47eb46d0",
+      "message_index": 34,
+      "request_started_unix": 1789426057.2564485,
+      "sequence": 479,
+      "session_id": "ses_f5dfc6189ffeX2JwFZ8ty5oAC7"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "86f5b49c8a115b1e01f909f84ae179ff8d425051b423e067aba918042ac0c150",
+      "message_index": 3,
+      "request_started_unix": 1789426079.7748203,
+      "sequence": 485,
+      "session_id": "ses_f5df0621effeHyJhl8V5YOme6K"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "273cfc5b8c1591313dd9301d729f1b20f4af1dd2f64d7a0d451020332eac13a8",
+      "message_index": 19,
+      "request_started_unix": 1789426185.667831,
+      "sequence": 510,
+      "session_id": "ses_f5deb52d9ffeyenOjAA4zzs2IH"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "700b83ec1a7a48177e0d1cb81f04aeb58bbe0570bb57115e7454413fa6158ed2",
+      "message_index": 3,
+      "request_started_unix": 1789426271.6646838,
+      "sequence": 538,
+      "session_id": "ses_f5deded5bffeRDZaVySCpsr6cj"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "dfc03d3a7c0c9b7eb56e87289f8d1d49eb59ccab4845dfd6b2a6470e65644a45",
+      "message_index": 53,
+      "request_started_unix": 1789426333.2002354,
+      "sequence": 550,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "aa4cbbb73cf1eaa15905cfa498cb03e807cfbdac1be856fb656f59d90dfeb9d5",
+      "message_index": 1,
+      "request_started_unix": 1789426357.4469404,
+      "sequence": 554,
+      "session_id": "ses_f5dfc618effeEPxPL57SBcWTd0"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "81ebbfae747a7c1d0f491b1f62b4de66ddefc0c8c73d0d8d70c92f85ff627c86",
+      "message_index": 3,
+      "request_started_unix": 1789426406.10489,
+      "sequence": 568,
+      "session_id": "ses_f5dee0522ffeLhC8XtffE1EjdY"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "a7059987faecb7a0ef3fd1b36333a93bc9681622342f62669655c93a406cea9b",
+      "message_index": 3,
+      "request_started_unix": 1789426544.6729226,
+      "sequence": 606,
+      "session_id": "ses_f5de90db2ffeAhy93TcOGsHLAF"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "9218c36920d4cf9e795d5497726467d6f01f856a0d05c1a819f9d6f8e70291eb",
+      "message_index": 3,
+      "request_started_unix": 1789426565.1047957,
+      "sequence": 618,
+      "session_id": "ses_f5de6e8f8ffeLUORCDp3bS4xuv"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "28d3dbf12569de61d5ecd1fab087ab3aa1ca873e532148bddf890928e69f929f",
+      "message_index": 3,
+      "request_started_unix": 1789426886.4564073,
+      "sequence": 675,
+      "session_id": "ses_f5de204e0ffeyv3BD9SAfVPabM"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "0e175bf503aea851839bf1c9e4bb73814de643a9fc3952818fb986966516f7d5",
+      "message_index": 1,
+      "request_started_unix": 1789426887.8554642,
+      "sequence": 676,
+      "session_id": "ses_f5deded5bffeRDZaVySCpsr6cj"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "4502844dbe37126d0a37f1986c3862500f909d2275c5bae554f90f4ed814b16f",
+      "message_index": 3,
+      "request_started_unix": 1789426944.2283323,
+      "sequence": 683,
+      "session_id": "ses_f5de69d1bffeAoQ2X1wnoxHTSq"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "9af5fd9b937aa4f15e2406842f2e5e9ce41c6e796610f7369bf47c6da1097d89",
+      "message_index": 3,
+      "request_started_unix": 1789426955.917378,
+      "sequence": 690,
+      "session_id": "ses_f5de7775dffenmEf0YgELNHnSb"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "ffc92edadbda7718068444efab9079e6e5f2fffb97067a3823faabbf8f98a7c8",
+      "message_index": 1,
+      "request_started_unix": 1789427092.24604,
+      "sequence": 710,
+      "session_id": "ses_f5dee0522ffeLhC8XtffE1EjdY"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "06329f99f093f036e156074d51e5eb15b135ea24402e933244701d59f0c20ae7",
+      "message_index": 18,
+      "request_started_unix": 1789427152.3513775,
+      "sequence": 720,
+      "session_id": "ses_f5de32773ffel2SDIf35Qhsba4"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2357c4d655eff88b518c4eb062f594ad0a0b0e28d8b541241cb03f8bfeb3e9be",
+      "message_index": 6,
+      "request_started_unix": 1789427195.8471076,
+      "sequence": 724,
+      "session_id": "ses_f5de32773ffel2SDIf35Qhsba4"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "2357c4d655eff88b518c4eb062f594ad0a0b0e28d8b541241cb03f8bfeb3e9be",
+      "message_index": 9,
+      "request_started_unix": 1789427195.8471076,
+      "sequence": 724,
+      "session_id": "ses_f5de32773ffel2SDIf35Qhsba4"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "8d4b49a4b2c5c492f306f733f8dcf021fe517bd0369f63a9c86d34c537f96ddb",
+      "message_index": 3,
+      "request_started_unix": 1789427284.8467822,
+      "sequence": 743,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "779592751e9fdedb109c23a229ced86dce7e2f0cfa533bdf2eab40d1975ecbd9",
+      "message_index": 1,
+      "request_started_unix": 1789427327.0553958,
+      "sequence": 758,
+      "session_id": "ses_f5de69d1bffeAoQ2X1wnoxHTSq"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "a2ccbcb09559009dc763539b1e0b9dc705f5acb46817df12567ae6e8c853e54b",
+      "message_index": 1,
+      "request_started_unix": 1789427341.5761917,
+      "sequence": 763,
+      "session_id": "ses_f5de90db2ffeAhy93TcOGsHLAF"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "30586ddefa1c9f99c664056cbaeae2dbef32077645682e4eab34616c91cbece9",
+      "message_index": 1,
+      "request_started_unix": 1789427404.8890064,
+      "sequence": 790,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "c874e98d252bc614c4b05fafc17c08195fe32c74ce69c6d63eb9040f546c8162",
+      "message_index": 45,
+      "request_started_unix": 1789427431.0320492,
+      "sequence": 796,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "f29fd7822adfd864c6b342f987d2bf7466913c174db2189519f5f964f6550211",
+      "message_index": 1,
+      "request_started_unix": 1789427431.6048477,
+      "sequence": 797,
+      "session_id": "ses_f5de7775dffenmEf0YgELNHnSb"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "88323b87009190f7f745d278f581250636cf57a7fda6279b2e029418348300c0",
+      "message_index": 17,
+      "request_started_unix": 1789427486.9608026,
+      "sequence": 814,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "57a8c5a77c81f80709f94b390b5a731fa309da2d6187b4a077c18049536cb3b5",
+      "message_index": 9,
+      "request_started_unix": 1789427554.6741908,
+      "sequence": 831,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "57a8c5a77c81f80709f94b390b5a731fa309da2d6187b4a077c18049536cb3b5",
+      "message_index": 32,
+      "request_started_unix": 1789427554.6741908,
+      "sequence": 831,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "aec8c07f5c582bdd9dd8890f9df6f2ee4a4dbe19051c49655b6206dcf8316ae8",
+      "message_index": 28,
+      "request_started_unix": 1789427605.2478158,
+      "sequence": 842,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "aec8c07f5c582bdd9dd8890f9df6f2ee4a4dbe19051c49655b6206dcf8316ae8",
+      "message_index": 31,
+      "request_started_unix": 1789427605.2478158,
+      "sequence": 842,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "845e5833d966eb2dbf73967619fe83161a9e689ad0f1eb2889151c8f2e4b23ed",
+      "message_index": 3,
+      "request_started_unix": 1789427633.2061238,
+      "sequence": 850,
+      "session_id": "ses_f5dfc61d4ffep9ElfDX14P72nz"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "630e1f3a371b46074feb5a190cf3e5eafdf37618e168d1c79e244fb6faacb5dd",
+      "message_index": 25,
+      "request_started_unix": 1789427646.2501142,
+      "sequence": 853,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "630e1f3a371b46074feb5a190cf3e5eafdf37618e168d1c79e244fb6faacb5dd",
+      "message_index": 30,
+      "request_started_unix": 1789427646.2501142,
+      "sequence": 853,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "630e1f3a371b46074feb5a190cf3e5eafdf37618e168d1c79e244fb6faacb5dd",
+      "message_index": 33,
+      "request_started_unix": 1789427646.2501142,
+      "sequence": 853,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "096cd96eaee7dcfe39f2a834a498fe5a1437da8f87b83c54d9a784985e4e9ae2",
+      "message_index": 8,
+      "request_started_unix": 1789427680.8021343,
+      "sequence": 860,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "096cd96eaee7dcfe39f2a834a498fe5a1437da8f87b83c54d9a784985e4e9ae2",
+      "message_index": 13,
+      "request_started_unix": 1789427680.8021343,
+      "sequence": 860,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": true,
+      "forwarded_body_sha256": "096cd96eaee7dcfe39f2a834a498fe5a1437da8f87b83c54d9a784985e4e9ae2",
+      "message_index": 16,
+      "request_started_unix": 1789427680.8021343,
+      "sequence": 860,
+      "session_id": "ses_f5dde0cdbffeBh8m16fdSm01IZ"
+    },
+    {
+      "completed_upstream_200": true,
+      "continuation": "arc_replacement",
+      "exact_text_part": false,
+      "forwarded_body_sha256": "9a88f361c7f44d0b2302646772ad1f2cb524918b1f5b5cb72aa1654d7d583a22",
+      "message_index": 1,
+      "request_started_unix": 1789427733.7134655,
+      "sequence": 865,
+      "session_id": "ses_f5de204e0ffeyv3BD9SAfVPabM"
+    }
+  ],
+  "first_exposures_by_text": {
+    "arc_replacement": 83
+  },
+  "first_session_position_exposures": 83,
+  "incomplete_capture_folders": 0,
+  "limitations": "Session/message-position deduplication can merge distinct compactions or split one retained message after history compaction. It is not a count of unique hook firings. The post-hook HTTP wire alone cannot show the pre-hook body; pair it with the exact plugin journal, source hash and synthetic smoke. A forwarded replacement proves endpoint exposure, not useful action.",
+  "request_count": 868,
+  "schema": "opencode-native-continuation-wire-audit-v1",
+  "source": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_native_continue_treatment_20260914_v1/text/http_capture"
+}

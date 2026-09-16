@@ -1,0 +1,80 @@
+{
+  "arms": {
+    "default": {
+      "captured_sessions": 31,
+      "groups": {
+        "known_no_rescue_session": {
+          "compactor|other|null": 2,
+          "root|other|null": 7,
+          "root|resumed|null": 4
+        },
+        "known_rescue_session": {
+          "compactor|other|null": 46,
+          "root|other|null": 116,
+          "root|other|{\"enable_thinking\":false}": 34,
+          "root|resumed|null": 134,
+          "root|resumed|{\"enable_thinking\":false}": 24
+        },
+        "unmapped_censored_or_auxiliary_session": {
+          "compactor|other|null": 28,
+          "other|other|{\"enable_thinking\":true}": 1,
+          "root|other|null": 66,
+          "root|other|{\"enable_thinking\":false}": 5,
+          "root|resumed|null": 48,
+          "root|resumed|{\"enable_thinking\":false}": 35
+        }
+      },
+      "known_no_rescue_resumed_root_false_count": 0,
+      "known_rescue_resumed_root_false_count": 24,
+      "mapped_terminal_task_sessions": 19,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1",
+      "unknown_resumed_root_false_count": 35
+    },
+    "matched": {
+      "captured_sessions": 30,
+      "groups": {
+        "known_no_rescue_session": {
+          "compactor|other|{\"enable_thinking\":false}": 1,
+          "root|other|null": 22
+        },
+        "known_rescue_session": {
+          "compactor|other|{\"enable_thinking\":false}": 35,
+          "root|other|null": 56,
+          "root|other|{\"enable_thinking\":false}": 21,
+          "root|resumed|null": 54,
+          "root|resumed|{\"enable_thinking\":false}": 198,
+          "root|resumed|{\"enable_thinking\":true}": 29
+        },
+        "unmapped_censored_or_auxiliary_session": {
+          "compactor|other|{\"enable_thinking\":false}": 69,
+          "other|other|{\"enable_thinking\":true}": 6,
+          "root|other|null": 91,
+          "root|other|{\"enable_thinking\":false}": 10,
+          "root|resumed|null": 59,
+          "root|resumed|{\"enable_thinking\":false}": 565,
+          "root|resumed|{\"enable_thinking\":true}": 18
+        }
+      },
+      "known_no_rescue_resumed_root_false_count": 0,
+      "known_rescue_resumed_root_false_count": 198,
+      "mapped_terminal_task_sessions": 14,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_matched_compaction_seed20260910_20260914_v1",
+      "unknown_resumed_root_false_count": 565
+    }
+  },
+  "created_unix": 1789450674.9048681,
+  "finding": {
+    "known_no_rescue_sessions_show_false_resumed_root": false,
+    "old_text_only_spillover_claim_supported": false,
+    "reason": "Both arms intentionally set build-agent thinking false during a same-session no-write rescue. The original rescue text is removed by compaction, so message-content classification cannot distinguish a rescued resumed root from policy spillover. No known no-rescue session emitted a false resumed-root request in either arm."
+  },
+  "limits": "Session membership identifies whether a terminal task ever entered rescue, not exact request-stage timing. Unmapped sessions include censored tasks and cannot be stage-classified from copied terminal records. This audit invalidates the earlier leakage inference; it does not attribute the one-seed score difference.",
+  "query_labels_read": false,
+  "schema": "opencode-c15-compaction-stage-aware-audit-v1",
+  "status": "corrected_label_free_session_join",
+  "supporting_native_fixture": {
+    "explicit": "docs/experiments/opencode_compaction_root_policy_probe_explicit_20260915.json",
+    "implicit": "docs/experiments/opencode_compaction_root_policy_probe_implicit_20260915.json",
+    "result": "OpenCode 1.18.21 restored both implicit and explicit root policies after a real synthetic overflow compaction cycle."
+  }
+}

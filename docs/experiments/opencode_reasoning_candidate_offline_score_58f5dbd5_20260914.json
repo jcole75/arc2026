@@ -1,0 +1,25 @@
+{
+  "schema": "opencode-reasoning-uncommitted-candidate-offline-host-score-v1",
+  "task_id": "58f5dbd5",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1",
+  "evaluation": "offline counterfactual on exposed ARC-AGI-2 public30 task; not a returned run output",
+  "candidate_source_sha256": "815f0dda9f51d52fc8ac4197ebd8310b946628519b6c21249279bc987b94db38",
+  "training_receipt_path": "docs/experiments/opencode_reasoning_fence_58f5dbd5_20260914.json",
+  "training_receipt_sha256": "70ec0a4a7745c3361bbdb26b6962f78194e5de26e8e2034a501e7973a61bd480",
+  "training_passes": true,
+  "training_pair_count": 3,
+  "query_input_source": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_prepared/bundle/challenges.json",
+  "query_input_source_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "host_solution_source": "data/arc-agi-2_evaluation_solutions.json",
+  "host_solution_source_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+  "sandbox": "Bubblewrap unshared user/network/PID/IPC/UTS; read-only /usr and /etc; only candidate source and one query input bound in /workspace; solution file remained outside sandbox",
+  "prediction_shape": [
+    19,
+    13
+  ],
+  "prediction_sha256": "35c9e1a7130881f8ee609236f69c9f4c4631fbd284341879d77e6d9699712ab4",
+  "host_exact_match": true,
+  "host_top1_query_hits": 1,
+  "host_top2_query_hits": 1,
+  "note": "The candidate was never submitted in the timed run. This receipt does not establish an online score gain or charged completion time."
+}

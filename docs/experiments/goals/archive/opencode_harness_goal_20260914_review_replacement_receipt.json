@@ -1,0 +1,11 @@
+{
+  "updated_at": "2026-09-14T14:20:51.857556+00:00",
+  "request": "give me an updated goal based on the review",
+  "prior_archive": "docs/experiments/goals/archive/opencode_harness_goal_20260914_before_review_based_replacement.md",
+  "prior_sha256": "529f3f3fcca0ea45f2290e9e67005ab2e14a1c083ea3b63eaecf288169a36100",
+  "active_goal_file": "/home/jcole75/.codex/attachments/7f9e0057-30ed-47ee-a34d-120910ab4100/goal-objective.md",
+  "replacement_file": "docs/experiments/opencode_harness_optimization_goal_20260914_pro_revised.md",
+  "replacement_sha256": "c57179e2b43242dd2280a08975c886173c6965f5e2e0c4258899182f1b604302",
+  "semantic_audit_scope": "full automatic census, bounded explicit content review; exhaustive backlog mandate superseded",
+  "goal_status": "existing active goal continues through its file pointer"
+}

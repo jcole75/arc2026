@@ -1,0 +1,343 @@
+{
+  "schema": "teacher-analysis-9b-final-v1",
+  "run_id": "opencode_teacher_analysis_to_9b_random15_20260909_hashfix1",
+  "status": "completed",
+  "terminal_scope": "all15tasks23queries returned; protocol-rejected queryrows remain zero",
+  "top1_points": 2.0,
+  "top2_points": 2.0,
+  "task_count": 15,
+  "query_count": 23,
+  "top2_percent": 13.333333333333334,
+  "coder_startup_inclusive_seconds": 2738.6239359378815,
+  "teacher_startup_inclusive_seconds": 771.322264,
+  "pipeline_startup_inclusive_seconds": 3509.9461999378814,
+  "official_equivalent_points_per_hour": 2.0513134931035197,
+  "tokens": {
+    "coder_raw_step_finish": {
+      "total": 102570557,
+      "prompt_including_cache": 101385902,
+      "completion": 1184655,
+      "cache_read": 0,
+      "cache_write": 0,
+      "steps": 1611
+    },
+    "teacher_total": 582720,
+    "pipeline_total": 103153277,
+    "step_token_arithmetic_mismatches": 0,
+    "basis": "Unique step_finish event partIDs per task, including cache token accounting; failed-closed task raw traces included. Does not include requests without a step_finish event."
+  },
+  "tasks": [
+    {
+      "task_id": "8e5c0c38",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=480/484 accuracy=0.9917 first_differences=[row,column,expected,actual][[5, 15, 8, 6], [6, 16, 6, 8], [6, 18, 6, 8], [7, 18, 6, 8]]\ntraining pair 1: MISMATCH matched=465/484 accuracy=0.9607 first_differences=[row,column,expected,actual][[2, 18, 2, 0], [3, 13, 0, 2], [3, 15, 2, 0], [4, 7, 8, 0], [4, 15, 2, 0], [4, 19, 2, 0], [5, 5, 0, 8], [5, 6, 8, 0], [5, 18, 2, 0], [6, 5, 0, 8], [6, 6, 8, 0], [6, 17, 2, 0]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 1003336,
+        "prompt_including_cache": 979110,
+        "completion": 24226,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 17
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "6e4f6532",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "Summary of findings for the ARC 8/9 transformation puzzle:\n\nTraining pairs: 2\n  - Train 0: 13x26 grid, isolated 9s at (3,18),(5,9),(6,9)\n  - Train 1: 26x26 grid\n\nKey patterns learned:\n  1. Frame column colors are preserved across transformation\n  2. Isolated 9s (not 8-adjacent) remain as 9s\n  3. 8-cell clusters rearrange around isolated 9 target positions\n  4. Total 8-cell count is preserved\n  5. Objects maintain shape in cluster form during transformation\n\nImplementation challenges:\n  - Exact position mapping of 8-cells is unclear\n  - Shape preservation across region swap not fully determined\n  - Complex 2D transformation requires more data or heuristics\n\nThe transformation appears to be environment-specific\nand may need pattern matching beyond simple rules.\n\nTraceback (most recent call last):\n  File \"/workspace/tests.py\", line 9, in <module>\n    from solver import transform\nImportError: cannot import name 'transform' from 'solver' (/workspace/solver.py)",
+      "raw_event_usage": {
+        "total": 5698658,
+        "prompt_including_cache": 5618168,
+        "completion": 80490,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 91
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "queries": 1,
+      "top1_points": 1.0,
+      "top2_points": 1.0,
+      "training_ok": true,
+      "protocol_clean": true,
+      "record_error": null,
+      "raw_event_usage": {
+        "total": 184714,
+        "prompt_including_cache": 182519,
+        "completion": 2195,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 4
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "16b78196",
+      "queries": 1,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=881/900 accuracy=0.9789 first_differences=[row,column,expected,actual][[11, 4, 1, 2], [11, 6, 1, 2], [11, 8, 1, 2], [12, 5, 1, 2], [12, 7, 1, 2], [13, 4, 2, 0], [13, 8, 2, 0], [14, 5, 2, 0], [14, 7, 2, 0], [15, 6, 2, 0], [23, 18, 3, 0], [23, 19, 3, 0]]\ntraining pair 1: MISMATCH matched=856/900 accuracy=0.9511 first_differences=[row,column,expected,actual][[12, 10, 1, 0], [13, 10, 1, 0], [13, 11, 1, 0], [14, 9, 1, 0], [14, 10, 1, 0], [14, 11, 1, 0], [14, 12, 1, 0], [15, 9, 1, 0], [15, 10, 3, 0], [15, 11, 3, 0], [15, 12, 1, 0], [16, 9, 3, 0]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 8462304,
+        "prompt_including_cache": 8309288,
+        "completion": 153016,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 129
+      },
+      "raw_errors": {
+        "ContextOverflowError": 1
+      }
+    },
+    {
+      "task_id": "7b3084d4",
+      "queries": 1,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=10/36 accuracy=0.2778 first_differences=[row,column,expected,actual][[0, 0, 5, 9], [0, 2, 7, 9], [0, 3, 9, 0], [0, 4, 9, 0], [0, 5, 9, 0], [1, 0, 7, 9], [1, 1, 7, 9], [1, 4, 9, 0], [1, 5, 9, 0], [2, 0, 7, 9], [2, 1, 4, 9], [2, 2, 7, 9]]\ntraining pair 1: MISMATCH matched=79/100 accuracy=0.7900 first_differences=[row,column,expected,actual][[2, 4, 7, 0], [2, 5, 7, 0], [3, 7, 6, 0], [4, 2, 3, 7], [4, 7, 6, 0], [5, 0, 3, 0], [5, 1, 3, 0], [5, 3, 3, 0], [5, 4, 3, 0], [5, 5, 6, 0], [5, 6, 6, 0], [5, 8, 6, 0]]\ntraining pair 2: MISMATCH matched=0/16 accuracy=0.0000 first_differences=[row,column,expected,actual][[0, 0, 5, 2], [0, 1, 7, 2], [0, 2, 7, 6], [0, 3, 8, 6], [1, 0, 7, 2], [1, 1, 8, 0], [1, 2, 8, 6], [1, 3, 8, 6], [2, 0, 6, 0], [2, 1, 6, 0], [2, 2, 8, 0], [2, 3, 2, 0]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 3234098,
+        "prompt_including_cache": 3184222,
+        "completion": 49876,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 44
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": true,
+      "protocol_clean": true,
+      "record_error": null,
+      "raw_event_usage": {
+        "total": 8953772,
+        "prompt_including_cache": 8853013,
+        "completion": 100759,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 145
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "2d0172a1",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=90/132 accuracy=0.6818 first_differences=[row,column,expected,actual][[0, 9, 3, 4], [0, 10, 3, 4], [0, 11, 3, 4], [1, 8, 4, 3], [1, 11, 3, 4], [2, 2, 4, 3], [2, 3, 4, 3], [2, 4, 4, 3], [2, 5, 4, 3], [2, 6, 4, 3], [2, 8, 4, 3], [2, 11, 3, 4]]\ntraining pair 2: MISMATCH matched=32/35 accuracy=0.9143 first_differences=[row,column,expected,actual][[2, 2, 9, 4], [3, 2, 4, 9], [4, 2, 9, 4]]\ntraining pair 3: MISMATCH matched=80/99 accuracy=0.8081 first_differences=[row,column,expected,actual][[2, 2, 4, 2], [2, 3, 4, 2], [2, 4, 4, 2], [2, 5, 4, 2], [2, 6, 4, 2], [3, 2, 4, 2], [3, 6, 4, 2], [4, 2, 4, 2], [4, 4, 4, 2], [4, 5, 2, 4], [4, 6, 4, 2], [4, 8, 4, 2]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 11078100,
+        "prompt_including_cache": 10976008,
+        "completion": 102092,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 167
+      },
+      "raw_errors": {
+        "ContextOverflowError": 1
+      }
+    },
+    {
+      "task_id": "58490d8a",
+      "queries": 1,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 1: MISMATCH matched=82/84 accuracy=0.9762 first_differences=[row,column,expected,actual][[3, 3, 8, 0], [5, 7, 3, 0]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 9450604,
+        "prompt_including_cache": 9341382,
+        "completion": 109222,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 143
+      },
+      "raw_errors": {
+        "ContextOverflowError": 1
+      }
+    },
+    {
+      "task_id": "981571dc",
+      "queries": 1,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining pair 3: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 48991,
+        "prompt_including_cache": 48636,
+        "completion": 355,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 1
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "8f3a5a89",
+      "queries": 1,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=189/256 accuracy=0.7383 first_differences=[row,column,expected,actual][[0, 0, 7, 8], [0, 1, 7, 8], [0, 2, 7, 8], [0, 3, 7, 8], [0, 4, 7, 8], [0, 7, 8, 7], [0, 10, 8, 1], [0, 11, 8, 1], [1, 0, 7, 8], [1, 7, 8, 7], [1, 10, 8, 1], [1, 11, 8, 1]]\ntraining pair 1: MISMATCH matched=81/100 accuracy=0.8100 first_differences=[row,column,expected,actual][[0, 0, 7, 8], [0, 1, 7, 8], [0, 2, 7, 8], [0, 7, 7, 8], [0, 8, 7, 8], [0, 9, 7, 8], [1, 0, 7, 8], [2, 0, 7, 8], [6, 0, 7, 8], [6, 9, 7, 8], [7, 0, 7, 8], [7, 9, 7, 8]]\ntraining pair 2: MISMATCH matched=335/400 accuracy=0.8375 first_differences=[row,column,expected,actual][[0, 0, 7, 8], [0, 1, 7, 8], [0, 2, 7, 8], [0, 3, 7, 8], [0, 4, 7, 8], [0, 5, 7, 8], [0, 6, 7, 8], [0, 7, 7, 8], [0, 8, 7, 8], [0, 9, 7, 8], [0, 10, 7, 8], [0, 14, 7, 8]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 3049090,
+        "prompt_including_cache": 3017803,
+        "completion": 31287,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 43
+      },
+      "raw_errors": {
+        "ContextOverflowError": 1
+      }
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=20/25 accuracy=0.8000 first_differences=[row,column,expected,actual][[1, 0, 6, 2], [2, 0, 2, 0], [2, 4, 0, 2], [3, 0, 2, 0], [3, 4, 0, 2]]\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 4196971,
+        "prompt_including_cache": 4150068,
+        "completion": 46903,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 59
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "faa9f03d",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": null,
+      "protocol_clean": false,
+      "record_error": "single-view whole-task result failed closed: record_0_unclean_or_not_task_grouped,record_1_unclean_or_not_task_grouped",
+      "raw_event_usage": {
+        "total": 15439950,
+        "prompt_including_cache": 15234049,
+        "completion": 205901,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 260
+      },
+      "raw_errors": {
+        "ContextOverflowError": 2
+      }
+    },
+    {
+      "task_id": "88bcf3b4",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": true,
+      "protocol_clean": true,
+      "record_error": null,
+      "raw_event_usage": {
+        "total": 3148080,
+        "prompt_including_cache": 3099119,
+        "completion": 48961,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 46
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "db695cfb",
+      "queries": 1,
+      "top1_points": 1.0,
+      "top2_points": 1.0,
+      "training_ok": true,
+      "protocol_clean": true,
+      "record_error": null,
+      "raw_event_usage": {
+        "total": 210165,
+        "prompt_including_cache": 207449,
+        "completion": 2716,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 14
+      },
+      "raw_errors": {}
+    },
+    {
+      "task_id": "a32d8b75",
+      "queries": 2,
+      "top1_points": 0.0,
+      "top2_points": 0.0,
+      "training_ok": false,
+      "protocol_clean": true,
+      "record_error": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR IndexError: list index out of range\ntraining pair 1: ERROR IndexError: list index out of range\ntraining pair 2: ERROR IndexError: list index out of range\n\ntraining verification failed",
+      "raw_event_usage": {
+        "total": 28411724,
+        "prompt_including_cache": 28185068,
+        "completion": 226656,
+        "cache_read": 0,
+        "cache_write": 0,
+        "steps": 448
+      },
+      "raw_errors": {
+        "ContextOverflowError": 1
+      }
+    }
+  ],
+  "source_sha256": {
+    "panel": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "submission": "e9275d774114a281869efc67cd96a5a82df0245cfeb1d5cc6b2a2e0b869ddec8",
+    "solutions": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+    "records": "88de35f4256e86548b9127d7f84e82acb586f9b42d20177f5b3a5e65ca3ba33c",
+    "event_logs": {
+      "coder9/scratch/scratch_8e5c0c38/.sandbox/solver.events.jsonl": "159a380ab4c70dcd00df5da2b01e55b5acaa5a03056a2213d762147642398799",
+      "coder9/scratch/scratch_6e4f6532/.sandbox/solver.events.jsonl": "4d937f538f93d6afbcf6ac40f115437b66537ee657f7beeda3b9b479ec4b3e46",
+      "coder9/scratch/scratch_aa4ec2a5/.sandbox/solver.events.jsonl": "ba313047344774f9dc34575128502c76a9465bfc5d8ab0c94684fbc16643884d",
+      "coder9/scratch/scratch_16b78196/.sandbox/solver.events.jsonl": "53be6e36c421ebbd3c950175394767f970e82627995ed6283bdea31ee02cc20a",
+      "coder9/scratch/scratch_7b3084d4/.sandbox/solver.events.jsonl": "e2563bdb8a5832de9c8aa5695d65b3b708732b1baac41ce431ddee346db58192",
+      "coder9/scratch/scratch_dd6b8c4b/.sandbox/solver.events.jsonl": "b41f449c6a9e00926f2f99b4793c6b771d6e2d1ba59e0fba4b856999e1f120a0",
+      "coder9/scratch/scratch_2d0172a1/.sandbox/solver.events.jsonl": "8d9c6351e6b855cbc760c76e17071cddcf5a9ceecd1b56318da2b9e343fc5f08",
+      "coder9/scratch/scratch_58490d8a/.sandbox/solver.events.jsonl": "b689d26e9e922986521d9b60c1f9aedbbb75832729a482dc77a900d4ca561163",
+      "coder9/scratch/scratch_981571dc/.sandbox/solver.events.jsonl": "f164bda60a6b69dae74ad91922ec46f73bfe7ea2910d3404ce9940a0e383e61a",
+      "coder9/scratch/scratch_8f3a5a89/.sandbox/solver.events.jsonl": "c8d36712911496aaa49cf6d067718c270f71a098626cb2f7d93ded4050a34f27",
+      "coder9/scratch/scratch_4c7dc4dd/.sandbox/solver.events.jsonl": "9bbe7164b19b25bd67e32b176634307325a36e4cb2f5f7a79ef2e108e28717c1",
+      "coder9/scratch/scratch_faa9f03d/.sandbox/solver.events.jsonl": "818a71953d2a5430929bed2e301026d4131518916e70083b8138226104c398b5",
+      "coder9/scratch/scratch_88bcf3b4/.sandbox/solver.events.jsonl": "967a6edfe2e9d59b6aa0bbc5c0c3619486584d0b1b318f920d708b9c4d1df4d0",
+      "coder9/scratch/scratch_db695cfb/.sandbox/solver.events.jsonl": "37ee1357d0376369f0df537cb2b90aa76c44265622e2dee078b494e7295e77b3",
+      "coder9/scratch/scratch_a32d8b75/.sandbox/solver.events.jsonl": "67532f2abb631788e7c2826d059663ccf64e3911479d198a08a3733064f8f805"
+    }
+  },
+  "limitations": [
+    "Fixed publicrandom15 includes six previously disclosed exposure IDs, not confirmation.",
+    "Teacher notes include14unfinishedanalyses,1natural final.",
+    "One task rejected by protocol checker; suspected network falsepositive audited separately, canonical predictions unchanged.",
+    "No task/run timeout was imposed on this9Bpilot; final stop natural.",
+    "Serving context/precision differs from27Bcontrol; practicalpipelinecomparison."
+  ]
+}

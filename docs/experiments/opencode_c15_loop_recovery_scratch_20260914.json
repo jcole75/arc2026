@@ -1,0 +1,1455 @@
+{
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1",
+  "schema": "opencode-c15-loop-recovery-scratch-v1",
+  "scope": "Six copied recovery-stage scratch trees only; HTTP root/helper content is separate.",
+  "tasks": [
+    {
+      "complete_in_host_score": true,
+      "deduplicated_tool_calls": 21,
+      "files": [
+        {
+          "bytes": 63,
+          "path": ".config/opencode/.gitignore",
+          "sha256": "663a068e76d264d0bc6740f5450b6c4193c7b41ecf5e0dc222485b8a17404d95"
+        },
+        {
+          "bytes": 50,
+          "path": ".config/opencode/opencode.jsonc",
+          "sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61"
+        },
+        {
+          "bytes": 90310,
+          "path": ".local/share/opencode/log/opencode.log",
+          "sha256": "b871c47509d85352d8d60981f24ed9cc677f3214fbc38d624b7d89d6128594d5"
+        },
+        {
+          "bytes": 2080768,
+          "path": ".local/share/opencode/opencode.db",
+          "sha256": "5377d8a87b7dadc32a90ac51515063ebdde9be9c689f9711ee20a207b73a6891"
+        },
+        {
+          "bytes": 65536,
+          "path": ".local/share/opencode/opencode.db-shm",
+          "sha256": "d5c86b15ced2ce0d577d974cced9fde0f5c2669d7c502e7f28807334a075fb43"
+        },
+        {
+          "bytes": 4148872,
+          "path": ".local/share/opencode/opencode.db-wal",
+          "sha256": "b5155f6ebbdfdb9978e05312fdf33f9fdf1659de5567fc60e82677d981010b70"
+        },
+        {
+          "bytes": 83406,
+          "path": ".sandbox/first_candidate_thinking_repair.events.jsonl",
+          "sha256": "af332251735cb25c1187a90abe138ac68cbf8215cbf1d4d1f554a9f04879705e"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/first_candidate_thinking_repair.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 1522,
+          "path": ".sandbox/loopback_proxy.py",
+          "sha256": "98fa46b9d40a86e845958dfeac39e373a2c86afac26f5fb300db2c938ba7334e"
+        },
+        {
+          "bytes": 80676,
+          "path": ".sandbox/no_write_rescue.events.jsonl",
+          "sha256": "c48cb7f93ef7346e98250fc884ec254a4a3469e1d7f5c50d5f657ebaafa85402"
+        },
+        {
+          "bytes": 116090,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "7300113d075d3ac3cb79ede65fe5e5953b28ac46a888eec7081f129fd5b443b5"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 83406,
+          "path": ".sandbox/opencode.events.jsonl",
+          "sha256": "af332251735cb25c1187a90abe138ac68cbf8215cbf1d4d1f554a9f04879705e"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.raw.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 83406,
+          "path": ".sandbox/opencode.raw.stdout",
+          "sha256": "af332251735cb25c1187a90abe138ac68cbf8215cbf1d4d1f554a9f04879705e"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 32302,
+          "path": ".sandbox/solver.events.jsonl",
+          "sha256": "4fcc95ef6813e7278cc165b510871fb6d6db4d3794a3b605da87072efb71f055"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/solver.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".training-repl.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 3,
+          "path": ".training-repl.pid",
+          "sha256": "8bcbb4c131df56f7c79066016241cc4bdf4e58db55c4f674e88b22365bd2e2ad"
+        },
+        {
+          "bytes": 1341,
+          "path": "README.md",
+          "sha256": "088761addd25a8822a550c58a83560626c166320c61f6180904761405853a0b4"
+        },
+        {
+          "bytes": 6993,
+          "path": "__pycache__/arc_rlm_support.cpython-310.pyc",
+          "sha256": "596b69a33407abe3476d9fdeb24d14656259218575524be965cffe72d619fcfc"
+        },
+        {
+          "bytes": 6140,
+          "path": "__pycache__/solver.cpython-310.pyc",
+          "sha256": "c0077347e2a22a994b6e2a252a56239b112409d3308acef1bede2402c5572e75"
+        },
+        {
+          "bytes": 1211,
+          "path": "analyze1.py",
+          "sha256": "2856d902b2ded62e6041b27cd6f7da8f1c063168722d6dc1eccfbb2e8d2efc07"
+        },
+        {
+          "bytes": 4973,
+          "path": "analyze2.py",
+          "sha256": "e631b028a4283e3436a0065ce51dd16ae4affe8bef8d9f07903c35c55d01292d"
+        },
+        {
+          "bytes": 8078,
+          "path": "arc_data.json",
+          "sha256": "265d735eaf3695cec973134e2fe1fe23dd9aa8890e587fb7ee62f9068b3c6b60"
+        },
+        {
+          "bytes": 8983,
+          "path": "arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        {
+          "bytes": 5004,
+          "path": "arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        {
+          "bytes": 262,
+          "path": "autonomous-artifact-contract.txt",
+          "sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b"
+        },
+        {
+          "bytes": 1143,
+          "path": "opencode.json",
+          "sha256": "2e045ef8e06e9c1b8df4867e5dc42c49aa03482904bf71d0f40ed47868f28085"
+        },
+        {
+          "bytes": 255,
+          "path": "rlm_config.json",
+          "sha256": "cbed082f91f7d6fce90c9f1e103886a48367ad935244a5dd68994a66e079e48a"
+        },
+        {
+          "bytes": 3166,
+          "path": "solver.py",
+          "sha256": "d4ad57fc897673afcf9b5cdd3df1c82f2591bac4af331dd4b9e5c4f8479416cd"
+        },
+        {
+          "bytes": 2508,
+          "path": "tests.py",
+          "sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+        },
+        {
+          "bytes": 35145,
+          "path": "training_repl_journal.jsonl",
+          "sha256": "1eaf6eacbf3e354989f349cac3b5036dc088ff397a0d7d682bd3c321cbc98fed"
+        },
+        {
+          "bytes": 0,
+          "path": "training_repl_server.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "query_count": 2,
+      "stage_bytes": 116090,
+      "stage_event_lines": 69,
+      "stage_path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+      "stage_sha256": "7300113d075d3ac3cb79ede65fe5e5953b28ac46a888eec7081f129fd5b443b5",
+      "stage_span_seconds_observed": 1203.101,
+      "step_finish_reasons": [
+        "tool-calls",
+        "stop",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "stop",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls"
+      ],
+      "task_id": "269e22fb",
+      "tool_rows": [
+        {
+          "bash_mentions_solver": false,
+          "line": 2,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 9,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 10,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 12,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 15,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 16,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 19,
+          "solver_target": false,
+          "status": "error",
+          "tool": "write"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 24,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "write"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 27,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 31,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "write"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 38,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 41,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 43,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 46,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 49,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 52,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 56,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 57,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 61,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 64,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 68,
+          "solver_target": true,
+          "status": "completed",
+          "tool": "write"
+        }
+      ],
+      "top2_hits": 2
+    },
+    {
+      "complete_in_host_score": false,
+      "deduplicated_tool_calls": 5,
+      "files": [
+        {
+          "bytes": 63,
+          "path": ".config/opencode/.gitignore",
+          "sha256": "663a068e76d264d0bc6740f5450b6c4193c7b41ecf5e0dc222485b8a17404d95"
+        },
+        {
+          "bytes": 50,
+          "path": ".config/opencode/opencode.jsonc",
+          "sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61"
+        },
+        {
+          "bytes": 35975,
+          "path": ".local/share/opencode/log/opencode.log",
+          "sha256": "f98a07babbc1ce52da2c93f6de86750b5146ae9dd9be48487febd07e04b36d6a"
+        },
+        {
+          "bytes": 909312,
+          "path": ".local/share/opencode/opencode.db",
+          "sha256": "e58404e69f779520e54cc8e993f9176823925fe062ed36e196bf86917b1c04d4"
+        },
+        {
+          "bytes": 65536,
+          "path": ".local/share/opencode/opencode.db-shm",
+          "sha256": "74811bdb2b139b5f5bf7dd110c053cdab47391ec5ae1cb98e717bbe04b068919"
+        },
+        {
+          "bytes": 4136512,
+          "path": ".local/share/opencode/opencode.db-wal",
+          "sha256": "6eee507d6da72eb06905f5b54c9ecb8753b3ba9a9a95421ecd01f8d20b481f5e"
+        },
+        {
+          "bytes": 1522,
+          "path": ".sandbox/loopback_proxy.py",
+          "sha256": "98fa46b9d40a86e845958dfeac39e373a2c86afac26f5fb300db2c938ba7334e"
+        },
+        {
+          "bytes": 58108,
+          "path": ".sandbox/no_write_rescue.events.jsonl",
+          "sha256": "18a75a7de89350010157b183754ca1766d7594513b191c8e76eaefc26188d8df"
+        },
+        {
+          "bytes": 33774,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "da1019247f440bf6970c16a4fb45319ff971377850b6ee759c94cc8ff436512d"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 33774,
+          "path": ".sandbox/opencode.events.jsonl",
+          "sha256": "da1019247f440bf6970c16a4fb45319ff971377850b6ee759c94cc8ff436512d"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.raw.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 33774,
+          "path": ".sandbox/opencode.raw.stdout",
+          "sha256": "da1019247f440bf6970c16a4fb45319ff971377850b6ee759c94cc8ff436512d"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 31330,
+          "path": ".sandbox/solver.events.jsonl",
+          "sha256": "106294a515e0971f472c20d20a725f6005c8a41a79af97f7cd1f8fa0da3990ce"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/solver.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".training-repl.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 3,
+          "path": ".training-repl.pid",
+          "sha256": "bb668ca95563216088b98a62557fa1e26802563f3919ac78ae30533bb9ed422c"
+        },
+        {
+          "bytes": 1341,
+          "path": "README.md",
+          "sha256": "088761addd25a8822a550c58a83560626c166320c61f6180904761405853a0b4"
+        },
+        {
+          "bytes": 6993,
+          "path": "__pycache__/arc_rlm_support.cpython-310.pyc",
+          "sha256": "08e5751a2d09870290d7bb1ece3d25e7ae9d7efc885b9fbd02be8a7d9cf46267"
+        },
+        {
+          "bytes": 3216,
+          "path": "arc_data.json",
+          "sha256": "24d472ba47e4ec86dccf19407933be9cecdd28239774da847314fe4be5a00a37"
+        },
+        {
+          "bytes": 8983,
+          "path": "arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        {
+          "bytes": 5004,
+          "path": "arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        {
+          "bytes": 262,
+          "path": "autonomous-artifact-contract.txt",
+          "sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b"
+        },
+        {
+          "bytes": 1143,
+          "path": "opencode.json",
+          "sha256": "2e045ef8e06e9c1b8df4867e5dc42c49aa03482904bf71d0f40ed47868f28085"
+        },
+        {
+          "bytes": 255,
+          "path": "rlm_config.json",
+          "sha256": "cbed082f91f7d6fce90c9f1e103886a48367ad935244a5dd68994a66e079e48a"
+        },
+        {
+          "bytes": 212,
+          "path": "solver.py",
+          "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+        },
+        {
+          "bytes": 2508,
+          "path": "tests.py",
+          "sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+        },
+        {
+          "bytes": 1912,
+          "path": "training_repl_journal.jsonl",
+          "sha256": "2bf24a5a91f53497f8a4c8ce9f4718bc15e5686355b29dfb71d6578407e33ed2"
+        },
+        {
+          "bytes": 0,
+          "path": "training_repl_server.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "query_count": 1,
+      "stage_bytes": 33774,
+      "stage_event_lines": 16,
+      "stage_path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+      "stage_sha256": "da1019247f440bf6970c16a4fb45319ff971377850b6ee759c94cc8ff436512d",
+      "stage_span_seconds_observed": 777.978,
+      "step_finish_reasons": [
+        "length",
+        "stop",
+        "tool-calls",
+        "tool-calls"
+      ],
+      "task_id": "271d71e2",
+      "tool_rows": [
+        {
+          "bash_mentions_solver": false,
+          "line": 8,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 9,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 12,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 13,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 14,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        }
+      ],
+      "top2_hits": 0
+    },
+    {
+      "complete_in_host_score": false,
+      "deduplicated_tool_calls": 1,
+      "files": [
+        {
+          "bytes": 63,
+          "path": ".config/opencode/.gitignore",
+          "sha256": "663a068e76d264d0bc6740f5450b6c4193c7b41ecf5e0dc222485b8a17404d95"
+        },
+        {
+          "bytes": 50,
+          "path": ".config/opencode/opencode.jsonc",
+          "sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61"
+        },
+        {
+          "bytes": 241231,
+          "path": ".local/share/opencode/log/opencode.log",
+          "sha256": "458fcf2887345ff3ebd73e6dff04ad1bdd1e0bc9d4e2fe0beb2ecbaf37b641e2"
+        },
+        {
+          "bytes": 3387392,
+          "path": ".local/share/opencode/opencode.db",
+          "sha256": "d59606a9bb13ee8182419a0298ced53758dbe998ec75c35102b205c843c5781a"
+        },
+        {
+          "bytes": 65536,
+          "path": ".local/share/opencode/opencode.db-shm",
+          "sha256": "8d10bb1b43a43bf0d56790e8450fda0880281a10103ba8922b8d65f4ed3c11f8"
+        },
+        {
+          "bytes": 4157112,
+          "path": ".local/share/opencode/opencode.db-wal",
+          "sha256": "2a2a6089a2dc2868421f86211b302ed18b4a323d5dd1d96a9fd10cd00c0bcda8"
+        },
+        {
+          "bytes": 1522,
+          "path": ".sandbox/loopback_proxy.py",
+          "sha256": "98fa46b9d40a86e845958dfeac39e373a2c86afac26f5fb300db2c938ba7334e"
+        },
+        {
+          "bytes": 389161,
+          "path": ".sandbox/no_write_rescue.events.jsonl",
+          "sha256": "2cecef8c3c929e13e0538361a202a3b582aea6f33de9da9ac75982057f7ff0a0"
+        },
+        {
+          "bytes": 9826,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "b2467422f05f09834b3aae9f2364d67b65252432bcb1ec00e50e246a14b1156d"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 9826,
+          "path": ".sandbox/opencode.events.jsonl",
+          "sha256": "b2467422f05f09834b3aae9f2364d67b65252432bcb1ec00e50e246a14b1156d"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.raw.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 9826,
+          "path": ".sandbox/opencode.raw.stdout",
+          "sha256": "b2467422f05f09834b3aae9f2364d67b65252432bcb1ec00e50e246a14b1156d"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 35141,
+          "path": ".sandbox/solver.events.jsonl",
+          "sha256": "eb4a152fb628b11dfa331882e105e658cf6ddb8414547e3db1a2d6ffd9669da0"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/solver.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".training-repl.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 3,
+          "path": ".training-repl.pid",
+          "sha256": "ff2ccb6ba423d356bd549ed4bfb76e96976a0dcde05a09996a1cdb9f83422ec4"
+        },
+        {
+          "bytes": 1341,
+          "path": "README.md",
+          "sha256": "088761addd25a8822a550c58a83560626c166320c61f6180904761405853a0b4"
+        },
+        {
+          "bytes": 6993,
+          "path": "__pycache__/arc_rlm_support.cpython-310.pyc",
+          "sha256": "04737fc438fe13717b09f6d940166ac2a62125f887b95f08587f124a79f87cd3"
+        },
+        {
+          "bytes": 5992,
+          "path": "arc_data.json",
+          "sha256": "bfa94574a61fdfe29a99f55d009addcdd20b5f620e8ca6b2e9931ce886a91662"
+        },
+        {
+          "bytes": 8983,
+          "path": "arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        {
+          "bytes": 5004,
+          "path": "arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        {
+          "bytes": 262,
+          "path": "autonomous-artifact-contract.txt",
+          "sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b"
+        },
+        {
+          "bytes": 1143,
+          "path": "opencode.json",
+          "sha256": "2e045ef8e06e9c1b8df4867e5dc42c49aa03482904bf71d0f40ed47868f28085"
+        },
+        {
+          "bytes": 255,
+          "path": "rlm_config.json",
+          "sha256": "cbed082f91f7d6fce90c9f1e103886a48367ad935244a5dd68994a66e079e48a"
+        },
+        {
+          "bytes": 212,
+          "path": "solver.py",
+          "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+        },
+        {
+          "bytes": 2508,
+          "path": "tests.py",
+          "sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+        },
+        {
+          "bytes": 76750,
+          "path": "training_repl_journal.jsonl",
+          "sha256": "c1e79de99569a18dd218ec13784e0d752685d1eb3ec6b00fa794971f3970118d"
+        },
+        {
+          "bytes": 0,
+          "path": "training_repl_server.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "query_count": 1,
+      "stage_bytes": 9826,
+      "stage_event_lines": 5,
+      "stage_path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+      "stage_sha256": "b2467422f05f09834b3aae9f2364d67b65252432bcb1ec00e50e246a14b1156d",
+      "stage_span_seconds_observed": 14.587,
+      "step_finish_reasons": [
+        "tool-calls"
+      ],
+      "task_id": "35ab12c3",
+      "tool_rows": [
+        {
+          "bash_mentions_solver": false,
+          "line": 3,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        }
+      ],
+      "top2_hits": 0
+    },
+    {
+      "complete_in_host_score": false,
+      "deduplicated_tool_calls": 5,
+      "files": [
+        {
+          "bytes": 63,
+          "path": ".config/opencode/.gitignore",
+          "sha256": "663a068e76d264d0bc6740f5450b6c4193c7b41ecf5e0dc222485b8a17404d95"
+        },
+        {
+          "bytes": 50,
+          "path": ".config/opencode/opencode.jsonc",
+          "sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61"
+        },
+        {
+          "bytes": 90276,
+          "path": ".local/share/opencode/log/opencode.log",
+          "sha256": "8474d37f90c7901328b39afdfd9b3025df9117db9741db865551646ef2837b1f"
+        },
+        {
+          "bytes": 1228800,
+          "path": ".local/share/opencode/opencode.db",
+          "sha256": "90daf2b9643b5a8b56cf123f4518e56df35edd89790cd11f4f58ec6bba904ff8"
+        },
+        {
+          "bytes": 65536,
+          "path": ".local/share/opencode/opencode.db-shm",
+          "sha256": "e83c3d114f5b78c6a0a07a9a4cd62244ee7d01fd70da828ad19ddc39882bc18e"
+        },
+        {
+          "bytes": 4132392,
+          "path": ".local/share/opencode/opencode.db-wal",
+          "sha256": "6ae7e3b7244fc972dc3e9101c0d0f2fd8f3f9e0fbc3acb510be0b6327ee9f6b4"
+        },
+        {
+          "bytes": 1522,
+          "path": ".sandbox/loopback_proxy.py",
+          "sha256": "98fa46b9d40a86e845958dfeac39e373a2c86afac26f5fb300db2c938ba7334e"
+        },
+        {
+          "bytes": 140214,
+          "path": ".sandbox/no_write_rescue.events.jsonl",
+          "sha256": "d5867f01151a0aabf62411cf2a925377ad0434c2b8701867f2e05fa6ba0536fe"
+        },
+        {
+          "bytes": 44315,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "5968f6d8e1fbfcd558c59530ebbcc773477b66272fd7c403b2cee6aeb57b019f"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 44315,
+          "path": ".sandbox/opencode.events.jsonl",
+          "sha256": "5968f6d8e1fbfcd558c59530ebbcc773477b66272fd7c403b2cee6aeb57b019f"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.raw.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 44315,
+          "path": ".sandbox/opencode.raw.stdout",
+          "sha256": "5968f6d8e1fbfcd558c59530ebbcc773477b66272fd7c403b2cee6aeb57b019f"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 36268,
+          "path": ".sandbox/solver.events.jsonl",
+          "sha256": "45a92c96c4d5e65a828eb4e0e18f5712969bfb9f0e2872860c5c733443be5b73"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/solver.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 1341,
+          "path": "README.md",
+          "sha256": "088761addd25a8822a550c58a83560626c166320c61f6180904761405853a0b4"
+        },
+        {
+          "bytes": 5060,
+          "path": "arc_data.json",
+          "sha256": "5508c7902b4e4e915bda48785dc16947815d2021ce10525734c82a8194c36fc8"
+        },
+        {
+          "bytes": 8983,
+          "path": "arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        {
+          "bytes": 5004,
+          "path": "arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        {
+          "bytes": 262,
+          "path": "autonomous-artifact-contract.txt",
+          "sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b"
+        },
+        {
+          "bytes": 1143,
+          "path": "opencode.json",
+          "sha256": "2e045ef8e06e9c1b8df4867e5dc42c49aa03482904bf71d0f40ed47868f28085"
+        },
+        {
+          "bytes": 255,
+          "path": "rlm_config.json",
+          "sha256": "cbed082f91f7d6fce90c9f1e103886a48367ad935244a5dd68994a66e079e48a"
+        },
+        {
+          "bytes": 212,
+          "path": "solver.py",
+          "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+        },
+        {
+          "bytes": 2508,
+          "path": "tests.py",
+          "sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+        }
+      ],
+      "query_count": 1,
+      "stage_bytes": 44315,
+      "stage_event_lines": 22,
+      "stage_path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+      "stage_sha256": "5968f6d8e1fbfcd558c59530ebbcc773477b66272fd7c403b2cee6aeb57b019f",
+      "stage_span_seconds_observed": 963.942,
+      "step_finish_reasons": [
+        "length",
+        "stop",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls"
+      ],
+      "task_id": "58f5dbd5",
+      "tool_rows": [
+        {
+          "bash_mentions_solver": false,
+          "line": 8,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 9,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "read"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 13,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 16,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 20,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        }
+      ],
+      "top2_hits": 0
+    },
+    {
+      "complete_in_host_score": true,
+      "deduplicated_tool_calls": 2,
+      "files": [
+        {
+          "bytes": 63,
+          "path": ".config/opencode/.gitignore",
+          "sha256": "663a068e76d264d0bc6740f5450b6c4193c7b41ecf5e0dc222485b8a17404d95"
+        },
+        {
+          "bytes": 50,
+          "path": ".config/opencode/opencode.jsonc",
+          "sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61"
+        },
+        {
+          "bytes": 147109,
+          "path": ".local/share/opencode/log/opencode.log",
+          "sha256": "4108b18925ec8e0a3f434e4bde3f09a8a6a9b51317f09dbd88a9e76ca5287378"
+        },
+        {
+          "bytes": 2461696,
+          "path": ".local/share/opencode/opencode.db",
+          "sha256": "4c256678bd7c35421565763516954b08b12925d5823bcd52b0e2a502c1b0e564"
+        },
+        {
+          "bytes": 65536,
+          "path": ".local/share/opencode/opencode.db-shm",
+          "sha256": "bf51066187b51f87b464d4f2717da081a23c71bf37b00b92bea5846f3f9897a1"
+        },
+        {
+          "bytes": 4161232,
+          "path": ".local/share/opencode/opencode.db-wal",
+          "sha256": "315c2047e1b4501429871c0bb39cf2b3fdd386045b21433c66d30379ba9c0004"
+        },
+        {
+          "bytes": 1,
+          "path": ".rlm-call-count",
+          "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "bytes": 0,
+          "path": ".rlm-request.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 1522,
+          "path": ".sandbox/loopback_proxy.py",
+          "sha256": "98fa46b9d40a86e845958dfeac39e373a2c86afac26f5fb300db2c938ba7334e"
+        },
+        {
+          "bytes": 406155,
+          "path": ".sandbox/no_write_rescue.events.jsonl",
+          "sha256": "bb4a39eb9cf85cf246e1a3dce7223857d11d87758d5a285602673de5a943eca6"
+        },
+        {
+          "bytes": 22570,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "b1223cf0d110042fc8222ca0a307278ff094373e8a2279c135d1bf42827aa8be"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 22570,
+          "path": ".sandbox/opencode.events.jsonl",
+          "sha256": "b1223cf0d110042fc8222ca0a307278ff094373e8a2279c135d1bf42827aa8be"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.raw.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 22570,
+          "path": ".sandbox/opencode.raw.stdout",
+          "sha256": "b1223cf0d110042fc8222ca0a307278ff094373e8a2279c135d1bf42827aa8be"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 40651,
+          "path": ".sandbox/solver.events.jsonl",
+          "sha256": "5bf801978d213013e34e4852ce9b7cf6430fd6bcf69df65077d2fe1b31ebd431"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/solver.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".training-repl.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 3,
+          "path": ".training-repl.pid",
+          "sha256": "ff2ccb6ba423d356bd549ed4bfb76e96976a0dcde05a09996a1cdb9f83422ec4"
+        },
+        {
+          "bytes": 1341,
+          "path": "README.md",
+          "sha256": "088761addd25a8822a550c58a83560626c166320c61f6180904761405853a0b4"
+        },
+        {
+          "bytes": 6993,
+          "path": "__pycache__/arc_rlm_support.cpython-310.pyc",
+          "sha256": "1537b1f93e42931ea413716f61fa41026c40cfe01d20eeebfee11b3332909f2e"
+        },
+        {
+          "bytes": 9062,
+          "path": "arc_data.json",
+          "sha256": "6d3a93e10f7ec260b43e16500cc98ebbbefcc7a2dd379aaaf1e0f939ca1b22e3"
+        },
+        {
+          "bytes": 8983,
+          "path": "arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        {
+          "bytes": 5004,
+          "path": "arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        {
+          "bytes": 262,
+          "path": "autonomous-artifact-contract.txt",
+          "sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b"
+        },
+        {
+          "bytes": 1143,
+          "path": "opencode.json",
+          "sha256": "2e045ef8e06e9c1b8df4867e5dc42c49aa03482904bf71d0f40ed47868f28085"
+        },
+        {
+          "bytes": 31324,
+          "path": "rlm_calls.jsonl",
+          "sha256": "8f5e8a2d3f5601bf02bf8ed3988667f3663f9d82d9bcdfaf486e3caa63ef3f18"
+        },
+        {
+          "bytes": 255,
+          "path": "rlm_config.json",
+          "sha256": "cbed082f91f7d6fce90c9f1e103886a48367ad935244a5dd68994a66e079e48a"
+        },
+        {
+          "bytes": 2432,
+          "path": "solver.py",
+          "sha256": "d2a26c37d5b559569283c9c1653206635de57b87e66e76778d84c77daccf8ccf"
+        },
+        {
+          "bytes": 2508,
+          "path": "tests.py",
+          "sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+        },
+        {
+          "bytes": 62673,
+          "path": "training_repl_journal.jsonl",
+          "sha256": "af142ca6f11e9d9977fed7fb1fbcc717dadc6c91b26f979c31a6b0fd80297520"
+        },
+        {
+          "bytes": 0,
+          "path": "training_repl_server.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "query_count": 1,
+      "stage_bytes": 22570,
+      "stage_event_lines": 12,
+      "stage_path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+      "stage_sha256": "b1223cf0d110042fc8222ca0a307278ff094373e8a2279c135d1bf42827aa8be",
+      "stage_span_seconds_observed": 247.828,
+      "step_finish_reasons": [
+        "tool-calls",
+        "stop",
+        "tool-calls"
+      ],
+      "task_id": "a395ee82",
+      "tool_rows": [
+        {
+          "bash_mentions_solver": true,
+          "line": 3,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 11,
+          "solver_target": true,
+          "status": "completed",
+          "tool": "write"
+        }
+      ],
+      "top2_hits": 1
+    },
+    {
+      "complete_in_host_score": false,
+      "deduplicated_tool_calls": 15,
+      "files": [
+        {
+          "bytes": 63,
+          "path": ".config/opencode/.gitignore",
+          "sha256": "663a068e76d264d0bc6740f5450b6c4193c7b41ecf5e0dc222485b8a17404d95"
+        },
+        {
+          "bytes": 50,
+          "path": ".config/opencode/opencode.jsonc",
+          "sha256": "4e901f9e457c8d52ab31f9fb4ea637a8c9104ebdbf23fe8b3600f35ad46d4a61"
+        },
+        {
+          "bytes": 94848,
+          "path": ".local/share/opencode/log/opencode.log",
+          "sha256": "1ffdd7e48629d5d2fe64a3df336c0de4bf2c556ca38089697e7ec585e1f0d99b"
+        },
+        {
+          "bytes": 1970176,
+          "path": ".local/share/opencode/opencode.db",
+          "sha256": "5564a73595758f86b7852d0cfe344cc4b2aa7f83e8ea5e651cc0144f5c32237f"
+        },
+        {
+          "bytes": 65536,
+          "path": ".local/share/opencode/opencode.db-shm",
+          "sha256": "c7574e6b186234ef30d7bcc58de6e2cf60f59f61a22436b3bff944aec03dcb2f"
+        },
+        {
+          "bytes": 4148872,
+          "path": ".local/share/opencode/opencode.db-wal",
+          "sha256": "62c11bea795cacab61a47720c59f0d6e690f711c5792d3c936e6ccfcb4c6f485"
+        },
+        {
+          "bytes": 1522,
+          "path": ".sandbox/loopback_proxy.py",
+          "sha256": "98fa46b9d40a86e845958dfeac39e373a2c86afac26f5fb300db2c938ba7334e"
+        },
+        {
+          "bytes": 133218,
+          "path": ".sandbox/no_write_rescue.events.jsonl",
+          "sha256": "222d4cc43090bcfefe1965da789150142c4da6bfaedffadf85a865482c72f516"
+        },
+        {
+          "bytes": 97418,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "71f2b42862af07422eb19409da7292d9785ec7d27ece8cde6d832e616337ad36"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.literal-recovery-1.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/no_write_rescue.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 97418,
+          "path": ".sandbox/opencode.events.jsonl",
+          "sha256": "71f2b42862af07422eb19409da7292d9785ec7d27ece8cde6d832e616337ad36"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.raw.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 97418,
+          "path": ".sandbox/opencode.raw.stdout",
+          "sha256": "71f2b42862af07422eb19409da7292d9785ec7d27ece8cde6d832e616337ad36"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/opencode.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 43048,
+          "path": ".sandbox/solver.events.jsonl",
+          "sha256": "6d5e7f03a284742d6d9526022c0041fdcc11ed9809d0966a79596378bd37fe9b"
+        },
+        {
+          "bytes": 0,
+          "path": ".sandbox/solver.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 0,
+          "path": ".training-repl.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "bytes": 3,
+          "path": ".training-repl.pid",
+          "sha256": "7559ca4a957c8c82ba04781cd66a68d6022229fca0e8e88d8e487c96ee4446d0"
+        },
+        {
+          "bytes": 1341,
+          "path": "README.md",
+          "sha256": "088761addd25a8822a550c58a83560626c166320c61f6180904761405853a0b4"
+        },
+        {
+          "bytes": 6993,
+          "path": "__pycache__/arc_rlm_support.cpython-310.pyc",
+          "sha256": "034a2909d83bd813fe84800f29152bf0cbefb0fe990640fe44af1466e8e39cbc"
+        },
+        {
+          "bytes": 5590,
+          "path": "arc_data.json",
+          "sha256": "8bdd2fe747892ec0d8f75d1747d6ebdf9203be592386125396483bc7ff457372"
+        },
+        {
+          "bytes": 8983,
+          "path": "arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        {
+          "bytes": 5004,
+          "path": "arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        {
+          "bytes": 262,
+          "path": "autonomous-artifact-contract.txt",
+          "sha256": "79abfe28c198f22c266331fe35928dea97d28ed32515f07c2efd9c9c77f29f0b"
+        },
+        {
+          "bytes": 1143,
+          "path": "opencode.json",
+          "sha256": "2e045ef8e06e9c1b8df4867e5dc42c49aa03482904bf71d0f40ed47868f28085"
+        },
+        {
+          "bytes": 255,
+          "path": "rlm_config.json",
+          "sha256": "cbed082f91f7d6fce90c9f1e103886a48367ad935244a5dd68994a66e079e48a"
+        },
+        {
+          "bytes": 212,
+          "path": "solver.py",
+          "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+        },
+        {
+          "bytes": 2508,
+          "path": "tests.py",
+          "sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+        },
+        {
+          "bytes": 55339,
+          "path": "training_repl_journal.jsonl",
+          "sha256": "3f5561092b80fa9a32ff4c3e8777c6710afa2cf1a0a5cdc93da2f53bd65e64ca"
+        },
+        {
+          "bytes": 0,
+          "path": "training_repl_server.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "query_count": 1,
+      "stage_bytes": 97418,
+      "stage_event_lines": 67,
+      "stage_path": ".sandbox/no_write_rescue.literal-recovery-1.events.jsonl",
+      "stage_sha256": "71f2b42862af07422eb19409da7292d9785ec7d27ece8cde6d832e616337ad36",
+      "stage_span_seconds_observed": 1826.399,
+      "step_finish_reasons": [
+        "tool-calls",
+        "stop",
+        "length",
+        "stop",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "tool-calls",
+        "stop",
+        "tool-calls",
+        "tool-calls"
+      ],
+      "task_id": "da515329",
+      "tool_rows": [
+        {
+          "bash_mentions_solver": false,
+          "line": 2,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": true,
+          "line": 15,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 18,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 22,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 26,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 29,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 33,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 36,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 40,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 44,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 48,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 51,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 54,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 61,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        },
+        {
+          "bash_mentions_solver": false,
+          "line": 65,
+          "solver_target": false,
+          "status": "completed",
+          "tool": "bash"
+        }
+      ],
+      "top2_hits": 0
+    }
+  ],
+  "terminal_receipt_sha256": "a5a41ecef01f44895a8be68c3ab962f35544a723046cc6494cb3088393538fa3"
+}

@@ -1,0 +1,8 @@
+{
+  "schema": "opencode-reasoning-code-fence-training-replay-v1",
+  "scratch": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_271d71e2",
+  "database_sha256": "e58404e69f779520e54cc8e993f9176823925fe062ed36e196bf86917b1c04d4",
+  "database_wal_sha256": "6eee507d6da72eb06905f5b54c9ecb8753b3ba9a9a95421ecd01f8d20b481f5e",
+  "candidates": [],
+  "note": "Offline audit only. Tests receive training pairs only; no query is executed."
+}

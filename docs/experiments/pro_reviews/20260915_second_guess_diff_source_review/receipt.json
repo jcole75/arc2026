@@ -1,0 +1,20 @@
+{
+  "captured_unix": 1789511751.4427924,
+  "completed_unix_estimate": 1789510714.3399076,
+  "conversation_url": "https://chatgpt.com/c/6aa9c24a-f480-83ea-8a44-3ce7fc5ecdf1",
+  "decision": "queued_v1_pilot_invalidated_before_start_pending_protocol_fixes",
+  "displayed_model": "6 Pro",
+  "pilot_result_withheld": true,
+  "prompt_path": "docs/experiments/pro_reviews/20260915_second_guess_diff_source_review/prompt.txt",
+  "prompt_sha256": "13ca6b33e82fef307be78c269fd013c4638617f16486c60ac79db35bf7683026",
+  "query_labels_in_prompt": false,
+  "response_bytes": 22674,
+  "response_path": "docs/experiments/pro_reviews/20260915_second_guess_diff_source_review/response.md",
+  "response_sha256": "b7144c9642f53f447e9e555b26c301dd79785ab8a61afd664f0545f727395120",
+  "schema": "gpt6-pro-website-source-review-receipt-v1",
+  "source_scope_note": "Reviewer saw accessible arc2026 snapshot 3730ca8 but did not locate the exact NO_ALTERNATIVE stage; findings are proof obligations verified locally before pilot.",
+  "status": "completed_response_preserved",
+  "submitted_unix": 1789510253.3399076,
+  "surface": "Chat",
+  "visible_worked_duration_seconds": 461
+}

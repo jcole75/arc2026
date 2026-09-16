@@ -1,0 +1,28 @@
+{
+  "status": "completed_primary_reconciled",
+  "conversation_url": "https://chatgpt.com/c/6aa7fd57-3bcc-8329-aaa5-28d7396d42ef",
+  "requested_model": "GPT-6 Pro",
+  "observed_ui_label": "6 Pro",
+  "method": "ChatGPT website via authenticated browser",
+  "recorded_at": "2026-09-14T14:00:17.769252+00:00",
+  "packet": "program_review_packet.md",
+  "packet_sha256": "76e62da8e6285ebce8a54700a082260f0d0743edbc1b95578f8272b468b4366f",
+  "review_tokens": null,
+  "review_cost": null,
+  "scope": "program review using selected reports and source excerpt; not full raw-trace audit",
+  "new_luna_audits_enabled": false,
+  "last_checked_at": "2026-09-14T14:08:35.437486+00:00",
+  "last_observed_status": "Complete answer with response actions; UI reports Worked for 11m",
+  "elapsed_lower_bound_seconds": 497.668253,
+  "primary_validation_changes": [
+    "Task-match initial payload comparison before non-tool equality; 3 regression tests passed"
+  ],
+  "completion_observed_at": "2026-09-14T14:18:28.694357+00:00",
+  "website_worked_label": "Worked for 11m",
+  "response_file": "pro_response_visible.txt",
+  "response_sha256": "b043365f3c2e66fb0619780b87124435823b074d17bb22152dd44e7d0994ba8c",
+  "response_characters": 26418,
+  "response_capture": "Exact visible response text via read-only browser DOM; separate downloadable attachment was not retrieved",
+  "source_first_blinded": false,
+  "source_first_caveat": "First program review included prior reviewer and primary narratives; use source-first batches for subsequent trace reviews"
+}

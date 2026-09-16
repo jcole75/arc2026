@@ -1,0 +1,78 @@
+{
+  "schema": "qwen38-nvfp4-cold-start-calibration-v1",
+  "selection": "10 most recent comparable c15 cold starts with 250-340 second startup",
+  "rows": [
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_second_guess_diff_30min_seed20260920_20260915_v4",
+      "arm": "text",
+      "startup_seconds": 292.6110489368439,
+      "post_generation_seconds": 0.8230104446411133,
+      "terminal_mtime": 1789516041.567244
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 294.7165117263794,
+      "post_generation_seconds": 0.8034083843231201,
+      "terminal_mtime": 1789514720.3728356
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260919_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 290.83061385154724,
+      "post_generation_seconds": 0.8008332252502441,
+      "terminal_mtime": 1789511116.5109122
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 291.136381149292,
+      "post_generation_seconds": 1.843688726425171,
+      "terminal_mtime": 1789507389.4247725
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 293.5222098827362,
+      "post_generation_seconds": 0.8132898807525635,
+      "terminal_mtime": 1789503780.4112818
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 290.47584772109985,
+      "post_generation_seconds": 0.8762383460998535,
+      "terminal_mtime": 1789500175.111958
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 292.6395082473755,
+      "post_generation_seconds": 0.9361698627471924,
+      "terminal_mtime": 1789496570.1373627
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 292.26943492889404,
+      "post_generation_seconds": 0.8242969512939453,
+      "terminal_mtime": 1789492961.49316
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_user_system_prompt_seed20260918_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 292.0849747657776,
+      "post_generation_seconds": 0.8090746402740479,
+      "terminal_mtime": 1789489314.0152621
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+      "arm": "text",
+      "startup_seconds": 292.3262691497803,
+      "post_generation_seconds": 0.805448055267334,
+      "terminal_mtime": 1789485228.4676888
+    }
+  ],
+  "median_startup_seconds": 292.29785203933716,
+  "median_post_generation_seconds": 0.8181501626968384
+}

@@ -1,0 +1,191 @@
+{
+  "at_least_20_percent_faster_to_control_score_proven_by_bounds": false,
+  "at_least_25_percent_more_hits": false,
+  "control": {
+    "actual_elapsed_seconds": 3603.804484128952,
+    "complete_tasks": 13,
+    "first_wave": {
+      "note": "Post-run descriptive outcome of planned first admissions; censored and never-started later tasks are not unsolvable.",
+      "returned_tasks": 8,
+      "task_ids": [
+        "a395ee82",
+        "247ef758",
+        "38007db0",
+        "cbebaa4b",
+        "d35bdbdc",
+        "c7f57c3e",
+        "62593bfd",
+        "269e22fb",
+        "135a2760",
+        "80a900e0",
+        "8b7bacbf",
+        "71e489b6",
+        "136b0064",
+        "7666fa5d",
+        "53fb4810"
+      ],
+      "top2_hits": 7,
+      "total_queries": 24
+    },
+    "frozen_policy_sha256": "20dc8ef7b2efd66b74d8891915df386262c894fe908d13d72e08b46c70ca20bb",
+    "job_order": null,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1",
+    "sources": {
+      "budget_sha256": "243d3d0093ef68575936ae46f4884506a875e04c8fa4c8e01f1a97d5fdcc6527",
+      "canonical_submission_sha256": "0c361e39c76454a4e6dc8a4ff2cc4b4e969cadc8a32a008cf9a15700273b8aaf",
+      "curve_sha256": "232f9b86e8349ec2f594b2fe3f21626c7c5c2140f7253e6ae1df20cd48907e32",
+      "plan_sha256": "49024c1cececf83045482625262326a69aab77233cbf801bacfd188009ffe98d",
+      "score_sha256": "afc6f841bd8e6ad0de2c179c9349e0e3ae6e4255e8e71611d4e4f54905818d6d",
+      "sealed_files": {
+        "records.json": "585a2c28b63fe21dcce473760268d28b8c50a612d5f2815a8c931cb78d3b2b01",
+        "submission.json": "f5b0732bad87326e8be813ff8595648a441ff10c3d15210560cf306d2fb62761"
+      }
+    },
+    "strict_plan_sha256": "463c627964ae369c0a35e678f017511fdd87a76eb283631ed568fd0dc4ec2cff",
+    "top1_fully_solved_tasks": 8,
+    "top1_hits": 10,
+    "top2_fully_solved_tasks": 8,
+    "top2_hits": 10
+  },
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_tool_visibility_control_20260914_v1",
+  "control_score_threshold": 10,
+  "control_threshold_time_bound": {
+    "after_seconds": 2650.8250229358673,
+    "by_seconds": 2974.638478755951
+  },
+  "correct_outputs_per_actual_hour": {
+    "control": 9.989443145027131,
+    "treatment": 6.992136631290872
+  },
+  "decision_limit": "One exposed-panel seed and matched initial requests do not establish a reliable gain. The observed catalog omission prevents schema-only attribution, and control startup overlapped archive I/O. The bounded Pro review is complete; any promising treatment still needs clean paired replication and independent confirmation before promotion.",
+  "forwarded_payload_evidence_path": "/home/jcole75/arc2026/docs/experiments/opencode_tool_pruning_payload_confounds_20260914.json",
+  "forwarded_payload_gate_sha256": "828fe98765232301d2bb66b3aabada7a177cb6e2b5c6fdbe4a21587574ef10a3",
+  "frozen_plan_differences": [
+    "container",
+    "experiment",
+    "predecessor",
+    "prune_unused_opencode_tools",
+    "remote_bundle",
+    "remote_output",
+    "run_id"
+  ],
+  "observed_intervention": "remove grep/skill/todowrite schemas and automatic built-in skill catalog",
+  "original_schema_only_gate_passed": false,
+  "preexisting_control_io_overlap": "Archive I/O overlapped startup; overlap duration is not measured slowdown.",
+  "schema": "opencode-c15-tool-visibility-terminal-v1",
+  "status": "single_exposed_diagnostic_pair_not_promotion",
+  "task_deltas": [
+    {
+      "control_complete": true,
+      "control_hits": 1,
+      "task_id": "135a2760",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 2,
+      "task_id": "247ef758",
+      "treatment_complete": true,
+      "treatment_hits": 1
+    },
+    {
+      "control_complete": true,
+      "control_hits": 1,
+      "task_id": "31f7f899",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "62593bfd",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "71e489b6",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 0,
+      "task_id": "78332cb0",
+      "treatment_complete": false,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 0,
+      "task_id": "80a900e0",
+      "treatment_complete": true,
+      "treatment_hits": 1
+    },
+    {
+      "control_complete": true,
+      "control_hits": 1,
+      "task_id": "a395ee82",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "c7f57c3e",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    }
+  ],
+  "top2_delta": -3,
+  "treatment": {
+    "actual_elapsed_seconds": 3604.0485661029816,
+    "complete_tasks": 15,
+    "first_wave": {
+      "note": "Post-run descriptive outcome of planned first admissions; censored and never-started later tasks are not unsolvable.",
+      "returned_tasks": 11,
+      "task_ids": [
+        "a395ee82",
+        "247ef758",
+        "38007db0",
+        "cbebaa4b",
+        "d35bdbdc",
+        "c7f57c3e",
+        "62593bfd",
+        "269e22fb",
+        "135a2760",
+        "80a900e0",
+        "8b7bacbf",
+        "71e489b6",
+        "136b0064",
+        "7666fa5d",
+        "53fb4810"
+      ],
+      "top2_hits": 5,
+      "total_queries": 24
+    },
+    "frozen_policy_sha256": "20dc8ef7b2efd66b74d8891915df386262c894fe908d13d72e08b46c70ca20bb",
+    "job_order": null,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1",
+    "sources": {
+      "budget_sha256": "dd76c973042058d49ae86a55da50a6791646d1b39b1c61d3d76fc01ab9a6a01b",
+      "canonical_submission_sha256": "dc93737d1eb84611559c12406aaed711ef205d393af4a890395a0f37b0e55470",
+      "curve_sha256": "0aeed5432f5186d2772bae107822edfa8ff423f13d9f9827c3827babe7030649",
+      "plan_sha256": "0a35c8825dff80a7b41a219e0770d0caa13187e2596a79024fd6e71208c96fe1",
+      "score_sha256": "563f898a7d08d52c1fe83a5e07a6215a7b690eb70aaa2cdde2910d1c61a08d1c",
+      "sealed_files": {
+        "records.json": "c9388705cd5e37858a7089136448d946053f715730d3c94fc629bf409be9d913",
+        "submission.json": "b3aae1f682cbf1af63775f6087eede43f2c576dd66588c9d90088d8f475ac4e1"
+      }
+    },
+    "strict_plan_sha256": "e66081334a49d3ae306a16acb5ce6f21572161838ec9fd88bc665639e8b2b0a1",
+    "top1_fully_solved_tasks": 5,
+    "top1_hits": 7,
+    "top2_fully_solved_tasks": 5,
+    "top2_hits": 7
+  },
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_tool_visibility_pruned_20260914_v1",
+  "treatment_threshold_time_bound": null
+}

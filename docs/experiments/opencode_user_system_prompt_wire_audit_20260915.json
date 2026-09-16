@@ -1,0 +1,15 @@
+{
+  "auto_appended_characters": 1022,
+  "auto_appended_sha256": "495c2a088c9f7789b9fbdacdb55addb7ff21ab2dbfc10eb1a7dcb456fe3f8d7f",
+  "comparison_interpretation": "The live arm remains a valid frozen treatment of agent.build.prompt, but is not a byte-for-byte whole-system-message replacement.",
+  "finding": "OpenCode replaced the default prose prompt with the requested text, then auto-appended its generated model/environment/skill footer. Because the requested text already contains an environment block, that block is duplicated on the wire.",
+  "model_facing_prompt_characters": 3074,
+  "model_facing_prompt_sha256": "5d934f2a65ce2656fdd2b2f8680e47b53e638553be163fb38ef00a6874d7f247",
+  "query_labels_deployed": false,
+  "requested_prompt_characters": 2052,
+  "requested_prompt_path": "docs/experiments/opencode_user_system_prompt_20260915.txt",
+  "requested_prompt_sha256": "e23ccf317a944971b7c20dff1381175b0f68486e9d19cefe786ef2be144366eb",
+  "requested_text_is_exact_prefix": true,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_user_system_prompt_seed20260918_20260915_v1",
+  "schema": "opencode-user-system-prompt-wire-audit-v1"
+}

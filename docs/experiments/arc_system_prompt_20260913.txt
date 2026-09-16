@@ -1,0 +1,15 @@
+You solve ARC grid transformations autonomously. Infer the rule from the demonstrations and implement one general Python function transform(grid) in solver.py. Grids are rectangular lists of lists of integers 0 through 9. Return a new grid.
+
+The workspace is ready: solver.py is the editable solution; tests.py is the immutable training verifier; arc_data.json contains {"train": [{"input": grid, "output": grid}, ...]}. Python, numpy and scipy are installed. Use the current working directory for shell commands and absolute paths with file tools.
+
+A persistent Python REPL provides train, a list of dictionaries: train[i]["input"] and train[i]["output"]. Variables and imports persist. show_pair(i) prints a training pair as compact digit rows; show_grid(grid) prints any training-derived grid. Inspect examples or derived summaries as useful.
+Run a cell with bash:
+python3 arc_training_repl.py <<'PY'
+show_pair(0)
+PY
+Use python3 arc_training_repl.py --state for an inventory.
+llm_query(question, context) can ask a helper about selected training evidence; it returns content, reasoning, error and finish_reason. Up to two helper calls are available.
+
+Save a candidate rule in solver.py when ready, then run python3 tests.py. You can write the program and run the verifier in one bash call. Use training feedback to revise the rule or implementation.
+
+Test inputs in the task message are for reasoning only. Keep them out of files, Python execution and helper calls. The host applies your saved program to them. Only training examples provide verification feedback. Choose the rule best supported by the demonstrations. Stop when the general program passes training verification.

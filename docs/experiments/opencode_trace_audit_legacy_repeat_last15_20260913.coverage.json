@@ -1,0 +1,1807 @@
+{
+  "archive_integrity": {
+    "assigned_missing_result_sequences": [
+      1296,
+      1350,
+      1636,
+      1639
+    ],
+    "full_response_body_count": 1570,
+    "missing_result_sequences": [
+      1296,
+      1350,
+      1538,
+      1634,
+      1636,
+      1637,
+      1638,
+      1639
+    ],
+    "partial_response_body_count": 69,
+    "request_directories": 1639,
+    "result_backed_partial_errors": "BrokenPipeError: [Errno 32] Broken pipe",
+    "result_json_count": 1631,
+    "sequence_contiguous": true,
+    "sequence_max": 1639,
+    "sequence_min": 1
+  },
+  "arm": "legacy_repeat",
+  "audit_scope": {
+    "query_gold_labels_read": false,
+    "remote_run_preserved": true,
+    "remote_scratch_copied_only_assigned_trees": true,
+    "task_count": 15,
+    "task_ids": [
+      "31f7f899",
+      "446ef5d2",
+      "da515329",
+      "45a5af55",
+      "7b5033c1",
+      "271d71e2",
+      "89565ca0",
+      "78332cb0",
+      "58f5dbd5",
+      "35ab12c3",
+      "4c3d4a41",
+      "c4d067a0",
+      "7b0280bc",
+      "f931b4a8",
+      "6ffbe589"
+    ]
+  },
+  "governing_goal": "/home/jcole75/.codex/attachments/7f9e0057-30ed-47ee-a34d-120910ab4100/goal-objective.md#3",
+  "prompt_contract": {
+    "common_model": "qwen38-nvfp4",
+    "forwarded_contract_observations": [
+      "user line 3 says read supplied training examples and all test inputs",
+      "user line 12 requires rough solver plus python3 tests.py after initial reads",
+      "user line 44 contains test matrix but was not copied into workspace or executed in observed tool traces",
+      "strict no-test-execution block appears in every first prompt"
+    ],
+    "max_tokens": 32000,
+    "message_count": 2,
+    "seed": 20260910,
+    "stream": true,
+    "system_chars": 9876,
+    "system_sha256_by_date": {
+      "Mon Sep 14 2026": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+      "Sun Sep 13 2026": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44"
+    },
+    "tool_count": 9,
+    "tool_definitions_sha256": "161ca0b3804b7fe8ebe5de085d1e6c9dfa87778e377ccd16f91c7e9b15eabc1e",
+    "tool_names": [
+      "bash",
+      "edit",
+      "glob",
+      "grep",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "write"
+    ]
+  },
+  "repeat_evidence": {
+    "446ef5d2": [
+      {
+        "count": 32,
+        "description": "identical inline arc_data component-analysis script",
+        "lines_first_last": [
+          116,
+          339
+        ],
+        "output_chars": 731,
+        "output_sha256_prefix": "9823d06ef3649c0c",
+        "trace": "no_write_rescue.events.jsonl"
+      },
+      {
+        "count": 30,
+        "description": "identical PIL feature/source inspection command",
+        "lines_first_last": [
+          110,
+          342
+        ],
+        "output_chars": 463,
+        "output_sha256_prefix": "88defe0fce98af08",
+        "trace": "no_write_rescue.events.jsonl"
+      },
+      {
+        "count": 6,
+        "description": "identical shorter PIL feature listing",
+        "lines_first_last": [
+          82,
+          174
+        ],
+        "output_chars": 315,
+        "output_sha256_prefix": "5b01dccf26e276e4",
+        "trace": "no_write_rescue.events.jsonl"
+      }
+    ],
+    "7b0280bc": [
+      {
+        "count": 9,
+        "description": "identical component verification script",
+        "lines_first_last": [
+          31,
+          59
+        ],
+        "output_chars": 2580,
+        "output_sha256_prefix": "faf86221c2b7a016",
+        "trace": "no_write_rescue.events.jsonl"
+      }
+    ],
+    "89565ca0": [
+      {
+        "count": 39,
+        "description": "identical Python training-output/dimension dump",
+        "lines_first_last": [
+          72,
+          604
+        ],
+        "output_chars": 132,
+        "output_sha256_prefix": "7ebcbabfc24c6ea3",
+        "trace": "no_write_rescue.events.jsonl"
+      },
+      {
+        "count": 26,
+        "description": "identical alternate training-output/dimension dump",
+        "lines_first_last": [
+          81,
+          576
+        ],
+        "output_chars": 132,
+        "output_sha256_prefix": "7ebcbabfc24c6ea3",
+        "trace": "no_write_rescue.events.jsonl"
+      },
+      {
+        "count": 20,
+        "description": "identical training-output dump variant",
+        "lines_first_last": [
+          2,
+          270
+        ],
+        "output_chars": 147,
+        "output_sha256_prefix": "d1cb561871f82f34",
+        "trace": "no_write_rescue.events.jsonl"
+      },
+      {
+        "count": 11,
+        "description": "identical REPL per-color bbox analysis",
+        "lines_first_last": [
+          248,
+          594
+        ],
+        "output_chars": 1273,
+        "output_sha256_prefix": "6a9fc589e048aed8",
+        "trace": "no_write_rescue.events.jsonl"
+      }
+    ]
+  },
+  "run_id": "opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1",
+  "schema_version": "2026-09-13.trace-audit.v1",
+  "sources": {
+    "capture_integrity_receipt": {
+      "complete_results": 1570,
+      "issues": [],
+      "partial_results": 61,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/CAPTURE_INTEGRITY.json",
+      "result_count": 1631
+    },
+    "frozen_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_prepared/bundle",
+    "http_capture_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/http_capture",
+    "http_manifest": {
+      "file_count": 6549,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/HTTP_CAPTURE_SHA256_MANIFEST.json",
+      "sha256": "79328c9a4718fc5216fbbc42071e82bd69238e78ab947199d97ed81493f363a0",
+      "total_bytes": 314861186
+    },
+    "local_observer_records": {
+      "is_complete_tail_observer": false,
+      "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1/text/pilot/records.json",
+      "record_count": 22,
+      "remaining_empty_slots": 64,
+      "sha256": "e730b60209b31695c6716482a4146a295b473337911757b54b9c804dce595813"
+    },
+    "preparation_receipt": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_prepared/PREPARATION_RECEIPT.json",
+    "scratch_archive_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15"
+  },
+  "tasks": {
+    "271d71e2": {
+      "compaction_continue_markers": 4,
+      "http": {
+        "full_response_count": 17,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 65536,
+            "duration_seconds": 23.53651261329651,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1040,
+            "sha256": "d4bc773ee05ba1a11bf243ae5e7d2851ababc48c7e4e20a035c0192d3ca9643d"
+          },
+          {
+            "bytes": 65536,
+            "duration_seconds": 18.207372188568115,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1096,
+            "sha256": "0196eafc9ba0f2b1215dc1569a41d8b51a699eaa636792f309976e53d24a400f"
+          },
+          {
+            "bytes": 131072,
+            "duration_seconds": 46.92602276802063,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1611,
+            "sha256": "df56bb2cf01f6a620de8c338ce90572f5e583e549808e53483e42ad2275970b1"
+          }
+        ],
+        "partial_response_count": 3,
+        "request_count": 20,
+        "response_bytes_total": 7603000,
+        "sequence_max": 1611,
+        "sequence_min": 497
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 497,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3483,
+        "user_sha256": "aef8ed76e53a4e20097aca72fadfd50aa6a232af613188ff31ea8ccddb2e5335"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8561,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 10353,
+        "second_step_tools": 3
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_271d71e2",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 36753,
+            "last_event_type": "step_finish",
+            "lines": 21,
+            "representative": "solver.events.jsonl",
+            "sha256": "54134f92910a51fbff28af84e38204711ece608d35f626f24538f237a0d946fb",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 38900,
+            "tokens_total": 113494,
+            "tools": 8
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 99275,
+            "last_event_type": "step_start",
+            "lines": 34,
+            "representative": "opencode.events.jsonl",
+            "sha256": "1c7c298753d0a928c5159962f3974782aba0d45c7e6e93196de9f997d0d03e14",
+            "step_finishes": 9,
+            "step_starts": 10,
+            "tokens_output": 37545,
+            "tokens_total": 304535,
+            "tools": 8
+          },
+          {
+            "aliases": [],
+            "bytes": 17545,
+            "last_event_type": "step_finish",
+            "lines": 8,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "051a78656870fc0e67492f91318ac05282eb292acb6d1d6577004af30e4af7ac",
+            "step_finishes": 2,
+            "step_starts": 2,
+            "tokens_output": 4198,
+            "tokens_total": 100972,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 7,
+          "output_chars": 898,
+          "output_sha256": "2731918e54c2ab520da09353c3adba03a69bb667ef11a4ff93123c2f0c4b6b2d",
+          "trace": "opencode.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 7,
+          "tool": "write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "31f7f899": {
+      "compaction_continue_markers": 0,
+      "http": {
+        "full_response_count": 6,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 3638,
+            "duration_seconds": 1.4460322856903076,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 127,
+            "sha256": "ebc8c0db4bc34d28ab9baa7898e50b670a3f715c2994691ad0ae25a0ea0e87af"
+          }
+        ],
+        "partial_response_count": 1,
+        "request_count": 7,
+        "response_bytes_total": 1586955,
+        "sequence_max": 127,
+        "sequence_min": 13
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 13,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3087,
+        "user_sha256": "520adbe538f44a43bdcc0d18f1070aca6101218db8dcf7af63bc40ced2efcf52"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8166,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 8894,
+        "second_step_tools": 4
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_31f7f899",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [
+              "opencode.events.jsonl",
+              "opencode.raw.stdout"
+            ],
+            "bytes": 43664,
+            "last_event_type": "step_finish",
+            "lines": 25,
+            "representative": "solver.events.jsonl",
+            "sha256": "95addf2b651dd27649976fc73cfd21a3022cf1bd85a346b34fd4cfd4f994180f",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 16603,
+            "tokens_total": 101206,
+            "tools": 10
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": [
+        {
+          "line": 24,
+          "tool": "write",
+          "trace": "solver.events.jsonl"
+        }
+      ]
+    },
+    "35ab12c3": {
+      "compaction_continue_markers": 2,
+      "http": {
+        "full_response_count": 14,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [
+          1296
+        ],
+        "partial_records": [
+          {
+            "bytes": 65536,
+            "duration_seconds": 23.409017324447632,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 981,
+            "sha256": "89d98e44e1d8ef3bfc1603118c326af357cf33f77de2afe620b77c676635d120"
+          },
+          {
+            "bytes": 2457,
+            "duration_seconds": 1.156972885131836,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 997,
+            "sha256": "57c77b48635805745cfdb922bdafce1cd92a1c1157b144fd621746c65a5ced83"
+          },
+          {
+            "bytes": 2162688,
+            "duration_seconds": null,
+            "result_error": null,
+            "result_present": false,
+            "sequence": 1296,
+            "sha256": "0908a97f5a09a969c8b1490a9082ba37bf87fd8e82be16630b327d6cee7ca3f1"
+          }
+        ],
+        "partial_response_count": 3,
+        "request_count": 17,
+        "response_bytes_total": 6009500,
+        "sequence_max": 1296,
+        "sequence_min": 713
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 713,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3243,
+        "user_sha256": "7578e76ca83c5bd69cda4e30799a287584ae24cbbac18383997b93bcff0fbac2"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8321,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 8992,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_35ab12c3",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 30446,
+            "last_event_type": "step_finish",
+            "lines": 20,
+            "representative": "solver.events.jsonl",
+            "sha256": "b64c089c00836eb86299aac9bb67f03d659b0841a5429c5c47f3ababce64c382",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 18436,
+            "tokens_total": 101521,
+            "tools": 8
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 39163,
+            "last_event_type": "step_start",
+            "lines": 25,
+            "representative": "opencode.events.jsonl",
+            "sha256": "b8fe0708b614d18b37b99211172158be0c65f9093f46b8673d8a9446fa3ace42",
+            "step_finishes": 7,
+            "step_starts": 8,
+            "tokens_output": 23007,
+            "tokens_total": 165239,
+            "tools": 5
+          },
+          {
+            "aliases": [],
+            "bytes": 4532,
+            "last_event_type": "step_finish",
+            "lines": 3,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "3fbf4443342d77e9ff35e7f16e4b4a39923233b2b58e867b11a19832f5b420f7",
+            "step_finishes": 1,
+            "step_starts": 1,
+            "tokens_output": 1043,
+            "tokens_total": 33472,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 2,
+          "output_chars": 908,
+          "output_sha256": "03864641cacd3f9b61e73e2c861d41708fc3f6e2c5454028d35b5f21b66e1815",
+          "trace": "opencode.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 2,
+          "tool": "write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "446ef5d2": {
+      "compaction_continue_markers": 7,
+      "http": {
+        "full_response_count": 118,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 131072,
+            "duration_seconds": 37.72824788093567,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1619,
+            "sha256": "7116fd2cb0da756456658de28a36c573f296e73034b52eba4d4d6cb212809458"
+          }
+        ],
+        "partial_response_count": 1,
+        "request_count": 119,
+        "response_bytes_total": 10990042,
+        "sequence_max": 1619,
+        "sequence_min": 129
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 129,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3947,
+        "user_sha256": "9298ba37e42567b5e52f9aa2e72a2c4355d468a72661ee4904d1c7ab7f89789d"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 9001,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9672,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_446ef5d2",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 26574,
+            "last_event_type": "step_finish",
+            "lines": 19,
+            "representative": "solver.events.jsonl",
+            "sha256": "fec97eff1c198b7637d08138ad27b88766c1605b33ff073c61543b273efbb147",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 35480,
+            "tokens_total": 109207,
+            "tools": 7
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "no_write_rescue.events.jsonl"
+            ],
+            "bytes": 679216,
+            "last_event_type": "step_start",
+            "lines": 344,
+            "representative": "opencode.events.jsonl",
+            "sha256": "0647721c9c124bc454a7073803d9c894e190670f3a75ee17ba9c4c987a975024",
+            "step_finishes": 112,
+            "step_starts": 113,
+            "tokens_output": 84443,
+            "tokens_total": 2802054,
+            "tools": 105
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": []
+    },
+    "45a5af55": {
+      "compaction_continue_markers": 0,
+      "http": {
+        "full_response_count": 6,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 11410,
+            "duration_seconds": 3.47483491897583,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 529,
+            "sha256": "cf200c95b429f7c5c33c4c11ae72cfd3666bd01324cf344d7635b3f655cb2123"
+          }
+        ],
+        "partial_response_count": 1,
+        "request_count": 7,
+        "response_bytes_total": 1286920,
+        "sequence_max": 529,
+        "sequence_min": 377
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 377,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 2949,
+        "user_sha256": "98d49b81bea22df692d6e82fb480bf6a0ef7f148efe7b629bb41467921a81ae6"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8053,
+        "first_step_tools": 3,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9582,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_45a5af55",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [
+              "opencode.events.jsonl",
+              "opencode.raw.stdout"
+            ],
+            "bytes": 35584,
+            "last_event_type": "step_finish",
+            "lines": 22,
+            "representative": "solver.events.jsonl",
+            "sha256": "c77ca7a42e66ace1fcfea05eaf5e5415e562dbad1cfe74543720ef8cc30aa087",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 14160,
+            "tokens_total": 94281,
+            "tools": 9
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": [
+        {
+          "line": 21,
+          "tool": "write",
+          "trace": "solver.events.jsonl"
+        }
+      ]
+    },
+    "4c3d4a41": {
+      "compaction_continue_markers": 1,
+      "http": {
+        "full_response_count": 9,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [
+          1350
+        ],
+        "partial_records": [
+          {
+            "bytes": 20514,
+            "duration_seconds": 6.712707281112671,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1327,
+            "sha256": "d9c0970b51a0f7a0278ae1ef4789a1dd6ca4d566ef62b5b36b78696fbcafe4aa"
+          },
+          {
+            "bytes": 2457,
+            "duration_seconds": 2.79937481880188,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1340,
+            "sha256": "37c05eff1390fbd47547639c5fadcd841ccdc573bb12cd65975b0064b4f4dce3"
+          },
+          {
+            "bytes": 1835008,
+            "duration_seconds": null,
+            "result_error": null,
+            "result_present": false,
+            "sequence": 1350,
+            "sha256": "32853dfe60ca15daff8b7f387bfe1b91111debef3c23c81cfbbc407bf158f563"
+          }
+        ],
+        "partial_response_count": 3,
+        "request_count": 12,
+        "response_bytes_total": 4951427,
+        "sequence_max": 1350,
+        "sequence_min": 875
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 875,
+        "system_date": "Mon Sep 14 2026",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "user_chars": 3159,
+        "user_sha256": "0e419b6ed9a4fbd57c6b573152667a6e17c9cb658e27d343c99b4497246e25f7"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8239,
+        "first_step_tools": 3,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9768,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_4c3d4a41",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 52988,
+            "last_event_type": "step_finish",
+            "lines": 24,
+            "representative": "solver.events.jsonl",
+            "sha256": "cff79143587ed1518aa114c99fde588e435edde595615c8197772c4e6ac24c76",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 33464,
+            "tokens_total": 117594,
+            "tools": 10
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 9312,
+            "last_event_type": "step_start",
+            "lines": 8,
+            "representative": "opencode.events.jsonl",
+            "sha256": "d429a3d4b689960e21df214d1b422c2d8e9b4ca7036db14faa7f6e73a8a4d0a6",
+            "step_finishes": 2,
+            "step_starts": 3,
+            "tokens_output": 251,
+            "tokens_total": 27364,
+            "tools": 2
+          },
+          {
+            "aliases": [],
+            "bytes": 3520,
+            "last_event_type": "step_finish",
+            "lines": 3,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "c29a503c360eadd9e54e4cd0f6fd48cec0b52e040ca0548fc9a3bcf0261c0bec",
+            "step_finishes": 1,
+            "step_starts": 1,
+            "tokens_output": 787,
+            "tokens_total": 13210,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 2,
+          "output_chars": 638,
+          "output_sha256": "c04eb93bd0fc92cc3fff79a304929919aa40273aa8056ce4674df7288cd2952d",
+          "trace": "opencode.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 2,
+          "tool": "write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "58f5dbd5": {
+      "compaction_continue_markers": 1,
+      "http": {
+        "full_response_count": 15,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 65536,
+            "duration_seconds": 20.37854528427124,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 846,
+            "sha256": "2c7607c0a6e6a3b2929652adc3cdd9c798e91cbc47e1851ba6c1ac793e57b4e6"
+          },
+          {
+            "bytes": 2457,
+            "duration_seconds": 1.9810047149658203,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1089,
+            "sha256": "b0a80df04009b0bde6ae53978af00ba634afe9f40a0da1498c169f4d867b8fcd"
+          }
+        ],
+        "partial_response_count": 2,
+        "request_count": 17,
+        "response_bytes_total": 2868794,
+        "sequence_max": 1089,
+        "sequence_min": 645
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 645,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3237,
+        "user_sha256": "d3bdd27190a62e5f2bf1b2ba48447c4f788327260587508d20fd6257a33a4d28"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8458,
+        "first_step_tools": 4,
+        "root_step_count": 6,
+        "second_step_tokens_total": 11663,
+        "second_step_tools": 1
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_58f5dbd5",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 42838,
+            "last_event_type": "step_finish",
+            "lines": 22,
+            "representative": "solver.events.jsonl",
+            "sha256": "ce215ac0469ae427bbc869e91dcaad74e2ebe1a0fed972d0dfaa7f256f498984",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 15100,
+            "tokens_total": 100293,
+            "tools": 9
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "no_write_rescue.events.jsonl"
+            ],
+            "bytes": 74018,
+            "last_event_type": "step_finish",
+            "lines": 35,
+            "representative": "opencode.events.jsonl",
+            "sha256": "87d5a945acb3a329d5234f24a856489fd54004da560c2d67315bbb93d3e6d14c",
+            "step_finishes": 9,
+            "step_starts": 9,
+            "tokens_output": 16100,
+            "tokens_total": 250518,
+            "tools": 8
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": [
+        {
+          "line": 34,
+          "tool": "write",
+          "trace": "opencode.events.jsonl"
+        }
+      ]
+    },
+    "6ffbe589": {
+      "compaction_continue_markers": 0,
+      "http": {
+        "full_response_count": 7,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 65536,
+            "duration_seconds": 23.496995210647583,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1496,
+            "sha256": "f3d792be3bd22676049f110c376ea19ac594239f81d38175842c6a663c3acd4b"
+          },
+          {
+            "bytes": 22430,
+            "duration_seconds": 7.497976303100586,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1509,
+            "sha256": "e689ff6c0eb627d4368af98d1c5fedf45088e0c0a46f68b1ca28b8ccc8273c0f"
+          },
+          {
+            "bytes": 720896,
+            "duration_seconds": 241.49527096748352,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1512,
+            "sha256": "321e4183bd316a3c96ec90a0d41e7c9edc7e8a00fbb457548bca65bd0bc6658e"
+          }
+        ],
+        "partial_response_count": 3,
+        "request_count": 10,
+        "response_bytes_total": 1803771,
+        "sequence_max": 1512,
+        "sequence_min": 1358
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 1358,
+        "system_date": "Mon Sep 14 2026",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "user_chars": 3201,
+        "user_sha256": "95404efe00dc3aa8b4e8b6e8f08f9cebd8fa5aa7574aaee37ef7a4bce5e1e97e"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8307,
+        "first_step_tools": 3,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9836,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_6ffbe589",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 65565,
+            "last_event_type": "step_finish",
+            "lines": 23,
+            "representative": "solver.events.jsonl",
+            "sha256": "0f56856735f917b6b20f5837430b68f1f19d18da158545cd7f88d7a687852406",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 10989,
+            "tokens_total": 110902,
+            "tools": 10
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 250,
+            "last_event_type": "step_start",
+            "lines": 1,
+            "representative": "opencode.events.jsonl",
+            "sha256": "9e4e9eaeb5a4ca701958f52ac3731764d265b39f5c20b6f346f16a62979ef398",
+            "step_finishes": 0,
+            "step_starts": 1,
+            "tokens_output": 0,
+            "tokens_total": 0,
+            "tools": 0
+          },
+          {
+            "aliases": [],
+            "bytes": 4903,
+            "last_event_type": "step_finish",
+            "lines": 3,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "2ae96b5b51f0e9156aaf6f9b30b25dc0cec82ef3a27de97e871f7f05ffd77063",
+            "step_finishes": 1,
+            "step_starts": 1,
+            "tokens_output": 448,
+            "tokens_total": 29287,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 2,
+          "output_chars": 464,
+          "output_sha256": "b9ad3d025a18caf3ba7a6b5121558163698aaecf893462bbdc70e1af650db3ce",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 2,
+          "tool": "bash_embedded_write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "78332cb0": {
+      "compaction_continue_markers": 1,
+      "http": {
+        "full_response_count": 11,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 2457,
+            "duration_seconds": 1.2668211460113525,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1128,
+            "sha256": "3f8c46ab9dc129c3ecfce6d931f23dbf09338b067753dfa4b7c89cd2d9f4f208"
+          },
+          {
+            "bytes": 11969,
+            "duration_seconds": 4.576971054077148,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1187,
+            "sha256": "ff2511560597810bd7b0aff1d49061a92b94605c8b52e36aa46d53cb7b4fc1d5"
+          }
+        ],
+        "partial_response_count": 2,
+        "request_count": 13,
+        "response_bytes_total": 3827195,
+        "sequence_max": 1187,
+        "sequence_min": 586
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 586,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3094,
+        "user_sha256": "20e25f6799d62cb685370cf90d59d88b4a08fa88469b917fb7a5dbdffe5633e1"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8148,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 8819,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_78332cb0",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 66077,
+            "last_event_type": "step_finish",
+            "lines": 25,
+            "representative": "solver.events.jsonl",
+            "sha256": "f3dfa4ec3809f5da6bfe8a4e47bc0ea3a0a36c11f688eb4b2a784bfd69379b12",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 36106,
+            "tokens_total": 113047,
+            "tools": 10
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 12280,
+            "last_event_type": "step_finish",
+            "lines": 14,
+            "representative": "opencode.events.jsonl",
+            "sha256": "950249cf91349c6f944efa4fa356811497164580fbd43f25dadcf831473ad2d6",
+            "step_finishes": 4,
+            "step_starts": 4,
+            "tokens_output": 3971,
+            "tokens_total": 106367,
+            "tools": 4
+          },
+          {
+            "aliases": [],
+            "bytes": 4810,
+            "last_event_type": "step_finish",
+            "lines": 4,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "117d101a9e93c86218c93818310f910f00f89a63734068a996d021608231b953",
+            "step_finishes": 1,
+            "step_starts": 1,
+            "tokens_output": 1014,
+            "tokens_total": 24555,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 2,
+          "output_chars": 255,
+          "output_sha256": "36cbbc8623adab4602620f647a2cbb17f49bf8ed6fa964257b099c4d15ba541f",
+          "trace": "opencode.events.jsonl"
+        },
+        {
+          "line": 9,
+          "output_chars": 188,
+          "output_sha256": "215fefe76af0b41500c8b357aa1a1b1d630f3bd3c48b680ab9759f03c58c218e",
+          "trace": "opencode.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 6,
+          "tool": "edit",
+          "trace": "opencode.events.jsonl"
+        },
+        {
+          "line": 13,
+          "tool": "edit",
+          "trace": "opencode.events.jsonl"
+        },
+        {
+          "line": 3,
+          "tool": "write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "7b0280bc": {
+      "compaction_continue_markers": 2,
+      "http": {
+        "full_response_count": 25,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 40803,
+            "duration_seconds": 16.941070079803467,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1633,
+            "sha256": "e0279f548f4ff356642bf21a4c1222f02ee8ee75c5ad110f192b794a18b2f7ef"
+          }
+        ],
+        "partial_response_count": 1,
+        "request_count": 26,
+        "response_bytes_total": 3586028,
+        "sequence_max": 1633,
+        "sequence_min": 1092
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 1092,
+        "system_date": "Mon Sep 14 2026",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "user_chars": 3711,
+        "user_sha256": "b27944cdb9d328e8b31eacba7a924e8b233f2be7c76f8efe00ab02f69f81749d"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8896,
+        "first_step_tools": 3,
+        "root_step_count": 6,
+        "second_step_tokens_total": 10511,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_7b0280bc",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 41247,
+            "last_event_type": "step_finish",
+            "lines": 21,
+            "representative": "solver.events.jsonl",
+            "sha256": "f5453b79cf110e7e7adbce8ec17a982c9164ac0d0704245c9cbfbd6e27038e5e",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 33438,
+            "tokens_total": 125186,
+            "tools": 7
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "no_write_rescue.events.jsonl"
+            ],
+            "bytes": 167997,
+            "last_event_type": "step_finish",
+            "lines": 60,
+            "representative": "opencode.events.jsonl",
+            "sha256": "93493c02ec8160aa55d7d5a723182e622a77ea71316e5d43d1e0aad4d8101336",
+            "step_finishes": 19,
+            "step_starts": 19,
+            "tokens_output": 7797,
+            "tokens_total": 434469,
+            "tools": 20
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": []
+    },
+    "7b5033c1": {
+      "compaction_continue_markers": 0,
+      "http": {
+        "full_response_count": 3,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 3375,
+            "duration_seconds": 1.4371845722198486,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 641,
+            "sha256": "d2e6ca473e35cd6dc4f5f7b3e1a0e2abcd4dc7d1971504c40c334900a037c531"
+          }
+        ],
+        "partial_response_count": 1,
+        "request_count": 4,
+        "response_bytes_total": 1330078,
+        "sequence_max": 641,
+        "sequence_min": 453
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 453,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3053,
+        "user_sha256": "d2dfbaf2cf6d84c40d360915dfb0bd5236237b3f193eca2d622b6ce365c2fd48"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8214,
+        "first_step_tools": 4,
+        "root_step_count": 3,
+        "second_step_tokens_total": 11358,
+        "second_step_tools": 3
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_7b5033c1",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": false,
+        "unique_event_payloads": [
+          {
+            "aliases": [
+              "opencode.events.jsonl",
+              "opencode.raw.stdout"
+            ],
+            "bytes": 40036,
+            "last_event_type": "step_finish",
+            "lines": 15,
+            "representative": "solver.events.jsonl",
+            "sha256": "4874ff1ebff115af141cd6371eefa8e7854ed69c9c491f639ebebe527d837c67",
+            "step_finishes": 3,
+            "step_starts": 3,
+            "tokens_output": 14062,
+            "tokens_total": 47049,
+            "tools": 8
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": [
+        {
+          "line": 14,
+          "tool": "write",
+          "trace": "solver.events.jsonl"
+        }
+      ]
+    },
+    "89565ca0": {
+      "compaction_continue_markers": 11,
+      "http": {
+        "full_response_count": 208,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [
+          1636
+        ],
+        "partial_records": [
+          {
+            "bytes": 65536,
+            "duration_seconds": 24.197330951690674,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 577,
+            "sha256": "cc10fc41bb2b0038fde1d02cb860146454bc7af62c7f36fd0ff49c5151ae002f"
+          },
+          {
+            "bytes": 0,
+            "duration_seconds": null,
+            "result_error": null,
+            "result_present": false,
+            "sequence": 1636,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "partial_response_count": 2,
+        "request_count": 210,
+        "response_bytes_total": 6592621,
+        "sequence_max": 1636,
+        "sequence_min": 531
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 531,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3680,
+        "user_sha256": "67fdb5daff52f0a5590d997698d388260f1e207dae40a5bbe54a1ccaee2043e4"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8760,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9064,
+        "second_step_tools": 3
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_89565ca0",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 28762,
+            "last_event_type": "step_finish",
+            "lines": 21,
+            "representative": "solver.events.jsonl",
+            "sha256": "cae97d51c03b28a921c13bc95314c24c482231ff8f430e7f61d7e304dca78672",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 3461,
+            "tokens_total": 68164,
+            "tools": 9
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "no_write_rescue.events.jsonl"
+            ],
+            "bytes": 838755,
+            "last_event_type": "step_finish",
+            "lines": 617,
+            "representative": "opencode.events.jsonl",
+            "sha256": "33850f747c03e321c7e8a938ac514c3138a067a8c3968320446ddff75504dfa9",
+            "step_finishes": 202,
+            "step_starts": 202,
+            "tokens_output": 72066,
+            "tokens_total": 5472483,
+            "tools": 191
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": []
+    },
+    "c4d067a0": {
+      "compaction_continue_markers": 1,
+      "http": {
+        "full_response_count": 12,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 2166,
+            "duration_seconds": 2.2354631423950195,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1023,
+            "sha256": "ee1c4ebd844b45740044aebca74727fe6d17e5b3e8ce6f70017c4616e0ee80e3"
+          },
+          {
+            "bytes": 589824,
+            "duration_seconds": 198.02451276779175,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1534,
+            "sha256": "5946f9345862655dba2c1ef89c67c316afcc47bc2df6c72b93a6f016ace8e7a5"
+          }
+        ],
+        "partial_response_count": 2,
+        "request_count": 14,
+        "response_bytes_total": 4567860,
+        "sequence_max": 1534,
+        "sequence_min": 940
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 940,
+        "system_date": "Mon Sep 14 2026",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "user_chars": 3537,
+        "user_sha256": "af2b63540bed48334c7488c3a3b3f84d5899b7f54d36438280fbbc2d309f1889"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8615,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9309,
+        "second_step_tools": 3
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_c4d067a0",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 38344,
+            "last_event_type": "step_finish",
+            "lines": 21,
+            "representative": "solver.events.jsonl",
+            "sha256": "46f075c6e969c48a5e478a759a85439f3025bc88ab4880ecc625ade58e4bbfd9",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 3564,
+            "tokens_total": 77459,
+            "tools": 9
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 54517,
+            "last_event_type": "step_start",
+            "lines": 20,
+            "representative": "opencode.events.jsonl",
+            "sha256": "84b56fb4dcb4af4e66e88b0883943925baa0a1f0f2a5c10f94223244568a87a2",
+            "step_finishes": 5,
+            "step_starts": 6,
+            "tokens_output": 37883,
+            "tokens_total": 148373,
+            "tools": 6
+          },
+          {
+            "aliases": [],
+            "bytes": 5205,
+            "last_event_type": "step_finish",
+            "lines": 3,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "6e0b26c116136985eb9661ab00b1272c727c42b9400ceb53a58d38e2b8cfa64d",
+            "step_finishes": 1,
+            "step_starts": 1,
+            "tokens_output": 1249,
+            "tokens_total": 20893,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 2,
+          "output_chars": 945,
+          "output_sha256": "a94a54c96101f2e7fdc2294944b8458e486d744f57224f3a807b1cfe7efa649b",
+          "trace": "opencode.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 2,
+          "tool": "write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "da515329": {
+      "compaction_continue_markers": 4,
+      "http": {
+        "full_response_count": 28,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [
+          1639
+        ],
+        "partial_records": [
+          {
+            "bytes": 2445,
+            "duration_seconds": 2.2529656887054443,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 455,
+            "sha256": "f320fd16fafe8419e4d0027bac7a309b1e529ba3d326964faaec600984b63e70"
+          },
+          {
+            "bytes": 0,
+            "duration_seconds": null,
+            "result_error": null,
+            "result_present": false,
+            "sequence": 1639,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "partial_response_count": 2,
+        "request_count": 30,
+        "response_bytes_total": 8439992,
+        "sequence_max": 1639,
+        "sequence_min": 316
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 316,
+        "system_date": "Sun Sep 13 2026",
+        "system_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+        "user_chars": 3483,
+        "user_sha256": "b0d58b289962aa17a1481f25682eb57b1e2391fddd16c5fbed1462eb69b6258d"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 8561,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 9226,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_da515329",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "first_candidate_thinking_repair.events.jsonl",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 30799,
+            "last_event_type": "step_finish",
+            "lines": 20,
+            "representative": "solver.events.jsonl",
+            "sha256": "eae0ef6b75198f1334a1f6127beb3144bf48f7fb94da9e32f3f0ef4101631694",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 10579,
+            "tokens_total": 81459,
+            "tools": 8
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "first_candidate_thinking_repair.events.jsonl"
+            ],
+            "bytes": 95663,
+            "last_event_type": "step_finish",
+            "lines": 70,
+            "representative": "opencode.events.jsonl",
+            "sha256": "c7dee4a650709b6613e8aa45d969851c3adc33811ea992349abd5b65bffe3f55",
+            "step_finishes": 21,
+            "step_starts": 21,
+            "tokens_output": 78214,
+            "tokens_total": 584268,
+            "tools": 17
+          },
+          {
+            "aliases": [],
+            "bytes": 3404,
+            "last_event_type": "step_finish",
+            "lines": 3,
+            "representative": "no_write_rescue.events.jsonl",
+            "sha256": "7068641f6b3a638422d8740307b062240c37479397cfe415e94c134a5f2c0650",
+            "step_finishes": 1,
+            "step_starts": 1,
+            "tokens_output": 691,
+            "tokens_total": 25473,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [
+        {
+          "line": 2,
+          "output_chars": 904,
+          "output_sha256": "8a7b4d0ce3da05e7a40d566eae225e5bc597460222bd33de1dfa6b11667041f4",
+          "trace": "opencode.events.jsonl"
+        }
+      ],
+      "write_events": [
+        {
+          "line": 2,
+          "tool": "write",
+          "trace": "no_write_rescue.events.jsonl"
+        }
+      ]
+    },
+    "f931b4a8": {
+      "compaction_continue_markers": 1,
+      "http": {
+        "full_response_count": 8,
+        "missing_response_count": 0,
+        "missing_response_sequences": [],
+        "missing_result_sequences": [],
+        "partial_records": [
+          {
+            "bytes": 65536,
+            "duration_seconds": 30.980106592178345,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1586,
+            "sha256": "0e19bbbb504a6acbdda7cf703ae3ff6ba66e3884279b9d7292c532e6c6d6fbd9"
+          },
+          {
+            "bytes": 65536,
+            "duration_seconds": 22.941819190979004,
+            "result_error": "BrokenPipeError: [Errno 32] Broken pipe",
+            "result_present": true,
+            "sequence": 1613,
+            "sha256": "e20108f6b806b341e495611075afef6e5590a4ace1766c46e30fecae4187f8f6"
+          }
+        ],
+        "partial_response_count": 2,
+        "request_count": 10,
+        "response_bytes_total": 2997798,
+        "sequence_max": 1613,
+        "sequence_min": 1189
+      },
+      "prompt_first_request": {
+        "first_request_sequence": 1189,
+        "system_date": "Mon Sep 14 2026",
+        "system_sha256": "26886ffef8b1ed04dc9d50e145764221580216594af9ac596304e332bab96906",
+        "user_chars": 2913,
+        "user_sha256": "0b012b08e79ba42c212c3d4bccae3b15067609392a242400be90bf1a1d940310"
+      },
+      "root_batch": {
+        "first_step_tokens_total": 7967,
+        "first_step_tools": 2,
+        "root_step_count": 6,
+        "second_step_tokens_total": 8636,
+        "second_step_tools": 2
+      },
+      "scratch": {
+        "copied_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_f931b4a8",
+        "event_files_present": [
+          "solver.events.jsonl",
+          "opencode.events.jsonl",
+          "opencode.raw.stdout",
+          "no_write_rescue.events.jsonl"
+        ],
+        "present": true,
+        "solver_done_present": false,
+        "solver_present": true,
+        "stderr_logs_empty": true,
+        "training_repl_journal_present": true,
+        "unique_event_payloads": [
+          {
+            "aliases": [],
+            "bytes": 42854,
+            "last_event_type": "step_finish",
+            "lines": 22,
+            "representative": "solver.events.jsonl",
+            "sha256": "630f30bb80e0c635be7326502aa6aef6bdf8b64ed95fbe887277c25e4ffedf52",
+            "step_finishes": 6,
+            "step_starts": 6,
+            "tokens_output": 30210,
+            "tokens_total": 104666,
+            "tools": 9
+          },
+          {
+            "aliases": [
+              "opencode.raw.stdout",
+              "no_write_rescue.events.jsonl"
+            ],
+            "bytes": 8088,
+            "last_event_type": "step_finish",
+            "lines": 8,
+            "representative": "opencode.events.jsonl",
+            "sha256": "c3c5545bcc9133fa5242eb475d512d7184d45661847e106d95f54550e32a83a5",
+            "step_finishes": 2,
+            "step_starts": 2,
+            "tokens_output": 1596,
+            "tokens_total": 83959,
+            "tools": 1
+          }
+        ]
+      },
+      "training_test_calls": [],
+      "write_events": [
+        {
+          "line": 7,
+          "tool": "write",
+          "trace": "opencode.events.jsonl"
+        }
+      ]
+    }
+  },
+  "unique_trace_totals": {
+    "bytes": 2744984,
+    "events": 1584,
+    "tokens_output": 686855,
+    "tokens_total": 12093019,
+    "tools": 505,
+    "unique_event_sha256_count": 34,
+    "unique_payloads": 34
+  }
+}

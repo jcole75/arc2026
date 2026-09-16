@@ -1,0 +1,31 @@
+{
+  "attempts_per_task": 1,
+  "bundle": "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_80a900e0_nonthinking_r12_20260915_v8_prepared/bundle",
+  "capture": "exact provider-bound HTTP request and response body plus metadata",
+  "concurrency": 1,
+  "external_budget_seconds": 900,
+  "manifest_sha256": "ef8f7a8ac92caa19ef8efc5dc40af3ffd419ab3d1e19105bd2537cadb736e5eb",
+  "max_agent_rounds": 12,
+  "max_agent_tokens": 32768,
+  "max_agents_per_task": 2,
+  "max_round_tokens": 16384,
+  "model": "Qwen3.8-27B NVFP4",
+  "model_id": "local/qwen38-nvfp4",
+  "panel_sha256": "ac0476b6ae940def58ebecc4ea4f4fa91e689a78ca6bc2f72287c72be8390566",
+  "predecessor": "arcgentica_qwen38_nvfp4_80a900e0_nonthinking_20260915_v7",
+  "provider_change": {
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "purpose": "Same nonthinking post-hoc protocol diagnostic as v7; increase only rounds 8 to 12 because v7 wrote a transform on round 8 and received a repairable training-test API error at the hard round boundary.",
+  "query_labels_deployed": false,
+  "run_id": "arcgentica_qwen38_nvfp4_80a900e0_nonthinking_r12_20260915_v8",
+  "schema": "arcgentica-nonthinking-r12-interface-v1",
+  "selection": "post-hoc protocol diagnostic only; excluded from efficacy inference",
+  "status": "prepared_not_dispatched_or_scored",
+  "task_count": 1,
+  "task_ids": [
+    "80a900e0"
+  ]
+}

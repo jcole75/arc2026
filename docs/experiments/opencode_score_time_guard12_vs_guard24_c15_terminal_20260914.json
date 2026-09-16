@@ -1,0 +1,170 @@
+{
+  "budget_seconds": 3600,
+  "caveat": "Between checkpoints, score is bounded but exact completion time is unknown. These are host-only scores; this comparison does not control run-to-run stochasticity.",
+  "left": {
+    "checkpoints": 14,
+    "first_reached_in_budget": [
+      {
+        "after_seconds": 308.91086745262146,
+        "by_seconds": 765.7247970104218,
+        "hits": 1
+      },
+      {
+        "after_seconds": 765.7247970104218,
+        "by_seconds": 1072.3029396533966,
+        "hits": 2
+      },
+      {
+        "after_seconds": 765.7247970104218,
+        "by_seconds": 1072.3029396533966,
+        "hits": 3
+      },
+      {
+        "after_seconds": 1072.3029396533966,
+        "by_seconds": 1157.4203782081604,
+        "hits": 4
+      },
+      {
+        "after_seconds": 1157.4203782081604,
+        "by_seconds": 1174.989396572113,
+        "hits": 5
+      },
+      {
+        "after_seconds": 1157.4203782081604,
+        "by_seconds": 1174.989396572113,
+        "hits": 6
+      },
+      {
+        "after_seconds": 1378.6485919952393,
+        "by_seconds": 1464.038165807724,
+        "hits": 7
+      },
+      {
+        "after_seconds": 2077.981711626053,
+        "by_seconds": 2112.202902317047,
+        "hits": 8
+      },
+      {
+        "after_seconds": 2112.202902317047,
+        "by_seconds": 2130.00083732605,
+        "hits": 9
+      },
+      {
+        "after_seconds": 2130.00083732605,
+        "by_seconds": 3030.3835356235504,
+        "hits": 10
+      }
+    ],
+    "horizons": [
+      {
+        "horizon_seconds": 900,
+        "last_checkpoint_seconds": 765.7247970104218,
+        "next_checkpoint_seconds": 1072.3029396533966,
+        "next_observed_upper_hits": 3,
+        "observed_lower_hits": 1
+      },
+      {
+        "horizon_seconds": 1800,
+        "last_checkpoint_seconds": 1652.2851362228394,
+        "next_checkpoint_seconds": 1856.065978050232,
+        "next_observed_upper_hits": 7,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 2700,
+        "last_checkpoint_seconds": 2130.00083732605,
+        "next_checkpoint_seconds": 3030.3835356235504,
+        "next_observed_upper_hits": 10,
+        "observed_lower_hits": 9
+      },
+      {
+        "horizon_seconds": 3600,
+        "last_checkpoint_seconds": 3048.0441193580627,
+        "next_checkpoint_seconds": null,
+        "next_observed_upper_hits": null,
+        "observed_lower_hits": 10
+      }
+    ],
+    "last_in_budget_checkpoint_seconds": 3048.0441193580627,
+    "last_in_budget_observed_top2_hits": 10,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard_20260914_v1",
+    "task_count": 30
+  },
+  "right": {
+    "checkpoints": 9,
+    "first_reached_in_budget": [
+      {
+        "after_seconds": 311.061580657959,
+        "by_seconds": 547.7897138595581,
+        "hits": 1
+      },
+      {
+        "after_seconds": 311.061580657959,
+        "by_seconds": 547.7897138595581,
+        "hits": 2
+      },
+      {
+        "after_seconds": 1291.8693566322327,
+        "by_seconds": 1361.664829492569,
+        "hits": 3
+      },
+      {
+        "after_seconds": 1291.8693566322327,
+        "by_seconds": 1361.664829492569,
+        "hits": 4
+      },
+      {
+        "after_seconds": 1361.664829492569,
+        "by_seconds": 1378.8559758663177,
+        "hits": 5
+      },
+      {
+        "after_seconds": 1361.664829492569,
+        "by_seconds": 1378.8559758663177,
+        "hits": 6
+      },
+      {
+        "after_seconds": 1497.306552886963,
+        "by_seconds": 1616.0839438438416,
+        "hits": 7
+      }
+    ],
+    "horizons": [
+      {
+        "horizon_seconds": 900,
+        "last_checkpoint_seconds": 632.9942927360535,
+        "next_checkpoint_seconds": 1291.8693566322327,
+        "next_observed_upper_hits": 2,
+        "observed_lower_hits": 2
+      },
+      {
+        "horizon_seconds": 1800,
+        "last_checkpoint_seconds": 1616.0839438438416,
+        "next_checkpoint_seconds": 3727.836838722229,
+        "next_observed_upper_hits": 8,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 2700,
+        "last_checkpoint_seconds": 1616.0839438438416,
+        "next_checkpoint_seconds": 3727.836838722229,
+        "next_observed_upper_hits": 8,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 3600,
+        "last_checkpoint_seconds": 1616.0839438438416,
+        "next_checkpoint_seconds": 3727.836838722229,
+        "next_observed_upper_hits": 8,
+        "observed_lower_hits": 7
+      }
+    ],
+    "last_in_budget_checkpoint_seconds": 1616.0839438438416,
+    "last_in_budget_observed_top2_hits": 7,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1",
+    "task_count": 30
+  },
+  "schema": "opencode-score-time-checkpoint-comparison-v1"
+}

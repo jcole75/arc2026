@@ -1,0 +1,10 @@
+{
+  "actual_unit": "arcgentica-qwen38-pilot-v3.service",
+  "dispatch": "",
+  "manifest_sha256": "f6f9dc97461f066bf90f39a56323b4f392afe210bcb9928ff2cbfb6d30c3faeb",
+  "remote_bundle": "/tmp/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3",
+  "run_id": "arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3",
+  "schema": "arcgentica-qwen38-pilot-dispatch-v3",
+  "status": "queued_after_compaction_pair",
+  "watcher_unit": "arcgentica-qwen38-after-compaction-v3.service"
+}

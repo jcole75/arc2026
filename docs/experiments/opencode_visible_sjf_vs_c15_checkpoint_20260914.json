@@ -1,0 +1,312 @@
+{
+  "budget_seconds": 3600.0,
+  "caveat": "Between checkpoints, score is bounded but exact completion time is unknown. These are host-only scores; this comparison does not control run-to-run stochasticity.",
+  "left": {
+    "checkpoints": 12,
+    "first_reached_in_budget": [
+      {
+        "after_seconds": 312.7662835121155,
+        "by_seconds": 584.6831040382385,
+        "hits": 1
+      },
+      {
+        "after_seconds": 312.7662835121155,
+        "by_seconds": 584.6831040382385,
+        "hits": 2
+      },
+      {
+        "after_seconds": 584.6831040382385,
+        "by_seconds": 806.853182554245,
+        "hits": 3
+      },
+      {
+        "after_seconds": 584.6831040382385,
+        "by_seconds": 806.853182554245,
+        "hits": 4
+      },
+      {
+        "after_seconds": 1675.609635591507,
+        "by_seconds": 1777.9210147857666,
+        "hits": 5
+      },
+      {
+        "after_seconds": 2172.8988285064697,
+        "by_seconds": 2311.4470999240875,
+        "hits": 6
+      },
+      {
+        "after_seconds": 2311.4470999240875,
+        "by_seconds": 2432.4717502593994,
+        "hits": 7
+      },
+      {
+        "after_seconds": 3066.6607530117035,
+        "by_seconds": 3599.495857000351,
+        "hits": 8
+      },
+      {
+        "after_seconds": 3066.6607530117035,
+        "by_seconds": 3599.495857000351,
+        "hits": 9
+      }
+    ],
+    "horizons": [
+      {
+        "horizon_seconds": 1800.0,
+        "last_checkpoint_seconds": 1777.9210147857666,
+        "next_checkpoint_seconds": 2001.1009867191315,
+        "next_observed_upper_hits": 5,
+        "observed_lower_hits": 5
+      },
+      {
+        "horizon_seconds": 2400.0,
+        "last_checkpoint_seconds": 2311.4470999240875,
+        "next_checkpoint_seconds": 2432.4717502593994,
+        "next_observed_upper_hits": 7,
+        "observed_lower_hits": 6
+      },
+      {
+        "horizon_seconds": 2700.0,
+        "last_checkpoint_seconds": 2432.4717502593994,
+        "next_checkpoint_seconds": 3066.6607530117035,
+        "next_observed_upper_hits": 7,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 3600.0,
+        "last_checkpoint_seconds": 3599.495857000351,
+        "next_checkpoint_seconds": null,
+        "next_observed_upper_hits": null,
+        "observed_lower_hits": 9
+      }
+    ],
+    "last_in_budget_checkpoint_seconds": 3599.495857000351,
+    "last_in_budget_observed_top2_hits": 9,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+    "task_count": 30
+  },
+  "query_labels_deployed_to_solver": false,
+  "right": {
+    "checkpoints": 14,
+    "first_reached_in_budget": [
+      {
+        "after_seconds": 299.45833349227905,
+        "by_seconds": 452.87017917633057,
+        "hits": 1
+      },
+      {
+        "after_seconds": 571.8774406909943,
+        "by_seconds": 1281.6522896289825,
+        "hits": 2
+      },
+      {
+        "after_seconds": 571.8774406909943,
+        "by_seconds": 1281.6522896289825,
+        "hits": 3
+      },
+      {
+        "after_seconds": 1551.3781189918518,
+        "by_seconds": 1586.1506128311157,
+        "hits": 4
+      },
+      {
+        "after_seconds": 1586.1506128311157,
+        "by_seconds": 1603.5126905441284,
+        "hits": 5
+      },
+      {
+        "after_seconds": 2130.7790422439575,
+        "by_seconds": 2232.9434871673584,
+        "hits": 6
+      },
+      {
+        "after_seconds": 2130.7790422439575,
+        "by_seconds": 2232.9434871673584,
+        "hits": 7
+      },
+      {
+        "after_seconds": 2232.9434871673584,
+        "by_seconds": 2335.217892885208,
+        "hits": 8
+      },
+      {
+        "after_seconds": 2232.9434871673584,
+        "by_seconds": 2335.217892885208,
+        "hits": 9
+      },
+      {
+        "after_seconds": 2946.89204621315,
+        "by_seconds": 3437.0954229831696,
+        "hits": 10
+      },
+      {
+        "after_seconds": 2946.89204621315,
+        "by_seconds": 3437.0954229831696,
+        "hits": 11
+      }
+    ],
+    "horizons": [
+      {
+        "horizon_seconds": 1800.0,
+        "last_checkpoint_seconds": 1620.8808598518372,
+        "next_checkpoint_seconds": 1808.207780122757,
+        "next_observed_upper_hits": 5,
+        "observed_lower_hits": 5
+      },
+      {
+        "horizon_seconds": 2400.0,
+        "last_checkpoint_seconds": 2335.217892885208,
+        "next_checkpoint_seconds": 2946.89204621315,
+        "next_observed_upper_hits": 9,
+        "observed_lower_hits": 9
+      },
+      {
+        "horizon_seconds": 2700.0,
+        "last_checkpoint_seconds": 2335.217892885208,
+        "next_checkpoint_seconds": 2946.89204621315,
+        "next_observed_upper_hits": 9,
+        "observed_lower_hits": 9
+      },
+      {
+        "horizon_seconds": 3600.0,
+        "last_checkpoint_seconds": 3437.0954229831696,
+        "next_checkpoint_seconds": null,
+        "next_observed_upper_hits": null,
+        "observed_lower_hits": 11
+      }
+    ],
+    "last_in_budget_checkpoint_seconds": 3437.0954229831696,
+    "last_in_budget_observed_top2_hits": 11,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_visible_sjf_20260914_v1",
+    "task_count": 30
+  },
+  "schema": "opencode-score-time-checkpoint-comparison-v1",
+  "sealed_treatment_terminal": {
+    "actual_elapsed_seconds": 3604.2011206150055,
+    "complete_tasks": 15,
+    "files": {
+      "records.json": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_visible_sjf_20260914_v1/text/pilot/records.json",
+        "sha256": "50be808e6531959a10616d25ce70e4aaba08cbd1b173a6d29558593889f9f826"
+      },
+      "submission.json": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_visible_sjf_20260914_v1/text/pilot/submission.json",
+        "sha256": "22f393055bb46b4ec3a07fed667fccfc4333e922c5326ba3f6c0a988e9f04c70"
+      }
+    },
+    "status": "budget_censored",
+    "top1_hits": 11,
+    "top2_hits": 11
+  },
+  "selection_policy": "visible-sjf from visible grid features only",
+  "sources": {
+    "control": {
+      "bytes": 38427,
+      "checkpoints": 12,
+      "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1/score_curve.jsonl",
+      "sha256": "c67164be4250ef56a751d00b4dbd0f9e6bb1c6dc6fa4bdfa66ba468974800ae2"
+    },
+    "treatment": {
+      "bytes": 44897,
+      "checkpoints": 14,
+      "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_visible_sjf_20260914_v1/score_curve.jsonl",
+      "sha256": "16c2320589c97026b7c527af0e51d10c231573ecd63c2876694018bbd7418983"
+    }
+  },
+  "status": "terminal_first_pair_not_replicated",
+  "task_decomposition_at_observed_checkpoints_below_2400": {
+    "caveat": "Outcomes combine changed admission with stochastic trajectories; not a causal attribution.",
+    "changed_task_rows": [
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "135a2760",
+        "treatment_complete": true,
+        "treatment_top2_hits": 1
+      },
+      {
+        "control_complete": true,
+        "control_top2_hits": 1,
+        "task_id": "247ef758",
+        "treatment_complete": true,
+        "treatment_top2_hits": 2
+      },
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "271d71e2",
+        "treatment_complete": true,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "4c3d4a41",
+        "treatment_complete": true,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "53fb4810",
+        "treatment_complete": true,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "58f5dbd5",
+        "treatment_complete": true,
+        "treatment_top2_hits": 1
+      },
+      {
+        "control_complete": true,
+        "control_top2_hits": 1,
+        "task_id": "7666fa5d",
+        "treatment_complete": false,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "78332cb0",
+        "treatment_complete": true,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": true,
+        "control_top2_hits": 0,
+        "task_id": "80a900e0",
+        "treatment_complete": false,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": true,
+        "control_top2_hits": 1,
+        "task_id": "a395ee82",
+        "treatment_complete": false,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": true,
+        "control_top2_hits": 0,
+        "task_id": "c7f57c3e",
+        "treatment_complete": false,
+        "treatment_top2_hits": 0
+      },
+      {
+        "control_complete": false,
+        "control_top2_hits": 0,
+        "task_id": "f931b4a8",
+        "treatment_complete": true,
+        "treatment_top2_hits": 2
+      }
+    ],
+    "control_complete_tasks": 9,
+    "control_seconds": 2311.4470999240875,
+    "treatment_complete_tasks": 12,
+    "treatment_seconds": 2335.217892885208
+  }
+}

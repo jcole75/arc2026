@@ -1,0 +1,2401 @@
+{
+  "censored_or_unreturned_task_count": 0,
+  "completed_task_count": 30,
+  "feature_policy": {
+    "live_scheduler_use": false,
+    "query_labels_in_features": false,
+    "retrospective_host_outcomes_separated": true,
+    "test_outputs_in_features": false,
+    "training_outputs_allowed": true
+  },
+  "input_sha256": {
+    "challenges": "b5e0c135ac4932fe3a6933adba686c1d7f00897947e82d4ac323638779691ca9",
+    "host_score": "56693d5282e39551e3c4322571432dc427262ff8fe17b5b1762bc6de6fec290a",
+    "records": "3c453f3bbc1ae1ea4350329cefa4b40cc128a2c70036b9fa47888abfca09f885",
+    "terminal": "4c246c58740330b5be8991ee838f4302b278a29ef929a5bcde3d5383af4766b1"
+  },
+  "limitations": [
+    "This is retrospective host-only research data; it does not route live tasks.",
+    "Completed-step token usage excludes interrupted generation tails when the capture says so.",
+    "A missing record cannot distinguish an unadmitted task from one with no persisted return.",
+    "Training diagnostics are present only when an observed tool response exposed them.",
+    "Post-repair host execution, rescue duration, and repair diagnostics are action outcomes, not decision-boundary features."
+  ],
+  "panel_task_count": 30,
+  "recorded_task_count": 30,
+  "rows": [
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 100.5,
+            "input_tokens": 79729,
+            "output_tokens": 3683,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 83412,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 660,
+          "input_cell_count_mean": 660,
+          "input_cell_count_min": 660,
+          "output_only_training_color_count": 1,
+          "test_input_color_count": 9,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 9,
+          "train_output_color_count": 10,
+          "training_output_total_cells": 3300,
+          "training_pair_count": 5,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 12,
+          "visible_max_columns": 22,
+          "visible_max_rows": 30,
+          "visible_total_cells": 7920
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 101.49
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "d8e07eb2"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 598.89,
+            "input_tokens": 87419,
+            "output_tokens": 34519,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 121938,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 784,
+          "input_cell_count_mean": 439,
+          "input_cell_count_min": 324,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 6,
+          "test_novel_color_count": 1,
+          "test_query_count": 2,
+          "train_input_color_count": 6,
+          "train_output_color_count": 6,
+          "training_output_total_cells": 648,
+          "training_pair_count": 2,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 6,
+          "visible_max_columns": 28,
+          "visible_max_rows": 28,
+          "visible_total_cells": 2404
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 599.74
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "7ed72f31"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 111.53,
+            "input_tokens": 67794,
+            "output_tokens": 4466,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 72260,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 400,
+          "input_cell_count_mean": 400,
+          "input_cell_count_min": 400,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 7,
+          "test_novel_color_count": 2,
+          "test_query_count": 2,
+          "train_input_color_count": 6,
+          "train_output_color_count": 6,
+          "training_output_total_cells": 1200,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 20,
+          "visible_max_rows": 20,
+          "visible_total_cells": 3200
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 112.38
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "88e364bc"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 675.48,
+            "input_tokens": 93975,
+            "output_tokens": 38092,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 132067,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 280,
+          "input_cell_count_mean": 223.6,
+          "input_cell_count_min": 144,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 6,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 6,
+          "train_output_color_count": 6,
+          "training_output_total_cells": 596,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 22,
+          "visible_max_rows": 22,
+          "visible_total_cells": 1714
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": true,
+          "classification": "pass",
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": 1.0,
+          "pair_accuracy_min": 1.0,
+          "stage": "solver",
+          "tool_trace_index": 1
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 676.41
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "581f7754"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 396.25,
+            "input_tokens": 84049,
+            "output_tokens": 21568,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 105617,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 625,
+          "input_cell_count_mean": 481.6666666666667,
+          "input_cell_count_min": 320,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 4,
+          "test_novel_color_count": 3,
+          "test_query_count": 2,
+          "train_input_color_count": 5,
+          "train_output_color_count": 5,
+          "training_output_total_cells": 291,
+          "training_pair_count": 4,
+          "training_shape_change_count": 4,
+          "visible_grid_count": 10,
+          "visible_max_columns": 25,
+          "visible_max_rows": 25,
+          "visible_total_cells": 3181
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 397.18
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "2d0172a1"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 584.2,
+            "input_tokens": 97077,
+            "output_tokens": 32561,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 129638,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 400,
+          "input_cell_count_mean": 252.33333333333334,
+          "input_cell_count_min": 25,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 9,
+          "test_novel_color_count": 2,
+          "test_query_count": 2,
+          "train_input_color_count": 7,
+          "train_output_color_count": 6,
+          "training_output_total_cells": 714,
+          "training_pair_count": 4,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 10,
+          "visible_max_columns": 20,
+          "visible_max_rows": 20,
+          "visible_total_cells": 2228
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": true,
+          "classification": "pass",
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": 1.0,
+          "pair_accuracy_min": 1.0,
+          "stage": "solver",
+          "tool_trace_index": 1
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 585.09
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "abc82100"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 191.3,
+            "input_tokens": 67992,
+            "output_tokens": 9470,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 77462,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 590,
+          "input_cell_count_min": 400,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 2,
+          "test_query_count": 1,
+          "train_input_color_count": 8,
+          "train_output_color_count": 6,
+          "training_output_total_cells": 266,
+          "training_pair_count": 3,
+          "training_shape_change_count": 3,
+          "visible_grid_count": 7,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 2626
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 192.37
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "a6f40cea"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 140.59,
+            "input_tokens": 77513,
+            "output_tokens": 6263,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 83776,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 720,
+          "input_cell_count_mean": 720,
+          "input_cell_count_min": 720,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 5,
+          "test_novel_color_count": 0,
+          "test_query_count": 1,
+          "train_input_color_count": 7,
+          "train_output_color_count": 7,
+          "training_output_total_cells": 2160,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 24,
+          "visible_max_rows": 30,
+          "visible_total_cells": 5040
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 141.43
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "7c66cb00"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 232.31,
+            "input_tokens": 82711,
+            "output_tokens": 11913,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 94624,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 900,
+          "input_cell_count_min": 900,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 10,
+          "test_novel_color_count": 0,
+          "test_query_count": 1,
+          "train_input_color_count": 10,
+          "train_output_color_count": 9,
+          "training_output_total_cells": 3600,
+          "training_pair_count": 4,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 9,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 8100
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 233.17
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "981571dc"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 592.02,
+            "input_tokens": 74501,
+            "output_tokens": 33286,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 107787,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 400,
+          "input_cell_count_mean": 400,
+          "input_cell_count_min": 400,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 6,
+          "test_novel_color_count": 0,
+          "test_query_count": 1,
+          "train_input_color_count": 9,
+          "train_output_color_count": 8,
+          "training_output_total_cells": 152,
+          "training_pair_count": 3,
+          "training_shape_change_count": 3,
+          "visible_grid_count": 7,
+          "visible_max_columns": 20,
+          "visible_max_rows": 20,
+          "visible_total_cells": 1752
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 592.9
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "7b3084d4"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 260.26,
+            "input_tokens": 90552,
+            "output_tokens": 13955,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 104507,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 676,
+          "input_cell_count_mean": 515.5,
+          "input_cell_count_min": 418,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 9,
+          "test_novel_color_count": 0,
+          "test_query_count": 1,
+          "train_input_color_count": 9,
+          "train_output_color_count": 9,
+          "training_output_total_cells": 1386,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 26,
+          "visible_max_rows": 26,
+          "visible_total_cells": 3448
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 261.22
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "a47bf94d"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 306.99,
+            "input_tokens": 91593,
+            "output_tokens": 16216,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 107809,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 546,
+          "input_cell_count_min": 130,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 9,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 10,
+          "train_output_color_count": 10,
+          "training_output_total_cells": 930,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 3660
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 307.85
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "13e47133"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 383.57,
+            "input_tokens": 79246,
+            "output_tokens": 21100,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 100346,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 841,
+          "input_cell_count_mean": 841,
+          "input_cell_count_min": 841,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 4,
+          "test_novel_color_count": 1,
+          "test_query_count": 1,
+          "train_input_color_count": 5,
+          "train_output_color_count": 5,
+          "training_output_total_cells": 2523,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 29,
+          "visible_max_rows": 29,
+          "visible_total_cells": 5887
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 384.46
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "b99e7126"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 853.8,
+            "input_tokens": 159797,
+            "output_tokens": 53345,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 213142,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 841,
+          "input_cell_count_mean": 720.6666666666666,
+          "input_cell_count_min": 567,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 1,
+          "test_query_count": 1,
+          "train_input_color_count": 8,
+          "train_output_color_count": 8,
+          "training_output_total_cells": 1321,
+          "training_pair_count": 2,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 5,
+          "visible_max_columns": 29,
+          "visible_max_rows": 29,
+          "visible_total_cells": 3483
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": true,
+          "classification": "pass",
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": 1.0,
+          "pair_accuracy_min": 1.0,
+          "stage": "solver",
+          "tool_trace_index": 0
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 854.86
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "64efde09"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 254.49,
+            "input_tokens": 79626,
+            "output_tokens": 14304,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 93930,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 484,
+          "input_cell_count_mean": 484,
+          "input_cell_count_min": 484,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 1,
+          "test_query_count": 1,
+          "train_input_color_count": 9,
+          "train_output_color_count": 9,
+          "training_output_total_cells": 1452,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 22,
+          "visible_max_rows": 22,
+          "visible_total_cells": 3388
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 255.95
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "b5ca7ac4"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 81.15,
+            "input_tokens": 77376,
+            "output_tokens": 4610,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 81986,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 720,
+          "input_cell_count_mean": 630,
+          "input_cell_count_min": 600,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 1,
+          "test_query_count": 1,
+          "train_input_color_count": 9,
+          "train_output_color_count": 7,
+          "training_output_total_cells": 1368,
+          "training_pair_count": 3,
+          "training_shape_change_count": 3,
+          "visible_grid_count": 7,
+          "visible_max_columns": 24,
+          "visible_max_rows": 30,
+          "visible_total_cells": 3888
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 81.71
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "e87109e9"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 390.53,
+            "input_tokens": 78292,
+            "output_tokens": 23336,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 101628,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 441,
+          "input_cell_count_mean": 362.6,
+          "input_cell_count_min": 324,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 3,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 3,
+          "train_output_color_count": 3,
+          "training_output_total_cells": 972,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 21,
+          "visible_max_rows": 21,
+          "visible_total_cells": 2785
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 391.1
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "4a21e3da"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 583.56,
+            "input_tokens": 94413,
+            "output_tokens": 34901,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 129314,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 600,
+          "input_cell_count_min": 450,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 7,
+          "test_novel_color_count": 1,
+          "test_query_count": 2,
+          "train_input_color_count": 7,
+          "train_output_color_count": 7,
+          "training_output_total_cells": 1350,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 4350
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": true,
+          "classification": "pass",
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": 1.0,
+          "pair_accuracy_min": 1.0,
+          "stage": "solver",
+          "tool_trace_index": 1
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 584.06
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "a25697e4"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 33.76,
+            "input_tokens": 75946,
+            "output_tokens": 1236,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 77182,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 700.25,
+          "input_cell_count_min": 625,
+          "output_only_training_color_count": 1,
+          "test_input_color_count": 5,
+          "test_novel_color_count": 1,
+          "test_query_count": 2,
+          "train_input_color_count": 4,
+          "train_output_color_count": 5,
+          "training_output_total_cells": 1276,
+          "training_pair_count": 2,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 6,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 4077
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 34.3
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "221dfab4"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 233.35,
+            "input_tokens": 86304,
+            "output_tokens": 12739,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 99043,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 720,
+          "input_cell_count_min": 600,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 10,
+          "train_output_color_count": 8,
+          "training_output_total_cells": 1440,
+          "training_pair_count": 3,
+          "training_shape_change_count": 3,
+          "visible_grid_count": 8,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 5040
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 233.95
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "a32d8b75"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 71.18,
+            "input_tokens": 70867,
+            "output_tokens": 2841,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 73708,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 256,
+          "input_cell_count_mean": 256,
+          "input_cell_count_min": 256,
+          "output_only_training_color_count": 1,
+          "test_input_color_count": 2,
+          "test_novel_color_count": 1,
+          "test_query_count": 1,
+          "train_input_color_count": 4,
+          "train_output_color_count": 5,
+          "training_output_total_cells": 768,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 16,
+          "visible_max_rows": 16,
+          "visible_total_cells": 1792
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 71.69
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "409aa875"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 29.21,
+            "input_tokens": 85626,
+            "output_tokens": 943,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 86569,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 144,
+          "input_cell_count_mean": 144,
+          "input_cell_count_min": 144,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 10,
+          "test_novel_color_count": 0,
+          "test_query_count": 3,
+          "train_input_color_count": 10,
+          "train_output_color_count": 10,
+          "training_output_total_cells": 720,
+          "training_pair_count": 5,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 13,
+          "visible_max_columns": 12,
+          "visible_max_rows": 12,
+          "visible_total_cells": 1872
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 29.74
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 3,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "b6f77b65"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 692.82,
+            "input_tokens": 95230,
+            "output_tokens": 43057,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 138287,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 100,
+          "input_cell_count_mean": 100,
+          "input_cell_count_min": 100,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 5,
+          "test_novel_color_count": 0,
+          "test_query_count": 1,
+          "train_input_color_count": 7,
+          "train_output_color_count": 7,
+          "training_output_total_cells": 300,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 10,
+          "visible_max_rows": 10,
+          "visible_total_cells": 700
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 693.31
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "28a6681f"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 454.82,
+            "input_tokens": 82853,
+            "output_tokens": 26456,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 109309,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 702,
+          "input_cell_count_mean": 555.25,
+          "input_cell_count_min": 300,
+          "output_only_training_color_count": 3,
+          "test_input_color_count": 2,
+          "test_novel_color_count": 0,
+          "test_query_count": 1,
+          "train_input_color_count": 2,
+          "train_output_color_count": 5,
+          "training_output_total_cells": 1519,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 7,
+          "visible_max_columns": 27,
+          "visible_max_rows": 28,
+          "visible_total_cells": 3740
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 455.34
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 1,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "aa4ec2a5"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 517.11,
+            "input_tokens": 94865,
+            "output_tokens": 31714,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 126579,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 270,
+          "input_cell_count_mean": 194.66666666666666,
+          "input_cell_count_min": 100,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 9,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 10,
+          "train_output_color_count": 10,
+          "training_output_total_cells": 674,
+          "training_pair_count": 4,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 10,
+          "visible_max_columns": 19,
+          "visible_max_rows": 19,
+          "visible_total_cells": 1842
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 517.6
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "9385bd28"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 731.47,
+            "input_tokens": 103774,
+            "output_tokens": 55516,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 159290,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 497.3333333333333,
+          "input_cell_count_min": 64,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 1,
+          "test_query_count": 2,
+          "train_input_color_count": 8,
+          "train_output_color_count": 8,
+          "training_output_total_cells": 1184,
+          "training_pair_count": 4,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 10,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 4168
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 731.93
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "e12f9a14"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 585.56,
+            "input_tokens": 79460,
+            "output_tokens": 38756,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 118216,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 400,
+          "input_cell_count_mean": 195.2,
+          "input_cell_count_min": 144,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 6,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 7,
+          "train_output_color_count": 5,
+          "training_output_total_cells": 432,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 20,
+          "visible_max_rows": 20,
+          "visible_total_cells": 1408
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 586.07
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "faa9f03d"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 489.26,
+            "input_tokens": 84080,
+            "output_tokens": 32814,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 116894,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 262.75,
+          "input_cell_count_min": 70,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 3,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 3,
+          "train_output_color_count": 3,
+          "training_output_total_cells": 946,
+          "training_pair_count": 6,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 14,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 3048
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 489.85
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "36a08778"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 164.75,
+            "input_tokens": 81324,
+            "output_tokens": 9255,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 90579,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 690,
+          "input_cell_count_min": 400,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 8,
+          "test_novel_color_count": 2,
+          "test_query_count": 2,
+          "train_input_color_count": 7,
+          "train_output_color_count": 7,
+          "training_output_total_cells": 1650,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 5100
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 165.51
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "195c6913"
+    },
+    {
+      "features": {
+        "solver_progress_training_only": {
+          "first_candidate_boundary": {
+            "available": false,
+            "elapsed_stage_seconds": null,
+            "input_tokens": null,
+            "output_tokens": null,
+            "source_bytes": null,
+            "source_sha256": null,
+            "stage": null,
+            "total_tokens": null,
+            "training_passed": null,
+            "usage_lower_bound": null
+          },
+          "pre_rescue_solver_stage": {
+            "elapsed_seconds": 516.81,
+            "input_tokens": 106189,
+            "output_tokens": 35671,
+            "stop_reason": "unmodified_step_cap",
+            "total_tokens": 141860,
+            "usage_lower_bound": true
+          },
+          "record_available": true
+        },
+        "static_inference_visible": {
+          "input_cell_count_max": 900,
+          "input_cell_count_mean": 626,
+          "input_cell_count_min": 260,
+          "output_only_training_color_count": 0,
+          "test_input_color_count": 9,
+          "test_novel_color_count": 0,
+          "test_query_count": 2,
+          "train_input_color_count": 9,
+          "train_output_color_count": 9,
+          "training_output_total_cells": 1389,
+          "training_pair_count": 3,
+          "training_shape_change_count": 0,
+          "visible_grid_count": 8,
+          "visible_max_columns": 30,
+          "visible_max_rows": 30,
+          "visible_total_cells": 4519
+        }
+      },
+      "retrospective_action": {
+        "first_candidate_repair_input_tokens": null,
+        "first_candidate_repair_output_tokens": null,
+        "first_candidate_repair_ran": false,
+        "first_candidate_repair_seconds": null,
+        "first_candidate_repair_total_tokens": null,
+        "first_candidate_repair_usage_lower_bound": null,
+        "first_observed_training_diagnostic": {
+          "available": false,
+          "classification": null,
+          "matched_cell_pairs": [],
+          "pair_accuracy_mean": null,
+          "pair_accuracy_min": null,
+          "stage": null,
+          "tool_trace_index": null
+        },
+        "post_repair_host_execution": {
+          "error_present": true,
+          "executed": true,
+          "training_ok": false
+        },
+        "post_repair_solver_source_bytes": 212,
+        "rescue_ran": false,
+        "rescue_stage_seconds": null,
+        "total_returned_task_seconds": 517.36
+      },
+      "retrospective_host_only": {
+        "complete": true,
+        "outcome_status": "completed_and_scored",
+        "query_count": 2,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "task_id": "3e6067c3"
+    }
+  ],
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+  "run_sealed": true,
+  "schema": "opencode-shadow-allocation-features-v1"
+}

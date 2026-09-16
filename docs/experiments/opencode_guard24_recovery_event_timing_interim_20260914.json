@@ -1,0 +1,65 @@
+{
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1",
+  "schema": "opencode_guard24_recovery_event_timing_v1",
+  "scope": "two completed tasks with recovery in current mirrored records; live partial audit only",
+  "tasks": [
+    {
+      "stages": [
+        {
+          "bytes": 114866,
+          "completed_tools": 26,
+          "duration_seconds": 223.673,
+          "end_unix_ms": 1789365165640,
+          "events": 76,
+          "first_solver_write_seconds": null,
+          "first_tests_py_seconds": null,
+          "name": "no_write_rescue.events.jsonl",
+          "sha256": "104369ec5f1cbe48b92c998a337c92eda4b6551fd3c2f6147a0389be5b7b6ffd",
+          "start_unix_ms": 1789364941967
+        },
+        {
+          "bytes": 4982,
+          "completed_tools": 1,
+          "duration_seconds": 248.332,
+          "end_unix_ms": 1789365447466,
+          "events": 4,
+          "first_solver_write_seconds": 248.332,
+          "first_tests_py_seconds": null,
+          "name": "no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "2e518a39bbcba6b30c50a02864b8dfcd1019d95e058796ca24d6293502814b99",
+          "start_unix_ms": 1789365199134
+        }
+      ],
+      "task_id": "247ef758"
+    },
+    {
+      "stages": [
+        {
+          "bytes": 77924,
+          "completed_tools": 27,
+          "duration_seconds": 139.802,
+          "end_unix_ms": 1789364634357,
+          "events": 81,
+          "first_solver_write_seconds": null,
+          "first_tests_py_seconds": null,
+          "name": "no_write_rescue.events.jsonl",
+          "sha256": "5e62218e2d5af425908da40ca9c4b1d697e84e0a9cfc21ba6d17211cd7dc7ee3",
+          "start_unix_ms": 1789364494555
+        },
+        {
+          "bytes": 67854,
+          "completed_tools": 15,
+          "duration_seconds": 723.457,
+          "end_unix_ms": 1789365377152,
+          "events": 56,
+          "first_solver_write_seconds": 723.457,
+          "first_tests_py_seconds": null,
+          "name": "no_write_rescue.literal-recovery-1.events.jsonl",
+          "sha256": "af4a661bbad1ddc3df63b216ef5816b7bd1c2ae73d1d41889939e286b749af2b",
+          "start_unix_ms": 1789364653695
+        }
+      ],
+      "task_id": "269e22fb"
+    }
+  ]
+}

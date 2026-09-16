@@ -1,0 +1,91 @@
+{
+  "conversation_url": "https://chatgpt.com/c/6aa9e6ee-e69c-8330-8d7b-92a1ca23b4a3",
+  "decision": "correct_verifier_receipt_then_prioritize_fixed_panel_pair",
+  "dispatch_authorized_by_reconciliation": false,
+  "evidence": {
+    "helper": {
+      "path": "scripts/opencode_first_candidate_verifier_receipt.py",
+      "sha256": "05b2059f6138f6515b6bf1ad3a402ed76a7f7deedbba4f8dff00dcb7667c6ce2"
+    },
+    "integration_gate": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v2_integration_gate_20260915.json",
+      "sha256": "8c3d54de4e1493623854df6422273bf48ddf566796f68c2e0002940b1d1c15a3"
+    },
+    "review": {
+      "path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_response.md",
+      "sha256": "46a90ef31481e9c5e4379fa192ae66b2eb5fa61440d351837dfa32e13de3fd10"
+    },
+    "tests": {
+      "path": "tests/test_opencode_first_candidate_verifier_receipt.py",
+      "sha256": "0802affa80f396e8b571e027edda64cac17049681643390dc5e96541c8739442"
+    },
+    "v2_preparation": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v2_preparation_20260915.json",
+      "sha256": "e15d57ec852f04fef8f3eb332a0adb74c7af0eb2dce4087bcedfd0f92daed612"
+    }
+  },
+  "findings": [
+    {
+      "change": "non-completed execution statuses now fail closed with an auditable reason",
+      "finding": "timeout/unavailable receipts were delivered",
+      "status": "fixed",
+      "test": "test_timeout_and_empty_output_are_distinct and unavailable counterpart",
+      "validation": "confirmed in source"
+    },
+    {
+      "change": "validate mapping/string/exact-bool/return-code/status structure before rendering",
+      "finding": "malformed nested receipts could raise or exploit truthiness",
+      "status": "fixed",
+      "test": "test_malformed_nested_receipt_falls_back_instead_of_raising",
+      "validation": "confirmed in source"
+    },
+    {
+      "change": "recompute embedded identity digest before comparing it to current handoff context",
+      "finding": "embedded training context was not self-revalidated",
+      "status": "fixed",
+      "test": "test_embedded_context_mutation_falls_back",
+      "validation": "confirmed in source"
+    },
+    {
+      "change": "decode truncated edges with incomplete code points omitted and measure rendered UTF-8 bytes",
+      "finding": "UTF-8 head/tail truncation could exceed the stated byte cap",
+      "status": "fixed",
+      "test": "test_multibyte_truncation_respects_encoded_byte_budget",
+      "validation": "confirmed in source"
+    },
+    {
+      "change": "render sorted JSON data and escape literal less-than characters; expose per-stream truncation flags",
+      "finding": "raw diagnostics could close the framing delimiter",
+      "status": "fixed",
+      "test": "test_diagnostics_are_quoted_and_cannot_close_frame",
+      "validation": "confirmed in source"
+    },
+    {
+      "change": "ran protected-fixture sandbox command and verified source/context rebinding, single receipt construction/render/handoff/logging, unchanged verifier invocation count, and byte-identical disabled control",
+      "finding": "caller/verifier integration was not supplied to reviewer",
+      "status": "gate_passed",
+      "test": "opencode_c15_first_candidate_receipt_v2_integration_gate_20260915.json",
+      "validation": "evidence gap, no production defect established"
+    },
+    {
+      "change": "sealed explicit two-seed decision; no promotion due mixed signs and contributor sensitivity",
+      "finding": "all-multi allocation is policy-aligned but not causal and must use matched charged-hour outcomes",
+      "status": "promising_unstable",
+      "test": "opencode_c15_multi_only_two_seed_decision_20260915.json",
+      "validation": "accepted; two-seed evidence now available"
+    }
+  ],
+  "generated_unix": 1789520527.1455255,
+  "next_gate": "Targeted Pro check that fixes close the source blockers, then freeze dispatch/preregistration and run one matched control/treatment block using actual charged time. A positive single pair still requires replication.",
+  "review_model": "GPT-6 Pro",
+  "review_surface": "Chat",
+  "schema": "opencode-next-mechanism-pro-review-reconciliation-v1",
+  "verification": {
+    "focused_tests": "13 passed",
+    "query_labels_deployed": false,
+    "v2_pair_only_behavioral_setting": "first_candidate_verifier_receipt",
+    "v2_queued": false,
+    "v2_run": false,
+    "v2_uploaded": false
+  }
+}

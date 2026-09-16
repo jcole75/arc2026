@@ -1,0 +1,89 @@
+{
+  "charged_seconds": 274,
+  "decision": "test_same_nonthinking_contract_with_measured_12_round_allowance",
+  "finding": "Explicit nonthinking eliminated the terminal 16K reasoning-only generation and completed eight short executable rounds in 27 seconds. Round eight defined transform and received a repairable accuracy API error, but the eight-round cap prevented repair and FinalSolution return.",
+  "provider_rounds": 8,
+  "query_labels_deployed": false,
+  "responses": [
+    {
+      "completion_tokens": 127,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 462,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "269539d3615fcce1dc5a1ec0004de8d3b966a6b606685b2cccf4e7542763f444"
+    },
+    {
+      "completion_tokens": 205,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 774,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "e9db8c6968e4a608d8a7ad23909da181bc721ffe5d03a567b0059aac5800fe9d"
+    },
+    {
+      "completion_tokens": 261,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 928,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "cc5e0552548fc15ed21a903993a2af1ab5f4b7350dc9b569fea424fa84fe2888"
+    },
+    {
+      "completion_tokens": 416,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 1459,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "5745e677859c487f8347a06992791bc25b4598050bc8441b4a1c906a6ef5a71e"
+    },
+    {
+      "completion_tokens": 292,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 1101,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "10021f54f7ddae8f464c0d1f26aaf95c226b86d3cd108d020e0ebc774244dff6"
+    },
+    {
+      "completion_tokens": 638,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 2229,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "c7aab2f31f1204e2e39e1739b588a2cb78248df294ac832b4bd395d5d0fa48f1"
+    },
+    {
+      "completion_tokens": 850,
+      "contains_final_solution": false,
+      "contains_transform": false,
+      "content_chars": 3123,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "d196c6143d700df984de35bc51ba045c9401da26e562f7632735261530b91861"
+    },
+    {
+      "completion_tokens": 685,
+      "contains_final_solution": false,
+      "contains_transform": true,
+      "content_chars": 2501,
+      "finish_reason": "stop",
+      "reasoning_chars": 0,
+      "sha256": "44e8902bdb417fce59cb5979de6808d2680cf9fb5c132c71f4df7d2270fc8c80"
+    }
+  ],
+  "run_id": "arcgentica_qwen38_nvfp4_80a900e0_nonthinking_20260915_v7",
+  "schema": "arcgentica-nonthinking-v7-result-v1",
+  "solver_seconds": 27.01102638244629,
+  "status": "sealed_positive_interface_negative_final_return",
+  "terminal_error": "The maximum number of rounds of inference (8) has been reached.",
+  "top2_hits": 0,
+  "total_completion_tokens": 3474,
+  "valid_outputs": 0
+}

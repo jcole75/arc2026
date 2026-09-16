@@ -1,0 +1,97 @@
+{
+  "arms": {
+    "default": {
+      "captured_request_count": 550,
+      "compactor_count": 76,
+      "compactor_kwargs": [
+        "null"
+      ],
+      "counts": {
+        "compactor|not_resumed|not_rescue|kwargs=null": 54,
+        "compactor|not_resumed|rescue|kwargs=null": 22,
+        "other|not_resumed|not_rescue|kwargs={\"enable_thinking\":true}": 1,
+        "root|not_resumed|not_rescue|kwargs=null": 162,
+        "root|not_resumed|rescue|kwargs=null": 27,
+        "root|not_resumed|rescue|kwargs={\"enable_thinking\":false}": 39,
+        "root|resumed|not_rescue|kwargs=null": 141,
+        "root|resumed|not_rescue|kwargs={\"enable_thinking\":false}": 6,
+        "root|resumed|rescue|kwargs=null": 45,
+        "root|resumed|rescue|kwargs={\"enable_thinking\":false}": 53
+      },
+      "max_tokens": [
+        8192,
+        32000
+      ],
+      "models": [
+        "qwen38-nvfp4"
+      ],
+      "request_set_sha256": "dc88987d5ee40c32122c84c1ac4f42a9394888e476247411f9dc114537481e2f",
+      "resumed_root_count": 245,
+      "resumed_root_kwargs_counts": {
+        "null": 186,
+        "{\"enable_thinking\":false}": 59
+      }
+    },
+    "matched": {
+      "captured_request_count": 1234,
+      "compactor_count": 105,
+      "compactor_kwargs": [
+        "{\"enable_thinking\":false}"
+      ],
+      "counts": {
+        "compactor|not_resumed|not_rescue|kwargs={\"enable_thinking\":false}": 86,
+        "compactor|not_resumed|rescue|kwargs={\"enable_thinking\":false}": 19,
+        "other|not_resumed|not_rescue|kwargs={\"enable_thinking\":true}": 6,
+        "root|not_resumed|not_rescue|kwargs=null": 158,
+        "root|not_resumed|rescue|kwargs=null": 11,
+        "root|not_resumed|rescue|kwargs={\"enable_thinking\":false}": 31,
+        "root|resumed|not_rescue|kwargs=null": 89,
+        "root|resumed|not_rescue|kwargs={\"enable_thinking\":false}": 502,
+        "root|resumed|not_rescue|kwargs={\"enable_thinking\":true}": 46,
+        "root|resumed|rescue|kwargs=null": 24,
+        "root|resumed|rescue|kwargs={\"enable_thinking\":false}": 261,
+        "root|resumed|rescue|kwargs={\"enable_thinking\":true}": 1
+      },
+      "max_tokens": [
+        8192,
+        32000
+      ],
+      "models": [
+        "qwen38-nvfp4"
+      ],
+      "request_set_sha256": "1458c2ba3eea099ecc3a496e18d1dd2cc9cad411c73d288a064daa888952bb29",
+      "resumed_root_count": 923,
+      "resumed_root_kwargs_counts": {
+        "null": 113,
+        "{\"enable_thinking\":false}": 763,
+        "{\"enable_thinking\":true}": 47
+      }
+    }
+  },
+  "classification": {
+    "compactor": "system prompt begins with the native context-summarization instruction",
+    "rescue": "a user message contains the frozen initial-exploration rescue instruction",
+    "resumed_after_compaction": "first user message is exactly 'What did we do so far?'",
+    "root": "system prompt begins with the native OpenCode root instruction"
+  },
+  "decision_limit": "Both arms are terminal, so these are final captured-request counts. This proves the effective matched arm changed post-compaction root decoding as well as compactor decoding. It does not isolate the score effect of either component.",
+  "finding": {
+    "default_compactor_has_no_override": true,
+    "matched_compactor_has_only_nonthinking_override": true,
+    "matched_override_also_reaches_resumed_root_requests": true,
+    "preparation_one_factor_does_not_equal_effective_compactor_only_treatment": true,
+    "resumed_root_override_count_default": 59,
+    "resumed_root_override_count_matched": 763
+  },
+  "query_labels_read": false,
+  "runs": {
+    "default": "opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1",
+    "matched": "opencode_rlm27_ctx65k_n30_c15_matched_compaction_seed20260910_20260914_v1"
+  },
+  "schema": "opencode-c15-compaction-effective-payload-v1",
+  "status": "sealed_label_free_payload_audit",
+  "terminal_runs": {
+    "default": true,
+    "matched": true
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "prepared_at": "2026-09-14T13:56:39.354858+00:00",
+  "review_scope": "program review; selected audit reports; not full raw trace coverage",
+  "sources": [
+    {
+      "file": "/home/jcole75/.codex/attachments/7f9e0057-30ed-47ee-a34d-120910ab4100/goal-objective.md",
+      "sha256": "76421e1d03660b4cb25e2808e78aa72ca42e4db720eb8c5ce73294937e4d12bc",
+      "bytes": 14188
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_visible_sjf_three_seed_decision_20260914.md",
+      "sha256": "5c6c3c0eb7e730e45e7f16f035fcd358becea980ad047c2e4733156a8a8155a8",
+      "bytes": 3249
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_c15_guard_terminal_comparison_20260914.json",
+      "sha256": "bb846c0f8094cd1bf8598f9f5bbdd9d721f78f348bcfa6179bfe742f388ff70d",
+      "bytes": 2469
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_c15_loop_recovery_terminal_20260914.md",
+      "sha256": "b5142f4e392b635fff194bebc325207edd46c892414141c3a54eea8ef3769334",
+      "bytes": 4561
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_challenge_seed3_trace_consolidation_20260914.md",
+      "sha256": "55158ff41e4fb73838644ce657c39b6e0a869a0287b0a141f93a4ee3783abbcc",
+      "bytes": 5106
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_58f5dbd5_control_recovery_trace_compare_20260914.md",
+      "sha256": "8d831cfabcf91cbb240efdfffafdb9ec778d0bad3a4025e29328204e76ae5246",
+      "bytes": 7108
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_sqlite_archive_recovery_20260914.md",
+      "sha256": "67f77794ee218614ffcf8ec1f00f709b5cf25528fdf36161e562274efde61992",
+      "bytes": 2799
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_tool_visibility_control_resource_overlap_20260914.md",
+      "sha256": "637660574b3a71d387b00f3b17a57b8c0ee70e5a3782f2a6b57c44dd4a0b5d1a",
+      "bytes": 1401
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_challenge_seed3_trace_b_20260914.md",
+      "sha256": "66fd8e26002e17a92220f5514c0f60b5b5c91600e6357476b45673beaba26191",
+      "bytes": 12444
+    },
+    {
+      "file": "/home/jcole75/arc2026/docs/experiments/opencode_visible_sjf_seed2_trace_a_20260914.md",
+      "sha256": "0394bf60efc6e1d8a47cfdd892d8427469e06168246076340638fbfb7b78379b",
+      "bytes": 8495
+    },
+    {
+      "file": "/home/jcole75/arc2026/scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "20be582d16b0aeaa053178fbb4ded3fd684b0a718733bf2a90568545187a0a1f",
+      "excerpt_lines": [
+        3173,
+        3270
+      ]
+    }
+  ],
+  "packet_sha256": "76e62da8e6285ebce8a54700a082260f0d0743edbc1b95578f8272b468b4366f"
+}

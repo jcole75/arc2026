@@ -1,0 +1,14 @@
+{
+  "capture_method": "visible ChatGPT assistant response text copied from the GPT-6 Pro conversation",
+  "captured_unix": 1789447297.7481282,
+  "conversation_url": "https://chatgpt.com/c/6aa8b7a4-8d08-83e9-8b41-e49451c9db1a",
+  "displayed_model": "6 Pro",
+  "displayed_work_time": "10m 41s",
+  "packet_path": "docs/experiments/gpt6_pro_compaction_arcgentica_results_packet_20260914.md",
+  "packet_sha256": "d4a74ae2cd11375cbe621b8866ea7dffa59429cfb1fcb58defb442b79a2cfc69",
+  "query_labels_sent": false,
+  "response_path": "docs/experiments/gpt6_pro_compaction_arcgentica_results_response_20260915.md",
+  "response_sha256": "7122922ed03b7193463d31053e71ff8ecff1abd115f28d4c241765190a699d6b",
+  "schema": "gpt6-pro-results-adjudication-receipt-v1",
+  "status": "complete"
+}

@@ -1,0 +1,21 @@
+# Superseded status
+
+The 08:10 snapshot below is historical. At 08:31 UTC, watchdog seed09 is terminal at 2/15 in 993.803 seconds with 2,855,893 recorded tokens lower bound; report emailed as 1a08a6d5f9e18329. Both watchdog seeds are retired after 1,2 versus first-candidate control5,2. GH200 is between runs while a single-variable medium-reasoning arm is being frozen; do not treat the old controller as live.
+
+Kaggle feasibility v1 is COMPLETE at provider level but failed before inference because --proot-rlm-bridge was unsupported by the frozen fallback CLI. No valid model score. Actual startup814.62s; full pipeline894.30s. Archive SHA c7e233e4e0d50e58eaa2e56bf88f24c9945de2e4ea2e964ad14c421696916165 verified; failure report emailed1a08a647ce706739. v2 bridge-only backport is staged and undergoing CPU integration tests, not pushed yet. Competition submission56135363 is separate and still PENDING at latest live query.
+
+# Research continuation at 08:10 UTC, September 10
+
+This goal turn made progress: finalized step3 seed09 and watchdog seed10, sent both HTML reports with highlighted score-time plots, deployed and began the watchdog paired repeat, launched actual bounded Kaggle L4 feasibility, and repaired live task artifact/scoring and slow dashboard provider status. Goal remains unachieved: no stable >=6/15 half-time improvement, separate confirmation, or new L4 score established.
+
+Current GH200: `opencode_rlm27_rescue_mutation_watchdog_halfbudget_seed09_random15_20260910`, controller1801661, dispatcher1796263, STARTED1789027685.5270827. Expected990s cutoff around08:24:36 UTC. Root sole GPU dispatcher; no successor queued yet. Preserve active run. Source manifest8e51f3ec12a1855bca3fd0ca61444615d041c0a681da08f890831b5c5b13b259; PLANcbfc9536f207421aa6c387159fb3054350c1772a5be1a8a5940e6a665a435cc3. Host watcher `arc-rlm27-watchdog-seed09-host-score-20260910.service`; dashboard pointer current.
+
+Watchdog seed10 ended1/15,994.3873s,2,474,158 recorded tokenslowerbound (137requests,111usage). No promotion. EMAIL1a08a5ebf2dc4717, receipt saved. Step3seed09 ended1/15,993.3691s,22,468,424 recordedtokenslowerbound. Paired step3 results0,1 versusstrongfirstcandidate5,2; retirestep3. EMAIL1a08a4f83976da36 saved.
+
+Kaggle separate private `jcole75/opencode-first-candidate-l4-feasibility` version1/script348724091 is RUNNING. Provider cap1800s, archive reserve180s, public-onlyfixedrandom15/23queries,c15,4L4TP4NVFP4MTP2,textonly,ctx262144. Pushed around07:50:26; bounded endaround08:20:30. Do not repush while active. Exact3datasets and Dockerpin verifiedremote. PUSH_RECEIPT and KAGGLE_STATUS in eval_out/opencode_kaggle_first_candidate_thinking_repair_feasibility_20260910. Live UI around08:02 confirmed GPU L4x4 and modelstartup714s,7.17GiB/GPU. Startupstages nested:assets203s,modelload123s,backbonecompile113.47s,profile93.65s,MTPcompile9.73s. Do not infer crash from startupwait; liveprogresswas advancing. Download finalartifacts to mounted8T, scorestrict publicoutputs, report/email; no L4 score established yet. Competition submission56135363 remains separatepending and untouched.
+
+Dashboard pendingtaskartifact sync is active; source/events/stdout bounded/safe, livecompletedtaskscoreusesimmutablehostcheckpoint withoutreleasinggold. Live58490d8a verifiedcomplete/scored/PASS/interim/goldabsent. Currentproviderstatus latencyfixed withlightcurrentcards+backgroundhistoricalrefresh; measured0.04s versus16.23s before. Latestfocused tests18passed plusfrozenrun_stage2passed. Do not overwrite unrelateddirtyresearchfiles.
+
+Agent recovery_live_audit is doing bounded read-only protocol/helper overhead audit to choose a substantive next experiment (malformed XML toolcalls versusnative dispatch and recursive27Bhelpercost; determine if REPL-only/nohelperablation has alreadybeen tried). Askforfindings and prepare useful next before08:24. No remoteGPUactions delegated. Otheragents finisheddashboardfixes.
+
+Next: verifycurrent livehandles, finalize Kaggle whenactualterminal, chooseandqueue next usefulGHexperiment fromprotocolaudit, finalize watchdogseed09 atcutoff with /tmp/finalize_direct_halfbudget.py and tokenaudit beforeemail. Keep full15/23denominator, frozenprotocols, alloverhead. No full120resume or newVast rental in thisturn; priorVast capacityattemptcancelled, storagebudgetconstraint unchanged.

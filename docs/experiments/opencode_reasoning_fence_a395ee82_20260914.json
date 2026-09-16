@@ -1,0 +1,21 @@
+{
+  "schema": "opencode-reasoning-code-fence-training-replay-v1",
+  "scratch": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_a395ee82",
+  "database_sha256": "4c256678bd7c35421565763516954b08b12925d5823bcd52b0e2a502c1b0e564",
+  "database_wal_sha256": "315c2047e1b4501429871c0bb39cf2b3fdd386045b21433c66d30379ba9c0004",
+  "candidates": [
+    {
+      "part_id": "prt_09f924fda001Gcme7L1L52AVjU",
+      "fence_index": 9,
+      "part_created_unix": 1789383561.178,
+      "part_updated_unix": 1789383752.879,
+      "source_sha256": "14ddbb8fe1649968e2f2802b7a285a2ecb5b065b7d07277a6a1c1296e8bc4cb0",
+      "source_characters": 2192,
+      "parse_error": "SyntaxError: expected 'else' after 'if' expression (<unknown>, line 35)",
+      "training_replay": {
+        "skipped": "parse error or source above 200k characters"
+      }
+    }
+  ],
+  "note": "Offline audit only. Tests receive training pairs only; no query is executed."
+}

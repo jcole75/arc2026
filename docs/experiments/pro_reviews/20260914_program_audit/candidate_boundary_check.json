@@ -1,0 +1,32 @@
+{
+  "part_id": "prt_09fa4927d0015bxKb8vENQ2gab",
+  "message_id": "msg_09fa44b90001u06VEyD39qokL7",
+  "part_created_unix": 1789384757.885,
+  "part_updated_unix": 1789385419.781,
+  "part_time": {
+    "start": 1789384757885,
+    "end": 1789385419762
+  },
+  "message_created_unix": 1789384739.728,
+  "message_updated_unix": 1789385419.845,
+  "message_time": {
+    "created": 1789384739728,
+    "completed": 1789385419832
+  },
+  "message_finish": "length",
+  "reasoning_characters": 73187,
+  "source_hashes": {
+    "opencode.db": "90daf2b9643b5a8b56cf123f4518e56df35edd89790cd11f4f58ec6bba904ff8",
+    "opencode.db-wal": "6ae7e3b7244fc972dc3e9101c0d0f2fd8f3f9e0fbc3acb510be0b6327ee9f6b4",
+    "opencode.db-shm": "5371c676115afbab9a42e2763a6d2f684853eb86ef6d0ff7dc85aeac1bbf501d"
+  },
+  "run_started_unix": 1789382122.2001443,
+  "part_created_elapsed_seconds": 2635.684855699539,
+  "part_updated_elapsed_seconds": 3297.5808556079865,
+  "message_created_elapsed_seconds": 2617.5278556346893,
+  "message_updated_elapsed_seconds": 3297.644855737686,
+  "source_hashes_unchanged": true,
+  "message_completed_elapsed_seconds": 3297.631855726242,
+  "seconds_before_run_cutoff": 302.36814427375793,
+  "interpretation": "Completed reasoning response with finish=length existed before cutoff; offline eligibility evidence, not an implemented or measured online escrow gain."
+}

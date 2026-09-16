@@ -1,0 +1,12 @@
+{
+  "arcgentica_task_count": 6,
+  "arcgentica_unique_log_count": 6,
+  "missing_evidence": [],
+  "packet_bytes": 124687,
+  "packet_path": "docs/experiments/gpt6_pro_compaction_arcgentica_results_packet_20260914.md",
+  "packet_sha256": "d4a74ae2cd11375cbe621b8866ea7dffa59429cfb1fcb58defb442b79a2cfc69",
+  "query_labels_included": false,
+  "schema": "gpt6-pro-compaction-arcgentica-results-packet-v1",
+  "status": "ready_for_same_conversation_results_adjudication",
+  "target_conversation_url": "https://chatgpt.com/c/6aa8b7a4-8d08-83e9-8b41-e49451c9db1a"
+}

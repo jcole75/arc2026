@@ -1,0 +1,98 @@
+{
+  "status": "passed",
+  "synthetic_only": true,
+  "gpu_calls": false,
+  "plugin": {
+    "schema": "arc-native-compaction-continue-v1",
+    "plugin_path": ".opencode/plugins/arc-compaction-continue.js",
+    "sha256": "8280284be152a337175822fe2037aece1ebcc691e415a2d1d03059cec3ed627a",
+    "scope": "Exact marked synthetic continuation only; no query labels",
+    "installed": true,
+    "native_hook_execution_verified": false
+  },
+  "opencode_bin": "/home/ubuntu/.opencode/bin/opencode",
+  "storage_root": "/lambda/nfs/east-3/arc2026-drm/runs",
+  "output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_compaction_continue_sandbox_20260914_remote_preflight1",
+  "native_version": "1.18.23",
+  "returncode": 0,
+  "hook_journal": [
+    {
+      "schema": "arc-native-compaction-continue-v1",
+      "time": 1789420498259,
+      "message_id": "msg_0a1c5ed0e001b4wN9qKyiN3qak",
+      "part_id": "prt_0a1c5ed20001dyyjlfAMJf74Td",
+      "action": "replace_marked_default_continuation"
+    }
+  ],
+  "provider_requests": [
+    {
+      "model": "synthetic-contract-model",
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "max_tokens": 512,
+      "messages": {
+        "message_count": 2,
+        "roles": [
+          "system",
+          "user"
+        ],
+        "contract_seen": true,
+        "default_system_seen": true,
+        "content_lengths": [
+          9886,
+          30
+        ],
+        "replacement_seen": false,
+        "original_continue_seen": false
+      }
+    },
+    {
+      "model": "synthetic-contract-compact",
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "max_tokens": 512,
+      "messages": {
+        "message_count": 2,
+        "roles": [
+          "system",
+          "user"
+        ],
+        "contract_seen": false,
+        "default_system_seen": false,
+        "content_lengths": [
+          630,
+          1396
+        ],
+        "replacement_seen": false,
+        "original_continue_seen": false
+      }
+    },
+    {
+      "model": "synthetic-contract-model",
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "max_tokens": 512,
+      "messages": {
+        "message_count": 4,
+        "roles": [
+          "system",
+          "user",
+          "assistant",
+          "user"
+        ],
+        "contract_seen": true,
+        "default_system_seen": true,
+        "content_lengths": [
+          9886,
+          22,
+          29,
+          394
+        ],
+        "replacement_seen": true,
+        "original_continue_seen": false
+      }
+    }
+  ],
+  "native_hook_execution_verified": true,
+  "native_sha256": "ef8514274321679d97f1c7f2ad251890d7f073f2fca743859f379bff55085ac8"
+}

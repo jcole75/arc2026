@@ -1,0 +1,16 @@
+{
+  "archived_at": "2026-09-14T13:58:49.750935+00:00",
+  "reason": "User replaced Luna audits/results analysis/experiment recommendation with GPT-6 Pro on ChatGPT website",
+  "files": [
+    {
+      "source": "/home/jcole75/.codex/attachments/7f9e0057-30ed-47ee-a34d-120910ab4100/goal-objective.md",
+      "archive": "/home/jcole75/arc2026/docs/experiments/goals/archive/opencode_harness_goal_20260914_before_pro_active.md",
+      "sha256": "76421e1d03660b4cb25e2808e78aa72ca42e4db720eb8c5ce73294937e4d12bc"
+    },
+    {
+      "source": "/home/jcole75/arc2026/docs/experiments/opencode_harness_optimization_goal_20260913.md",
+      "archive": "/home/jcole75/arc2026/docs/experiments/goals/archive/opencode_harness_goal_20260914_before_pro_workspace.md",
+      "sha256": "bf55692d73b232b69e2801a01a7f66629ef1c4a5a5598f3e2a1089916e27ea06"
+    }
+  ]
+}

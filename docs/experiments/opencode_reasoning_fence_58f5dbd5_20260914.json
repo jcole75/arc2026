@@ -1,0 +1,26 @@
+{
+  "schema": "opencode-reasoning-code-fence-training-replay-v1",
+  "scratch": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_58f5dbd5",
+  "database_sha256": "90daf2b9643b5a8b56cf123f4518e56df35edd89790cd11f4f58ec6bba904ff8",
+  "database_wal_sha256": "6ae7e3b7244fc972dc3e9101c0d0f2fd8f3f9e0fbc3acb510be0b6327ee9f6b4",
+  "candidates": [
+    {
+      "part_id": "prt_09fa4927d0015bxKb8vENQ2gab",
+      "fence_index": 9,
+      "part_created_unix": 1789384757.885,
+      "part_updated_unix": 1789385419.781,
+      "source_sha256": "815f0dda9f51d52fc8ac4197ebd8310b946628519b6c21249279bc987b94db38",
+      "source_characters": 3247,
+      "parse_error": null,
+      "training_replay": {
+        "exit_code": 0,
+        "stdout": "ALL 3 training pairs: PASSED\nTRAINING_ONLY_VERIFICATION=true\nNo test input was executed.\n",
+        "stderr": "",
+        "training_only": true,
+        "train_pair_count": 3,
+        "tests_sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+      }
+    }
+  ],
+  "note": "Offline audit only. Tests receive training pairs only; no query is executed."
+}

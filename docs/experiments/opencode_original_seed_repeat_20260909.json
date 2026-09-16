@@ -1,0 +1,333 @@
+{
+  "scope": "Host-only analysis; never deploy this report or labels to generation.",
+  "independent_task_count": 15,
+  "repeated_runs": 2,
+  "runs": [
+    {
+      "run_id": "opencode_original_current_source_random15_20260909",
+      "task_count": 15,
+      "query_count": 23,
+      "top1_points": 6.0,
+      "top2_points": 6.0,
+      "top2_percent": 40.0,
+      "startup_inclusive_seconds": 2098.0936963558197,
+      "points_per_hour": 10.295059766642956,
+      "tokens": {
+        "available": true,
+        "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting.",
+        "completion": 964548,
+        "exact": false,
+        "incomplete": true,
+        "measured_completed_tasks": 15,
+        "prompt": 2734153,
+        "tokens_per_measured_completed_task": 246580.06666666668,
+        "total": 3698701
+      },
+      "rows": [
+        {
+          "task_id": "8e5c0c38",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "6e4f6532",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "aa4ec2a5",
+          "query_count": 1,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "16b78196",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "7b3084d4",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "query_count": 2,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "2d0172a1",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "58490d8a",
+          "query_count": 1,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "981571dc",
+          "query_count": 1,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "8f3a5a89",
+          "query_count": 1,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "4c7dc4dd",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "faa9f03d",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "88bcf3b4",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "db695cfb",
+          "query_count": 1,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "a32d8b75",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        }
+      ],
+      "submission_sha256": "1c7d053d440efa14c33b583060c3c9b128ad889d9a7e0d06b54af6122ba8a0a8"
+    },
+    {
+      "run_id": "opencode_original_current_source_random15_seed09_20260909_seedfix1",
+      "task_count": 15,
+      "query_count": 23,
+      "top1_points": 1.0,
+      "top2_points": 1.0,
+      "top2_percent": 6.666666666666667,
+      "startup_inclusive_seconds": 2102.0914299488068,
+      "points_per_hour": 1.712580123162232,
+      "tokens": {
+        "available": true,
+        "basis": "Completed task records, first query row per task; lower bound pending final HTTP and helper accounting.",
+        "completion": 1036680,
+        "exact": false,
+        "incomplete": true,
+        "measured_completed_tasks": 15,
+        "prompt": 2369902,
+        "tokens_per_measured_completed_task": 227105.46666666667,
+        "total": 3406582
+      },
+      "rows": [
+        {
+          "task_id": "8e5c0c38",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "6e4f6532",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "aa4ec2a5",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "16b78196",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "7b3084d4",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "2d0172a1",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "58490d8a",
+          "query_count": 1,
+          "top1_points": 1.0,
+          "top2_points": 1.0
+        },
+        {
+          "task_id": "981571dc",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "8f3a5a89",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "4c7dc4dd",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "faa9f03d",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "88bcf3b4",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "db695cfb",
+          "query_count": 1,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        },
+        {
+          "task_id": "a32d8b75",
+          "query_count": 2,
+          "top1_points": 0.0,
+          "top2_points": 0.0
+        }
+      ],
+      "submission_sha256": "faccf8a5ad45c2e5a7795abf8b4d88cf3081453192ed68395169632aa6c8fcc7"
+    }
+  ],
+  "paired": [
+    {
+      "task_id": "8e5c0c38",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "6e4f6532",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "seed10": 1.0,
+      "seed09": 0.0,
+      "delta": -1.0
+    },
+    {
+      "task_id": "16b78196",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "7b3084d4",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "seed10": 1.0,
+      "seed09": 0.0,
+      "delta": -1.0
+    },
+    {
+      "task_id": "2d0172a1",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "58490d8a",
+      "seed10": 1.0,
+      "seed09": 1.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "981571dc",
+      "seed10": 1.0,
+      "seed09": 0.0,
+      "delta": -1.0
+    },
+    {
+      "task_id": "8f3a5a89",
+      "seed10": 1.0,
+      "seed09": 0.0,
+      "delta": -1.0
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "faa9f03d",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "88bcf3b4",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    },
+    {
+      "task_id": "db695cfb",
+      "seed10": 1.0,
+      "seed09": 0.0,
+      "delta": -1.0
+    },
+    {
+      "task_id": "a32d8b75",
+      "seed10": 0.0,
+      "seed09": 0.0,
+      "delta": 0.0
+    }
+  ],
+  "mean_top2_points": 3.5,
+  "limitations": [
+    "Two seeds over the same exposed15tasks are not30 independent tasks.",
+    "Natural controller completion includes existing stage/rescue time limits; failed delivery does not prove semantic impossibility.",
+    "These repetitions do not validate a winning treatment or a confirmation panel."
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "opencode-reasoning-code-fence-training-replay-v1",
+  "scratch": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_269e22fb",
+  "database_sha256": "5377d8a87b7dadc32a90ac51515063ebdde9be9c689f9711ee20a207b73a6891",
+  "database_wal_sha256": "b5155f6ebbdfdb9978e05312fdf33f9fdf1659de5567fc60e82677d981010b70",
+  "candidates": [
+    {
+      "part_id": "prt_09f94a1e6001e2SngKgKfynSg6",
+      "fence_index": 2,
+      "part_created_unix": 1789383713.254,
+      "part_updated_unix": 1789383829.706,
+      "source_sha256": "20f36f12d1e23b7aa0b9cf51c280c836f00f6a2191308ffd645598e376a3564a",
+      "source_characters": 1213,
+      "parse_error": null,
+      "training_replay": {
+        "exit_code": 1,
+        "stdout": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR TypeError: 'ellipsis' object is not iterable\ntraining pair 1: ERROR TypeError: 'ellipsis' object is not iterable\ntraining pair 2: ERROR TypeError: 'ellipsis' object is not iterable\ntraining pair 3: ERROR TypeError: 'ellipsis' object is not iterable\ntraining pair 4: ERROR TypeError: 'ellipsis' object is not iterable\n",
+        "stderr": "training verification failed\n",
+        "training_only": true,
+        "train_pair_count": 5,
+        "tests_sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+      }
+    },
+    {
+      "part_id": "prt_09f971f81001wdF6BU9tR1fPKe",
+      "fence_index": 0,
+      "part_created_unix": 1789383876.481,
+      "part_updated_unix": 1789383886.58,
+      "source_sha256": "1f74649fdd31a116588de42362f45fa6ebc378b6b329475a25fbd987d1518157",
+      "source_characters": 2085,
+      "parse_error": "SyntaxError: only single target (not tuple) can be annotated (<unknown>, line 34)",
+      "training_replay": {
+        "skipped": "parse error or source above 200k characters"
+      }
+    }
+  ],
+  "note": "Offline audit only. Tests receive training pairs only; no query is executed."
+}

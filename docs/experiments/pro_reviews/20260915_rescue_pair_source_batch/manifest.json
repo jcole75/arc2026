@@ -1,0 +1,91 @@
+{
+  "implementation_sources": [
+    {
+      "bytes": 287543,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_prepared/bundle/scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "8f2b2ca37362e394c145f457fb8ba815b80ac4b4bfe5248f0e7ae8252803ccc7"
+    },
+    {
+      "bytes": 98955,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_prepared/bundle/scripts/run_nvarc_opencode_fallback.py",
+      "sha256": "a0f03413a61b6132763418c7170a90bef15289daec82d57e43310bd6d230c3f2"
+    },
+    {
+      "bytes": 41665,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_prepared/bundle/scripts/run_rlm_vision_pair.py",
+      "sha256": "20b0c973525d601fa0de5e0d2ca72dac84f0a87e6cef335be300349b872134e8"
+    },
+    {
+      "bytes": 34156,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_prepared/bundle/scripts/run_opencode_fixed_run_budget.py",
+      "sha256": "9796c04c916f6d15682ff2ecb2d9f8f2794a37e44c88ef6a208ebd60639e1e0c"
+    },
+    {
+      "bytes": 11792,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_prepared/bundle/src/modules/opencode_arc_efficiency.py",
+      "sha256": "b88f17a8d385fe7c6c42a4a50d32bfb2f7577d03429b1ad6f560c7d318c96135"
+    }
+  ],
+  "matched_off_stage_linkage_path": "docs/experiments/pro_reviews/20260915_rescue_pair_source_batch/matched_off_stage_linkage.json",
+  "matched_off_stage_linkage_sha256": "46c22722f904a79eb0548272ae2c72bc50126f6892dd2db6655b1909738e89e9",
+  "off_records_sha256": "dfa4bbdaa541276d2139d16894714c54530e78685c7464f4d08e30e39f377abc",
+  "on_records_sha256": "d3fbfc313d6f202035e80b7cf0250c091aa750d460786e35203f330166095b39",
+  "preregistration_path": "docs/experiments/opencode_rescue_pair_pro_trace_selection_preregistration_20260915.json",
+  "preregistration_sha256": "78995497ffeeb2f4efca041f5ac6bb926325e0b1f82adfc1f4338b0e17fe081c",
+  "query_labels_read": false,
+  "review_status": "prepared_not_yet_semantically_reviewed",
+  "run_ids": [
+    "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1"
+  ],
+  "schema": "opencode-rescue-pair-source-batch-v1",
+  "scope_limit": "The six-case target can contain fewer cases when a preregistered category or random task lacks a returned ON trace. No score-based substitution is allowed.",
+  "score_files_read": false,
+  "selected_cases": [
+    {
+      "bytes": 1365713,
+      "case": "A",
+      "path": "docs/experiments/pro_reviews/20260915_rescue_pair_source_batch/case_A_62593bfd.json",
+      "selection": "ON rescued task with greatest recorded task seconds",
+      "sha256": "ad1ef10373ab9397e96dbddda578739ae5afadd828ffa5f6b653672ebf7f418e",
+      "task_id": "62593bfd"
+    },
+    {
+      "bytes": 557926,
+      "case": "B",
+      "path": "docs/experiments/pro_reviews/20260915_rescue_pair_source_batch/case_B_7b5033c1.json",
+      "selection": "ON rescued task with smallest recorded task seconds",
+      "sha256": "f37a5087672879770e1d3e7c56969d7b4dff19d44383b087fe7069bf6a64cf44",
+      "task_id": "7b5033c1"
+    },
+    {
+      "bytes": 1131532,
+      "case": "C",
+      "path": "docs/experiments/pro_reviews/20260915_rescue_pair_source_batch/case_C_135a2760.json",
+      "selection": "ON rescued task with training pass",
+      "sha256": "cd46334f0bb2ffd930dccdb64a9385db561aef64d6937db02f3326ffe36739c2",
+      "task_id": "135a2760"
+    },
+    {
+      "bytes": 735424,
+      "case": "D",
+      "path": "docs/experiments/pro_reviews/20260915_rescue_pair_source_batch/case_D_247ef758.json",
+      "selection": "outcome-independent hash draw",
+      "sha256": "c29fbd968506efe6c83a096de5c7911527b562b39ab92e3fcffbce3a520d1a5a",
+      "task_id": "247ef758"
+    }
+  ],
+  "selection_gaps": [
+    {
+      "reason": "no outcome-blind eligible unused returned task",
+      "rule": "ON rescued task with source mutation but no training pass"
+    },
+    {
+      "reason": "ON task was censored or its record is missing; no substitution",
+      "rule": "outcome-independent hash draw",
+      "task_id": "c4d067a0"
+    }
+  ],
+  "system_prompt_path": "eval_out/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/SYSTEM_PROMPT.json",
+  "system_prompt_sha256": "65399ee79d8868c68afc082b323453848163cf649a600351670f2550099d51fe"
+}

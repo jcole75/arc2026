@@ -1,0 +1,35 @@
+{
+  "constraints": [
+    "do not alter active frozen rescue replications",
+    "do not select best observed permutation",
+    "all 43 outputs remain in denominator",
+    "no query outcomes or task IDs as live features",
+    "charge all screening, cancellation, and cleanup cost"
+  ],
+  "conversation_url": "https://chatgpt.com/c/6aa91005-9738-83ea-9252-7141d6f616a3",
+  "decision": {
+    "development_gate": {
+      "both_paired_rate_differences_must_be_positive": true,
+      "minimum_pooled_gain_outputs_per_hour": 1.0
+    },
+    "early_training_progress_probe": "shadow_only_after_random_sensitivity",
+    "execution_order": [
+      "challenge_seed1",
+      "random_seed1",
+      "reverse_random_seed2",
+      "challenge_seed2"
+    ],
+    "learned_selector_gate": "approximately_150_to_200_distinct_development_tasks_with_randomized_early_exposure_under_at_least_two_seeds_and_task_disjoint_validation",
+    "next_post_freeze_experiment": "two_seed_counterbalanced_challenge_vs_seeded_random_admission",
+    "primary_endpoint": "pooled correct top2 outputs per startup_through_cleanup_charged_hour",
+    "reference_policy": "challenge_order",
+    "task_timeout": "defer_until_late_value_and_release_mechanics_are_measured",
+    "visible_size_sjf": "retain_as_weak_inactive_prior_no_additional_pair_now"
+  },
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "recorded_unix": 1789465674.7853558,
+  "response_sha256": "b63d9ca6ac6386d23fc63015d922773c7b21597017b9aa8039240661c4957807",
+  "schema": "opencode-task-allocation-pro-decision-v1",
+  "status": "gpt6_pro_task_allocation_adjudication_complete"
+}

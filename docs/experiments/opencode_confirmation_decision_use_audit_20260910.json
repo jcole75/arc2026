@@ -1,0 +1,94 @@
+{
+  "audit_date": "2026-09-10",
+  "conclusion": {
+    "complete_global_use_log_present": false,
+    "confirmation_per_task_trace_use_proven": false,
+    "confirmation_task_disjoint_from_current_research": true,
+    "confirmation_tuning_separation": "unknown_without_candidate_use_ledger",
+    "current_random15_trace_use_explicitly_documented": true,
+    "full120_aggregate_used_for_confirmation_selection": false
+  },
+  "confirmation_panel": {
+    "historical_untouched_claim": false,
+    "manifest": "eval_out/opencode_rlm_confirmation_eval15_20260908/PANEL_MANIFEST.json",
+    "manifest_sha256": "078410a2131ea72af093bd1ec0ab8fc2cad99d49885ef7159d80f461b6e3e98c",
+    "query_count_metadata_only": 24,
+    "query_labels_in_bundle": false,
+    "query_outputs_in_bundle": false,
+    "selection_full120_uncapped_results_used": false,
+    "selection_score_or_answer_filter": false,
+    "task_count": 15,
+    "task_ids": [
+      "0934a4d8",
+      "142ca369",
+      "20a9e565",
+      "21897d95",
+      "271d71e2",
+      "38007db0",
+      "3e6067c3",
+      "5961cc34",
+      "5dbc8537",
+      "64efde09",
+      "8b7bacbf",
+      "9aaea919",
+      "cb2d8a2c",
+      "cbebaa4b",
+      "edb79dae"
+    ],
+    "task_ids_sha256": "cb991f629f30404a2b9e2de32944f24fccdc11ea5b07f0f27e39b1cd2e7b6048"
+  },
+  "current_research_panel": {
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "historical_untouched_claim": false,
+    "manifest": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_first_candidate_step3_halfbudget_random15_20260910_prepared/bundle/SOURCE_PANEL_MANIFEST.json",
+    "manifest_sha256": "9efad2b107f94130711761b14e9d606f28d881897ec823d3e5a3b229b2385e5e",
+    "query_count": 23,
+    "query_labels_in_bundle": false,
+    "seed": 202609072127,
+    "source_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+    "task_count": 15,
+    "task_ids": [
+      "16b78196",
+      "2d0172a1",
+      "4c7dc4dd",
+      "58490d8a",
+      "6e4f6532",
+      "7b3084d4",
+      "88bcf3b4",
+      "8e5c0c38",
+      "8f3a5a89",
+      "981571dc",
+      "a32d8b75",
+      "aa4ec2a5",
+      "db695cfb",
+      "dd6b8c4b",
+      "faa9f03d"
+    ]
+  },
+  "overlap_count": 0,
+  "reviewed_decision_documents": [
+    {
+      "lines": "25-31,37-45,82-93",
+      "path": "docs/experiments/opencode_confirmation_panel_readiness_20260909.md"
+    },
+    {
+      "lines": "10-31,73-90",
+      "path": "docs/experiments/opencode_27b_early_runnable_checkpoint_prompt_spec_20260909.md"
+    },
+    {
+      "lines": "12-16,217-241",
+      "path": "docs/experiments/opencode_task_triage_protocol_20260909.md"
+    },
+    {
+      "lines": "6-14,77-104",
+      "path": "docs/experiments/opencode_rlm27_visible_context_preload_design_20260910.md"
+    },
+    {
+      "lines": "3-9",
+      "path": "docs/experiments/opencode_first_candidate_mechanism_and_salvage_direction_20260910.md"
+    }
+  ],
+  "schema": "opencode-confirmation-decision-use-audit-v1",
+  "scope": "decision documents and explicit panel metadata only; no query labels, predictions, submissions, query grids, or answer files read",
+  "task_id_overlap": []
+}

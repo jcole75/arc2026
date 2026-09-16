@@ -1,0 +1,61 @@
+{
+  "completed_unix": 1789520361.2843091,
+  "conversation_url": "https://chatgpt.com/c/6aa9e6ee-e69c-8330-8d7b-92a1ca23b4a3",
+  "displayed_model": "6 Pro",
+  "displayed_model_verified": true,
+  "headline_decision": "Fix B fail-closed behavior, then prioritize corrected fixed-panel B comparison; keep A as an unstable allocation screen.",
+  "message_sent": true,
+  "prior_receipt_preserved": {
+    "attempts": [
+      {
+        "result": "browser debugger unattached",
+        "surface": "existing ChatGPT Selection Experiment Memo browser tab"
+      },
+      {
+        "result": "browser debugger unattached",
+        "surface": "same tab via provider tab id"
+      }
+    ],
+    "created_unix": 1789496274.4007459,
+    "displayed_model_verified": false,
+    "message_sent": false,
+    "next_action": "Retry the existing Pro conversation when website browser control is available; do not substitute another model.",
+    "packet_path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/packet.md",
+    "packet_sha256": "d5664abdd415d84e2c2477f77bc045ff1e822c9994c485b460556e97b763e083",
+    "requested_model": "GPT-6 Pro through ChatGPT website",
+    "schema": "gpt6-pro-next-mechanism-source-review-receipt-v1",
+    "status": "review_pending_browser_unavailable"
+  },
+  "query_labels_deployed": false,
+  "request_characters": 14612,
+  "request_path": "/tmp/opencode_next_mechanism_pro_prompt.txt",
+  "request_sha256": "c8cc687706a92aa99d344168f5758083b630a004dcc12e37a963ed5e0ea3c5e8",
+  "response_characters": 20705,
+  "response_path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_response.md",
+  "response_sha256": "46a90ef31481e9c5e4379fa192ae66b2eb5fa61440d351837dfa32e13de3fd10",
+  "schema": "gpt6-pro-source-review-receipt-v2",
+  "status": "source_first_review_complete",
+  "submitted_unix": 1789519631.9451542,
+  "surface": "Chat",
+  "targeted_followup": {
+    "completed_unix": 1789521386.8774593,
+    "conversation_url": "https://chatgpt.com/c/6aa9e6ee-e69c-8330-8d7b-92a1ca23b4a3",
+    "displayed_model": "6 Pro",
+    "headline_decision": "NO-GO before diagnostic consistency validation; GO after limited patch, deterministic regressions, and integration gate.",
+    "query_labels_deployed": false,
+    "request_characters": 15572,
+    "request_path": "/tmp/opencode_receipt_v2_pro_followup.txt",
+    "request_sha256": "5feff3d1cad5db319db2604c90fae590c8fee7745add10c555cc487cabcbee9a",
+    "response_characters": 4376,
+    "response_path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_targeted_followup_response.md",
+    "response_sha256": "6e29e0359a4be6c19911ef3b87c7f3042ff4b2a032f09850ae4052fe67b6ef01",
+    "status": "complete_no_go_then_go_after_limited_patch_and_gate",
+    "submitted_unix": 1789520722.9257295,
+    "surface": "Chat",
+    "worked_for": "4m 1s"
+  },
+  "ui_capture_path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_response_ui_capture.txt",
+  "ui_capture_sha256": "de9ca18885ac73dd39af22dd69974f9202c927f12a020249448109973665f3dd",
+  "worked_for": "7m 34s",
+  "workspace_label": "ChatGPT for Clinicians"
+}

@@ -1,0 +1,57 @@
+{
+  "answer_or_score_filter_used": false,
+  "current_c15_challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "current_c15_task_count": 30,
+  "decision": "The 2026-09-12 confirmation15 is not disjoint from the current c15 tuning panel. Only 12 public-evaluation tasks satisfy all current task-ID exclusions; none is historically untouched because all 120 have direct prior evaluation evidence. Do not call a future public-evaluation 15-task result genuinely unexposed.",
+  "exclusion_counts": {
+    "current_c15_public30_tuning": 30,
+    "current_random15": 15,
+    "known_training_or_collection": 51,
+    "older_public30_tuning": 30,
+    "prior_deferred_confirmation15": 15,
+    "prior_holdout30": 30,
+    "prior_smallest15": 15
+  },
+  "exclusion_source_sha256": {
+    "deferred15": "54f28d83d156e200909098e0444f5bb8f0a9a1cec4d1f0efb2d2a342520a1e61",
+    "holdout": "7adb6cdecc1b71ddf8fe97d4d6c62edc910c3743f3cacb1c1026e2e2273e5bad",
+    "older_public30": "89d09a4dbdbbe5c512fae2e58457443620fb5b39fba6a7da983980869b937eea",
+    "provenance": "f507c7a29d920e89f3d6c16ac81752f4785839cf02d0ea5be76646fa6b7870d1",
+    "random15": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "smallest15": "e10d84af5063230654dd9bfbc3ac40f6c59a8bec42bbd6817838137b8dccf8ce"
+  },
+  "previous_confirmation_manifest_sha256": "170e32e071f895035d0bfce3f737991a69aeb22df1cc6b04c02ba05cd94e7d2e",
+  "previous_eligible_count": 16,
+  "previous_eligible_current_c15_overlap": [
+    "135a2760",
+    "269e22fb",
+    "a395ee82",
+    "c4d067a0"
+  ],
+  "previous_selected_count": 15,
+  "previous_selected_current_c15_overlap": [
+    "135a2760",
+    "a395ee82",
+    "c4d067a0"
+  ],
+  "prior_direct_generated_and_scored_public120": true,
+  "schema": "opencode-confirmation-capacity-after-c15-v1",
+  "source_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+  "source_task_count": 120,
+  "status": "label_free_exposure_audit_not_a_new_confirmation_panel",
+  "strict_remaining_count": 12,
+  "strict_remaining_task_ids": [
+    "195c6913",
+    "2ba387bc",
+    "5545f144",
+    "7c66cb00",
+    "88e364bc",
+    "a25697e4",
+    "a47bf94d",
+    "a6f40cea",
+    "b5ca7ac4",
+    "b99e7126",
+    "d8e07eb2",
+    "e87109e9"
+  ]
+}

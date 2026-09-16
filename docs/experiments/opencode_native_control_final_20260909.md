@@ -12,3 +12,9 @@ The Qwen3.8-27B NVFP4 GH200 control finished naturally, with generation exit cod
 The run satisfies the score threshold on this exploratory panel, but does not demonstrate the matched half-time target. A new baseline and separate confirmation remain required. The long tail does not justify claiming incomplete tasks were unsolvable.
 
 The reprioritized queue advanced automatically through both short 27B screening passes and started the frozen native-continuation treatment. That treatment keeps its original model, prompt, concurrency, and reasoning limits. It remains isolated for timing. The duplicated early-hypothesis control stays skipped using its documented shared control; the user-stopped full120 remains stopped.
+
+## Interim matched-treatment checkpoint, 2026-09-09
+
+Using immutable checkpoint publication times, the control first reached at least 6/15 points at 2416.302 seconds (6.5 points), while native continuation first reached 6.0 points at 2408.455 seconds. Those are 40.27 versus 40.14 minutes: no material early-score speed improvement is established. The treatment is still running, so its final score and completion time remain unknown. This matched control is not the required fresh usual-original baseline.
+
+At the diagnostic startup-inclusive 1050.266-second horizon, the latest completed-task checkpoints show 2.0 points for control and 1.0 for treatment. These values concern the completed-task policy, not an oracle choice among intermediate programs or an acknowledged-candidate policy. The checkpoint paths and hashes are saved in `/media/jcole75/8T/arc2026-runs/opencode_native_control_final_20260909/PAIRED_INTERIM_THRESHOLD_COMPARISON.json`.

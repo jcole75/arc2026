@@ -1,0 +1,222 @@
+{
+  "cohort_rule": "all treatment tasks marked complete in the host score snapshot; source values are read for those exact task IDs",
+  "cohort_task_ids": [
+    "13e47133",
+    "1ae2feb7",
+    "247ef758",
+    "38007db0",
+    "4c3d4a41",
+    "78332cb0",
+    "d35bdbdc",
+    "f931b4a8"
+  ],
+  "decision": null,
+  "findings": [
+    {
+      "alternative_explanations": [
+        "sampling remains stochastic despite the same seed because prompt tokens change the generation path",
+        "task completion ordering censors slow treatment tasks",
+        "one extra rescue in eight tasks may be noise"
+      ],
+      "mechanism_hypothesis": "The compact prompt may perturb initial solver publication or training fit rather than consistently reducing search.",
+      "next_evidence": "terminal matched result plus full returned-task trace audit",
+      "observed": "All 8 treatment-completed tasks invoked no-write rescue; 7 of the same 8 source tasks did."
+    },
+    {
+      "alternative_explanations": [
+        "source success required an unusually long rescue and repair",
+        "the compact run remains incomplete overall"
+      ],
+      "mechanism_hypothesis": "Compact guidance may encourage a different hypothesis path that fails earlier, trading tail compute for accuracy.",
+      "next_evidence": "do not rescue or reschedule during the frozen run; inspect terminal output-rate and censoring",
+      "observed": "Treatment task 13e47133 ended with the seeded stub and failed training verification at 1398s; the source eventually solved both outputs but consumed 2947s."
+    }
+  ],
+  "generated_unix": 1789505679.7119453,
+  "live_schedule_changed": false,
+  "pro_review_status": "pending_unavailable_in_authenticated_automation_surface",
+  "query_labels_used_only_for_host_side_retrospective_audit": true,
+  "schema": "opencode-c15-compact-skill-interim-trace-audit-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "source_summary_on_treatment_completed_cohort": {
+    "first_candidate_repair_tasks": 5,
+    "model_input_tokens_captured": 2356157,
+    "model_output_tokens_captured": 436395,
+    "no_write_rescue_tasks": 7,
+    "repair_seconds_total": 2393.45,
+    "rescue_seconds_total": 2403.16,
+    "solver_seconds_total": 4543.15,
+    "stub_final_sources": 0,
+    "task_seconds_median": 1031.75,
+    "task_seconds_total": 9350.65,
+    "tasks": 8,
+    "tool_calls": 133,
+    "top2_correct_outputs": 9,
+    "training_verified": 8
+  },
+  "status": "interim_running_do_not_decide",
+  "task_rows": [
+    {
+      "query_count": 2,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 2946.52,
+        "top2": 2,
+        "training_verified": true
+      },
+      "task_id": "13e47133",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1397.99,
+        "top2": 0,
+        "training_verified": false
+      }
+    },
+    {
+      "query_count": 3,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 450.21,
+        "top2": 2,
+        "training_verified": true
+      },
+      "task_id": "1ae2feb7",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 559.13,
+        "top2": 2,
+        "training_verified": true
+      }
+    },
+    {
+      "query_count": 2,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1004.77,
+        "top2": 2,
+        "training_verified": true
+      },
+      "task_id": "247ef758",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1129.43,
+        "top2": 1,
+        "training_verified": true
+      }
+    },
+    {
+      "query_count": 2,
+      "source": {
+        "complete": true,
+        "rescue": false,
+        "seconds": 224.8,
+        "top2": 2,
+        "training_verified": true
+      },
+      "task_id": "38007db0",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 500.31,
+        "top2": 2,
+        "training_verified": true
+      }
+    },
+    {
+      "query_count": 2,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1416.57,
+        "top2": 0,
+        "training_verified": true
+      },
+      "task_id": "4c3d4a41",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1058.1,
+        "top2": 0,
+        "training_verified": true
+      }
+    },
+    {
+      "query_count": 2,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1028.75,
+        "top2": 0,
+        "training_verified": true
+      },
+      "task_id": "78332cb0",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 776.88,
+        "top2": 0,
+        "training_verified": true
+      }
+    },
+    {
+      "query_count": 3,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1034.75,
+        "top2": 0,
+        "training_verified": true
+      },
+      "task_id": "d35bdbdc",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 822.59,
+        "top2": 0,
+        "training_verified": true
+      }
+    },
+    {
+      "query_count": 2,
+      "source": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1244.28,
+        "top2": 1,
+        "training_verified": true
+      },
+      "task_id": "f931b4a8",
+      "treatment": {
+        "complete": true,
+        "rescue": true,
+        "seconds": 1150.43,
+        "top2": 2,
+        "training_verified": true
+      }
+    }
+  ],
+  "treatment_elapsed_seconds_approx": 1887.9865310192108,
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1",
+  "treatment_summary": {
+    "first_candidate_repair_tasks": 4,
+    "model_input_tokens_captured": 1941599,
+    "model_output_tokens_captured": 357925,
+    "no_write_rescue_tasks": 8,
+    "repair_seconds_total": 844.11,
+    "rescue_seconds_total": 1029.93,
+    "solver_seconds_total": 5506.68,
+    "stub_final_sources": 1,
+    "task_seconds_median": 940.345,
+    "task_seconds_total": 7394.86,
+    "tasks": 8,
+    "tool_calls": 119,
+    "top2_correct_outputs": 7,
+    "training_verified": 7
+  }
+}

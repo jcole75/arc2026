@@ -1,0 +1,41 @@
+{
+  "created_unix": 1789464290.1365206,
+  "files": {
+    "dev21_censored_outcomes.json": {
+      "bytes": 19709,
+      "sha256": "217d25d46804f770f58831ace91e65d30c71cb7d08b5b60c45d576799f61e6c3",
+      "source": "/media/jcole75/8T/arc2026-runs/opencode_harness_c15_dev21_censored_outcomes_20260914_v1.json"
+    },
+    "label_free_features.json": {
+      "bytes": 13655,
+      "sha256": "549bc8f0e33b330a46e3d780887531f9506a55bf11bc8d192ea323d6cd3ef2e6",
+      "source": "/media/jcole75/8T/arc2026-runs/opencode_harness_selection_public30_visible_features_20260913.json"
+    },
+    "label_free_orders.json": {
+      "bytes": 2392,
+      "sha256": "b49f960a5f5d0449c6525fa804de917c36798efbda95eab247b22c614415da27",
+      "source": "/media/jcole75/8T/arc2026-runs/opencode_harness_selection_public30_admission_orders_seed20260914_v1.json"
+    },
+    "research_to_experiment.md": {
+      "bytes": 4882,
+      "sha256": "97439990e100a456adbb716a140084e107ccb1a79b910aeb43e56d70d9038fa9",
+      "source": "/home/jcole75/arc2026/docs/experiments/opencode_admission_order_research_20260914.md"
+    },
+    "three_seed_decision.md": {
+      "bytes": 3249,
+      "sha256": "5c6c3c0eb7e730e45e7f16f035fcd358becea980ad047c2e4733156a8a8155a8",
+      "source": "/home/jcole75/arc2026/docs/experiments/opencode_visible_sjf_three_seed_decision_20260914.md"
+    },
+    "three_seed_result.json": {
+      "bytes": 23981,
+      "sha256": "613f5542ab013b49196abbc44408b51cfa847965a2e2e140106df1d57b08ec64",
+      "source": "/home/jcole75/arc2026/docs/experiments/opencode_visible_sjf_three_seed_terminal_20260914.json"
+    }
+  },
+  "limit": "Offline exposed-development review; no current partial rescue-replication outcomes included.",
+  "prompt_sha256": "0788e64a800a196711584b661d01b8d1f8d5531e853694b9011744600b773e3c",
+  "query_labels_deployed": false,
+  "requested_model": "GPT-6 Pro",
+  "schema": "opencode-task-allocation-pro-review-packet-v1",
+  "status": "prepared_not_submitted"
+}

@@ -1,0 +1,69 @@
+{
+  "baseline": {
+    "captured_post_count": 2,
+    "forwarded_tool_names": [
+      "bash",
+      "edit",
+      "glob",
+      "grep",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "write"
+    ],
+    "permission": {
+      "*": "allow",
+      "webfetch": "deny",
+      "websearch": "deny"
+    },
+    "root_request_count": 1
+  },
+  "caveat": "The GH200 frozen bundles use OpenCode 1.18.23, not this local version. Verify the actual forwarded payload in a GH200 treatment before comparing scores.",
+  "opencode_version": "1.18.21",
+  "pruned": {
+    "captured_post_count": 2,
+    "forwarded_tool_names": [
+      "bash",
+      "edit",
+      "read",
+      "write"
+    ],
+    "permission": {
+      "*": "allow",
+      "glob": "deny",
+      "grep": "deny",
+      "question": "deny",
+      "skill": "deny",
+      "task": "deny",
+      "todoread": "deny",
+      "todowrite": "deny",
+      "webfetch": "deny",
+      "websearch": "deny"
+    },
+    "root_request_count": 1
+  },
+  "schema": "opencode-local-tool-permission-smoke-v2",
+  "status": "synthetic_local_payload_verified_no_arc_inference",
+  "unused_only": {
+    "captured_post_count": 2,
+    "forwarded_tool_names": [
+      "bash",
+      "edit",
+      "glob",
+      "read",
+      "task",
+      "write"
+    ],
+    "permission": {
+      "*": "allow",
+      "grep": "deny",
+      "skill": "deny",
+      "todoread": "deny",
+      "todowrite": "deny",
+      "webfetch": "deny",
+      "websearch": "deny"
+    },
+    "root_request_count": 1
+  }
+}

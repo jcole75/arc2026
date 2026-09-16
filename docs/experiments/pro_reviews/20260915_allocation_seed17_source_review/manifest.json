@@ -1,0 +1,272 @@
+{
+  "arms": {
+    "challenge": {
+      "available": {
+        "269e22fb": {
+          "available": true,
+          "files": [
+            {
+              "path": "traces/challenge__269e22fb__1.json",
+              "sha256": "d2d7c7a99241b2dad2013a5abd08f8912cbfe9a8fe670528593b48da6ebda368"
+            }
+          ],
+          "record_count": 2,
+          "unique_trace_count": 1
+        },
+        "53fb4810": {
+          "available": true,
+          "files": [
+            {
+              "path": "traces/challenge__53fb4810__1.json",
+              "sha256": "565301fd8a615fecbbc529dc38033bf3fbef81e0beca8a0287b7683701f612a2"
+            }
+          ],
+          "record_count": 1,
+          "unique_trace_count": 1
+        },
+        "7b5033c1": {
+          "available": true,
+          "files": [
+            {
+              "path": "traces/challenge__7b5033c1__1.json",
+              "sha256": "40c00036d7e82607dc5d7779201c33af53d54630cbd5bf88c5871601aef4dab1"
+            }
+          ],
+          "record_count": 1,
+          "unique_trace_count": 1
+        },
+        "89565ca0": {
+          "available": false,
+          "gap": "no returned record; trajectory censored or never admitted before cutoff",
+          "order_index_zero_based": 21
+        },
+        "d35bdbdc": {
+          "available": true,
+          "files": [
+            {
+              "path": "traces/challenge__d35bdbdc__1.json",
+              "sha256": "b4b74912572e809478e7570a042bd0b1b354b803653c24123ee5fec321cd1086"
+            }
+          ],
+          "record_count": 3,
+          "unique_trace_count": 1
+        },
+        "f931b4a8": {
+          "available": false,
+          "gap": "no returned record; trajectory censored or never admitted before cutoff",
+          "order_index_zero_based": 28
+        }
+      },
+      "records_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/text/pilot/records.json",
+      "records_sha256": "25818cac24285f1212b472180d0ed9b80907fef13d3b1bcf0af8f81c2075d662",
+      "sources": {
+        "PLAN.json": {
+          "available": true,
+          "path": "sources/challenge__PLAN.json",
+          "sha256": "2742660c0989566591f249959775f4ee3ac4607c34878ddf0798a97312798ac3"
+        },
+        "SHA256SUMS": {
+          "available": true,
+          "path": "sources/challenge__SHA256SUMS",
+          "sha256": "6446fe968d54f267999e4988bf27b1a11c63db4a56e6acbf4b963a2385405863"
+        },
+        "SYSTEM_PROMPT.json": {
+          "available": true,
+          "path": "sources/challenge__SYSTEM_PROMPT.json",
+          "sha256": "b06cbaebf1db1bb85a39f2417a67a3ee22efc7ca5ecfc6b17beeebde4ae5ca05"
+        },
+        "scripts/arc_rlm_support.py": {
+          "available": true,
+          "path": "sources/challenge__scripts__arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        "scripts/arc_training_repl.py": {
+          "available": true,
+          "path": "sources/challenge__scripts__arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        "scripts/eval_opencode_precommit_reconcile_arc2.py": {
+          "available": true,
+          "path": "sources/challenge__scripts__eval_opencode_precommit_reconcile_arc2.py",
+          "sha256": "8f2b2ca37362e394c145f457fb8ba815b80ac4b4bfe5248f0e7ae8252803ccc7"
+        },
+        "scripts/opencode_shared_dispatch.py": {
+          "available": true,
+          "path": "sources/challenge__scripts__opencode_shared_dispatch.py",
+          "sha256": "7f6b28ecd43e83f5c5ad70207f33d54200b6312f848edca73f3a00c89ddec8c1"
+        },
+        "scripts/opencode_shared_slots.py": {
+          "available": true,
+          "path": "sources/challenge__scripts__opencode_shared_slots.py",
+          "sha256": "2e84117cc501c908460b798c607cd11be640ab1abe0e53cec836198d5fef8da9"
+        },
+        "scripts/run_nvarc_opencode_fallback.py": {
+          "available": true,
+          "path": "sources/challenge__scripts__run_nvarc_opencode_fallback.py",
+          "sha256": "f3b1687dd1807a9761118f4540e775efa3a5742aa892bf85360f7d40ed4e2f4b"
+        },
+        "src/modules/nvarc_opencode_ensemble.py": {
+          "available": true,
+          "path": "sources/challenge__src__modules__nvarc_opencode_ensemble.py",
+          "sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"
+        },
+        "src/modules/opencode_arc_efficiency.py": {
+          "available": true,
+          "path": "sources/challenge__src__modules__opencode_arc_efficiency.py",
+          "sha256": "b88f17a8d385fe7c6c42a4a50d32bfb2f7577d03429b1ad6f560c7d318c96135"
+        },
+        "src/modules/opencode_arc_runner.py": {
+          "available": true,
+          "path": "sources/challenge__src__modules__opencode_arc_runner.py",
+          "sha256": "b4e08fa80989369ae55f96534ce3dbb2b1f5da9e51ea0d5119b283a326693a4c"
+        },
+        "task_order_manifest.json": {
+          "available": true,
+          "path": "sources/challenge__task_order_manifest.json",
+          "sha256": "5599420289972c90944cad98d223ef16629b8063b814224dfafa035797d8973b"
+        },
+        "text/command.json": {
+          "available": true,
+          "path": "sources/challenge__text__command.json",
+          "sha256": "92b1d0d7aaddda3fbd7e1eb4e65811d95999014e2334890b886f5f530712bb86"
+        }
+      }
+    },
+    "random": {
+      "available": {
+        "269e22fb": {
+          "available": false,
+          "gap": "no returned record; trajectory censored or never admitted before cutoff",
+          "order_index_zero_based": 22
+        },
+        "53fb4810": {
+          "available": true,
+          "files": [
+            {
+              "path": "traces/random__53fb4810__1.json",
+              "sha256": "2cec924b08d4fd99eec6295d6c68e1d1afd9197383460ba9952c1e43720d477e"
+            }
+          ],
+          "record_count": 1,
+          "unique_trace_count": 1
+        },
+        "7b5033c1": {
+          "available": false,
+          "gap": "no returned record; trajectory censored or never admitted before cutoff",
+          "order_index_zero_based": 29
+        },
+        "89565ca0": {
+          "available": false,
+          "gap": "no returned record; trajectory censored or never admitted before cutoff",
+          "order_index_zero_based": 8
+        },
+        "d35bdbdc": {
+          "available": false,
+          "gap": "no returned record; trajectory censored or never admitted before cutoff",
+          "order_index_zero_based": 28
+        },
+        "f931b4a8": {
+          "available": true,
+          "files": [
+            {
+              "path": "traces/random__f931b4a8__1.json",
+              "sha256": "af9ce489372e4ebd1d933ac4333e5979f8ecea9ebf437f6512c8d4b1daa6e697"
+            }
+          ],
+          "record_count": 2,
+          "unique_trace_count": 1
+        }
+      },
+      "records_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1/text/pilot/records.json",
+      "records_sha256": "472359cdb9bb36b29edcbcfb87bf3fb19550782760edaade3ba27724ca17097a",
+      "sources": {
+        "PLAN.json": {
+          "available": true,
+          "path": "sources/random__PLAN.json",
+          "sha256": "c900e47b06e99410269f2e84c7484528ab9953afc13c852629808d7c05373ed9"
+        },
+        "SHA256SUMS": {
+          "available": true,
+          "path": "sources/random__SHA256SUMS",
+          "sha256": "56a1e85e33b1f4b267656cc30180cebbb2eee9c1bd6487875220d573acea3822"
+        },
+        "SYSTEM_PROMPT.json": {
+          "available": true,
+          "path": "sources/random__SYSTEM_PROMPT.json",
+          "sha256": "7da0966b2c9eb285f0b4f856d63c5b276b107b943fe04a6465b83d2b0a1c3524"
+        },
+        "scripts/arc_rlm_support.py": {
+          "available": true,
+          "path": "sources/random__scripts__arc_rlm_support.py",
+          "sha256": "fc5bf8cf56bd5ebf73dc5e3a1a649c9ca9f6c04e54c3c8c9fe14b9923f607c27"
+        },
+        "scripts/arc_training_repl.py": {
+          "available": true,
+          "path": "sources/random__scripts__arc_training_repl.py",
+          "sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e"
+        },
+        "scripts/eval_opencode_precommit_reconcile_arc2.py": {
+          "available": true,
+          "path": "sources/random__scripts__eval_opencode_precommit_reconcile_arc2.py",
+          "sha256": "8f2b2ca37362e394c145f457fb8ba815b80ac4b4bfe5248f0e7ae8252803ccc7"
+        },
+        "scripts/opencode_shared_dispatch.py": {
+          "available": true,
+          "path": "sources/random__scripts__opencode_shared_dispatch.py",
+          "sha256": "7f6b28ecd43e83f5c5ad70207f33d54200b6312f848edca73f3a00c89ddec8c1"
+        },
+        "scripts/opencode_shared_slots.py": {
+          "available": true,
+          "path": "sources/random__scripts__opencode_shared_slots.py",
+          "sha256": "2e84117cc501c908460b798c607cd11be640ab1abe0e53cec836198d5fef8da9"
+        },
+        "scripts/run_nvarc_opencode_fallback.py": {
+          "available": true,
+          "path": "sources/random__scripts__run_nvarc_opencode_fallback.py",
+          "sha256": "f3b1687dd1807a9761118f4540e775efa3a5742aa892bf85360f7d40ed4e2f4b"
+        },
+        "src/modules/nvarc_opencode_ensemble.py": {
+          "available": true,
+          "path": "sources/random__src__modules__nvarc_opencode_ensemble.py",
+          "sha256": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"
+        },
+        "src/modules/opencode_arc_efficiency.py": {
+          "available": true,
+          "path": "sources/random__src__modules__opencode_arc_efficiency.py",
+          "sha256": "b88f17a8d385fe7c6c42a4a50d32bfb2f7577d03429b1ad6f560c7d318c96135"
+        },
+        "src/modules/opencode_arc_runner.py": {
+          "available": true,
+          "path": "sources/random__src__modules__opencode_arc_runner.py",
+          "sha256": "b4e08fa80989369ae55f96534ce3dbb2b1f5da9e51ea0d5119b283a326693a4c"
+        },
+        "task_order_manifest.json": {
+          "available": true,
+          "path": "sources/random__task_order_manifest.json",
+          "sha256": "8500b6e41240d4fe83a81f4e5f63da0161fca64cf4aa5540943473b8a90fe1a6"
+        },
+        "text/command.json": {
+          "available": true,
+          "path": "sources/random__text__command.json",
+          "sha256": "116d4f54e440b45143752ceb239c41b59480a8f57066ae459f2108a84d78f8d2"
+        }
+      }
+    }
+  },
+  "host_scores_included": false,
+  "prior_reviewer_narratives_included": false,
+  "query_labels_included": false,
+  "review_prompt_sha256": "39e95830e937c35978f59153ae2c781ea565140f006ef7b6029b71daf8823ff2",
+  "schema": "opencode-c15-result-withheld-source-review-packet-v1",
+  "selected_task_ids": [
+    "269e22fb",
+    "f931b4a8",
+    "d35bdbdc",
+    "53fb4810",
+    "89565ca0",
+    "7b5033c1"
+  ],
+  "selection_path": "/home/jcole75/arc2026/docs/experiments/opencode_c15_task_allocation_seed17_trace_selection_20260915.json",
+  "selection_sha256": "c5856642db61f29dce229b88a33c0944fb17a9d1956ccb01c0ebc8afd486dfda",
+  "status": "packet_built_not_yet_reviewed"
+}

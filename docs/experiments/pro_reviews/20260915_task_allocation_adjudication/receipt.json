@@ -1,0 +1,26 @@
+{
+  "attachment_uploaded": false,
+  "capture_method": "ChatGPT DOM response text transferred through explicit UTF-8 temporary localhost form receiver; CRLF normalized to LF",
+  "completed_unix": 1789465586.1453557,
+  "conversation_url": "https://chatgpt.com/c/6aa91005-9738-83ea-9252-7141d6f616a3",
+  "current_partial_rescue_results_disclosed": false,
+  "displayed_model": "6 Pro",
+  "encoding_validation": {
+    "replacement_character_count": 0,
+    "utf8_decode": true
+  },
+  "evidence_supplied": "decision-relevant aggregate pasted into prompt; complete reproducible packet retained locally",
+  "local_packet_path": "docs/experiments/pro_reviews/20260915_task_allocation_adjudication/task_allocation_review_packet.zip",
+  "local_packet_sha256": "7ee291f407ebf2a1ef263fe922a6628f1fc446bc3f611596eb744babd1efe16c",
+  "query_labels_deployed": false,
+  "requested_model": "GPT-6 Pro",
+  "response_bytes": 11177,
+  "response_path": "docs/experiments/pro_reviews/20260915_task_allocation_adjudication/gpt6_pro_response.md",
+  "response_sha256": "b63d9ca6ac6386d23fc63015d922773c7b21597017b9aa8039240661c4957807",
+  "schema": "opencode-task-allocation-pro-review-receipt-v1",
+  "status": "complete",
+  "submitted_prompt_path": "docs/experiments/pro_reviews/20260915_task_allocation_adjudication/submitted_prompt.md",
+  "submitted_prompt_sha256": "3bc486da547e6facac3431a61454a06f73a5ed5e834998186f9b077a02366b0c",
+  "submitted_unix": 1789464633.2626426,
+  "worked_for": "11m 26s"
+}

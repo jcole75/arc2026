@@ -1,0 +1,138 @@
+{
+  "schema": "opencode-completed-candidate-feasibility-v1",
+  "candidate": {
+    "source_sha256": "815f0dda9f51d52fc8ac4197ebd8310b946628519b6c21249279bc987b94db38",
+    "source_bytes": 3249,
+    "fence_index": 9,
+    "fence_start": 63929,
+    "fence_end": 67190,
+    "message_id": "msg_09fa44b90001u06VEyD39qokL7",
+    "session_id": "ses_f60694b64ffeeUG6k4tCzeZA0s",
+    "part_id": "prt_09fa4927d0015bxKb8vENQ2gab",
+    "source_location": "reasoning",
+    "boundary_kind": "completed_message",
+    "message_completed_unix": 1789385419.832,
+    "part_end_unix": 1789385419.762,
+    "part_updated_unix": 1789385419.781,
+    "observed_unix": 1789385419.85,
+    "finish_reason": "length"
+  },
+  "extract_seconds_including_disposable_copy": 0.03332931001204997,
+  "sandbox_policy": {
+    "schema_version": "opencode-early-answer-execution-policy-v1",
+    "sandbox_backend": "bubblewrap",
+    "sandbox": "existing_eval_solver_bwrap",
+    "landlock_minimum_abi": null,
+    "network": "unshare-net",
+    "fresh_fixture_per_query": true,
+    "source_mount": "read-only",
+    "query_input_mount": "read-only",
+    "solution_files_mounted": false,
+    "scoring_modules_imported": false,
+    "timeout_seconds": 30.0,
+    "max_source_bytes": 200000,
+    "max_grid_side": 256,
+    "bwrap_bin": "/usr/bin/bwrap",
+    "python_site_packages": "/home/jcole75/.local/lib/python3.12/site-packages",
+    "numerical_thread_env": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    }
+  },
+  "trials": [
+    {
+      "repetition": 0,
+      "seconds": 0.24337361397920176,
+      "pairs": [
+        {
+          "pair_index": 0,
+          "seconds": 0.09918904496589676,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        },
+        {
+          "pair_index": 1,
+          "seconds": 0.0704359479714185,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        },
+        {
+          "pair_index": 2,
+          "seconds": 0.07372018502792343,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "repetition": 1,
+      "seconds": 0.21285238000564277,
+      "pairs": [
+        {
+          "pair_index": 0,
+          "seconds": 0.07096506399102509,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        },
+        {
+          "pair_index": 1,
+          "seconds": 0.07204896304756403,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        },
+        {
+          "pair_index": 2,
+          "seconds": 0.06981081701815128,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "repetition": 2,
+      "seconds": 0.21256984904175624,
+      "pairs": [
+        {
+          "pair_index": 0,
+          "seconds": 0.07016518397722393,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        },
+        {
+          "pair_index": 1,
+          "seconds": 0.06928798102308065,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        },
+        {
+          "pair_index": 2,
+          "seconds": 0.07308596296934411,
+          "status": "ok",
+          "exact_training_pair": true,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "source_evidence_hashes": {
+    "opencode.db": "90daf2b9643b5a8b56cf123f4518e56df35edd89790cd11f4f58ec6bba904ff8",
+    "opencode.db-wal": "6ae7e3b7244fc972dc3e9101c0d0f2fd8f3f9e0fbc3acb510be0b6327ee9f6b4",
+    "opencode.db-shm": "5371c676115afbab9a42e2763a6d2f684853eb86ef6d0ff7dc85aeac1bbf501d"
+  },
+  "source_evidence_unchanged": true,
+  "model_calls": 0,
+  "query_inputs_executed": false,
+  "query_answers_loaded": false,
+  "limit": "Selected known candidate, local CPU mechanism test; not an online solve, prevalence estimate, or GH200 throughput result. Thirty seconds is a diagnostic safety limit, not a proposed competition cap."
+}

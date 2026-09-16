@@ -1,0 +1,18 @@
+{
+  "dispatch_observed_unix": 1789445761.0736222,
+  "external_budget_seconds": 3600,
+  "host": "ubuntu@192.222.56.189",
+  "image_import_smoke": "passed",
+  "manifest_sha256": "e9a9da08648520bb8c0c08c000af78bfdc909b4dce59f9c0ebe1fdcb8620b0c3",
+  "note": "V4 is an infrastructure-only retry: it pins the upstream-compatible xxhash and repairs lifecycle receipts; panel, model, prompts, agent limits, concurrency, and labels boundary are unchanged.",
+  "only_solver_change_from_v3": false,
+  "panel_sha256": "2faec24454ee7cca83a106fec9109fcbca2dbe0e748029247902e7f47ce859ff",
+  "predecessor_failure": "arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3",
+  "query_labels_deployed": false,
+  "remote_start": "Tue 2026-09-15 04:14:57 UTC",
+  "run_id": "arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v4",
+  "schema": "arcgentica-qwen38-pilot-v4-dispatch-v1",
+  "status": "running",
+  "unit": "arcgentica-qwen38-pilot-v4.service",
+  "xxhash_version": "3.6.0"
+}

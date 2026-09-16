@@ -1,0 +1,96 @@
+{
+  "arc_data_loaded": false,
+  "checks": {
+    "compactor_is_nonthinking": true,
+    "overflow_cycle_in_first_turn": true,
+    "resumed_root_matches_configured_root_policy": true
+  },
+  "created_unix": 1789450285.702385,
+  "finding": {
+    "compactor_kwargs": {
+      "enable_thinking": false
+    },
+    "first_turn_provider_calls": 3,
+    "initial_root_kwargs": {
+      "enable_thinking": true
+    },
+    "plugin_hooks_loaded_under_pure": false,
+    "resumed_root_kwargs": {
+      "enable_thinking": true
+    }
+  },
+  "gpu_calls": false,
+  "opencode": {
+    "path": "/home/jcole75/.opencode/bin/opencode",
+    "sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99"
+  },
+  "opencode_log_tail": "Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.\nopencode server listening on http://127.0.0.1:43995\n",
+  "provider_requests": [
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    }
+  ],
+  "query_labels_loaded": false,
+  "request_counts_after_turn": [
+    3,
+    4
+  ],
+  "root_policy": "explicit",
+  "route_hooks": [],
+  "schema": "opencode-native-compaction-root-policy-probe-v1",
+  "status": "PASS",
+  "synthetic_only": true,
+  "turns": [
+    {
+      "agent": "build",
+      "modelID": "solver",
+      "status": 200
+    },
+    {
+      "agent": "build",
+      "modelID": "solver",
+      "status": 200
+    }
+  ]
+}

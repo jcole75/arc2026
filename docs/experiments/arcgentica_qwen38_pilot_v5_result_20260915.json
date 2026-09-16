@@ -1,0 +1,170 @@
+{
+  "baseline": {
+    "charged_seconds": 490,
+    "host_score_sha256": "4ff514b8d27c4f19d60fe7d830c4c722e8c9f6cc33e7faf0ce4cd76af40c4143",
+    "input_tokens": 56534,
+    "lifecycle_sha256": "64609d2e51f61fcfecc3b0d5a5416af8fac64fa5d0830de189aa213b4b06a398",
+    "output_tokens": 31053,
+    "query_count": 7,
+    "rows": [
+      {
+        "attempt_seconds": 242.1439790725708,
+        "error": "The maximum number of tokens (16384) has been reached.",
+        "input_tokens": 11366,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 15129,
+        "task_id": "31f7f899",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 144.7232038974762,
+        "error": "The maximum number of tokens (16384) has been reached.",
+        "input_tokens": 8747,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 218,
+        "task_id": "45a5af55",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 226.63624453544617,
+        "error": "The maximum number of tokens (16384) has been reached.",
+        "input_tokens": 10427,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 13924,
+        "task_id": "4c3d4a41",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 149.21212434768677,
+        "error": "The maximum number of tokens (16384) has been reached.",
+        "input_tokens": 12152,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 1350,
+        "task_id": "6ffbe589",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 131.88806629180908,
+        "error": "The maximum number of tokens (16384) has been reached.",
+        "input_tokens": 4324,
+        "iterations": 1,
+        "num_agents": 1,
+        "output_tokens": 229,
+        "task_id": "80a900e0",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 150.66332364082336,
+        "error": "The maximum number of tokens (16384) has been reached.",
+        "input_tokens": 9518,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 203,
+        "task_id": "da515329",
+        "test_results": 0,
+        "training_results": 0
+      }
+    ],
+    "run_id": "arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v4",
+    "task_count": 6,
+    "top2_hits": 0,
+    "total_tokens": 87587,
+    "valid_outputs": 0
+  },
+  "decision": "reject_further_blind_cap_increases_trace_terminal_provider_round_and_agent_loop",
+  "finding": "Doubling both token caps produced zero valid FinalSolution outputs again. Three roots hit the 32768 per-round cap, one hit the eight-round cap, and two exhausted their remaining invocation token budgets. The treatment used 3.98x the recorded tokens and 1.56x charged time without reaching fresh-source validation.",
+  "only_intended_solver_change": "per-invocation cap 32768 to 65536 and per-round cap 16384 to 32768; rounds remain 8",
+  "query_labels_deployed": false,
+  "schema": "arcgentica-qwen38-v5-result-v1",
+  "status": "sealed_negative_cap_diagnostic",
+  "treatment": {
+    "charged_seconds": 764,
+    "host_score_sha256": "7b365eb6a9b67bd65fe483c53b5f8cdad580c26e07d58b591ddffe51589d1ac4",
+    "input_tokens": 195020,
+    "lifecycle_sha256": "e28d028b1dece51f75b56318c4e7d62591d5e966c9d94623dcc7057bfae6b966",
+    "output_tokens": 153753,
+    "query_count": 7,
+    "rows": [
+      {
+        "attempt_seconds": 507.96571803092957,
+        "error": "The maximum number of tokens (3651) has been reached.",
+        "input_tokens": 55441,
+        "iterations": 7,
+        "num_agents": 1,
+        "output_tokens": 61885,
+        "task_id": "31f7f899",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 390.0931830406189,
+        "error": "The maximum number of tokens (32768) has been reached.",
+        "input_tokens": 12095,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 14584,
+        "task_id": "45a5af55",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 273.20087695121765,
+        "error": "The maximum number of tokens (32768) has been reached.",
+        "input_tokens": 10349,
+        "iterations": 2,
+        "num_agents": 1,
+        "output_tokens": 255,
+        "task_id": "4c3d4a41",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 516.2426507472992,
+        "error": "The maximum number of tokens (16851) has been reached.",
+        "input_tokens": 39035,
+        "iterations": 5,
+        "num_agents": 1,
+        "output_tokens": 48685,
+        "task_id": "6ffbe589",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 274.90710639953613,
+        "error": "The maximum number of tokens (32768) has been reached.",
+        "input_tokens": 4322,
+        "iterations": 1,
+        "num_agents": 1,
+        "output_tokens": 223,
+        "task_id": "80a900e0",
+        "test_results": 0,
+        "training_results": 0
+      },
+      {
+        "attempt_seconds": 268.9118342399597,
+        "error": "The maximum number of rounds of inference (8) has been reached.",
+        "input_tokens": 73778,
+        "iterations": 8,
+        "num_agents": 1,
+        "output_tokens": 28121,
+        "task_id": "da515329",
+        "test_results": 0,
+        "training_results": 0
+      }
+    ],
+    "run_id": "arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v5",
+    "task_count": 6,
+    "top2_hits": 0,
+    "total_tokens": 348773,
+    "valid_outputs": 0
+  }
+}

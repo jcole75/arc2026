@@ -1,0 +1,20 @@
+{
+  "capture_archive": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive",
+  "capture_manifest_sha256": "040b0c0f300b99d9a3e9ec57a943175a93a9f818d6d798828933e796812a1f1b",
+  "coverage": {
+    "complete_with_usage": 1542,
+    "complete_without_usage": 0,
+    "missing_result_receipt": 11,
+    "partial_response": 59,
+    "requests": 1612
+  },
+  "integrity_receipt_sha256": "875de82c36d99ccf7015ef5faa5f9ec9a36fb92f8167b785c46a4308cb5b2a92",
+  "interpretation": "Recorded usage for complete HTTP responses only; partial or missing tails have unknown usage. Prompt tokens include repeated conversation context and are not unique text; this sum is not a billing receipt or per-task allocation.",
+  "model_reported_usage": {
+    "completion_tokens": 2086335,
+    "prompt_tokens": 34345230,
+    "total_tokens": 36431565
+  },
+  "run_id": "opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1",
+  "schema": "opencode-http-usage-summary-v1"
+}

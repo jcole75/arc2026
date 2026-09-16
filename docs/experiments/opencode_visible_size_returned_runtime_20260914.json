@@ -1,0 +1,61 @@
+{
+  "caveat": "Only returned tasks have observed seconds. Correlations are selected by the admission and one-hour cutoff policies; six runs repeat task IDs. These are not independent samples, causal effects, or estimates for censored task durations.",
+  "panel": "exposed public30 / 43 query outputs",
+  "rows": [
+    {
+      "observed_only": true,
+      "policy": "challenge",
+      "returned_tasks": 12,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+      "seed": "seed20260910",
+      "spearman_rho_visible_cells_vs_returned_task_seconds": 0.027972027972027972,
+      "two_sided_p_descriptive": 0.9312343512018808
+    },
+    {
+      "observed_only": true,
+      "policy": "visible-sjf",
+      "returned_tasks": 15,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_visible_sjf_20260914_v1",
+      "seed": "seed20260910",
+      "spearman_rho_visible_cells_vs_returned_task_seconds": -0.15714285714285714,
+      "two_sided_p_descriptive": 0.5759526006037947
+    },
+    {
+      "observed_only": true,
+      "policy": "challenge",
+      "returned_tasks": 15,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260911_20260914_v1",
+      "seed": "seed20260911",
+      "spearman_rho_visible_cells_vs_returned_task_seconds": 0.12142857142857141,
+      "two_sided_p_descriptive": 0.6664011137233894
+    },
+    {
+      "observed_only": true,
+      "policy": "visible-sjf",
+      "returned_tasks": 12,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_visible_sjf_seed20260911_20260914_v1",
+      "seed": "seed20260911",
+      "spearman_rho_visible_cells_vs_returned_task_seconds": -0.20979020979020982,
+      "two_sided_p_descriptive": 0.5128409431818263
+    },
+    {
+      "observed_only": true,
+      "policy": "challenge",
+      "returned_tasks": 21,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+      "seed": "seed20260912",
+      "spearman_rho_visible_cells_vs_returned_task_seconds": 0.1077922077922078,
+      "two_sided_p_descriptive": 0.6418756070398506
+    },
+    {
+      "observed_only": true,
+      "policy": "visible-sjf",
+      "returned_tasks": 13,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_visible_sjf_seed20260912_20260914_v1",
+      "seed": "seed20260912",
+      "spearman_rho_visible_cells_vs_returned_task_seconds": -0.049450549450549455,
+      "two_sided_p_descriptive": 0.8725444288811492
+    }
+  ],
+  "schema": "opencode-visible-size-returned-runtime-v1"
+}

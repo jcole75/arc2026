@@ -1,0 +1,17 @@
+{
+  "already_staged": true,
+  "arms": [
+    "text_reference",
+    "text_default_compaction",
+    "vision_reference"
+  ],
+  "local_observer": "arc-shared3-micro12-observer-20260914-v2.service",
+  "predecessor_state": "active",
+  "query_count": 18,
+  "remote_dispatch": "",
+  "remote_unit": "arc-shared3-micro12-20260914-v2.service",
+  "run_id": "opencode_rlm27_public_shared3_micro12_20260914_v1",
+  "runtime_max": "infinity",
+  "source_image": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+  "status": "queued"
+}

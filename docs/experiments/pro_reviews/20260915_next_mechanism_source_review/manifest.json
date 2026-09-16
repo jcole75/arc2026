@@ -1,0 +1,42 @@
+{
+  "created_unix": 1789496274.4003584,
+  "inputs": [
+    {
+      "path": "/home/jcole75/.codex/attachments/2dcd0d44-1b5a-4f3a-a805-4dbf682e87c9/goal-objective.md",
+      "sha256": "c32726bfe5ae1c84fede699376393ad7887c1a248fa27fa572defb3faec41145"
+    },
+    {
+      "path": "docs/experiments/opencode_c15_multi_only_preserve_current_preparation_20260915.json",
+      "sha256": "1cfdba05e8cb27e80c3330c3ea6a7e8a303c4d1d162b6a62b7f6cd2613c60ca7"
+    },
+    {
+      "path": "docs/experiments/opencode_c15_multi_only_preserve_current_opportunity_20260915.json",
+      "sha256": "25793365ad4d3ecc7435e693b6ee9102a6fca90f0874d3de647a5a0f99db307f"
+    },
+    {
+      "path": "docs/experiments/opencode_c15_multi_only_preserve_current_preregistration_20260915.json",
+      "sha256": "3046afca06015102c03a90761fde860da84e991b6fc7aec673bfbbb2bdd215b0"
+    },
+    {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_preparation_20260915.json",
+      "sha256": "f8e3acad9adc5538c64b5fc5bef862fdc5f9613f8713738d12bd8293777fe36d"
+    },
+    {
+      "path": "scripts/opencode_first_candidate_verifier_receipt.py",
+      "sha256": "4f3b64badea8a8d6e568c2b148da2ad090e6f962e59cdc07723e42017a4012c3"
+    },
+    {
+      "path": "docs/experiments/opencode_rescue_event_boundary_audit_20260915.json",
+      "sha256": "038db104e3948be52cb2d8bba8a643dfb5500e1920adb202a931f6e0ae4e45ac"
+    }
+  ],
+  "packet_sha256": "d5664abdd415d84e2c2477f77bc045ff1e822c9994c485b460556e97b763e083",
+  "results_withheld": [
+    "live allocation outcomes",
+    "all-multi treatment outcome",
+    "added-cohort prior outcomes",
+    "repaired-path host outcomes"
+  ],
+  "schema": "gpt6-pro-next-mechanism-source-review-packet-v1",
+  "source_first": true
+}

@@ -1,0 +1,87 @@
+{
+  "authorization_scope": "Freeze and dispatch one matched exposed-panel control/treatment mechanism-screen pair after operational preregistration. A positive pair cannot promote the treatment without replication and independent confirmation.",
+  "conversation_url": "https://chatgpt.com/c/6aa9e6ee-e69c-8330-8d7b-92a1ca23b4a3",
+  "dispatch_authorized_by_reconciliation": true,
+  "evidence": {
+    "helper": {
+      "path": "scripts/opencode_first_candidate_verifier_receipt.py",
+      "sha256": "7e3605cdff2bcb6d811b0bfcae5bfcb24d51bb31fc3cec609e745c67d85a9ddf"
+    },
+    "targeted_review": {
+      "path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_targeted_followup_response.md",
+      "sha256": "6e29e0359a4be6c19911ef3b87c7f3042ff4b2a032f09850ae4052fe67b6ef01"
+    },
+    "tests": {
+      "path": "tests/test_opencode_first_candidate_verifier_receipt.py",
+      "sha256": "37f4a5b2edf33457ab8028ced69b8328558e2e1ee5c93ad189256ff80f9c460f"
+    },
+    "v3_integration_gate": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v3_integration_gate_20260915.json",
+      "sha256": "4f80eafd904f0b926b9c3c18402cd95e3dd5a7387690322efda79621c347ee03"
+    },
+    "v3_preparation": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v3_preparation_20260915.json",
+      "sha256": "518501a65525a73ede3ef24cf44d0a15e87a20125c15c23967e29c2fe6565cc2"
+    }
+  },
+  "findings": [
+    {
+      "change": "non-completed statuses fail closed",
+      "finding": "timeout/unavailable receipts were delivered",
+      "status": "fixed_and_pro_reproduced",
+      "test": "timeout and unavailable deterministic regressions"
+    },
+    {
+      "change": "fail-closed type and consistency validation",
+      "finding": "malformed nested receipts and status fields were accepted or raised",
+      "status": "fixed_and_pro_reproduced",
+      "test": "malformed nested receipt regressions"
+    },
+    {
+      "change": "recompute embedded identity digest",
+      "finding": "embedded context identity was not self-validated",
+      "status": "fixed_and_pro_reproduced",
+      "test": "embedded context mutation regression"
+    },
+    {
+      "change": "decode edges independently and measure encoded retained text",
+      "finding": "UTF-8 truncation could exceed retained-text budget",
+      "status": "fixed_and_pro_reproduced",
+      "test": "multibyte budget regression"
+    },
+    {
+      "change": "JSON quote and escape literal less-than characters",
+      "finding": "diagnostic content could close its frame",
+      "status": "fixed_and_pro_reproduced",
+      "test": "delimiter injection regression"
+    },
+    {
+      "change": "require exact per-stream metadata, recompute retained UTF-8 bytes, enforce aggregate budget and completeness consistency",
+      "finding": "diagnostic completeness, truncation flags, and byte metadata could be internally inconsistent",
+      "status": "fixed_after_targeted_followup",
+      "test": "three new deterministic mutated-metadata regressions"
+    },
+    {
+      "change": "protected-fixture sandbox gate verifies rebinding, single delivery, unchanged verifier count, byte-identical control",
+      "finding": "caller/verifier integration evidence gap",
+      "status": "v3_gate_passed_reported_not_pro_reproduced",
+      "test": "opencode_c15_first_candidate_receipt_v3_integration_gate_20260915.json"
+    }
+  ],
+  "generated_unix": 1789521420.7516363,
+  "next_gate": "Freeze operational serving/clock/order/accounting preregistration, verify warm-server identity, then dispatch the matched pair. Preserve full-denominator scoring and measured deployment-equivalent startup overhead.",
+  "query_labels_deployed": false,
+  "review_model": "GPT-6 Pro",
+  "review_surface": "Chat",
+  "schema": "opencode-next-mechanism-pro-review-reconciliation-v2",
+  "source_first_decision": "fix candidate-bound receipt helper, then prioritize fixed-panel pair",
+  "targeted_followup_decision": "NO-GO before diagnostic consistency validation; GO after limited patch, deterministic regressions, and integration gate",
+  "verification": {
+    "focused_tests": "16 passed",
+    "v3_integration_gate": "passed",
+    "v3_pair_only_behavioral_setting": "first_candidate_verifier_receipt",
+    "v3_queued": false,
+    "v3_run": false,
+    "v3_uploaded": false
+  }
+}

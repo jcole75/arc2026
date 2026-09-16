@@ -1,0 +1,2262 @@
+{
+  "archives": [
+    "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive",
+    "opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive",
+    "opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive",
+    "opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive",
+    "opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive",
+    "opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive"
+  ],
+  "caveat": "A repeated result may come from useful distinct probes. A write after a trigger is a high-risk case, not proof of causation. Missing event logs are outside this replay.",
+  "rows": [
+    {
+      "bytes": 37892,
+      "completed_tools": 6,
+      "first_substantive_result_repeat": null,
+      "lines": 24,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_135a2760/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "987fdcb39e10d7f754075e46f1f7930168b0f0b08fc5579f5b4651b1b04c0fab",
+      "writes": [
+        {
+          "completed_tool": 6,
+          "line": 23
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 24637,
+      "completed_tools": 5,
+      "first_substantive_result_repeat": null,
+      "lines": 11,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_136b0064/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "d60edd35f2ff368368539dff67ce87aa61e11074eaf59aa9df48de5904dbc3c2",
+      "writes": [
+        {
+          "completed_tool": 5,
+          "line": 10
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5419,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_247ef758/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "eb1990d11b12c4d468212775e5d24905ae0edfa654674289c18c7e0d55557bb4",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 2029,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_269e22fb/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "39711ca826656df02086b5b53bb17646f13cf8e9d156a8e427576872821d4aea",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 25912,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_53fb4810/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e408d306faf47a1d14c282317ea4e1188603bff5b4a36e349f6d3dc5c4df0ff5",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5179,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_62593bfd/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "97f23366931150aa58364b0510b9feaa56bf727bfdf38918162069f4d7f1c751",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 7128,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_71e489b6/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "f3570c9a1735adbcc6d87e1a1300229bac8a2f239c20b37e6b455036cf5de747",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 11457,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_7666fa5d/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "633eebd5ee5c492b52d0d4b1acd6f426bb7d7acf132157a72e4c00777bb2c3dd",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 29554,
+      "completed_tools": 4,
+      "first_substantive_result_repeat": null,
+      "lines": 20,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_80a900e0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c75cedd91f1f749f231442e68bbe5b9c194c75f23dc9a8d3f821cb564a42bb0b",
+      "writes": [
+        {
+          "completed_tool": 4,
+          "line": 19
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 6465,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_8b7bacbf/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "808b722e42ab228847f921b96adf7960215eaee63eb51056eb4baa3dece6711a",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5561,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_a395ee82/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "ee5491de08c3e0c6e98e630346269f20d933d7746f78469903f4c3d294e6fe81",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4576,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_c7f57c3e/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "707a374c9b3ca7e3adc61343cbd3faf323c860c53642ac7a9b1d0c998e287512",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1073410,
+      "completed_tools": 134,
+      "first_substantive_result_repeat": {
+        "completed_tool": 52,
+        "evidence_sha256": "3e6b1011e27597a85d680c78e6471db9c037b4d1aab13668018141627ff423a4",
+        "line": 163,
+        "occurrences_in_window": 6
+      },
+      "lines": 450,
+      "max_global_substantive_result_copies": 23,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_cbebaa4b/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "40d850f063458c7f73923ecfaa28c2951e85d0a04bae433840412afdd60add37",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1019915,
+      "completed_tools": 158,
+      "first_substantive_result_repeat": {
+        "completed_tool": 63,
+        "evidence_sha256": "629bb542d5e536716f7f7cba259ffa54eda8f88a06ccf5e90d91413587f7ca91",
+        "line": 258,
+        "occurrences_in_window": 6
+      },
+      "lines": 661,
+      "max_global_substantive_result_copies": 37,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_first15/scratch_d35bdbdc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "69bb5799539c54ad3ecbe330f6d25c189c080edaee8d8ed96ea58202bca79b46",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 442439,
+      "completed_tools": 143,
+      "first_substantive_result_repeat": {
+        "completed_tool": 54,
+        "evidence_sha256": "60c0bf5b5923250c41dbc4e4002c1a99e1c1a6300d46d7db7a9af1bd6244cb60",
+        "line": 161,
+        "occurrences_in_window": 6
+      },
+      "lines": 419,
+      "max_global_substantive_result_copies": 7,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "a0a56ff7c73bf24efd0824e7e69637a499ccc27f9701d995d23261d0700dc069",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 290602,
+      "completed_tools": 59,
+      "first_substantive_result_repeat": null,
+      "lines": 185,
+      "max_global_substantive_result_copies": 6,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c67700416f196a10a1f5e0353453374fd5d470ece865b7439a100a71fc4180ee",
+      "writes": [
+        {
+          "completed_tool": 59,
+          "line": 184
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 183086,
+      "completed_tools": 24,
+      "first_substantive_result_repeat": {
+        "completed_tool": 19,
+        "evidence_sha256": "0526e8c129642d271f41333d1c2f9f1b4f51c2e0ca5c4591680162b6aaf80e3d",
+        "line": 68,
+        "occurrences_in_window": 6
+      },
+      "lines": 88,
+      "max_global_substantive_result_copies": 10,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "72d8791ec826be2b7e2f3bcdfd9719cb61d2c00d64b50a85862c5398335ef0dd",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 954097,
+      "completed_tools": 675,
+      "first_substantive_result_repeat": {
+        "completed_tool": 18,
+        "evidence_sha256": "f8e4b8ef1e8cb97df1fe48a06d43546cd24a278bcf32b1e81732ac2c05b70d38",
+        "line": 53,
+        "occurrences_in_window": 6
+      },
+      "lines": 1901,
+      "max_global_substantive_result_copies": 222,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "443ff501d18d5ad0d0f5a2a7c5ec3b09c4bf0a207dbbe5a1dd496884f20cbc54",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3801,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_45a5af55/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "28249e7b1fe7468b42f16d2f0f9f46fe2243a290a5272c27260e81317337a258",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 14561,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "a0028accf9a64cc0a9790dc798ed183bdce3ca3bb258a312a8ac7eff250efb0f",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 9670,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "8224dd9f805d6e5cc41622f653bdc009a987856ab78a90ccd2213da02107d5c3",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3060,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e8d4c396a72d9ce569c657a154a60718177abd6a99d60eb994306b80e779b18e",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1029130,
+      "completed_tools": 284,
+      "first_substantive_result_repeat": {
+        "completed_tool": 18,
+        "evidence_sha256": "8d2583d1f6fdccc0bd870ba102bb32e3c8f0bc41180941e2ccf6bd2f28f5e1b7",
+        "line": 51,
+        "occurrences_in_window": 6
+      },
+      "lines": 931,
+      "max_global_substantive_result_copies": 85,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1_capture_archive/scratch_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "f1f5005589516729eea4355b4f0bdb172e65494c19aae91a008d27e14c45ab93",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 13575,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_135a2760/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "83f151cebecd9b419389d4ff6baa1ca95c13afc66db2f588d62a90f4baf3bf6b",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 36702,
+      "completed_tools": 8,
+      "first_substantive_result_repeat": null,
+      "lines": 20,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_136b0064/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c1dcc6c2a059843cec2b8ef959833ae59c1df12b436e8c80fcc76f85fd527dd3",
+      "writes": [
+        {
+          "completed_tool": 8,
+          "line": 19
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 9799,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_247ef758/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "6a9243eb66e733328a588b9ba850b1a0bd2dc2823ffd9039e1b112ee36702cd7",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1121592,
+      "completed_tools": 439,
+      "first_substantive_result_repeat": {
+        "completed_tool": 64,
+        "evidence_sha256": "503f87f84d6825a583670760c5153b56c91722667367e94ad6740e5418400b62",
+        "line": 191,
+        "occurrences_in_window": 6
+      },
+      "lines": 1357,
+      "max_global_substantive_result_copies": 113,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_269e22fb/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "564a9ac03daa5e4c67eadf279b6f247414b1ae96e7760a350a570a8e361938a8",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 255526,
+      "completed_tools": 45,
+      "first_substantive_result_repeat": null,
+      "lines": 169,
+      "max_global_substantive_result_copies": 5,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_38007db0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e79f599c9ecc34faadca1b5403ad977552f39a121a093892bcfc4309a1684516",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        },
+        {
+          "completed_tool": 2,
+          "line": 6
+        },
+        {
+          "completed_tool": 7,
+          "line": 22
+        },
+        {
+          "completed_tool": 10,
+          "line": 33
+        },
+        {
+          "completed_tool": 13,
+          "line": 44
+        },
+        {
+          "completed_tool": 15,
+          "line": 51
+        },
+        {
+          "completed_tool": 18,
+          "line": 66
+        },
+        {
+          "completed_tool": 42,
+          "line": 155
+        },
+        {
+          "completed_tool": 43,
+          "line": 158
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 11031,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_53fb4810/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e570e49a2b72c8597ba3b103a74c84a6276c8679ef609759fedaee5735e085a7",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5946,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_62593bfd/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "fe3f671c12b7836421dcb0661e5be71743c948d5f6b8a2e64cc8513ebb9d6713",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 12403,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_71e489b6/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "830d85f5bd0d3498609a96fca1fff3a82183c025b948fed9d52ada1baa389e3d",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 2845,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_7666fa5d/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "81c83f95687730bfe93ee0081af511bc0db84a84bf979d5bd4b170c762018b58",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3846,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_80a900e0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "bc5dc03aec918c932fad2a662bd7bf2a77cdc29dc888c1d5e2e62b4d0a751df0",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 965253,
+      "completed_tools": 107,
+      "first_substantive_result_repeat": {
+        "completed_tool": 85,
+        "evidence_sha256": "c206784796a6be3be3a45e0ce4a3196f2fe9f98083fe7299da196007e5bcf757",
+        "line": 354,
+        "occurrences_in_window": 6
+      },
+      "lines": 433,
+      "max_global_substantive_result_copies": 10,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_8b7bacbf/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "172a7b064badbd6e9e2db89d4f40413f7a6dad17647fbc9cf4c794b2b6c5cda3",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 10515,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_a395ee82/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "023d3fb649a45a63b83002970c62d9629b0fa9e2f45a6d30f010d26642c8b438",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 126581,
+      "completed_tools": 18,
+      "first_substantive_result_repeat": null,
+      "lines": 63,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_c7f57c3e/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "aedf5947d933b5067756d02f725cfa0817d3af6c1b6b0c1fa4ba5cb3a6ac344a",
+      "writes": [
+        {
+          "completed_tool": 18,
+          "line": 62
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1139476,
+      "completed_tools": 232,
+      "first_substantive_result_repeat": {
+        "completed_tool": 100,
+        "evidence_sha256": "34cead9f43122f0db2cd4ab6923a0d104f2be4599c60c9a9977c3395241e1ced",
+        "line": 331,
+        "occurrences_in_window": 6
+      },
+      "lines": 742,
+      "max_global_substantive_result_copies": 26,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_cbebaa4b/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "0b93f99b443ff25af2a7f9dc4709fedad24a04a70d1625f27c7309f676443d9e",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 7020,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_assigned/scratch_d35bdbdc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c025964ba7e274948ac32f86f58caa0b065894506304a024995da75388d3c5d2",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 17545,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "051a78656870fc0e67492f91318ac05282eb292acb6d1d6577004af30e4af7ac",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4532,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "3fbf4443342d77e9ff35e7f16e4b4a39923233b2b58e867b11a19832f5b420f7",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 679216,
+      "completed_tools": 105,
+      "first_substantive_result_repeat": {
+        "completed_tool": 34,
+        "evidence_sha256": "ea15ef3e9ed9872888a51a2672e113fcf4a19c2af48d63ae792a6469fd322204",
+        "line": 113,
+        "occurrences_in_window": 6
+      },
+      "lines": 344,
+      "max_global_substantive_result_copies": 41,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "0647721c9c124bc454a7073803d9c894e190670f3a75ee17ba9c4c987a975024",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3520,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_4c3d4a41/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c29a503c360eadd9e54e4cd0f6fd48cec0b52e040ca0548fc9a3bcf0261c0bec",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 74018,
+      "completed_tools": 8,
+      "first_substantive_result_repeat": null,
+      "lines": 35,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "87d5a945acb3a329d5234f24a856489fd54004da560c2d67315bbb93d3e6d14c",
+      "writes": [
+        {
+          "completed_tool": 8,
+          "line": 34
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4903,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_6ffbe589/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "2ae96b5b51f0e9156aaf6f9b30b25dc0cec82ef3a27de97e871f7f05ffd77063",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4810,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "117d101a9e93c86218c93818310f910f00f89a63734068a996d021608231b953",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 167997,
+      "completed_tools": 20,
+      "first_substantive_result_repeat": {
+        "completed_tool": 17,
+        "evidence_sha256": "e40b1b072d77b379e12c4e680a5e6af9225a18b41431540d004ff2ad5a3ce5cd",
+        "line": 50,
+        "occurrences_in_window": 6
+      },
+      "lines": 60,
+      "max_global_substantive_result_copies": 9,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_7b0280bc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "93493c02ec8160aa55d7d5a723182e622a77ea71316e5d43d1e0aad4d8101336",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 838755,
+      "completed_tools": 191,
+      "first_substantive_result_repeat": {
+        "completed_tool": 12,
+        "evidence_sha256": "e57f84babd96764d775637472e501c7b9dcbdb0cebe7ffca29f21890de4f3095",
+        "line": 35,
+        "occurrences_in_window": 6
+      },
+      "lines": 617,
+      "max_global_substantive_result_copies": 66,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "33850f747c03e321c7e8a938ac514c3138a067a8c3968320446ddff75504dfa9",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5205,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_c4d067a0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "6e0b26c116136985eb9661ab00b1272c727c42b9400ceb53a58d38e2b8cfa64d",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3404,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7068641f6b3a638422d8740307b062240c37479397cfe415e94c134a5f2c0650",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 8088,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_f931b4a8/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c3c5545bcc9133fa5242eb475d512d7184d45661847e106d95f54550e32a83a5",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 47785,
+      "completed_tools": 6,
+      "first_substantive_result_repeat": null,
+      "lines": 16,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e444d58d581a51db33492f5e28b164b66bdeffc697ddbf028e2ae71a74cc4724",
+      "writes": [
+        {
+          "completed_tool": 6,
+          "line": 15
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 902439,
+      "completed_tools": 209,
+      "first_substantive_result_repeat": {
+        "completed_tool": 13,
+        "evidence_sha256": "f3bba183a06b1d412775f4fda7a995c10e86a3cf8ca4c9e1476a52643d7657b5",
+        "line": 36,
+        "occurrences_in_window": 6
+      },
+      "lines": 658,
+      "max_global_substantive_result_copies": 193,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7f756cb2f0964d8bffb97ff2c80c9d691f64e6e40e244f629c4bae115fc6b9c8",
+      "writes": [
+        {
+          "completed_tool": 209,
+          "line": 657
+        }
+      ],
+      "writes_after_first_trigger": [
+        {
+          "completed_tool": 209,
+          "line": 657
+        }
+      ]
+    },
+    {
+      "bytes": 45857,
+      "completed_tools": 8,
+      "first_substantive_result_repeat": null,
+      "lines": 20,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "03005b1adfc54a1fd43bf7a5e810b16b8ae23b356953648b81e991b05e558229",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 356401,
+      "completed_tools": 161,
+      "first_substantive_result_repeat": {
+        "completed_tool": 19,
+        "evidence_sha256": "383346a3b3d5a52582e833eda66fcd5165fc4a9a41190b56298483a4e420c2a5",
+        "line": 56,
+        "occurrences_in_window": 6
+      },
+      "lines": 490,
+      "max_global_substantive_result_copies": 142,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "0b7044e1fdd966207afe8305a8a8c10ffd047b79ff81ff7ff4d5362ac5bf89c5",
+      "writes": [
+        {
+          "completed_tool": 161,
+          "line": 489
+        }
+      ],
+      "writes_after_first_trigger": [
+        {
+          "completed_tool": 161,
+          "line": 489
+        }
+      ]
+    },
+    {
+      "bytes": 442933,
+      "completed_tools": 112,
+      "first_substantive_result_repeat": {
+        "completed_tool": 33,
+        "evidence_sha256": "951267d13dbb98b19eaaf17c51471a7fe2d04a1e7a7d8019b33452aba4b95679",
+        "line": 102,
+        "occurrences_in_window": 6
+      },
+      "lines": 360,
+      "max_global_substantive_result_copies": 40,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "fbb606929ed00431ae40ea22bcc0fd9a9ed0acc7525f2971ecf8818e08339d3e",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4522,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "5271909633d2e0fc7c62239bad41fa4efdd7e5c69cdf74a222b7c0188f7c30fc",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 230382,
+      "completed_tools": 34,
+      "first_substantive_result_repeat": null,
+      "lines": 110,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7046b261c359716333550a717f3742085800b578d8ac4be14aa032a3078a6fce",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4734,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7dd5c614f2635776eab01ddbe69ff7b6f23ece9f7d531618e9e0e552869311db",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 308783,
+      "completed_tools": 44,
+      "first_substantive_result_repeat": null,
+      "lines": 184,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "6d311eff931ce564e0930066a749e1598ccb149ade72e4e501757815d5ed5bef",
+      "writes": [
+        {
+          "completed_tool": 44,
+          "line": 182
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 8796,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_135a2760/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "8d338600198a7b18d155c0d4cbd40b498eead69e2b4a3fa50f003d0cf5a9ffc9",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        },
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 9841,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_136b0064/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7c3e34bb42d32e679847658a05aa0fc95b93875ee40e311d7bafbb12219a9e4e",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 27316,
+      "completed_tools": 5,
+      "first_substantive_result_repeat": null,
+      "lines": 11,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_247ef758/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "4034624182f2793248d3e0978e8d3f4f63945512eadaac87aab3ddddf7df0314",
+      "writes": [
+        {
+          "completed_tool": 5,
+          "line": 10
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3849,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_269e22fb/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "67ab74275a0fd198e74735647a64cf2ba010c8cddc7c48c29104cb65eca879b0",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 41296,
+      "completed_tools": 11,
+      "first_substantive_result_repeat": null,
+      "lines": 29,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_53fb4810/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "61d6b75e427de772f5cbafe57e79d4b0b4cf1f2e05ede45d1c6192ea2a560dc4",
+      "writes": [
+        {
+          "completed_tool": 11,
+          "line": 28
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3942,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_62593bfd/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c7d5164bee66775a6bb5fb84b0ffc9bc8e9977fe75e34a12b0cfb238005d6af3",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 893841,
+      "completed_tools": 73,
+      "first_substantive_result_repeat": {
+        "completed_tool": 24,
+        "evidence_sha256": "d9cb6b2f06b22bf45f98b0ce9148904ba7914aabd615851dbdeba918f1d8ba7c",
+        "line": 88,
+        "occurrences_in_window": 6
+      },
+      "lines": 268,
+      "max_global_substantive_result_copies": 11,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_71e489b6/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "5d188e9fb3d9b3f9ec8356aa4b85a2af1b810ae52cb59ac9756bdb583b6490fa",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4806,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_7666fa5d/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "0840a004e592581ecaf49080a2548416c449ebf85c1d80db9ac6ace4cc906cd0",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 2114673,
+      "completed_tools": 494,
+      "first_substantive_result_repeat": {
+        "completed_tool": 72,
+        "evidence_sha256": "546264a9c04de13abda53fcaf8712ea92d9d208e4ece595b99542436fd1b2bba",
+        "line": 233,
+        "occurrences_in_window": 6
+      },
+      "lines": 1268,
+      "max_global_substantive_result_copies": 47,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_80a900e0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "4caedbd0227383db262561f00a6cb484bd47e705130cd42716eb76bc5b7daae6",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5594,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_8b7bacbf/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "d287bf498541dfc25f8d501591b01fe2185d9f5727fe4a1990d6fec94b41d0a1",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 44806,
+      "completed_tools": 6,
+      "first_substantive_result_repeat": null,
+      "lines": 14,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_a395ee82/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "d8978213d71f48566840bba4abae357e3b49e4780e4212c89b1a71e114af51f5",
+      "writes": [
+        {
+          "completed_tool": 6,
+          "line": 13
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 106626,
+      "completed_tools": 11,
+      "first_substantive_result_repeat": null,
+      "lines": 50,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_c7f57c3e/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "bede1572d3636a560207c8e78eade50cc0b2f731f0672ebd820f3cb2a7ae250d",
+      "writes": [
+        {
+          "completed_tool": 11,
+          "line": 49
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 22111,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_cbebaa4b/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "5dae7f214e8ee1428a7d934c4ee1f3e3a5239c94748acc27ea57f1b9d0003902",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 12226,
+      "completed_tools": 4,
+      "first_substantive_result_repeat": null,
+      "lines": 10,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_first15/scratch_d35bdbdc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "a01b35dff9d09cc3145a5a72b0d829c709740dc64531df705fb5515612642218",
+      "writes": [
+        {
+          "completed_tool": 4,
+          "line": 9
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 139471,
+      "completed_tools": 17,
+      "first_substantive_result_repeat": null,
+      "lines": 68,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "06f083afa70f7ad12ea0090e2fd0f8f4c23a47b64809c0335ada8fd882a3041d",
+      "writes": [
+        {
+          "completed_tool": 17,
+          "line": 67
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 7779,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "4d4f22955933bf13d537c6fa5eb07ba91111b45ec88d60bc9b18e70e4793851a",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 13252,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "d5fcda0d780133947891e5e4f20e2e8090e61139220c2a5e024c0923a33fe1f3",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 9668,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_45a5af55/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "6c1b1e1927b446127ebe38bd13803af256e05f856eebf3297f7b7bd7c1d95f3d",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 21729,
+      "completed_tools": 7,
+      "first_substantive_result_repeat": null,
+      "lines": 19,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_4c3d4a41/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "595bea70ca834cd37e011ecb2639708bdfef9d3c2e2d702169d62e4c77242fdf",
+      "writes": [
+        {
+          "completed_tool": 7,
+          "line": 18
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5476,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "116d736bdbd17afc22f48468845d6f5d823c8a12cb14cf64e70209d55b6066f5",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 21579,
+      "completed_tools": 4,
+      "first_substantive_result_repeat": null,
+      "lines": 12,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "ec605f988887c860a328fe1ec08da01807317b15c17404e96c47b215d981568e",
+      "writes": [
+        {
+          "completed_tool": 4,
+          "line": 11
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 31698,
+      "completed_tools": 6,
+      "first_substantive_result_repeat": null,
+      "lines": 18,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_7b0280bc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "0b6a0f2967e20c20117be8178f5fb2e846074d4f8096d962957b7d0d9c6c6a27",
+      "writes": [
+        {
+          "completed_tool": 6,
+          "line": 17
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 284745,
+      "completed_tools": 30,
+      "first_substantive_result_repeat": null,
+      "lines": 106,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c96453592dd9f4b106bf5d73acef38ff8f2bb62690599b0f3e1cd244fe7f6f2c",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 37037,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 9,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_c4d067a0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "acba1e9553669ba3e7c622a677740faf2c56dc99cd74ec5e859cffea86133239",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 8
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 11421,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 9,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "d3865cfccb6c18b1470fca8e43fb3610b44877184c59e6fe1db41597a95046b8",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 8
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3715,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_n30_c16_20260913_v1_capture_archive/scratch_last15/scratch_f931b4a8/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "08d01dec48cc1e776977581af2b37d5046ac015d2741ca0a563542c9f9d06af6",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 33684,
+      "completed_tools": 4,
+      "first_substantive_result_repeat": null,
+      "lines": 9,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_135a2760/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "8659ab7372aec3c83c4412c9e8ac22264d6fe138066930fc8c4ea5085da0cb6b",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 44977,
+      "completed_tools": 11,
+      "first_substantive_result_repeat": null,
+      "lines": 27,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_136b0064/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "1de8fa0c955d150c037053847dfa9c9cd7b623491826ce6eb91779df5c023de7",
+      "writes": [
+        {
+          "completed_tool": 11,
+          "line": 26
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 15158,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_247ef758/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "f87775fdd56343391074181843ec0bc001b7725c1df441508716dbf108548849",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1098081,
+      "completed_tools": 234,
+      "first_substantive_result_repeat": {
+        "completed_tool": 39,
+        "evidence_sha256": "765ab52d235e5511729d7dfbf830f9b4d6eb2312f0cf9b9079518302f75140cb",
+        "line": 118,
+        "occurrences_in_window": 6
+      },
+      "lines": 739,
+      "max_global_substantive_result_copies": 62,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_269e22fb/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e039d36989f91c6550655221dee3c18837bc5c2a03c0208e96d4e20aaf0856fd",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 838905,
+      "completed_tools": 293,
+      "first_substantive_result_repeat": {
+        "completed_tool": 84,
+        "evidence_sha256": "63b536a5c4f26ea10392d35e9384ce2e739aa15f003f46e063be42103af04c94",
+        "line": 251,
+        "occurrences_in_window": 6
+      },
+      "lines": 898,
+      "max_global_substantive_result_copies": 65,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_38007db0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "2ae12aee0c41a6febcf8e1c826cb855612f351c4e9f275bf88fbd4a8296c47e9",
+      "writes": [
+        {
+          "completed_tool": 293,
+          "line": 897
+        }
+      ],
+      "writes_after_first_trigger": [
+        {
+          "completed_tool": 293,
+          "line": 897
+        }
+      ]
+    },
+    {
+      "bytes": 7206,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_53fb4810/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "86d74fb5b6e82b9d9c8a5680d72bb4677e53c60d523f7cfbbc63e5e75eb195c8",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 14208,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_62593bfd/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "413cbc681092c074021120c3df0a933dcede2f8d9dda98f4f02ef449725e7c9b",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 10005,
+      "completed_tools": 4,
+      "first_substantive_result_repeat": null,
+      "lines": 12,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_71e489b6/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "fe976c4be4336e72960bb6ec1ae3d9efd3fa33814860b9d3fd0c6d5e66798b6e",
+      "writes": [
+        {
+          "completed_tool": 4,
+          "line": 11
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 19469,
+      "completed_tools": 3,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_7666fa5d/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "61fd02bdc591e624acfb2cb82b280b09aad3a3e97e0f25f48e3473d6f6c85fce",
+      "writes": [
+        {
+          "completed_tool": 3,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1206218,
+      "completed_tools": 470,
+      "first_substantive_result_repeat": {
+        "completed_tool": 25,
+        "evidence_sha256": "d498ecb0712aa1ac70029078c760265c7e98bcb7dad0646b0efba7d6e43cd5d6",
+        "line": 74,
+        "occurrences_in_window": 6
+      },
+      "lines": 1346,
+      "max_global_substantive_result_copies": 155,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_80a900e0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "54e37cc6cfcd2051f631d8cc9a7ca8bd6b6fdf4599c3bbf78d1e4c822be00ad5",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 8506,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_8b7bacbf/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "15b048c7dc8a63f5574a356ff7e78fd8d156a4d3e6d20e6a7bb75b36ca9571c1",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 7797,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_a395ee82/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "74dec82428a6a4bc998cfe3c621609cd7d6d9e9d6d8a2eb084ed0de4d6dfd659",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 14584,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 8,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_c7f57c3e/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "1b0be63da49fccead88aa931be886448b493d363a69792334be453f1b0a8c4e6",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 7
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 270578,
+      "completed_tools": 30,
+      "first_substantive_result_repeat": null,
+      "lines": 130,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_cbebaa4b/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "cbdf2b7b3ffef69703db36f957720e7f990477d633340a8085451a79a86f4775",
+      "writes": [
+        {
+          "completed_tool": 30,
+          "line": 129
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 69922,
+      "completed_tools": 10,
+      "first_substantive_result_repeat": null,
+      "lines": 26,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_first15/scratch_d35bdbdc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "cd579045cdcf82e059075e79d471da8e9dcfea1664ed8a6674111f8b1d2216ab",
+      "writes": [
+        {
+          "completed_tool": 10,
+          "line": 25
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 36315,
+      "completed_tools": 5,
+      "first_substantive_result_repeat": null,
+      "lines": 13,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "996117782b122a59e51d69455998a33477aaf537de071c20a44bf9c3399dce21",
+      "writes": [
+        {
+          "completed_tool": 5,
+          "line": 12
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 21508,
+      "completed_tools": 6,
+      "first_substantive_result_repeat": null,
+      "lines": 14,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7b1f0d638b7b4c37c7985c97e74f497207f558dd4b912405321198b1784c4343",
+      "writes": [
+        {
+          "completed_tool": 6,
+          "line": 13
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 153522,
+      "completed_tools": 40,
+      "first_substantive_result_repeat": null,
+      "lines": 166,
+      "max_global_substantive_result_copies": 2,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "f6d70c5d55ebaaf72b4cc9d0ec129e6361349cef02c9cbd0752f53b219650306",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 18081,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "cf7ea343de680ad772ea4de3e71a482af2a377a897e7bfe1ff0d7cf21b41d816",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 2928,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_45a5af55/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c910f1e3f3502695674ac32942aba5f1ca88cc4a57995969bd0e063feda0ebf3",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 0,
+      "completed_tools": 0,
+      "first_substantive_result_repeat": null,
+      "lines": 0,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_4c3d4a41/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 258564,
+      "completed_tools": 32,
+      "first_substantive_result_repeat": null,
+      "lines": 102,
+      "max_global_substantive_result_copies": 3,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "9555572f0204722ee5b5c2c5af0fcff3a67d64f018179052a989e4399ab62e6f",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 7921,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "a90a9a64f7eb82ce4c4295e5ac208d50d0469a5e97a3a2fc7cb5a57bfb52c4ed",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        },
+        {
+          "completed_tool": 2,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3923,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_7b5033c1/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "ce5f26dd1c37c343c457aff83940388466ed8e9771f6db72958cf9d18a64c8b5",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 8312,
+      "completed_tools": 2,
+      "first_substantive_result_repeat": null,
+      "lines": 6,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "5009e549d30d77a968aa84d378cfe02f71a0b674edb768b4064c18f4f0fa02ad",
+      "writes": [
+        {
+          "completed_tool": 2,
+          "line": 5
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 72304,
+      "completed_tools": 10,
+      "first_substantive_result_repeat": null,
+      "lines": 30,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_c4d067a0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "3cf83de5088e74fc7a6d5638b138514acc957a2aa20bd63cc8fe3a850a335c01",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 7271,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1_capture_archive/scratch_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "1669c0f7e7ccae28c433b91686e26578b00216dbf48d45453c51c1118c8b7a29",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 8952,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 7,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_135a2760/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "1712038084fef5be65832b024365e6e5c24064a02f478f003869e4dffa164bfa",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 6
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 28865,
+      "completed_tools": 5,
+      "first_substantive_result_repeat": null,
+      "lines": 11,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_136b0064/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "3faa21a9ce953b99fe517da1167ede8adaa1354a1abf4dca13c24bd2bd32fb19",
+      "writes": [
+        {
+          "completed_tool": 5,
+          "line": 10
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4287,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_247ef758/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "32b8db15b29080750952f7a93350c99126b4808af9f6670bec332a6296acce64",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1200144,
+      "completed_tools": 320,
+      "first_substantive_result_repeat": {
+        "completed_tool": 14,
+        "evidence_sha256": "fbc18cc3bd750b51f1a21c846caa2397e42e5bef7d6e10e7ca46fe1234f46446",
+        "line": 41,
+        "occurrences_in_window": 6
+      },
+      "lines": 1021,
+      "max_global_substantive_result_copies": 209,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_269e22fb/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "1a4e8c829550dd7286c654bcf7528bdceeefe99e37d58ee2a6e270f924e5c96f",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4657,
+      "completed_tools": 0,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "241fc87dbaadaeb2fc8d45f1e818c2efabf554376f9f95413dc84867d86e4c33",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 916558,
+      "completed_tools": 211,
+      "first_substantive_result_repeat": {
+        "completed_tool": 14,
+        "evidence_sha256": "a769adf45e2bb9db0f82dfe585714f4c9ac8179d8ef61ebaf600054ab4f1f326",
+        "line": 37,
+        "occurrences_in_window": 6
+      },
+      "lines": 677,
+      "max_global_substantive_result_copies": 203,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "af7974ecf48066771082ad2a1caa11dfd663e2e13de317005b86a55ea354bcfb",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 19427,
+      "completed_tools": 4,
+      "first_substantive_result_repeat": null,
+      "lines": 12,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "322bb538379c2384da6d1d6c0ecc7a7b1f20eb3bb957b6d37b331a430f1e8706",
+      "writes": [
+        {
+          "completed_tool": 4,
+          "line": 11
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 2908,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_38007db0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "55eecdfcb7be1b54743a3140f6dfd9f126098179cc2d2ad575006a0a0610b998",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4871,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "8d1beb243ec34b8e86f1f3cb211cdc6b6a7ba002bb6699964494547281a1aad6",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5306,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_53fb4810/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "c13bb540cd77ad01da886ce3298cbc2fd1027387c2160c89b83ba2f08910a90c",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 130196,
+      "completed_tools": 14,
+      "first_substantive_result_repeat": null,
+      "lines": 50,
+      "max_global_substantive_result_copies": 2,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "e71b73089faa9c302889bec2e91942d767b55952d67c5f9e6bc6f3a7c1206988",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3234,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_62593bfd/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "4d87169187450039a0d7cd573100932484d6d0ddfc6bb776d8cbbb8568668a2a",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 889859,
+      "completed_tools": 133,
+      "first_substantive_result_repeat": {
+        "completed_tool": 25,
+        "evidence_sha256": "a8bbd30ac0587fa0b438cca76b037e62a13abf53693f35b5cd413783927fabc0",
+        "line": 74,
+        "occurrences_in_window": 6
+      },
+      "lines": 435,
+      "max_global_substantive_result_copies": 74,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_71e489b6/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "6138d21230456ec2786316d0075aeb5019df9aaa8b8860fab9338a1200e907d1",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 3067,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_7666fa5d/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "9aedaee299dd82a6dd7c5ae71e26134b65556f35b384a89e5f8b55ad252db79e",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 5775,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "1566cca71bd9c822aa8bb31d6ee07b770fd2d5140f6fdca70e27609a6a717114",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 2374,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_80a900e0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "2ab567f03c7ae6089521d716d5732472a0d87126afded671680f52b4739698d2",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 376178,
+      "completed_tools": 37,
+      "first_substantive_result_repeat": {
+        "completed_tool": 15,
+        "evidence_sha256": "faec6b14f125f72f599e5e1db8a0691b34e15124fdb7b1f2c4039e758cd98217",
+        "line": 60,
+        "occurrences_in_window": 6
+      },
+      "lines": 135,
+      "max_global_substantive_result_copies": 28,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "cd3f5ff8dec59064b8cb5ae2092d15dc132cc0058a1ebbe7fa15a7655ef3e9f5",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 14176,
+      "completed_tools": 5,
+      "first_substantive_result_repeat": null,
+      "lines": 15,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_8b7bacbf/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "6825e21eedb0fad09b825815dc573628711ffcc46b027b6d4abcde6d45f8d2c1",
+      "writes": [
+        {
+          "completed_tool": 5,
+          "line": 14
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 49295,
+      "completed_tools": 7,
+      "first_substantive_result_repeat": null,
+      "lines": 19,
+      "max_global_substantive_result_copies": 2,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_a395ee82/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "2acb4492d02ee78ab17bff210dfd6b7b0064ef5dee982e047ce33ed87aed1159",
+      "writes": [
+        {
+          "completed_tool": 7,
+          "line": 18
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4376,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 3,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_c4d067a0/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "f0ad2330ba15d6db9f8bf6e8fba7b483f29a6250a84cbd12b6a03028cada6cef",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 2
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 27658,
+      "completed_tools": 6,
+      "first_substantive_result_repeat": null,
+      "lines": 14,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_c7f57c3e/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "03f9af09b557f0beb0a7dcffb9da9e381ba6fc75db6b38dc419172672954d46f",
+      "writes": [
+        {
+          "completed_tool": 6,
+          "line": 13
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 1049780,
+      "completed_tools": 85,
+      "first_substantive_result_repeat": {
+        "completed_tool": 30,
+        "evidence_sha256": "99a1193bc73a688c8334dec80857c07a037eaec44a9fa8780fcf4786e6ad5628",
+        "line": 93,
+        "occurrences_in_window": 6
+      },
+      "lines": 287,
+      "max_global_substantive_result_copies": 61,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_cbebaa4b/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "3da3a8dfb6a552e07c4247ead17d17cef85622591041ffeb90857e3c698f22b0",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 39569,
+      "completed_tools": 7,
+      "first_substantive_result_repeat": null,
+      "lines": 15,
+      "max_global_substantive_result_copies": 2,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_d35bdbdc/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "7b5ad2aa785115af56968d02894c773e24f308c3e1ab6c22f25fe6b885e87f76",
+      "writes": [
+        {
+          "completed_tool": 7,
+          "line": 14
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 703768,
+      "completed_tools": 75,
+      "first_substantive_result_repeat": {
+        "completed_tool": 37,
+        "evidence_sha256": "1ee25a8cafa8ade786e8af49379a99fc794ad01e2fb4e466c2b9e619fd00219d",
+        "line": 118,
+        "occurrences_in_window": 6
+      },
+      "lines": 278,
+      "max_global_substantive_result_copies": 27,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1_capture_archive/scratch_all30/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+      "sha256": "ea02f1e62156f3484beedc042aa841a20ad373171803e73a414dbd5b9eb5c5a0",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 114866,
+      "completed_tools": 26,
+      "first_substantive_result_repeat": {
+        "completed_tool": 26,
+        "evidence_sha256": "8fa0a01f14c999ec8068fe6bc9e67ff8af2019233aa404985ce77d0b07dc2285",
+        "line": 75,
+        "occurrences_in_window": 6
+      },
+      "lines": 76,
+      "max_global_substantive_result_copies": 6,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1_live_audit/247ef758/no_write_rescue.events.jsonl",
+      "sha256": "104369ec5f1cbe48b92c998a337c92eda4b6551fd3c2f6147a0389be5b7b6ffd",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 77924,
+      "completed_tools": 27,
+      "first_substantive_result_repeat": {
+        "completed_tool": 20,
+        "evidence_sha256": "cecf754a96b3b636a3a518dd77c0c19d392b8b30d70622bb4d6aba626758a09f",
+        "line": 59,
+        "occurrences_in_window": 6
+      },
+      "lines": 81,
+      "max_global_substantive_result_copies": 11,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1_live_audit/269e22fb/no_write_rescue.events.jsonl",
+      "sha256": "5e62218e2d5af425908da40ca9c4b1d697e84e0a9cfc21ba6d17211cd7dc7ee3",
+      "writes": [],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 4982,
+      "completed_tools": 1,
+      "first_substantive_result_repeat": null,
+      "lines": 4,
+      "max_global_substantive_result_copies": 0,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1_live_audit/247ef758/no_write_rescue.literal-recovery-1.events.jsonl",
+      "sha256": "2e518a39bbcba6b30c50a02864b8dfcd1019d95e058796ca24d6293502814b99",
+      "writes": [
+        {
+          "completed_tool": 1,
+          "line": 3
+        }
+      ],
+      "writes_after_first_trigger": []
+    },
+    {
+      "bytes": 67854,
+      "completed_tools": 15,
+      "first_substantive_result_repeat": null,
+      "lines": 56,
+      "max_global_substantive_result_copies": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1_live_audit/269e22fb/no_write_rescue.literal-recovery-1.events.jsonl",
+      "sha256": "af4a661bbad1ddc3df63b216ef5816b7bd1c2ae73d1d41889939e286b749af2b",
+      "writes": [
+        {
+          "completed_tool": 15,
+          "line": 55
+        }
+      ],
+      "writes_after_first_trigger": []
+    }
+  ],
+  "schema": "opencode-repeated-evidence-offline-replay-v1",
+  "source_sha256": "94b10d477ba5a258158cfc6785b21a8c8c245934f6ea030e24eed15bda6c9fa9",
+  "status": "read_only_diagnostic_not_inference_or_score_result",
+  "threshold": {
+    "min_stdout_chars": 80,
+    "repeats": 6,
+    "same_output_across_commands": true,
+    "window": 24
+  }
+}

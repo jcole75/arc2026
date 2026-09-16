@@ -1,0 +1,21 @@
+{
+  "conversation_url": "https://chatgpt.com/c/6aa8f5c2-ab1c-83ea-8a97-828845679360",
+  "decision": "dispatch_rescue_only",
+  "displayed_model": "6 Pro",
+  "falsifier": "If repair is absent and capacity is released earlier with productive opportunity, but rescue-only scores below 10.5/30, repair removal fails as a net score improvement on this run.",
+  "next_run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_only_seed20260910_20260915_v1",
+  "primary_endpoint": "official-equivalent top-2 points across all 30 tasks with unfinished tasks zero",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "rationale": "Full rescue ON was strongly positive on this exposed seed, while repair occupied 90.60% of returned-group fallback slot time and its incremental value remains unidentified. Disable only repair and preserve rescue, exporter, scheduler, prompts, serving and accounting.",
+  "reference_endpoint_points": 10.5,
+  "reference_run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+  "repair_cap_tuning": "wait_for_clean_isolation",
+  "replication": "After same-seed isolation, commit two fresh matched pairs for the consequential comparison; exposed seeds test seed sensitivity and an unexposed panel remains required for generalization.",
+  "response_path": "docs/experiments/pro_reviews/20260915_rescue_pair_results_adjudication/gpt6_pro_response.md",
+  "response_sha256": "140b543f0dc82a901da1b0c4f58ed48a1e8e88758ddb5a6209e1a67a8fd5c29e",
+  "schema": "opencode-rescue-pair-pro-results-decision-v1",
+  "single_seed_development_only": true,
+  "source_first_results_order_preserved": true,
+  "status": "gpt6_pro_results_adjudication_complete"
+}

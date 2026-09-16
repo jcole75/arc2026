@@ -1,0 +1,15 @@
+{
+  "review_type": "results-only adjudication",
+  "model_displayed": "6 Pro",
+  "conversation_url": "https://chatgpt.com/c/6aa80876-6e20-832d-b059-bba56d75819a",
+  "submitted_utc_approx": "2026-09-14T21:24:00Z",
+  "response_displayed_work_duration": "3m35s",
+  "captured_utc_approx": "2026-09-14T21:40:41Z",
+  "capture_method": "ChatGPT UI Copy response; paste via browser UI to temporary localhost receiver; local file saved before temporary receiver response error",
+  "response_sha256": "3655308fda5544ae73eb583d65a9562e4365e21c8f3fecd115203774d224c830",
+  "response_bytes": 15036,
+  "source_first_packet_attached": false,
+  "individual_new_trajectories_reviewed": false,
+  "known_token_usage": null,
+  "evidence": "sealed aggregate and wire-audit summary supplied in prompt; individual new trace packet was not attached"
+}

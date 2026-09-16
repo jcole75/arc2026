@@ -1,0 +1,307 @@
+{
+  "matches": [
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-863012a63b12d66d",
+      "tool_start": 1789465465.127,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000273_post_2e3b96fc12",
+      "duration_seconds": 8.06741738319397,
+      "started_unix": 1789465456.6783142,
+      "finished_unix": 1789465464.7457314,
+      "response_sha256": "e197e621da2170363505a802f656536e7773648859d3f8bba9a43872d172f1bc",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-b7a290fc7e0bc9f4",
+      "tool_start": 1789465502.115,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000293_post_2e3b96fc12",
+      "duration_seconds": 2.598886728286743,
+      "started_unix": 1789465499.1175845,
+      "finished_unix": 1789465501.716471,
+      "response_sha256": "0852c58967a05623a78b16cb8a7c98bd287b671e6bc7e76edf3c789332679d50",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-87b3b18b9dac32dc",
+      "tool_start": 1789465620.054,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000352_post_2e3b96fc12",
+      "duration_seconds": 4.719310522079468,
+      "started_unix": 1789465614.9890816,
+      "finished_unix": 1789465619.708392,
+      "response_sha256": "5aeddf35482d31909fc86614556f8036148b34a672c10f3e95d865255e2372f3",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-b4a8352c4d6c940a",
+      "tool_start": 1789466238.751,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000508_post_2e3b96fc12",
+      "duration_seconds": 1.5306801795959473,
+      "started_unix": 1789466236.8803306,
+      "finished_unix": 1789466238.4110107,
+      "response_sha256": "5df6bcd291a1e4fa68468f765be9794ac7ccef3e6f71964150140bd194dfc44d",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-b1391fe5419ae338",
+      "tool_start": 1789467351.379,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000720_post_2e3b96fc12",
+      "duration_seconds": 2.0938689708709717,
+      "started_unix": 1789467348.9693847,
+      "finished_unix": 1789467351.0632534,
+      "response_sha256": "3c990276a01b6162eef0bbea9696d397f4055561f6dc04be5f3c7b31770744ac",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-a750f8e5d5e652f0",
+      "tool_start": 1789467412.033,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000749_post_2e3b96fc12",
+      "duration_seconds": 2.1700947284698486,
+      "started_unix": 1789467409.4884439,
+      "finished_unix": 1789467411.6585383,
+      "response_sha256": "4f92a241410bc9ebd91831b5e79247e7e892e892b2ee786cf519c435d0889fe2",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-8ea664805a7551f4",
+      "tool_start": 1789454032.942,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000137_post_2e3b96fc12",
+      "duration_seconds": 5.286496639251709,
+      "started_unix": 1789454027.3168426,
+      "finished_unix": 1789454032.603339,
+      "response_sha256": "a5591eec5a0ab9ea852f3b956431e76c93141c4fadc6863a82273f0202b4f11c",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-80bb5db7fd3fe785",
+      "tool_start": 1789454038.33,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000139_post_2e3b96fc12",
+      "duration_seconds": 5.301343202590942,
+      "started_unix": 1789454032.7101405,
+      "finished_unix": 1789454038.0114834,
+      "response_sha256": "866ce888a2d0200b5a888b3dbd866ab4e771e1366aa2dc88e0dc67634731e084",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-9b2337d6c5cc4bea",
+      "tool_start": 1789454064.017,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000148_post_2e3b96fc12",
+      "duration_seconds": 1.5291693210601807,
+      "started_unix": 1789454062.1539302,
+      "finished_unix": 1789454063.683099,
+      "response_sha256": "dfedb5f650c183ef8554f994ec2b704df295769a3c8ad1b1a244c2390c92aed1",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-a52c267515d02991",
+      "tool_start": 1789454212.251,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000183_post_2e3b96fc12",
+      "duration_seconds": 2.8463692665100098,
+      "started_unix": 1789454209.0675495,
+      "finished_unix": 1789454211.9139185,
+      "response_sha256": "8ecb3791f363f161e1f9444b42db0b8c72d6ea40e8d616f943a1729baa4b69a6",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-bbaff35fab91abee",
+      "tool_start": 1789454308.456,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000195_post_2e3b96fc12",
+      "duration_seconds": 1.1487438678741455,
+      "started_unix": 1789454307.0010185,
+      "finished_unix": 1789454308.1497622,
+      "response_sha256": "b75b3808aa539b555114de497e1498a0cabb198cdc91d806893d773ff503efb5",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-b48a3c02b16dafb5",
+      "tool_start": 1789454465.009,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000219_post_2e3b96fc12",
+      "duration_seconds": 1.6194818019866943,
+      "started_unix": 1789454463.0713472,
+      "finished_unix": 1789454464.690829,
+      "response_sha256": "79bad58f4353ccfcbd56bb00d3fa813e6074da42e893f2a7a4ec161ac6e6195f",
+      "complete": true,
+      "upstream_status": 200
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-8c99c4f3880d13b8",
+      "tool_start": 1789454695.901,
+      "capture_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000250_post_2e3b96fc12",
+      "duration_seconds": 3.368779182434082,
+      "started_unix": 1789454692.1805575,
+      "finished_unix": 1789454695.5493367,
+      "response_sha256": "88abc54373f9a65eb61cc65bec9696d0aa0fa0ff950a421f65aec7df9c07d741",
+      "complete": true,
+      "upstream_status": 200
+    }
+  ],
+  "errors": [
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000257_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000257_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000267_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000267_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000270_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000270_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000291_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000291_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000351_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000351_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000500_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000500_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000506_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000506_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000719_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000719_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000743_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000743_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000747_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1/text/http_capture/000747_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000134_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000134_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000135_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000135_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000138_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000138_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000146_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000146_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000182_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000182_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000194_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000194_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000196_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000196_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000218_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000218_post_2e3b96fc12/response.body'"
+    },
+    {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000248_post_2e3b96fc12/result.json",
+      "error": "[Errno 2] No such file or directory: '/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1/text/http_capture/000248_post_2e3b96fc12/response.body'"
+    }
+  ],
+  "targets": [
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-a52c267515d02991",
+      "tool_start": 1789454212.251
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-bbaff35fab91abee",
+      "tool_start": 1789454308.456
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-b48a3c02b16dafb5",
+      "tool_start": 1789454465.009
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-80bb5db7fd3fe785",
+      "tool_start": 1789454038.33
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-8ea664805a7551f4",
+      "tool_start": 1789454032.942
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-8c99c4f3880d13b8",
+      "tool_start": 1789454695.901
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "call_id": "chatcmpl-tool-9b2337d6c5cc4bea",
+      "tool_start": 1789454064.017
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-b7a290fc7e0bc9f4",
+      "tool_start": 1789465502.115
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-863012a63b12d66d",
+      "tool_start": 1789465465.127
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-b1391fe5419ae338",
+      "tool_start": 1789467351.379
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-b4a8352c4d6c940a",
+      "tool_start": 1789466238.751
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-a750f8e5d5e652f0",
+      "tool_start": 1789467412.033
+    },
+    {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "call_id": "chatcmpl-tool-87b3b18b9dac32dc",
+      "tool_start": 1789465620.054
+    }
+  ],
+  "sum_request_seconds": 42.28064179420471,
+  "limitation": "Concurrent request latencies are not additive run-time savings; exact call-ID matching with result end within 10 seconds of tool start."
+}

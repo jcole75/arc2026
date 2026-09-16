@@ -1,0 +1,57 @@
+{
+  "arms": [
+    {
+      "arm": "text_reference",
+      "autonomous_artifact_contract": true,
+      "base_url": "http://127.0.0.1:8051",
+      "command_sha256": "c54526a54b05b5c9ed1e6e4682fc62221be9cb931aa450813ecefce994ef3cd7",
+      "compaction": "qwen27_nonthinking_matched",
+      "concurrency": 5,
+      "solver_tool_first": true,
+      "vision": false
+    },
+    {
+      "arm": "text_default_compaction",
+      "autonomous_artifact_contract": true,
+      "base_url": "http://127.0.0.1:8052",
+      "command_sha256": "84a0627ffa1850a9666cc102038879654fb149b4f860fe808a6cc03f3d66b117",
+      "compaction": "default",
+      "concurrency": 5,
+      "solver_tool_first": true,
+      "vision": false
+    },
+    {
+      "arm": "vision_reference",
+      "autonomous_artifact_contract": true,
+      "base_url": "http://127.0.0.1:8053",
+      "command_sha256": "382a292ec73960f89f048a8e9415ded9592009c9fb4fa943b980b19da2623f4a",
+      "compaction": "qwen27_nonthinking_matched",
+      "concurrency": 5,
+      "solver_tool_first": true,
+      "vision": true
+    }
+  ],
+  "first_request_wire_observation": {
+    "text_default_compaction": {
+      "images": 0,
+      "system_prompt_characters": 9876
+    },
+    "text_reference": {
+      "images": 0,
+      "system_prompt_characters": 9876
+    },
+    "vision_reference": {
+      "images": 5,
+      "system_prompt_characters": 9876
+    }
+  },
+  "host_only_observer_active": true,
+  "interpretation": "Live wiring evidence only; no score conclusion.",
+  "observed_utc": "2026-09-15T00:29:12.543664+00:00",
+  "query_labels_deployed": false,
+  "root_started_unix": 1789431666.1517334,
+  "run_id": "opencode_rlm27_public_shared3_micro12_20260914_v1",
+  "schema": "opencode-public-shared3-micro12-live-integration-v1",
+  "server_ready": true,
+  "shared_server_started_once": true
+}

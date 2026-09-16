@@ -1,0 +1,4007 @@
+{
+  "schema": "opencode-trace-audit-coverage-v1",
+  "generated_utc": "2026-09-14T00:37:09.739523+00:00",
+  "run_id": "opencode_rlm27_prompt_short_n30_c16_20260913_v1",
+  "scope_task_ids": [
+    "31f7f899",
+    "446ef5d2",
+    "da515329",
+    "45a5af55",
+    "7b5033c1",
+    "271d71e2",
+    "89565ca0",
+    "78332cb0",
+    "58f5dbd5",
+    "35ab12c3",
+    "4c3d4a41",
+    "c4d067a0",
+    "7b0280bc",
+    "f931b4a8",
+    "6ffbe589"
+  ],
+  "audit_constraints": {
+    "gold_query_outputs_read": false,
+    "test_inputs_used_for": "request association only; no values copied to report",
+    "active_or_queued_gpu_jobs_touched": false,
+    "duplicate_payloads": "read once by SHA and linked"
+  },
+  "sources": [
+    {
+      "path": "/home/jcole75/.codex/attachments/7f9e0057-30ed-47ee-a34d-120910ab4100/goal-objective.md",
+      "bytes": 14188,
+      "sha256": "76421e1d03660b4cb25e2808e78aa72ca42e4db720eb8c5ce73294937e4d12bc",
+      "kind": "goal_objective"
+    },
+    {
+      "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_prompt_short_n30_c16_20260913_v1/text/pilot/records.json",
+      "bytes": 24502136,
+      "sha256": "d7f4c88a5bef8e430695c58fefb2a7e4835d4a1180bc06887a8acbd1f493a5c9",
+      "kind": "local_records"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_prepared/bundle/challenges.json",
+      "bytes": 198967,
+      "sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+      "kind": "challenges_bundle"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/HTTP_CAPTURE_SHA256_MANIFEST.json",
+      "bytes": 970464,
+      "sha256": "4477ac0ff05b320fa704b515b2a416f8ed4a5a9c39b146d70afb2733e7717ec7",
+      "kind": "http_manifest"
+    }
+  ],
+  "scratch_archive": {
+    "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15",
+    "file_count": 411,
+    "total_bytes": 79418702,
+    "available_task_count": 14,
+    "missing_task_ids": [
+      "6ffbe589"
+    ]
+  },
+  "http_capture": {
+    "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/http_capture",
+    "directory_count": 1435,
+    "request_body_count": 1434,
+    "request_json_count": 1434,
+    "result_json_count": 1434,
+    "complete_response_body_count": 1373,
+    "partial_response_body_count": 61,
+    "manifest_file_count": 5737,
+    "manifest_total_bytes": 307186075,
+    "manifest_transfer_exit_code": 0,
+    "partial_hash_matches": 61,
+    "partial_hash_mismatch_count": 0,
+    "global_partial_gt_60s": 10,
+    "global_partial_gt_300s": 3,
+    "partial_requests": [
+      {
+        "sequence": 93,
+        "bytes": 20395,
+        "sha256": "96b432d857d0e475d3f4d6cddabe039c4727814835acdab36d305a371036a335",
+        "hash_matches_result": true,
+        "duration_seconds": 8.146384000778198,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "ffdb941808fcbaf74d1d5a5744420351f0b6af820d8938552c41e5c827a7d4ef"
+      },
+      {
+        "sequence": 103,
+        "bytes": 2457,
+        "sha256": "b0e8b9313e6003e7152320160569ab8c962dcbad2e8d654b468ab29481fe3ec4",
+        "hash_matches_result": true,
+        "duration_seconds": 0.9942493438720703,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "ec35d7495da79441720e0aaeb6e4fdf3f3a2ac7e0365d31b57289bfdf1dd8540"
+      },
+      {
+        "sequence": 112,
+        "bytes": 65536,
+        "sha256": "30f3617b9bbcaba8ebdea5aa30d9ebecf6c073f473db3213a05aa39cbf9ea874",
+        "hash_matches_result": true,
+        "duration_seconds": 14.699578046798706,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "8e397c24a11a9a48030181e1f1ee61d0e8efb2036c5441782a404ab0c6830dd4"
+      },
+      {
+        "sequence": 117,
+        "bytes": 65536,
+        "sha256": "4f5ef795f118aba117d48dc18b4abde3d71f21b29f30bdcc705ed8f2139e50b6",
+        "hash_matches_result": true,
+        "duration_seconds": 10.501628398895264,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "3151c4cb67cb0add711d4a19c5250cec43738d4e3c4ff7d10163500be8e4f5e1"
+      },
+      {
+        "sequence": 121,
+        "bytes": 65536,
+        "sha256": "7e3ce28fe86661522c03e5641d65823228dc55c188b05c012e1468d0bd12051a",
+        "hash_matches_result": true,
+        "duration_seconds": 21.711459398269653,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "8166dfbbb5070a2b272d057d17711ee37f27c2a4a822b8c57faaa46facadf829"
+      },
+      {
+        "sequence": 123,
+        "bytes": 2166,
+        "sha256": "62d3f91f8625ab77c33738bd7828129c64468c8f50e1bd8d5ae49150c7a11f19",
+        "hash_matches_result": true,
+        "duration_seconds": 6.096135854721069,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "6710329bb876e994db1c96c9fedc61a27b6e467075835dea3f68a0588f7bc6ac"
+      },
+      {
+        "sequence": 131,
+        "bytes": 2445,
+        "sha256": "3494d42206756997c53d8b9dceafae45650ce1795b641f5d7b8d3210bda891ca",
+        "hash_matches_result": true,
+        "duration_seconds": 1.255699634552002,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "b28d57b40fdf370bfadda1d4c838505a8ecb13004bffa0dee8cd912b94e550b3"
+      },
+      {
+        "sequence": 135,
+        "bytes": 2457,
+        "sha256": "f4c7b50efb8cdd360478130a4e86dbff85ab0e13ac60a96320bd0548cc63aa58",
+        "hash_matches_result": true,
+        "duration_seconds": 1.2521610260009766,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "1a4ea34d48310eb8727374c8e732221c6e16d9f50db3d810987ef762ba1eb774"
+      },
+      {
+        "sequence": 144,
+        "bytes": 65536,
+        "sha256": "29e803d052e855babbc30da38cc21d88e23ff64bf5ee43920fa9905c7fe5a159",
+        "hash_matches_result": true,
+        "duration_seconds": 15.592654943466187,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "4aefd9b16a28218c4cbc76e9e99c769cdf6bb1a57dce34d533af38c51e817e83"
+      },
+      {
+        "sequence": 171,
+        "bytes": 65536,
+        "sha256": "0a9a72c8c491b7a2c4952f1f6758a2ae877acc16d567bba5edf0f337b6c68601",
+        "hash_matches_result": true,
+        "duration_seconds": 22.601460695266724,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "84e49b1094cf6320b90fa18ea221b6ce7c103b0844adaf31590a6b80f0639927"
+      },
+      {
+        "sequence": 195,
+        "bytes": 65536,
+        "sha256": "f4f9ef4f71a3f660b3016c185a733e899fb9feb7e2829a5d0784607bb0b8d944",
+        "hash_matches_result": true,
+        "duration_seconds": 22.07375979423523,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "55974a517bbaa7a9ca0eecf1cdc5701f2fabd82a58f26d95cb17444c6367d426"
+      },
+      {
+        "sequence": 197,
+        "bytes": 2445,
+        "sha256": "2e8e70752d8eeb5f0610429b4f6728d88311260bcd7efa761bfddc4e347465ad",
+        "hash_matches_result": true,
+        "duration_seconds": 3.0038206577301025,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "6db1073d553a5761e4874ec5f9412891840bca6f2bb348441b730468b2ab8aac"
+      },
+      {
+        "sequence": 206,
+        "bytes": 65536,
+        "sha256": "e91c3df73168db208b102d241acabefeb2c12be1d30069c16fd98126132ae781",
+        "hash_matches_result": true,
+        "duration_seconds": 19.23237943649292,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "f603de8d2c5930ecd75439e3c115fb9cb018c6fe80103e374f594241f7322ed0"
+      },
+      {
+        "sequence": 214,
+        "bytes": 2457,
+        "sha256": "fc683ed40d5d798ab244c77e29b79ab76af549d60bd45df4fb320a71629bced3",
+        "hash_matches_result": true,
+        "duration_seconds": 1.208606243133545,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "6b7779641676741506ef8952a91176acd473824a0df1826758eb3fd7723fc963"
+      },
+      {
+        "sequence": 221,
+        "bytes": 2457,
+        "sha256": "81e087356c8bba6bfe8dce69da43319fab2b719827192cf5e6a74a85e6b1a26f",
+        "hash_matches_result": true,
+        "duration_seconds": 1.2957732677459717,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "96441ba9f143f77c7d7385cfb7f1663815404df3d66f215637b08db9519c1588"
+      },
+      {
+        "sequence": 229,
+        "bytes": 9615,
+        "sha256": "e9c35fe8ea4a0fe50595c94e7dc8ad00b2bf2c236d90e7e8fce249940fbebd47",
+        "hash_matches_result": true,
+        "duration_seconds": 2.5273404121398926,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "95973825c5ab869c254e1c212d641f7003f2380467247c7ad6ecabf30d66928d"
+      },
+      {
+        "sequence": 243,
+        "bytes": 10537,
+        "sha256": "3c7a211ed2765122a325c459a09d73beb0a85f39ce91c1a9db2b6f017b878ac5",
+        "hash_matches_result": true,
+        "duration_seconds": 3.8720576763153076,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "6b30d5b069f8507625fb4276fd354e3d23571875264883ecf17dff240a381679"
+      },
+      {
+        "sequence": 264,
+        "bytes": 2457,
+        "sha256": "b4f5a6cc483ba0ddf96dcfb5d874968836b3c1958bcc2b5726034cc879ca27ea",
+        "hash_matches_result": true,
+        "duration_seconds": 3.12688946723938,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "f5419b418152b6dfb635a548845c383c0238b3335af779b5184822ee42d9615a"
+      },
+      {
+        "sequence": 270,
+        "bytes": 2457,
+        "sha256": "9f01225b89293319ce6ebd5290a8baa6ac8270e0bfe61a08eb6ee3a834caebc4",
+        "hash_matches_result": true,
+        "duration_seconds": 1.28599214553833,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "3ce2c58b09ea5df68e4d77e18a778c75ff2470eb2d714d6218ed1b78e970b567"
+      },
+      {
+        "sequence": 280,
+        "bytes": 65536,
+        "sha256": "4821bbfe5ba71e4071a686f61261018689395888e7f01c42ab491aad397f332f",
+        "hash_matches_result": true,
+        "duration_seconds": 20.20911192893982,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "534cd3ce29a4af299fc3d8745148ad2cfe97df8efba480e2bf87606c9bc4691d"
+      },
+      {
+        "sequence": 285,
+        "bytes": 65536,
+        "sha256": "1b8de9976f2e3de9d04072e0702be7277a08f5da9fda45b22513939acff54f5f",
+        "hash_matches_result": true,
+        "duration_seconds": 20.21508479118347,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "bd0f496f9f9d77c81d0f0a125f0de44df17644ab734fd672a04d34974590389f"
+      },
+      {
+        "sequence": 306,
+        "bytes": 65536,
+        "sha256": "448749fdf5ffaf7e587f27bcf067f579379e817f7b16ab5b571a809e231f9f25",
+        "hash_matches_result": true,
+        "duration_seconds": 18.294883728027344,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "1832e92566c57275c8cc9175680eff5aeed811af8086c638fc65b30e5c3c1bdb"
+      },
+      {
+        "sequence": 327,
+        "bytes": 65536,
+        "sha256": "4024ba1075a3a23d92d22251499b27626a3202c1ce9069d72ecaa2a3e8544a07",
+        "hash_matches_result": true,
+        "duration_seconds": 11.59881067276001,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "5cb391f4c2bbd782096ed8841a6aaa061e619e3a5d4f09c32def58d52353cc2c"
+      },
+      {
+        "sequence": 402,
+        "bytes": 65536,
+        "sha256": "ebc201159848d416e986cc0b65dd0857ad981caade122b0bfc4cee4008deb284",
+        "hash_matches_result": true,
+        "duration_seconds": 15.164312839508057,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "b919629905755b33db98908a3750a4ab86b1122e457a424f9a32b594e40fd8f5"
+      },
+      {
+        "sequence": 424,
+        "bytes": 65536,
+        "sha256": "7883d3f5debc014954d9404c4d20f35df3a5d6b2ac3a18a2fda8a6270f18bc68",
+        "hash_matches_result": true,
+        "duration_seconds": 17.805293083190918,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "deea2d0f6ae5b061802da7e3c8a5163f00137c75f1e7ffb05e37143a15ce8cd6"
+      },
+      {
+        "sequence": 454,
+        "bytes": 65536,
+        "sha256": "81c221e376e59b74b47f03c5f53ef5aff7dbb358fa1a376224ba223932dc807a",
+        "hash_matches_result": true,
+        "duration_seconds": 21.965429067611694,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "a5a1ea876433db992b4638321fe5248dbf31a670e8f112f27f6c2da891a7820b"
+      },
+      {
+        "sequence": 469,
+        "bytes": 65536,
+        "sha256": "ea9023bc09fcbcd4665c47c55dac158a726f7e9f4f67eb6d079f776ed97f432f",
+        "hash_matches_result": true,
+        "duration_seconds": 16.8896803855896,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "3f59f1b1f75b57f846425fb5a180335d6fb911f1d6d31f818f707dfec51a4dd9"
+      },
+      {
+        "sequence": 504,
+        "bytes": 61842,
+        "sha256": "81bc7bc87aa72385aed061792ae4c583c9f1e13a76041f3d8fb0a2702bfaaf1a",
+        "hash_matches_result": true,
+        "duration_seconds": 17.461893796920776,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "01de09632b8c25f9c5da866bec822da638e44ba76c30b52c261ffa40554b90e7"
+      },
+      {
+        "sequence": 549,
+        "bytes": 3638,
+        "sha256": "3e912e563a10b5aa5ff3da5a3b9959f4f7c3a1c878bb76891a8ca90b01c8121a",
+        "hash_matches_result": true,
+        "duration_seconds": 1.279750108718872,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "6b45a28737d7f8bc7055d8517741d71522a51a24d09b3fee0a79df485b5ee7ba"
+      },
+      {
+        "sequence": 571,
+        "bytes": 65536,
+        "sha256": "56e197aced9afec682aecca1af0240f0092f662d1b0695f5784433a068d7c316",
+        "hash_matches_result": true,
+        "duration_seconds": 22.27950620651245,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "5383df7f08feac1c1974b587a733fd8a454f559cd43198b2474dbb14ca8a2b4f"
+      },
+      {
+        "sequence": 577,
+        "bytes": 3638,
+        "sha256": "d0aba32d974585dc0730161b6e32c0b349fa1238fdee374e47c5ca886191ba69",
+        "hash_matches_result": true,
+        "duration_seconds": 4.737828254699707,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "874d7bfab6d53b1df8a314b312bc63852a7b1840187e3014f9214d82d5d06f25"
+      },
+      {
+        "sequence": 589,
+        "bytes": 2457,
+        "sha256": "6b6b5cca8cabb1bcdd2afdf0fdfbfc22d62afacd0174e67474a7fdc61521a475",
+        "hash_matches_result": true,
+        "duration_seconds": 1.2382736206054688,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "7484253b2891c852798598693c8eb697575111da0aff0112c5cb24c1c44abbdb"
+      },
+      {
+        "sequence": 650,
+        "bytes": 65536,
+        "sha256": "d6aae6c8f5f54d2e521c1f3c6504224efccdfe9240eefd9f8d9c36f279b1fd10",
+        "hash_matches_result": true,
+        "duration_seconds": 26.55916929244995,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "83bc78051b65368794dfc1e346a1222008d6f68ada82f96cdf7ff63d4b0f39c6"
+      },
+      {
+        "sequence": 723,
+        "bytes": 65536,
+        "sha256": "7ae5740b60994754e6dbdc83e73598931f91ce2c67a048257f177d9833c779fe",
+        "hash_matches_result": true,
+        "duration_seconds": 26.57637119293213,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "6a052be30b64dc629921fb61328363ed3093663e452d866d07bb764c0feec668"
+      },
+      {
+        "sequence": 1018,
+        "bytes": 2457,
+        "sha256": "cd7631a9ffd7b02a3b31f8a3ff7b02163d6827a53526f3af5890cabd589e3b07",
+        "hash_matches_result": true,
+        "duration_seconds": 1.3174684047698975,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "b0252c93326ebc9840d107a9229786216688366c756b0f9db4169e0be82d98fc"
+      },
+      {
+        "sequence": 1077,
+        "bytes": 2457,
+        "sha256": "b7f50e6311a509a6b9d6ee95190c7ade4ed89f1b32014d8638e6c98c34a50114",
+        "hash_matches_result": true,
+        "duration_seconds": 1.4252564907073975,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "63cfb38566e0276c56554fdc232bdc2851e87e6100ee67716acbc017eaebec94"
+      },
+      {
+        "sequence": 1092,
+        "bytes": 65536,
+        "sha256": "1b6b2cec01f4acc7e35ab56782af91eef428661d9e3fd6df99eeca80839ab6f3",
+        "hash_matches_result": true,
+        "duration_seconds": 18.564993381500244,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "ec2bf967c814bac71f14ceec5f3a693b0a7ec4669527f35ef6677cc12f94435e"
+      },
+      {
+        "sequence": 1103,
+        "bytes": 65536,
+        "sha256": "0952a0723f5eaa1875f1c1c64a0af3875a392f6ad44f65b9ebded203547f0d23",
+        "hash_matches_result": true,
+        "duration_seconds": 18.275108814239502,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "11f248be701312ce9a9525ebba991440b2ea0105f35237e4afb57118a2dd29f3"
+      },
+      {
+        "sequence": 1110,
+        "bytes": 2457,
+        "sha256": "f566eac1d077bda75376546babfd29b57380cb824cd49b96092c6d1e88cf2805",
+        "hash_matches_result": true,
+        "duration_seconds": 1.2811100482940674,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "0d89230fa360e749791943271a366b4b251be6d525eac18e7b98276fed556340"
+      },
+      {
+        "sequence": 1166,
+        "bytes": 2621440,
+        "sha256": "633b4193b15ed9f39633c76ae25283173a4ae36059c455d2ec27a56f7de31a21",
+        "hash_matches_result": true,
+        "duration_seconds": 633.5587773323059,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "76cd2dae38126ad4e25a7e7135e3581dfff8442d0d3b9d046387dd3ae4973bb0"
+      },
+      {
+        "sequence": 1168,
+        "bytes": 2445,
+        "sha256": "2a61a5dd283cb06ad83935f306859b65ccd84b7d74918cb54d99e4bbd1c89e8b",
+        "hash_matches_result": true,
+        "duration_seconds": 2.983645439147949,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "30be8f07c79834b45ade549834480812745efe42aa2195bcb1e8947de41fb3ea"
+      },
+      {
+        "sequence": 1184,
+        "bytes": 2490368,
+        "sha256": "258141ca81b0ba61cd0fcfaede41829995a1852381e5c95597e3e4de3d0ed615",
+        "hash_matches_result": true,
+        "duration_seconds": 599.1038553714752,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "cf9927178083c3aa11b84695e6a9a7f17a8bb31c01a31b00a546e57bb00761d6"
+      },
+      {
+        "sequence": 1193,
+        "bytes": 10966,
+        "sha256": "bd475efa6d3a73b70dbdb52ea7846e4e07755cfa2934b4bc12addf7030c91997",
+        "hash_matches_result": true,
+        "duration_seconds": 3.44817852973938,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "5be895df9661e364826d625e932ffceac04e4baeb75c5f999203495d6b2bd23c"
+      },
+      {
+        "sequence": 1211,
+        "bytes": 2424832,
+        "sha256": "d787582e6c82509cecdcbe93a8ca38fd6cfbbcc1aa10556a746d5eeded20a97b",
+        "hash_matches_result": true,
+        "duration_seconds": 572.9284660816193,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "4a76d7be585734083f3e1b43ca4bd922b17d60974adc41a6c30463a8212d9310"
+      },
+      {
+        "sequence": 1235,
+        "bytes": 458752,
+        "sha256": "4c3761af558361fefa753cb6b74a3bbf3fc3f98eca936180f1a0b079e9702fa0",
+        "hash_matches_result": true,
+        "duration_seconds": 94.35694599151611,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "7115f4d25d958f0db75f5231240f5d4a14a708afa8e0cd9419ee88688311dfd1"
+      },
+      {
+        "sequence": 1237,
+        "bytes": 29859,
+        "sha256": "793c1a9175c066d73dbf4d26979fc4371c694985dc98e422d79d07a27429f76b",
+        "hash_matches_result": true,
+        "duration_seconds": 11.600266456604004,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "f1cb2f552d4bf3c993c3827d93c209a93db2de8fa8c036ee5fec7a29db909c4a"
+      },
+      {
+        "sequence": 1276,
+        "bytes": 458752,
+        "sha256": "d490cf65bc6404dd9f09b644b0a7ab3dc06f7ba5048f8792a639bd6ecfc3cbb3",
+        "hash_matches_result": true,
+        "duration_seconds": 92.94224953651428,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "f4c6bf5863f5c29268c81ca90afdde22a86e3b3d934c4353ecad3666a552369c"
+      },
+      {
+        "sequence": 1280,
+        "bytes": 65536,
+        "sha256": "eab03730362ff7b0bd775ae4bf9a437a7ea61c402d95c26953aad2bc5fae77dd",
+        "hash_matches_result": true,
+        "duration_seconds": 14.484754800796509,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "c29816fa34f20c378420c906e12ef896065cda5b10bb3f30c1de2ab933bd1962"
+      },
+      {
+        "sequence": 1355,
+        "bytes": 720896,
+        "sha256": "cc69b06da2d19152065c2b7a4225b8e963d037b686a7b74bc9c77c44a0cf0ffe",
+        "hash_matches_result": true,
+        "duration_seconds": 201.46020531654358,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "a344751161b49bd0b3e9bf394e00c3c4cb0a6e7eb1aaec7544404c9fc268d96d"
+      },
+      {
+        "sequence": 1360,
+        "bytes": 655360,
+        "sha256": "f4fdbfcbbe49015f72d226a0e58ec1c76bbc8a13c30cb604c3f18d757fd49a47",
+        "hash_matches_result": true,
+        "duration_seconds": 186.22793626785278,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "a2fc9dd46b2127095765aa64f5ecf2807ce226b349e3cb84f04ac7aaad0d47b9"
+      },
+      {
+        "sequence": 1374,
+        "bytes": 589824,
+        "sha256": "7ac26549f4903620426cd9749561d6e0e451193b3af59e18b3af88669edd16c3",
+        "hash_matches_result": true,
+        "duration_seconds": 159.84069871902466,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "c02da2cdd0e9b92addaa5c96485ccaaf618f53dc4ba6fff773676d70d78f6be7"
+      },
+      {
+        "sequence": 1408,
+        "bytes": 262144,
+        "sha256": "24aef41a0810f0396b19833ee94c1281e41ee78d530461723e43c2f2002faed0",
+        "hash_matches_result": true,
+        "duration_seconds": 64.80462670326233,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "89b91f16aff6b671dfd0cd9a96f6a107679acb4e4cb57334f414245f2a33491a"
+      },
+      {
+        "sequence": 1409,
+        "bytes": 262144,
+        "sha256": "c3ba296287eaeb1d467d6a9b833479d59e090aee222f5c6b08d4d7d88e36040a",
+        "hash_matches_result": true,
+        "duration_seconds": 61.15516114234924,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "ae6b9f1bc69ee65bfc0773dc6de3947dd76f49223e130108691e6f5e6a844d12"
+      },
+      {
+        "sequence": 1421,
+        "bytes": 65536,
+        "sha256": "337bbfdc7a08d719ccc05ce66e5f1250cbdaccae880ff47404028e09a001676e",
+        "hash_matches_result": true,
+        "duration_seconds": 20.251129865646362,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "44909bc292dab1130d10a27a940ed7ecd1217f05c7155a1c311cd98ca2e3081b"
+      },
+      {
+        "sequence": 1424,
+        "bytes": 55266,
+        "sha256": "eda9d052b14998be3969921b4263d1b97616d64ec44156aaf3aa7165b1bd14b4",
+        "hash_matches_result": true,
+        "duration_seconds": 16.052841901779175,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "be8cfd3158491ad8e8e70b9a860cea72dfbf92c56b391e3fbe531f7106010863"
+      },
+      {
+        "sequence": 1425,
+        "bytes": 59795,
+        "sha256": "d5bfc22a50736b59e3f5a4deeb3fd3d3b17c713375fa241d8f619aed6db9f5ad",
+        "hash_matches_result": true,
+        "duration_seconds": 16.320106983184814,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "f12596defc6cdeeb5e8585a7b3515e1562677aecc3a322e7cc3638b373e5524e"
+      },
+      {
+        "sequence": 1426,
+        "bytes": 65536,
+        "sha256": "7be1da70a8e41f7c8b653b2b249961fb80328c6dfba21f37da34934c657e61d9",
+        "hash_matches_result": true,
+        "duration_seconds": 16.59657335281372,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "af6c076317aca1915e27ee8966df58e15d6831f4c4da7093c33697684c40f37d"
+      },
+      {
+        "sequence": 1427,
+        "bytes": 36524,
+        "sha256": "ef74394efb16758f0607469b8ba70403043bc85efa5a885f9fb8a2f3191a6d6a",
+        "hash_matches_result": true,
+        "duration_seconds": 12.494543313980103,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "deb294226e0ed7cae97aff16ff179041860596f30f26a1a9c049a35f6dcd53e9"
+      },
+      {
+        "sequence": 1428,
+        "bytes": 65536,
+        "sha256": "c875165a375ff8e0a0143085936707d0459eeb388c0e45157d82b0f4d6faee0f",
+        "hash_matches_result": true,
+        "duration_seconds": 16.22751784324646,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "a18805a05dcd9935750a2c9903b464e514a4d71cb6fd3eb9516e62e01e597324"
+      },
+      {
+        "sequence": 1433,
+        "bytes": 13122,
+        "sha256": "c84b2f088deb77637b165ea6677a15b643a9d16df576e88b381942c12fdfb5d9",
+        "hash_matches_result": true,
+        "duration_seconds": 2.9402687549591064,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "9b9811bd5401b4aa108e5cd895717b50be84e0b274ddd06db993ae619c3f4427"
+      },
+      {
+        "sequence": 1434,
+        "bytes": 65536,
+        "sha256": "3e9e7a445ad0a40d96f05c1414aacffefc8fc62b62a1b2d56c9a0ce87626d4c0",
+        "hash_matches_result": true,
+        "duration_seconds": 6.737858295440674,
+        "error": "BrokenPipeError: [Errno 32] Broken pipe",
+        "request_body_sha256": "343420fa08c9f459d6b9a30eff7b2ec06ae2e561a305cf3e90863f34d9f06e7a"
+      }
+    ]
+  },
+  "prompt_inventory": {
+    "matched_request_count": 133,
+    "matched_request_kind_counts": {
+      "compaction": 11,
+      "root": 122
+    },
+    "system_prompt_sha256_counts": {
+      "adc8ddcbcf9614e0b35f0c9ffc37a4ca38d9ce53d59526fc7e8f64a875c663a5": 122,
+      "552db0de0af1873a8acd4a631e2548345d4c43192de1d9be69c8feab4b41f80c": 11
+    },
+    "user_prompt_lengths_counts": {
+      "3087": 1,
+      "4022": 1,
+      "10927": 1,
+      "11085": 1,
+      "12136": 1,
+      "89602": 1,
+      "3947": 1,
+      "4882": 1,
+      "11787": 1,
+      "12110": 1,
+      "13169": 1,
+      "110307": 1,
+      "3483": 2,
+      "4418": 2,
+      "9569": 1,
+      "9846": 1,
+      "9955": 1,
+      "11960": 1,
+      "81883": 3,
+      "17900": 1,
+      "2949": 1,
+      "3884": 1,
+      "10789": 1,
+      "10922": 1,
+      "12941": 1,
+      "13250": 1,
+      "13664": 1,
+      "3053": 1,
+      "3988": 1,
+      "10750": 1,
+      "11546": 1,
+      "12070": 1,
+      "12742": 1,
+      "12897": 1,
+      "11323": 1,
+      "11748": 1,
+      "14126": 1,
+      "95957": 1,
+      "3680": 1,
+      "4615": 1,
+      "11520": 1,
+      "11845": 1,
+      "12089": 1,
+      "13304": 1,
+      "14754": 1,
+      "15396": 1,
+      "15422": 1,
+      "15673": 1,
+      "15912": 1,
+      "16029": 1,
+      "17039": 1,
+      "19265": 1,
+      "19293": 1,
+      "20256": 1,
+      "44075": 1,
+      "3094": 1,
+      "4029": 1,
+      "10870": 1,
+      "89914": 1,
+      "3237": 1,
+      "4172": 1,
+      "11077": 1,
+      "11295": 1,
+      "11939": 1,
+      "12559": 1,
+      "13303": 1,
+      "13945": 1,
+      "14368": 1,
+      "14910": 1,
+      "16064": 1,
+      "16521": 1,
+      "16934": 1,
+      "17089": 1,
+      "17927": 1,
+      "18401": 1,
+      "18668": 1,
+      "19107": 1,
+      "20275": 1,
+      "20714": 1,
+      "21165": 1,
+      "21451": 1,
+      "21863": 1,
+      "22010": 1,
+      "29030": 1,
+      "3243": 1,
+      "7391": 1,
+      "7561": 1,
+      "9699": 1,
+      "78328": 1,
+      "3159": 1,
+      "4094": 1,
+      "10999": 1,
+      "11319": 1,
+      "12172": 1,
+      "3537": 1,
+      "7685": 1,
+      "7787": 1,
+      "11460": 1,
+      "3711": 1,
+      "4646": 1,
+      "9797": 1,
+      "11944": 1,
+      "12290": 1,
+      "13092": 1,
+      "13774": 1,
+      "14416": 1,
+      "16504": 1,
+      "16816": 1,
+      "16887": 1,
+      "17032": 1,
+      "17103": 1,
+      "17397": 1,
+      "17892": 1,
+      "19939": 1,
+      "20010": 1,
+      "20081": 1,
+      "20351": 1,
+      "20422": 1,
+      "20493": 1,
+      "25037": 1,
+      "25108": 1,
+      "25179": 1,
+      "29490": 1,
+      "30372": 1,
+      "30443": 1,
+      "39686": 1,
+      "2913": 1,
+      "3848": 1,
+      "10753": 1
+    },
+    "markers": {
+      "all_test_inputs_instruction": 133,
+      "strict_no_test_mode": 133
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "31f7f899",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899",
+      "http_request_sequences": [
+        3,
+        18,
+        35,
+        57,
+        66,
+        217
+      ],
+      "http_request_kind_counts": {
+        "root": 5,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          3,
+          18,
+          35,
+          57,
+          66
+        ],
+        "compaction": [
+          217
+        ]
+      },
+      "http_request_count": 6,
+      "http_complete_count": 6,
+      "http_partial_count": 0,
+      "http_partial_requests": [],
+      "scratch_file_count": 24,
+      "scratch_total_bytes": 12848005,
+      "scratch_manifest_sha256": "6a1c317331c78be632c9444a8577ba8feef1239e0f0ac8902d03323ff4a3b9e0",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 902439,
+          "sha256": "7f756cb2f0964d8bffb97ff2c80c9d691f64e6e40e244f629c4bae115fc6b9c8",
+          "lines": 658,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 658,
+          "step_starts": 215,
+          "step_finishes": 215,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/opencode.events.jsonl",
+          "bytes": 902439,
+          "sha256": "7f756cb2f0964d8bffb97ff2c80c9d691f64e6e40e244f629c4bae115fc6b9c8",
+          "lines": 658,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 658,
+          "step_starts": 215,
+          "step_finishes": 215,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "31f7f899/.sandbox/no_write_rescue.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "31f7f899/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/opencode.raw.stdout",
+          "bytes": 902439,
+          "sha256": "7f756cb2f0964d8bffb97ff2c80c9d691f64e6e40e244f629c4bae115fc6b9c8",
+          "lines": 658,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "31f7f899/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "31f7f899/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/solver.events.jsonl",
+          "bytes": 35740,
+          "sha256": "0ace13536a9dc6a82f0074e881e9f8c3f6e068c6d4900fb6c44c65a7d57287c5",
+          "lines": 21,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "text",
+          "record_count": 21,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "31f7f899/.sandbox/opencode.stderr.log"
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 2,
+        "event_count": 679,
+        "tool_use_count": 216,
+        "token_total": 5394751,
+        "timestamp_span_seconds": 2659.886
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "text",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.51,
+          "tokens": 6408,
+          "input_tokens": 6360,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.544,
+          "tokens": 7026,
+          "input_tokens": 6900,
+          "output_tokens": 126
+        },
+        "event_count": 21,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 7,
+          "step_finish": 6,
+          "text": 2
+        },
+        "tool_counts": {
+          "bash": 3,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 4,
+          "length": 1,
+          "stop": 1
+        },
+        "tool_statuses": {
+          "completed": 7
+        },
+        "tokens_total": 117848
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "446ef5d2",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2",
+      "http_request_sequences": [
+        308,
+        310,
+        312,
+        314,
+        418,
+        708
+      ],
+      "http_request_kind_counts": {
+        "root": 5,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          308,
+          310,
+          312,
+          314,
+          418
+        ],
+        "compaction": [
+          708
+        ]
+      },
+      "http_request_count": 6,
+      "http_complete_count": 6,
+      "http_partial_count": 0,
+      "http_partial_requests": [],
+      "scratch_file_count": 33,
+      "scratch_total_bytes": 8039305,
+      "scratch_manifest_sha256": "83d7561a8bea5e67e7ff5fd282ba1ebd72b7f2ab0b834d796e5f57ffbd822096",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/first_candidate_thinking_repair.events.jsonl",
+          "bytes": 30505,
+          "sha256": "12993b8057a1a1a229f4a943329345ec4b1cd2ac53549450962840841742f202",
+          "lines": 17,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.events.jsonl",
+          "role": "repair_first_candidate",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 17,
+          "step_starts": 6,
+          "step_finishes": 5,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/first_candidate_thinking_repair.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "31f7f899/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 356401,
+          "sha256": "0b7044e1fdd966207afe8305a8a8c10ffd047b79ff81ff7ff4d5362ac5bf89c5",
+          "lines": 490,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 490,
+          "step_starts": 161,
+          "step_finishes": 161,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "446ef5d2/.sandbox/first_candidate_thinking_repair.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/opencode.events.jsonl",
+          "bytes": 30505,
+          "sha256": "12993b8057a1a1a229f4a943329345ec4b1cd2ac53549450962840841742f202",
+          "lines": 17,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 17,
+          "step_starts": 6,
+          "step_finishes": 5,
+          "tail_missing_step_finish": true,
+          "duplicate_of": "446ef5d2/.sandbox/first_candidate_thinking_repair.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "446ef5d2/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/opencode.raw.stdout",
+          "bytes": 30505,
+          "sha256": "12993b8057a1a1a229f4a943329345ec4b1cd2ac53549450962840841742f202",
+          "lines": 17,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "446ef5d2/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "446ef5d2/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/solver.events.jsonl",
+          "bytes": 36889,
+          "sha256": "fe45bbfa08f930bdc8973543d494574f2ab13b50235a1904278595602ed83361",
+          "lines": 22,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "text",
+          "record_count": 22,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "446ef5d2/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/training_repl_journal.jsonl",
+          "bytes": 2009,
+          "sha256": "b4299fc5047221505e303a80b416cb384e7b16a94b5de25bf6904d73ada22957",
+          "lines": 2,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 2
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 3,
+        "event_count": 529,
+        "tool_use_count": 172,
+        "token_total": 4036746,
+        "timestamp_span_seconds": 2347.056
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "text",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.257,
+          "tokens": 7244,
+          "input_tokens": 7196,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.219,
+          "tokens": 7880,
+          "input_tokens": 7736,
+          "output_tokens": 144
+        },
+        "event_count": 22,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 7,
+          "step_finish": 6,
+          "text": 3
+        },
+        "tool_counts": {
+          "bash": 3,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 4,
+          "length": 1,
+          "stop": 1
+        },
+        "tool_statuses": {
+          "completed": 7
+        },
+        "tokens_total": 166751
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "da515329",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329",
+      "http_request_sequences": [
+        404,
+        406,
+        408,
+        410,
+        412,
+        415,
+        723,
+        727,
+        756,
+        765
+      ],
+      "http_request_kind_counts": {
+        "root": 7,
+        "compaction": 3
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          404,
+          406,
+          408,
+          410,
+          412,
+          415,
+          756
+        ],
+        "compaction": [
+          723,
+          727,
+          765
+        ]
+      },
+      "http_request_count": 10,
+      "http_complete_count": 9,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 723,
+          "kind": "compaction",
+          "duration_seconds": 26.57637119293213,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 65536,
+          "sha256": "7ae5740b60994754e6dbdc83e73598931f91ce2c67a048257f177d9833c779fe",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 38,
+      "scratch_total_bytes": 6798619,
+      "scratch_manifest_sha256": "1af80066f8e3a16361afb97b60a513c20b279a6e2f29372e1de496f4289fec09",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/first_candidate_thinking_repair.events.jsonl",
+          "bytes": 250,
+          "sha256": "96b22beb55958f3e9a5b32cdab6a351e9ecabb0b7cf8f243580056f84e4bdfa5",
+          "lines": 1,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.events.jsonl",
+          "role": "repair_first_candidate",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 1,
+          "step_starts": 1,
+          "step_finishes": 0,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/first_candidate_thinking_repair.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "446ef5d2/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 308783,
+          "sha256": "6d311eff931ce564e0930066a749e1598ccb149ade72e4e501757815d5ed5bef",
+          "lines": 184,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 184,
+          "step_starts": 47,
+          "step_finishes": 46,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "da515329/.sandbox/first_candidate_thinking_repair.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/opencode.events.jsonl",
+          "bytes": 250,
+          "sha256": "96b22beb55958f3e9a5b32cdab6a351e9ecabb0b7cf8f243580056f84e4bdfa5",
+          "lines": 1,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 1,
+          "step_starts": 1,
+          "step_finishes": 0,
+          "tail_missing_step_finish": true,
+          "duplicate_of": "da515329/.sandbox/first_candidate_thinking_repair.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "da515329/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/opencode.raw.stdout",
+          "bytes": 250,
+          "sha256": "96b22beb55958f3e9a5b32cdab6a351e9ecabb0b7cf8f243580056f84e4bdfa5",
+          "lines": 1,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "da515329/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "da515329/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/solver.events.jsonl",
+          "bytes": 29177,
+          "sha256": "350c929cd72b8aa293857707f1387466ff9df1a554154c3eae943706d2178cc8",
+          "lines": 20,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 20,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "da515329/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/rlm_calls.jsonl",
+          "bytes": 29980,
+          "sha256": "f9a6abd0feab5e6d2b94053f194203b042bd1486c6137a098873ab9b02aa1090",
+          "lines": 4,
+          "relative_path": "rlm_calls.jsonl",
+          "role": "rlm_calls",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 4
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/training_repl_journal.jsonl",
+          "bytes": 90082,
+          "sha256": "38b46ca79131587bc901369c561482eef546b4e6d12dd171f90fab30166392f1",
+          "lines": 39,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 39
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 3,
+        "event_count": 205,
+        "tool_use_count": 52,
+        "token_total": 1251926,
+        "timestamp_span_seconds": 2044.878
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.218,
+          "tokens": 6817,
+          "input_tokens": 6756,
+          "output_tokens": 61
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/autonomous-artifact-contract.txt",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.227,
+          "tokens": 7440,
+          "input_tokens": 7309,
+          "output_tokens": 131
+        },
+        "event_count": 20,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 8,
+          "step_finish": 6
+        },
+        "tool_counts": {
+          "bash": 4,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 5,
+          "length": 1
+        },
+        "tool_statuses": {
+          "completed": 8
+        },
+        "tokens_total": 86405
+      },
+      "rlm_summary": {
+        "record_count": 4,
+        "events": {
+          "started": 2,
+          "finished": 2
+        },
+        "errors": [
+          {
+            "name": "rlm_helper_1",
+            "event": "finished",
+            "error": "TimeoutError: timed out"
+          },
+          {
+            "name": "rlm_helper_2",
+            "event": "finished",
+            "error": "TimeoutError: timed out"
+          }
+        ],
+        "max_tokens": [
+          8192
+        ]
+      },
+      "solver_done_present": false
+    },
+    {
+      "task_id": "45a5af55",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55",
+      "http_request_sequences": [
+        425,
+        427,
+        429,
+        432,
+        435,
+        540,
+        549
+      ],
+      "http_request_kind_counts": {
+        "root": 7
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          425,
+          427,
+          429,
+          432,
+          435,
+          540,
+          549
+        ]
+      },
+      "http_request_count": 7,
+      "http_complete_count": 6,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 549,
+          "kind": "root",
+          "duration_seconds": 1.279750108718872,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 3638,
+          "sha256": "3e912e563a10b5aa5ff3da5a3b9959f4f7c3a1c878bb76891a8ca90b01c8121a",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 28,
+      "scratch_total_bytes": 3934194,
+      "scratch_manifest_sha256": "33baa9bacb74ff72db46091381def753960e4c99615ac33014188fa6e8db7deb",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/.sandbox/opencode.events.jsonl",
+          "bytes": 39223,
+          "sha256": "b96d07b1bbfd9de6b709e6af131b81578c8c09ce3f8b86c9698aba38fe7adfa4",
+          "lines": 22,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 22,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "da515329/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/.sandbox/opencode.raw.stdout",
+          "bytes": 39223,
+          "sha256": "b96d07b1bbfd9de6b709e6af131b81578c8c09ce3f8b86c9698aba38fe7adfa4",
+          "lines": 22,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "45a5af55/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "45a5af55/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/.sandbox/solver.events.jsonl",
+          "bytes": 39223,
+          "sha256": "b96d07b1bbfd9de6b709e6af131b81578c8c09ce3f8b86c9698aba38fe7adfa4",
+          "lines": 22,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 22,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "45a5af55/.sandbox/opencode.raw.stdout"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "45a5af55/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_45a5af55/training_repl_journal.jsonl",
+          "bytes": 3785,
+          "sha256": "70e229403e1b7b57534e80aed3ac7bf962b5f41be5989463968c5e0ec6f13217",
+          "lines": 3,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 3
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 1,
+        "event_count": 22,
+        "tool_use_count": 9,
+        "token_total": 87333,
+        "timestamp_span_seconds": 332.797
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.234,
+          "tokens": 6283,
+          "input_tokens": 6222,
+          "output_tokens": 61
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.208,
+          "tokens": 6901,
+          "input_tokens": 6775,
+          "output_tokens": 126
+        },
+        "event_count": 22,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 9,
+          "step_finish": 6,
+          "text": 1
+        },
+        "tool_counts": {
+          "bash": 4,
+          "read": 4,
+          "write": 1
+        },
+        "finish_reasons": {
+          "tool-calls": 6
+        },
+        "tool_statuses": {
+          "completed": 9
+        },
+        "tokens_total": 87333
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "7b5033c1",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1",
+      "http_request_sequences": [
+        455,
+        457,
+        460,
+        492,
+        497,
+        498,
+        504
+      ],
+      "http_request_kind_counts": {
+        "root": 7
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          455,
+          457,
+          460,
+          492,
+          497,
+          498,
+          504
+        ]
+      },
+      "http_request_count": 7,
+      "http_complete_count": 6,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 504,
+          "kind": "root",
+          "duration_seconds": 17.461893796920776,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 61842,
+          "sha256": "81bc7bc87aa72385aed061792ae4c583c9f1e13a76041f3d8fb0a2702bfaaf1a",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 29,
+      "scratch_total_bytes": 3993481,
+      "scratch_manifest_sha256": "fa05146c459fb5da27ecd8558da41792a4e422e434718442b3197e702cf51f64",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/.sandbox/opencode.events.jsonl",
+          "bytes": 35948,
+          "sha256": "231a1d616bf5d50363812c4483a56bd79a8ced711916ee833b1596237917ad69",
+          "lines": 24,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 24,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "45a5af55/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/.sandbox/opencode.raw.stdout",
+          "bytes": 35948,
+          "sha256": "231a1d616bf5d50363812c4483a56bd79a8ced711916ee833b1596237917ad69",
+          "lines": 24,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "7b5033c1/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "7b5033c1/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/.sandbox/solver.events.jsonl",
+          "bytes": 35948,
+          "sha256": "231a1d616bf5d50363812c4483a56bd79a8ced711916ee833b1596237917ad69",
+          "lines": 24,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 24,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "7b5033c1/.sandbox/opencode.raw.stdout"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "7b5033c1/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b5033c1/training_repl_journal.jsonl",
+          "bytes": 1310,
+          "sha256": "b35ce43f8cba23d14a6a809597339a70e2ea2baf6f1d5ee5220231c40e2867eb",
+          "lines": 1,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 1
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 1,
+        "event_count": 24,
+        "tool_use_count": 9,
+        "token_total": 74460,
+        "timestamp_span_seconds": 124.199
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.219,
+          "tokens": 6374,
+          "input_tokens": 6326,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.233,
+          "tokens": 7010,
+          "input_tokens": 6866,
+          "output_tokens": 144
+        },
+        "event_count": 24,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 9,
+          "step_finish": 6,
+          "text": 3
+        },
+        "tool_counts": {
+          "bash": 3,
+          "read": 4,
+          "write": 1,
+          "edit": 1
+        },
+        "finish_reasons": {
+          "tool-calls": 6
+        },
+        "tool_statuses": {
+          "completed": 9
+        },
+        "tokens_total": 74460
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "271d71e2",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2",
+      "http_request_sequences": [
+        471,
+        473,
+        475,
+        478,
+        480,
+        874
+      ],
+      "http_request_kind_counts": {
+        "root": 5,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          471,
+          473,
+          475,
+          478,
+          480
+        ],
+        "compaction": [
+          874
+        ]
+      },
+      "http_request_count": 6,
+      "http_complete_count": 6,
+      "http_partial_count": 0,
+      "http_partial_requests": [],
+      "scratch_file_count": 33,
+      "scratch_total_bytes": 4941270,
+      "scratch_manifest_sha256": "cd6a208f6110a82195189c601b78cb3177ff84a9612254d3db80a48fc8573708",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/first_candidate_thinking_repair.events.jsonl",
+          "bytes": 62081,
+          "sha256": "ca0b504b2d3d993936e01f22b9d984231b96deb7803e505b1555c230f63711c0",
+          "lines": 19,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.events.jsonl",
+          "role": "repair_first_candidate",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 19,
+          "step_starts": 6,
+          "step_finishes": 5,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/first_candidate_thinking_repair.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "7b5033c1/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 47785,
+          "sha256": "e444d58d581a51db33492f5e28b164b66bdeffc697ddbf028e2ae71a74cc4724",
+          "lines": 16,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 16,
+          "step_starts": 4,
+          "step_finishes": 4,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "271d71e2/.sandbox/first_candidate_thinking_repair.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/opencode.events.jsonl",
+          "bytes": 62081,
+          "sha256": "ca0b504b2d3d993936e01f22b9d984231b96deb7803e505b1555c230f63711c0",
+          "lines": 19,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 19,
+          "step_starts": 6,
+          "step_finishes": 5,
+          "tail_missing_step_finish": true,
+          "duplicate_of": "271d71e2/.sandbox/first_candidate_thinking_repair.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "271d71e2/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/opencode.raw.stdout",
+          "bytes": 62081,
+          "sha256": "ca0b504b2d3d993936e01f22b9d984231b96deb7803e505b1555c230f63711c0",
+          "lines": 19,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "271d71e2/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "271d71e2/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/solver.events.jsonl",
+          "bytes": 42067,
+          "sha256": "a3ceeaf41867f9bb0170942ee19a4adc0d47b3e6ed16f64c8d96341bae78080c",
+          "lines": 23,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "text",
+          "record_count": 23,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "271d71e2/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/training_repl_journal.jsonl",
+          "bytes": 3537,
+          "sha256": "ec622174e881f87b62b76f631c479f856318ac8f4e114505af70ebad38a9c44e",
+          "lines": 2,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 2
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 3,
+        "event_count": 58,
+        "tool_use_count": 19,
+        "token_total": 317658,
+        "timestamp_span_seconds": 1776.868
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "text",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.284,
+          "tokens": 6804,
+          "input_tokens": 6756,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.221,
+          "tokens": 7423,
+          "input_tokens": 7296,
+          "output_tokens": 127
+        },
+        "event_count": 23,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 8,
+          "step_finish": 6,
+          "text": 3
+        },
+        "tool_counts": {
+          "bash": 3,
+          "read": 4,
+          "invalid": 1
+        },
+        "finish_reasons": {
+          "tool-calls": 5,
+          "stop": 1
+        },
+        "tool_statuses": {
+          "completed": 8
+        },
+        "tokens_total": 123477
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "89565ca0",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0",
+      "http_request_sequences": [
+        506,
+        508,
+        510,
+        514,
+        547,
+        561,
+        571,
+        574,
+        589,
+        591,
+        594,
+        601,
+        603,
+        604,
+        610,
+        645,
+        733
+      ],
+      "http_request_kind_counts": {
+        "root": 16,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          506,
+          508,
+          510,
+          514,
+          547,
+          561,
+          571,
+          574,
+          589,
+          591,
+          594,
+          601,
+          603,
+          604,
+          610,
+          645
+        ],
+        "compaction": [
+          733
+        ]
+      },
+      "http_request_count": 17,
+      "http_complete_count": 15,
+      "http_partial_count": 2,
+      "http_partial_requests": [
+        {
+          "sequence": 571,
+          "kind": "root",
+          "duration_seconds": 22.27950620651245,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 65536,
+          "sha256": "56e197aced9afec682aecca1af0240f0092f662d1b0695f5784433a068d7c316",
+          "hash_matches_result": true
+        },
+        {
+          "sequence": 589,
+          "kind": "root",
+          "duration_seconds": 1.2382736206054688,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 2457,
+          "sha256": "6b6b5cca8cabb1bcdd2afdf0fdfbfc22d62afacd0174e67474a7fdc61521a475",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 33,
+      "scratch_total_bytes": 6227979,
+      "scratch_manifest_sha256": "fffaff2c46321cf98ad9abf8e9f32a8b0dc59040bf538e67085326625532dc0d",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/first_candidate_thinking_repair.events.jsonl",
+          "bytes": 152491,
+          "sha256": "898872cf8a298dbe31eb98050968a8f2eef3b0738843bc577599c3ffddaabb19",
+          "lines": 80,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.events.jsonl",
+          "role": "repair_first_candidate",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 80,
+          "step_starts": 22,
+          "step_finishes": 21,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/first_candidate_thinking_repair.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "271d71e2/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 4734,
+          "sha256": "7dd5c614f2635776eab01ddbe69ff7b6f23ece9f7d531618e9e0e552869311db",
+          "lines": 3,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 3,
+          "step_starts": 1,
+          "step_finishes": 1,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "89565ca0/.sandbox/first_candidate_thinking_repair.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/opencode.events.jsonl",
+          "bytes": 152491,
+          "sha256": "898872cf8a298dbe31eb98050968a8f2eef3b0738843bc577599c3ffddaabb19",
+          "lines": 80,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 80,
+          "step_starts": 22,
+          "step_finishes": 21,
+          "tail_missing_step_finish": true,
+          "duplicate_of": "89565ca0/.sandbox/first_candidate_thinking_repair.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "89565ca0/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/opencode.raw.stdout",
+          "bytes": 152491,
+          "sha256": "898872cf8a298dbe31eb98050968a8f2eef3b0738843bc577599c3ffddaabb19",
+          "lines": 80,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "89565ca0/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "89565ca0/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/solver.events.jsonl",
+          "bytes": 40904,
+          "sha256": "cfae37b3dfcab957b0c5af7ef4584211b45287772e8c42d8e2d8c229fd94778e",
+          "lines": 21,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 21,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "89565ca0/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/training_repl_journal.jsonl",
+          "bytes": 18688,
+          "sha256": "972378da10e8987627b4552ca44020776cc84f80194afd8f139127b43d308ff9",
+          "lines": 9,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 9
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 3,
+        "event_count": 104,
+        "tool_use_count": 29,
+        "token_total": 581431,
+        "timestamp_span_seconds": 1659.925
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.233,
+          "tokens": 7001,
+          "input_tokens": 6953,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.328,
+          "tokens": 7637,
+          "input_tokens": 7493,
+          "output_tokens": 144
+        },
+        "event_count": 21,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 9,
+          "step_finish": 6
+        },
+        "tool_counts": {
+          "bash": 5,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 6
+        },
+        "tool_statuses": {
+          "completed": 9
+        },
+        "tokens_total": 77557
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "78332cb0",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0",
+      "http_request_sequences": [
+        551,
+        553,
+        556,
+        1052
+      ],
+      "http_request_kind_counts": {
+        "root": 3,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          551,
+          553,
+          556
+        ],
+        "compaction": [
+          1052
+        ]
+      },
+      "http_request_count": 4,
+      "http_complete_count": 4,
+      "http_partial_count": 0,
+      "http_partial_requests": [],
+      "scratch_file_count": 27,
+      "scratch_total_bytes": 5481480,
+      "scratch_manifest_sha256": "0b26fa8f0db9994cd6fad0e18b7243685f6b691383490bd3a00823e4bd56d332",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/first_candidate_thinking_repair.events.jsonl",
+          "bytes": 49509,
+          "sha256": "0ec2aa1a8e8c2ae9b5ff01bef282dbb7f26e61b83305268e6f3ed39b62c43260",
+          "lines": 34,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.events.jsonl",
+          "role": "repair_first_candidate",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 34,
+          "step_starts": 9,
+          "step_finishes": 9,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/first_candidate_thinking_repair.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/first_candidate_thinking_repair.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "89565ca0/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 4522,
+          "sha256": "5271909633d2e0fc7c62239bad41fa4efdd7e5c69cdf74a222b7c0188f7c30fc",
+          "lines": 3,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 3,
+          "step_starts": 1,
+          "step_finishes": 1,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "78332cb0/.sandbox/first_candidate_thinking_repair.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/opencode.events.jsonl",
+          "bytes": 49509,
+          "sha256": "0ec2aa1a8e8c2ae9b5ff01bef282dbb7f26e61b83305268e6f3ed39b62c43260",
+          "lines": 34,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 34,
+          "step_starts": 9,
+          "step_finishes": 9,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "78332cb0/.sandbox/first_candidate_thinking_repair.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "78332cb0/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/opencode.raw.stdout",
+          "bytes": 49509,
+          "sha256": "0ec2aa1a8e8c2ae9b5ff01bef282dbb7f26e61b83305268e6f3ed39b62c43260",
+          "lines": 34,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "78332cb0/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "78332cb0/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/solver.events.jsonl",
+          "bytes": 43635,
+          "sha256": "05c9845cc215b75983d7d07bada1d93e6f26e72eeba00567267975f071d346e3",
+          "lines": 24,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 24,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "78332cb0/.sandbox/opencode.stderr.log"
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 3,
+        "event_count": 61,
+        "tool_use_count": 19,
+        "token_total": 268019,
+        "timestamp_span_seconds": 1698.136
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.221,
+          "tokens": 6391,
+          "input_tokens": 6343,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.193,
+          "tokens": 7027,
+          "input_tokens": 6883,
+          "output_tokens": 144
+        },
+        "event_count": 24,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 8,
+          "step_finish": 6,
+          "text": 4
+        },
+        "tool_counts": {
+          "bash": 2,
+          "read": 6
+        },
+        "finish_reasons": {
+          "tool-calls": 4,
+          "length": 1,
+          "stop": 1
+        },
+        "tool_statuses": {
+          "completed": 8
+        },
+        "tokens_total": 108964
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "58f5dbd5",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5",
+      "http_request_sequences": [
+        578,
+        581,
+        584,
+        585,
+        587,
+        623,
+        650,
+        651,
+        655,
+        664,
+        672,
+        678,
+        685,
+        692,
+        698,
+        701,
+        706,
+        715,
+        721,
+        736,
+        742,
+        752,
+        761,
+        766,
+        773
+      ],
+      "http_request_kind_counts": {
+        "root": 24,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          578,
+          581,
+          584,
+          585,
+          587,
+          623,
+          650,
+          651,
+          655,
+          664,
+          672,
+          678,
+          685,
+          692,
+          698,
+          701,
+          706,
+          715,
+          721,
+          736,
+          742,
+          752,
+          761,
+          766
+        ],
+        "compaction": [
+          773
+        ]
+      },
+      "http_request_count": 25,
+      "http_complete_count": 24,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 650,
+          "kind": "root",
+          "duration_seconds": 26.55916929244995,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 65536,
+          "sha256": "d6aae6c8f5f54d2e521c1f3c6504224efccdfe9240eefd9f8d9c36f279b1fd10",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 30,
+      "scratch_total_bytes": 9056912,
+      "scratch_manifest_sha256": "a5fdfe20650e6c3d855ac624a01f9ebad507c5c8188e6aa600eb34c71ae355a2",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 442933,
+          "sha256": "fbb606929ed00431ae40ea22bcc0fd9a9ed0acc7525f2971ecf8818e08339d3e",
+          "lines": 360,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "text",
+          "record_count": 360,
+          "step_starts": 118,
+          "step_finishes": 118,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "78332cb0/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/opencode.events.jsonl",
+          "bytes": 442933,
+          "sha256": "fbb606929ed00431ae40ea22bcc0fd9a9ed0acc7525f2971ecf8818e08339d3e",
+          "lines": 360,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "text",
+          "record_count": 360,
+          "step_starts": 118,
+          "step_finishes": 118,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "58f5dbd5/.sandbox/no_write_rescue.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "58f5dbd5/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/opencode.raw.stdout",
+          "bytes": 442933,
+          "sha256": "fbb606929ed00431ae40ea22bcc0fd9a9ed0acc7525f2971ecf8818e08339d3e",
+          "lines": 360,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "58f5dbd5/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "58f5dbd5/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/solver.events.jsonl",
+          "bytes": 34941,
+          "sha256": "b27fb4099da30364e1ebe6f976e6640ce37ed4e1619ce4b401e82c5a446e92d3",
+          "lines": 22,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 22,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "58f5dbd5/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/training_repl_journal.jsonl",
+          "bytes": 136425,
+          "sha256": "8c885eb55993f10dbcaa5a632b6704845522163de6275832ac57f4a04b44df60",
+          "lines": 116,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 116
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 2,
+        "event_count": 382,
+        "tool_use_count": 121,
+        "token_total": 3302183,
+        "timestamp_span_seconds": 1640.725
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.217,
+          "tokens": 6558,
+          "input_tokens": 6510,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.207,
+          "tokens": 7177,
+          "input_tokens": 7050,
+          "output_tokens": 127
+        },
+        "event_count": 22,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 9,
+          "step_finish": 6,
+          "text": 1
+        },
+        "tool_counts": {
+          "bash": 5,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 6
+        },
+        "tool_statuses": {
+          "completed": 9
+        },
+        "tokens_total": 68767
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "35ab12c3",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3",
+      "http_request_sequences": [
+        1107,
+        1111,
+        1114,
+        1117,
+        1405
+      ],
+      "http_request_kind_counts": {
+        "root": 4,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          1107,
+          1111,
+          1114,
+          1117
+        ],
+        "compaction": [
+          1405
+        ]
+      },
+      "http_request_count": 5,
+      "http_complete_count": 5,
+      "http_partial_count": 0,
+      "http_partial_requests": [],
+      "scratch_file_count": 26,
+      "scratch_total_bytes": 4356602,
+      "scratch_manifest_sha256": "61b464592792b9d76e5aded625aac8eb8d6cc59c7b1967c88cfa907bd7ad6b1f",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 45857,
+          "sha256": "03005b1adfc54a1fd43bf7a5e810b16b8ae23b356953648b81e991b05e558229",
+          "lines": 20,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 20,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "58f5dbd5/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/opencode.events.jsonl",
+          "bytes": 45857,
+          "sha256": "03005b1adfc54a1fd43bf7a5e810b16b8ae23b356953648b81e991b05e558229",
+          "lines": 20,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 20,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "35ab12c3/.sandbox/no_write_rescue.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "35ab12c3/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/opencode.raw.stdout",
+          "bytes": 45857,
+          "sha256": "03005b1adfc54a1fd43bf7a5e810b16b8ae23b356953648b81e991b05e558229",
+          "lines": 20,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "35ab12c3/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "35ab12c3/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/solver.events.jsonl",
+          "bytes": 30285,
+          "sha256": "a37baa392a012c8b64d98a29c62758a343f26465a26fb418fa08019bf136a2df",
+          "lines": 21,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 21,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "35ab12c3/.sandbox/opencode.stderr.log"
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 2,
+        "event_count": 41,
+        "tool_use_count": 14,
+        "token_total": 184113,
+        "timestamp_span_seconds": 761.176
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.291,
+          "tokens": 6618,
+          "input_tokens": 6516,
+          "output_tokens": 102
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "cd /workspace && python3 -c \" import json data = json.load(open('arc_data.json')) print('keys:', data.keys()) print('num train pairs:', len(data['train'])) f...",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.176,
+          "tokens": 8225,
+          "input_tokens": 8065,
+          "output_tokens": 160
+        },
+        "event_count": 21,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 6,
+          "step_finish": 6,
+          "text": 3
+        },
+        "tool_counts": {
+          "bash": 4,
+          "read": 2
+        },
+        "finish_reasons": {
+          "tool-calls": 4,
+          "length": 1,
+          "stop": 1
+        },
+        "tool_statuses": {
+          "completed": 6
+        },
+        "tokens_total": 110875
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "4c3d4a41",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41",
+      "http_request_sequences": [
+        1169,
+        1171,
+        1176,
+        1180,
+        1184
+      ],
+      "http_request_kind_counts": {
+        "root": 5
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          1169,
+          1171,
+          1176,
+          1180,
+          1184
+        ]
+      },
+      "http_request_count": 5,
+      "http_complete_count": 4,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 1184,
+          "kind": "root",
+          "duration_seconds": 599.1038553714752,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 2490368,
+          "sha256": "258141ca81b0ba61cd0fcfaede41829995a1852381e5c95597e3e4de3d0ed615",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 28,
+      "scratch_total_bytes": 3019994,
+      "scratch_manifest_sha256": "8428a44cbbce46cec99836a590180a8fd072079ca5a2df14b1cec62638d6b3c7",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/.sandbox/opencode.events.jsonl",
+          "bytes": 30194,
+          "sha256": "5b31be542a5ed770a5493a827d8358762358702af1bd7dbdeb8e14a559d23210",
+          "lines": 17,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 17,
+          "step_starts": 5,
+          "step_finishes": 4,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "35ab12c3/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/.sandbox/opencode.raw.stdout",
+          "bytes": 30194,
+          "sha256": "5b31be542a5ed770a5493a827d8358762358702af1bd7dbdeb8e14a559d23210",
+          "lines": 17,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "4c3d4a41/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "4c3d4a41/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/.sandbox/solver.events.jsonl",
+          "bytes": 30194,
+          "sha256": "5b31be542a5ed770a5493a827d8358762358702af1bd7dbdeb8e14a559d23210",
+          "lines": 17,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 17,
+          "step_starts": 5,
+          "step_finishes": 4,
+          "tail_missing_step_finish": true,
+          "duplicate_of": "4c3d4a41/.sandbox/opencode.raw.stdout"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "4c3d4a41/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_4c3d4a41/training_repl_journal.jsonl",
+          "bytes": 1810,
+          "sha256": "c284ae548378ed8b713b37aa5d8eb8c522037202582f1f31f934c7a0b087534f",
+          "lines": 2,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 2
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 1,
+        "event_count": 17,
+        "tool_use_count": 7,
+        "token_total": 35077,
+        "timestamp_span_seconds": 31.264
+      },
+      "root_trace": {
+        "steps": 5,
+        "step_finish_count": 4,
+        "last_event_type": "step_start",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.425,
+          "tokens": 6456,
+          "input_tokens": 6408,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.422,
+          "tokens": 7074,
+          "input_tokens": 6948,
+          "output_tokens": 126
+        },
+        "event_count": 17,
+        "event_types": {
+          "step_start": 5,
+          "tool_use": 7,
+          "step_finish": 4,
+          "text": 1
+        },
+        "tool_counts": {
+          "bash": 3,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 4
+        },
+        "tool_statuses": {
+          "completed": 7
+        },
+        "tokens_total": 35077
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "c4d067a0",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0",
+      "http_request_sequences": [
+        1197,
+        1201,
+        1204,
+        1211
+      ],
+      "http_request_kind_counts": {
+        "root": 4
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          1197,
+          1201,
+          1204,
+          1211
+        ]
+      },
+      "http_request_count": 4,
+      "http_complete_count": 3,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 1211,
+          "kind": "root",
+          "duration_seconds": 572.9284660816193,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 2424832,
+          "sha256": "d787582e6c82509cecdcbe93a8ca38fd6cfbbcc1aa10556a746d5eeded20a97b",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 28,
+      "scratch_total_bytes": 2409643,
+      "scratch_manifest_sha256": "824f232a5187d92582dff9dd843845a4e820bcac2a1edc6802d6aaad05bcbe84",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/.sandbox/opencode.events.jsonl",
+          "bytes": 23023,
+          "sha256": "a19c190accb81cae32508b17cab3507ea3326c4e304e57683e8610f6a8714087",
+          "lines": 12,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 12,
+          "step_starts": 4,
+          "step_finishes": 3,
+          "tail_missing_step_finish": true
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "4c3d4a41/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/.sandbox/opencode.raw.stdout",
+          "bytes": 23023,
+          "sha256": "a19c190accb81cae32508b17cab3507ea3326c4e304e57683e8610f6a8714087",
+          "lines": 12,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "c4d067a0/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "c4d067a0/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/.sandbox/solver.events.jsonl",
+          "bytes": 23023,
+          "sha256": "a19c190accb81cae32508b17cab3507ea3326c4e304e57683e8610f6a8714087",
+          "lines": 12,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_start",
+          "record_count": 12,
+          "step_starts": 4,
+          "step_finishes": 3,
+          "tail_missing_step_finish": true,
+          "duplicate_of": "c4d067a0/.sandbox/opencode.raw.stdout"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "c4d067a0/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_c4d067a0/training_repl_journal.jsonl",
+          "bytes": 3975,
+          "sha256": "e2616ad98d5fbe20beb39b988615e3b1c4b539ce563e0f2375d5c3ed92124fec",
+          "lines": 1,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 1
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 1,
+        "event_count": 12,
+        "tool_use_count": 5,
+        "token_total": 24123,
+        "timestamp_span_seconds": 25.183
+      },
+      "root_trace": {
+        "steps": 4,
+        "step_finish_count": 3,
+        "last_event_type": "step_start",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.354,
+          "tokens": 6911,
+          "input_tokens": 6810,
+          "output_tokens": 101
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "python3 -c \" import json data = json.loads(open('/workspace/arc_data.json').read()) print(type(data), list(data.keys()) if isinstance(data, dict) else len(da...",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.193,
+          "tokens": 8496,
+          "input_tokens": 8358,
+          "output_tokens": 138
+        },
+        "event_count": 12,
+        "event_types": {
+          "step_start": 4,
+          "tool_use": 5,
+          "step_finish": 3
+        },
+        "tool_counts": {
+          "bash": 3,
+          "read": 2
+        },
+        "finish_reasons": {
+          "tool-calls": 3
+        },
+        "tool_statuses": {
+          "completed": 5
+        },
+        "tokens_total": 24123
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "7b0280bc",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc",
+      "http_request_sequences": [
+        1239,
+        1241,
+        1243,
+        1247,
+        1248,
+        1250,
+        1280,
+        1283,
+        1286,
+        1289,
+        1292,
+        1296,
+        1297,
+        1298,
+        1302,
+        1303,
+        1304,
+        1307,
+        1309,
+        1311,
+        1314,
+        1321,
+        1322,
+        1323,
+        1330,
+        1336,
+        1338,
+        1345
+      ],
+      "http_request_kind_counts": {
+        "root": 27,
+        "compaction": 1
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          1239,
+          1241,
+          1243,
+          1247,
+          1248,
+          1250,
+          1280,
+          1283,
+          1286,
+          1289,
+          1292,
+          1296,
+          1297,
+          1298,
+          1302,
+          1303,
+          1304,
+          1307,
+          1309,
+          1311,
+          1314,
+          1321,
+          1322,
+          1323,
+          1330,
+          1336,
+          1338
+        ],
+        "compaction": [
+          1345
+        ]
+      },
+      "http_request_count": 28,
+      "http_complete_count": 27,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 1280,
+          "kind": "root",
+          "duration_seconds": 14.484754800796509,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 65536,
+          "sha256": "eab03730362ff7b0bd775ae4bf9a437a7ea61c402d95c26953aad2bc5fae77dd",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 30,
+      "scratch_total_bytes": 6367656,
+      "scratch_manifest_sha256": "3cffd08279f06ccffa922d59fc72d838f4dc20a161955b0f9d1fa67798f216da",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/no_write_rescue.events.jsonl",
+          "bytes": 230382,
+          "sha256": "7046b261c359716333550a717f3742085800b578d8ac4be14aa032a3078a6fce",
+          "lines": 110,
+          "relative_path": ".sandbox/no_write_rescue.events.jsonl",
+          "role": "rescue_no_write",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 110,
+          "step_starts": 36,
+          "step_finishes": 36,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/no_write_rescue.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/no_write_rescue.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "c4d067a0/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/opencode.events.jsonl",
+          "bytes": 230382,
+          "sha256": "7046b261c359716333550a717f3742085800b578d8ac4be14aa032a3078a6fce",
+          "lines": 110,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 110,
+          "step_starts": 36,
+          "step_finishes": 36,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "7b0280bc/.sandbox/no_write_rescue.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "7b0280bc/.sandbox/no_write_rescue.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/opencode.raw.stdout",
+          "bytes": 230382,
+          "sha256": "7046b261c359716333550a717f3742085800b578d8ac4be14aa032a3078a6fce",
+          "lines": 110,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "7b0280bc/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "7b0280bc/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/solver.events.jsonl",
+          "bytes": 34819,
+          "sha256": "c0bbf1856f09329f06dde548f12c50b0a3865b80cec07c4d05afdd5c5771d86d",
+          "lines": 21,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 21,
+          "step_starts": 6,
+          "step_finishes": 6,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "7b0280bc/.sandbox/opencode.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/training_repl_journal.jsonl",
+          "bytes": 83592,
+          "sha256": "a98114f3270984a7fdee143aec332e5b730953c3f6f5bd2c178e0aad4a67d5d6",
+          "lines": 18,
+          "relative_path": "training_repl_journal.jsonl",
+          "role": "training_repl_journal",
+          "json_parse_error_lines": [],
+          "first_record_type": null,
+          "last_record_type": null,
+          "record_count": 18
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 2,
+        "event_count": 131,
+        "tool_use_count": 43,
+        "token_total": 966937,
+        "timestamp_span_seconds": 497.046
+      },
+      "root_trace": {
+        "steps": 6,
+        "step_finish_count": 6,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.296,
+          "tokens": 7032,
+          "input_tokens": 6984,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/autonomous-artifact-contract.txt",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.367,
+          "tokens": 7654,
+          "input_tokens": 7524,
+          "output_tokens": 130
+        },
+        "event_count": 21,
+        "event_types": {
+          "step_start": 6,
+          "tool_use": 9,
+          "step_finish": 6
+        },
+        "tool_counts": {
+          "bash": 4,
+          "read": 5
+        },
+        "finish_reasons": {
+          "tool-calls": 6
+        },
+        "tool_statuses": {
+          "completed": 9
+        },
+        "tokens_total": 64610
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "f931b4a8",
+      "scratch_status": "available",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8",
+      "http_request_sequences": [
+        1430,
+        1431,
+        1433
+      ],
+      "http_request_kind_counts": {
+        "root": 3
+      },
+      "http_request_kind_sequences": {
+        "root": [
+          1430,
+          1431,
+          1433
+        ]
+      },
+      "http_request_count": 3,
+      "http_complete_count": 2,
+      "http_partial_count": 1,
+      "http_partial_requests": [
+        {
+          "sequence": 1433,
+          "kind": "root",
+          "duration_seconds": 2.9402687549591064,
+          "error": "BrokenPipeError: [Errno 32] Broken pipe",
+          "bytes": 13122,
+          "sha256": "c84b2f088deb77637b165ea6677a15b643a9d16df576e88b381942c12fdfb5d9",
+          "hash_matches_result": true
+        }
+      ],
+      "scratch_file_count": 24,
+      "scratch_total_bytes": 1943562,
+      "scratch_manifest_sha256": "cacb6a28f99714a81f7e754766721309cdbb7d9d9b0a7e569a32934ab524bb7d",
+      "trace_files": [
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8/.sandbox/opencode.events.jsonl",
+          "bytes": 23578,
+          "sha256": "a5238e78931fb2e528191b442fea511d608a18f045347d38a349ce22545ef6da",
+          "lines": 9,
+          "relative_path": ".sandbox/opencode.events.jsonl",
+          "role": "opencode_trace",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 9,
+          "step_starts": 2,
+          "step_finishes": 2,
+          "tail_missing_step_finish": false
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8/.sandbox/opencode.raw.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.raw.stderr",
+          "role": "opencode_raw_stderr",
+          "duplicate_of": "7b0280bc/.sandbox/solver.stderr.log"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8/.sandbox/opencode.raw.stdout",
+          "bytes": 23578,
+          "sha256": "a5238e78931fb2e528191b442fea511d608a18f045347d38a349ce22545ef6da",
+          "lines": 9,
+          "relative_path": ".sandbox/opencode.raw.stdout",
+          "role": "opencode_raw_stdout",
+          "duplicate_of": "f931b4a8/.sandbox/opencode.events.jsonl"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8/.sandbox/opencode.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/opencode.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "f931b4a8/.sandbox/opencode.raw.stderr"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8/.sandbox/solver.events.jsonl",
+          "bytes": 23578,
+          "sha256": "a5238e78931fb2e528191b442fea511d608a18f045347d38a349ce22545ef6da",
+          "lines": 9,
+          "relative_path": ".sandbox/solver.events.jsonl",
+          "role": "root_solver",
+          "json_parse_error_lines": [],
+          "first_record_type": "step_start",
+          "last_record_type": "step_finish",
+          "record_count": 9,
+          "step_starts": 2,
+          "step_finishes": 2,
+          "tail_missing_step_finish": false,
+          "duplicate_of": "f931b4a8/.sandbox/opencode.raw.stdout"
+        },
+        {
+          "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_f931b4a8/.sandbox/solver.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "lines": 0,
+          "relative_path": ".sandbox/solver.stderr.log",
+          "role": "trace_aux",
+          "duplicate_of": "f931b4a8/.sandbox/opencode.stderr.log"
+        }
+      ],
+      "unique_event_summary": {
+        "event_log_sha_count": 1,
+        "event_count": 9,
+        "tool_use_count": 5,
+        "token_total": 13038,
+        "timestamp_span_seconds": 3.295
+      },
+      "root_trace": {
+        "steps": 2,
+        "step_finish_count": 2,
+        "last_event_type": "step_finish",
+        "json_parse_error_lines": [],
+        "first_round": {
+          "tools": [
+            {
+              "tool": "bash",
+              "summary": "ls -la /workspace",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.205,
+          "tokens": 6210,
+          "input_tokens": 6162,
+          "output_tokens": 48
+        },
+        "second_round": {
+          "tools": [
+            {
+              "tool": "read",
+              "summary": "/workspace/solver.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/arc_data.json",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/tests.py",
+              "status": "completed"
+            },
+            {
+              "tool": "read",
+              "summary": "/workspace/README.md",
+              "status": "completed"
+            }
+          ],
+          "reason": "tool-calls",
+          "duration_seconds": 0.216,
+          "tokens": 6828,
+          "input_tokens": 6702,
+          "output_tokens": 126
+        },
+        "event_count": 9,
+        "event_types": {
+          "step_start": 2,
+          "tool_use": 5,
+          "step_finish": 2
+        },
+        "tool_counts": {
+          "bash": 1,
+          "read": 4
+        },
+        "finish_reasons": {
+          "tool-calls": 2
+        },
+        "tool_statuses": {
+          "completed": 5
+        },
+        "tokens_total": 13038
+      },
+      "rlm_summary": null,
+      "solver_done_present": false
+    },
+    {
+      "task_id": "6ffbe589",
+      "scratch_status": "missing",
+      "scratch_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_6ffbe589",
+      "http_request_sequences": [],
+      "http_request_kind_counts": {},
+      "http_request_kind_sequences": {},
+      "http_request_count": 0,
+      "http_complete_count": 0,
+      "http_partial_count": 0,
+      "http_partial_requests": [],
+      "scratch_file_count": 0,
+      "scratch_total_bytes": 0,
+      "scratch_manifest_sha256": null,
+      "trace_files": [],
+      "root_trace": null,
+      "rlm_summary": null,
+      "solver_done_present": false
+    }
+  ],
+  "aggregate_unique_event_review": {
+    "canonical_event_log_bytes_excluding_exact_duplicates": 3119095,
+    "canonical_event_count": 2274,
+    "canonical_tool_use_count": 720,
+    "canonical_token_total": 16537795,
+    "canonical_event_log_unique_sha_count": 28
+  }
+}

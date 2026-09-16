@@ -1,0 +1,12 @@
+{
+  "attempted_unix": 1789498082.289574,
+  "browser_observation": "The in-app browser connection could not be established through the required browser skill path.",
+  "displayed_model_verified": false,
+  "message_sent": false,
+  "next_action": "Retain the frozen packet and retry once after the browser surface is available; continue local evidence work meanwhile.",
+  "packet_manifest_path": "docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/manifest.json",
+  "packet_manifest_sha256": "03002b648859b0bda00f69f97186faeed2d3348fa2c75417a90cdf5811a3abdf",
+  "schema": "gpt6-pro-review-receipt-v1",
+  "status": "review_pending_browser_unavailable",
+  "substitute_model_used": false
+}

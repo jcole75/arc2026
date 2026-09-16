@@ -1,0 +1,90 @@
+{
+  "capture_method": "DOM assistant-message innerText",
+  "conversation_url": "https://chatgpt.com/c/6aa8b7a4-8d08-83e9-8b41-e49451c9db1a",
+  "created_unix": 1789441743.9863405,
+  "displayed_model_evidence": "ChatGPT composer selector displayed 6 Pro before submission; response state displayed Pro thinking",
+  "displayed_model_verified": true,
+  "displayed_work_time": "12m 48s",
+  "effective_payload_audit_path": "docs/experiments/opencode_c15_compaction_effective_payload_20260914.json",
+  "effective_payload_audit_sha256": "a5d86a439a8f1a2d1014a7e84d71939e2be23997b139cc41d403adee433147dc",
+  "effective_payload_audit_timing": "label-free live audit before matched outcome sealed; regenerate after terminal",
+  "known_usage": null,
+  "next_review_phase": "results_adjudication_after_both_runs_seal",
+  "packet": "/home/jcole75/arc2026/docs/experiments/gpt6_pro_source_first_compaction_arcgentica_packet_20260914.md",
+  "packet_path": "docs/experiments/gpt6_pro_source_first_compaction_arcgentica_packet_20260914.md",
+  "packet_sha256": "f75d7022870c6c50614b628d7bd1f427721cea7b69b13724215d7c007a47a9d3",
+  "primary_reconciliation_path": "docs/experiments/gpt6_pro_compaction_arcgentica_primary_reconciliation_20260914.md",
+  "primary_reconciliation_sha256": "3ad6002b2dea5a84a6c11666ed955c3633044ad653fe7bb0484d657f38400ce9",
+  "reason": "GPT-6 Pro access succeeded; source-first response captured from the verified Pro conversation.",
+  "received_unix": 1789442882.13,
+  "requested_model": "GPT-6 Pro",
+  "requested_stage": "source-first",
+  "response_chars": 28519,
+  "response_path": "docs/experiments/gpt6_pro_source_first_compaction_arcgentica_response_20260914.md",
+  "response_sha256": "f83d4588729163f81733bbc9ea50341e28f51c0122ea5b12190770258122d209",
+  "results_disclosed_before_source_review": false,
+  "schema": "gpt6-pro-review-receipt-v2",
+  "source_contract_check_path": "docs/experiments/arcgentica_qwen38_source_contract_check_20260914.json",
+  "source_findings_reconciled": true,
+  "source_manifest": [
+    {
+      "line_end": 270,
+      "line_start": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1_prepared/bundle/scripts/qwen38_compaction_routing.py",
+      "sha256": "56c3e1800ea449ddbdcf944c7acdf1d7c535753212f3cb453c4c661f99c357ff",
+      "title": "Compaction routing implementation"
+    },
+    {
+      "line_end": 4250,
+      "line_start": 4148,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1_prepared/bundle/scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "8f2b2ca37362e394c145f457fb8ba815b80ac4b4bfe5248f0e7ae8252803ccc7",
+      "title": "Compaction caller and workspace staging"
+    },
+    {
+      "line_end": 124,
+      "line_start": 1,
+      "path": "/home/jcole75/arc2026/scripts/prepare_opencode_c15_default_compaction_pair_20260914.py",
+      "sha256": "069124b5048eb5a6071821e7bd9186d1df7e9a2b9ea88b642525283f68182306",
+      "title": "Frozen pair preparation"
+    },
+    {
+      "line_end": 135,
+      "line_start": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/arcgentica/arc_agent/agent.py",
+      "sha256": "c3705d1b09ed63dd15a7074fda93ad6d63ecda4e581f58b6fa7f3c4d62b80951",
+      "title": "Arcgentica recursive agent wrapper"
+    },
+    {
+      "line_end": 84,
+      "line_start": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/arcgentica/arc_agent/prompts.py",
+      "sha256": "8b1e99a2a664e4337a7a24863075f06558f8f48a5c6934af20bb5473e0aa4053",
+      "title": "Arcgentica prompts"
+    },
+    {
+      "line_end": 205,
+      "line_start": 55,
+      "path": "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/arcgentica/solve.py",
+      "sha256": "b5b84a136b863cd09c0cf4960108fce4fc6917f2d0d3a4a90bfe68752167e35b",
+      "title": "Arcgentica attempt caller and verifier"
+    },
+    {
+      "line_end": 111,
+      "line_start": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/run_pilot.py",
+      "sha256": "f051df6b3d0899c3ff6a02e42b58d703ab4564df2a66ad296b9ec14d33e94295",
+      "title": "Label-safe bounded pilot runner"
+    },
+    {
+      "line_end": 60,
+      "line_start": 1,
+      "path": "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/run_remote.sh",
+      "sha256": "d4bfa5f78bcc86cf7aa6924eaeadf7a7813cd15273ccd85e724806c187471ce1",
+      "title": "Container and serving boundary"
+    }
+  ],
+  "status": "source_review_complete",
+  "submitted_unix": 1789442002.4825704,
+  "updated_unix": 1789444414.5590627
+}

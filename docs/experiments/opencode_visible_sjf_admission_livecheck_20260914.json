@@ -1,0 +1,64 @@
+{
+  "bundle_challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "caveat": "Live checkpoint only. Rank 16 completion verifies replacement admission but not a score-time gain; no task labels or outcomes were used to order jobs.",
+  "control_first15": [
+    "a395ee82",
+    "247ef758",
+    "38007db0",
+    "cbebaa4b",
+    "d35bdbdc",
+    "c7f57c3e",
+    "62593bfd",
+    "269e22fb",
+    "135a2760",
+    "80a900e0",
+    "8b7bacbf",
+    "71e489b6",
+    "136b0064",
+    "7666fa5d",
+    "53fb4810"
+  ],
+  "control_job_order": "challenge",
+  "control_records_sha256": "c5626d854c4e26c60744443d4fc2b9f0bf67dc0941fba613a6776b551996b7ba",
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+  "current_completed_tasks": 7,
+  "current_host_score_submission_sha256": "6f2b6738011178abb1c915511017e98b148230374ea5201b7684e49b4d3ecb33",
+  "current_host_top2_hits": 5,
+  "frozen_scheduler_source_sha256": {
+    "scripts/run_nvarc_opencode_fallback.py": "d6f2b3b35a3955707b84f0299f7f33a0d034c2240a5fa574dfb610d71272dde7",
+    "src/modules/nvarc_opencode_ensemble.py": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"
+  },
+  "full_challenge_source_sha256": "b4a3d93f73681889d2a4cdceed097eabd02468f7c31e310b1bcaf4af6106f09e",
+  "labels_used_only_in_host_score": true,
+  "observed_unix": 1789369441.5386932,
+  "returned_after_initial15": [
+    {
+      "admission_rank": 16,
+      "task_id": "58f5dbd5"
+    }
+  ],
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_visible_sjf_20260914_v1",
+  "same_30_task_set": true,
+  "schema": "opencode-visible-sjf-admission-livecheck-v1",
+  "status": "live_interim",
+  "treatment_first15": [
+    "78332cb0",
+    "7b5033c1",
+    "d35bdbdc",
+    "4c3d4a41",
+    "136b0064",
+    "f931b4a8",
+    "31f7f899",
+    "7666fa5d",
+    "247ef758",
+    "271d71e2",
+    "53fb4810",
+    "446ef5d2",
+    "45a5af55",
+    "135a2760",
+    "6ffbe589"
+  ],
+  "treatment_job_order": "visible-sjf",
+  "treatment_records_sha256": "87ed234c000d0153426425483e198762491aae3a184c7322f68ab4cd52e4e753",
+  "visible_cost_sorted": true
+}

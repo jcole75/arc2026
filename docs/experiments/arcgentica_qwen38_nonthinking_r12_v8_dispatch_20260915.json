@@ -1,0 +1,12 @@
+{
+  "dispatched_unix": 1789448732,
+  "external_budget_seconds": 900,
+  "query_labels_deployed": false,
+  "remote_archive": "/lambda/nfs/east-3/arc2026-drm/runs/arcgentica_qwen38_nvfp4_80a900e0_nonthinking_r12_20260915_v8",
+  "remote_bundle": "/tmp/arcgentica_qwen38_nvfp4_80a900e0_nonthinking_r12_20260915_v8",
+  "result_path": "docs/experiments/arcgentica_qwen38_nonthinking_r12_v8_result_20260915.json",
+  "run_id": "arcgentica_qwen38_nvfp4_80a900e0_nonthinking_r12_20260915_v8",
+  "schema": "arcgentica-nonthinking-r12-dispatch-v1",
+  "status": "completed",
+  "unit": "arcgentica-qwen38-nonthinking-r12-v8.service"
+}

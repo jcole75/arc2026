@@ -1,0 +1,64 @@
+{
+  "first_request_sources": {
+    "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1": {
+      "first_user_sha256": "4884a70cc442a10245882a8d57183cf0aa9301ac16515a97215b2af52193b14c",
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1/text/http_capture/000001_post_2e3b96fc12/request.body",
+      "sha256": "2e9164efdf4f009c1333697c184bfe1ec136f60626adfe9416b86291c2037820"
+    },
+    "opencode_rlm27_ctx65k_n30_c15_visible_sjf_seed20260912_20260914_v1": {
+      "first_user_sha256": "74eb6127797bd03bbb1cbd275801af068cd4b707240b498f85bbff80a313a871",
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_visible_sjf_seed20260912_20260914_v1/text/http_capture/000001_post_2e3b96fc12/request.body",
+      "sha256": "933025cb0b0a34e42400de42ee40d8bc89ec3be5100b7f43578a734fea92f1eb"
+    }
+  },
+  "run_ids": [
+    "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+    "opencode_rlm27_ctx65k_n30_c15_visible_sjf_seed20260912_20260914_v1"
+  ],
+  "schema": "opencode-visible-sjf-seed3-forwarded-payload-v1",
+  "scope_limit": "First captured root request at the OpenCode-to-proxy boundary. Different task order changes first user content. Full run traffic and terminal scores require separate review.",
+  "server_identity": {
+    "docker_image_id": "sha256:2c211a1273b48e8929f893b267aeb1509e6b84654cdbde1bad56d79e3964224d",
+    "model_id": "qwen38-nvfp4",
+    "mounts": [
+      {
+        "destination": "/models/Qwen3.8-27B-NVFP4",
+        "source": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4"
+      }
+    ],
+    "source_container": "qwen38-nvfp4-opencode-taskgroup-c30"
+  },
+  "settings": {
+    "chat_template_kwargs": null,
+    "max_tokens": 32000,
+    "model": "qwen38-nvfp4",
+    "stream": true,
+    "temperature": null,
+    "top_p": null
+  },
+  "status": "first_root_request_interface_matched_not_terminal_score",
+  "system_characters": 9876,
+  "system_sha256": "c06e4f1cf85f0df6643e00a66234bad8a39a549b86c9d6f5a19ddda6fc81d109",
+  "tool_names": [
+    "bash",
+    "edit",
+    "glob",
+    "grep",
+    "read",
+    "skill",
+    "task",
+    "todowrite",
+    "write"
+  ],
+  "tool_schema_sha256": {
+    "bash": "44982d8bcd443a8d68da9d50e4d9bce8fecf23055043a9e5d5f5846c9dc6ea6b",
+    "edit": "985013c39e06d45bf4ab0087d358a33f4b90870790937be349b2228c7ddb8b73",
+    "glob": "ccc6d45b1254fe91cc45b864be55a8b49afc2ec7c2556418bed3411d290a9675",
+    "grep": "8f820776973d327ae29e83efb6886e70194f4fd7ae3765717888e5cf4a516c12",
+    "read": "741660709a3538b1d55503f8228a1bfa6cbcdc75e6be2d8370f1e2d0e5c79394",
+    "skill": "bc76d67e44e6af9f382a17867499bcf8912cb69c9f8e59ddcbf607c174e977ac",
+    "task": "76b4a600bbbf64fc234e7127ed6310a425c677034718c5db8dd8dba403bbb9fd",
+    "todowrite": "c091aa1eea476f9956242a34159fe58323284af4b3ddd981d62d497a706e88d8",
+    "write": "24177aedbd3837a810bf95418d7ba2bc281ad6ce90b97b9d3915321eed078914"
+  }
+}

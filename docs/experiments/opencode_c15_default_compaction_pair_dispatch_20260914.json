@@ -1,0 +1,18 @@
+{
+  "rows": [
+    {
+      "dispatch": "",
+      "predecessor": "opencode_rlm27_public_shared3_micro12_20260914_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1",
+      "unit": "arc-c15-default-compaction-seed20260910-20260914.service"
+    },
+    {
+      "dispatch": "",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_matched_compaction_seed20260910_20260914_v1",
+      "unit": "arc-c15-matched-compaction-seed20260910-20260914.service"
+    }
+  ],
+  "schema": "opencode-c15-default-compaction-pair-dispatch-v1",
+  "status": "queued"
+}

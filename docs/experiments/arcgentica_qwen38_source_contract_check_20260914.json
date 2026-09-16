@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "attempt_json_write_is_nonatomic": true,
+    "attempt_return_lines_in_finally": [
+      166,
+      197
+    ],
+    "attempt_returns_from_finally": true,
+    "bundle_cleanup_runs_after_release_timestamp": true,
+    "bundle_release_timestamp_precedes_archive_copy": true,
+    "external_3600_second_timeout_present": true,
+    "fresh_serialized_transform_subprocess_used": true,
+    "local_observer_uses_canonical_grid_contract": true,
+    "pilot_exports_one_attempt": true,
+    "pilot_nonempty_output_heuristic_present": true,
+    "root_is_reserved_in_agent_list_before_spawn": true,
+    "two_total_agents_leave_at_most_one_child": true
+  },
+  "decision": "Preserve the already-frozen six-task pilot. Treat its outer timeout and host observer as authoritative. Repair cancellation, lifecycle receipts, canonical validation, and atomic prediction persistence before any larger Arcgentica run.",
+  "frozen_bundle_manifest_sha256": "f6f9dc97461f066bf90f39a56323b4f392afe210bcb9928ff2cbfb6d30c3faeb",
+  "model_calls": 0,
+  "query_labels_loaded": false,
+  "schema": "arcgentica-qwen38-source-contract-check-v1",
+  "source_sha256": {
+    "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/arcgentica/arc_agent/agent.py": "c3705d1b09ed63dd15a7074fda93ad6d63ecda4e581f58b6fa7f3c4d62b80951",
+    "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/arcgentica/solve.py": "b5b84a136b863cd09c0cf4960108fce4fc6917f2d0d3a4a90bfe68752167e35b",
+    "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/run_pilot.py": "f051df6b3d0899c3ff6a02e42b58d703ab4564df2a66ad296b9ec14d33e94295",
+    "/media/jcole75/8T/arc2026-runs/arcgentica_qwen38_nvfp4_public6_c6_a2_20260914_v3_prepared/bundle/run_remote.sh": "d4bfa5f78bcc86cf7aa6924eaeadf7a7813cd15273ccd85e724806c187471ce1",
+    "scripts/dispatch_arcgentica_qwen38_pilot_20260914.py": "c458adf206ccdf332da28aec157b2c552cab936d7b40637e30fa055c56a57a1b",
+    "scripts/observe_arcgentica_qwen38_pilot_20260914.py": "19b97fdfc8a6de6d514bacaa77a4bc6e5fbd3ab1e0748773d2eacf9282d26bb7"
+  },
+  "status": "source_contracts_checked_before_frozen_pilot"
+}

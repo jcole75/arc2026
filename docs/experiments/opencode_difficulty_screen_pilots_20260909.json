@@ -2,10 +2,24 @@
   "excluded_artifacts": [
     {
       "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909_direct",
-      "reason": "Separate direct-response attempt recorded connection refused for all 15 tasks; excluded from the four completed screens and from any conclusion."
+      "reason": "Separate direct-response attempt failed before inference due CLI misuse and connection refusal; excluded from the completed screen comparison and from any conclusion. Its owned server startup/lifecycle is reported as wasted infrastructure cost."
     }
   ],
-  "generated_unix": 1788967370.6067886,
+  "failed_infrastructure_attempts": [
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909_direct",
+      "model_inference_occurred": false,
+      "reason": "CLI intervention failure before inference; the pilot was invoked with the wrong mode/unsupported flag and all 15 requests saw connection refused.",
+      "replacement": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909_direct_retry1",
+      "run_attempt_seconds": 1.526749610900879,
+      "server_launch_unix": 1788967124.0771172,
+      "server_lifecycle_seconds": 51.83678317070007,
+      "server_ready_unix": 1788967165.187326,
+      "server_startup_seconds": 41.11020874977112,
+      "server_stopped_unix": 1788967175.9139004
+    }
+  ],
+  "generated_unix": 1788967553.5303395,
   "panel": {
     "path": "/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909/challenges.json",
     "query_count": 20,
@@ -256,8 +270,78 @@
         "prompt_tokens_lower_bound": 78831,
         "total_tokens_lower_bound": 140271
       }
+    },
+    {
+      "artifact_root": "/media/jcole75/8T/arc2026-runs/opencode_local9b_judge27_screen_development15_20260909_direct_retry1",
+      "concurrency": 4,
+      "config_sampling": {
+        "enable_thinking": false,
+        "max_tokens": 4096,
+        "temperature": 0.6,
+        "top_p": 0.95
+      },
+      "config_sha256": "69ada2b918f21fd1e6d24ae2356095eafa058fa9fab24f35156db141a8621b6b",
+      "coverage": {
+        "duplicate_task_ids": [],
+        "expected_task_count": 15,
+        "missing_task_ids": [],
+        "query_count": 20,
+        "receipt_count": 15,
+        "unexpected_task_ids": [],
+        "unique_task_count": 15
+      },
+      "errors": {
+        "None": 13,
+        "response content is not JSON: Invalid control character at: line 4 column 5077 (char 5136)": 1,
+        "rule_hypothesis must be a brief nonempty string": 1
+      },
+      "id": "local9b_direct_retry1",
+      "kind": "local9b_judge",
+      "label": "local 9B judge, direct response, thinking disabled",
+      "model": "qwen35-9b-local-triage",
+      "raw_response_finish_reasons": {
+        "stop": 15
+      },
+      "receipt_finish_reasons": {
+        "stop": 15
+      },
+      "reference_hardware": "GH200",
+      "reference_model": "qwen38-nvfp4",
+      "seed": 20260909,
+      "shadow_flags": {
+        "query_outputs_read": false,
+        "shadow_only": true,
+        "solver_code_executed": false,
+        "sorting_or_routing": false
+      },
+      "status_counts": {
+        "abstain": 2,
+        "complete": 13
+      },
+      "summary_sha256": "ec1007e72dde199b3b11cda7499dbf6d457434ddcc319e28fc9766b9b8578190",
+      "task_budget_seconds": 1050.2663223743439,
+      "timing": {
+        "finished_unix": 1788967413.2460573,
+        "max_task_seconds": 22.708598375320435,
+        "mean_task_seconds": 14.408065223693848,
+        "min_task_seconds": 7.834459543228149,
+        "runner_seconds": 65.10696864128113,
+        "server_launch_to_runner_finish_seconds": 68.25806593894958,
+        "server_launch_unix": 1788967344.9879913,
+        "server_lifecycle_seconds": 73.54748272895813,
+        "server_runner_start_seconds": 3.151097297668457,
+        "server_startup_attribution": "separate local server startup; retry followed the failed direct attempt and was page-cache-warmed, not a cold-start measurement",
+        "server_stopped_unix": 1788967418.535474,
+        "started_unix": 1788967348.1390886,
+        "sum_task_seconds": 216.12097835540771
+      },
+      "token_lower_bounds": {
+        "completion_tokens_lower_bound": 5953,
+        "prompt_tokens_lower_bound": 78756,
+        "total_tokens_lower_bound": 84709
+      }
     }
   ],
   "schema": "opencode-difficulty-screen-pilot-report-v1",
-  "scope": "Four completed label-safe development15 difficulty screens; no solver execution, query labels, scoring, or routing."
+  "scope": "Five completed label-safe development15 difficulty screens; no solver execution, query labels, scoring, or routing."
 }

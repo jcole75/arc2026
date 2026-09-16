@@ -1,0 +1,28 @@
+{
+  "affected_interpretation": {
+    "allocation_challenge_seed20260917": "18/43 = 41.9% Kaggle-equivalent top-2; 13.50/30 is task-macro diagnostic only",
+    "allocation_reverse_random_seed20260918": "17/43 = 39.5% Kaggle-equivalent top-2; 12.33/30 is task-macro diagnostic only"
+  },
+  "authoritative_source": {
+    "retrieved_date": "2026-09-15",
+    "rule": "Each task test output scores 1 when either prediction matches; final accuracy divides total correct task test outputs by total task test outputs.",
+    "section": "Evaluation",
+    "url": "https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/overview/abstract"
+  },
+  "canonical_local_metrics": {
+    "kaggle_top1": "top1_hits / query_count",
+    "kaggle_top2": "top2_hits / query_count",
+    "task_macro_diagnostic": "sum(task_hits / task_query_count) / task_count"
+  },
+  "dashboard_change": "Recent results and leaderboard explicitly label the primary score as Kaggle top-1/top-2 outputs; task-macro values remain diagnostic in current-run details.",
+  "historical_field_warning": "The local API fields official_top1_points and official_top2_points contain task-macro diagnostic point sums. They are retained for compatibility but must not be described as the Kaggle metric.",
+  "preregistration_clarification": {
+    "path": "docs/experiments/opencode_c15_multi_only_compact_skill_preregistration_20260915.json",
+    "primary_endpoint_unchanged": "top2 correct outputs per actual charged hour is the Kaggle-aligned endpoint",
+    "secondary_wording_correction": "The preregistered phrase official-equivalent task points means task-macro diagnostic points only; it is not the competition score."
+  },
+  "query_labels_deployed": false,
+  "schema": "opencode-arc2026-metric-definition-correction-v1",
+  "status": "authoritative_metric_verified_dashboard_corrected",
+  "verified_unix": 1789502786.5397286
+}

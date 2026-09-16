@@ -1,0 +1,64 @@
+{
+  "arc_data_loaded": false,
+  "created_unix": 1789450182.4085171,
+  "error": {
+    "message": "[Errno 2] No such file or directory: '/tmp/opencode-root-policy-a8jqbqw2/project/route.jsonl'",
+    "type": "FileNotFoundError"
+  },
+  "gpu_calls": false,
+  "opencode": {
+    "path": "/home/jcole75/.opencode/bin/opencode",
+    "sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99"
+  },
+  "opencode_log_tail": "Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.\nopencode server listening on http://127.0.0.1:40643\n",
+  "provider_requests": [
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "max_tokens": 1024,
+      "model": "solver",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    }
+  ],
+  "query_labels_loaded": false,
+  "schema": "opencode-native-compaction-root-policy-probe-v1",
+  "status": "ERROR",
+  "synthetic_only": true
+}

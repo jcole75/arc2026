@@ -1,0 +1,130 @@
+{
+  "arc_replacement_sha256": "e2429776cbde47010ceed644716e9426db4e258e9727789da1f3d37d56e9b5ae",
+  "coverage_sha256": "1ec9cef0d5232b964927b0866a35b115f8e700d4743c4c650b8ee4d8dbb4502f",
+  "current_arc_replacement_forwarded_sequences": [],
+  "current_default_forwarded_sequences": [
+    410,
+    425
+  ],
+  "default_continuation_sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+  "limits": "Only the selected task/session and its 11 recorded requests were checked. The default text reaching the model does not establish that replacing it would increase official score or reduce charged time.",
+  "native_compaction_continue_plan_flag": false,
+  "plan_sha256": "207c8b1a1dcc74a44ff79a6719f1212e813d0ad4a8b93f79381842a7745076a7",
+  "requests": [
+    {
+      "last_content_sha256": "be8f47e32ad8755dcf57e80b3352245f18726bcc5886a309cf3fe213d853be65",
+      "last_role": "user",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 2,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000006_post_2e3b96fc12/request.body",
+      "request_sha256": "bd46a2053c3c11ca5fb2e5d81948cc79ebc1e00d0d407f57c205326a3e11e104",
+      "sequence": 6
+    },
+    {
+      "last_content_sha256": "215817164ab3cf25cdbc25afbe2282e0ee6f1fe282c5309f6b02e6d77f6bebf8",
+      "last_role": "tool",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 6,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000026_post_2e3b96fc12/request.body",
+      "request_sha256": "1b17a568fa92276db57d1ed6f8f8fa0db25adbc918b1c03b473660b81a3eb048",
+      "sequence": 26
+    },
+    {
+      "last_content_sha256": "3d52360d612bc42639ccc1d1a8143ec102365e6dfa39ad5ad89e6da5fc94b38d",
+      "last_role": "tool",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 8,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000038_post_2e3b96fc12/request.body",
+      "request_sha256": "9cbc12f7cd1df3cfc26e069762bf2a873a37c9bcded950fd4e755a800ad54d7e",
+      "sequence": 38
+    },
+    {
+      "last_content_sha256": "c7752b789b3fc1afe02e54af3e36018c1a46a42273aaa7e52f1068e89c0ec165",
+      "last_role": "tool",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 10,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000059_post_2e3b96fc12/request.body",
+      "request_sha256": "052b151511c3d7f848a8d505fb86ca8eca2530868f25888bfb4135f7e3cb18bd",
+      "sequence": 59
+    },
+    {
+      "last_content_sha256": "a47ff314d2ba66c1903c12b004f21fc32c6270bfc505946e24c89a8148f63dd1",
+      "last_role": "tool",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 13,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000140_post_2e3b96fc12/request.body",
+      "request_sha256": "8df049b31dc7e78717d4eaf007f4fe86176af0088a046071a7e5599114b4951d",
+      "sequence": 140
+    },
+    {
+      "last_content_sha256": "f133101c893cd7fe6d97848eeb2457b942d71478e4ef65bd23e202cbc623a0c5",
+      "last_role": "tool",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 15,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000147_post_2e3b96fc12/request.body",
+      "request_sha256": "2c7ba1ec80c85ff9e1626da5ee37228dc3e8c3893b441624f0a834e6216587a5",
+      "sequence": 147
+    },
+    {
+      "last_content_sha256": "9dcbdfa72e8b69a8d19e09d6c766411fa71dba372458f3c47bdc48f850bcd24f",
+      "last_role": "user",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 2,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000392_post_2e3b96fc12/request.body",
+      "request_sha256": "ba8840ea006350387d1a8ef0e4c670252d13d9156a4fccc305327895273af13c",
+      "sequence": 392
+    },
+    {
+      "last_content_sha256": "9dcbdfa72e8b69a8d19e09d6c766411fa71dba372458f3c47bdc48f850bcd24f",
+      "last_role": "user",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 2,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000394_post_2e3b96fc12/request.body",
+      "request_sha256": "ba8840ea006350387d1a8ef0e4c670252d13d9156a4fccc305327895273af13c",
+      "sequence": 394
+    },
+    {
+      "last_content_sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+      "last_role": "user",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": true,
+      "message_count": 21,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000410_post_2e3b96fc12/request.body",
+      "request_sha256": "ebc5119f85ca7716ea228bb5d8ea5a9c37d0ff1a9c71c8207f628f34cadc0139",
+      "sequence": 410
+    },
+    {
+      "last_content_sha256": "9dcbdfa72e8b69a8d19e09d6c766411fa71dba372458f3c47bdc48f850bcd24f",
+      "last_role": "user",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": false,
+      "message_count": 2,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000413_post_2e3b96fc12/request.body",
+      "request_sha256": "ba8840ea006350387d1a8ef0e4c670252d13d9156a4fccc305327895273af13c",
+      "sequence": 413
+    },
+    {
+      "last_content_sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+      "last_role": "user",
+      "last_user_is_arc_replacement": false,
+      "last_user_is_default_continuation": true,
+      "message_count": 9,
+      "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000425_post_2e3b96fc12/request.body",
+      "request_sha256": "496b6d13e4f62c62826c1360bf43df957c718d6c61aeeaec7c0e0c9d5b489bb9",
+      "sequence": 425
+    }
+  ],
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+  "schema": "opencode-native-continuation-wire-check-v1",
+  "session_id": "ses_f60480afbffeU8dZelw0g8dhPd",
+  "status": "selected_case_default_forwarded_plugin_off",
+  "task_id": "136b0064"
+}

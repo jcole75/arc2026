@@ -1,0 +1,40 @@
+{
+  "charged_seconds": 349,
+  "decision": "test_explicit_nonthinking_interface_on_same_posthoc_task_before_abandoning_arcgentica",
+  "finding": "The second provider call genuinely generated exactly 16,384 completion tokens, returned finish_reason=length, contained 32,064 characters only in the reasoning field and no content, so Agentica correctly raised its cap error and discarded no completed executable response.",
+  "mechanism": "Qwen remained in thinking through the whole capped second round instead of emitting a code block or FinalSolution.",
+  "query_labels_deployed": false,
+  "responses": [
+    {
+      "capture": "1789448012226581838-10-4",
+      "content_chars": 734,
+      "finish_reason": "stop",
+      "reasoning_chars": 175,
+      "sha256": "e0a26aba44c72d02ee11bbbac54dd14f84fc68af4ee85ec510febe2790e3593e",
+      "usage": {
+        "completion_tokens": 261,
+        "prompt_tokens": 4324,
+        "prompt_tokens_details": null,
+        "total_tokens": 4585
+      }
+    },
+    {
+      "capture": "1789448015494495757-10-4",
+      "content_chars": 0,
+      "finish_reason": "length",
+      "reasoning_chars": 32064,
+      "sha256": "35bdab2c147cceaf1119fb423d917e47c7a082a303254fa0f0b7d39fcbe11a2b",
+      "usage": {
+        "completion_tokens": 16384,
+        "prompt_tokens": 12154,
+        "prompt_tokens_details": null,
+        "total_tokens": 28538
+      }
+    }
+  ],
+  "run_id": "arcgentica_qwen38_nvfp4_80a900e0_terminal_capture_20260915_v6",
+  "schema": "arcgentica-terminal-capture-result-v1",
+  "status": "sealed_contract_diagnostic",
+  "top2_hits": 0,
+  "valid_outputs": 0
+}

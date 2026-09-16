@@ -1,0 +1,205 @@
+{
+  "schema": "opencode-repair-by-query-count-retrospective-v1",
+  "scope": {
+    "panel": "exposed ARC-AGI-2 public evaluation public30",
+    "same_seed_and_order": true,
+    "labels_used_host_side_after_runs_only": true,
+    "active_scheduler_input": false,
+    "interpretation_limit": "The repair-disabled arm changes completion/admission and stochastic trajectories. Matched rows are descriptive, not per-task counterfactual effects."
+  },
+  "arms": {
+    "full_repair": {
+      "task_count": 30,
+      "query_count": 43,
+      "returned_tasks": 16,
+      "correct_top2_outputs": 15,
+      "by_query_count": {
+        "1": {
+          "query_count": 1,
+          "returned_tasks": 10,
+          "correct_top2_outputs": 6,
+          "summed_task_seconds": 12489.59,
+          "summed_repair_seconds": 5069.07,
+          "tasks_with_repair": 7
+        },
+        "2": {
+          "query_count": 2,
+          "returned_tasks": 5,
+          "correct_top2_outputs": 9,
+          "summed_task_seconds": 7853.37,
+          "summed_repair_seconds": 5198.85,
+          "tasks_with_repair": 2
+        },
+        "3": {
+          "query_count": 3,
+          "returned_tasks": 1,
+          "correct_top2_outputs": 0,
+          "summed_task_seconds": 1693.35,
+          "summed_repair_seconds": 867.92,
+          "tasks_with_repair": 1
+        }
+      }
+    },
+    "repair_disabled": {
+      "task_count": 30,
+      "query_count": 43,
+      "returned_tasks": 29,
+      "correct_top2_outputs": 5,
+      "by_query_count": {
+        "1": {
+          "query_count": 1,
+          "returned_tasks": 18,
+          "correct_top2_outputs": 3,
+          "summed_task_seconds": 15915.74,
+          "summed_repair_seconds": 0.0,
+          "tasks_with_repair": 0
+        },
+        "2": {
+          "query_count": 2,
+          "returned_tasks": 10,
+          "correct_top2_outputs": 2,
+          "summed_task_seconds": 7754.05,
+          "summed_repair_seconds": 0.0,
+          "tasks_with_repair": 0
+        },
+        "3": {
+          "query_count": 3,
+          "returned_tasks": 1,
+          "correct_top2_outputs": 0,
+          "summed_task_seconds": 1068.3,
+          "summed_repair_seconds": 0.0,
+          "tasks_with_repair": 0
+        }
+      }
+    }
+  },
+  "matched_returned_tasks": [
+    {
+      "task_id": "135a2760",
+      "query_count": 1,
+      "full_repair_top2_outputs": 0,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 0
+    },
+    {
+      "task_id": "136b0064",
+      "query_count": 1,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 1
+    },
+    {
+      "task_id": "247ef758",
+      "query_count": 2,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 1
+    },
+    {
+      "task_id": "269e22fb",
+      "query_count": 2,
+      "full_repair_top2_outputs": 2,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 2
+    },
+    {
+      "task_id": "31f7f899",
+      "query_count": 1,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 1
+    },
+    {
+      "task_id": "38007db0",
+      "query_count": 2,
+      "full_repair_top2_outputs": 2,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 2
+    },
+    {
+      "task_id": "45a5af55",
+      "query_count": 1,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 1
+    },
+    {
+      "task_id": "4c3d4a41",
+      "query_count": 2,
+      "full_repair_top2_outputs": 2,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 2
+    },
+    {
+      "task_id": "53fb4810",
+      "query_count": 1,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 1
+    },
+    {
+      "task_id": "58f5dbd5",
+      "query_count": 1,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 1,
+      "difference": 0
+    },
+    {
+      "task_id": "62593bfd",
+      "query_count": 2,
+      "full_repair_top2_outputs": 2,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 2
+    },
+    {
+      "task_id": "7b5033c1",
+      "query_count": 1,
+      "full_repair_top2_outputs": 0,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 0
+    },
+    {
+      "task_id": "80a900e0",
+      "query_count": 1,
+      "full_repair_top2_outputs": 0,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 0
+    },
+    {
+      "task_id": "a395ee82",
+      "query_count": 1,
+      "full_repair_top2_outputs": 1,
+      "repair_disabled_top2_outputs": 1,
+      "difference": 0
+    },
+    {
+      "task_id": "c7f57c3e",
+      "query_count": 1,
+      "full_repair_top2_outputs": 0,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 0
+    },
+    {
+      "task_id": "d35bdbdc",
+      "query_count": 3,
+      "full_repair_top2_outputs": 0,
+      "repair_disabled_top2_outputs": 0,
+      "difference": 0
+    }
+  ],
+  "single_query_tasks_with_more_outputs_under_full_repair": [
+    "136b0064",
+    "31f7f899",
+    "45a5af55",
+    "53fb4810"
+  ],
+  "decision": {
+    "multi_query_only_repair": "reject_not_supported",
+    "reason": "Full repair produced additional correct outputs on multiple matched single-query tasks; query count alone is not a supported repair gate.",
+    "next_action": "Keep repair available while the frozen allocation block runs; test the prepared multi-test-first admission order rather than removing repair from single-query tasks."
+  },
+  "run_ids": {
+    "full_repair": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+    "repair_disabled": "opencode_rlm27_ctx65k_n30_c15_rescue_only_seed20260910_20260915_v1"
+  }
+}

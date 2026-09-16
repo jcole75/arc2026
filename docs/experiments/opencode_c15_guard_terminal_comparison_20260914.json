@@ -1,0 +1,54 @@
+{
+  "budget_seconds": 3600,
+  "caveat": "Three single stochastic executions; score differences are not estimated causal treatment effects. Guard24 had an observer gap after 2191 seconds, so exact time of its last hit is unknown.",
+  "panel_queries": 43,
+  "panel_tasks": 30,
+  "runs": [
+    {
+      "actual_elapsed_seconds": 3722.579917907715,
+      "complete_tasks": 12,
+      "host_score_written_after_cutoff": true,
+      "last_in_budget_host_checkpoint_seconds": 3599.495857000351,
+      "last_in_budget_observed_top2_hits": 9,
+      "natural_completion": false,
+      "pre_post_cutoff_identical": true,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+      "terminal_records_file_sha256": "c5626d854c4e26c60744443d4fc2b9f0bf67dc0941fba613a6776b551996b7ba",
+      "terminal_status": "budget_censored",
+      "terminal_submission_file_sha256": "68187a87eacd143dc828d7bf67555db90f32f14df65092e81963e49c7ad2a654",
+      "top1_hits": 9,
+      "top2_hits": 9
+    },
+    {
+      "actual_elapsed_seconds": 3603.7959475517273,
+      "complete_tasks": 13,
+      "host_score_written_after_cutoff": true,
+      "last_in_budget_host_checkpoint_seconds": 3048.0441193580627,
+      "last_in_budget_observed_top2_hits": 10,
+      "natural_completion": false,
+      "pre_post_cutoff_identical": true,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard_20260914_v1",
+      "terminal_records_file_sha256": "2fdb4d2c0148bd8f1557500af62dd894bab99660707469faf24e9be0da45fb31",
+      "terminal_status": "budget_censored",
+      "terminal_submission_file_sha256": "9397a7a66d08c7e42ac454cd76457a3178f945132b11a7a78f3c16004aba5909",
+      "top1_hits": 10,
+      "top2_hits": 10
+    },
+    {
+      "actual_elapsed_seconds": 3603.5116646289825,
+      "complete_tasks": 13,
+      "host_score_written_after_cutoff": true,
+      "last_in_budget_host_checkpoint_seconds": 1616.0839438438416,
+      "last_in_budget_observed_top2_hits": 7,
+      "natural_completion": false,
+      "pre_post_cutoff_identical": true,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1",
+      "terminal_records_file_sha256": "92a2135369da6361387e24e3b2509f42afd532feca0ce31885dfc80fb1ac7ba2",
+      "terminal_status": "budget_censored",
+      "terminal_submission_file_sha256": "543b54aae2dd45239573e8599355bdf5c84a5f4d6f6f8fca2b93b4b365ca9f13",
+      "top1_hits": 8,
+      "top2_hits": 8
+    }
+  ],
+  "schema": "opencode-c15-control-guard-terminal-v1"
+}

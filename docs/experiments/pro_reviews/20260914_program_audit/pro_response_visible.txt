@@ -1,0 +1,286 @@
+Independent audit
+
+The audits are productive as diagnosis and evidence-quality work, but only partly productive as a research decision process. They have exposed real failure modes and helped prevent unsupported changes. The packet does not demonstrate a replicated audit-led improvement in correct outputs per charged hour, nor does it contain enough review-cost information to establish positive overall review ROI. Replacing Luna with GPT-6 Pro without changing the review contract would preserve much of the problem. 
+P
+program_review_packet.md
+
+My recommendation is to keep the active frozen pair unchanged, replace exhaustive semantic-review obligations with bounded decision-focused review, and rank candidate escrow first and early verifier feedback second. Neither intervention is established as beneficial.
+
+I read the entire supplied packet, including all 11 evidence sections and the implementation excerpt. I did not inspect the underlying databases, full HTTP captures, linked receipts, complete repository, or raw trajectories. Results below are packet-reported unless explicitly identified as source-backed; this is not an independent rerun or full raw-trace audit. That boundary is also explicit in the packet itself. 
+P
+program_review_packet.md
+
+Download the full audit, replacement goal, experiment specifications, and reusable review protocol
+
+1. Are the audits productive and productively used?
+Discoveries worth retaining
+
+The most valuable findings are not the largest inventories.
+
+The observability correction matters. Reasoning existed in SQLite/HTTP that was absent from event streams. Two standalone helper calls initially escaped session-based attribution and were subsequently reconciled. Those discoveries change what can legitimately be inferred from the instrumentation. 
+P
+program_review_packet.md
+
+The uncommitted candidate is the strongest specific interface finding. The report identifies an exact model-authored transform on 58f5dbd5, saved in reasoning around 3,298 seconds after startup, which subsequently passed training-only replay and separate host scoring. It never became a timed-run prediction. This is much more actionable than “the model reasons too long”—but it establishes a potentially recoverable candidate, not a point an online policy would necessarily have saved. 
+P
+program_review_packet.md
+
+Chronological inspection corrected a misleading recovery story. The lost task’s trajectories had diverged before the revised recovery message appeared. The two eventual recovery-stage successes were already solved in control. Another useful candidate arrived on recovery call 21, warning against a universal short cutoff. These are consequential findings even though they do not raise the score. 
+P
+program_review_packet.md
+
+The archive repair was necessary reliability work. The mutation affected local archive copies, not the remote experiments or their scores. Restoration and disposable-copy handling are appropriate fixes. They should become routine infrastructure, not recurrent semantic-audit assignments. 
+P
+program_review_packet.md
+
+Where the auditors went wrong
+
+The clearest error was the recommendation for a mandatory model-issued final verifier.
+
+Source-backed: the supplied execute_task_solver runs tests.py, returns no candidates when that process fails, and only afterward executes the transform on test inputs. Failed or absent model-facing tests therefore do not establish that final outputs bypassed host verification. The recommendation bundled this mistaken premise with a watchdog and checkpoints, making any resulting effect difficult to attribute. 
+P
+program_review_packet.md
+
+Other audit metrics need tighter definitions:
+
+The reported “writes” include scratch files and todowrite, not just distinct solver.py versions.
+
+Millions of “event tokens” are not established generated-token counts or measured avoidable decode.
+
+Identical commands are not necessarily redundant when files, state, or the relevant hypothesis have changed. 
+P
+program_review_packet.md
+
+The coverage criticism should also be precise. Evidence 9 reports full sequential reading of saved SQLite reasoning, so dismissing it as merely a hash inventory would be unfair. But it did not establish complete semantic review of all HTTP content, and its missing tails remain unknown. Evidence 10 is predominantly a provenance and state report. Neither justifies a blanket “all traces audited” claim. 
+P
+program_review_packet.md
+
+Where the primary agent is right—and overreaches
+
+Rejecting the redundant verifier recommendation, declining to promote visible-size ordering, and challenging the recovery-message attribution were productive uses of review. Preventing a bad experiment or unsupported promotion is decision value; it is not a measured solver gain. 
+P
+program_review_packet.md
+
+However, the verifier correction is not a certification of finalization:
+
+Source-backed: fixture restoration is conditional on host_fixture being supplied. The excerpt does not show its callers, the fixture implementation, immutable source snapshots, cancellation, final persistence, or the complete result mapping. It also supplies timeout_s=120 separately to two subprocess calls rather than visibly dividing one cumulative deadline. These guarantees may exist elsewhere; this excerpt does not establish them. 
+P
+program_review_packet.md
+
+“All nine correct outputs passed host training” is consistent with the gate, not independent proof that it guarantees generalization. The packet’s d35bdbdc example passed final training but solved only one of three test outputs. Earlier feedback might still improve repair; redundant final testing is a different intervention. 
+P
+program_review_packet.md
+
+Overall judgment: the primary has been better at rejecting unsupported interpretations than at converting surviving discoveries into isolated, measured improvements. The missing link is a finding-to-decision-to-experiment ledger—not another exhaustive report.
+
+2. Results, uncertainty, and clock problems
+Evidence	Defensible conclusion	Unsupported conclusion
+Visible-size: paired differences +2, 0, −1	No promotion; retain challenge order	Size is superior, equivalent, or definitively uninformative
+Prompt arms: 8, 12, 8	Single-run observations warranting caution	Longer or shorter prompts are better
+Guard variants: 9, 10, 8	No established optimal threshold	Guard-12 has a demonstrated causal advantage
+Recovery message: 11 versus 10	A development observation with unresolved attribution	The identified-call message caused the extra output
+
+The admission comparison is better replicated than the other contrasts, but its uncertainty remains substantial. The prompt, guard, and recovery numbers are not replicated treatment-effect estimates. 
+P
+program_review_packet.md
+
+Statistical corrections
+
+The visible-size aggregate is one additional output over three run-hours: +3.57% relative, or about 0.78 percentage points across 129 output opportunities—not +3.6 percentage points.
+
+The task-cluster interval conditions on those three seeds. It is not a future-seed population interval, and the 129 output opportunities are not independent trials. Multiple outputs share tasks; tasks share capacity and the deadline. With only three randomized run pairs, even three positive differences cannot yield a one-sided exact sign-flip probability below 1/8. More bootstrap repetitions do not create more independent runs. 
+P
+program_review_packet.md
+
+The early checkpoint advantage is informative but does not authorize a retrospectively selected early-stop policy. The third seed never reached the control’s final score. Likewise, returned-task runtime correlations are selected by completion and censoring; they cannot settle whether size predicts latent runtime or admission value. 
+P
+program_review_packet.md
+
+The recovery result should not be rejected merely because it missed 25%. Its stronger problems are inadequate replication, bundled message changes, and lack of a demonstrated link between the proposed mechanism and the net gain. 
+P
+program_review_packet.md
+
+Clock corrections
+
+The base guard comparison reports 3,722.58 seconds occupied against a 3,600-second cutoff, versus approximately 3,603.80 seconds for guard-12. Matching prediction hashes and in-budget checkpoints support the reported fixed-cutoff scores; they do not make the additional occupied time disappear. The goal explicitly charges cleanup, so the scored horizon and complete resource clock must be reconciled. 
+P
+program_review_packet.md
+
+There is an important distinction: comparing already committed predictions with labels offline can be outside inference time; executing the solver on test inputs or accepting new predictions cannot silently be moved there.
+
+Similarly, approximately 225 seconds of archive-copy overlap is not 225 seconds of measured slowdown. Do not subtract it, normalize away startup, or discard the active control after seeing its score. Preserve the pair and require clean replication of any promising effect. 
+P
+program_review_packet.md
+
+Two 90-second helper failures also do not imply 180 seconds of recoverable run-level time under concurrency 15. Their value depends on slot occupancy, GPU service displaced, subsequent admissions, and outputs gained with the released capacity. 
+P
+program_review_packet.md
+
+Selection and transfer corrections
+
+The fenced-candidate sample contains selected trajectories, including repeated exposure to one task. One valid candidate among those cases is not a population salvage rate. Absence of primitive calls in available scans likewise does not establish either complete semantic non-use or zero influence from DSL documentation. 
+P
+program_review_packet.md
+
+A further goal-design problem is confirmation15 at concurrency15: there is no replacement-task pool. It can test limited task transfer, but not continuous admission under the same queue pressure as 30 tasks and 15 slots. Prefer an operationally unexposed confirmation30, with its output denominator frozen beforehand. 
+P
+program_review_packet.md
+
+3. Replace the goal’s operating contract
+
+The objective—correct test outputs per startup-inclusive hour—is appropriate. The execution contract is too expansive.
+
+I would replace its operative core with:
+
+Improve correctly committed ARC test outputs under a fixed startup-through-cleanup budget using a pinned reference and prospectively frozen changes. Preserve the active pair. Automatically inventory every run, but semantically review bounded evidence needed to resolve named decisions, plus an outcome-independent sample. Test at most two isolated mechanisms; use exposed tasks for development, an unexposed panel for confirmation, and physical four-L4 measurements for deployment. Record online inference costs and research/review costs separately. At the September 20 checkpoint, distinguish confirmed improvement, promising but inconclusive evidence, and a reason to narrow or stop.
+
+Keep +25% throughput and −20% time as ambitions, not the only useful outcomes. A reliably transferable one-output improvement can matter; a single favorable +25% run does not establish success. The existing goal already acknowledges smaller useful gains but gives that principle less operational force than its exhaustive-review mandate. 
+P
+program_review_packet.md
+
+Retain one queue owner, the protected primary, the daily Kaggle allowance, and the pause on broad sweeps. Physical L4 validation and a deployable primary/residual merge remain separate from GH200 discovery. September 20 is the packet’s research checkpoint, not a verified competition deadline. 
+P
+program_review_packet.md
+
+4. The two ranked next experiments
+
+The limits below are proposed controls, not measured optimal values or estimates of actual overhead.
+
+Common experimental contract
+
+Use B0 = the exact frozen active pair’s control bundle, including its actual guard/recovery settings—not an assumed configuration inferred from its name. Preserve the model, weights, quantization, vLLM settings, concurrency15, development panel, challenge order, effective prompts and tool schemas, context/output limits, repair allowances, and candidate-selection policy.
+
+The packet does not supply every required manifest hash. Those must be attached before dispatch; inventing “exact” hashes would be false precision.
+
+For the new pairs only, I recommend a common hard-budget wrapper: candidate work and commits stop at 3,540 seconds, with the remaining 60 seconds reserved for tested process-tree cleanup, all within 3,600 seconds. Freeze this before either successor arm. This creates a fresh reference and must not be pooled numerically with historical runs scored through 3,600 seconds.
+
+Use equivalent declared cold-start/cache conditions, no concurrent bulk archiving, and logged background load. Failed attempts remain in resource accounting; comparison-invalidity and rerun rules must be outcome-independent.
+
+Rank 1 — Passive escrow of an uncommitted transform
+
+Observed mechanism. Exact executable code reportedly existed in reasoning before cutoff but never reached the submission path. Its retrospective success motivates a test; it is not an online gain. 
+P
+program_review_packet.md
+
+Required feasibility check. Replay the extractor using original message/part boundaries and timestamps. It must find the complete candidate from bytes genuinely available at an eligible boundary before cutoff. A timestamp around 3,298 seconds does not establish that a usable boundary occurred—or that the timestamp represents completion rather than creation of a subsequently updated part. No human stitching or hindsight candidate selection is allowed.
+
+Minimal treatment. At an existing completed model-turn/tool or compaction boundary, while live solver.py remains the known stub:
+
+Inspect newly available complete Python fences, preserving exact authored source.
+
+Try at most the first two distinct parseable transforms per task, chronologically; stop after the first training-passing candidate.
+
+Verify in an isolated disposable workspace, then execute test inputs without labels and commit predictions before cutoff.
+
+Never replace live source, add model calls, force a write, or shorten ongoing reasoning.
+
+The merge must be deterministic: preserve baseline predictions first; append an escrow prediction only into an available, distinct top-2 position. Never displace two baseline predictions or choose by correctness.
+
+Control. B0 plus the common clock and ordinary provenance logging, without extraction, speculative verification, or escrow merging. This estimates the whole escrow policy, not its individual components.
+
+Charged costs. Zero extra model calls. One auxiliary worker; 12 seconds maximum per candidate job, at most two attempts per task, and 60 seconds total active worker time per run, including scanning/parsing. Start no candidate with less than 20 seconds before the candidate cutoff. Charge extraction, database access, sandbox startup, training verification, test execution, persistence, contention, and displaced work through the same run clock.
+
+Falsifiers. No eligible training-valid candidate at a usable boundary means this mechanism was not demonstrated in that block. Post-cutoff saves do not count. If candidates are saved but net outputs do not improve after cost, the throughput claim fails even when one illustrative task is rescued. Label leakage, baseline displacement, or late commits block promotion.
+
+Decision enabled. Whether a small passive persistence mechanism is worth retaining without introducing another prompt or timeout policy.
+
+Rank 2 — One early training-check feedback opportunity
+
+Observed mechanism. The reports show failed checks, later rewrites, and final failing candidates. The host returns failure text, but the excerpt does not establish when the model receives it. The control on 58f5dbd5 required a failed candidate and repair; writing alone was insufficient. A native feedback prototype already exists, so this is not a claim of novelty. 
+P
+program_review_packet.md
+
+Required feasibility check. Inspect actual write, verifier, and repair call sites. Do not run this contrast if B0 already supplies equivalent first-candidate feedback at the same next model request.
+
+Minimal treatment. At the first completed non-stub solver.py version that parses and defines transform(grid), snapshot its exact hash and run one training-only check. Append the result to the existing tool response, entering the next ordinary model request without adding a turn or extending repair allowances.
+
+Feedback is capped at 2,000 characters: source hash, training pass count, and the first failure’s expected/actual dimensions plus up to eight mismatching coordinates—or exception class and a one-line message. A changed source hash makes the result stale; timeout/unavailable is not a training failure.
+
+Retain final host verification. Do not combine this with escrow, pruning, a watchdog, or a new recovery message.
+
+Control. B0’s existing write responses and verifier behavior. Do not run a hidden extra control verifier merely to equalize expense: treatment must pay its real incremental cost. This identifies an early-check-and-feedback policy, not wording alone.
+
+Charged costs. Zero extra model calls, but potentially additional prefill and changed decode. Cap each request-to-feedback operation at 10 seconds including queue waiting, snapshot, and sandbox work, once per task; one worker, 60 seconds aggregate active worker time per run. Start nothing with less than 20 seconds before cutoff. Record opportunities skipped by the cap, added context, tool waiting, and displaced work.
+
+Falsifiers. Equivalent existing behavior invalidates the proposed contrast. No early failure followed by an ordinary request means no repair opportunity was exercised. More writes or training passes without net test-output benefit does not validate it. Time costs or train-only overfitting that erase recovered outputs reject the policy for this budget.
+
+Decision enabled. Whether earlier feedback pays, without the unsupported mandatory final model-issued test.
+
+Replication, costs, and promotion
+
+For each policy, preregister three development pairs. Proposed sampling seeds are 2026091501–2026091503 for escrow and 2026091601–2026091603 for feedback; these are seed integers, not dispatch dates. Record panel, order, server, and per-request seed semantics separately. Independently randomize within-pair arm order and publish the schedule before dispatch.
+
+One pair costs two GH200 wall-hours; three pairs cost six. Both complete development blocks therefore cost 12 GH200-hours. A zero-trigger first stochastic run alone is not sufficient to declare the mechanism impossible.
+
+A practical development screen is at least three additional outputs across three treatment hours, positive differences in at least two pairs, and positive aggregate gain after removing the single largest-contributing task. This is a resource-allocation gate—not statistical proof—and prevents the known salvage example alone from buying promotion.
+
+Select at most one winner, freeze it, and run six new pairs on an unexposed confirmation30: another 12 GH200-hours. Use the sum of paired output differences and a preregistered one-sided randomization test over all 64 within-pair label flips. Require positive aggregate gain, p≤0.05 under that design, positive gain after removing the best-contributing task, and no score-integrity, leakage, or deadline violation. Six pairs still have limited power; an uncleared statistical gate is not automatically evidence of no effect.
+
+For physical transfer, three one-hour-per-arm four-L4 pairs cost six four-L4 wall-hours—24 L4 GPU-hours—across at least three Chicago days, assuming no other daily use. The deployment-pilot gate should require positive aggregate gain, wins in at least two pairs, correct persistence/deadlines, and actual memory/serving feasibility. This is not strong population-effect evidence or a full 12-hour integration validation. The packet’s daily allowance includes startup, failures, and cleanup. 
+P
+program_review_packet.md
+
+I would not rank another generic DSL exposure, recovery threshold, or helper timeout change ahead of these two. Related loop policies have already been tested; helper opportunity costs and library uptake are less well identified. That is prioritization, not a claim those directions cannot work. 
+P
+program_review_packet.md
+
+5. Practical GPT-6 Pro review workflow
+Website setup
+
+Select GPT-6 Pro explicitly and record the displayed model and any fallback. Current OpenAI documentation confirms its availability in ChatGPT and plan-dependent usage limits; Pro-model use is not unlimited. 
+OpenAI Help Center
++1
+
+Use a project-only-memory development Project for continuity. For a source-first adversarial review, use a separate clean project, not merely another chat inside the existing project: project chats can reference other conversations in that project. Keep confirmation tasks out of the development project. The repository remains authoritative; project memory is not a provenance ledger. 
+OpenAI Help Center
+
+This does not establish that Pro is a better auditor of this program. Track its unsupported claims, corrections, and decision yield too.
+
+Automatic census: every run
+
+A deterministic local exporter should inventory every task, including never-admitted and censored tasks. Capture hashes, admissions, stages, root/helper joins, prompt/schema versions, missing/partial responses, actual solver-source versions, source-linked training checks, candidate commits, clocks, and clearly typed token metrics.
+
+Use disposable DB/WAL/SHM copies. Deduplicate repeated content while retaining occurrences, call identities, chronology, and request assembly. A growing HTTP request often repeats earlier conversation text; it should not create an obligation to reread every repeated prefix.
+
+“Censused” means structurally accounted for, not semantically reviewed.
+
+Bounded semantic review: one decision per round
+
+For an ordinary pair, review at most six run-task cases: four mechanism/risk-targeted cases and two selected by a recorded outcome-independent draw. Supply complete relevant chronology and helpers for the selected scope; explicitly mark anything unread or uncaptured.
+
+The primary prepares five versioned uploads: manifest/census, outcome table, chronological raw batch, relevant source with callers, and decision ledger. Withhold Luna’s and the primary’s narratives from the first pass.
+
+Use one source-first Pro response, then one adjudication/results response, with at most one additional targeted evidence request. Start with a 45-active-minute operator budget per pair, tracking model elapsed time and usage separately. These are proposed review budgets, not permission to claim completion when content remains unread.
+
+OpenAI documents code-backed file analysis and explicitly warns that successful upload does not guarantee complete analysis. Require inspectable calculation code rather than prose arithmetic or an assertion that all rows were read. 
+OpenAI Help Center
+
+Required output and decision link
+
+Each review should return at most three decision-relevant findings:
+
+evidence range → observed fact → mechanism hypothesis → alternative explanation → denominator → measured/unknown cost → implementation check → falsifier → decision
+
+The primary then records accept, reject, or defer with a reason, validates actionable claims against source and a targeted raw segment, and exports accepted changes to the repository. Only the queue owner dispatches experiments.
+
+Track operator minutes, Pro model/turns, extraction CPU/I/O, implementation hours, experiment hours, and decisions changed. Number of hashes, report length, and alleged coverage percentages are not productivity metrics.
+
+When complete semantic review pays
+
+Complete review of a bounded execution path pays when it could invalidate scoring, expose leakage, establish a deadline/finalization defect, verify candidate availability, or explain an unfamiliar interface’s behavior.
+
+Exhaustive review of every run should not be the default. Extend coverage when unread material could plausibly change a consequential decision more than the next replication or implementation check would. Stop expanding after successive bounded rounds produce only duplicates or no changed decisions; retain the census and integrity checks.
+
+The aim is not less evidence. It is complete capture with selective, explicit semantic review.
+
+6. Evidence still missing
+
+Before either successor: exact frozen manifests and code revisions; actual forwarded payloads; seed semantics; existing guard/repair behavior; complete verifier callers, fixture and tests.py implementations; source-snapshot and output-writer paths; and deadline cancellation tests. These determine whether the proposed contrasts exist and whether complete-clock accounting is enforceable.
+
+To independently validate the results: per-run/task/output records, committed predictions and timestamps, admissions, raw checkpoint intervals, occupied time, all failed attempts and exclusion rules, startup/background telemetry, and bootstrap code. The linked receipts are not included as underlying files. Pre-restoration transcript/metric extracts should be selectively regenerated from restored disposable copies and compared—not automatically trusted because the archive now hashes correctly.
+
+For the first bounded raw batch: six run-task cases—58f5dbd5 control and treatment; 269e22fb recovery treatment; and seed-3 challenge 71e489b6, 89565ca0, and cbebaa4b. Include saved stages/helpers, model-facing prompts/results, original reasoning part IDs and timestamps, source versions, training journals, and HTTP boundaries. This is a targeted mechanism batch, not a prevalence sample.
+
+For confirmation, ROI, and deployment: a task/content exposure ledger; existing DSL/skill/native-feedback diffs and evaluations; reviewer and implementation costs; physical four-L4 receipts and daily usage; protected-primary comparison and deployable merge logic; and actual applicable competition constraints.
+
+The immediate change is clear despite those gaps: preserve comprehensive evidence capture, remove unbounded semantic-reading obligations, and make each additional review or GPU block earn its place by resolving a named, prospectively falsifiable decision.

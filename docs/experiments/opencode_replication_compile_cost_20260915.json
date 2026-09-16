@@ -1,0 +1,85 @@
+{
+  "scope": "four frozen replication container logs and mount metadata",
+  "rows": [
+    {
+      "container": "arc-c15-onoff-s15-a",
+      "log_returncode": 0,
+      "selected_log_lines": [
+        "(EngineCore pid=916) INFO 09-15 09:03:28 [gpu_model_runner.py:5405] Model loading took 22.13 GiB memory and 6.741957 seconds",
+        "(EngineCore pid=916) INFO 09-15 09:05:52 [monitor.py:53] torch.compile took 143.16 s in total",
+        "(EngineCore pid=916) INFO 09-15 09:06:25 [monitor.py:53] torch.compile took 10.89 s in total",
+        "(EngineCore pid=916) INFO 09-15 09:06:52 [core.py:348] init engine (profile, create kv cache, warmup model) took 204.54 s (compilation: 154.06 s)"
+      ],
+      "mounts": [
+        {
+          "Type": "bind",
+          "Source": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+          "Destination": "/models/Qwen3.8-27B-NVFP4",
+          "Mode": "ro",
+          "RW": false,
+          "Propagation": "rprivate"
+        }
+      ]
+    },
+    {
+      "container": "arc-c15-onoff-s15-b",
+      "log_returncode": 0,
+      "selected_log_lines": [
+        "(EngineCore pid=916) INFO 09-15 09:25:43 [gpu_model_runner.py:5405] Model loading took 22.13 GiB memory and 6.771425 seconds",
+        "(EngineCore pid=916) INFO 09-15 09:28:06 [monitor.py:53] torch.compile took 141.47 s in total",
+        "(EngineCore pid=916) INFO 09-15 09:28:39 [monitor.py:53] torch.compile took 10.72 s in total",
+        "(EngineCore pid=916) INFO 09-15 09:29:06 [core.py:348] init engine (profile, create kv cache, warmup model) took 202.62 s (compilation: 152.19 s)"
+      ],
+      "mounts": [
+        {
+          "Type": "bind",
+          "Source": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+          "Destination": "/models/Qwen3.8-27B-NVFP4",
+          "Mode": "ro",
+          "RW": false,
+          "Propagation": "rprivate"
+        }
+      ]
+    },
+    {
+      "container": "arc-c15-onoff-s16-a",
+      "log_returncode": 0,
+      "selected_log_lines": [
+        "(EngineCore pid=916) INFO 09-15 10:27:51 [gpu_model_runner.py:5405] Model loading took 22.13 GiB memory and 6.789916 seconds",
+        "(EngineCore pid=916) INFO 09-15 10:30:14 [monitor.py:53] torch.compile took 142.25 s in total",
+        "(EngineCore pid=916) INFO 09-15 10:30:47 [monitor.py:53] torch.compile took 10.80 s in total",
+        "(EngineCore pid=916) INFO 09-15 10:31:14 [core.py:348] init engine (profile, create kv cache, warmup model) took 203.37 s (compilation: 153.04 s)"
+      ],
+      "mounts": [
+        {
+          "Type": "bind",
+          "Source": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+          "Destination": "/models/Qwen3.8-27B-NVFP4",
+          "Mode": "ro",
+          "RW": false,
+          "Propagation": "rprivate"
+        }
+      ]
+    },
+    {
+      "container": "arc-c15-onoff-s16-b",
+      "log_returncode": 0,
+      "selected_log_lines": [
+        "(EngineCore pid=916) INFO 09-15 11:27:58 [gpu_model_runner.py:5405] Model loading took 22.13 GiB memory and 6.743158 seconds",
+        "(EngineCore pid=916) INFO 09-15 11:30:22 [monitor.py:53] torch.compile took 143.90 s in total",
+        "(EngineCore pid=916) INFO 09-15 11:30:56 [monitor.py:53] torch.compile took 10.89 s in total",
+        "(EngineCore pid=916) INFO 09-15 11:31:23 [core.py:348] init engine (profile, create kv cache, warmup model) took 205.19 s (compilation: 154.78 s)"
+      ],
+      "mounts": [
+        {
+          "Type": "bind",
+          "Source": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+          "Destination": "/models/Qwen3.8-27B-NVFP4",
+          "Mode": "ro",
+          "RW": false,
+          "Propagation": "rprivate"
+        }
+      ]
+    }
+  ]
+}

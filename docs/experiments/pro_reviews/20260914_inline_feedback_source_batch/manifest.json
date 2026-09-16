@@ -1,0 +1,89 @@
+{
+  "actual_first_request_sha256": "c34d4ef95fd116160b12e3b2ae82d71cddaccc089c704fdbc31ea09a3228436e",
+  "cases": [
+    {
+      "bytes": 815375,
+      "case": "A",
+      "path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/case_A_80a900e0.json",
+      "selection": "targeted",
+      "sha256": "f87a5e1bc3219cd94379265e75c2c729e96262ec2c990a44f9749800bd2e2e7d",
+      "task_id": "80a900e0"
+    },
+    {
+      "bytes": 1038888,
+      "case": "B",
+      "path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/case_B_53fb4810.json",
+      "selection": "targeted",
+      "sha256": "d5a061b625c18c997f69f49d8f52e6682dc9ca913bf510faa054710b542e9b87",
+      "task_id": "53fb4810"
+    },
+    {
+      "bytes": 1113082,
+      "case": "C",
+      "path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/case_C_136b0064.json",
+      "selection": "targeted",
+      "sha256": "ac9ee3e2b6f713c0e1b656ee8bb6ab9ead865eacc0fe159eab0e947432d46bfc",
+      "task_id": "136b0064"
+    },
+    {
+      "bytes": 120762,
+      "case": "D",
+      "path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/case_D_45a5af55.json",
+      "selection": "targeted",
+      "sha256": "d68835e8f09d3415a66a1cde33239692068c7cae9b3b1319af0e1ea10db6b7f1",
+      "task_id": "45a5af55"
+    },
+    {
+      "bytes": 758200,
+      "case": "E",
+      "path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/case_E_7b5033c1.json",
+      "selection": "hash_drawn",
+      "sha256": "3e189f2ea7774a291f9b404d2f509308dcad09bc84ba9c80adadce8bf6621707",
+      "task_id": "7b5033c1"
+    },
+    {
+      "bytes": 656213,
+      "case": "F",
+      "path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/case_F_38007db0.json",
+      "selection": "hash_drawn",
+      "sha256": "9d481fe93839e8bea998b7be6f14a0f9774db626e49dd844b1c693b96fa5dc60",
+      "task_id": "38007db0"
+    }
+  ],
+  "control_records_sha256": "3fae6fcf11214fc8f29760b0befe5903692abc8ddf38b3dc1409d90155f32082",
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1",
+  "implementation_sources": [
+    {
+      "bytes": 147855,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1_prepared/bundle/src/modules/opencode_arc_runner.py",
+      "sha256": "d7aeb7ef92bcdd696e785c21a542c73b6c91070b99fb03704968429a87505849"
+    },
+    {
+      "bytes": 292192,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1_prepared/bundle/scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "sha256": "ec4520d57d8cccd582a8bac6d6c490c257a2a4281ff311293255e2d484bcf580"
+    },
+    {
+      "bytes": 3777,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1_prepared/bundle/scripts/opencode_inline_training_verifier.py",
+      "sha256": "e0908f283d07dfafdcd80e1a2c842ea15decdaf5a58b1e5d769e9857ed8cb7e7"
+    },
+    {
+      "bytes": 105940,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1_prepared/bundle/scripts/run_nvarc_opencode_fallback.py",
+      "sha256": "b956ee9e9b6d0bc85b9fecbfb7b46f327d0830f7800ee856aadc41f6d358c79b"
+    },
+    {
+      "bytes": 44796,
+      "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_inline_feedback_control_20260914_v1_prepared/bundle/scripts/run_rlm_vision_pair.py",
+      "sha256": "2cbbba98470c6e89a3037b0bf9eaea2f9c172ed14b8d925197c89c5f27304855"
+    }
+  ],
+  "model_contract_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260914_inline_feedback_source_batch/actual_initial_system_and_tools.json",
+  "model_contract_sha256": "d54ed5a67714aa313bb6b2150ee487c5c81ce1523929b790a5b1cee9db705852",
+  "query_labels_read": false,
+  "review_status": "prepared_not_yet_semantically_reviewed",
+  "schema": "opencode-inline-feedback-source-batch-v1",
+  "score_files_read": false,
+  "selection_sha256": "3c0b6b00c8a11deeba6f0b0293f6c74af4638a8942a1b4bb1ba4b20f1dd1bd3f"
+}

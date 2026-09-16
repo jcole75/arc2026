@@ -1,0 +1,99 @@
+{
+  "schema": "opencode-trace-audit-coverage-v1",
+  "generated_date": "2026-09-13",
+  "run_id": "opencode_rlm27_prompt_short_n30_c16_20260913_v1",
+  "assigned_task_ids": [
+    "a395ee82", "247ef758", "38007db0", "cbebaa4b", "d35bdbdc",
+    "c7f57c3e", "62593bfd", "269e22fb", "135a2760", "80a900e0",
+    "8b7bacbf", "71e489b6", "136b0064", "7666fa5d", "53fb4810"
+  ],
+  "sources": {
+    "goal_objective": "/home/jcole75/.codex/attachments/7f9e0057-30ed-47ee-a34d-120910ab4100/goal-objective.md",
+    "frozen_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_prepared/bundle",
+    "short_capture": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/http_capture",
+    "short_records": "/home/jcole75/arc2026/eval_out/opencode_rlm27_prompt_short_n30_c16_20260913_v1/text/pilot/records.json",
+    "short_system_prompt": "/home/jcole75/arc2026/eval_out/opencode_rlm27_prompt_short_n30_c16_20260913_v1/SYSTEM_PROMPT.json",
+    "legacy_capture": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c16_disjoint_20260913_v4/text/http_capture",
+    "legacy_system_prompt": "/home/jcole75/arc2026/eval_out/opencode_rlm27_prompt_legacy_repeat_n30_c16_20260913_v1/SYSTEM_PROMPT.json"
+  },
+  "provenance": {
+    "challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "bundle_plan_sha256": "75c179f5eb7d51efbd29590a43e3f34e45c5f4bae0bf020456fc065fe7fdf7b0",
+    "records_json_sha256": "d7f4c88a5bef8e430695c58fefb2a7e4835d4a1180bc06887a8acbd1f493a5c9",
+    "short_system_prompt_chars": 1846,
+    "short_system_prompt_sha256": "adc8ddcbcf9614e0b35f0c9ffc37a4ca38d9ce53d59526fc7e8f64a875c663a5",
+    "legacy_system_prompt_chars": 9876,
+    "legacy_system_prompt_sha256": "b32ac40d6b93548cf0915aa9ab7eb9de9890bff6b6b38bbee8cc67c0ae4f9f44",
+    "gold_query_outputs_read": false
+  },
+  "short_capture_inventory": {
+    "post_directories": 1434,
+    "complete_responses": 1373,
+    "partial_responses": 61,
+    "assigned_http_turns": 704,
+    "assigned_complete": 668,
+    "assigned_partial": 36,
+    "assigned_usage_present": 683,
+    "body_hashes_checked": 2868,
+    "body_hash_mismatches": 0,
+    "partial_files_are_response_body_partial": true,
+    "partial_over_60_seconds": 10,
+    "partial_over_300_seconds": 3
+  },
+  "assigned_sessions": {
+    "a395ee82": {"http_turns": 27, "complete": 24, "partial_sequences": [93, 103, 469], "tool_calls": 29, "write_edit_calls": 7, "retained_records": 1},
+    "247ef758": {"http_turns": 17, "complete": 15, "partial_sequences": [243, 402], "tool_calls": 17, "write_edit_calls": 4, "retained_records": 2},
+    "38007db0": {"http_turns": 23, "complete": 20, "partial_sequences": [117, 131, 306], "tool_calls": 24, "write_edit_calls": 5, "retained_records": 2},
+    "cbebaa4b": {"http_turns": 128, "complete": 126, "partial_sequences": [206, 1426], "tool_calls": 117, "write_edit_calls": 0, "retained_records": 0},
+    "d35bdbdc": {"http_turns": 31, "complete": 29, "partial_sequences": [264, 1237], "tool_calls": 39, "write_edit_calls": 8, "retained_records": 3},
+    "c7f57c3e": {"http_turns": 35, "complete": 33, "partial_sequences": [214, 1193], "tool_calls": 34, "write_edit_calls": 5, "retained_records": 1},
+    "62593bfd": {"http_turns": 19, "complete": 16, "partial_sequences": [285, 327, 577], "tool_calls": 17, "write_edit_calls": 1, "retained_records": 2},
+    "269e22fb": {"http_turns": 221, "complete": 220, "partial_sequences": [1424], "tool_calls": 213, "write_edit_calls": 0, "retained_records": 0},
+    "135a2760": {"http_turns": 32, "complete": 29, "partial_sequences": [112, 123, 1166], "tool_calls": 41, "write_edit_calls": 2, "retained_records": 0},
+    "80a900e0": {"http_turns": 28, "complete": 25, "partial_sequences": [121, 144, 1103], "tool_calls": 29, "write_edit_calls": 3, "retained_records": 1},
+    "8b7bacbf": {"http_turns": 50, "complete": 47, "partial_sequences": [171, 197, 1421], "tool_calls": 49, "write_edit_calls": 1, "retained_records": 0},
+    "71e489b6": {"http_turns": 33, "complete": 31, "partial_sequences": [135, 1409], "tool_calls": 38, "write_edit_calls": 3, "retained_records": 0},
+    "136b0064": {"http_turns": 14, "complete": 12, "partial_sequences": [270, 454], "tool_calls": 15, "write_edit_calls": 2, "retained_records": 1},
+    "7666fa5d": {"http_turns": 31, "complete": 28, "partial_sequences": [195, 221, 1355], "tool_calls": 31, "write_edit_calls": 1, "retained_records": 0},
+    "53fb4810": {"http_turns": 15, "complete": 13, "partial_sequences": [280, 424], "tool_calls": 17, "write_edit_calls": 3, "retained_records": 1}
+  },
+  "matched_first_turn_metrics": {
+    "short": {
+      "initial_tool_calls": 20,
+      "initial_duration_seconds_sum": 203.802805,
+      "initial_prompt_tokens": 102098,
+      "initial_completion_tokens": 856,
+      "initial_tasks_with_both_solver_and_tests_reads": 2,
+      "second_turns_with_routine_solver_or_tests_reads": 13,
+      "routine_second_duration_seconds_sum": 98.34035,
+      "routine_second_completion_tokens": 1741
+    },
+    "legacy": {
+      "initial_tool_calls": 36,
+      "initial_duration_seconds_sum": 242.108113,
+      "initial_prompt_tokens": 128048,
+      "initial_completion_tokens": 1388,
+      "initial_tasks_with_both_solver_and_tests_reads": 7,
+      "second_turns_with_routine_solver_or_tests_reads": 8,
+      "routine_second_duration_seconds_sum": 63.976724,
+      "routine_second_completion_tokens": 765
+    },
+    "interpretation": "Short has 13/15 routine second-turn discoveries versus 8/15 in legacy. Legacy adds 1730 initial prompt tokens per matched task and 16 initial tool calls in aggregate. Duration sums are per-request upstream model durations, not wall-clock time."
+  },
+  "retained_record_coverage": {
+    "record_count": 19,
+    "assigned_task_count_with_records": 9,
+    "records_training_verified_true": 18,
+    "records_source_written_true": 18,
+    "records_with_rlm_helper_calls": 0,
+    "missing_assigned_task_ids": ["cbebaa4b", "269e22fb", "135a2760", "8b7bacbf", "71e489b6", "7666fa5d"],
+    "incomplete_record_task": "53fb4810"
+  },
+  "known_gaps": [
+    "36 assigned responses end in response.body.partial and lack a confirmed final SSE tail.",
+    "Remote scratch workspaces are referenced by retained records but are not locally mounted.",
+    "21 assigned turns lack usage metadata.",
+    "Legacy control inventory is used only for matched first and second turns; its full archive has 2147 directories, 2131 result.json files, and 18 result-file gaps.",
+    "No query labels, gold outputs, or score fields were used for diagnosis."
+  ]
+}

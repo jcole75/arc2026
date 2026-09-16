@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "title": "Visible-training audit of the six-step no-write rescue pilot",
+  "run_id": "opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910",
+  "scope": {
+    "panel": "fixed random15",
+    "read_only": true,
+    "included": [
+      "scratch solver sizes and hashes",
+      "solver and no-write-rescue event metadata",
+      "training REPL journal metadata",
+      "request/response capture metadata and token usage"
+    ],
+    "excluded": [
+      "query labels and solutions",
+      "HOST_SCORE and scored candidate feedback",
+      "model prompt or completion text",
+      "GPU launch or rerun"
+    ]
+  },
+  "provenance": {
+    "local_archive": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910",
+    "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_nowrite6_resume_halfbudget_random15_20260910",
+    "run_markers": {
+      "started_unix": 1789013292.8681371,
+      "ready_unix": 1789013582.3928163,
+      "terminal_unix": 1789014286.2568052,
+      "budget_seconds": 990.0,
+      "actual_elapsed_seconds": 993.5829956531525,
+      "status": "budget_censored",
+      "generation_exit_code": 143
+    },
+    "artifact_hashes": [
+      {
+        "path": "text/command.json",
+        "bytes": 1948,
+        "sha256": "121fddf9f23d9e694f05a93fd5c61a5ec38df02e57715b53cc8f50acb2267e06"
+      },
+      {
+        "path": "text/pilot/records.json",
+        "bytes": 566513,
+        "sha256": "c63ccdbc98b6e8b6ca6ac6709869723421a540ba7f72af9a9fab2f5096baa35"
+      },
+      {
+        "path": "text/pilot/submission.json",
+        "bytes": 3107,
+        "sha256": "7d215c547af050df4129b33e7f5eec489eff1d8d4921b43c0a59a4c0e643f955"
+      },
+      {
+        "path": "BUDGET_RESULT.json",
+        "bytes": 2641,
+        "sha256": "601d8a7a623b36e72bc2b479c34117720749e1ad049e4c77b2e2ab2b5f57c134"
+      },
+      {
+        "path": "text/CLOCK.json",
+        "bytes": 148,
+        "sha256": "dd7aec35b3ce585e2b166901e3fae09459da05b4df9fe536111db1dc409238c6"
+      }
+    ],
+    "stub_solver": {
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "count": 13
+    },
+    "event_source_root": "text/pilot/scratch/scratch_<id>/.sandbox",
+    "journal_source_root": "text/pilot/scratch/scratch_<id>/training_repl_journal.jsonl",
+    "selected_event_hashes": {
+      "scratch_2d0172a1/.sandbox/no_write_rescue.events.jsonl": "838dd5de387211ad986842c7069ba938339789c03dbfa3746ff273afb00d7d72",
+      "scratch_4c7dc4dd/.sandbox/no_write_rescue.events.jsonl": "ff54368406303d790ccb45a5734d86b31673f0eb356229ce13a0be794e7be40d",
+      "scratch_6e4f6532/.sandbox/no_write_rescue.events.jsonl": "71eb8eef8be3f4766f7c1a186e5095bdcc28c436db6fbcea73ee6f46f0fa325c",
+      "scratch_981571dc/.sandbox/no_write_rescue.events.jsonl": "c970a6de9ec656688fc1f743d4abba2da806a0bef57b6e49a97d7fc29858cde5",
+      "scratch_aa4ec2a5/.sandbox/no_write_rescue.events.jsonl": "cee684dcaec95a547e61b6d71a4a7bf460960c6fda3285cb386da7a39c03fc9c",
+      "scratch_58490d8a/.sandbox/solver.events.jsonl": "f55b6c831849c4673d1df0f1e8d101f76eac54c7651e7166f22158ebba6e54a0",
+      "scratch_db695cfb/.sandbox/solver.events.jsonl": "b710f1c24186e3cb3f983fe9ddc61c6885fb75e7c10d1a42adf93536c68fcc61",
+      "scratch_58490d8a/solver.py": "25b2257ebfd824ec790aba148802287274062d06044b399ca1dec12041ae0335",
+      "scratch_db695cfb/solver.py": "68aa7c9cf75f22d6afd353aba5d3df72e01db1ea7bd1c8b86c569a1587ae5c48"
+    },
+    "training_journal_hashes": {
+      "scratch_2d0172a1/training_repl_journal.jsonl": "f3bd0121ff252932508bef85b84a4d13819f3e4d23e9535f9e4f478bc471d563",
+      "scratch_4c7dc4dd/training_repl_journal.jsonl": "337cec3e67e817934f2a35836a4b19a336533d78b07697c7f61de7a40a12f6a4",
+      "scratch_6e4f6532/training_repl_journal.jsonl": "4319510eb3e42f0646a99e3f8c912cdf7a0b079cd618c55c597fd556bfcc7273",
+      "scratch_981571dc/training_repl_journal.jsonl": "51cc7e3115811c091c4de664201504a886f59d3c21278ba06d543adb187f850e",
+      "scratch_aa4ec2a5/training_repl_journal.jsonl": "071be20812b499bfaae66698c3cb195413b48a1a0cb14819947de450f9f46957",
+      "scratch_58490d8a/training_repl_journal.jsonl": "b4169da3c490ae1f38d63c16d41d0b6e8a5596a56f3dac572909ac61087c599d",
+      "scratch_db695cfb/training_repl_journal.jsonl": "d3e08fdf398252a8ddf49a9f30e4abf35f56f8672923d05bf22a22d6ab3fa6b7"
+    },
+    "http_capture": {
+      "path": "text/http_capture",
+      "request_count": 115,
+      "response_count": 97,
+      "uppercase_marker_count": 0,
+      "lowercase_marker": "no_write_rescue",
+      "lowercase_marker_request_body_count": 24,
+      "lowercase_marker_response_count": 14,
+      "note": "The stored capture normalizes or omits the literal NO_WRITE_RESCUE_PROMPT; attribution uses rescue event logs and the lowercase request marker without emitting prompt contents."
+    }
+  },
+  "aggregate": {
+    "scratch_count": 15,
+    "final_nonstub_count": 2,
+    "final_stub_count": 13,
+    "rescue_progressed_task_count": 5,
+    "rescue_partial_start_only_count": 4,
+    "no_rescue_event_count": 6,
+    "completed_rescue_step_count": 14,
+    "completed_rescue_tool_call_count": 14,
+    "completed_rescue_tokens": {
+      "input": 508115,
+      "output": 68819,
+      "total": 576934,
+      "event_reasoning_field": 0
+    },
+    "rescue_span_seconds_min_max": [89.043, 445.743],
+    "completed_rescue_write_tool_call_count": 0,
+    "completed_rescue_tool_error_evidence": false
+  },
+  "first_completed_rescue_calls": [
+    {
+      "scratch_id": "2d0172a1",
+      "first_call_seconds": 120.545,
+      "first_call_tokens": {"input": 19055, "output": 8413, "total": 27468},
+      "rescue_span_seconds": 445.743,
+      "completed_steps": 3,
+      "successful_tool_calls": 3,
+      "tool_mix": {"bash": 3, "read": 0},
+      "final_solver_bytes": 212,
+      "write_tool_calls": 0
+    },
+    {
+      "scratch_id": "4c7dc4dd",
+      "first_call_seconds": 38.101,
+      "first_call_tokens": {"input": 28100, "output": 2906, "total": 31006},
+      "rescue_span_seconds": 89.043,
+      "completed_steps": 3,
+      "successful_tool_calls": 3,
+      "tool_mix": {"bash": 3, "read": 0},
+      "final_solver_bytes": 212,
+      "write_tool_calls": 0
+    },
+    {
+      "scratch_id": "6e4f6532",
+      "first_call_seconds": 210.554,
+      "first_call_tokens": {"input": 21511, "output": 14446, "total": 35957},
+      "rescue_span_seconds": 258.536,
+      "completed_steps": 2,
+      "successful_tool_calls": 2,
+      "tool_mix": {"bash": 2, "read": 0},
+      "final_solver_bytes": 212,
+      "write_tool_calls": 0
+    },
+    {
+      "scratch_id": "981571dc",
+      "first_call_seconds": 188.854,
+      "first_call_tokens": {"input": 26668, "output": 11870, "total": 38538},
+      "rescue_span_seconds": 302.481,
+      "completed_steps": 3,
+      "successful_tool_calls": 3,
+      "tool_mix": {"bash": 3, "read": 0},
+      "final_solver_bytes": 212,
+      "write_tool_calls": 0
+    },
+    {
+      "scratch_id": "aa4ec2a5",
+      "first_call_seconds": 152.795,
+      "first_call_tokens": {"input": 49106, "output": 8900, "total": 58006},
+      "rescue_span_seconds": 194.501,
+      "completed_steps": 3,
+      "successful_tool_calls": 3,
+      "tool_mix": {"bash": 2, "read": 1},
+      "final_solver_bytes": 212,
+      "write_tool_calls": 0
+    }
+  ],
+  "partial_rescue": {
+    "step_start_without_finish": ["16b78196", "8f3a5a89", "a32d8b75", "faa9f03d"],
+    "no_rescue_event": ["58490d8a", "7b3084d4", "88bcf3b4", "8e5c0c38", "db695cfb", "dd6b8c4b"]
+  },
+  "delivered_training": [
+    {
+      "scratch_id": "58490d8a",
+      "solver_bytes": 2587,
+      "solver_sha256": "25b2257ebfd824ec790aba148802287274062d06044b399ca1dec12041ae0335",
+      "stage_solver_seconds": 449.24,
+      "record_seconds": 451.52,
+      "source_written": true,
+      "training_verified": true,
+      "training_ok_final": true,
+      "submission_candidate_available": true,
+      "no_write_rescue_ran": false
+    },
+    {
+      "scratch_id": "db695cfb",
+      "solver_bytes": 2073,
+      "solver_sha256": "68aa7c9cf75f22d6afd353aba5d3df72e01db1ea7bd1c8b86c569a1587ae5c48",
+      "stage_solver_seconds": 400.37,
+      "record_seconds": 401.56,
+      "source_written": true,
+      "training_verified": true,
+      "training_ok_final": true,
+      "submission_candidate_available": true,
+      "no_write_rescue_ran": false
+    }
+  ],
+  "comparison": {
+    "matched_terminal_only_audit_json": "/home/jcole75/arc2026/docs/experiments/opencode_rlm27_halfbudget_importfix1_visible_training_audit_20260910.json",
+    "matched_terminal_only_audit_sha256": "41512eb782cce914f25eff06e9889e79b131fa7815b12c603c737a8e6aa4203a",
+    "matched_terminal_only_audit_markdown_sha256": "5dff534d1127ee40492355bafc6613108e9b4d6790973c052484516c94952f63",
+    "six_completed_steps_before_root_terminal": 11,
+    "sixth_step_in_flight_at_root_terminal": 1,
+    "terminal_after_only_five_completed_steps": 3,
+    "terminal_recovery_started_without_tool_or_finish": 3,
+    "repl_cells": 79,
+    "repl_exceptions": 4,
+    "repl_ast_detected_solver_writes": 0,
+    "native_solver_write_events": 2,
+    "native_write_root_relative_seconds": [838.9239545, 844.7919545],
+    "interpretation": "The matched run establishes the late-artifact bottleneck. The six-step rescue admitted on only part of this run and consumed substantial continuation time, but none of its completed continuations wrote a solver. The two delivered training-verified solvers were ordinary-stage writes, so this pilot provides no evidence that rescue improved delivery or quality."
+  },
+  "conclusion": {
+    "finding": "Rescued tasks continued lengthy model/tool activity but remained in inspection or verification behavior and never constructed a solver file.",
+    "implementation_fault": "No malformed or failed tool-call signal was found. Completed rescue calls reported successful bash/read execution and zero rescue write calls. The concrete failure is the continuation behavior/prompt contract: it did not switch from inspection to a write-capable solver-construction action before the outer budget cutoff.",
+    "timing_fault": "Four tasks entered rescue only with an unfinished step-start and six had no rescue event, so admission timing also limited coverage.",
+    "next_ablation_recommendation": "Test the rescue-only nonthinking variant with the same fixed panel and outer budget, and measure first write time, write-call incidence, training verification, and final solver bytes using the same event-level audit."
+  }
+}

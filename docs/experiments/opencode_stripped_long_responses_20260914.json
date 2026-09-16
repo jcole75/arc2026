@@ -1,0 +1,407 @@
+{
+  "all_response_duration_seconds_sum": 49666.816,
+  "caveats": [
+    "Request durations overlap under concurrency; sums are not run wall time or recoverable time.",
+    "Length means the HTTP response ended at its configured output limit, not that its reasoning was useless.",
+    "Incomplete responses and four task-unassigned requests limit task-level classification.",
+    "Completed-task scores are retrospective host labels; no causal cutoff effect follows from these groups.",
+    "No-start and censored tasks remain in the 30-task denominator and are not proven unsolvable."
+  ],
+  "input_sha256": {
+    "docs/experiments/opencode_stripped_http_tool_calls_20260914.json": "4c1ea1cd9488ac8f43c8f3370e29d6174180b1e3e0615a2aaa7a6c2c396d7feb",
+    "eval_out/opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1/HOST_SCORE.json": "fbecff4f84efd6a1b23a8449e4db785929a06d456e6443a6a7c43cb1027916a0"
+  },
+  "length_response_count": 28,
+  "length_response_duration_seconds_sum": 19863.615,
+  "request_count": 1612,
+  "responses_without_terminal_finish_reason": 34,
+  "run_id": "opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1",
+  "schema": "opencode-stripped-long-responses-v1",
+  "scope": "retrospective host-only audit of sealed HTTP responses; never model-facing",
+  "task_attributed_request_count": 1608,
+  "task_rows": [
+    {
+      "complete": false,
+      "length_response_count": 3,
+      "length_response_duration_seconds_sum": 2106.701,
+      "length_response_reasoning_characters_sum": 211502,
+      "length_response_sequences": [
+        47,
+        801,
+        1212
+      ],
+      "query_count": 1,
+      "request_count": 33,
+      "task_id": "135a2760",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 551.774,
+      "length_response_reasoning_characters_sum": 67867,
+      "length_response_sequences": [
+        39
+      ],
+      "query_count": 1,
+      "request_count": 30,
+      "task_id": "136b0064",
+      "top2_hits": 1
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 610.981,
+      "length_response_reasoning_characters_sum": 77219,
+      "length_response_sequences": [
+        74
+      ],
+      "query_count": 2,
+      "request_count": 16,
+      "task_id": "247ef758",
+      "top2_hits": 1
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 2,
+      "request_count": 250,
+      "task_id": "269e22fb",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 2,
+      "length_response_duration_seconds_sum": 1545.957,
+      "length_response_reasoning_characters_sum": 149740,
+      "length_response_sequences": [
+        756,
+        1208
+      ],
+      "query_count": 1,
+      "request_count": 15,
+      "task_id": "271d71e2",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 541.716,
+      "length_response_reasoning_characters_sum": 66104,
+      "length_response_sequences": [
+        63
+      ],
+      "query_count": 1,
+      "request_count": 12,
+      "task_id": "31f7f899",
+      "top2_hits": 0
+    },
+    {
+      "complete": false,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 723.102,
+      "length_response_reasoning_characters_sum": 67614,
+      "length_response_sequences": [
+        1041
+      ],
+      "query_count": 1,
+      "request_count": 49,
+      "task_id": "35ab12c3",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 526.169,
+      "length_response_reasoning_characters_sum": 58420,
+      "length_response_sequences": [
+        59
+      ],
+      "query_count": 2,
+      "request_count": 308,
+      "task_id": "38007db0",
+      "top2_hits": 2
+    },
+    {
+      "complete": false,
+      "length_response_count": 2,
+      "length_response_duration_seconds_sum": 1491.794,
+      "length_response_reasoning_characters_sum": 131230,
+      "length_response_sequences": [
+        422,
+        901
+      ],
+      "query_count": 2,
+      "request_count": 25,
+      "task_id": "446ef5d2",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 11,
+      "task_id": "45a5af55",
+      "top2_hits": 1
+    },
+    {
+      "complete": false,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 756.849,
+      "length_response_reasoning_characters_sum": 70153,
+      "length_response_sequences": [
+        1210
+      ],
+      "query_count": 2,
+      "request_count": 8,
+      "task_id": "4c3d4a41",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 678.982,
+      "length_response_reasoning_characters_sum": 80610,
+      "length_response_sequences": [
+        98
+      ],
+      "query_count": 1,
+      "request_count": 19,
+      "task_id": "53fb4810",
+      "top2_hits": 0
+    },
+    {
+      "complete": false,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 685.964,
+      "length_response_reasoning_characters_sum": 63544,
+      "length_response_sequences": [
+        945
+      ],
+      "query_count": 1,
+      "request_count": 41,
+      "task_id": "58f5dbd5",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 3,
+      "length_response_duration_seconds_sum": 2284.081,
+      "length_response_reasoning_characters_sum": 239476,
+      "length_response_sequences": [
+        109,
+        383,
+        1177
+      ],
+      "query_count": 2,
+      "request_count": 33,
+      "task_id": "62593bfd",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 0,
+      "task_id": "6ffbe589",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 823.394,
+      "length_response_reasoning_characters_sum": 71101,
+      "length_response_sequences": [
+        122
+      ],
+      "query_count": 2,
+      "request_count": 31,
+      "task_id": "71e489b6",
+      "top2_hits": 0
+    },
+    {
+      "complete": false,
+      "length_response_count": 3,
+      "length_response_duration_seconds_sum": 2297.556,
+      "length_response_reasoning_characters_sum": 195516,
+      "length_response_sequences": [
+        111,
+        490,
+        1189
+      ],
+      "query_count": 1,
+      "request_count": 28,
+      "task_id": "7666fa5d",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 728.726,
+      "length_response_reasoning_characters_sum": 73639,
+      "length_response_sequences": [
+        928
+      ],
+      "query_count": 2,
+      "request_count": 13,
+      "task_id": "78332cb0",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 6,
+      "task_id": "7b0280bc",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 9,
+      "task_id": "7b5033c1",
+      "top2_hits": 1
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 433,
+      "task_id": "80a900e0",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 23,
+      "task_id": "89565ca0",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 816.359,
+      "length_response_reasoning_characters_sum": 57212,
+      "length_response_sequences": [
+        171
+      ],
+      "query_count": 2,
+      "request_count": 39,
+      "task_id": "8b7bacbf",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 24,
+      "task_id": "a395ee82",
+      "top2_hits": 1
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 1,
+      "request_count": 17,
+      "task_id": "c4d067a0",
+      "top2_hits": null
+    },
+    {
+      "complete": true,
+      "length_response_count": 2,
+      "length_response_duration_seconds_sum": 1409.82,
+      "length_response_reasoning_characters_sum": 164654,
+      "length_response_sequences": [
+        89,
+        376
+      ],
+      "query_count": 1,
+      "request_count": 26,
+      "task_id": "c7f57c3e",
+      "top2_hits": 0
+    },
+    {
+      "complete": true,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 2,
+      "request_count": 50,
+      "task_id": "cbebaa4b",
+      "top2_hits": 0
+    },
+    {
+      "complete": true,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 578.78,
+      "length_response_reasoning_characters_sum": 76085,
+      "length_response_sequences": [
+        68
+      ],
+      "query_count": 3,
+      "request_count": 33,
+      "task_id": "d35bdbdc",
+      "top2_hits": 1
+    },
+    {
+      "complete": false,
+      "length_response_count": 1,
+      "length_response_duration_seconds_sum": 704.912,
+      "length_response_reasoning_characters_sum": 65560,
+      "length_response_sequences": [
+        1035
+      ],
+      "query_count": 1,
+      "request_count": 26,
+      "task_id": "da515329",
+      "top2_hits": null
+    },
+    {
+      "complete": false,
+      "length_response_count": 0,
+      "length_response_duration_seconds_sum": 0,
+      "length_response_reasoning_characters_sum": 0,
+      "length_response_sequences": [],
+      "query_count": 2,
+      "request_count": 0,
+      "task_id": "f931b4a8",
+      "top2_hits": null
+    }
+  ],
+  "tasks_with_length": 19,
+  "tasks_with_length_returned": 8,
+  "tasks_with_length_top2_hits": 5,
+  "tasks_without_length": 11,
+  "tasks_without_length_returned": 4,
+  "tasks_without_length_top2_hits": 3
+}

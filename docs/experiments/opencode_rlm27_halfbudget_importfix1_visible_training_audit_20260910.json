@@ -1,0 +1,271 @@
+{
+  "schema": "opencode-rlm27-halfbudget-visible-training-audit-v1",
+  "run_id": "opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1",
+  "audit_status": "read_only_complete",
+  "scope": "visible-training REPL journals, native solver event journals, solver.py, and persisted training verifier receipts",
+  "restrictions": [
+    "No query labels, query outputs, or scoring inputs inspected",
+    "No solver rerun on query inputs",
+    "No GPU launch, service action, or run mutation"
+  ],
+  "sources": {
+    "archive_root": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1",
+    "remote_run_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1",
+    "remote_scratch_root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch",
+    "remote_records": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/records.json",
+    "remote_training_repl_server_sha256": "e85101a07a8f050ec384a6fe4e86acd670ac8517899e0c52f12774b63b803b5e",
+    "host_fixture_tests_sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+  },
+  "authoritative_markers": {
+    "root_started": {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/STARTED",
+      "unix_seconds": 1789011125.3750455
+    },
+    "text_ready": {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/READY",
+      "unix_seconds": 1789011414.9177685
+    },
+    "root_terminal": {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/TERMINAL",
+      "unix_seconds": 1789012118.921665,
+      "root_elapsed_seconds": 993.5466194152832
+    },
+    "records_metadata_started_unix": {
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/records.json:metadata.started_unix",
+      "unix_seconds": 1789011420.05701,
+      "use": "stage-origin reference only; not combined with training snapshot elapsed values"
+    }
+  },
+  "aggregate": {
+    "scratch_count": 15,
+    "initial_solver_stub_count": 15,
+    "initial_solver_stub_bytes": 212,
+    "initial_solver_stub_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+    "nonstub_count": 2,
+    "nonstub_scratch_ids": ["scratch_58490d8a", "scratch_db695cfb"],
+    "persisted_record_count": 2,
+    "training_pass_receipt_count": 2,
+    "training_fail_receipt_count": 2,
+    "repl_cell_count": 79,
+    "repl_exception_count": 4,
+    "repl_exception_types": {
+      "TypeError": 3,
+      "NameError": 1
+    },
+    "repl_cells_with_common_numeric_analysis_primitives": 40,
+    "repl_ast_detected_solver_file_write_count": 0,
+    "native_solver_write_event_count": 2,
+    "six_completed_model_steps_before_root_terminal_count": 11,
+    "terminal_length_after_only_five_completed_steps_count": 3,
+    "sixth_step_in_flight_at_root_terminal_count": 1,
+    "in_flight_model_stage_count": 10,
+    "terminal_recovery_started_without_tool_or_finish_count": 3
+  },
+  "raw_count_arrays_sorted_by_scratch_id": {
+    "scratch_ids": [
+      "scratch_16b78196", "scratch_2d0172a1", "scratch_4c7dc4dd", "scratch_58490d8a", "scratch_6e4f6532",
+      "scratch_7b3084d4", "scratch_88bcf3b4", "scratch_8e5c0c38", "scratch_8f3a5a89", "scratch_981571dc",
+      "scratch_a32d8b75", "scratch_aa4ec2a5", "scratch_db695cfb", "scratch_dd6b8c4b", "scratch_faa9f03d"
+    ],
+    "solver_bytes": [212, 212, 212, 2040, 212, 212, 212, 212, 212, 212, 212, 212, 3078, 212, 212],
+    "training_repl_journal_cells": [9, 8, 3, 4, 6, 2, 2, 7, 5, 11, 5, 6, 6, 2, 3],
+    "model_steps_started": [13, 12, 11, 7, 9, 5, 5, 10, 8, 14, 8, 9, 10, 5, 6],
+    "model_steps_finished": [12, 11, 10, 7, 8, 5, 5, 9, 7, 13, 7, 8, 10, 5, 5],
+    "sixth_completed_step_root_relative_seconds_from_native_events": [561.326, 496.153, 413.361, 579.208, 877.509, null, null, 645.237, 813.759, 611.652, 462.357, 762.503, 463.208, null, null]
+  },
+  "solver_artifacts": [
+    {
+      "scratch_id": "scratch_16b78196",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_16b78196/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_16b78196/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_2d0172a1",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_2d0172a1/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_2d0172a1/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_4c7dc4dd",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_4c7dc4dd/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_4c7dc4dd/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_58490d8a",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_58490d8a/solver.py",
+      "bytes": 2040,
+      "sha256": "bcc960f4acfc82fb0ef8063ccc3bb2c4ec1335223deb59f58e2c28ac3e4fbf45",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_58490d8a/training_repl_journal.jsonl",
+      "native_write_event": {
+        "event_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_58490d8a/.sandbox/solver.events.jsonl",
+        "tool": "write",
+        "timestamp_ms": 1789011964299,
+        "root_relative_seconds": 838.9239545
+      },
+      "training_snapshot_receipt": {
+        "records_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/records.json",
+        "path": "records[task_id=58490d8a].stages[0].model_result.training_snapshot_journal[1]",
+        "stage_local_elapsed_seconds": 543.317,
+        "solver_sha256": "bcc960f4acfc82fb0ef8063ccc3bb2c4ec1335223deb59f58e2c28ac3e4fbf45",
+        "solver_bytes": 2040,
+        "verifier_returncode": 0,
+        "training_only_marker": true,
+        "passed": true,
+        "escrow_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/.arc-host-fixtures/9616faa3790abfa29c64/verified-solver-solver.py"
+      }
+    },
+    {
+      "scratch_id": "scratch_6e4f6532",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_6e4f6532/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_6e4f6532/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_7b3084d4",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_7b3084d4/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_7b3084d4/training_repl_journal.jsonl",
+      "terminal_recovery_event_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_7b3084d4/.sandbox/terminal_artifact_recovery.events.jsonl",
+      "terminal_recovery_native_event_count": 1
+    },
+    {
+      "scratch_id": "scratch_88bcf3b4",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_88bcf3b4/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_88bcf3b4/training_repl_journal.jsonl",
+      "terminal_recovery_event_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_88bcf3b4/.sandbox/terminal_artifact_recovery.events.jsonl",
+      "terminal_recovery_native_event_count": 1
+    },
+    {
+      "scratch_id": "scratch_8e5c0c38",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_8e5c0c38/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_8e5c0c38/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_8f3a5a89",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_8f3a5a89/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_8f3a5a89/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_981571dc",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_981571dc/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_981571dc/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_a32d8b75",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_a32d8b75/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_a32d8b75/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_aa4ec2a5",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_aa4ec2a5/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_aa4ec2a5/training_repl_journal.jsonl"
+    },
+    {
+      "scratch_id": "scratch_db695cfb",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_db695cfb/solver.py",
+      "bytes": 3078,
+      "sha256": "b2292c5382aed0e62ce27534907de2451e2d1e0b93f6317ba2ef763153698632",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_db695cfb/training_repl_journal.jsonl",
+      "native_write_event": {
+        "event_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_db695cfb/.sandbox/solver.events.jsonl",
+        "tool": "write",
+        "timestamp_ms": 1789011970167,
+        "root_relative_seconds": 844.7919545
+      },
+      "training_snapshot_receipt": {
+        "records_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/records.json",
+        "path": "records[task_id=db695cfb].stages[0].model_result.training_snapshot_journal[1]",
+        "stage_local_elapsed_seconds": 550.081,
+        "solver_sha256": "b2292c5382aed0e62ce27534907de2451e2d1e0b93f6317ba2ef763153698632",
+        "solver_bytes": 3078,
+        "verifier_returncode": 0,
+        "training_only_marker": true,
+        "passed": true,
+        "escrow_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/.arc-host-fixtures/b02a74358d0fe8532d31/verified-solver-solver.py"
+      }
+    },
+    {
+      "scratch_id": "scratch_dd6b8c4b",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_dd6b8c4b/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_dd6b8c4b/training_repl_journal.jsonl",
+      "terminal_recovery_event_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_dd6b8c4b/.sandbox/terminal_artifact_recovery.events.jsonl",
+      "terminal_recovery_native_event_count": 1
+    },
+    {
+      "scratch_id": "scratch_faa9f03d",
+      "solver_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_faa9f03d/solver.py",
+      "bytes": 212,
+      "sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "training_repl_journal_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_earlycode_recovery_halfbudget_random15_20260910_importfix1/text/pilot/scratch/scratch_faa9f03d/training_repl_journal.jsonl"
+    }
+  ],
+  "failure_patterns": [
+    {
+      "pattern": "late_or_missing_artifact",
+      "count": 13,
+      "evidence": "solver.py remained the exact 212-byte initial stub at terminal"
+    },
+    {
+      "pattern": "model_step_in_flight_at_cutoff",
+      "count": 10,
+      "evidence": "native solver event journal has more step_start than step_finish"
+    },
+    {
+      "pattern": "length_stop_before_six_step_transition",
+      "count": 3,
+      "evidence": "five completed steps, final step_finish reason length; terminal recovery event journal contains only step_start"
+    },
+    {
+      "pattern": "visible_repl_exceptions",
+      "count": 4,
+      "evidence": "three TypeError cells and one NameError cell; the journals contain no native solver write or verifier invocation"
+    }
+  ],
+  "candidate_assessment": {
+    "recommended_next_experiment": "Enable existing max_unmodified_solver_steps=6 and same-session NO_WRITE_RESCUE_PROMPT with max steps 0 and rescue wall bounded by the unchanged outer 990-second controller cutoff.",
+    "transition_reached_in_this_run_count": 11,
+    "transition_not_reached_count": 4,
+    "reachable_rescue_window_root_seconds_by_reached_task": {
+      "scratch_16b78196": 432.221,
+      "scratch_2d0172a1": 497.394,
+      "scratch_4c7dc4dd": 580.186,
+      "scratch_58490d8a": 414.339,
+      "scratch_6e4f6532": 116.038,
+      "scratch_8e5c0c38": 348.310,
+      "scratch_8f3a5a89": 179.788,
+      "scratch_981571dc": 381.895,
+      "scratch_a32d8b75": 531.190,
+      "scratch_aa4ec2a5": 231.044,
+      "scratch_db695cfb": 530.339
+    },
+    "quality_caveat": "Both persisted training-perfect tasks wrote only after step 6, so forcing the rescue at step 6 may trade late quality refinement for earlier candidate delivery. This pilot should measure both training-verified delivery and downstream quality; no quality improvement is claimed from this audit.",
+    "protocol_preservation": [
+      "same native session continuation",
+      "same 32768 output limit and reasoning allowance",
+      "same prompt-only query isolation",
+      "same host-owned training verifier",
+      "no new solver framework"
+    ]
+  }
+}

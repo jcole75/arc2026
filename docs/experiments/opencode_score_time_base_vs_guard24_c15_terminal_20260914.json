@@ -1,0 +1,165 @@
+{
+  "budget_seconds": 3600,
+  "caveat": "Between checkpoints, score is bounded but exact completion time is unknown. These are host-only scores; this comparison does not control run-to-run stochasticity.",
+  "left": {
+    "checkpoints": 12,
+    "first_reached_in_budget": [
+      {
+        "after_seconds": 312.7662835121155,
+        "by_seconds": 584.6831040382385,
+        "hits": 1
+      },
+      {
+        "after_seconds": 312.7662835121155,
+        "by_seconds": 584.6831040382385,
+        "hits": 2
+      },
+      {
+        "after_seconds": 584.6831040382385,
+        "by_seconds": 806.853182554245,
+        "hits": 3
+      },
+      {
+        "after_seconds": 584.6831040382385,
+        "by_seconds": 806.853182554245,
+        "hits": 4
+      },
+      {
+        "after_seconds": 1675.609635591507,
+        "by_seconds": 1777.9210147857666,
+        "hits": 5
+      },
+      {
+        "after_seconds": 2172.8988285064697,
+        "by_seconds": 2311.4470999240875,
+        "hits": 6
+      },
+      {
+        "after_seconds": 2311.4470999240875,
+        "by_seconds": 2432.4717502593994,
+        "hits": 7
+      },
+      {
+        "after_seconds": 3066.6607530117035,
+        "by_seconds": 3599.495857000351,
+        "hits": 8
+      },
+      {
+        "after_seconds": 3066.6607530117035,
+        "by_seconds": 3599.495857000351,
+        "hits": 9
+      }
+    ],
+    "horizons": [
+      {
+        "horizon_seconds": 900,
+        "last_checkpoint_seconds": 806.853182554245,
+        "next_checkpoint_seconds": 1606.6908316612244,
+        "next_observed_upper_hits": 4,
+        "observed_lower_hits": 4
+      },
+      {
+        "horizon_seconds": 1800,
+        "last_checkpoint_seconds": 1777.9210147857666,
+        "next_checkpoint_seconds": 2001.1009867191315,
+        "next_observed_upper_hits": 5,
+        "observed_lower_hits": 5
+      },
+      {
+        "horizon_seconds": 2700,
+        "last_checkpoint_seconds": 2432.4717502593994,
+        "next_checkpoint_seconds": 3066.6607530117035,
+        "next_observed_upper_hits": 7,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 3600,
+        "last_checkpoint_seconds": 3599.495857000351,
+        "next_checkpoint_seconds": null,
+        "next_observed_upper_hits": null,
+        "observed_lower_hits": 9
+      }
+    ],
+    "last_in_budget_checkpoint_seconds": 3599.495857000351,
+    "last_in_budget_observed_top2_hits": 9,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+    "task_count": 30
+  },
+  "right": {
+    "checkpoints": 9,
+    "first_reached_in_budget": [
+      {
+        "after_seconds": 311.061580657959,
+        "by_seconds": 547.7897138595581,
+        "hits": 1
+      },
+      {
+        "after_seconds": 311.061580657959,
+        "by_seconds": 547.7897138595581,
+        "hits": 2
+      },
+      {
+        "after_seconds": 1291.8693566322327,
+        "by_seconds": 1361.664829492569,
+        "hits": 3
+      },
+      {
+        "after_seconds": 1291.8693566322327,
+        "by_seconds": 1361.664829492569,
+        "hits": 4
+      },
+      {
+        "after_seconds": 1361.664829492569,
+        "by_seconds": 1378.8559758663177,
+        "hits": 5
+      },
+      {
+        "after_seconds": 1361.664829492569,
+        "by_seconds": 1378.8559758663177,
+        "hits": 6
+      },
+      {
+        "after_seconds": 1497.306552886963,
+        "by_seconds": 1616.0839438438416,
+        "hits": 7
+      }
+    ],
+    "horizons": [
+      {
+        "horizon_seconds": 900,
+        "last_checkpoint_seconds": 632.9942927360535,
+        "next_checkpoint_seconds": 1291.8693566322327,
+        "next_observed_upper_hits": 2,
+        "observed_lower_hits": 2
+      },
+      {
+        "horizon_seconds": 1800,
+        "last_checkpoint_seconds": 1616.0839438438416,
+        "next_checkpoint_seconds": 3727.836838722229,
+        "next_observed_upper_hits": 8,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 2700,
+        "last_checkpoint_seconds": 1616.0839438438416,
+        "next_checkpoint_seconds": 3727.836838722229,
+        "next_observed_upper_hits": 8,
+        "observed_lower_hits": 7
+      },
+      {
+        "horizon_seconds": 3600,
+        "last_checkpoint_seconds": 1616.0839438438416,
+        "next_checkpoint_seconds": 3727.836838722229,
+        "next_observed_upper_hits": 8,
+        "observed_lower_hits": 7
+      }
+    ],
+    "last_in_budget_checkpoint_seconds": 1616.0839438438416,
+    "last_in_budget_observed_top2_hits": 7,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_repetition_guard24_20260914_v1",
+    "task_count": 30
+  },
+  "schema": "opencode-score-time-checkpoint-comparison-v1"
+}

@@ -1,0 +1,21 @@
+{
+  "attachment_uploaded": false,
+  "audit_path": "docs/experiments/pro_reviews/20260915_rescue_feedback_handoff_source_review/audit_submitted_snapshot.json",
+  "audit_sha256": "e7d25387732a79e38fe59e66d829c9c32524986d9f7f8248e5694196db2ee122",
+  "conversation_url": "https://chatgpt.com/c/6aa8f5c2-ab1c-83ea-8a97-828845679360",
+  "current_seed16_outcomes_disclosed": false,
+  "displayed_model": "6 Pro",
+  "model_verified_before_submission": true,
+  "post_submission_addition": "19/19 host checks also match the captured first-candidate source SHA; not included in submitted prompt or submitted snapshot.",
+  "post_submission_current_audit_path": "docs/experiments/opencode_rescue_duplicate_verifier_audit_20260915.json",
+  "post_submission_current_audit_sha256": "7f84980d6aa083b92e71f17778d3f59fa933aabe8835e9bcbbf71480090c83ca",
+  "prompt_sha256": "0af4c1ca036fec8f683aa0932add25a3246af11c01436d26e9d860cee842e570",
+  "response_path": "docs/experiments/pro_reviews/20260915_rescue_feedback_handoff_source_review/gpt6_pro_response.md",
+  "response_sha256": "8ea9cf7e6501b7604bd52c9f0ae35043c269375f73787106a8764eb9c4b88089",
+  "displayed_work_time": "8m 44s",
+  "decision": "prepare_candidate_bound_receipt_but_do_not_dispatch_yet",
+  "reconciliation_path": "docs/experiments/gpt6_pro_rescue_feedback_handoff_reconciliation_20260915.md",
+  "schema": "gpt6-pro-source-review-receipt-v1",
+  "status": "completed_response_preserved",
+  "submitted_unix": 1789469635.6534898
+}

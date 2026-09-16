@@ -1,0 +1,29 @@
+{
+  "contains_host_scores": false,
+  "contains_prior_interpretations": false,
+  "contains_query_labels": false,
+  "generated_unix": 1789507039.6865652,
+  "mechanism_targeted": [
+    "13e47133",
+    "38007db0",
+    "247ef758",
+    "f931b4a8"
+  ],
+  "outcome_independent_drawn": [
+    "78332cb0",
+    "4c3d4a41"
+  ],
+  "packet": "docs/experiments/pro_reviews/20260915_compact_skill_source_first/source_packet.jsonl",
+  "packet_bytes": 13895847,
+  "packet_sha256": "5af2423f858c44f4de0517848a3123bfa375376de9116636da920f7d2c60d420",
+  "schema": "compact-skill-source-first-packet-manifest-v1",
+  "selected_task_ids": [
+    "13e47133",
+    "38007db0",
+    "247ef758",
+    "f931b4a8",
+    "78332cb0",
+    "4c3d4a41"
+  ],
+  "trajectory_count": 12
+}

@@ -1,0 +1,1099 @@
+{
+  "clock": {
+    "archive_elapsed_after_public_phase_seconds": 41.66513729095459,
+    "global_started_unix": 1788987752.6213987,
+    "latest_records_checkpoint_startup_inclusive_seconds": 4197.468275,
+    "latest_records_checkpoint_unix": 1788991950.0896733,
+    "public_phase_elapsed_seconds": 4438.300453901291,
+    "public_phase_finished_unix": 1788993582.3082254,
+    "public_phase_started_unix": 1788989144.0077715,
+    "public_phase_startup_inclusive_seconds": 1391.386373,
+    "terminal_receipt_elapsed_seconds": 5871.351963996887,
+    "terminal_receipt_finished_unix": 1788993623.9733627
+  },
+  "error_interpretation": {
+    "censored_solver_stub_count": 9,
+    "censored_tool_error_calls": 2,
+    "censored_training_repl_errors": 3,
+    "conclusion": "Errors were intermittent and not sufficient to explain outcome: returned tasks also had isolated training-check errors, while censored tasks continued producing model events. The common observed failure for all nine censored tasks is no solver.py write and no returned training verification record.",
+    "returned_training_repl_errors": 3
+  },
+  "label_safety": {
+    "host_score_source_is_independent_audit": true,
+    "query_labels_read_by_solver": false,
+    "query_labels_sent_to_solver": false,
+    "this_artifact_reads_predictions_or_task_labels": false
+  },
+  "model_id": "qwen38-l4-tp4-context262144-v2",
+  "ordered_checkpoint_events": [
+    {
+      "checkpoint_sequence": 2,
+      "cumulative_top1_points": 1.0,
+      "cumulative_top2_points": 1.0,
+      "exact_publication_timestamp_available": false,
+      "startup_inclusive_seconds": null,
+      "task_id": "981571dc",
+      "top1_increment": 1.0,
+      "top2_increment": 1.0,
+      "worker_reported_seconds_from_task_start": 941.77
+    },
+    {
+      "checkpoint_sequence": 3,
+      "cumulative_top1_points": 2.0,
+      "cumulative_top2_points": 2.0,
+      "exact_publication_timestamp_available": false,
+      "startup_inclusive_seconds": null,
+      "task_id": "58490d8a",
+      "top1_increment": 1.0,
+      "top2_increment": 1.0,
+      "worker_reported_seconds_from_task_start": 1082.35
+    },
+    {
+      "checkpoint_sequence": 4,
+      "cumulative_top1_points": 3.0,
+      "cumulative_top2_points": 3.0,
+      "exact_publication_timestamp_available": false,
+      "startup_inclusive_seconds": null,
+      "task_id": "db695cfb",
+      "top1_increment": 1.0,
+      "top2_increment": 1.0,
+      "worker_reported_seconds_from_task_start": 1125.65
+    },
+    {
+      "checkpoint_sequence": 5,
+      "cumulative_top1_points": 4.0,
+      "cumulative_top2_points": 4.0,
+      "exact_publication_timestamp_available": false,
+      "startup_inclusive_seconds": null,
+      "task_id": "8f3a5a89",
+      "top1_increment": 1.0,
+      "top2_increment": 1.0,
+      "worker_reported_seconds_from_task_start": 2721.42
+    },
+    {
+      "checkpoint_sequence": 6,
+      "cumulative_top1_points": 5.0,
+      "cumulative_top2_points": 5.0,
+      "exact_publication_timestamp_available": false,
+      "startup_inclusive_seconds": null,
+      "task_id": "aa4ec2a5",
+      "top1_increment": 1.0,
+      "top2_increment": 1.0,
+      "worker_reported_seconds_from_task_start": 2772.29
+    },
+    {
+      "checkpoint_sequence": 7,
+      "cumulative_top1_points": 5.5,
+      "cumulative_top2_points": 5.5,
+      "exact_publication_timestamp_available": false,
+      "startup_inclusive_seconds": null,
+      "task_id": "8e5c0c38",
+      "top1_increment": 0.5,
+      "top2_increment": 0.5,
+      "worker_reported_seconds_from_task_start": 2805.57
+    }
+  ],
+  "panel": {
+    "name": "public_random15",
+    "query_count": 23,
+    "task_count": 15,
+    "task_ids": [
+      "16b78196",
+      "2d0172a1",
+      "4c7dc4dd",
+      "58490d8a",
+      "6e4f6532",
+      "7b3084d4",
+      "88bcf3b4",
+      "8e5c0c38",
+      "8f3a5a89",
+      "981571dc",
+      "a32d8b75",
+      "aa4ec2a5",
+      "db695cfb",
+      "dd6b8c4b",
+      "faa9f03d"
+    ]
+  },
+  "provenance": {
+    "archive": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5/diagnostic_artifacts.tar.gz",
+    "audit_source_hashes": {
+      "artifact_archive": "d4cf7a2690df2498416ab4fc03a94bddc9228a241be81f73d3da7b6349962ec8",
+      "panel": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+      "receipt": "35aa5d306e55aab1ddf97c0a730738dc4db8ec62abd62f646c278921c23551f6",
+      "records": "4c8225e5b175bf1a7d5d334e7836c0816e3ea2950eb7198cc45305290e9239ee",
+      "scorer": "fb5747bc93dd7b4cf8bc0231be01bdb158d0b098202738f88a6637b0d608780a",
+      "solutions": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+      "submission": "25a41185fe7ce4e6c56cd1f34703439d45540208ebd474da02e509f91f74ced5"
+    },
+    "final_receipt": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5/FINAL_RECEIPT.json",
+    "independent_score_audit": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5/INDEPENDENT_SCORE_AUDIT.json",
+    "run_root": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5",
+    "source_hashes": {
+      "artifact_archive": "d4cf7a2690df2498416ab4fc03a94bddc9228a241be81f73d3da7b6349962ec8",
+      "diagnostic_archive_file_sha256": "d4cf7a2690df2498416ab4fc03a94bddc9228a241be81f73d3da7b6349962ec8",
+      "final_receipt_file_sha256": "35aa5d306e55aab1ddf97c0a730738dc4db8ec62abd62f646c278921c23551f6",
+      "panel": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+      "receipt": "35aa5d306e55aab1ddf97c0a730738dc4db8ec62abd62f646c278921c23551f6",
+      "records": "4c8225e5b175bf1a7d5d334e7836c0816e3ea2950eb7198cc45305290e9239ee",
+      "scorer": "fb5747bc93dd7b4cf8bc0231be01bdb158d0b098202738f88a6637b0d608780a",
+      "solutions": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+      "submission": "25a41185fe7ce4e6c56cd1f34703439d45540208ebd474da02e509f91f74ced5"
+    }
+  },
+  "run_id": "opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5",
+  "run_settings": {
+    "gpu_allocation": [
+      {
+        "compute_cap": "8.9",
+        "driver": "580.159.04",
+        "index": "0",
+        "memory_total": "23034",
+        "name": "NVIDIA L4",
+        "raw": "0, NVIDIA L4, 23034, 580.159.04, 8.9"
+      },
+      {
+        "compute_cap": "8.9",
+        "driver": "580.159.04",
+        "index": "1",
+        "memory_total": "23034",
+        "name": "NVIDIA L4",
+        "raw": "1, NVIDIA L4, 23034, 580.159.04, 8.9"
+      },
+      {
+        "compute_cap": "8.9",
+        "driver": "580.159.04",
+        "index": "2",
+        "memory_total": "23034",
+        "name": "NVIDIA L4",
+        "raw": "2, NVIDIA L4, 23034, 580.159.04, 8.9"
+      },
+      {
+        "compute_cap": "8.9",
+        "driver": "580.159.04",
+        "index": "3",
+        "memory_total": "23034",
+        "name": "NVIDIA L4",
+        "raw": "3, NVIDIA L4, 23034, 580.159.04, 8.9"
+      }
+    ],
+    "native_tools_verified": false,
+    "proot_rlm_bridge": true,
+    "public_budget_seconds": 4428,
+    "public_concurrency": 15,
+    "sandbox_mode": "proot",
+    "single_code_only": true,
+    "stop_on_training_pass": true,
+    "training_phase_seconds": 1800.0
+  },
+  "schema": "opencode-kaggle-l4-v5-execution-and-score-curve-v1",
+  "score": {
+    "official_equivalent_top1": 0.36666666666666664,
+    "official_equivalent_top2": 0.36666666666666664,
+    "official_top1_points": 5.5,
+    "official_top1_rate": 0.36666666666666664,
+    "official_top2_points": 5.5,
+    "official_top2_rate": 0.36666666666666664,
+    "query_labels_sent_to_solver": false,
+    "scope": "visible Kaggle diagnostic artifact; not Kaggle publicScore/privateScore",
+    "score_denominator": "full frozen public panel; missing tasks and queries score zero"
+  },
+  "score_curve": [
+    {
+      "budget_censored_task_count": 0,
+      "exact_timestamp": true,
+      "kind": "public_phase_start",
+      "returned_task_count": 0,
+      "startup_inclusive_seconds": 1391.386373,
+      "top1_points": 0.0,
+      "top2_points": 0.0
+    },
+    {
+      "budget_censored_task_count": 9,
+      "exact_timestamp": true,
+      "kind": "latest_records_checkpoint",
+      "note": "Individual checkpoint times are not retained; six task checkpoints occurred in published order before this point.",
+      "returned_task_count": 6,
+      "startup_inclusive_seconds": 4197.468275,
+      "top1_points": 5.5,
+      "top2_points": 5.5
+    },
+    {
+      "budget_censored_task_count": 9,
+      "exact_timestamp": true,
+      "kind": "terminal_receipt",
+      "note": "Terminal receipt after public budget censor and archive; nine censored task scores remain zero in the full 15-task denominator.",
+      "returned_task_count": 6,
+      "startup_inclusive_seconds": 5871.351964,
+      "top1_points": 5.5,
+      "top2_points": 5.5
+    }
+  ],
+  "task_rows": [
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 369510,
+        "output": 94615,
+        "reasoning": 0,
+        "total": 464125
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 28.852,
+      "last_model_event_after_public_start_seconds": 4367.098,
+      "model_event_count": 68,
+      "model_returncode": null,
+      "model_step_finish_count": 19,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "stop": 3,
+        "tool-calls": 16
+      },
+      "stop_reason": null,
+      "task_id": "16b78196",
+      "tool_status_counts": {
+        "completed": 18
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 8,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 130.304,
+      "training_repl_last_after_public_start_seconds": 4363.39,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 313333,
+        "output": 78364,
+        "reasoning": 0,
+        "total": 391697
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 37.367,
+      "last_model_event_after_public_start_seconds": 4043.541,
+      "model_event_count": 63,
+      "model_returncode": null,
+      "model_step_finish_count": 18,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "stop": 2,
+        "tool-calls": 16
+      },
+      "stop_reason": null,
+      "task_id": "2d0172a1",
+      "tool_status_counts": {
+        "completed": 17
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 7,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 68.278,
+      "training_repl_last_after_public_start_seconds": 4040.108,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 290395,
+        "output": 96483,
+        "reasoning": 0,
+        "total": 386878
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 19.35,
+      "last_model_event_after_public_start_seconds": 4410.358,
+      "model_event_count": 55,
+      "model_returncode": null,
+      "model_step_finish_count": 16,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 2,
+        "tool-calls": 13
+      },
+      "stop_reason": null,
+      "task_id": "4c7dc4dd",
+      "tool_status_counts": {
+        "completed": 15
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 4,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 156.059,
+      "training_repl_last_after_public_start_seconds": 4395.371,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 71604,
+        "output": 21850,
+        "reasoning": 0,
+        "total": 93454
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": true,
+      "final_training_snapshot_stage_elapsed_seconds": 1061.665,
+      "final_training_snapshot_training_only_marker": true,
+      "final_training_snapshot_verifier_returncode": 0,
+      "first_model_event_after_public_start_seconds": 28.853,
+      "last_model_event_after_public_start_seconds": 1061.544,
+      "model_event_count": 18,
+      "model_returncode": -9,
+      "model_step_finish_count": 5,
+      "model_timed_out": false,
+      "record_error": null,
+      "record_usage_completed_step_tokens": {
+        "input": 71604,
+        "output": 21850,
+        "reasoning": 0,
+        "steps": 5,
+        "total": 93454
+      },
+      "solver_py_archive_mtime_after_public_start_seconds": 1060.992,
+      "solver_py_final_bytes": 1948,
+      "solver_stage_seconds": 1081.68,
+      "solver_stub_bytes_observed": false,
+      "source_written": true,
+      "status": "returned",
+      "step_finish_reason_counts": {
+        "tool-calls": 5
+      },
+      "stop_reason": "validated_watch",
+      "task_id": "58490d8a",
+      "tool_status_counts": {
+        "completed": 7
+      },
+      "top1_hits": 1,
+      "top1_points": 1.0,
+      "top2_hits": 1,
+      "top2_points": 1.0,
+      "training_ok_final": true,
+      "training_repl_check_count": 3,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 86.411,
+      "training_repl_last_after_public_start_seconds": 1025.404,
+      "training_verified": true,
+      "usage_accounting": {
+        "interrupted_generation_tokens_included": false,
+        "reasoning_tokens_separately_reported": false,
+        "scope": "completed_steps_only"
+      },
+      "worker_reported_seconds": 1082.35
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 459903,
+        "output": 77340,
+        "reasoning": 0,
+        "total": 537243
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 37.365,
+      "last_model_event_after_public_start_seconds": 3765.037,
+      "model_event_count": 62,
+      "model_returncode": null,
+      "model_step_finish_count": 18,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 2,
+        "tool-calls": 15
+      },
+      "stop_reason": null,
+      "task_id": "6e4f6532",
+      "tool_status_counts": {
+        "completed": 16,
+        "error": 2
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 4,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 63.57,
+      "training_repl_last_after_public_start_seconds": 695.977,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 421406,
+        "output": 90012,
+        "reasoning": 0,
+        "total": 511418
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 28.845,
+      "last_model_event_after_public_start_seconds": 4294.896,
+      "model_event_count": 72,
+      "model_returncode": null,
+      "model_step_finish_count": 20,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 2,
+        "tool-calls": 17
+      },
+      "stop_reason": null,
+      "task_id": "7b3084d4",
+      "tool_status_counts": {
+        "completed": 20
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 11,
+      "training_repl_error_count": 3,
+      "training_repl_first_after_public_start_seconds": 696.473,
+      "training_repl_last_after_public_start_seconds": 4291.073,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 211134,
+        "output": 76815,
+        "reasoning": 0,
+        "total": 287949
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 19.352,
+      "last_model_event_after_public_start_seconds": 3812.953,
+      "model_event_count": 44,
+      "model_returncode": null,
+      "model_step_finish_count": 13,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 2,
+        "tool-calls": 10
+      },
+      "stop_reason": null,
+      "task_id": "88bcf3b4",
+      "tool_status_counts": {
+        "completed": 12
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 2,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 147.617,
+      "training_repl_last_after_public_start_seconds": 1429.389,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 352559,
+        "output": 53281,
+        "reasoning": 0,
+        "total": 405840
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": true,
+      "final_training_snapshot_stage_elapsed_seconds": 2784.859,
+      "final_training_snapshot_training_only_marker": true,
+      "final_training_snapshot_verifier_returncode": 0,
+      "first_model_event_after_public_start_seconds": 33.214,
+      "last_model_event_after_public_start_seconds": 2784.786,
+      "model_event_count": 54,
+      "model_returncode": -9,
+      "model_step_finish_count": 16,
+      "model_timed_out": false,
+      "record_error": null,
+      "record_usage_completed_step_tokens": {
+        "input": 352559,
+        "output": 53281,
+        "reasoning": 0,
+        "steps": 16,
+        "total": 405840
+      },
+      "solver_py_archive_mtime_after_public_start_seconds": 2783.992,
+      "solver_py_final_bytes": 1405,
+      "solver_stage_seconds": 2804.88,
+      "solver_stub_bytes_observed": false,
+      "source_written": true,
+      "status": "returned",
+      "step_finish_reason_counts": {
+        "stop": 1,
+        "tool-calls": 15
+      },
+      "stop_reason": "validated_watch",
+      "task_id": "8e5c0c38",
+      "tool_status_counts": {
+        "completed": 17
+      },
+      "top1_hits": 1,
+      "top1_points": 0.5,
+      "top2_hits": 1,
+      "top2_points": 0.5,
+      "training_ok_final": true,
+      "training_repl_check_count": 9,
+      "training_repl_error_count": 1,
+      "training_repl_first_after_public_start_seconds": 96.017,
+      "training_repl_last_after_public_start_seconds": 2726.948,
+      "training_verified": true,
+      "usage_accounting": {
+        "interrupted_generation_tokens_included": false,
+        "reasoning_tokens_separately_reported": false,
+        "scope": "completed_steps_only"
+      },
+      "worker_reported_seconds": 2805.57
+    },
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 215659,
+        "output": 51693,
+        "reasoning": 0,
+        "total": 267352
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": true,
+      "final_training_snapshot_stage_elapsed_seconds": 2700.748,
+      "final_training_snapshot_training_only_marker": true,
+      "final_training_snapshot_verifier_returncode": 0,
+      "first_model_event_after_public_start_seconds": 14.811,
+      "last_model_event_after_public_start_seconds": 2700.553,
+      "model_event_count": 46,
+      "model_returncode": -9,
+      "model_step_finish_count": 13,
+      "model_timed_out": false,
+      "record_error": null,
+      "record_usage_completed_step_tokens": {
+        "input": 215659,
+        "output": 51693,
+        "reasoning": 0,
+        "steps": 13,
+        "total": 267352
+      },
+      "solver_py_archive_mtime_after_public_start_seconds": 2699.992,
+      "solver_py_final_bytes": 2537,
+      "solver_stage_seconds": 2720.77,
+      "solver_stub_bytes_observed": false,
+      "source_written": true,
+      "status": "returned",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 1,
+        "tool-calls": 11
+      },
+      "stop_reason": "validated_watch",
+      "task_id": "8f3a5a89",
+      "tool_status_counts": {
+        "completed": 13
+      },
+      "top1_hits": 1,
+      "top1_points": 1.0,
+      "top2_hits": 1,
+      "top2_points": 1.0,
+      "training_ok_final": true,
+      "training_repl_check_count": 3,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 1932.947,
+      "training_repl_last_after_public_start_seconds": 2644.262,
+      "training_verified": true,
+      "usage_accounting": {
+        "interrupted_generation_tokens_included": false,
+        "reasoning_tokens_separately_reported": false,
+        "scope": "completed_steps_only"
+      },
+      "worker_reported_seconds": 2721.42
+    },
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 262979,
+        "output": 17725,
+        "reasoning": 0,
+        "total": 280704
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": true,
+      "final_training_snapshot_stage_elapsed_seconds": 921.075,
+      "final_training_snapshot_training_only_marker": true,
+      "final_training_snapshot_verifier_returncode": 0,
+      "first_model_event_after_public_start_seconds": 42.647,
+      "last_model_event_after_public_start_seconds": 920.894,
+      "model_event_count": 49,
+      "model_returncode": -9,
+      "model_step_finish_count": 14,
+      "model_timed_out": false,
+      "record_error": null,
+      "record_usage_completed_step_tokens": {
+        "input": 262979,
+        "output": 17725,
+        "reasoning": 0,
+        "steps": 14,
+        "total": 280704
+      },
+      "solver_py_archive_mtime_after_public_start_seconds": 919.992,
+      "solver_py_final_bytes": 1036,
+      "solver_stage_seconds": 941.09,
+      "solver_stub_bytes_observed": false,
+      "source_written": true,
+      "status": "returned",
+      "step_finish_reason_counts": {
+        "stop": 1,
+        "tool-calls": 13
+      },
+      "stop_reason": "validated_watch",
+      "task_id": "981571dc",
+      "tool_status_counts": {
+        "completed": 14
+      },
+      "top1_hits": 1,
+      "top1_points": 1.0,
+      "top2_hits": 1,
+      "top2_points": 1.0,
+      "training_ok_final": true,
+      "training_repl_check_count": 12,
+      "training_repl_error_count": 1,
+      "training_repl_first_after_public_start_seconds": 93.384,
+      "training_repl_last_after_public_start_seconds": 795.155,
+      "training_verified": true,
+      "usage_accounting": {
+        "interrupted_generation_tokens_included": false,
+        "reasoning_tokens_separately_reported": false,
+        "scope": "completed_steps_only"
+      },
+      "worker_reported_seconds": 941.77
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 439184,
+        "output": 94800,
+        "reasoning": 0,
+        "total": 533984
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 42.647,
+      "last_model_event_after_public_start_seconds": 4427.607,
+      "model_event_count": 75,
+      "model_returncode": null,
+      "model_step_finish_count": 23,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "stop": 3,
+        "tool-calls": 20
+      },
+      "stop_reason": null,
+      "task_id": "a32d8b75",
+      "tool_status_counts": {
+        "completed": 21
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 1,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 130.096,
+      "training_repl_last_after_public_start_seconds": 130.096,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 222118,
+        "output": 54317,
+        "reasoning": 0,
+        "total": 276435
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": true,
+      "final_training_snapshot_stage_elapsed_seconds": 2766.606,
+      "final_training_snapshot_training_only_marker": true,
+      "final_training_snapshot_verifier_returncode": 0,
+      "first_model_event_after_public_start_seconds": 10.023,
+      "last_model_event_after_public_start_seconds": 2766.386,
+      "model_event_count": 47,
+      "model_returncode": 0,
+      "model_step_finish_count": 13,
+      "model_timed_out": false,
+      "record_error": null,
+      "record_usage_completed_step_tokens": {
+        "input": 222118,
+        "output": 54317,
+        "reasoning": 0,
+        "steps": 13,
+        "total": 276435
+      },
+      "solver_py_archive_mtime_after_public_start_seconds": 2765.992,
+      "solver_py_final_bytes": 3810,
+      "solver_stage_seconds": 2771.69,
+      "solver_stub_bytes_observed": false,
+      "source_written": true,
+      "status": "returned",
+      "step_finish_reason_counts": {
+        "stop": 2,
+        "tool-calls": 11
+      },
+      "stop_reason": "validated_watch",
+      "task_id": "aa4ec2a5",
+      "tool_status_counts": {
+        "completed": 12
+      },
+      "top1_hits": 1,
+      "top1_points": 1.0,
+      "top2_hits": 1,
+      "top2_points": 1.0,
+      "training_ok_final": true,
+      "training_repl_check_count": 0,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": null,
+      "training_repl_last_after_public_start_seconds": null,
+      "training_verified": true,
+      "usage_accounting": {
+        "interrupted_generation_tokens_included": false,
+        "reasoning_tokens_separately_reported": false,
+        "scope": "completed_steps_only"
+      },
+      "worker_reported_seconds": 2772.29
+    },
+    {
+      "available_queries": 1,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 118031,
+        "output": 22154,
+        "reasoning": 0,
+        "total": 140185
+      },
+      "expected_queries": 1,
+      "final_training_snapshot_passed": true,
+      "final_training_snapshot_stage_elapsed_seconds": 1104.98,
+      "final_training_snapshot_training_only_marker": true,
+      "final_training_snapshot_verifier_returncode": 0,
+      "first_model_event_after_public_start_seconds": 19.351,
+      "last_model_event_after_public_start_seconds": 1104.793,
+      "model_event_count": 29,
+      "model_returncode": -9,
+      "model_step_finish_count": 8,
+      "model_timed_out": false,
+      "record_error": null,
+      "record_usage_completed_step_tokens": {
+        "input": 118031,
+        "output": 22154,
+        "reasoning": 0,
+        "steps": 8,
+        "total": 140185
+      },
+      "solver_py_archive_mtime_after_public_start_seconds": 1103.992,
+      "solver_py_final_bytes": 1935,
+      "solver_stage_seconds": 1125.0,
+      "solver_stub_bytes_observed": false,
+      "source_written": true,
+      "status": "returned",
+      "step_finish_reason_counts": {
+        "tool-calls": 8
+      },
+      "stop_reason": "validated_watch",
+      "task_id": "db695cfb",
+      "tool_status_counts": {
+        "completed": 10
+      },
+      "top1_hits": 1,
+      "top1_points": 1.0,
+      "top2_hits": 1,
+      "top2_points": 1.0,
+      "training_ok_final": true,
+      "training_repl_check_count": 5,
+      "training_repl_error_count": 1,
+      "training_repl_first_after_public_start_seconds": 151.317,
+      "training_repl_last_after_public_start_seconds": 1079.378,
+      "training_verified": true,
+      "usage_accounting": {
+        "interrupted_generation_tokens_included": false,
+        "reasoning_tokens_separately_reported": false,
+        "scope": "completed_steps_only"
+      },
+      "worker_reported_seconds": 1125.65
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 205827,
+        "output": 76484,
+        "reasoning": 0,
+        "total": 282311
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 37.367,
+      "last_model_event_after_public_start_seconds": 3825.691,
+      "model_event_count": 48,
+      "model_returncode": null,
+      "model_step_finish_count": 13,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 2,
+        "tool-calls": 10
+      },
+      "stop_reason": null,
+      "task_id": "dd6b8c4b",
+      "tool_status_counts": {
+        "completed": 13
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 0,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": null,
+      "training_repl_last_after_public_start_seconds": null,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    },
+    {
+      "available_queries": 2,
+      "completed_step_tokens": {
+        "cache": 0,
+        "input": 236295,
+        "output": 66670,
+        "reasoning": 0,
+        "total": 302965
+      },
+      "expected_queries": 2,
+      "final_training_snapshot_passed": null,
+      "final_training_snapshot_stage_elapsed_seconds": null,
+      "final_training_snapshot_training_only_marker": null,
+      "final_training_snapshot_verifier_returncode": null,
+      "first_model_event_after_public_start_seconds": 28.845,
+      "last_model_event_after_public_start_seconds": 3264.365,
+      "model_event_count": 54,
+      "model_returncode": null,
+      "model_step_finish_count": 15,
+      "model_timed_out": null,
+      "record_error": null,
+      "record_usage_completed_step_tokens": null,
+      "solver_py_archive_mtime_after_public_start_seconds": -0.008,
+      "solver_py_final_bytes": 212,
+      "solver_stage_seconds": null,
+      "solver_stub_bytes_observed": true,
+      "source_written": false,
+      "status": "budget_censored",
+      "step_finish_reason_counts": {
+        "length": 1,
+        "stop": 2,
+        "tool-calls": 12
+      },
+      "stop_reason": null,
+      "task_id": "faa9f03d",
+      "tool_status_counts": {
+        "completed": 17
+      },
+      "top1_hits": 0,
+      "top1_points": 0.0,
+      "top2_hits": 0,
+      "top2_points": 0.0,
+      "training_ok_final": false,
+      "training_repl_check_count": 4,
+      "training_repl_error_count": 0,
+      "training_repl_first_after_public_start_seconds": 150.875,
+      "training_repl_last_after_public_start_seconds": 2979.495,
+      "training_verified": false,
+      "usage_accounting": {
+        "scope": "event step_finish lower bound; no returned record"
+      },
+      "worker_reported_seconds": null
+    }
+  ],
+  "timing_audit": {
+    "first_model_event_spread_after_public_start_seconds": [
+      10.023,
+      42.647
+    ],
+    "first_model_event_spread_is_dispatch_proxy": false,
+    "per_task_publication_limitation": "The archived runner log contains completion order and task durations but no per-task checkpoint Unix timestamp. Task durations are not converted to global completion times.",
+    "per_task_publication_timestamp_available": false,
+    "score_curve_resolution": "exact terminal/public-start/latest-checkpoint points plus ordered per-task events with unknown individual publication timestamps",
+    "solver_file_mtime_resolution": "tar metadata is one-second resolution; used only as an observed file-time signal."
+  },
+  "token_accounting": {
+    "all_archived_model_step_finish_tokens": 5162540,
+    "budget_censored": {
+      "basis": "solver.events.jsonl step_finish tokens (lower bound; interrupted generation omitted)",
+      "input": 2946987,
+      "mean_total_per_task": 410952.22222222225,
+      "output": 751583,
+      "reasoning": 0,
+      "total": 3698570
+    },
+    "limitation": "Both accounting paths exclude interrupted generation tokens. Censored totals are lower bounds because no returned record usage object exists.",
+    "returned": {
+      "basis": "records.model_result.usage (completed_steps_only)",
+      "input": 1242950,
+      "mean_total_per_task": 243995.0,
+      "output": 221020,
+      "reasoning": 0,
+      "total": 1463970
+    }
+  }
+}

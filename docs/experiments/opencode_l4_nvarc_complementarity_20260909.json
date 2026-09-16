@@ -1,0 +1,2173 @@
+{
+  "generated_utc": "2026-09-09T22:56:42.366541+00:00",
+  "interpretation": {
+    "caveats": [
+      "The NVARC and L4 runs have different hardware, concurrency, model, and timing scopes.",
+      "The L4 run is budget-censored and has only 7 execution records for 23 query slots; its 15-row submission is not full execution coverage.",
+      "The panel is historically exposed and is not an independent confirmation panel.",
+      "The fixed-pair result is a partial same-panel complementarity comparison, not a complete deployment score or combined solves-per-hour result."
+    ],
+    "descriptive_union_is_not_selection_policy": true,
+    "fill_only_uses_provenance_distinguished_missing_slots": true,
+    "fixed_pair_delta_vs_nvarc_top2": 2.0,
+    "fixed_pair_is_deployable_policy": true,
+    "full_competition_gain_claim": false
+  },
+  "l4": {
+    "artifact_archive": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5/diagnostic_artifacts.tar.gz",
+    "artifact_archive_sha256": "d4cf7a2690df2498416ab4fc03a94bddc9228a241be81f73d3da7b6349962ec8",
+    "execution_records": {
+      "query_count": 7,
+      "record_source": "public_random15/records.json; final_code, training_verified, no error",
+      "task_count": 6,
+      "task_ids": [
+        "58490d8a",
+        "8e5c0c38",
+        "8f3a5a89",
+        "981571dc",
+        "aa4ec2a5",
+        "db695cfb"
+      ]
+    },
+    "final_receipt": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5/FINAL_RECEIPT.json",
+    "final_receipt_sha256": "35aa5d306e55aab1ddf97c0a730738dc4db8ec62abd62f646c278921c23551f6",
+    "host_score": "/media/jcole75/8T/arc2026-runs/opencode_kaggle_l4_diagnostic_20260909_proot_v5_live/HOST_SCORE.json",
+    "host_score_sha256": "eddad2e9dbdc51aaa0d96a02072eab312d872d5540d4c858ccc1f341403c3e28",
+    "label_safety": {
+      "host_scoring_performed": false,
+      "query_labels_read": false,
+      "solver_query_labels_available": false
+    },
+    "model_id": "qwen38-l4-tp4-context262144-v2",
+    "public_phase_outcome": "budget_censored",
+    "records_member_sha256": "4c8225e5b175bf1a7d5d334e7836c0816e3ea2950eb7198cc45305290e9239ee",
+    "run_id": "opencode_kaggle_l4_solver3_training_public_diagnostic_20260909_proot_v5",
+    "startup_inclusive_wall_seconds": 5871.351963996887,
+    "submission_member_sha256": "25a41185fe7ce4e6c56cd1f34703439d45540208ebd474da02e509f91f74ced5",
+    "submission_schema": {
+      "query_rows": 23,
+      "task_rows": 15
+    },
+    "topology": "4x Kaggle NVIDIA L4"
+  },
+  "nvarc": {
+    "coverage": {
+      "actual_result_queries": 18,
+      "actual_result_tasks": 12,
+      "missing_query_keys": [
+        "16b78196_0",
+        "6e4f6532_0",
+        "6e4f6532_1",
+        "dd6b8c4b_0",
+        "dd6b8c4b_1"
+      ],
+      "submission_task_rows": 15
+    },
+    "global_budget_seconds": 2700,
+    "global_wall_seconds": 2601.869,
+    "host_score": "eval_out/nvarc_random_eval15_20260907/HOST_SCORE_2GPU.json",
+    "host_score_sha256": "acb1db76fc0be1aa638beac3be8de8e30fff3ad956e53e66d7cfe00956ce91f3",
+    "label_safety": "Gold solutions were read only by this local receipt writer after terminal; no gold grid or label is included in this receipt, partial submission, or remote solver bundle.",
+    "model": "Qwen3-4B NVARC step93000",
+    "partial_submission": "eval_out/nvarc_random_eval15_20260907/PARTIAL_SUBMISSION_2GPU.json",
+    "partial_submission_sha256": "bd4af87639c06092fb5d1770c36e863648030fc5a74e5e4428e3a04136f02f75",
+    "result_keys_sha256_inputs": [
+      "/media/jcole75/8T/arc2026-runs/nvarc_random_eval15_2gpu_recovery_20260907/run/rank0/summary.json",
+      "/media/jcole75/8T/arc2026-runs/nvarc_random_eval15_2gpu_recovery_20260907/run/rank1/summary.json"
+    ],
+    "topology": "2x Vast L4, one process per GPU, CUDA_VISIBLE_DEVICES=0,1"
+  },
+  "panel": {
+    "challenge_sha256": "d4c93a58b41b057382028816c95f441bfd3c5bfe57f38bbca0ee36596e43aed0",
+    "historical_untouched_claim": false,
+    "l4_panel_member": "public_challenges.json",
+    "nvarc_l4_panel_content_equal": true,
+    "nvarc_panel_path": "eval_out/nvarc_random_eval15_20260907/challenges.json",
+    "query_count": 23,
+    "task_count": 15
+  },
+  "schema": "opencode-l4-nvarc-complementarity-audit-v1",
+  "scope": "Same frozen random15 public-evaluation panel; labels read only by the host scorer after prediction freeze; no label-based routing or candidate selection.",
+  "scoring": {
+    "policies": {
+      "alternate_nvarc1_l4_1_fallback_nvarc2": {
+        "available_candidate_queries": 18,
+        "exact_top1_task_ids": [
+          "981571dc"
+        ],
+        "exact_top2_task_ids": [
+          "aa4ec2a5",
+          "58490d8a",
+          "981571dc",
+          "8f3a5a89",
+          "db695cfb"
+        ],
+        "fully_solved_tasks_top1": 1,
+        "fully_solved_tasks_top2": 5,
+        "official_top1_points": 1.5,
+        "official_top1_rate": 0.1,
+        "official_top2_points": 5.5,
+        "official_top2_rate": 0.36666666666666664,
+        "query_top1_hits": 2,
+        "query_top2_hits": 6,
+        "task_rows": [
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 2,
+            "task_id": "8e5c0c38",
+            "top1_hits": 1,
+            "top1_points": 0.5,
+            "top2_hits": 1,
+            "top2_points": 0.5
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "6e4f6532",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "aa4ec2a5",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "16b78196",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "7b3084d4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "dd6b8c4b",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "2d0172a1",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "58490d8a",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "981571dc",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "8f3a5a89",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "4c7dc4dd",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "faa9f03d",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "88bcf3b4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "db695cfb",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "a32d8b75",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          }
+        ]
+      },
+      "fill_only_preserve_nvarc": {
+        "available_candidate_queries": 18,
+        "exact_top1_task_ids": [
+          "981571dc"
+        ],
+        "exact_top2_task_ids": [
+          "aa4ec2a5",
+          "981571dc",
+          "8f3a5a89"
+        ],
+        "fully_solved_tasks_top1": 1,
+        "fully_solved_tasks_top2": 3,
+        "official_top1_points": 1.5,
+        "official_top1_rate": 0.1,
+        "official_top2_points": 3.5,
+        "official_top2_rate": 0.23333333333333334,
+        "query_top1_hits": 2,
+        "query_top2_hits": 4,
+        "task_rows": [
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 2,
+            "task_id": "8e5c0c38",
+            "top1_hits": 1,
+            "top1_points": 0.5,
+            "top2_hits": 1,
+            "top2_points": 0.5
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "6e4f6532",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "aa4ec2a5",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "16b78196",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "7b3084d4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "dd6b8c4b",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "2d0172a1",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "58490d8a",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "981571dc",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "8f3a5a89",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "4c7dc4dd",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "faa9f03d",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "88bcf3b4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "db695cfb",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "a32d8b75",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          }
+        ]
+      },
+      "fixed_nvarc1_l4_1": {
+        "available_candidate_queries": 18,
+        "exact_top1_task_ids": [
+          "981571dc"
+        ],
+        "exact_top2_task_ids": [
+          "aa4ec2a5",
+          "58490d8a",
+          "981571dc",
+          "8f3a5a89",
+          "db695cfb"
+        ],
+        "fully_solved_tasks_top1": 1,
+        "fully_solved_tasks_top2": 5,
+        "official_top1_points": 1.5,
+        "official_top1_rate": 0.1,
+        "official_top2_points": 5.5,
+        "official_top2_rate": 0.36666666666666664,
+        "query_top1_hits": 2,
+        "query_top2_hits": 6,
+        "task_rows": [
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 2,
+            "task_id": "8e5c0c38",
+            "top1_hits": 1,
+            "top1_points": 0.5,
+            "top2_hits": 1,
+            "top2_points": 0.5
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "6e4f6532",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "aa4ec2a5",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "16b78196",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "7b3084d4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "dd6b8c4b",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "2d0172a1",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "58490d8a",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "981571dc",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "8f3a5a89",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "4c7dc4dd",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "faa9f03d",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "88bcf3b4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "db695cfb",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "a32d8b75",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          }
+        ]
+      },
+      "l4_attempt1_actual": {
+        "available_candidate_queries": 7,
+        "exact_top1_task_ids": [
+          "aa4ec2a5",
+          "58490d8a",
+          "981571dc",
+          "8f3a5a89",
+          "db695cfb"
+        ],
+        "exact_top2_task_ids": [
+          "aa4ec2a5",
+          "58490d8a",
+          "981571dc",
+          "8f3a5a89",
+          "db695cfb"
+        ],
+        "fully_solved_tasks_top1": 5,
+        "fully_solved_tasks_top2": 5,
+        "official_top1_points": 5.5,
+        "official_top1_rate": 0.36666666666666664,
+        "official_top2_points": 5.5,
+        "official_top2_rate": 0.36666666666666664,
+        "query_top1_hits": 6,
+        "query_top2_hits": 6,
+        "task_rows": [
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 2,
+            "task_id": "8e5c0c38",
+            "top1_hits": 1,
+            "top1_points": 0.5,
+            "top2_hits": 1,
+            "top2_points": 0.5
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "6e4f6532",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "aa4ec2a5",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "16b78196",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "7b3084d4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "dd6b8c4b",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "2d0172a1",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "58490d8a",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "981571dc",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "8f3a5a89",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "4c7dc4dd",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "faa9f03d",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "88bcf3b4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "db695cfb",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "a32d8b75",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          }
+        ]
+      },
+      "nvarc_attempt1": {
+        "available_candidate_queries": 18,
+        "exact_top1_task_ids": [
+          "981571dc"
+        ],
+        "exact_top2_task_ids": [
+          "981571dc"
+        ],
+        "fully_solved_tasks_top1": 1,
+        "fully_solved_tasks_top2": 1,
+        "official_top1_points": 1.5,
+        "official_top1_rate": 0.1,
+        "official_top2_points": 1.5,
+        "official_top2_rate": 0.1,
+        "query_top1_hits": 2,
+        "query_top2_hits": 2,
+        "task_rows": [
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 2,
+            "task_id": "8e5c0c38",
+            "top1_hits": 1,
+            "top1_points": 0.5,
+            "top2_hits": 1,
+            "top2_points": 0.5
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "6e4f6532",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "aa4ec2a5",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "16b78196",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "7b3084d4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "dd6b8c4b",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "2d0172a1",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "58490d8a",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "981571dc",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "8f3a5a89",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "4c7dc4dd",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "faa9f03d",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "88bcf3b4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "db695cfb",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "a32d8b75",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          }
+        ]
+      },
+      "nvarc_top2": {
+        "available_candidate_queries": 18,
+        "exact_top1_task_ids": [
+          "981571dc"
+        ],
+        "exact_top2_task_ids": [
+          "aa4ec2a5",
+          "981571dc",
+          "8f3a5a89"
+        ],
+        "fully_solved_tasks_top1": 1,
+        "fully_solved_tasks_top2": 3,
+        "official_top1_points": 1.5,
+        "official_top1_rate": 0.1,
+        "official_top2_points": 3.5,
+        "official_top2_rate": 0.23333333333333334,
+        "query_top1_hits": 2,
+        "query_top2_hits": 4,
+        "task_rows": [
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 2,
+            "task_id": "8e5c0c38",
+            "top1_hits": 1,
+            "top1_points": 0.5,
+            "top2_hits": 1,
+            "top2_points": 0.5
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "6e4f6532",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "aa4ec2a5",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "16b78196",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "7b3084d4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": false,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": false,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "dd6b8c4b",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "2d0172a1",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "58490d8a",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": true,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": true,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "981571dc",
+            "top1_hits": 1,
+            "top1_points": 1.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": true,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": true
+              }
+            ],
+            "query_count": 1,
+            "task_id": "8f3a5a89",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 1,
+            "top2_points": 1.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "4c7dc4dd",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "faa9f03d",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "88bcf3b4",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 1,
+            "task_id": "db695cfb",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          },
+          {
+            "fully_solved_top1": false,
+            "fully_solved_top2": false,
+            "queries": [
+              {
+                "available": true,
+                "test_index": 0,
+                "top1": false,
+                "top2": false
+              },
+              {
+                "available": true,
+                "test_index": 1,
+                "top1": false,
+                "top2": false
+              }
+            ],
+            "query_count": 2,
+            "task_id": "a32d8b75",
+            "top1_hits": 0,
+            "top1_points": 0.0,
+            "top2_hits": 0,
+            "top2_points": 0.0
+          }
+        ]
+      }
+    },
+    "query_labels_sent_to_solver": false,
+    "rule": "Each task contributes the fraction of its test queries hit; top2 is the union of the two fixed candidate slots; full 15-task denominator.",
+    "solutions_path": "data/arc-agi-2_evaluation_solutions.json",
+    "solutions_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1"
+  },
+  "solve_overlap": {
+    "exact_task_overlap": [
+      "8f3a5a89",
+      "981571dc",
+      "aa4ec2a5"
+    ],
+    "exact_task_union_upper_bound": [
+      "58490d8a",
+      "8f3a5a89",
+      "981571dc",
+      "aa4ec2a5",
+      "db695cfb"
+    ],
+    "interpretation": "The union counts are descriptive upper bounds over all frozen candidates. They are not a per-query selection policy and were not used to choose slots.",
+    "l4_actual_attempt1_exact_task_ids": [
+      "58490d8a",
+      "8f3a5a89",
+      "981571dc",
+      "aa4ec2a5",
+      "db695cfb"
+    ],
+    "l4_actual_attempt1_query_hits": 6,
+    "nvarc_attempt1_query_hits": 2,
+    "nvarc_top2_and_l4_query_overlap": 4,
+    "nvarc_top2_exact_task_ids": [
+      "8f3a5a89",
+      "981571dc",
+      "aa4ec2a5"
+    ],
+    "nvarc_top2_or_l4_query_union_upper_bound": 6,
+    "nvarc_top2_query_hits": 4
+  }
+}

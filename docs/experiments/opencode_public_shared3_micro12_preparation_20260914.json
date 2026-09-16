@@ -1,0 +1,33 @@
+{
+  "arms": [
+    "text_reference",
+    "text_default_compaction",
+    "vision_reference"
+  ],
+  "global_budget_seconds": 3600.0,
+  "global_slots": 15,
+  "manifest_sha256": "f73d55e841963e243f1e7859aa680f6a926259d971c7033359f0c6f86e67f107",
+  "per_arm_concurrency": 5,
+  "query_count": 18,
+  "query_labels_deployed": false,
+  "reference_command_sha256": "3d0ded658c3b4e1c88a54974f8188ec550bd5ae0cb42a9d2a0318126f7abdd0d",
+  "run_id": "opencode_rlm27_public_shared3_micro12_20260914_v1",
+  "schema": "opencode-public-shared3-micro12-preparation-v1",
+  "source_manifest_sha256": "6527a080319905c6a5853f0e495f9309aba691463a52d1d1853c808bce61b947",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+  "status": "prepared_not_dispatched",
+  "task_ids": [
+    "d35bdbdc",
+    "c7f57c3e",
+    "135a2760",
+    "8b7bacbf",
+    "71e489b6",
+    "136b0064",
+    "7666fa5d",
+    "31f7f899",
+    "446ef5d2",
+    "35ab12c3",
+    "4c3d4a41",
+    "c4d067a0"
+  ]
+}

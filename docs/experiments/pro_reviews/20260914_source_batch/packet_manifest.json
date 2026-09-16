@@ -1,0 +1,303 @@
+{
+  "schema": "opencode-pro-source-batch-v1",
+  "created_unix": 1789396771.4815307,
+  "selection": {
+    "targeted": [
+      [
+        "opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1",
+        "58f5dbd5"
+      ],
+      [
+        "opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1",
+        "269e22fb"
+      ],
+      [
+        "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+        "71e489b6"
+      ],
+      [
+        "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+        "cbebaa4b"
+      ]
+    ],
+    "draw_salt": "20260914-pro-boundary-batch1",
+    "eligible_message_present_pool": [
+      "135a2760",
+      "136b0064",
+      "247ef758",
+      "269e22fb",
+      "271d71e2",
+      "31f7f899",
+      "35ab12c3",
+      "38007db0",
+      "446ef5d2",
+      "45a5af55",
+      "4c3d4a41",
+      "53fb4810",
+      "58f5dbd5",
+      "62593bfd",
+      "6ffbe589",
+      "71e489b6",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b5033c1",
+      "80a900e0",
+      "89565ca0",
+      "8b7bacbf",
+      "a395ee82",
+      "c4d067a0",
+      "c7f57c3e",
+      "cbebaa4b",
+      "d35bdbdc",
+      "da515329",
+      "f931b4a8"
+    ],
+    "draw_pool": [
+      "135a2760",
+      "136b0064",
+      "247ef758",
+      "269e22fb",
+      "271d71e2",
+      "31f7f899",
+      "35ab12c3",
+      "38007db0",
+      "446ef5d2",
+      "45a5af55",
+      "4c3d4a41",
+      "53fb4810",
+      "58f5dbd5",
+      "62593bfd",
+      "6ffbe589",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b5033c1",
+      "80a900e0",
+      "89565ca0",
+      "8b7bacbf",
+      "a395ee82",
+      "c4d067a0",
+      "c7f57c3e",
+      "d35bdbdc",
+      "da515329",
+      "f931b4a8"
+    ],
+    "draw_order": [
+      "136b0064",
+      "7b5033c1",
+      "8b7bacbf",
+      "247ef758",
+      "89565ca0",
+      "31f7f899",
+      "78332cb0",
+      "7b0280bc",
+      "53fb4810",
+      "45a5af55",
+      "da515329",
+      "4c3d4a41",
+      "271d71e2",
+      "a395ee82",
+      "80a900e0",
+      "38007db0",
+      "135a2760",
+      "6ffbe589",
+      "35ab12c3",
+      "269e22fb",
+      "62593bfd",
+      "446ef5d2",
+      "c7f57c3e",
+      "d35bdbdc",
+      "c4d067a0",
+      "f931b4a8",
+      "7666fa5d",
+      "58f5dbd5"
+    ],
+    "random_cases": [
+      "136b0064",
+      "7b5033c1"
+    ],
+    "score_files_read": false
+  },
+  "cases": [
+    {
+      "case": "A",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1",
+      "task_id": "58f5dbd5",
+      "database_hashes": {
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_58f5dbd5/.local/share/opencode/opencode.db": "90daf2b9643b5a8b56cf123f4518e56df35edd89790cd11f4f58ec6bba904ff8",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_58f5dbd5/.local/share/opencode/opencode.db-wal": "6ae7e3b7244fc972dc3e9101c0d0f2fd8f3f9e0fbc3acb510be0b6327ee9f6b4",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_58f5dbd5/.local/share/opencode/opencode.db-shm": "5371c676115afbab9a42e2763a6d2f684853eb86ef6d0ff7dc85aeac1bbf501d"
+      },
+      "message_count": 48,
+      "part_count": 139,
+      "unique_long_payloads": 60,
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_A_58f5dbd5.md",
+      "sha256": "72decb51544330d2b2ae9d21632905a5664bfd9bfeea36200b4f8f9fbd0778ab",
+      "bytes": 351638,
+      "gaps": [
+        "HTTP chunk arrival boundaries and standalone helper requests are not reconstructed in this packet; persisted DB tool results include returned helper text where available.",
+        "This is complete persisted DB content, not proof every upstream streamed byte was persisted."
+      ]
+    },
+    {
+      "case": "B",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1",
+      "task_id": "269e22fb",
+      "database_hashes": {
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_269e22fb/.local/share/opencode/opencode.db": "5377d8a87b7dadc32a90ac51515063ebdde9be9c689f9711ee20a207b73a6891",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_269e22fb/.local/share/opencode/opencode.db-wal": "b5155f6ebbdfdb9978e05312fdf33f9fdf1659de5567fc60e82677d981010b70",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_identified_loop_recovery_after_seed2_20260914_v1_trace_archive/recovery_scratch/scratch_269e22fb/.local/share/opencode/opencode.db-shm": "2441ed3c83ffbed7ae20663e06bf7997ab6da8566f788fc5b10e8e1d5f2a9fe1"
+      },
+      "message_count": 73,
+      "part_count": 249,
+      "unique_long_payloads": 144,
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_B_269e22fb.md",
+      "sha256": "7ae15502792f43b8d22f7b9cc322b579f3bda8394e2e1b21b8265f5ee68dddd5",
+      "bytes": 558989,
+      "gaps": [
+        "HTTP chunk arrival boundaries and standalone helper requests are not reconstructed in this packet; persisted DB tool results include returned helper text where available.",
+        "This is complete persisted DB content, not proof every upstream streamed byte was persisted."
+      ]
+    },
+    {
+      "case": "C",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+      "task_id": "71e489b6",
+      "database_hashes": {
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_71e489b6/.local/share/opencode/opencode.db": "318afd5bd2ecf1b2c4fa05e848b9ae5a3a75d98c3377a18d56bebaca62b76025",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_71e489b6/.local/share/opencode/opencode.db-wal": "576eb07703ba61e903156b616aeb99acb9bfb7f70396f41a0acd5c99f64cb415",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_71e489b6/.local/share/opencode/opencode.db-shm": "f86a53ea7807240d163a1783b4e800e32cbae9bb903e37dccc44713b273dcd0f"
+      },
+      "message_count": 187,
+      "part_count": 637,
+      "unique_long_payloads": 168,
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_C_71e489b6.md",
+      "sha256": "a01cb1f782e64e9dd87435581b2349760f1e5b15566f2d3be4dbe37c26179de9",
+      "bytes": 862347,
+      "gaps": [
+        "HTTP chunk arrival boundaries and standalone helper requests are not reconstructed in this packet; persisted DB tool results include returned helper text where available.",
+        "This is complete persisted DB content, not proof every upstream streamed byte was persisted."
+      ]
+    },
+    {
+      "case": "D",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+      "task_id": "cbebaa4b",
+      "database_hashes": {
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_cbebaa4b/.local/share/opencode/opencode.db": "5a0450cc81b9f7e7ffc0cf8324954bfa77af775f5bfadd3770e84b0d9c418917",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_cbebaa4b/.local/share/opencode/opencode.db-wal": "c211e6a7fbdbe55647019546421cf3d76d4af08b03157730b265215a0d48f3f2",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_cbebaa4b/.local/share/opencode/opencode.db-shm": "1ddb21d7f0f52a834cc2c4ad809b78c6fd9cd39995caa83b724c14601b1435eb"
+      },
+      "message_count": 46,
+      "part_count": 147,
+      "unique_long_payloads": 95,
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_D_cbebaa4b.md",
+      "sha256": "2fdf9c60331189542312ec938e5d0f82e91ad845bb534bc30960671037df7c06",
+      "bytes": 391954,
+      "gaps": [
+        "HTTP chunk arrival boundaries and standalone helper requests are not reconstructed in this packet; persisted DB tool results include returned helper text where available.",
+        "This is complete persisted DB content, not proof every upstream streamed byte was persisted."
+      ]
+    },
+    {
+      "case": "E",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+      "task_id": "136b0064",
+      "database_hashes": {
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_136b0064/.local/share/opencode/opencode.db": "faf34c2cca8670e9a635f8149d5ec0768f68769bc9091dd858ea73916f332977",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_136b0064/.local/share/opencode/opencode.db-wal": "f108125c56a89642f2d2168899a040b5f34f6c23905c6a59b4bd0d5438c927a4",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_136b0064/.local/share/opencode/opencode.db-shm": "2b61b16f1c88961d33c9c6a73b7785d3fb2f78639b331acf2738ca2888b461df"
+      },
+      "message_count": 17,
+      "part_count": 47,
+      "unique_long_payloads": 29,
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_E_136b0064.md",
+      "sha256": "ed09fde86b6b128a773a33adb58b11bf5080bbd980f27bd138f4d7328d5dd352",
+      "bytes": 205294,
+      "gaps": [
+        "HTTP chunk arrival boundaries and standalone helper requests are not reconstructed in this packet; persisted DB tool results include returned helper text where available.",
+        "This is complete persisted DB content, not proof every upstream streamed byte was persisted."
+      ]
+    },
+    {
+      "case": "F",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1",
+      "task_id": "7b5033c1",
+      "database_hashes": {
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_7b5033c1/.local/share/opencode/opencode.db": "c8384474278cebd846bf1db290b5d9aec59c3052e70e11b8918194b72b71966a",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_7b5033c1/.local/share/opencode/opencode.db-wal": "b8f5ac1e3a4b9297199ce79913cbf15cc5af4e2866ce7513eb1d79618a3aa933",
+        "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/sqlite_all30/scratch_7b5033c1/.local/share/opencode/opencode.db-shm": "3fd9e8e484c97ef9a92ed0e9f016151b179a8e5e57f6e6073a2a16be0889bf65"
+      },
+      "message_count": 14,
+      "part_count": 39,
+      "unique_long_payloads": 26,
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_F_7b5033c1.md",
+      "sha256": "2551ef4f00631d7a8e1029101ffcd02fa4e40a27438096f6d86ebcfac56290c5",
+      "bytes": 150448,
+      "gaps": [
+        "HTTP chunk arrival boundaries and standalone helper requests are not reconstructed in this packet; persisted DB tool results include returned helper text where available.",
+        "This is complete persisted DB content, not proof every upstream streamed byte was persisted."
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/actual_system_and_tools.json",
+      "bytes": 33197,
+      "sha256": "afd74fdf66f9e6d07321a6206ece23faf06f5362a9c2d39a5255241a611da824"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_A_58f5dbd5.md",
+      "bytes": 351638,
+      "sha256": "72decb51544330d2b2ae9d21632905a5664bfd9bfeea36200b4f8f9fbd0778ab"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_B_269e22fb.md",
+      "bytes": 558989,
+      "sha256": "7ae15502792f43b8d22f7b9cc322b579f3bda8394e2e1b21b8265f5ee68dddd5"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_C_71e489b6.md",
+      "bytes": 862347,
+      "sha256": "a01cb1f782e64e9dd87435581b2349760f1e5b15566f2d3be4dbe37c26179de9"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_D_cbebaa4b.md",
+      "bytes": 391954,
+      "sha256": "2fdf9c60331189542312ec938e5d0f82e91ad845bb534bc30960671037df7c06"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_E_136b0064.md",
+      "bytes": 205294,
+      "sha256": "ed09fde86b6b128a773a33adb58b11bf5080bbd980f27bd138f4d7328d5dd352"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/case_F_7b5033c1.md",
+      "bytes": 150448,
+      "sha256": "2551ef4f00631d7a8e1029101ffcd02fa4e40a27438096f6d86ebcfac56290c5"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/recovery_reference_implementation.txt",
+      "bytes": 457334,
+      "sha256": "23b7c08b23603c9f411dbf739974c9d7194f574fde18e937ede78b4bee36ca41"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/seed3_reference_implementation.txt",
+      "bytes": 455822,
+      "sha256": "cc81dfd2d7a0115f7c3b8b77b8b16e8973ea4ffd32a1f8c4e3b88c4cdf178370"
+    },
+    {
+      "path": "/media/jcole75/8T/arc2026-runs/pro_source_batch_20260914_v1/additional_callers.txt",
+      "bytes": 210111,
+      "sha256": "4e3e405a4a353c2b574546e4aeaeec8e785de667b88c50a2e5d7cef8265cfeca"
+    }
+  ],
+  "actual_system_source": {
+    "path": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_challenge_seed20260912_20260914_v1_capture_archive/http_capture/000001_post_2e3b96fc12/request.body",
+    "sha256": "2e9164efdf4f009c1333697c184bfe1ec136f60626adfe9416b86291c2037820",
+    "scope": "First seed3 challenge request. Do not assume every stage or recovery request has identical tools or system; DB user prompts are supplied per case."
+  },
+  "active_goal_path": "/home/jcole75/.codex/attachments/2dcd0d44-1b5a-4f3a-a805-4dbf682e87c9/goal-objective.md",
+  "active_goal_sha256": "c32726bfe5ae1c84fede699376393ad7887c1a248fa27fa572defb3faec41145"
+}

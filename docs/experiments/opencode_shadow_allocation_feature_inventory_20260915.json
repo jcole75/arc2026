@@ -1,0 +1,316 @@
+{
+  "correction": "Post-repair host execution and solver_source_initial occur after rescue/repair in this harness and are action outcomes, not first-candidate decision features.",
+  "decision": "do_not_fit_or_deploy_a_selector_from_this_inventory",
+  "descriptive_groups": {
+    "diagnostic_class": {
+      "None": {
+        "completed": 171,
+        "query_outputs": 256,
+        "task_run_records": 171,
+        "top2_hits": 20,
+        "top2_output_rate": 0.078125
+      },
+      "exception:IndexError": {
+        "completed": 4,
+        "query_outputs": 6,
+        "task_run_records": 4,
+        "top2_hits": 3,
+        "top2_output_rate": 0.5
+      },
+      "exception:NameError": {
+        "completed": 2,
+        "query_outputs": 2,
+        "task_run_records": 2,
+        "top2_hits": 1,
+        "top2_output_rate": 0.5
+      },
+      "exception:RuntimeError": {
+        "completed": 1,
+        "query_outputs": 2,
+        "task_run_records": 1,
+        "top2_hits": 1,
+        "top2_output_rate": 0.5
+      },
+      "exception:TypeError": {
+        "completed": 1,
+        "query_outputs": 2,
+        "task_run_records": 1,
+        "top2_hits": 2,
+        "top2_output_rate": 1.0
+      },
+      "exception:ValueError": {
+        "completed": 1,
+        "query_outputs": 2,
+        "task_run_records": 1,
+        "top2_hits": 0,
+        "top2_output_rate": 0.0
+      },
+      "mismatch": {
+        "completed": 25,
+        "query_outputs": 34,
+        "task_run_records": 25,
+        "top2_hits": 24,
+        "top2_output_rate": 0.7058823529411765
+      },
+      "pass": {
+        "completed": 13,
+        "query_outputs": 21,
+        "task_run_records": 13,
+        "top2_hits": 3,
+        "top2_output_rate": 0.14285714285714285
+      },
+      "shape_mismatch": {
+        "completed": 2,
+        "query_outputs": 3,
+        "task_run_records": 2,
+        "top2_hits": 2,
+        "top2_output_rate": 0.6666666666666666
+      }
+    },
+    "first_candidate_training_passed": {
+      "False": {
+        "completed": 38,
+        "query_outputs": 53,
+        "task_run_records": 38,
+        "top2_hits": 35,
+        "top2_output_rate": 0.660377358490566
+      },
+      "None": {
+        "completed": 165,
+        "query_outputs": 247,
+        "task_run_records": 165,
+        "top2_hits": 12,
+        "top2_output_rate": 0.048582995951417005
+      },
+      "True": {
+        "completed": 17,
+        "query_outputs": 28,
+        "task_run_records": 17,
+        "top2_hits": 9,
+        "top2_output_rate": 0.32142857142857145
+      }
+    },
+    "post_action_training_ok": {
+      "False": {
+        "completed": 150,
+        "query_outputs": 227,
+        "task_run_records": 150,
+        "top2_hits": 0,
+        "top2_output_rate": 0.0
+      },
+      "None": {
+        "completed": 1,
+        "query_outputs": 2,
+        "task_run_records": 1,
+        "top2_hits": 0,
+        "top2_output_rate": 0.0
+      },
+      "True": {
+        "completed": 69,
+        "query_outputs": 99,
+        "task_run_records": 69,
+        "top2_hits": 56,
+        "top2_output_rate": 0.5656565656565656
+      }
+    },
+    "pre_rescue_seconds_bucket": {
+      "301-900": {
+        "completed": 119,
+        "query_outputs": 179,
+        "task_run_records": 119,
+        "top2_hits": 28,
+        "top2_output_rate": 0.1564245810055866
+      },
+      "<=300": {
+        "completed": 75,
+        "query_outputs": 112,
+        "task_run_records": 75,
+        "top2_hits": 23,
+        "top2_output_rate": 0.20535714285714285
+      },
+      ">900": {
+        "completed": 25,
+        "query_outputs": 35,
+        "task_run_records": 25,
+        "top2_hits": 5,
+        "top2_output_rate": 0.14285714285714285
+      },
+      "missing": {
+        "completed": 1,
+        "query_outputs": 2,
+        "task_run_records": 1,
+        "top2_hits": 0,
+        "top2_output_rate": 0.0
+      }
+    },
+    "rescue_ran": {
+      "False": {
+        "completed": 157,
+        "query_outputs": 237,
+        "task_run_records": 157,
+        "top2_hits": 12,
+        "top2_output_rate": 0.05063291139240506
+      },
+      "True": {
+        "completed": 63,
+        "query_outputs": 91,
+        "task_run_records": 63,
+        "top2_hits": 44,
+        "top2_output_rate": 0.4835164835164835
+      }
+    }
+  },
+  "first_candidate_boundary_available_count": 55,
+  "first_candidate_training_pass_count": 17,
+  "generated_unix": 1789486303.9082558,
+  "inputs": [
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260915_replication_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 30,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260915_replication_20260915_v1",
+      "sha256": "bb66386150e5414d089abb509b87e9c4a38e5d71d53cd1b5b4c57df02d3c7b0a"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260916_replication_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 30,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_off_seed20260916_replication_20260915_v1",
+      "sha256": "91253364b2ac3c6d6dd2d389f784cd624416dda7bd90c2f3dfd2ed3ac3f66a04"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 20,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "sha256": "778e348e47a02691a99c7ef49b56d0734a339f430c4d8aebebd0824a8b5eb6ae"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 18,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1",
+      "sha256": "2a074f8e81367ffc03e97f15fc25baa931a213f4a62c369740b289c68bba6c54"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 30,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_off_seed20260910_20260915_v1",
+      "sha256": "6b018e3d8f77f0bbf90edce55bed54cf12dafa87712e98eb9fd1636a6f85dae9"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 16,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "sha256": "ea1d701297836a0992861292c74895f8e003cab757fa70c505e0bf65f5a63272"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 30,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+      "sha256": "443dd2ef81516fa9327b009b99820144337966d1c130bc4ea7eb8d482de5fd58"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260918_pair_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 30,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260918_pair_20260915_v1",
+      "sha256": "ab6c8ed09dd777ff491ae89d7da10668b1ea30c986f04e54349d52705d7a436f"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 7,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "sha256": "1ff67d5f7589bf41d03b4dde34127a02fb1a0dd3fa5e7324d86d431e1ac8759b"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1_shadow_allocation_features.json",
+      "recorded_task_count": 9,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+      "sha256": "1ddb186018375572f51fe5cefd0f8361b984dbc3092b9960b24a3807a69b3f18"
+    }
+  ],
+  "next_evidence": "Capture the same label-safe rows prospectively across 150-200 distinct development tasks with randomized stop versus extra-compute actions and task-disjoint validation.",
+  "observed_completed_repair_duration": {
+    "causal_timeout_estimate": false,
+    "limitation": "Only completed repairs appear here; censored repairs and contention changes are missing, so the curve cannot estimate a timeout policy counterfactually.",
+    "maximum_seconds": 2714.19,
+    "mean_seconds": 1019.4734210526316,
+    "median_seconds": 843.31,
+    "minimum_seconds": 24.99,
+    "observed_completion_curve": [
+      {
+        "completed_repair_records_by_threshold": 4,
+        "later_completed_repair_records": 34,
+        "observed_repair_seconds_from_those_records": 147.94,
+        "threshold_seconds": 60,
+        "top2_hits_from_later_completed_records": 33,
+        "top2_hits_from_those_records": 2
+      },
+      {
+        "completed_repair_records_by_threshold": 5,
+        "later_completed_repair_records": 33,
+        "observed_repair_seconds_from_those_records": 211.37,
+        "threshold_seconds": 120,
+        "top2_hits_from_later_completed_records": 32,
+        "top2_hits_from_those_records": 3
+      },
+      {
+        "completed_repair_records_by_threshold": 10,
+        "later_completed_repair_records": 28,
+        "observed_repair_seconds_from_those_records": 1121.48,
+        "threshold_seconds": 300,
+        "top2_hits_from_later_completed_records": 28,
+        "top2_hits_from_those_records": 7
+      },
+      {
+        "completed_repair_records_by_threshold": 15,
+        "later_completed_repair_records": 23,
+        "observed_repair_seconds_from_those_records": 3248.52,
+        "threshold_seconds": 600,
+        "top2_hits_from_later_completed_records": 23,
+        "top2_hits_from_those_records": 12
+      },
+      {
+        "completed_repair_records_by_threshold": 20,
+        "later_completed_repair_records": 18,
+        "observed_repair_seconds_from_those_records": 7283.28,
+        "threshold_seconds": 900,
+        "top2_hits_from_later_completed_records": 21,
+        "top2_hits_from_those_records": 14
+      },
+      {
+        "completed_repair_records_by_threshold": 26,
+        "later_completed_repair_records": 12,
+        "observed_repair_seconds_from_those_records": 13665.92,
+        "threshold_seconds": 1200,
+        "top2_hits_from_later_completed_records": 14,
+        "top2_hits_from_those_records": 21
+      },
+      {
+        "completed_repair_records_by_threshold": 30,
+        "later_completed_repair_records": 8,
+        "observed_repair_seconds_from_those_records": 20124.87,
+        "threshold_seconds": 1800,
+        "top2_hits_from_later_completed_records": 10,
+        "top2_hits_from_those_records": 25
+      },
+      {
+        "completed_repair_records_by_threshold": 37,
+        "later_completed_repair_records": 1,
+        "observed_repair_seconds_from_those_records": 36025.8,
+        "threshold_seconds": 2700,
+        "top2_hits_from_later_completed_records": 1,
+        "top2_hits_from_those_records": 34
+      }
+    ],
+    "task_run_records": 38,
+    "top2_hits": 35,
+    "unique_tasks": 26
+  },
+  "pre_rescue_token_count_available": 219,
+  "query_labels_deployed": false,
+  "reason": "Only 60 unique exposed development tasks; repeated task-run rows are not independent tasks and action assignment was not randomized at each decision boundary.",
+  "run_count": 10,
+  "schema": "opencode-shadow-allocation-feature-inventory-v2",
+  "task_run_record_count": 220,
+  "total_query_outputs_for_recorded_tasks": 328,
+  "total_top2_hits_observed": 56,
+  "training_diagnostic_available_count": 49,
+  "unique_task_count": 60
+}

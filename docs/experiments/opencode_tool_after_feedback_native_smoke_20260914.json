@@ -1,0 +1,13 @@
+{
+  "gpu_calls": false,
+  "hook_journal_exists": true,
+  "observed_unix": 1789407173.3375583,
+  "opencode_sha256": "c9485f62576606dbde6404647405df2401fada964b7f669f799dc125dbbeff99",
+  "opencode_version": "1.18.21",
+  "passed": true,
+  "provider_requests": 2,
+  "schema": "opencode-tool-after-feedback-smoke-v1",
+  "synthetic_only": true,
+  "tool_result_with_marker": true,
+  "write_exists": true
+}

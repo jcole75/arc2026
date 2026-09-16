@@ -1,0 +1,46 @@
+{
+  "continue_conversation_url": "https://chatgpt.com/c/6aa8f5c2-ab1c-83ea-8a97-828845679360",
+  "evidence_path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/sealed_three_seed_result.json",
+  "evidence_sha256": "c4f2ca5c76471045fb43370a96bedfa75c7dadb938e74e4ad096097b7d8e901d",
+  "limit": "Completed GPT-6 Pro adjudication of supplied local evidence. The response did not independently inspect or rehash the local artifacts and does not establish unexposed confirmation or competition performance.",
+  "prepared_unix": 1789473381.975706,
+  "prior_decision_path": "docs/experiments/pro_reviews/20260915_rescue_pair_results_adjudication/decision.json",
+  "prior_decision_sha256": "5ed4b7f81eac4e9fc5ebf8a002e8cde2372004f2f570fed0edf34c27241b36bc",
+  "prompt_path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/submitted_prompt.md",
+  "prompt_sha256": "cf2c656053b2274fe780db6c03e529d58f7346e05dd6aeee66ddbca42672de62",
+  "query_labels_deployed": false,
+  "requested_model": "GPT-6 Pro",
+  "schema": "opencode-rescue-three-seed-pro-packet-v1",
+  "source_audit_path": "docs/experiments/gpt6_pro_rescue_repair_source_first_audit_20260915.md",
+  "source_audit_sha256": "aecc4fb82105bd5c3bf7a12d70b65f3fe36d53d8ac31e9da7eae7d73b7bf4ae7",
+  "status": "complete",
+  "submitted": true,
+  "submitted_unix": 1789473672.4943972,
+  "submission_method": "Exact terminal aggregates, per-seed outcomes, evidence limits, and local evidence hashes entered in the existing ChatGPT conversation because browser policy blocked direct local-file access.",
+  "displayed_model_at_submission": "6 Pro",
+  "response_status": "completed_and_preserved",
+  "response_path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/response.md",
+  "response_sha256": "1b6a9ead2595799d5b7c2c26a30f394ab475897edf8f922301d838729a294d00",
+  "response_completed_unix": 1789474669.3367573,
+  "displayed_model": "6 Pro",
+  "displayed_work_time": "9m 5s",
+  "decision": "accept_rescue_on_as_replicated_development_winner_then_run_two_seed_matched_on_off_exposed_transfer30",
+  "supplemental_evidence": [
+    {
+      "path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/opencode_rescue_feedback_request_cost_20260915.json",
+      "sha256": "e9476b9afea1acc2f55b991b96ef3791afd1dc9db2d4a4cb341b09165becfdf5"
+    },
+    {
+      "path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/opencode_rescue_feedback_resource_decision_20260915.md",
+      "sha256": "42493efdae4535ce030c6cfc0256cd67a570e9bad027ac5ce6805e25873ee7a7"
+    },
+    {
+      "path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/opencode_confirmation_capacity_recheck_20260915.json",
+      "sha256": "100a526159b2b9b53e0b9abe1bc5ac14905a4f03876e60cd35c5d87587c17dd8"
+    },
+    {
+      "path": "docs/experiments/pro_reviews/20260915_rescue_three_seed_adjudication/PANEL_RECEIPT.json",
+      "sha256": "b00b3d068bdbe0d1a46fd1e18c578912ffc8461a8ce517968b1034c027522e21"
+    }
+  ]
+}

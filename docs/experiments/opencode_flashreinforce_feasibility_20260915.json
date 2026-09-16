@@ -1,0 +1,98 @@
+{
+  "schema": "opencode-flashreinforce-feasibility-v1",
+  "prepared_date": "2026-09-15",
+  "decision": "prepare_gated_direct_grid_and_opencode_canaries",
+  "training_dispatched": false,
+  "query_labels_used": false,
+  "measured_harness_bottleneck": {
+    "status": "one_exposed_seed_pending_counterbalanced_seed",
+    "rescue_on": {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "charged_seconds": 3723.434800863266,
+      "returned_tasks": 7,
+      "top2_correct_outputs": 5,
+      "model_reported_tokens_lower_bound": 18725452
+    },
+    "rescue_off": {
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1",
+      "charged_seconds": 1320.6570546627045,
+      "returned_tasks": 30,
+      "top2_correct_outputs": 0,
+      "model_reported_tokens_lower_bound": 3278759
+    },
+    "interpretation": "The costly rescue policy supplies score but needs shorter successful trajectories; removing it is not a solution."
+  },
+  "upstream": {
+    "flashreinforce_repository": "https://github.com/yifanzhang-pro/FlashREINFORCE",
+    "flashreinforce_commit": "a1ebe22c6951e40b7be83395f9f15e9b41ab36dc",
+    "molt_repository": "https://github.com/NVIDIA-NeMo/labs-molt",
+    "molt_commit": "7e796e4e2648f905ae2a44dfc1b2ab98b07b68c3",
+    "reference_tests": {
+      "command": "python3 -m pytest -q",
+      "passed": 48,
+      "skipped": 2,
+      "failed": 0,
+      "elapsed_seconds": 2.93
+    }
+  },
+  "prior_reward_audit": {
+    "path": "eval_out/opencode_grpo_reward_signal_audit_20260907.json",
+    "groups": 32,
+    "samples": 128,
+    "execution_ok": 104,
+    "visible_exact": 4,
+    "heldout_exact": 0,
+    "positive_advantage_samples": 63,
+    "positive_advantage_heldout_exact": 0,
+    "reuse_unchanged": false
+  },
+  "candidate_models": {
+    "direct_grid_first": {
+      "path": "/media/jcole75/8T/arc2026-models/nvarc/qwen3_4b_nemo_nvarc_qwen3_4b_70orig_20rebuilt_5arcmega_5arcgen_lr8e6_cos_wd005_pairs7_fast_fro_step93000_hf",
+      "model_type": "qwen3",
+      "dtype": "bfloat16",
+      "vocab_size": 16,
+      "weight_bytes": 7267233496,
+      "opencode_compatible": false,
+      "purpose": "direct-grid objective and memory canary"
+    },
+    "opencode_possible_second": {
+      "path": "/media/jcole75/8T/hf_cache/models--unsloth--Qwen3.5-9B/snapshots/005429cee5cb648998cf2b70eebdd83175989c9a",
+      "model_type": "qwen3_5",
+      "dtype": "bfloat16",
+      "vocab_size": 248320,
+      "weight_bytes": 19306310880,
+      "opencode_protocol_expressible": true,
+      "molt_dense_qwen35_backend_verified": false,
+      "purpose": "only after backend and single-GH200 memory checks"
+    }
+  },
+  "local_runtime": {
+    "torch": "2.8.0+cu128",
+    "transformers": "5.5.0",
+    "ray": "2.54.1",
+    "vllm": "0.10.2",
+    "pinned_molt_vllm_extra": "0.29.0",
+    "shared_environment_compatible": false,
+    "nvidia_automodel_available": false,
+    "interpretation": "Use an isolated environment for the real Molt trajectory smoke; do not upgrade the shared project environment."
+  },
+  "cpu_contract_gate": {
+    "status": "partial_pass",
+    "implemented": [
+      "training-only leave-one-pair-out episode",
+      "host-only heldout output",
+      "bounded reward dominated by heldout exactness",
+      "timeout and infrastructure failures dropped rather than rewarded",
+      "session-scoped Molt URL preserved through isolated OpenCode relay",
+      "pinned Molt ChatAgentRunner import and instantiation"
+    ],
+    "focused_tests_passed": 46,
+    "focused_tests_failed": 0,
+    "reward_source_sha256": "2cbc421bd434b6c7b4e89fb9c37340f3c6ce36a03f2906ce2d0c534b15ee749d",
+    "agent_source_sha256": "dfb6198b21142fc28ead11bb0a4fb0b09d7c831e8d96307a4b3a98123e930544",
+    "remaining": "real Molt/vLLM OpenCode tool-call and compaction smoke with token IDs and behavior log probabilities"
+  },
+  "next_gate": "run a real Molt/vLLM OpenCode trajectory smoke, then collect and audit a small task-disjoint 4B reward corpus before any optimizer update",
+  "details_path": "docs/experiments/opencode_flashreinforce_feasibility_20260915.md"
+}

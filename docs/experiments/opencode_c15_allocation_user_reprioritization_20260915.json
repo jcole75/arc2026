@@ -1,0 +1,18 @@
+{
+  "active_run_untouched": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+  "created_unix": 1789499898.8224921,
+  "prior_receipt_sha256": {
+    "docs/experiments/opencode_c15_multi_only_preserve_current_dispatch_20260915.json": "c9ebfb37666340701c5c65d9feec49f1b49020ca79cea8d79e720cbc97a06f1c",
+    "docs/experiments/opencode_c15_multi_only_preserve_current_preparation_20260915.json": "1cfdba05e8cb27e80c3330c3ea6a7e8a303c4d1d162b6a62b7f6cd2613c60ca7",
+    "docs/experiments/opencode_c15_multi_only_preserve_current_preregistration_20260915.json": "3046afca06015102c03a90761fde860da84e991b6fc7aec673bfbbb2bdd215b0",
+    "docs/experiments/opencode_c15_task_allocation_pair_dispatch_20260915.json": "b42fc2c4d38062cc93f0252f4c39fc318eea22f39452729c42be64f171d63e7c"
+  },
+  "query_labels_deployed": false,
+  "reason": "User judged accumulated challenge-order evidence sufficient and prioritized the 63-output panel.",
+  "requeued_treatment": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "retired_unstarted": [
+    "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260918_20260915_v1"
+  ],
+  "schema": "opencode-user-reprioritization-retirement-v1",
+  "status": "queued_challenge_and_old_wait_chain_retired_unstarted"
+}

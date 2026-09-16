@@ -1,0 +1,236 @@
+{
+  "guard_source": "/home/jcole75/arc2026/src/modules/opencode_arc_efficiency.py",
+  "guard_source_sha256": "215436fdbac3bde567e71031d9392b05897050b2ca1fab87dfd56f5e2a1359d2",
+  "note": "A saved final solver file cannot reconstruct mutation timing. Inspect each trigger against the original event log before claiming an avoided loop.",
+  "rows": [
+    {
+      "task_id": "271d71e2",
+      "window12": {
+        "completed_tools": 6,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "e444d58d581a51db33492f5e28b164b66bdeffc697ddbf028e2ae71a74cc4724",
+        "events": 16,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      },
+      "window24": {
+        "completed_tools": 6,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_271d71e2/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "e444d58d581a51db33492f5e28b164b66bdeffc697ddbf028e2ae71a74cc4724",
+        "events": 16,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      }
+    },
+    {
+      "task_id": "31f7f899",
+      "window12": {
+        "completed_tools": 209,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "7f756cb2f0964d8bffb97ff2c80c9d691f64e6e40e244f629c4bae115fc6b9c8",
+        "events": 658,
+        "first_trigger": {
+          "completed_tool_index": 42,
+          "event_line": 123,
+          "observation_sha256": "b9dd67301fd79c7ff18ff59e4aeddd5f43369b1bf7a6bbb30231e329ae14ad8e",
+          "repeats": 6,
+          "solver_sha256": "3bca0d590b281bdca40590a5e73fc257675f1e10dcb9e4485184e1807e479e6b",
+          "tool": "bash",
+          "window": 12
+        },
+        "mutations_before_trigger": 0
+      },
+      "window24": {
+        "completed_tools": 209,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_31f7f899/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "7f756cb2f0964d8bffb97ff2c80c9d691f64e6e40e244f629c4bae115fc6b9c8",
+        "events": 658,
+        "first_trigger": {
+          "completed_tool_index": 38,
+          "event_line": 111,
+          "observation_sha256": "b9dd67301fd79c7ff18ff59e4aeddd5f43369b1bf7a6bbb30231e329ae14ad8e",
+          "repeats": 6,
+          "solver_sha256": "3bca0d590b281bdca40590a5e73fc257675f1e10dcb9e4485184e1807e479e6b",
+          "tool": "bash",
+          "window": 24
+        },
+        "mutations_before_trigger": 0
+      }
+    },
+    {
+      "task_id": "35ab12c3",
+      "window12": {
+        "completed_tools": 8,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "03005b1adfc54a1fd43bf7a5e810b16b8ae23b356953648b81e991b05e558229",
+        "events": 20,
+        "first_trigger": null,
+        "mutations_before_trigger": 0
+      },
+      "window24": {
+        "completed_tools": 8,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_35ab12c3/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "03005b1adfc54a1fd43bf7a5e810b16b8ae23b356953648b81e991b05e558229",
+        "events": 20,
+        "first_trigger": null,
+        "mutations_before_trigger": 0
+      }
+    },
+    {
+      "task_id": "446ef5d2",
+      "window12": {
+        "completed_tools": 161,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "0b7044e1fdd966207afe8305a8a8c10ffd047b79ff81ff7ff4d5362ac5bf89c5",
+        "events": 490,
+        "first_trigger": {
+          "completed_tool_index": 19,
+          "event_line": 56,
+          "observation_sha256": "f79eb3b4cf178f9251b80a38efeff91f117bb83d0a0d7d3fc48db96c91ed9dcc",
+          "repeats": 6,
+          "solver_sha256": "7097735c8d8afd6d08bfec641e434d8f5a1a1e2695722b2a790240c2d57477f2",
+          "tool": "bash",
+          "window": 12
+        },
+        "mutations_before_trigger": 0
+      },
+      "window24": {
+        "completed_tools": 161,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_446ef5d2/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "0b7044e1fdd966207afe8305a8a8c10ffd047b79ff81ff7ff4d5362ac5bf89c5",
+        "events": 490,
+        "first_trigger": {
+          "completed_tool_index": 19,
+          "event_line": 56,
+          "observation_sha256": "f79eb3b4cf178f9251b80a38efeff91f117bb83d0a0d7d3fc48db96c91ed9dcc",
+          "repeats": 6,
+          "solver_sha256": "7097735c8d8afd6d08bfec641e434d8f5a1a1e2695722b2a790240c2d57477f2",
+          "tool": "bash",
+          "window": 19
+        },
+        "mutations_before_trigger": 0
+      }
+    },
+    {
+      "task_id": "58f5dbd5",
+      "window12": {
+        "completed_tools": 112,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "fbb606929ed00431ae40ea22bcc0fd9a9ed0acc7525f2971ecf8818e08339d3e",
+        "events": 360,
+        "first_trigger": null,
+        "mutations_before_trigger": 0
+      },
+      "window24": {
+        "completed_tools": 112,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_58f5dbd5/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "fbb606929ed00431ae40ea22bcc0fd9a9ed0acc7525f2971ecf8818e08339d3e",
+        "events": 360,
+        "first_trigger": {
+          "completed_tool_index": 42,
+          "event_line": 133,
+          "observation_sha256": "58047816bc8a0cf5fdb2a8fa6a66b4a84166dacdb5605d814361f6ade5eaf528",
+          "repeats": 6,
+          "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "tool": "bash",
+          "window": 24
+        },
+        "mutations_before_trigger": 0
+      }
+    },
+    {
+      "task_id": "78332cb0",
+      "window12": {
+        "completed_tools": 1,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "5271909633d2e0fc7c62239bad41fa4efdd7e5c69cdf74a222b7c0188f7c30fc",
+        "events": 3,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      },
+      "window24": {
+        "completed_tools": 1,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_78332cb0/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "5271909633d2e0fc7c62239bad41fa4efdd7e5c69cdf74a222b7c0188f7c30fc",
+        "events": 3,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      }
+    },
+    {
+      "task_id": "7b0280bc",
+      "window12": {
+        "completed_tools": 34,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "7046b261c359716333550a717f3742085800b578d8ac4be14aa032a3078a6fce",
+        "events": 110,
+        "first_trigger": {
+          "completed_tool_index": 15,
+          "event_line": 44,
+          "observation_sha256": "70fa6894472356e20d1d55c95c0e1f152462b88872f000b9456227d3b5c19844",
+          "repeats": 6,
+          "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "tool": "bash",
+          "window": 12
+        },
+        "mutations_before_trigger": 0
+      },
+      "window24": {
+        "completed_tools": 34,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_7b0280bc/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "7046b261c359716333550a717f3742085800b578d8ac4be14aa032a3078a6fce",
+        "events": 110,
+        "first_trigger": {
+          "completed_tool_index": 15,
+          "event_line": 44,
+          "observation_sha256": "70fa6894472356e20d1d55c95c0e1f152462b88872f000b9456227d3b5c19844",
+          "repeats": 6,
+          "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "tool": "bash",
+          "window": 15
+        },
+        "mutations_before_trigger": 0
+      }
+    },
+    {
+      "task_id": "89565ca0",
+      "window12": {
+        "completed_tools": 1,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "7dd5c614f2635776eab01ddbe69ff7b6f23ece9f7d531618e9e0e552869311db",
+        "events": 3,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      },
+      "window24": {
+        "completed_tools": 1,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_89565ca0/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "7dd5c614f2635776eab01ddbe69ff7b6f23ece9f7d531618e9e0e552869311db",
+        "events": 3,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      }
+    },
+    {
+      "task_id": "da515329",
+      "window12": {
+        "completed_tools": 44,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "6d311eff931ce564e0930066a749e1598ccb149ade72e4e501757815d5ed5bef",
+        "events": 184,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      },
+      "window24": {
+        "completed_tools": 44,
+        "event_log": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15/scratch_da515329/.sandbox/no_write_rescue.events.jsonl",
+        "event_log_sha256": "6d311eff931ce564e0930066a749e1598ccb149ade72e4e501757815d5ed5bef",
+        "events": 184,
+        "first_trigger": null,
+        "mutations_before_trigger": 1
+      }
+    }
+  ],
+  "source": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_prompt_short_n30_c16_20260913_v1_capture_archive/scratch_audit_last15",
+  "status": "offline_replay_not_inference_result"
+}

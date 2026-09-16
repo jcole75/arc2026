@@ -1,0 +1,10 @@
+{
+  "corrective_change": "add local image admission validator to frozen bundle and rehash; no model-facing solver change",
+  "failed_state": "exit-code 1 before QUEUED and before STARTED",
+  "failed_unit": "arc-shared3-micro12-20260914-v1.service",
+  "old_manifest_sha256": "1add7bb57551fb37bf680a798b5cab22ed7699c0c57cce7619cea135a2bd29a5",
+  "reason": "validate_arc_image_admission.py absent from copied text-only bundle; vision validation import failed",
+  "recorded_utc": "2026-09-14T23:57:58.598433+00:00",
+  "run_id": "opencode_rlm27_public_shared3_micro12_20260914_v1",
+  "schema": "opencode-shared3-pre-inference-amendment-v1"
+}

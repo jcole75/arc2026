@@ -1,0 +1,7 @@
+# Native compaction continuation: one-pair decision
+
+The sealed exposed 30-task/43-output GH200 pair did not improve the charged-hour objective. Control committed 10/43 official top-2 outputs and fully solved 7 tasks; treatment committed 9/43 and fully solved 6. The treatment returned 15 task groups versus 13 for control, but the two additional returns were incorrect. Actual startup-through-cleanup charges were 3606.91 and 3603.26 seconds respectively, giving 9.98 versus 8.99 correct outputs per charged hour. Paired task delta was -1 output; removing the treatment's largest positive task makes it -2.
+
+The mechanism was activated, rather than merely configured: the treatment wire audit found 69 first exact replacement exposures in completed requests, and 26 unambiguous persisted compaction-part-to-wire links; the control used the original instruction. Source hashes, panel, host scoring and terminal receipts are recorded in [the sealed receipt](opencode_native_continue_pair_terminal_20260914.json) and its wire/storage audit files.
+
+Decision: do not promote the continuation instruction. This is a single exposed screening pair, so its one-output difference is not a robust estimate of harm. Deprioritize replication unless a bounded trace audit identifies a concrete, fixable failure. Returned-task token totals omit interrupted turns and cannot support a claim about total provider usage. Continue the independently prepared DSL-index discoverability pilot; it is a six-task mechanism test, not a comparable full-panel score trial.

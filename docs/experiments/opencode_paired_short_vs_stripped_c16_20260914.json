@@ -1,0 +1,42 @@
+{
+  "caveat": "Uncompleted rows contribute zero to official panel score but their solvability is unknown. Compare run terminal status and startup-inclusive score curves separately.",
+  "cluster_bootstrap": {
+    "caveat": "Within-panel task uncertainty only; one inference seed cannot measure run-to-run stochasticity.",
+    "draws": 10000,
+    "p025_delta_hits": -4,
+    "p975_delta_hits": 4,
+    "seed": 20260914,
+    "unit": "task"
+  },
+  "complete_in_both": 10,
+  "complete_only_left": 3,
+  "complete_only_right": 2,
+  "left_complete_tasks": 13,
+  "left_run_id": "opencode_rlm27_prompt_short_n30_c16_20260913_v1",
+  "left_top1_hits": 8,
+  "left_top2_hits": 8,
+  "left_top2_task_points": 6.0,
+  "left_wins": [
+    "53fb4810",
+    "62593bfd"
+  ],
+  "nonzero_task_deltas": {
+    "53fb4810": -1,
+    "62593bfd": -1,
+    "7b5033c1": 1,
+    "d35bdbdc": 1
+  },
+  "query_count": 43,
+  "right_complete_tasks": 12,
+  "right_run_id": "opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1",
+  "right_top1_hits": 8,
+  "right_top2_hits": 8,
+  "right_top2_task_points": 5.833333333333333,
+  "right_wins": [
+    "7b5033c1",
+    "d35bdbdc"
+  ],
+  "schema": "opencode-paired-host-score.v1",
+  "task_count": 30,
+  "top2_hit_delta_right_minus_left": 0
+}
