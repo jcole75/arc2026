@@ -35,6 +35,7 @@ if str(SCRIPTS) not in sys.path:
 
 from arc_eval_parse import parse_grid_from_text  # noqa: E402
 from src.modules import opencode_arc_runner as harness  # noqa: E402
+from src.modules import opencode_arc_efficiency as efficiency
 
 
 DEFAULT_CHALLENGES = (
@@ -112,12 +113,7 @@ def native_bash_timeout_identity(args: argparse.Namespace) -> dict[str, int]:
 
 
 def early_runnable_hypothesis_identity(args: argparse.Namespace) -> dict[str, Any]:
-    """Return the content-bound identity for the opt-in early checkpoint.
-
-    The treatment is meaningful only on top of the autonomous artifact
-    contract.  Rejecting the invalid combination here keeps direct evaluator
-    callers fail-closed as well as the two command-line launchers.
-    """
+    """Return content-bound identity for the opt-in early runnable checkpoint."""
     values = vars(args) if hasattr(args, "__dict__") else {}
     enabled = values.get("early_runnable_hypothesis", False)
     if type(enabled) is not bool:
@@ -125,15 +121,12 @@ def early_runnable_hypothesis_identity(args: argparse.Namespace) -> dict[str, An
     if not enabled:
         return {}
     if not bool(getattr(args, "autonomous_artifact_contract", False)):
-        raise ValueError(
-            "--early-runnable-hypothesis requires --autonomous-artifact-contract"
-        )
+        raise ValueError("--early-runnable-hypothesis requires --autonomous-artifact-contract")
     from arc_opencode_autonomous_contract import (
         EARLY_RUNNABLE_HYPOTHESIS_SCHEMA,
         EARLY_RUNNABLE_HYPOTHESIS_SHA256,
         effective_autonomous_artifact_contract,
     )
-
     effective_sha256 = hashlib.sha256(
         effective_autonomous_artifact_contract(early_runnable_hypothesis=True).encode("utf-8")
     ).hexdigest()
@@ -261,20 +254,16 @@ def configure_autonomous_artifact(scratch_dir: Path, args: argparse.Namespace) -
     if not identity:
         return {}
     from arc_opencode_autonomous_contract import (
-        effective_autonomous_artifact_contract,
-        write_autonomous_artifact_config,
+        effective_autonomous_artifact_contract, write_autonomous_artifact_config,
     )
     instruction_name = "autonomous-artifact-contract.txt"
-    effective_contract = effective_autonomous_artifact_contract(
+    contract = effective_autonomous_artifact_contract(
         early_runnable_hypothesis=bool(getattr(args, "early_runnable_hypothesis", False))
     )
-    (scratch_dir / instruction_name).write_text(
-        effective_contract + "\n", encoding="utf-8"
-    )
+    (scratch_dir / instruction_name).write_text(contract + "\n", encoding="utf-8")
     receipt = write_autonomous_artifact_config(
-        scratch_dir / "opencode.json",
-        contract=effective_contract,
-        instruction_path="./" + instruction_name,
+        scratch_dir / "opencode.json", instruction_path="./" + instruction_name,
+        contract=contract,
     )
     return {**identity, "config_receipt": receipt}
 
@@ -639,8 +628,6 @@ your next tool phase must replace the stub in `solver.py` with a rough executabl
 and run `python3 tests.py`. Keep refining `solver.py`; do not spend multiple analysis rounds
 only creating auxiliary scripts. Work from the current workspace using relative file paths;
 do not probe absolute host paths.
-For temporary analysis files, create `./.tmp` and keep them there so all tools
-can access the same files inside this task's workspace.
 """
 
 ARC2_AGENT_SKILL_VERSION = "arc2-executable-induction-v1"
@@ -1710,6 +1697,107 @@ def set_workspace_phase(
     config_path.write_text(json.dumps(config, indent=2) + "\n")
 
 
+
+
+def _atomic_replace_config_bytes(path: Path, payload: bytes) -> None:
+    """Replace one task-local config atomically and fsync its directory."""
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(f"OpenCode config must be a regular file: {path}")
+    mode = path.stat().st_mode & 0o7777
+    temporary_fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
+    os.close(temporary_fd)
+    temporary = Path(temporary_name)
+    try:
+        temporary.write_bytes(payload)
+        os.chmod(temporary, mode)
+        with temporary.open("rb") as handle:
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def stage_no_write_rescue_thinking_override(
+    scratch_dir: Path, enabled: bool,
+):
+    """Stage native non-thinking only for one rescue process, then restore bytes."""
+    path = scratch_dir / "opencode.json"
+    receipt: dict[str, Any] = {
+        "enabled": bool(enabled),
+        "scope": "same-session no_write_rescue process only",
+        "config_path": str(path),
+        "override": "agent.build.options.chat_template_kwargs.enable_thinking=false",
+        "exception_path_tested": False,
+        "restoration_exact": None,
+    }
+    if not enabled:
+        yield receipt
+        return
+    original = path.read_bytes()
+    original_sha256 = hashlib.sha256(original).hexdigest()
+    config = json.loads(original.decode("utf-8"))
+    if not isinstance(config, dict):
+        raise RuntimeError("OpenCode config must be an object")
+    agents = config.get("agent")
+    if agents is None:
+        agents = {}
+        config["agent"] = agents
+    if not isinstance(agents, dict):
+        raise RuntimeError("OpenCode config agent section must be an object")
+    build = agents.get("build")
+    if build is None:
+        build = {}
+        agents["build"] = build
+    if not isinstance(build, dict):
+        raise RuntimeError("OpenCode config agent.build section must be an object")
+    options = build.get("options")
+    if options is None:
+        options = {}
+        build["options"] = options
+    if not isinstance(options, dict):
+        raise RuntimeError("OpenCode config agent.build.options must be an object")
+    template_kwargs = options.get("chat_template_kwargs")
+    if template_kwargs is None:
+        template_kwargs = {}
+        options["chat_template_kwargs"] = template_kwargs
+    if not isinstance(template_kwargs, dict):
+        raise RuntimeError("OpenCode config chat_template_kwargs must be an object")
+    old_value = template_kwargs.get("enable_thinking")
+    template_kwargs["enable_thinking"] = False
+    effective = (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    if effective == original:
+        raise RuntimeError("non-thinking staging produced no config delta")
+    _atomic_replace_config_bytes(path, effective)
+    receipt.update({
+        "original_sha256": original_sha256,
+        "effective_sha256": hashlib.sha256(effective).hexdigest(),
+        "original_enable_thinking": old_value,
+        "effective_enable_thinking": False,
+        "original_bytes": len(original),
+        "effective_bytes": len(effective),
+    })
+    try:
+        yield receipt
+    except BaseException as exc:
+        receipt["exception_path_tested"] = True
+        receipt["exception_type"] = type(exc).__name__
+        raise
+    finally:
+        _atomic_replace_config_bytes(path, original)
+        restored = path.read_bytes()
+        receipt["restored_sha256"] = hashlib.sha256(restored).hexdigest()
+        receipt["restoration_exact"] = restored == original
+        if restored != original:
+            raise RuntimeError("OpenCode config restoration was not byte-exact")
+
 def session_id_from_event_log(path: Path) -> str | None:
     if not path.is_file():
         return None
@@ -2020,10 +2108,12 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
     max_agent_steps_override: int | None = None,
     max_unmodified_solver_steps_override: int | None = None,
     source_snapshot_sink: Callable[[bytes, dict[str, Any]], None] | None = None,
+    stop_after_first_nonstub: bool = False,
 ) -> dict[str, Any]:
     started = time.time()
     if source_snapshot_sink is None:
         source_snapshot_sink = getattr(args, '_source_snapshot_sink', None)
+    first_candidate_source: bytes | None = None
     training_snapshot_journal: list[dict[str, Any]] = []
     source_snapshot_journal: list[dict[str, Any]] = []
     verified_solver_escrow: dict[str, Any] | None = None
@@ -2268,6 +2358,13 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             event['enqueue_status'] = 'failed'
             event['error_type'] = type(exc).__name__
         source_snapshot_journal.append(event)
+        if stop_after_first_nonstub:
+            nonlocal first_candidate_source
+            if not _is_nonstub_solver_source(solver_source.decode('utf-8', 'replace')):
+                return False
+            first_candidate_source = bytes(solver_source)
+            validate_training_snapshot(solver_source)
+            return True
         if native_mutation_auto_verify:
             return validate_native_mutation(solver_source)
         if stop_on_training_pass:
@@ -2277,6 +2374,7 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
     sandbox_dir = scratch_dir / ".sandbox"
     stage_budget = float(args.stage_timeout if timeout_s is None else timeout_s)
     current_prompt = prompt
+    observation_recoveries = []
     current_session = session_id
     contents: list[str] = []
     combined_trace: list[dict[str, Any]] = []
@@ -2341,7 +2439,8 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
                 break
             remaining_unmodified_steps = None
         remaining = max(1.0, stage_budget - (time.time() - started))
-        model_result, content, tool_trace = harness.run_opencode_agent(
+        with efficiency.thinking_recovery(scratch_dir, bool(observation_recoveries)):
+            model_result, content, tool_trace = harness.run_opencode_agent(
             scratch_dir,
             **rlm_options,
             **({"bash_default_timeout_ms": native_bash_timeout_identity(args)["opencode_bash_default_timeout_ms"]}
@@ -2370,6 +2469,8 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             atomic_commit_handler=(
                 evaluate_atomic_commit if bool(getattr(args, "atomic_commit_tool", False)) else None
             ),
+            completed_candidate_sink=getattr(args, "_completed_candidate_sink", None),
+            completed_candidate_cutoff_unix=getattr(args, "_completed_candidate_cutoff_unix", None),
             prompt=current_prompt,
             session_id=current_session,
             stop_path=stop_path,
@@ -2379,12 +2480,12 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             # six-step checkpoint is configured.
             stop_watch_path=(
                 scratch_dir / "solver.py"
-                if stop_on_training_pass or max_unmodified_solver_steps > 0 or native_mutation_auto_verify or source_snapshot_sink is not None
+                if stop_after_first_nonstub or stop_on_training_pass or max_unmodified_solver_steps > 0 or native_mutation_auto_verify or source_snapshot_sink is not None
                 else None
             ),
             stop_validator=(
                 observe_source_snapshot
-                if source_snapshot_sink is not None
+                if source_snapshot_sink is not None or stop_after_first_nonstub
                 else validate_native_mutation
                 if native_mutation_auto_verify
                 else validate_training_snapshot
@@ -2394,6 +2495,7 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             max_steps=remaining_steps,
             max_unmodified_steps=(remaining_unmodified_steps if max_unmodified_solver_steps > 0 else None),
             unmodified_watch_sha256=(initial_solver_sha256 if max_unmodified_solver_steps > 0 else None),
+            **({"repeated_observation_guard": True} if getattr(args, "repeated_observation_guard", False) else {}),
         )
         segment_index = len(segment_results)
         event_path = Path(str(model_result.get("event_log") or ""))
@@ -2424,6 +2526,16 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             and pending_native_mutation_report is not None
         )
         stage_steps_used += max(1, segment_steps) if native_mutation_stopped else segment_steps
+        if model_result.get("stop_reason") == "repeated_observation":
+            receipt = model_result["repeated_observation"]
+            if not observation_recoveries and current_session and time.time() - started < stage_budget:
+                observation_recoveries.append(receipt)
+                current_prompt = efficiency.recovery_prompt(receipt)
+                continue
+            break
+
+        if stop_after_first_nonstub and first_candidate_source is not None:
+            break
 
         if native_mutation_stopped:
             report = pending_native_mutation_report
@@ -2456,6 +2568,11 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
         )
         combined_trace.extend(replay_trace)
         raw_replays += 1
+        if stop_after_first_nonstub and (scratch_dir / 'solver.py').is_file():
+            replay_source = (scratch_dir / 'solver.py').read_bytes()
+            if observe_source_snapshot(replay_source):
+                model_result = {**model_result, 'stop_reason': 'literal_replay_first_candidate'}
+                break
         if stop_on_training_pass and (scratch_dir / "solver.py").is_file():
             with contextlib.suppress(OSError):
                 if validate_training_snapshot((scratch_dir / "solver.py").read_bytes()):
@@ -2475,6 +2592,8 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             "python3 tests.py as soon as possible.\n\n" + replay_feedback
         )
 
+    if first_candidate_source is not None:
+        (scratch_dir / 'solver.py').write_bytes(first_candidate_source)
     discovered_session = current_session
     usage = _sum_stage_usage([result.get("usage") or {} for result in segment_results])
     escrow_matches_workspace_at_stage_end: bool | None = None
@@ -2514,8 +2633,15 @@ def run_stage(  # noqa: PLR0912, PLR0913, PLR0915
             "stderr_logs": saved_stderr_paths,
             "usage": usage,
             "literal_tool_replays": raw_replays,
+            "observation_recoveries": observation_recoveries,
             **({"autonomous_artifact": autonomous_receipt} if autonomous_receipt else {}),
             "segments": len(segment_results),
+            "first_candidate_stop": {
+                "enabled": stop_after_first_nonstub,
+                "captured": first_candidate_source is not None,
+                "source_sha256": hashlib.sha256(first_candidate_source).hexdigest() if first_candidate_source is not None else None,
+                "training_passed": bool(verified_solver_escrow),
+            },
             "training_snapshot_journal": training_snapshot_journal,
             "source_snapshot_journal": source_snapshot_journal,
             "verified_solver_escrow": verified_solver_escrow,
@@ -3111,6 +3237,7 @@ def execute_task_solver(
     host_fixture: dict[str, Any] | None = None,
     test_inputs: list[Any] | None = None,
     timeout_s: float = 120,
+    deadline_unix: float | None = None,
 ) -> dict[str, Any]:
     """Verify one transform on training pairs, then apply it to all task tests.
 
@@ -3118,7 +3245,16 @@ def execute_task_solver(
     That makes the task projection and training verifier immutable to the agent
     while retaining a writable ``solver.py`` for executable induction.
     """
+    if deadline_unix is not None and not math.isfinite(float(deadline_unix)):
+        raise ValueError('host solver deadline must be finite')
     fixture_restore = restore_host_fixture(scratch_dir, host_fixture) if host_fixture is not None else None
+    def stage_timeout() -> float:
+        if deadline_unix is None:
+            return timeout_s
+        remaining = float(deadline_unix) - time.time()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired('host solver run deadline', 0)
+        return min(timeout_s, remaining)
     python_bin = _solver_python_bin(
         sandbox=sandbox,
         sandbox_network_mode=sandbox_network_mode,
@@ -3134,7 +3270,7 @@ def execute_task_solver(
         proot_lib_dir=proot_lib_dir,
         sandbox_python_bin=sandbox_python_bin,
         sandbox_python_prefix=sandbox_python_prefix,
-        timeout_s=timeout_s,
+        timeout_s=stage_timeout(),
     )
     if tests.returncode != 0:
         return {
@@ -3176,7 +3312,7 @@ def execute_task_solver(
         proot_lib_dir=proot_lib_dir,
         sandbox_python_bin=sandbox_python_bin,
         sandbox_python_prefix=sandbox_python_prefix,
-        timeout_s=timeout_s,
+        timeout_s=stage_timeout(),
     )
     candidates = None
     solver_errors: list[dict[str, Any]] = []
@@ -3293,6 +3429,16 @@ def _shell_without_heredoc_bodies(command: str) -> str:
     return "\n".join(kept)
 
 
+_SHELL_C_INLINE = re.compile(
+    r"\b(?:bash|sh|dash|zsh|ksh)\s+-c\s+(?P<quote>['\"])(?P<code>.*?)(?P=quote)",
+    re.DOTALL | re.IGNORECASE,
+)
+_PYTHON_C_INLINE = re.compile(
+    r"\bpython(?:3)?\s+-c\s+(?P<quote>['\"])(?P<code>.*?)(?P=quote)",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
 def tool_call_has_network_access(name: str, arguments: Any) -> bool:
     """Return whether a model tool call contains a concrete network action.
 
@@ -3304,10 +3450,17 @@ def tool_call_has_network_access(name: str, arguments: Any) -> bool:
     if name == "arc_training_repl" and isinstance(arguments, dict):
         command = "python3 <<'ARC_REPL_CELL'\n" + str(arguments.get("code") or "") + "\nARC_REPL_CELL"
     argument_text = json.dumps(arguments, sort_keys=True) if isinstance(arguments, dict) else str(arguments)
-    shell_commands = _shell_without_heredoc_bodies(command)
+    stripped_command = _PYTHON_C_INLINE.sub("python3 -c ''", command)
+    shell_commands = _shell_without_heredoc_bodies(stripped_command)
+    shell_c_has_network = any(
+        bool(_NETWORK_COMMAND.search(_shell_without_heredoc_bodies(m.group("code"))))
+        or _shell_heredoc_has_network_access(m.group("code"))
+        for m in _SHELL_C_INLINE.finditer(command)
+    )
     return (
         name.lower() in {"webfetch", "websearch"}
         or bool(_NETWORK_COMMAND.search(shell_commands))
+        or shell_c_has_network
         or _shell_heredoc_has_network_access(command)
         or bool(_EMBEDDED_NETWORK_ACTION.search(command))
         or any(
@@ -3914,7 +4067,6 @@ def prepare_task_snapshot_sink(task_id, task, scratch_dir, args):
     queue_provenance = {
         'producer': 'evaluate_code_only_task',
         'stage_capture': 'all_code_stages',
-        **autonomous_artifact_identity(args),
         **early_source_prompt_identity(args),
     }
     return create_task_sink(
@@ -4003,6 +4155,10 @@ def evaluate_code_only_task(
         output_limit=args.output_limit,
         model_id=args.model_id,
     )
+    if bool(getattr(args, "prune_unused_opencode_tools", False)):
+        workspace_preflight["pruned_unused_opencode_tools"] = (
+            efficiency.prune_observed_unused_tools(scratch_dir)
+        )
     atomic_commit_tool = bool(getattr(args, "atomic_commit_tool", False))
     if atomic_commit_tool:
         if not prompt_only_test_inputs:
@@ -4108,8 +4264,7 @@ def evaluate_code_only_task(
             config_path = scratch_dir / 'opencode.json'
             apply_policy = (apply_compaction_thinking_only_policy
                             if compaction_policy == 'qwen27_nonthinking_matched' else apply_compaction_policy)
-            policy_config = apply_policy(json.loads(config_path.read_text()),
-                                         provider_id='llama.cpp', served_model_id=args.model_id)
+            policy_config = apply_policy(json.loads(config_path.read_text()), provider_id='llama.cpp')
             config_path.write_text(json.dumps(policy_config, indent=2) + '\n')
             workspace_preflight['compaction_policy'] = {
                 'name': compaction_policy, 'solver_context': args.context_size,
@@ -4173,7 +4328,7 @@ def evaluate_code_only_task(
         host_application = (
             "solver; the host may independently apply saved candidates. "
             "Host test execution results are not returned to you.\n\n"
-            if source_sink is not None else
+            if source_sink is not None or getattr(args, 'passive_candidate_prompt', False) else
             "solver; the host will apply it after this agent stops.\n\n"
         )
         solver_prompt_used += (
@@ -4249,21 +4404,46 @@ def evaluate_code_only_task(
     if no_write_rescue_timeout > 0 and harness.solver_source_is_stub(harness.load_solver_source(scratch_dir)):
         no_write_rescue_ran = True
         solver_done_path.unlink(missing_ok=True)
-        no_write_rescue_stage = run_stage(
+        with stage_no_write_rescue_thinking_override(
             scratch_dir,
-            name="no_write_rescue",
-            prompt=(NO_WRITE_RESCUE_PROMPT + ("\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM if atomic_commit_tool else "")),
-            session_id=solver_stage.get("session_id"),
-            stop_path=solver_done_path,
-            args=args,
-            timeout_s=no_write_rescue_timeout,
-            host_fixture=host_fixture,
-            stop_on_training_pass=bool(getattr(args, "stop_on_training_pass", False)),
-            variant=str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
-            max_agent_steps_override=int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
-            max_unmodified_solver_steps_override=0,
-        )
+            bool(getattr(args, "no_write_rescue_disable_thinking", False)),
+        ) as no_write_rescue_thinking_receipt:
+            no_write_rescue_stage = run_stage(
+                scratch_dir,
+                name="no_write_rescue",
+                prompt=(NO_WRITE_RESCUE_PROMPT + ("\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM if atomic_commit_tool else "")),
+                session_id=solver_stage.get("session_id"),
+                stop_path=solver_done_path,
+                args=args,
+                timeout_s=no_write_rescue_timeout,
+                host_fixture=host_fixture,
+                stop_on_training_pass=bool(getattr(args, "stop_on_training_pass", False)),
+                variant=str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
+                max_agent_steps_override=int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
+                max_unmodified_solver_steps_override=0,
+                stop_after_first_nonstub=bool(getattr(args, "no_write_rescue_disable_thinking", False)),
+            )
+        no_write_rescue_stage["thinking_override"] = no_write_rescue_thinking_receipt
         stages.append(no_write_rescue_stage)
+        first_candidate = no_write_rescue_stage['model_result'].get('first_candidate_stop', {})
+        if first_candidate.get('captured') and not first_candidate.get('training_passed'):
+            repair_session = no_write_rescue_stage.get('session_id')
+            if not repair_session:
+                raise RuntimeError('first-candidate repair requires the original session')
+            solver_done_path.unlink(missing_ok=True)
+            repair_config_sha = _file_sha256_if_exists(scratch_dir / 'opencode.json')
+            thinking_repair = run_stage(
+                scratch_dir, name='first_candidate_thinking_repair',
+                prompt='Your candidate is saved in solver.py. The host training-only verifier did not pass. Run the unchanged tests.py, inspect the training feedback, and repair or replace the transformation. Continue until the general solver passes the training examples.',
+                session_id=repair_session, stop_path=solver_done_path, args=args,
+                timeout_s=float('inf'), host_fixture=host_fixture,
+                stop_on_training_pass=True, variant='xhigh',
+                max_agent_steps_override=0, max_unmodified_solver_steps_override=0,
+            )
+            thinking_repair['pre_repair_config_sha256'] = repair_config_sha
+            thinking_repair['thinking_override_restoration'] = dict(no_write_rescue_thinking_receipt)
+            thinking_repair['candidate_source_sha256'] = first_candidate['source_sha256']
+            stages.append(thinking_repair)
         rescued_source = harness.load_solver_source(scratch_dir)
         no_write_rescue_source_sha256 = hashlib.sha256(rescued_source.encode()).hexdigest()
         solver_session_id = solver_stage.get("session_id")
@@ -4498,6 +4678,7 @@ def evaluate_code_only_task(
         "no_write_rescue_training_ok_immediate": (no_write_rescue_training_ok_immediate),
         "no_write_rescue_source_sha256": no_write_rescue_source_sha256,
         "no_write_rescue_session_reused": no_write_rescue_session_reused,
+        "no_write_rescue_thinking_override": no_write_rescue_thinking_receipt if no_write_rescue_ran else {"enabled": False, "scope": "not_run"},
         "terminal_artifact_recovery_ran": terminal_artifact_recovery_ran,
         "terminal_artifact_recovery_training_ok_immediate": (
             terminal_artifact_recovery_training_ok_immediate
@@ -4562,6 +4743,7 @@ def evaluate_code_only_task(
             "no_write_rescue_timeout": no_write_rescue_timeout,
             "no_write_rescue_variant": str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
             "no_write_rescue_max_steps": int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
+            "no_write_rescue_disable_thinking": bool(getattr(args, "no_write_rescue_disable_thinking", False)),
             **terminal_artifact_recovery_settings,
             **({
                 "terminal_artifact_recovery_skip_reason": terminal_artifact_recovery_skip_reason,
@@ -5483,7 +5665,6 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             "precommit_output_limit": getattr(args, "precommit_output_limit", args.output_limit),
             "direct_output_limit": getattr(args, "direct_output_limit", 16384),
             "final_candidate_reasoning_budget": getattr(args, "final_candidate_reasoning_budget", 8192),
-            **autonomous_artifact_identity(args),
             **helper_settings,
             "model_id": args.model_id,
             "base_url": args.base_url,
@@ -5533,6 +5714,7 @@ def score_record(record: dict[str, Any], gold: Any) -> dict[str, Any]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repeated-observation-guard', action='store_true')
     parser.add_argument("--items", default=DEFAULT_ITEMS)
     parser.add_argument("--challenges", type=Path, default=DEFAULT_CHALLENGES)
     parser.add_argument(
@@ -5653,6 +5835,11 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=8,
         help="Maximum completed turns in the focused no-write rescue; zero disables the cap.",
+    )
+    parser.add_argument(
+        "--no-write-rescue-disable-thinking",
+        action="store_true",
+        help="Opt in to native chat_template_kwargs.enable_thinking=false only during the same-session no-write rescue.",
     )
     parser.add_argument(
         "--raw-tool-recovery-rounds",
@@ -5837,10 +6024,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--early-runnable-hypothesis", action="store_true",
-        help=(
-            "Opt in to the early runnable solver.py checkpoint addendum; requires "
-            "--autonomous-artifact-contract."
-        ),
+        help=("Opt in to the early runnable solver.py checkpoint addendum; "
+              "requires --autonomous-artifact-contract."),
     )
     parser.add_argument(
         "--rlm-helper-max-tokens",
@@ -5941,7 +6126,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.early_runnable_hypothesis and not args.autonomous_artifact_contract:
-        parser.error("--early-runnable-hypothesis requires --autonomous-artifact-contract")
+        parser.error('--early-runnable-hypothesis requires --autonomous-artifact-contract')
     return args
 
 
@@ -5969,10 +6154,6 @@ def main() -> int:  # noqa: PLR0912
         raise SystemExit(str(exc)) from exc
     try:
         rlm_helper_max_tokens(args)
-    except ValueError as exc:
-        raise SystemExit(str(exc)) from exc
-    try:
-        autonomous_artifact_identity(args)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     if args.proot_native_tools_verified and (
@@ -6101,7 +6282,6 @@ def main() -> int:  # noqa: PLR0912
         ),
         "model": args.model_id,
         "opencode_variant": args.opencode_variant,
-        **autonomous_artifact_identity(args),
         **native_compaction_continue_identity(args),
         "split": "ARC-2 holdout30 selected misses",
         "items": len(scored),
@@ -6131,6 +6311,7 @@ def main() -> int:  # noqa: PLR0912
         "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
         "no_write_rescue_variant": str(args.no_write_rescue_variant),
         "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
+        "no_write_rescue_disable_thinking": bool(getattr(args, "no_write_rescue_disable_thinking", False)),
         **_terminal_artifact_recovery_settings(args),
         "raw_tool_recovery_rounds": int(args.raw_tool_recovery_rounds),
         "max_agent_steps": int(args.max_agent_steps),

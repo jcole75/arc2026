@@ -27,6 +27,7 @@ import threading
 import time
 from typing import Any
 from urllib.parse import urlparse
+from src.modules.opencode_arc_efficiency import RepeatedObservationGuard
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -521,14 +522,8 @@ def seed_code_workspace(
                     }
                 },
                 "permission": {
-                    # Preserve the historical tool policy.  The nested
-                    # external-directory rules are path-specific: OpenCode
-                    # asks for the parent pattern with a trailing ``*``.
                     "*": "allow",
-                    "external_directory": {
-                        "*": "deny",
-                        "/tmp/opencode/*": "allow",
-                    },
+                    "external_directory": "deny",
                     "webfetch": "deny",
                     "websearch": "deny",
                 },
@@ -592,10 +587,7 @@ def seed_task_code_workspace(
                 },
                 "permission": {
                     "*": "allow",
-                    "external_directory": {
-                        "*": "deny",
-                        "/tmp/opencode/*": "allow",
-                    },
+                    "external_directory": "deny",
                     "webfetch": "deny",
                     "websearch": "deny",
                 },
@@ -1666,11 +1658,7 @@ def build_opencode_sandbox_command(
     )
     sandbox_dir = scratch_dir / ".sandbox"
     sandbox_dir.mkdir(parents=True, exist_ok=True)
-    # Keep language/runtime temporary files inside the task-owned mount.  The
-    # guest still receives an isolated tmpfs at /tmp, while explicit external
-    # directory access remains denied; this only makes ordinary tempfile users
-    # follow the same workspace path already used by the PRoot backend.
-    for relative in (".home", ".cache", ".local/share", ".config/opencode", ".tmp"):
+    for relative in (".home", ".cache", ".local/share", ".config/opencode"):
         (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
     if network_mode == "isolated":
         if relay_dir is None:
@@ -1773,15 +1761,6 @@ def build_opencode_sandbox_command(
             "--setenv",
             "LANG",
             "C.UTF-8",
-            "--setenv",
-            "TMPDIR",
-            "/workspace/.tmp",
-            "--setenv",
-            "TMP",
-            "/workspace/.tmp",
-            "--setenv",
-            "TEMP",
-            "/workspace/.tmp",
             "--setenv",
             "NO_PROXY",
             "127.0.0.1,localhost",
@@ -2493,6 +2472,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     max_steps: int | None = None,
     max_unmodified_steps: int | None = None,
     unmodified_watch_sha256: str | None = None,
+    repeated_observation_guard: bool = False,
     sandbox_network_mode: str = "isolated",
     proot_bin: str = "/usr/bin/proot",
     proot_lib_dir: str | Path | None = None,
@@ -2511,8 +2491,30 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     rlm_helper_model_id: str | None = None,
     bash_default_timeout_ms: int | None = None,
     native_compaction_continue_plugin_sha256: str | None = None,
+    completed_candidate_sink: Callable[[bytes, dict[str, Any]], object] | None = None,
+    completed_candidate_cutoff_unix: float | None = None,
 ) -> tuple[dict[str, Any], str, list[dict[str, Any]]]:
     native_env = native_bash_timeout_env(bash_default_timeout_ms)
+    candidate_observer = None
+    candidate_observer_errors: list[str] = []
+    if completed_candidate_sink is not None:
+        from src.modules.opencode_reasoning_candidates import CompletedCandidateObserver
+        if completed_candidate_cutoff_unix is None:
+            raise ValueError("completed candidate capture requires the actual run cutoff")
+        candidate_observer = CompletedCandidateObserver(
+            scratch_dir / ".local/share/opencode/opencode.db", completed_candidate_sink,
+            cutoff_unix=completed_candidate_cutoff_unix,
+        )
+
+    def poll_completed_candidates(path: Path, *, returned: bool = False) -> None:
+        if candidate_observer is None:
+            return
+        try:
+            candidate_observer.poll(path, stage_returned_at_observation=returned)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            if error not in candidate_observer_errors:
+                candidate_observer_errors.append(error)
     if _OPENCODE_SHUTDOWN.is_set():
         raise RuntimeError("OpenCode evaluator is shutting down")
     variant = str(variant).strip()
@@ -2651,6 +2653,8 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     stopped_after_artifact = False
     stopped_after_step_cap = False
     stopped_after_unmodified_step_cap = False
+    repetition_guard = RepeatedObservationGuard(scratch_dir) if repeated_observation_guard else None
+    repetition_receipt = None
     stop_reason: str | None = None
     timed_out = False
     observed_steps = 0
@@ -2826,6 +2830,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     if _OPENCODE_SHUTDOWN.is_set():
                         os.killpg(process.pid, signal.SIGTERM)
                         break
+                    poll_completed_candidates(raw_stdout)
                     if stop_path is not None and stop_path.is_file():
                         stat = stop_path.stat()
                         current_state = (stat.st_size, stat.st_mtime_ns)
@@ -2864,6 +2869,12 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                                     stop_reason = "validated_watch"
                                     os.killpg(process.pid, signal.SIGTERM)
                                     break
+                    if repetition_guard is not None:
+                        repetition_receipt = repetition_guard.poll(raw_stdout)
+                        if repetition_receipt:
+                            stop_reason = "repeated_observation"
+                            os.killpg(process.pid, signal.SIGTERM)
+                            break
                     if max_steps is not None or max_unmodified_steps is not None:
                         (
                             new_steps,
@@ -2913,6 +2924,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                         os.killpg(process.pid, signal.SIGTERM)
                 with _ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK:
                     _ACTIVE_OPENCODE_PROCESS_GROUPS.discard(process.pid)
+                poll_completed_candidates(raw_stdout, returned=True)
     stdout = raw_stdout.read_text(encoding="utf-8", errors="replace")
     stderr = raw_stderr.read_text(encoding="utf-8", errors="replace")
     if timed_out:
@@ -2942,7 +2954,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     if timed_out:
         stage_error = f"opencode timed out after {timeout_s}s"
     elif returncode != 0 and not (
-        stopped_after_artifact or stopped_after_step_cap or stopped_after_unmodified_step_cap
+        stopped_after_artifact or stopped_after_step_cap or stopped_after_unmodified_step_cap or repetition_receipt
     ):
         stage_error = stderr[-4000:] or f"opencode exited with status {returncode}"
     return (
@@ -2986,6 +2998,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             "stopped_after_artifact": stopped_after_artifact,
             "stopped_after_step_cap": stopped_after_step_cap,
             "stopped_after_unmodified_step_cap": stopped_after_unmodified_step_cap,
+            "repeated_observation": repetition_receipt,
             "stop_reason": stop_reason,
             "max_steps": int(max_steps) if max_steps is not None else None,
             "max_unmodified_steps": (int(max_unmodified_steps) if max_unmodified_steps is not None else None),
@@ -3002,6 +3015,14 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             },
             "usage": usage,
             "reasoning_capture": reasoning_capture,
+            **({"completed_candidate_capture": {
+                "enabled": True,
+                "cutoff_unix": completed_candidate_cutoff_unix,
+                "journal": candidate_observer.journal,
+                "errors": candidate_observer_errors,
+                "pending_message_ids": sorted(candidate_observer.pending),
+                "model_feedback": False,
+            }} if candidate_observer is not None else {}),
             "reasoning": reasoning_capture["text"],
             "usage_accounting": {
                 "scope": "completed_steps_only",

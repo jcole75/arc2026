@@ -602,6 +602,33 @@ def test_run_stage_forwards_opencode_variant(monkeypatch, tmp_path):
     assert stage["model_result"]["event_log"].endswith("solver.events.jsonl")
 
 
+def test_run_stage_forwards_passive_capture_without_changing_stop_policy(monkeypatch, tmp_path):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    captured = {}
+    sink = lambda source, event: None
+
+    def fake_run_agent(_scratch_dir, **kwargs):
+        captured.update(kwargs)
+        return ({"event_log": "", "stderr_log": ""}, "", [])
+
+    monkeypatch.setattr(module.harness, "run_opencode_agent", fake_run_agent)
+    module.run_stage(
+        tmp_path, name="solver", prompt="solve", session_id=None,
+        stop_path=None,
+        args=SimpleNamespace(
+            base_url="http://127.0.0.1:8085", model_id="qwen",
+            opencode_variant="high", stage_timeout=30,
+            opencode_bin="opencode", opencode_sandbox=False, bwrap_bin="bwrap",
+            _completed_candidate_sink=sink,
+            _completed_candidate_cutoff_unix=1_800_000_000.0,
+        ),
+    )
+    assert captured["completed_candidate_sink"] is sink
+    assert captured["completed_candidate_cutoff_unix"] == 1_800_000_000.0
+    assert captured["stop_validator"] is None
+    assert captured["stop_watch_path"] is None
+
+
 def test_run_stage_forwards_native_compaction_plugin_digest(monkeypatch, tmp_path):
     module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
     captured = {}
@@ -2928,6 +2955,34 @@ print(nc)
 PY"""
 
     assert tool_call_has_network_access("bash", {"command": command}) is False
+
+
+def test_network_audit_allows_benign_python_identifier_inside_python_c_payload():
+    command = """python3 -c "import json
+for nr, nc in ((1, 2),):
+    if nc >= 0:
+        nc += 1
+        print(nr, nc)\""""
+
+    assert tool_call_has_network_access("bash", {"command": command}) is False
+
+
+def test_network_audit_detects_network_command_inside_shell_c_payload():
+    assert tool_call_has_network_access(
+        "bash", {"command": "bash -c 'nc example.com 80'"}
+    ) is True
+
+
+def test_network_audit_detects_network_command_substitution():
+    assert tool_call_has_network_access(
+        "bash", {"command": 'printf "$(nc example.com 80)"'}
+    ) is True
+
+
+def test_network_audit_detects_embedded_python_socket_api():
+    assert tool_call_has_network_access(
+        "bash", {"command": 'python3 -c "import socket; socket.socket()"'}
+    ) is True
 
 
 def test_audit_does_not_hide_mixed_sensitive_output_behind_denial_text(tmp_path):

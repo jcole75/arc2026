@@ -138,7 +138,7 @@ def test_landlock_runner_bridge_routes_rlm_and_restores_config(monkeypatch, tmp_
     original_rlm = {"base_url": "PLACEHOLDER", "model_id": "fake", "deadline_unix": 10**12}
     opencode_bytes = (json.dumps(original_opencode, indent=2) + "\n").encode()
     rlm_bytes = (json.dumps(original_rlm, indent=2) + "\n").encode()
-    (scratch / "opencode.json").write_bytes(opencode_bytes)
+    (scratch / "opencode.json").write_text(json.dumps(original_opencode, indent=2) + "\n", encoding="utf-8")
     (scratch / "rlm_config.json").write_bytes(rlm_bytes)
     fake.write_text(
         "\n".join(
@@ -272,6 +272,128 @@ def test_landlock_bridge_requires_abi4(monkeypatch, tmp_path):
             prompt="probe",
             sandbox_network_mode="landlock",
             landlock_rlm_bridge=True,
+        )
+
+
+def test_proot_bridge_is_explicit_and_hardens_before_relay_projection(monkeypatch, tmp_path):
+    """PRoot uses the host relay only after its permission map is hardened.
+
+    The command builder is replaced with a local no-op so this stays a CPU
+    contract test on hosts without PRoot.  The runner still constructs the
+    guest ``/workspace`` command, and the bridge config is restored after the
+    child exits.
+    """
+    scratch = tmp_path / "workspace"
+    scratch.mkdir()
+    original_opencode = {
+        "provider": {"llama.cpp": {"options": {"baseURL": "PLACEHOLDER"}}},
+        "permission": {"bash": "allow", "read": "allow"},
+    }
+    original_rlm = {"base_url": "PLACEHOLDER", "model_id": "fake", "deadline_unix": 10**12}
+    opencode_bytes = (json.dumps(original_opencode, indent=2) + "\n").encode()
+    rlm_bytes = (json.dumps(original_rlm, indent=2) + "\n").encode()
+    (scratch / "opencode.json").write_bytes(opencode_bytes)
+    (scratch / "rlm_config.json").write_bytes(rlm_bytes)
+    budget = tmp_path / "controller" / "budget"
+    events: list[tuple[str, object]] = []
+    original_enforce = runner.enforce_proot_agent_permissions
+
+    def record_enforce(path: Path, **kwargs):
+        config = json.loads((path / "opencode.json").read_text(encoding="utf-8"))
+        events.append(("enforce", config["provider"]["llama.cpp"]["options"]["baseURL"], config["permission"]))
+        return original_enforce(path, **kwargs)
+
+    def fake_builder(**kwargs):
+        command = kwargs["command"]
+        config = json.loads((scratch / "opencode.json").read_text(encoding="utf-8"))
+        events.append(("build", config["provider"]["llama.cpp"]["options"]["baseURL"], config["permission"]))
+        assert command[0] == "/opt/opencode"
+        assert command[command.index("--dir") + 1] == "/workspace"
+        child = """
+import http.client, json
+from pathlib import Path
+from urllib.parse import urlsplit
+workspace = Path.cwd()
+opencode = json.loads((workspace / 'opencode.json').read_text())
+rlm = json.loads((workspace / 'rlm_config.json').read_text())
+root_base = opencode['provider']['llama.cpp']['options']['baseURL'][:-3]
+def post(base, path):
+    parsed = urlsplit(base)
+    connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+    try:
+        connection.request('POST', path, body=b'{"messages":[]}', headers={'Content-Type': 'application/json'})
+        response = connection.getresponse()
+        response.read()
+        return response.status
+    finally:
+        connection.close()
+(workspace / 'bridge-smoke.json').write_text(json.dumps({
+    'root': post(root_base, '/v1/chat/completions'),
+    'helper': post(rlm['base_url'], '/v1/arc-rlm/chat/completions'),
+}))
+print(json.dumps({'type': 'text', 'text': 'bridge smoke complete'}))
+"""
+        return [sys.executable, "-c", child]
+
+    monkeypatch.setattr(runner, "enforce_proot_agent_permissions", record_enforce)
+    monkeypatch.setattr(runner, "build_proot_sandbox_command", fake_builder)
+    monkeypatch.setattr(runner, "landlock_abi_version", lambda: 0)
+    with _Upstream() as upstream:
+        result, _content, _trace = run_opencode_agent(
+            scratch,
+            base_url=f"http://127.0.0.1:{upstream.server_address[1]}",
+            model="llama.cpp/fake",
+            timeout_s=10,
+            opencode_bin="/opt/opencode",
+            sandbox=True,
+            bwrap_bin="/usr/bin/bwrap",
+            prompt="training-only bridge smoke",
+            sandbox_network_mode="proot",
+            proot_allow_bash=True,
+            proot_native_tools_verified=False,
+            proot_rlm_bridge=True,
+            rlm_budget_path=budget,
+            rlm_deadline_unix=10**12,
+        )
+        assert [path for _method, path, _body in upstream.requests] == [
+            "/v1/chat/completions",
+            "/v1/chat/completions",
+        ]
+    assert json.loads((scratch / "bridge-smoke.json").read_text()) == {"helper": 200, "root": 200}
+    assert result["returncode"] == 0
+    assert result["proot_rlm_bridge"] is True
+    assert result["landlock_rlm_bridge"] is False
+    assert isinstance(result["rlm_bridge_port"], int)
+    assert [event[0] for event in events] == ["enforce", "build"]
+    assert events[0][1] == "PLACEHOLDER"
+    assert events[0][2]["bash"] == "allow"
+    assert events[0][2]["read"] == "allow"
+    assert str(events[1][1]).startswith("http://127.0.0.1:")
+    assert events[1][2]["bash"] == "allow"
+    assert events[1][2]["read"] == "deny"
+    restored_opencode = json.loads((scratch / "opencode.json").read_text(encoding="utf-8"))
+    assert restored_opencode["provider"] == original_opencode["provider"]
+    assert restored_opencode["permission"]["bash"] == "allow"
+    # Native read remains denied until the exact runtime's native-tools probe
+    # has passed; this hardening is intentionally outside the temporary relay
+    # projection and therefore persists after cleanup.
+    assert restored_opencode["permission"]["read"] == "deny"
+    assert (scratch / "rlm_config.json").read_bytes() == rlm_bytes
+
+
+def test_proot_bridge_requires_hardened_shell_opt_in(tmp_path):
+    with pytest.raises(ValueError, match="proot_allow_bash"):
+        run_opencode_agent(
+            tmp_path,
+            base_url="http://127.0.0.1:8123",
+            model="llama.cpp/fake",
+            timeout_s=1,
+            opencode_bin="/opt/opencode",
+            sandbox=True,
+            bwrap_bin="/usr/bin/bwrap",
+            prompt="probe",
+            sandbox_network_mode="proot",
+            proot_rlm_bridge=True,
         )
 
 

@@ -97,6 +97,17 @@ def namespace(workspace, source=None):
     if any(data.get(key) for key in ('test', 'test_input', 'test_inputs')):
         raise ValueError('REPL requires a training-only workspace')
     state = {'__name__':'__arc_repl__','train':copy.deepcopy(data['train'])}
+    def show_grid(grid):
+        """Display training-derived integer grids without Python-list overhead."""
+        for row in grid:
+            print(''.join(str(int(value)) for value in row))
+    def show_pair(index):
+        pair = state['train'][index]
+        for name in ('input', 'output'):
+            grid = pair[name]
+            print(f'{index} {name} {len(grid)}x{len(grid[0])}')
+            show_grid(grid)
+    state.update(show_grid=show_grid, show_pair=show_pair)
     if (workspace/'rlm_config.json').exists():
         from arc_rlm_support import make_helper
         state['llm_query'] = make_helper(workspace)
@@ -242,6 +253,12 @@ def client(workspace,source,operation='cell'):
 
 if __name__=='__main__':
     workspace=Path.cwd()
-    if '--server' in sys.argv:serve(workspace,Path('.training-repl.sock'))
-    elif '--state' in sys.argv:print(json.dumps(client(workspace,'',operation='state'),ensure_ascii=False))
-    else:print(json.dumps(client(workspace,sys.stdin.read()),ensure_ascii=False))
+    if sys.argv[1:] == ['--server']:serve(workspace,Path('.training-repl.sock'))
+    elif sys.argv[1:] == ['--state']:print(json.dumps(client(workspace,'',operation='state'),ensure_ascii=False))
+    elif sys.argv[1:]:
+        sys.exit("Pass Python code on stdin using a heredoc, or use --state. Positional code is not accepted.")
+    else:
+        source = sys.stdin.read()
+        if not source.strip():
+            sys.exit("Empty REPL cell. Pass Python code on stdin using a heredoc, or use --state.")
+        print(json.dumps(client(workspace,source),ensure_ascii=False))
