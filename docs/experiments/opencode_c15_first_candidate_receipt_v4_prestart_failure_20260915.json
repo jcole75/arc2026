@@ -1,0 +1,32 @@
+{
+  "cause": "opencode_matched_eval_policy still required seed 20260918 while the v4 plan declared seed 20260919",
+  "failure": {
+    "actual_elapsed_seconds": null,
+    "arm_name": "text",
+    "budget_seconds": 3306.883997797966,
+    "bundle": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4/bundle",
+    "completed_marker_observed": false,
+    "controller_pid": 3158866,
+    "controller_returncode": 1,
+    "natural_completion": false,
+    "plan_sha256": "f0394175f3bdac2bb0820af17c3f2c47cfafd9763a6a19ca65540cd0253fffe7",
+    "queue_time_not_charged": false,
+    "reason": "controller_exited_before_started",
+    "root": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4",
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4",
+    "schema": "opencode-fixed-run-budget-result-v1",
+    "started_unix": null,
+    "status": "infrastructure_failure",
+    "sums_sha256": "11b9cf6f8117efa6e71f8f40e3f9ad349d6cce2381bdd1379ee30a8157c2d291",
+    "terminal_marker_observed": false
+  },
+  "model_requests_started": false,
+  "next_version": "v5 patches the frozen public-seed contract consistently in both arms and adds an observer run-id regression",
+  "query_labels_deployed": false,
+  "retained_vllm_healthy": true,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4",
+  "schema": "opencode-c15-first-candidate-receipt-v4-prestart-failure-v1",
+  "sealed_unix": 1789521956.5319993,
+  "status": "sealed_invalid_prestart_infrastructure_failure",
+  "treatment_queued": false
+}

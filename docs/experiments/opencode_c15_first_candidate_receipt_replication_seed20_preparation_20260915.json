@@ -1,0 +1,81 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_replication_seed20260920_20260915_v1_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": true,
+      "manifest_sha256": "65aa60a037773f78bf6a2d073ee4b78e70507ded338e061a2485837a0d3744da",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "treatment",
+      "plan_sha256": "8253dd647af8a5c69fd29edde0ec255f98a390cb9fe477f4bad42acd17f82bd8",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_replication_seed20260920_20260915_v1"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_replication_seed20260920_20260915_v1_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": false,
+      "manifest_sha256": "c4540be08fbafaf3258e59583e4de5b2630ce584997074c5c7df879ba01b58c0",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "control",
+      "plan_sha256": "e5744b94bde7deb46c8ad357781c5a324197ecb9d5bc1c90ef50e13b2c72b816",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_replication_seed20260920_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_replication_seed20260920_20260915_v1"
+    }
+  ],
+  "cleanup_debit_seconds_each": 0.8181501626968384,
+  "cold_start_debit_seconds_each": 292.29785203933716,
+  "concurrency": 15,
+  "deployment_equivalent_budget_seconds_each": 3600.0,
+  "dispatch_gate": "Dispatch only if the v6 pair is positive on the primary metric and demonstrates the receipt mechanism; then reverify the retained server and freeze an operational preregistration. Otherwise preserve this package without running it.",
+  "generated_unix": 1789522593.5409818,
+  "pair_seed": 20260920,
+  "pair_validation": {
+    "file_differences": [
+      "PLAN.json",
+      "SHA256SUMS"
+    ],
+    "identical_instrumentation_sha256": {
+      "scripts/eval_opencode_precommit_reconcile_arc2.py": "01f8a59da709da28796c74d716147a3b651e4145052d33524cb41ea1c4ec4423",
+      "scripts/opencode_first_candidate_verifier_receipt.py": "7e3605cdff2bcb6d811b0bfcae5bfcb24d51bb31fc3cec609e745c67d85a9ddf",
+      "scripts/run_nvarc_opencode_fallback.py": "df3fccc548858396b7471d0e5bc746fde9c38a0cd3639f6405cb4f872ef4ec46",
+      "scripts/run_rlm_vision_pair.py": "beb98dd990a823015cf2e0b57f2caa3df5a748e4d953352e2b9b6bedf93a890a"
+    },
+    "only_behavioral_setting": "first_candidate_verifier_receipt",
+    "plan_differences": [
+      "experiment",
+      "first_candidate_verifier_receipt",
+      "predecessor",
+      "receipt_pair_arm",
+      "receipt_pair_position",
+      "remote_bundle",
+      "remote_output",
+      "run_id"
+    ]
+  },
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+  "promotion_authorized": false,
+  "query_count": 49,
+  "query_labels_deployed": false,
+  "schema": "opencode-c15-first-candidate-receipt-replication-seed20-preparation-v1",
+  "source_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1_prepared/bundle",
+  "source_manifest_sha256": "230ffdea3d3188d0d7208907dcbe22076406d7189625ac7647ce25e8f55371cb",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+  "status": "conditional_prepared_not_uploaded_not_queued_not_scored",
+  "task_count": 30,
+  "warm_run_budget_seconds_each": 3306.883997797966
+}

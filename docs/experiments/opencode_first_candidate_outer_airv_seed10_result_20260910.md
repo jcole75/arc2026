@@ -1,0 +1,13 @@
+# Continuous outer AIRV seed10 result
+
+The first continuous outer-AIRV pilot scored 1/15 official top-1 and top-2 (6.67%) in 994.346 seconds including startup and cleanup, or 3.62 score points/hour. One task and one query completed; the denominator remains all 15 tasks and 23 queries. Strict finalization confirmed unchanged pre/post-cutoff artifacts.
+
+The scheduler did work: after banking a training-verified identity candidate, it reused the freed endpoint for a rotated sample on an unresolved task. That extra sample did not complete before the global deadline. Thus this run shows no added solves from resampling. Its first banked point was observed at 843.65 seconds, leaving little time for additional work. The matching earlier single-sample control scored 5/15; this one-seed difference does not isolate a causal scheduler penalty because the initial candidate trajectories also changed. The paired repeat is now running on the same exposed panel, not an independent confirmation set.
+
+Recorded usage was at least 8,905,009 tokens: 8,540,489 prompt and 364,520 completion. We captured usage on 267 of 286 requests; 19 incomplete responses make this a lower bound. The configuration kept the full output allowance, effective xhigh reasoning, concurrency 15, and a startup-inclusive 990-second generation cutoff. No query labels or previous scored predictions guided scheduling or selection.
+
+The initial launch was delayed by a bundle preparation and driver-argument correction, producing 342.02 seconds of operational idle after the previous run. That gap is recorded separately from experimental completion time. The paired repeat then started automatically after only 9.48 seconds, with its source identical except for the sampling seed.
+
+Actual four-L4 Kaggle version 3 is now in public random15 inference: 15 active requests, all four GPUs at 100%, approximately 17,169 MiB each at the latest observation. The startup model-alias and bridge issues have been cleared, but no L4 score is available yet. The 30-minute public cap remains.
+
+The next prepared direction is a dedicated text-only server using the installed supported language-model-only mode. It removes unused vision encoder/cache profiling while preserving the text solver. We will measure startup savings, KV/memory headroom and score per total hour; the 201.6-second engine initialization also includes text compilation and must not all be attributed to vision. Earlier candidate delivery remains the larger bottleneck suggested by this pilot. The goal is still unachieved: 6/15 within half the original time, separate-panel confirmation, and real L4 evidence are required.

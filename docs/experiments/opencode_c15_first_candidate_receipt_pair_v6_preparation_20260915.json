@@ -1,0 +1,81 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": false,
+      "manifest_sha256": "5a752a0ac77ff8794530b5abb8168ada1b6dcbc1d8c75f1967f4314666808c1c",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "control",
+      "plan_sha256": "fbe79e1d10e0c225a7a10306b504f66f2c58643cd6697a018c677221cdeb07d7",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": true,
+      "manifest_sha256": "da197e49795f8862161feffba2a7e786f45dabc5d4bd14ceef2c76fe54ab91e7",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "treatment",
+      "plan_sha256": "9931b8272fa691778656815e78f88a37663531f432e82b1db0001de4feb67c6a",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6"
+    }
+  ],
+  "cleanup_debit_seconds_each": 0.8181501626968384,
+  "cold_start_debit_seconds_each": 292.29785203933716,
+  "concurrency": 15,
+  "deployment_equivalent_budget_seconds_each": 3600.0,
+  "dispatch_gate": "Upload and dispatch only after the v6 integration gate passes, the retained server identity is verified live, and the operational preregistration is frozen.",
+  "generated_unix": 1789522027.5733783,
+  "pair_seed": 20260919,
+  "pair_validation": {
+    "file_differences": [
+      "PLAN.json",
+      "SHA256SUMS"
+    ],
+    "identical_instrumentation_sha256": {
+      "scripts/eval_opencode_precommit_reconcile_arc2.py": "01f8a59da709da28796c74d716147a3b651e4145052d33524cb41ea1c4ec4423",
+      "scripts/opencode_first_candidate_verifier_receipt.py": "7e3605cdff2bcb6d811b0bfcae5bfcb24d51bb31fc3cec609e745c67d85a9ddf",
+      "scripts/run_nvarc_opencode_fallback.py": "df3fccc548858396b7471d0e5bc746fde9c38a0cd3639f6405cb4f872ef4ec46",
+      "scripts/run_rlm_vision_pair.py": "beb98dd990a823015cf2e0b57f2caa3df5a748e4d953352e2b9b6bedf93a890a"
+    },
+    "only_behavioral_setting": "first_candidate_verifier_receipt",
+    "plan_differences": [
+      "experiment",
+      "first_candidate_verifier_receipt",
+      "predecessor",
+      "receipt_pair_arm",
+      "receipt_pair_position",
+      "remote_bundle",
+      "remote_output",
+      "run_id"
+    ]
+  },
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "promotion_authorized": false,
+  "query_count": 49,
+  "query_labels_deployed": false,
+  "schema": "opencode-c15-first-candidate-receipt-pair-preparation-v6",
+  "source_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1_prepared/bundle",
+  "source_manifest_sha256": "230ffdea3d3188d0d7208907dcbe22076406d7189625ac7647ce25e8f55371cb",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+  "status": "prepared_locally_not_uploaded_not_queued_not_scored",
+  "task_count": 30,
+  "warm_run_budget_seconds_each": 3306.883997797966
+}

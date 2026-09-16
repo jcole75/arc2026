@@ -1,0 +1,121 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": false,
+      "manifest_sha256": "11b9cf6f8117efa6e71f8f40e3f9ad349d6cce2381bdd1379ee30a8157c2d291",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "control",
+      "plan_sha256": "f0394175f3bdac2bb0820af17c3f2c47cfafd9763a6a19ca65540cd0253fffe7",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v4_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": true,
+      "manifest_sha256": "f853e7ec232fc58d279aeb2913b6d96080724982afd511dbc1466cc9e272db9d",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "treatment",
+      "plan_sha256": "9c177a1c39e1454ec589aadad2411277b3f61a6010bbcc9b7d8ea19b2eab1500",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v4",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v4"
+    }
+  ],
+  "clock": {
+    "calibration_path": "docs/experiments/qwen38_nvfp4_c15_cold_start_calibration_20260915.json",
+    "calibration_sha256": "9682e7c262b0390beaec18fb076e72b3f15ee6a2b34ec0f769f812eaa0e3eaf0",
+    "cleanup_debit_seconds_each": 0.8181501626968384,
+    "cold_start_debit_seconds_each": 292.29785203933716,
+    "deployment_equivalent_seconds_each": 3600.0,
+    "resource_release": "server intentionally retained; record null release time and do not claim physical cold-run completion",
+    "warm_outer_budget_seconds_each": 3306.883997797966
+  },
+  "concurrency": 15,
+  "decision_rule": "One positive pair remains a mechanism screen only. Replication was frozen as required before promotion; no favorable single pair can promote. A nonpositive pair rejects promotion from this block but does not prove universal harm.",
+  "evidence": {
+    "integration_gate": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v4_integration_gate_20260915.json",
+      "sha256": "af26a6b0462587938400ef501d4a3893917c384447e8d4fe4a5c06565eaf4421"
+    },
+    "preparation": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v4_preparation_20260915.json",
+      "sha256": "44f78cbe4d63a7f22d4364c3df36563369a2d96b71802934dacc4f6c073c2407"
+    },
+    "reconciliation": {
+      "path": "docs/experiments/opencode_next_mechanism_pro_review_reconciliation_v2_20260915.json",
+      "sha256": "07d6d1bf3ddd6320e3f2e4dedead885edd7661d0f95ce574d0bc41ba3bf2a4d0"
+    },
+    "server_identity": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v4_running_server_identity_20260915.json",
+      "sha256": "d3b259d3d09d2eaf22ed745214bf4b280c4b9ee3b97c243b14a9ce61d2b8510d"
+    },
+    "targeted_pro_review": {
+      "path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_targeted_followup_response.md",
+      "sha256": "6e29e0359a4be6c19911ef3b87c7f3042ff4b2a032f09850ae4052fe67b6ef01"
+    }
+  },
+  "frozen_unix": 1789521788.103019,
+  "hypothesis": "At the existing first failed-candidate repair boundary, delivery of an already-computed candidate-bound training-verifier receipt reduces duplicate feedback acquisition and increases official correct outputs per deployment-equivalent hour.",
+  "implementation_falsifiers": [
+    "forbidden receipt delivery",
+    "control prompt mismatch on fallback",
+    "receipt-specific extra host verification",
+    "query-input execution or query-label exposure",
+    "server identity mismatch",
+    "arm source differences beyond PLAN/SHA256SUMS",
+    "clock or denominator mismatch"
+  ],
+  "mechanism_falsifier": "eligible receipts are delivered but duplicate-only responses persist and substantive repair does not begin earlier on this block",
+  "mechanism_name": "candidate-bound verifier receipt plus retest guidance",
+  "objective_falsifier": "treatment official correct outputs per deployment-equivalent hour minus control is <= 0 on this block",
+  "official_output_denominator_each": 49,
+  "only_behavioral_setting": "first_candidate_verifier_receipt",
+  "order": [
+    "control",
+    "treatment"
+  ],
+  "order_selection": {
+    "rule": "even => control first; odd => treatment first",
+    "sha256": "96ba6a14cc59f025df5b27560631ae0b6e99215dcc1eaf6230b9fd1d34a3399e",
+    "token": "receipt-v4|20260919"
+  },
+  "panel": "fixed exposed transfer30 panel",
+  "primary_metric": "official top-2 correct outputs divided by 1.0 deployment-equivalent hour; every one of 49 assigned outputs remains in denominator and missing/invalid/late is zero",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "same_running_server_for_both_arms": true,
+  "schema": "opencode-c15-first-candidate-receipt-pair-v4-preregistration-v1",
+  "secondary_metrics": [
+    "top-1 correct outputs",
+    "fully solved tasks",
+    "valid/returned/censored tasks and outputs",
+    "actual warm run wall time and warm outputs/hour",
+    "prompt/output tokens total and per task",
+    "receipt availability/delivery/fallback funnel",
+    "duplicate unchanged-test acquisition",
+    "handoff to first substantive source change",
+    "first test after source change",
+    "unchanged retests over whole repair continuation",
+    "slot release and subsequent admission timing",
+    "actual serialized receipt prompt bytes"
+  ],
+  "seed": 20260919,
+  "status": "frozen_before_upload_dispatch_or_scoring",
+  "task_count": 30
+}

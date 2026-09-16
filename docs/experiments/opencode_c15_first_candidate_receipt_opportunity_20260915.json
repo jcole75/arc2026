@@ -1,0 +1,76 @@
+{
+  "decision": "retain_prepared_pair_after_frozen_allocation_and_all_multi_screen",
+  "detailed_repair_audit": {
+    "first_action_reran_tests": 15,
+    "first_action_reran_tests_fraction": 0.7894736842105263,
+    "matched_http_request_count": 13,
+    "matched_http_request_seconds": 42.28064179420471,
+    "repair_entries": 19,
+    "test_rerun_model_input_tokens": 385462,
+    "test_rerun_model_output_tokens": 16202,
+    "test_rerun_model_total_tokens": 401664
+  },
+  "distinct_returned_tasks": 34,
+  "distinct_tasks_with_failed_first_candidate": 26,
+  "distinct_tasks_with_first_candidate_boundary": 31,
+  "failed_boundary_fraction_of_candidate_boundaries": 0.6909090909090909,
+  "failed_boundary_fraction_of_returned_records": 0.5428571428571428,
+  "failed_boundary_later_top2_correct_outputs": 35,
+  "failed_boundary_query_opportunities": 53,
+  "failed_boundary_repair_records": 38,
+  "failed_first_candidate_records": 38,
+  "falsifying_test": "A frozen receipt-disabled/receipt-enabled pair must reduce feedback-only reruns and whole-panel charged work without reducing correct top-2 outputs per charged hour.",
+  "first_candidate_boundaries": 55,
+  "full_rescue_run_count": 5,
+  "full_rescue_run_ids": [
+    "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1"
+  ],
+  "generated_unix": 1789495965.1985102,
+  "input_sha256": {
+    "boundary_audit": "038db104e3948be52cb2d8bba8a643dfb5500e1920adb202a931f6e0ae4e45ac",
+    "inventory": "8d157ae77dbb5825046a3b6d9a14c367e22e7f04d26b0d87580c91dad7259d48",
+    "preparation": "f8e3acad9adc5538c64b5fc5bef862fdc5f9613f8713738d12bd8293777fe36d",
+    "request_cost": "e9476b9afea1acc2f55b991b96ef3791afd1dc9db2d4a4cb341b09165becfdf5"
+  },
+  "limits": [
+    "Later host-scored outputs show the affected paths are valuable, not that the receipt caused them.",
+    "HTTP request durations overlap other work and are not additive panel wall time.",
+    "Repeated task records are correlated and exposed development evidence.",
+    "No query label or prior outcome is used by the prepared treatment at inference time."
+  ],
+  "passed_first_candidate_records": 17,
+  "returned_task_records": 70,
+  "schema": "opencode-c15-first-candidate-receipt-opportunity-v1",
+  "source_paths": [
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1_shadow_allocation_features.json",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260915_replication_20260915_v1",
+      "sha256": "778e348e47a02691a99c7ef49b56d0734a339f430c4d8aebebd0824a8b5eb6ae"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1_shadow_allocation_features.json",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_onoff_on_seed20260916_replication_20260915_v1",
+      "sha256": "2a074f8e81367ffc03e97f15fc25baa931a213f4a62c369740b289c68bba6c54"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1_shadow_allocation_features.json",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_rescue_on_seed20260910_20260915_v1",
+      "sha256": "ea1d701297836a0992861292c74895f8e003cab757fa70c505e0bf65f5a63272"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1_shadow_allocation_features.json",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "sha256": "1ff67d5f7589bf41d03b4dde34127a02fb1a0dd3fa5e7324d86d431e1ac8759b"
+    },
+    {
+      "path": "docs/experiments/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1_shadow_allocation_features.json",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+      "sha256": "1ddb186018375572f51fe5cefd0f8361b984dbc3092b9960b24a3807a69b3f18"
+    }
+  ],
+  "status": "retrospective_mechanism_evidence_not_score_prediction"
+}

@@ -1,0 +1,7 @@
+# Four-L4 capacity attempt
+
+Vast four-L4 feasibility test could not start because the retained host reported resources_unavailable. The queued start was explicitly cancelled and the instance is confirmed stopped. No generation began and there is no L4 score. The only available replacement offer was $3.25/hour, above the remaining daily allowance for a one-hour test. A separate Kaggle diagnostic capped at30minutes is being prepared; the pending competition submission remains unchanged. GH200 continues the three-step provisional-code experiment, with seed09 queued.
+
+The root launcher ran from 07:17:41 to 07:20:47 UTC. The provider returned success=false, error=resources_unavailable. A repeated exact idempotent start request returned the same response; root then sent an explicit state=stopped transition (success=true) to cancel the queued start. Exact instance50192591 remained exited with intended_status=stopped. Owned launcher2537660 and hard-stop helper2537726 were terminated after cancellation; no inference began.
+
+Receipts are in `/media/jcole75/8T/arc2026-runs/opencode_rlm27_first_candidate_thinking_repair_l4_vast_20260910`: ROOT_START_RETRY_RECEIPT.json, ROOT_CANCEL_PENDING_START.json, FINAL_RECEIPT.json. Fresh offer search is `eval_out/opencode_vast_four_l4_available_20260910.json`. The API-false handling is now covered by a regression test. This is a provider-capacity failure, not a score of zero.

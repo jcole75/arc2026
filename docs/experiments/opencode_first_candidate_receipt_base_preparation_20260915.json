@@ -1,0 +1,19 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_first_candidate_receipt_instrumented_base_20260915_prepared/bundle",
+  "bundle_manifest_sha256": "9030f516392c18597c8cfc0f01ebc4d7f3a6016a70cced4160766fc721c3742b",
+  "dispatch_gate": "Requires selected rescue-on reference and a frozen paired treatment/control design.",
+  "feature_default_enabled": false,
+  "mechanism_smoke": {
+    "additional_verifier_invocations_in_source": 0,
+    "bound_diagnostic_delivered_once_by_helper": true,
+    "disabled_prompt_byte_identical": true,
+    "query_inputs_or_scores_accepted_by_receipt_module": false,
+    "receipt_diagnostic_budget_bytes": 4096,
+    "stale_candidate_falls_back": true
+  },
+  "query_labels_deployed": false,
+  "schema": "opencode-first-candidate-receipt-base-preparation-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_default_compaction_seed20260910_20260914_v1",
+  "status": "prepared_local_mechanism_base_not_dispatched",
+  "target_id": "opencode_rlm27_first_candidate_receipt_instrumented_base_20260915"
+}

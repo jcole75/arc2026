@@ -1,0 +1,126 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": false,
+      "manifest_sha256": "5a752a0ac77ff8794530b5abb8168ada1b6dcbc1d8c75f1967f4314666808c1c",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "control",
+      "plan_sha256": "fbe79e1d10e0c225a7a10306b504f66f2c58643cd6697a018c677221cdeb07d7",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": true,
+      "manifest_sha256": "da197e49795f8862161feffba2a7e786f45dabc5d4bd14ceef2c76fe54ab91e7",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "treatment",
+      "plan_sha256": "9931b8272fa691778656815e78f88a37663531f432e82b1db0001de4feb67c6a",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6"
+    }
+  ],
+  "clock": {
+    "calibration_path": "docs/experiments/qwen38_nvfp4_c15_cold_start_calibration_20260915.json",
+    "calibration_sha256": "9682e7c262b0390beaec18fb076e72b3f15ee6a2b34ec0f769f812eaa0e3eaf0",
+    "cleanup_debit_seconds_each": 0.8181501626968384,
+    "cold_start_debit_seconds_each": 292.29785203933716,
+    "deployment_equivalent_seconds_each": 3600.0,
+    "resource_release": "server intentionally retained; record null release time and do not claim physical cold-run completion",
+    "warm_outer_budget_seconds_each": 3306.883997797966
+  },
+  "concurrency": 15,
+  "decision_rule": "One positive pair cannot promote. It must be replicated with reverse arm order and then independently confirmed. A nonpositive pair rejects promotion from this block but is not a universal proof.",
+  "evidence": {
+    "integration_gate": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v6_integration_gate_20260915.json",
+      "sha256": "ed6be147465bf22db5b6f90ce9dff5bc738420d1be3716e7db5d63f4f3ff56bf"
+    },
+    "preparation": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v6_preparation_20260915.json",
+      "sha256": "f1c7529657d37e6f6c0211862fe37b9a55d952331ecf327e4df7f10cdecfc71c"
+    },
+    "reconciliation": {
+      "path": "docs/experiments/opencode_next_mechanism_pro_review_reconciliation_v2_20260915.json",
+      "sha256": "07d6d1bf3ddd6320e3f2e4dedead885edd7661d0f95ce574d0bc41ba3bf2a4d0"
+    },
+    "server_identity": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v6_running_server_identity_20260915.json",
+      "sha256": "f6d4efb2244cc169fe7f954c9007636b5fff54af5d29602bb6f7a2f0dc23ec74"
+    },
+    "targeted_pro_review": {
+      "path": "docs/experiments/pro_reviews/20260915_next_mechanism_source_review/gpt6_pro_targeted_followup_response.md",
+      "sha256": "6e29e0359a4be6c19911ef3b87c7f3042ff4b2a032f09850ae4052fe67b6ef01"
+    },
+    "v4_prestart_failure": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_v4_prestart_failure_20260915.json",
+      "sha256": "9121d8c3a0705e7ccf6291b4549c0fcecbfeebc3886de6d879a0f90169d466cb"
+    }
+  },
+  "frozen_unix": 1789522079.4226954,
+  "hypothesis": "Candidate-bound delivery of the already-computed first failed training-verifier receipt reduces duplicate feedback acquisition and increases official correct outputs per deployment-equivalent hour.",
+  "implementation_falsifiers": [
+    "forbidden delivery",
+    "fallback control prompt mismatch",
+    "receipt-specific extra verification",
+    "query execution or query-label exposure",
+    "server identity mismatch",
+    "arm source differences beyond PLAN/SHA256SUMS",
+    "clock or denominator mismatch"
+  ],
+  "mechanism_falsifier": "eligible receipts are delivered but duplicate-only responses persist and substantive repair does not begin earlier",
+  "mechanism_name": "candidate-bound verifier receipt plus retest guidance",
+  "objective_falsifier": "treatment correct outputs per deployment-equivalent hour minus control <= 0",
+  "official_output_denominator_each": 49,
+  "only_behavioral_setting": "first_candidate_verifier_receipt",
+  "order": [
+    "control",
+    "treatment"
+  ],
+  "order_selection": {
+    "rule": "even => control first; odd => treatment first",
+    "sha256": "f305325b48223608828b3047439198d30cc9834d32c52f8cfc52ce74aefae73c",
+    "token": "receipt-v6|20260919"
+  },
+  "panel": "fixed exposed transfer30 panel",
+  "primary_metric": "official top-2 correct outputs / 1.0 deployment-equivalent hour, with all 49 assigned outputs retained and missing/invalid/late scored zero",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "same_running_server_for_both_arms": true,
+  "schema": "opencode-c15-first-candidate-receipt-pair-v6-preregistration-v1",
+  "secondary_metrics": [
+    "top-1",
+    "fully solved tasks",
+    "valid/returned/censored coverage",
+    "actual warm wall time and warm outputs/hour",
+    "prompt/output tokens total and per task",
+    "receipt availability/delivery/fallback funnel",
+    "duplicate unchanged-test acquisition",
+    "handoff to first substantive source change",
+    "first post-change test",
+    "whole-repair unchanged retests",
+    "slot release/admission timing",
+    "actual serialized receipt prompt bytes"
+  ],
+  "seed": 20260919,
+  "status": "frozen_before_upload_dispatch_or_scoring",
+  "task_count": 30,
+  "v4_failure_excluded_outcome_independently": "controller exited before STARTED and before any model request because seed policy validation rejected the plan; v4 treatment was never queued"
+}

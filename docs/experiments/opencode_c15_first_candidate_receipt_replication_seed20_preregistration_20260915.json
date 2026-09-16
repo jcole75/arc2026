@@ -1,0 +1,107 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_replication_seed20260920_20260915_v1_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": true,
+      "manifest_sha256": "65aa60a037773f78bf6a2d073ee4b78e70507ded338e061a2485837a0d3744da",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "treatment",
+      "plan_sha256": "8253dd647af8a5c69fd29edde0ec255f98a390cb9fe477f4bad42acd17f82bd8",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_replication_seed20260920_20260915_v1"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_replication_seed20260920_20260915_v1_prepared/bundle",
+      "container": "arc-second-guess-diff-30min-s20-v4",
+      "first_candidate_verifier_receipt": false,
+      "manifest_sha256": "c4540be08fbafaf3258e59583e4de5b2630ce584997074c5c7df879ba01b58c0",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "control",
+      "plan_sha256": "e5744b94bde7deb46c8ad357781c5a324197ecb9d5bc1c90ef50e13b2c72b816",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_replication_seed20260920_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_replication_seed20260920_20260915_v1"
+    }
+  ],
+  "clock": {
+    "calibration_sha256": "9682e7c262b0390beaec18fb076e72b3f15ee6a2b34ec0f769f812eaa0e3eaf0",
+    "cleanup_debit_seconds_each": 0.8181501626968384,
+    "cold_start_debit_seconds_each": 292.29785203933716,
+    "deployment_equivalent_seconds_each": 3600.0,
+    "warm_outer_budget_seconds_each": 3306.883997797966
+  },
+  "concurrency": 15,
+  "dispatch_gate": {
+    "all_required": true,
+    "conditions": [
+      "source result status is terminal_host_scored_exposed_mechanism_screen",
+      "source treatment minus control top2 correct outputs is > 0",
+      "source receipt funnel has at least one delivered treatment receipt",
+      "source treatment first_action_reran_tests is lower than control",
+      "source conditional_replication_gate_passed is true",
+      "no implementation falsifier or query-label exposure",
+      "retained server identity is reverified live immediately before dispatch"
+    ]
+  },
+  "evidence": {
+    "calibration": {
+      "path": "docs/experiments/qwen38_nvfp4_c15_cold_start_calibration_20260915.json",
+      "sha256": "9682e7c262b0390beaec18fb076e72b3f15ee6a2b34ec0f769f812eaa0e3eaf0"
+    },
+    "helper": {
+      "path": "scripts/opencode_first_candidate_verifier_receipt.py",
+      "sha256": "7e3605cdff2bcb6d811b0bfcae5bfcb24d51bb31fc3cec609e745c67d85a9ddf"
+    },
+    "preparation": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_replication_seed20_preparation_20260915.json",
+      "sha256": "2ff62350691538446640cfdaf5fc51b35060e18954d7205083b8c2b8c1471037"
+    },
+    "seed19_preregistration": {
+      "path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v6_preregistration_20260915.json",
+      "sha256": "7f4e72596bd1be88ba4f5d299af939c0d0b2e20ad03af0d8e1e010b3122bc46b"
+    }
+  },
+  "frozen_unix": 1789522728.870561,
+  "hypothesis": "The candidate-bound receipt treatment improves correct outputs per deployment-equivalent hour and reduces duplicate unchanged-test acquisition across sampling seeds.",
+  "if_gate_fails": "Preserve prepared bundles; do not upload or dispatch. Continue to the next preregistered research family.",
+  "objective_falsifier": "treatment correct outputs per deployment-equivalent hour minus control <= 0 on seed 20260920",
+  "official_output_denominator_each": 49,
+  "order": [
+    "treatment",
+    "control"
+  ],
+  "order_purpose": "reverse seed-19 arm order to reduce order confounding",
+  "pair_seed": 20260920,
+  "panel": "same fixed exposed transfer30 panel",
+  "primary_metric": "official top-2 correct outputs / 1 deployment-equivalent hour with all 49 assigned outputs retained",
+  "promotion_authorized": false,
+  "promotion_limit": "Two exposed paired seeds remain insufficient for final promotion; a positive replicated result advances to an exposure-audited unexposed confirmation30.",
+  "query_labels_deployed": false,
+  "replicated_success_rule": "both seed-19 and seed-20 paired deltas are positive, pooled treatment gain is positive, and pooled gain survives removing the largest contributing task",
+  "schema": "opencode-c15-first-candidate-receipt-replication-seed20-preregistration-v1",
+  "secondary_metrics": [
+    "top-1 and fully solved tasks",
+    "complete/censored coverage",
+    "actual warm time and tokens",
+    "receipt funnel",
+    "first-action unchanged-test reruns",
+    "task contributions and largest-contributor sensitivity"
+  ],
+  "source_result_path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v6_result_20260915.json",
+  "status": "conditionally_frozen_before_seed19_result",
+  "task_count": 30
+}

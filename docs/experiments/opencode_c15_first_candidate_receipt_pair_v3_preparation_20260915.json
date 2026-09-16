@@ -1,0 +1,79 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v3_prepared/bundle",
+      "container": "arc-c15-receipt-control-s19-v3",
+      "first_candidate_verifier_receipt": false,
+      "manifest_sha256": "df650a21ea3ac85609cd11cfc9125cca26311c923dc578b07e80337af867cc8f",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "control",
+      "plan_sha256": "bfad77df1c44b0e2c496730eb393c99475c01fbe780ac1de5ca64959a1203b24",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v3"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v3_prepared/bundle",
+      "container": "arc-c15-receipt-treatment-s19-v3",
+      "first_candidate_verifier_receipt": true,
+      "manifest_sha256": "265e627e18d34c8033bca6e451df823b8017764f835e08cd67882561cdc774c9",
+      "mechanism_smoke": {
+        "additional_verifier_invocations_in_source": 0,
+        "bound_diagnostic_delivered_once_by_helper": true,
+        "disabled_prompt_byte_identical": true,
+        "query_inputs_or_scores_accepted_by_receipt_module": false,
+        "receipt_diagnostic_budget_bytes": 4096,
+        "stale_candidate_falls_back": true
+      },
+      "name": "treatment",
+      "plan_sha256": "20f9b91c6727766886233b38db9ebe2ba8619847885398bd52c11fe1f2e36911",
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v3",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v3"
+    }
+  ],
+  "concurrency": 15,
+  "dispatch_gate": "Upload and dispatch only after the v3 integration gate passes and a frozen preregistration records serving, clock, order, accounting, and analysis.",
+  "external_budget_seconds_each": 3600.0,
+  "generated_unix": 1789521193.12247,
+  "pair_seed": 20260919,
+  "pair_validation": {
+    "file_differences": [
+      "PLAN.json",
+      "SHA256SUMS"
+    ],
+    "identical_instrumentation_sha256": {
+      "scripts/eval_opencode_precommit_reconcile_arc2.py": "01f8a59da709da28796c74d716147a3b651e4145052d33524cb41ea1c4ec4423",
+      "scripts/opencode_first_candidate_verifier_receipt.py": "7e3605cdff2bcb6d811b0bfcae5bfcb24d51bb31fc3cec609e745c67d85a9ddf",
+      "scripts/run_nvarc_opencode_fallback.py": "df3fccc548858396b7471d0e5bc746fde9c38a0cd3639f6405cb4f872ef4ec46",
+      "scripts/run_rlm_vision_pair.py": "0d22081f54f8d32da851c483d9d3ef42b7852d05ee192cd35136028b73ff8d18"
+    },
+    "only_behavioral_setting": "first_candidate_verifier_receipt",
+    "plan_differences": [
+      "container",
+      "experiment",
+      "first_candidate_verifier_receipt",
+      "predecessor",
+      "receipt_pair_arm",
+      "receipt_pair_position",
+      "remote_bundle",
+      "remote_output",
+      "run_id"
+    ]
+  },
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "promotion_authorized": false,
+  "query_count": 49,
+  "query_labels_deployed": false,
+  "schema": "opencode-c15-first-candidate-receipt-pair-preparation-v3",
+  "source_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1_prepared/bundle",
+  "source_manifest_sha256": "230ffdea3d3188d0d7208907dcbe22076406d7189625ac7647ce25e8f55371cb",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+  "status": "prepared_locally_not_uploaded_not_queued_not_scored",
+  "task_count": 30
+}

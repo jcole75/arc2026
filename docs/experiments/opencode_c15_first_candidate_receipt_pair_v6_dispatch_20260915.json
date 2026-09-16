@@ -1,0 +1,36 @@
+{
+  "deployment_equivalent_budget_seconds_each": 3600.0,
+  "preparation_path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v6_preparation_20260915.json",
+  "preparation_sha256": "f1c7529657d37e6f6c0211862fe37b9a55d952331ecf327e4df7f10cdecfc71c",
+  "preregistration_path": "docs/experiments/opencode_c15_first_candidate_receipt_pair_v6_preregistration_20260915.json",
+  "preregistration_sha256": "7f4e72596bd1be88ba4f5d299af939c0d0b2e20ad03af0d8e1e010b3122bc46b",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "queued_unix": 1789522128.1754746,
+  "retained_server_after_pair": true,
+  "runs": [
+    {
+      "bundle_manifest_sha256": "5a752a0ac77ff8794530b5abb8168ada1b6dcbc1d8c75f1967f4314666808c1c",
+      "dispatch": "",
+      "name": "control",
+      "observer_unit": "arc-observe-c15-receipt-control-s19-v6.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "predecessor_state_at_dispatch": "inactive",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+      "unit": "arc-c15-receipt-control-s19-v6.service"
+    },
+    {
+      "bundle_manifest_sha256": "da197e49795f8862161feffba2a7e786f45dabc5d4bd14ceef2c76fe54ab91e7",
+      "dispatch": "",
+      "name": "treatment",
+      "observer_unit": "arc-observe-c15-receipt-treatment-s19-v6.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+      "predecessor_state_at_dispatch": "active",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+      "unit": "arc-c15-receipt-treatment-s19-v6.service"
+    }
+  ],
+  "schema": "opencode-c15-first-candidate-receipt-pair-v6-dispatch-v1",
+  "status": "matched_pair_queued_control_running_or_starting_treatment_waiting",
+  "warm_run_budget_seconds_each": 3306.883997797966
+}

@@ -1,0 +1,1910 @@
+{
+  "comparison": "candidate-bound verifier receipt treatment minus control",
+  "conditional_replication_gate_passed": true,
+  "control": {
+    "censored_tasks": 22,
+    "charged_seconds": 3310.371409893036,
+    "complete_tasks": 8,
+    "deployment_equivalent_seconds": 3600.0,
+    "input_tokens": 13477727,
+    "manifest_sha256": "5a752a0ac77ff8794530b5abb8168ada1b6dcbc1d8c75f1967f4314666808c1c",
+    "mechanism_task_breakdown": {
+      "censored_or_missing_tasks": 22,
+      "interpretation_limit": "Post-hoc accounting of realized returned trajectories. Categories are not counterfactual treatment effects and host scores were never model-facing.",
+      "returned_task_categories": {
+        "primary_without_rescue": {
+          "query_outputs": 0,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 0,
+          "top2_correct_outputs": 0,
+          "top2_fully_solved_tasks": 0
+        },
+        "rescue_final_training_fail": {
+          "query_outputs": 0,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 0,
+          "top2_correct_outputs": 0,
+          "top2_fully_solved_tasks": 0
+        },
+        "rescue_first_candidate_training_pass": {
+          "query_outputs": 3,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 2,
+          "top2_correct_outputs": 1,
+          "top2_fully_solved_tasks": 1
+        },
+        "rescue_other_final_training_pass": {
+          "query_outputs": 0,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 0,
+          "top2_correct_outputs": 0,
+          "top2_fully_solved_tasks": 0
+        },
+        "rescue_then_thinking_repair_final_pass": {
+          "query_outputs": 8,
+          "source_changed_after_first_candidate": 6,
+          "tasks": 6,
+          "top2_correct_outputs": 3,
+          "top2_fully_solved_tasks": 1
+        }
+      },
+      "returned_tasks": 8
+    },
+    "official_top1_points": 3.0,
+    "official_top2_points": 3.0,
+    "official_top2_points_per_charged_hour": 3.2624738021009456,
+    "output_tokens": 2106161,
+    "panel_sha256": "b5e0c135ac4932fe3a6933adba686c1d7f00897947e82d4ac323638779691ca9",
+    "per_task_attribution_available": false,
+    "per_task_token_usage": {
+      "13e47133": {
+        "completed_responses_with_usage": 24,
+        "input_tokens": 546929,
+        "output_tokens": 132339,
+        "requests": 27,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b603fffeesMGdefH2RS5zk"
+        ],
+        "total_tokens": 679268
+      },
+      "221dfab4": {
+        "completed_responses_with_usage": 7,
+        "input_tokens": 128354,
+        "output_tokens": 18543,
+        "requests": 7,
+        "responses_without_complete_usage": 0,
+        "session_ids": [
+          "ses_f58140d45ffelmmZKkWcSZHef2"
+        ],
+        "total_tokens": 146897
+      },
+      "28a6681f": {
+        "completed_responses_with_usage": 2,
+        "input_tokens": 17150,
+        "output_tokens": 279,
+        "requests": 3,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57f9f13ffferjMP83c3d8RjYJ"
+        ],
+        "total_tokens": 17429
+      },
+      "2d0172a1": {
+        "completed_responses_with_usage": 37,
+        "input_tokens": 791489,
+        "output_tokens": 145408,
+        "requests": 38,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f582b605bffeCSsLmoGdkfd7dz"
+        ],
+        "total_tokens": 936897
+      },
+      "409aa875": {
+        "completed_responses_with_usage": 5,
+        "input_tokens": 56924,
+        "output_tokens": 37451,
+        "requests": 6,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f58067b1bffetbZ0BxNTw024AL"
+        ],
+        "total_tokens": 94375
+      },
+      "4a21e3da": {
+        "completed_responses_with_usage": 26,
+        "input_tokens": 444661,
+        "output_tokens": 110236,
+        "requests": 28,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f581fa921ffe0TCEE7iaxyxQl5"
+        ],
+        "total_tokens": 554897
+      },
+      "581f7754": {
+        "completed_responses_with_usage": 28,
+        "input_tokens": 604571,
+        "output_tokens": 138852,
+        "requests": 30,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f582b6304ffeYY2kRCPt80dID4"
+        ],
+        "total_tokens": 743423
+      },
+      "64efde09": {
+        "completed_responses_with_usage": 46,
+        "input_tokens": 1102887,
+        "output_tokens": 134237,
+        "requests": 49,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b6114ffe7DR2i4aSnFTJ4X"
+        ],
+        "total_tokens": 1237124
+      },
+      "7b3084d4": {
+        "completed_responses_with_usage": 20,
+        "input_tokens": 383949,
+        "output_tokens": 129268,
+        "requests": 23,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b6309ffeMPxaWSJrzbsvIx"
+        ],
+        "total_tokens": 513217
+      },
+      "7c66cb00": {
+        "completed_responses_with_usage": 7,
+        "input_tokens": 117823,
+        "output_tokens": 14337,
+        "requests": 9,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f582b5f84ffeNB48SK8ukdw4Tn"
+        ],
+        "total_tokens": 132160
+      },
+      "7ed72f31": {
+        "completed_responses_with_usage": 9,
+        "input_tokens": 147793,
+        "output_tokens": 38704,
+        "requests": 12,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b61f9ffeyovXse1DSHC6FT"
+        ],
+        "total_tokens": 186497
+      },
+      "88e364bc": {
+        "completed_responses_with_usage": 26,
+        "input_tokens": 593013,
+        "output_tokens": 66158,
+        "requests": 28,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f582b6312ffeDHIiYCC5cWfp3v"
+        ],
+        "total_tokens": 659171
+      },
+      "981571dc": {
+        "completed_responses_with_usage": 103,
+        "input_tokens": 2617065,
+        "output_tokens": 148056,
+        "requests": 106,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b605cffeW88JG2XaiwkWc0"
+        ],
+        "total_tokens": 2765121
+      },
+      "a25697e4": {
+        "completed_responses_with_usage": 38,
+        "input_tokens": 964696,
+        "output_tokens": 85540,
+        "requests": 40,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f5817ae39ffeEzVLWBiD9JPFCb"
+        ],
+        "total_tokens": 1050236
+      },
+      "a32d8b75": {
+        "completed_responses_with_usage": 32,
+        "input_tokens": 819557,
+        "output_tokens": 41318,
+        "requests": 33,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f580da51bffecyL76Cq3iSAs31"
+        ],
+        "total_tokens": 860875
+      },
+      "a47bf94d": {
+        "completed_responses_with_usage": 34,
+        "input_tokens": 777525,
+        "output_tokens": 142147,
+        "requests": 37,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b6307ffetjEh0JRa8U3C4S"
+        ],
+        "total_tokens": 919672
+      },
+      "a6f40cea": {
+        "completed_responses_with_usage": 23,
+        "input_tokens": 539459,
+        "output_tokens": 145856,
+        "requests": 26,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b61c9ffenCfP5lcCKeZ2bZ"
+        ],
+        "total_tokens": 685315
+      },
+      "abc82100": {
+        "completed_responses_with_usage": 22,
+        "input_tokens": 436600,
+        "output_tokens": 143216,
+        "requests": 25,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b6089ffeRG88F4fPtqsGUa"
+        ],
+        "total_tokens": 579816
+      },
+      "b5ca7ac4": {
+        "completed_responses_with_usage": 23,
+        "input_tokens": 468926,
+        "output_tokens": 106955,
+        "requests": 26,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b6307ffekU1cSXp8eeZYbT"
+        ],
+        "total_tokens": 575881
+      },
+      "b6f77b65": {
+        "completed_responses_with_usage": 29,
+        "input_tokens": 590140,
+        "output_tokens": 8095,
+        "requests": 30,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57fee1f8ffeIP2H1I3DugA3sF"
+        ],
+        "total_tokens": 598235
+      },
+      "b99e7126": {
+        "completed_responses_with_usage": 10,
+        "input_tokens": 204612,
+        "output_tokens": 60887,
+        "requests": 12,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f582b630effeyRP00Auy5dvhf9"
+        ],
+        "total_tokens": 265499
+      },
+      "d8e07eb2": {
+        "completed_responses_with_usage": 23,
+        "input_tokens": 683678,
+        "output_tokens": 155244,
+        "requests": 26,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f582b6070ffevPxkj6ATzhSY0L"
+        ],
+        "total_tokens": 838922
+      },
+      "e87109e9": {
+        "completed_responses_with_usage": 24,
+        "input_tokens": 439926,
+        "output_tokens": 103035,
+        "requests": 27,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f58271b84ffes0P6xW8j6ag5sc"
+        ],
+        "total_tokens": 542961
+      }
+    },
+    "plan_sha256": "fbe79e1d10e0c225a7a10306b504f66f2c58643cd6697a018c677221cdeb07d7",
+    "query_count": 49,
+    "query_labels_deployed": false,
+    "rescue_task_count": 8,
+    "rescue_task_ids": [
+      "221dfab4",
+      "64efde09",
+      "7c66cb00",
+      "7ed72f31",
+      "88e364bc",
+      "a6f40cea",
+      "b5ca7ac4",
+      "b99e7126"
+    ],
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+    "score_curve_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6/score_curve.jsonl",
+    "status": "budget_censored",
+    "task_count": 30,
+    "task_rows": {
+      "13e47133": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "13e47133",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "195c6913": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "195c6913",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "221dfab4": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "221dfab4",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "28a6681f": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "28a6681f",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "2d0172a1": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "2d0172a1",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "36a08778": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "36a08778",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "3e6067c3": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "3e6067c3",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "409aa875": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "409aa875",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "4a21e3da": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "4a21e3da",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "581f7754": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "581f7754",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "64efde09": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "64efde09",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7b3084d4": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "7b3084d4",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7c66cb00": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "7c66cb00",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "7ed72f31": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "7ed72f31",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "88e364bc": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "88e364bc",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "9385bd28": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "9385bd28",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "981571dc": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "981571dc",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a25697e4": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "a25697e4",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a32d8b75": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "a32d8b75",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a47bf94d": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "a47bf94d",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a6f40cea": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "a6f40cea",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "aa4ec2a5": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "aa4ec2a5",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "abc82100": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "abc82100",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "b5ca7ac4": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "b5ca7ac4",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "b6f77b65": {
+        "complete": false,
+        "query_count": 3,
+        "task_id": "b6f77b65",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "b99e7126": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "b99e7126",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "d8e07eb2": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "d8e07eb2",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "e12f9a14": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "e12f9a14",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "e87109e9": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "e87109e9",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "faa9f03d": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "faa9f03d",
+        "top1_hits": 0,
+        "top2_hits": 0
+      }
+    },
+    "token_summary_sha256": "8355d4a09eba814f66c3f12fc58f7efd83c6d6ca1309f53adacff80baf46fb3f",
+    "token_usage_incomplete": true,
+    "top1_correct_outputs": 4,
+    "top1_fully_solved_tasks": 2,
+    "top2_correct_outputs": 4,
+    "top2_correct_outputs_per_charged_hour": 4.3499650694679275,
+    "top2_correct_outputs_per_deployment_equivalent_hour": 4,
+    "top2_fully_solved_tasks": 2,
+    "total_tokens": 15583888,
+    "unassigned_token_usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "responses_without_complete_usage": 1,
+      "total_tokens": 0
+    }
+  },
+  "decision": "dispatch_prepared_reverse_order_replication",
+  "delta": {
+    "complete_tasks": 2,
+    "deployment_equivalent_top2_outputs_per_hour": 6,
+    "official_top2_points": 4.5,
+    "top1_correct_outputs": 6,
+    "top2_correct_outputs": 6,
+    "warm_top2_outputs_per_hour": 6.524823771512796
+  },
+  "duplicate_verifier_audit": {
+    "control": {
+      "action_after_rerun_categories": {
+        "bash": 4,
+        "write": 1
+      },
+      "all_repair_input_tokens": 1306279,
+      "all_repair_output_tokens": 214973,
+      "classification_limit": "Event logs establish message grouping when available. Host/workspace execution equivalence remains unknown, so test-only responses are potential rather than proven removable turns.",
+      "cost_limits": "The journal's elapsed_seconds is time since stage start, not verifier duration. Tool traces lack per-call timestamps, so this audit establishes one potentially avoidable request/tool round, not its exact wall-time or token cost.",
+      "falsifying_experiment": "A frozen control/treatment pair at the selected rescue baseline; reject if the treatment does not reduce repair first-action test reruns and whole-panel charged work without lowering correct outputs per charged hour.",
+      "first_action_categories": {
+        "read": 1,
+        "tests.py": 5
+      },
+      "first_action_reran_tests": 5,
+      "first_action_reran_tests_fraction": 0.8333333333333334,
+      "first_command_categories": {
+        "non_bash": 1,
+        "test_only_command": 5
+      },
+      "mechanism_hypothesis": "Appending the already-computed, training-only diagnostic and its immutable source hash to the existing repair prompt may remove one tool/result round.",
+      "observed_fact": "The host had already executed tests.py against the exact first-candidate source before every repair stage, but persisted no diagnostic text. Most repair stages used their first model-directed tool action to run tests.py again.",
+      "repairs_with_current_workspace_training_fixture_match": 0,
+      "repairs_with_persisted_host_diagnostic": 0,
+      "repairs_with_prior_host_training_check": 6,
+      "repairs_with_source_matched_host_training_check": 6,
+      "rerun_diagnostic_chars_mean": 397.6,
+      "rerun_diagnostic_chars_sum": 1988,
+      "rerun_event_logs_available": 0,
+      "rerun_first_responses_classified": 0,
+      "rerun_test_only_fraction_of_repair_reported_tokens": 0.0,
+      "rerun_test_only_input_tokens": 0,
+      "rerun_test_only_model_response_fraction": null,
+      "rerun_test_only_model_responses": 0,
+      "rerun_test_only_output_tokens": 0,
+      "run_ids": [
+        "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6"
+      ],
+      "schema": "opencode-rescue-duplicate-verifier-audit-v1",
+      "smallest_intervention": "Persist bounded verifier stdout in the first-candidate journal and append it to only the existing first-candidate repair prompt when its source hash matches.",
+      "task_rows": [
+        {
+          "candidate_source_sha256": "d50a1341a108cab0a7a054a95ea52bd7da1286d65e28b7aad03658a53e19d769",
+          "event_log_available": false,
+          "first_command_class": "test_only_command",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 tests.py",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 631,
+          "first_tool_reran_tests": true,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "d50a1341a108cab0a7a054a95ea52bd7da1286d65e28b7aad03658a53e19d769",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 348266,
+          "repair_output_tokens": 24333,
+          "repair_seconds": 530.47,
+          "repair_steps": 14,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "64efde09",
+          "task_id": "64efde09"
+        },
+        {
+          "candidate_source_sha256": "53deed771d7d104cef36fdce610209e41432cb3d020bb47394efcb0048273de7",
+          "event_log_available": false,
+          "first_command_class": "test_only_command",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 tests.py",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 260,
+          "first_tool_reran_tests": true,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "53deed771d7d104cef36fdce610209e41432cb3d020bb47394efcb0048273de7",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 40466,
+          "repair_output_tokens": 2897,
+          "repair_seconds": 74.03,
+          "repair_steps": 2,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+          "second_tool_name": "write",
+          "task_group_id": "7ed72f31",
+          "task_id": "7ed72f31"
+        },
+        {
+          "candidate_source_sha256": "916ed6b837f2b46f86fea63a43cf9527ab2912dee4d32fb34efb7f8715e73d1f",
+          "event_log_available": false,
+          "first_command_class": "test_only_command",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 tests.py",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 472,
+          "first_tool_reran_tests": true,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "916ed6b837f2b46f86fea63a43cf9527ab2912dee4d32fb34efb7f8715e73d1f",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 117630,
+          "repair_output_tokens": 3355,
+          "repair_seconds": 96.11,
+          "repair_steps": 4,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "88e364bc",
+          "task_id": "88e364bc"
+        },
+        {
+          "candidate_source_sha256": "ccc262c6c5ada1aa5d207d85ea4de1d69122c08068bc497e522b5eedee54879a",
+          "event_log_available": false,
+          "first_command_class": "test_only_command",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 tests.py",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 255,
+          "first_tool_reran_tests": true,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "ccc262c6c5ada1aa5d207d85ea4de1d69122c08068bc497e522b5eedee54879a",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 357320,
+          "repair_output_tokens": 85321,
+          "repair_seconds": 1956.97,
+          "repair_steps": 15,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "a6f40cea",
+          "task_id": "a6f40cea"
+        },
+        {
+          "candidate_source_sha256": "161a7065d8435acfe5b4157069042f3d167f641e86e46bfb1d396539e1f17807",
+          "event_log_available": false,
+          "first_command_class": "non_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": null,
+          "first_tool_name": "read",
+          "first_tool_output_chars": 2784,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "161a7065d8435acfe5b4157069042f3d167f641e86e46bfb1d396539e1f17807",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 360565,
+          "repair_output_tokens": 87877,
+          "repair_seconds": 2056.01,
+          "repair_steps": 16,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+          "second_tool_name": "read",
+          "task_group_id": "b5ca7ac4",
+          "task_id": "b5ca7ac4"
+        },
+        {
+          "candidate_source_sha256": "bdc9fcb78e5b71d98dfca222583d7835c93032bf6a849918c275ec60cf6c0198",
+          "event_log_available": false,
+          "first_command_class": "test_only_command",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 tests.py",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 370,
+          "first_tool_reran_tests": true,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "bdc9fcb78e5b71d98dfca222583d7835c93032bf6a849918c275ec60cf6c0198",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 82032,
+          "repair_output_tokens": 11190,
+          "repair_seconds": 261.28,
+          "repair_steps": 3,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_control_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "b99e7126",
+          "task_id": "b99e7126"
+        }
+      ],
+      "unique_repair_task_groups": 6
+    },
+    "treatment": {
+      "action_after_rerun_categories": {},
+      "all_repair_input_tokens": 1198156,
+      "all_repair_output_tokens": 295475,
+      "classification_limit": "Event logs establish message grouping when available. Host/workspace execution equivalence remains unknown, so test-only responses are potential rather than proven removable turns.",
+      "cost_limits": "The journal's elapsed_seconds is time since stage start, not verifier duration. Tool traces lack per-call timestamps, so this audit establishes one potentially avoidable request/tool round, not its exact wall-time or token cost.",
+      "falsifying_experiment": "A frozen control/treatment pair at the selected rescue baseline; reject if the treatment does not reduce repair first-action test reruns and whole-panel charged work without lowering correct outputs per charged hour.",
+      "first_action_categories": {
+        "bash": 6,
+        "edit": 1,
+        "write": 2
+      },
+      "first_action_reran_tests": 0,
+      "first_action_reran_tests_fraction": 0.0,
+      "first_command_categories": {
+        "non_bash": 3,
+        "other_bash": 6
+      },
+      "mechanism_hypothesis": "Appending the already-computed, training-only diagnostic and its immutable source hash to the existing repair prompt may remove one tool/result round.",
+      "observed_fact": "The host had already executed tests.py against the exact first-candidate source before every repair stage, but persisted no diagnostic text. Most repair stages used their first model-directed tool action to run tests.py again.",
+      "repairs_with_current_workspace_training_fixture_match": 0,
+      "repairs_with_persisted_host_diagnostic": 0,
+      "repairs_with_prior_host_training_check": 9,
+      "repairs_with_source_matched_host_training_check": 9,
+      "rerun_diagnostic_chars_mean": null,
+      "rerun_diagnostic_chars_sum": 0,
+      "rerun_event_logs_available": 0,
+      "rerun_first_responses_classified": 0,
+      "rerun_test_only_fraction_of_repair_reported_tokens": 0.0,
+      "rerun_test_only_input_tokens": 0,
+      "rerun_test_only_model_response_fraction": null,
+      "rerun_test_only_model_responses": 0,
+      "rerun_test_only_output_tokens": 0,
+      "run_ids": [
+        "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6"
+      ],
+      "schema": "opencode-rescue-duplicate-verifier-audit-v1",
+      "smallest_intervention": "Persist bounded verifier stdout in the first-candidate journal and append it to only the existing first-candidate repair prompt when its source hash matches.",
+      "task_rows": [
+        {
+          "candidate_source_sha256": "06f0c6d8ef5e7a745dcca68672cd01ad892c6fa4a81763df63d7b2e4d65218ac",
+          "event_log_available": false,
+          "first_command_class": "non_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": null,
+          "first_tool_name": "edit",
+          "first_tool_output_chars": 26,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "06f0c6d8ef5e7a745dcca68672cd01ad892c6fa4a81763df63d7b2e4d65218ac",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 12950,
+          "repair_output_tokens": 708,
+          "repair_seconds": 21.77,
+          "repair_steps": 1,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": null,
+          "task_group_id": "221dfab4",
+          "task_id": "221dfab4"
+        },
+        {
+          "candidate_source_sha256": "a5bb3df1027f13eb64d9d40f6175c318ca089b4a5f09e7233668bc210554bcb7",
+          "event_log_available": false,
+          "first_command_class": "non_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": null,
+          "first_tool_name": "write",
+          "first_tool_output_chars": 24,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "a5bb3df1027f13eb64d9d40f6175c318ca089b4a5f09e7233668bc210554bcb7",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 120530,
+          "repair_output_tokens": 11145,
+          "repair_seconds": 283.85,
+          "repair_steps": 2,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": null,
+          "task_group_id": "409aa875",
+          "task_id": "409aa875"
+        },
+        {
+          "candidate_source_sha256": "aacf84cb1234c97faf7a27c8ff9d352af4dca908ac627baa0cc20e8f77e9fb98",
+          "event_log_available": false,
+          "first_command_class": "non_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": null,
+          "first_tool_name": "write",
+          "first_tool_output_chars": 24,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "aacf84cb1234c97faf7a27c8ff9d352af4dca908ac627baa0cc20e8f77e9fb98",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 317640,
+          "repair_output_tokens": 93763,
+          "repair_seconds": 2181.5,
+          "repair_steps": 12,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "581f7754",
+          "task_id": "581f7754"
+        },
+        {
+          "candidate_source_sha256": "e23f937f43e602b56675d7943abed2497f5c68085a20a7d0d35b4efe58a3ce74",
+          "event_log_available": false,
+          "first_command_class": "other_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 arc_training_repl.py <<'PY'\nimport json\nfor pi,pair in enumerate(train):\n    inp=pair[\"input\"]; out=pair[\"output\"]\n    print(\"=\"*30,\"PAIR\",pi,\"in\",len(inp),\"x\",len(inp[0]))\n    for r,row in enumerate(inp):\n        print(r,\"\".join(map(str,row)))\n    print(\"-\"*30,\"OUT\")\n    for r,row in enumerate(out):\n        print(r,\"\".join(map(str,row)))\nPY",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 5471,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "e23f937f43e602b56675d7943abed2497f5c68085a20a7d0d35b4efe58a3ce74",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 29287,
+          "repair_output_tokens": 814,
+          "repair_seconds": 371.08,
+          "repair_steps": 1,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": null,
+          "task_group_id": "7c66cb00",
+          "task_id": "7c66cb00"
+        },
+        {
+          "candidate_source_sha256": "5ac47aa196cf3f74180fb9609d20b83e54d0d5bfc6a34b6c41cb9dfbf03a6e35",
+          "event_log_available": false,
+          "first_command_class": "other_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 arc_training_repl.py <<'PY'\nimport json, copy\nfrom collections import deque\n\ndef components(grid):\n    H=len(grid); W=len(grid[0]); seen=set(); res=[]\n    for r in range(H):\n        for c in range(W):\n            if (r,c) in seen: continue\n            color=grid[r][c]\n            q=deque([(r,c)]); seen.add((r,c)); cells=[]\n            while q:\n                cr,cc=q.popleft(); cells.append((cr,cc))\n                for dr,dc in ((1,0),(-1,0),(0,1),(0,-1)):\n                    nr,nc=cr+dr,cc+dc\n                    if 0<=nr<H and 0<=nc<W and (nr,nc) not in seen and grid[nr][nc]==color:\n                        seen.add((nr,nc)); q.append((nr,nc))\n            res.append((color,cells))\n    return res\n\nfor i,pair in enumerate(train):\n    inp=pair['input']; outp=pair['output']\n    H=len(inp); W=len(inp[0])\n    # background most frequent in input border?\n    from collections import Counter\n    cnt=Counter(v for row in inp for v in row)\n    bg=cnt.most_common(1)[0][0]\n    print(f'--- train {i} bg={bg} size={H}x{W}')\n    inps=components(inp)\n    # 2 components\n    for color,cells in inps:\n        if color==2:\n            cols=set(c for r,c in cells); rows=set(r for r,c in cells)\n            typ='point' if len(cells)==1 else ('vertical' if len(cols)==1 else ('horizontal' if len(rows)==1 else 'other'))\n            # adjacent non-bg colors\n            adj=set()\n            for r,c in cells:\n                for dr,dc in ((1,0),(-1,0),(0,1),(0,-1)):\n                    nr,nc=r+dr,c+dc\n                    if 0<=nr<H and 0<=nc<W and inp[nr][nc]!=2 and inp[nr][nc]!=bg:\n                        adj.add(inp[nr][nc])\n            print('2 comp',typ,sorted(cells),'adj colors',sorted(adj))\n    # nonbg non2 comps\n    for color,cells in inps:\n        if color not in (2,bg):\n            rows=[r for r,c in cells]; cols=[c for r,c in cells]\n            print('shape color',color,'bbox',(min(rows),min(cols),max(rows),max(cols)),'cells',sorted(cells))\nPY",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 1353,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "5ac47aa196cf3f74180fb9609d20b83e54d0d5bfc6a34b6c41cb9dfbf03a6e35",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 33167,
+          "repair_output_tokens": 3115,
+          "repair_seconds": 188.67,
+          "repair_steps": 2,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "7ed72f31",
+          "task_id": "7ed72f31"
+        },
+        {
+          "candidate_source_sha256": "a6e4ecbe86f81475208efa6f069bd6afcad69cc77a1b999276e4c6b5325e780d",
+          "event_log_available": false,
+          "first_command_class": "other_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 arc_training_repl.py <<'PY'\n# Hypothesis: grid is 30x30 slice of a 32x32 D2-symmetric pattern:\n# cell(r,c) = cell(31-r,c) = cell(r,31-c) = cell(31-r,31-c)\n# Check consistency of mirrors on non-hole cells for all pairs.\nfor i, pair in enumerate(train):\n    g = pair['input']; n = len(g); m = len(g[0])\n    bad_r = 0; bad_c = 0; chk_r = 0; chk_c = 0\n    for r in range(n):\n        for c in range(m):\n            r2 = 31 - r\n            if 0 <= r2 < n and g[r][c] != 0 and g[r2][c] != 0:\n                chk_r += 1\n                if g[r][c] != g[r2][c]: bad_r += 1\n            c2 = 31 - c\n            if 0 <= c2 < m and g[r][c] != 0 and g[r][c2] != 0:\n                chk_c += 1\n                if g[r][c] != g[r][c2]: bad_c += 1\n    print(i, 'row-mirror mismatches:', bad_r, '/', chk_r, ' col-mirror mismatches:', bad_c, '/', chk_c)\nPY",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 317,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "a6e4ecbe86f81475208efa6f069bd6afcad69cc77a1b999276e4c6b5325e780d",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 75435,
+          "repair_output_tokens": 24196,
+          "repair_seconds": 429.44,
+          "repair_steps": 4,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": "read",
+          "task_group_id": "981571dc",
+          "task_id": "981571dc"
+        },
+        {
+          "candidate_source_sha256": "412788472b340ccd186dfc119be68ad52a5d78fc1eb74f7d59fad287e2b5b447",
+          "event_log_available": false,
+          "first_command_class": "other_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 arc_training_repl.py <<'PY'\nfor i, p in enumerate(train):\n    print(f\"=== pair {i} ===\")\n    for kind in (\"input\", \"output\"):\n        print(kind)\n        for r, row in enumerate(p[kind]):\n            print(f\"{r:02d} \" + \"\".join(map(str, row)))\nPY",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 3386,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "412788472b340ccd186dfc119be68ad52a5d78fc1eb74f7d59fad287e2b5b447",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 297723,
+          "repair_output_tokens": 71035,
+          "repair_seconds": 1704.89,
+          "repair_steps": 11,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "a25697e4",
+          "task_id": "a25697e4"
+        },
+        {
+          "candidate_source_sha256": "c219c97cff79b22d832c34bb8dfebeddf0311f381bae7e37deacfe3790363c0d",
+          "event_log_available": false,
+          "first_command_class": "other_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 arc_training_repl.py <<'PY'\nfrom collections import Counter\ndef boxes(g):\n    h, w = len(g), len(g[0])\n    bg = Counter(c for row in g for c in row).most_common(1)[0][0]\n    res = []\n    for r in range(h - 4):\n        for c in range(w - 4):\n            f = g[r][c]\n            if f == bg:\n                continue\n            if (all(g[r][c + x] == f for x in range(5)) and all(g[r + 4][c + x] == f for x in range(5))\n                and all(g[r + x][c] == f for x in range(5)) and all(g[r + x][c + 4] == f for x in range(5))\n                and all(g[r + i][c + j] == g[r + 1][c + 1] for i in range(1, 4) for j in range(1, 4))):\n                res.append((r, c, f, g[r + 1][c + 1]))\n    return bg, res\nfor k, pr in enumerate(train):\n    a, b = (pr[\"input\"], pr[\"output\"]) if isinstance(pr, dict) else (pr[0], pr[1])\n    bg, ib = boxes(a)\n    _, ob = boxes(b)\n    print(k, \"bg\", bg, \"shape\", len(a), len(a[0]))\n    print(\" IN \", sorted(ib))\n    print(\" OUT\", sorted(ob))\nPY",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 808,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "c219c97cff79b22d832c34bb8dfebeddf0311f381bae7e37deacfe3790363c0d",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 45896,
+          "repair_output_tokens": 44597,
+          "repair_seconds": 1061.21,
+          "repair_steps": 2,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": "write",
+          "task_group_id": "b5ca7ac4",
+          "task_id": "b5ca7ac4"
+        },
+        {
+          "candidate_source_sha256": "158a9ed14ad23fd7342d93caf546e24293750600d19d26bd798a5637915f09e3",
+          "event_log_available": false,
+          "first_command_class": "other_bash",
+          "first_response_input_tokens": null,
+          "first_response_output_tokens": null,
+          "first_response_source_mutation_before_test": null,
+          "first_response_test_only": null,
+          "first_response_text_chars": null,
+          "first_response_tool_count": null,
+          "first_response_total_tokens": null,
+          "first_tool_command": "python3 arc_training_repl.py <<'PY'\ndef comps(grid, rmin, rmax, cmin=0, cmax=21):\n    seen=set(); out=[]\n    for r in range(rmin, rmax+1):\n        for c in range(cmin, cmax+1):\n            if grid[r][c]==8 or (r,c) in seen: continue\n            stack=[(r,c)]; comp=[]; seen.add((r,c))\n            while stack:\n                y,x=stack.pop(); comp.append((y,x))\n                for dy,dx in ((1,0),(-1,0),(0,1),(0,-1)):\n                    ny,nx=y+dy,x+dx\n                    if 0<=ny<30 and 0<=nx<22 and (ny,nx) not in seen and grid[ny][nx]!=8 and rmin<=ny<=rmax and cmin<=nx<=cmax:\n                        seen.add((ny,nx)); stack.append((ny,nx))\n            out.append(comp)\n    return out\n\ndef show(comp, g, title):\n    rows=[p[0] for p in comp]; cols=[p[1] for p in comp]\n    r0,r1,c0,c1=min(rows),max(rows),min(cols),max(cols)\n    print(title, f\"rows {r0}-{r1} cols {c0}-{c1} color={g[comp[0][0]][comp[0][1]]} n={len(comp)}\")\n    for r in range(r0, r1+1):\n        print(\"   \" + \"\".join(str(g[r][c]) for c in range(c0, c1+1)))\n\nfor i in (0,1):\n    g=train[i][\"input\"]\n    print(f\"===== pair {i} top components\")\n    for comp in comps(g,0,4):\n        show(comp,g,f\"  top\")\n    print(f\"===== pair {i} central row B (13-15) and col M components?\")\n    # row B comps\n    for comp in comps(g,12,16):\n        show(comp,g,f\"  B\")\nPY",
+          "first_tool_name": "bash",
+          "first_tool_output_chars": 1210,
+          "first_tool_reran_tests": false,
+          "host_check_source_matches_candidate": true,
+          "host_check_source_sha256": "158a9ed14ad23fd7342d93caf546e24293750600d19d26bd798a5637915f09e3",
+          "host_training_check_passed": false,
+          "host_training_check_recorded": true,
+          "host_training_diagnostic_persisted": false,
+          "host_workspace_execution_equivalent": null,
+          "host_workspace_relevant_fixture_match": false,
+          "repair_input_tokens": 265528,
+          "repair_output_tokens": 46102,
+          "repair_seconds": 1052.02,
+          "repair_steps": 7,
+          "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+          "second_tool_name": "bash",
+          "task_group_id": "d8e07eb2",
+          "task_id": "d8e07eb2"
+        }
+      ],
+      "unique_repair_task_groups": 9
+    }
+  },
+  "evidence": {
+    "dispatch_sha256": "39e66896041d8cbf2fe16a9ddeebd72803987e04f542cfcf290e1be63df32413",
+    "preparation_sha256": "f1c7529657d37e6f6c0211862fe37b9a55d952331ecf327e4df7f10cdecfc71c",
+    "preregistration_sha256": "7f4e72596bd1be88ba4f5d299af939c0d0b2e20ad03af0d8e1e010b3122bc46b"
+  },
+  "generated_unix": 1789528783.9912379,
+  "largest_absolute_task_output_contribution": 2,
+  "limits": [
+    "One paired seed on an exposed development panel.",
+    "The warm endpoint was reused; each arm debited the frozen median cold-start and cleanup calibration to a 3600-second deployment-equivalent budget.",
+    "The model server remained running, so physical resource-release time is null and this is not a physical cold-run completion claim.",
+    "A favorable single pair cannot promote the mechanism.",
+    "Event logs are not mirrored with scratch workspaces; the duplicate-verifier audit therefore uses recorded repair tool traces and does not claim full-response equivalence where event evidence is absent."
+  ],
+  "mechanism_demonstrated_on_block": true,
+  "observed_block_objective_falsifier_triggered": false,
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "receipt_funnel": {
+    "control": {
+      "delivered_tasks": 0,
+      "eligible_tasks": 0,
+      "reasons": {
+        "disabled": 6
+      },
+      "returned_tasks": 8,
+      "task_decisions": [
+        {
+          "delivered": false,
+          "eligible": false,
+          "reason": "disabled",
+          "task_id": "64efde09"
+        },
+        {
+          "delivered": false,
+          "eligible": false,
+          "reason": "disabled",
+          "task_id": "7ed72f31"
+        },
+        {
+          "delivered": false,
+          "eligible": false,
+          "reason": "disabled",
+          "task_id": "88e364bc"
+        },
+        {
+          "delivered": false,
+          "eligible": false,
+          "reason": "disabled",
+          "task_id": "a6f40cea"
+        },
+        {
+          "delivered": false,
+          "eligible": false,
+          "reason": "disabled",
+          "task_id": "b5ca7ac4"
+        },
+        {
+          "delivered": false,
+          "eligible": false,
+          "reason": "disabled",
+          "task_id": "b99e7126"
+        }
+      ],
+      "tasks_with_delivery_decision": 6
+    },
+    "treatment": {
+      "delivered_tasks": 9,
+      "eligible_tasks": 9,
+      "reasons": {
+        "bound_receipt": 9
+      },
+      "returned_tasks": 10,
+      "task_decisions": [
+        {
+          "candidate_source_sha256": "06f0c6d8ef5e7a745dcca68672cd01ad892c6fa4a81763df63d7b2e4d65218ac",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1524,
+          "reason": "bound_receipt",
+          "task_id": "221dfab4",
+          "training_context_sha256": "ff3274ed3f8bbb361de8608eaa2095b5406226610f2b86d0b9fca4174b2f9e40"
+        },
+        {
+          "candidate_source_sha256": "a5bb3df1027f13eb64d9d40f6175c318ca089b4a5f09e7233668bc210554bcb7",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1098,
+          "reason": "bound_receipt",
+          "task_id": "409aa875",
+          "training_context_sha256": "20a867e6041c0762b61702de311b8112ee5be51fbc916782f0b0fac2109ce735"
+        },
+        {
+          "candidate_source_sha256": "aacf84cb1234c97faf7a27c8ff9d352af4dca908ac627baa0cc20e8f77e9fb98",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1222,
+          "reason": "bound_receipt",
+          "task_id": "581f7754",
+          "training_context_sha256": "6fd399fab22a9b064e962100b00055b0eb70631c076c6624c839ce59b92efcb2"
+        },
+        {
+          "candidate_source_sha256": "e23f937f43e602b56675d7943abed2497f5c68085a20a7d0d35b4efe58a3ce74",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1828,
+          "reason": "bound_receipt",
+          "task_id": "7c66cb00",
+          "training_context_sha256": "edd4fd0ef1b634ee23e153c7c741762be2d854ea0ce268176f61ed9233283b04"
+        },
+        {
+          "candidate_source_sha256": "5ac47aa196cf3f74180fb9609d20b83e54d0d5bfc6a34b6c41cb9dfbf03a6e35",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1523,
+          "reason": "bound_receipt",
+          "task_id": "7ed72f31",
+          "training_context_sha256": "7b8bd7a244b6abc31b96ce43bb5cce22dace37eb7b0a3ecc16ff26c293e923b9"
+        },
+        {
+          "candidate_source_sha256": "a6e4ecbe86f81475208efa6f069bd6afcad69cc77a1b999276e4c6b5325e780d",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 2091,
+          "reason": "bound_receipt",
+          "task_id": "981571dc",
+          "training_context_sha256": "70228e7cda47613d9c3b33e2b4c92beffffa5e6ff0712a0571ca5d4fbf43ed64"
+        },
+        {
+          "candidate_source_sha256": "412788472b340ccd186dfc119be68ad52a5d78fc1eb74f7d59fad287e2b5b447",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1819,
+          "reason": "bound_receipt",
+          "task_id": "a25697e4",
+          "training_context_sha256": "fb6cef52a9a7947c68836b99e39df208c446f996b1b51fc2789131394bcae4bb"
+        },
+        {
+          "candidate_source_sha256": "c219c97cff79b22d832c34bb8dfebeddf0311f381bae7e37deacfe3790363c0d",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1807,
+          "reason": "bound_receipt",
+          "task_id": "b5ca7ac4",
+          "training_context_sha256": "a2f50b8c8371befb1f949001fc82b15cc9c4da2216db530d87c0f9e9817b02b9"
+        },
+        {
+          "candidate_source_sha256": "158a9ed14ad23fd7342d93caf546e24293750600d19d26bd798a5637915f09e3",
+          "delivered": true,
+          "diagnostics_complete": true,
+          "eligible": true,
+          "payload_characters": 1196,
+          "reason": "bound_receipt",
+          "task_id": "d8e07eb2",
+          "training_context_sha256": "62d14f21f55ec0fb742e440a8a9c607b8d2dcfc01381e3477b44bac34aaf1952"
+        }
+      ],
+      "tasks_with_delivery_decision": 9
+    }
+  },
+  "schema": "opencode-c15-first-candidate-receipt-pair-v6-result-v1",
+  "sensitivity_without_largest_contributor": 4,
+  "status": "terminal_host_scored_exposed_mechanism_screen",
+  "task_contributions": [
+    {
+      "query_count": 1,
+      "task_id": "409aa875",
+      "treatment_minus_control_top2_correct_outputs": 1
+    },
+    {
+      "query_count": 2,
+      "task_id": "581f7754",
+      "treatment_minus_control_top2_correct_outputs": 1
+    },
+    {
+      "query_count": 2,
+      "task_id": "7ed72f31",
+      "treatment_minus_control_top2_correct_outputs": 1
+    },
+    {
+      "query_count": 2,
+      "task_id": "88e364bc",
+      "treatment_minus_control_top2_correct_outputs": -1
+    },
+    {
+      "query_count": 1,
+      "task_id": "981571dc",
+      "treatment_minus_control_top2_correct_outputs": 1
+    },
+    {
+      "query_count": 1,
+      "task_id": "b99e7126",
+      "treatment_minus_control_top2_correct_outputs": 1
+    },
+    {
+      "query_count": 2,
+      "task_id": "d8e07eb2",
+      "treatment_minus_control_top2_correct_outputs": 2
+    }
+  ],
+  "treatment": {
+    "censored_tasks": 20,
+    "charged_seconds": 3310.409105539322,
+    "complete_tasks": 10,
+    "deployment_equivalent_seconds": 3600.0,
+    "input_tokens": 11130633,
+    "manifest_sha256": "da197e49795f8862161feffba2a7e786f45dabc5d4bd14ceef2c76fe54ab91e7",
+    "mechanism_task_breakdown": {
+      "censored_or_missing_tasks": 20,
+      "interpretation_limit": "Post-hoc accounting of realized returned trajectories. Categories are not counterfactual treatment effects and host scores were never model-facing.",
+      "returned_task_categories": {
+        "primary_without_rescue": {
+          "query_outputs": 0,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 0,
+          "top2_correct_outputs": 0,
+          "top2_fully_solved_tasks": 0
+        },
+        "rescue_final_training_fail": {
+          "query_outputs": 0,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 0,
+          "top2_correct_outputs": 0,
+          "top2_fully_solved_tasks": 0
+        },
+        "rescue_first_candidate_training_pass": {
+          "query_outputs": 1,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 1,
+          "top2_correct_outputs": 1,
+          "top2_fully_solved_tasks": 1
+        },
+        "rescue_other_final_training_pass": {
+          "query_outputs": 0,
+          "source_changed_after_first_candidate": 0,
+          "tasks": 0,
+          "top2_correct_outputs": 0,
+          "top2_fully_solved_tasks": 0
+        },
+        "rescue_then_thinking_repair_final_pass": {
+          "query_outputs": 14,
+          "source_changed_after_first_candidate": 9,
+          "tasks": 9,
+          "top2_correct_outputs": 9,
+          "top2_fully_solved_tasks": 6
+        }
+      },
+      "returned_tasks": 10
+    },
+    "official_top1_points": 7.5,
+    "official_top2_points": 7.5,
+    "official_top2_points_per_charged_hour": 8.156091630735544,
+    "output_tokens": 2109298,
+    "panel_sha256": "b5e0c135ac4932fe3a6933adba686c1d7f00897947e82d4ac323638779691ca9",
+    "per_task_attribution_available": true,
+    "per_task_token_usage": {
+      "13e47133": {
+        "completed_responses_with_usage": 20,
+        "input_tokens": 402545,
+        "output_tokens": 140414,
+        "requests": 23,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d579ffe3g9OZ5Dr9n1Xiz"
+        ],
+        "total_tokens": 542959
+      },
+      "221dfab4": {
+        "completed_responses_with_usage": 8,
+        "input_tokens": 111207,
+        "output_tokens": 24639,
+        "requests": 10,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57eaa78bffex4hbl2GaA9qT6K"
+        ],
+        "total_tokens": 135846
+      },
+      "28a6681f": {
+        "completed_responses_with_usage": 5,
+        "input_tokens": 53425,
+        "output_tokens": 32558,
+        "requests": 6,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57d33f20ffedmIXhztt4pZ1Tc"
+        ],
+        "total_tokens": 85983
+      },
+      "2d0172a1": {
+        "completed_responses_with_usage": 27,
+        "input_tokens": 590675,
+        "output_tokens": 132294,
+        "requests": 29,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57f8d546ffeM8nxvjnxui3QQB"
+        ],
+        "total_tokens": 722969
+      },
+      "409aa875": {
+        "completed_responses_with_usage": 10,
+        "input_tokens": 306423,
+        "output_tokens": 58460,
+        "requests": 13,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57dd4ef7ffeKaE76I3pYZ8elR"
+        ],
+        "total_tokens": 364883
+      },
+      "4a21e3da": {
+        "completed_responses_with_usage": 46,
+        "input_tokens": 1163689,
+        "output_tokens": 110065,
+        "requests": 48,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57ee0d08ffeMldQqzUWcqa06D"
+        ],
+        "total_tokens": 1273754
+      },
+      "581f7754": {
+        "completed_responses_with_usage": 21,
+        "input_tokens": 464681,
+        "output_tokens": 108209,
+        "requests": 24,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d6e6ffebciaHddy7FMLVP"
+        ],
+        "total_tokens": 572890
+      },
+      "64efde09": {
+        "completed_responses_with_usage": 52,
+        "input_tokens": 1228080,
+        "output_tokens": 131794,
+        "requests": 53,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57f8d555ffeZgrXf432FkQ702"
+        ],
+        "total_tokens": 1359874
+      },
+      "7b3084d4": {
+        "completed_responses_with_usage": 28,
+        "input_tokens": 559958,
+        "output_tokens": 144512,
+        "requests": 31,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d660ffePjI4R27xuxvyle"
+        ],
+        "total_tokens": 704470
+      },
+      "7c66cb00": {
+        "completed_responses_with_usage": 11,
+        "input_tokens": 241916,
+        "output_tokens": 46214,
+        "requests": 13,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57f8d501ffeUIFoZjiVGSyWGf"
+        ],
+        "total_tokens": 288130
+      },
+      "7ed72f31": {
+        "completed_responses_with_usage": 10,
+        "input_tokens": 156383,
+        "output_tokens": 45271,
+        "requests": 11,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57f8cf7fffezPbSWp20wvCbQh"
+        ],
+        "total_tokens": 201654
+      },
+      "88e364bc": {
+        "completed_responses_with_usage": 23,
+        "input_tokens": 654908,
+        "output_tokens": 143268,
+        "requests": 26,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d6e0ffeJjztpvgOEalHaz"
+        ],
+        "total_tokens": 798176
+      },
+      "9385bd28": {
+        "completed_responses_with_usage": 3,
+        "input_tokens": 28308,
+        "output_tokens": 342,
+        "requests": 4,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57c8c90cffe2NJM4QjA0LPoo8"
+        ],
+        "total_tokens": 28650
+      },
+      "981571dc": {
+        "completed_responses_with_usage": 12,
+        "input_tokens": 183825,
+        "output_tokens": 25665,
+        "requests": 13,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57f8d3c4ffeox9A66W6FxIvmn"
+        ],
+        "total_tokens": 209490
+      },
+      "a25697e4": {
+        "completed_responses_with_usage": 18,
+        "input_tokens": 428675,
+        "output_tokens": 87801,
+        "requests": 21,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57eb674effeOIiz83sBhrlPpx"
+        ],
+        "total_tokens": 516476
+      },
+      "a32d8b75": {
+        "completed_responses_with_usage": 13,
+        "input_tokens": 247665,
+        "output_tokens": 74754,
+        "requests": 16,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57e1b170ffe0yiNRMhfal6T3s"
+        ],
+        "total_tokens": 322419
+      },
+      "a47bf94d": {
+        "completed_responses_with_usage": 44,
+        "input_tokens": 1080883,
+        "output_tokens": 136495,
+        "requests": 46,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57f8d3f5ffexisWLbNuJOjMQC"
+        ],
+        "total_tokens": 1217378
+      },
+      "a6f40cea": {
+        "completed_responses_with_usage": 34,
+        "input_tokens": 774421,
+        "output_tokens": 138745,
+        "requests": 37,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d1afffeo4pUwAVQGJRL2i"
+        ],
+        "total_tokens": 913166
+      },
+      "aa4ec2a5": {
+        "completed_responses_with_usage": 4,
+        "input_tokens": 41419,
+        "output_tokens": 644,
+        "requests": 5,
+        "responses_without_complete_usage": 1,
+        "session_ids": [
+          "ses_f57cb1b16ffekoyLh11Mwl8mbD"
+        ],
+        "total_tokens": 42063
+      },
+      "abc82100": {
+        "completed_responses_with_usage": 16,
+        "input_tokens": 422574,
+        "output_tokens": 143029,
+        "requests": 19,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d6ddffeTaSUfUtCox16gn"
+        ],
+        "total_tokens": 565603
+      },
+      "b5ca7ac4": {
+        "completed_responses_with_usage": 10,
+        "input_tokens": 166581,
+        "output_tokens": 83556,
+        "requests": 13,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d6b2ffet0qirLxB9TrelM"
+        ],
+        "total_tokens": 250137
+      },
+      "b6f77b65": {
+        "completed_responses_with_usage": 8,
+        "input_tokens": 164270,
+        "output_tokens": 52036,
+        "requests": 10,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57dacf8dffeTwK7hGNlS7B93h"
+        ],
+        "total_tokens": 216306
+      },
+      "b99e7126": {
+        "completed_responses_with_usage": 7,
+        "input_tokens": 111584,
+        "output_tokens": 35819,
+        "requests": 9,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57f8d504ffe7KirXpVwmpCAds"
+        ],
+        "total_tokens": 147403
+      },
+      "d8e07eb2": {
+        "completed_responses_with_usage": 15,
+        "input_tokens": 451600,
+        "output_tokens": 91253,
+        "requests": 18,
+        "responses_without_complete_usage": 3,
+        "session_ids": [
+          "ses_f57f8d504ffey0EsPn2CIou6vx"
+        ],
+        "total_tokens": 542853
+      },
+      "e87109e9": {
+        "completed_responses_with_usage": 47,
+        "input_tokens": 1094938,
+        "output_tokens": 121461,
+        "requests": 49,
+        "responses_without_complete_usage": 2,
+        "session_ids": [
+          "ses_f57f13f7affeHW34h6KvoRqIAw"
+        ],
+        "total_tokens": 1216399
+      }
+    },
+    "plan_sha256": "9931b8272fa691778656815e78f88a37663531f432e82b1db0001de4feb67c6a",
+    "query_count": 49,
+    "query_labels_deployed": false,
+    "rescue_task_count": 10,
+    "rescue_task_ids": [
+      "221dfab4",
+      "409aa875",
+      "581f7754",
+      "7c66cb00",
+      "7ed72f31",
+      "981571dc",
+      "a25697e4",
+      "b5ca7ac4",
+      "b99e7126",
+      "d8e07eb2"
+    ],
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6",
+    "score_curve_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v6/score_curve.jsonl",
+    "status": "budget_censored",
+    "task_count": 30,
+    "task_rows": {
+      "13e47133": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "13e47133",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "195c6913": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "195c6913",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "221dfab4": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "221dfab4",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "28a6681f": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "28a6681f",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "2d0172a1": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "2d0172a1",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "36a08778": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "36a08778",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "3e6067c3": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "3e6067c3",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "409aa875": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "409aa875",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "4a21e3da": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "4a21e3da",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "581f7754": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "581f7754",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "64efde09": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "64efde09",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7b3084d4": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "7b3084d4",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "7c66cb00": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "7c66cb00",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "7ed72f31": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "7ed72f31",
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      "88e364bc": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "88e364bc",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "9385bd28": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "9385bd28",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "981571dc": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "981571dc",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "a25697e4": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "a25697e4",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a32d8b75": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "a32d8b75",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a47bf94d": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "a47bf94d",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "a6f40cea": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "a6f40cea",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "aa4ec2a5": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "aa4ec2a5",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "abc82100": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "abc82100",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "b5ca7ac4": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "b5ca7ac4",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "b6f77b65": {
+        "complete": false,
+        "query_count": 3,
+        "task_id": "b6f77b65",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "b99e7126": {
+        "complete": true,
+        "query_count": 1,
+        "task_id": "b99e7126",
+        "top1_hits": 1,
+        "top2_hits": 1
+      },
+      "d8e07eb2": {
+        "complete": true,
+        "query_count": 2,
+        "task_id": "d8e07eb2",
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      "e12f9a14": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "e12f9a14",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "e87109e9": {
+        "complete": false,
+        "query_count": 1,
+        "task_id": "e87109e9",
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      "faa9f03d": {
+        "complete": false,
+        "query_count": 2,
+        "task_id": "faa9f03d",
+        "top1_hits": 0,
+        "top2_hits": 0
+      }
+    },
+    "token_summary_sha256": "7674c4330d7d3229ebb517f54662faa3f50ca11fe52c6481ca5e108e494f386b",
+    "token_usage_incomplete": true,
+    "top1_correct_outputs": 10,
+    "top1_fully_solved_tasks": 7,
+    "top2_correct_outputs": 10,
+    "top2_correct_outputs_per_charged_hour": 10.874788840980724,
+    "top2_correct_outputs_per_deployment_equivalent_hour": 10,
+    "top2_fully_solved_tasks": 7,
+    "total_tokens": 13239931,
+    "unassigned_token_usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "responses_without_complete_usage": 0,
+      "total_tokens": 0
+    }
+  }
+}

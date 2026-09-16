@@ -1,0 +1,40 @@
+{
+  "actual_training_command": [
+    "/usr/bin/python3",
+    "tests.py"
+  ],
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_first_candidate_receipt_treatment_seed20260919_20260915_v2_prepared/bundle",
+  "bundle_manifest_sha256": "05f5a2c01a0a211fecbfc9b8625b65dacb4e7a68e9033cbb913d4afd6f36c992",
+  "caller_checks": {
+    "context_rebound_at_handoff": true,
+    "delivery_logged_once": true,
+    "receipt_created_once": true,
+    "receipt_rendered_once": true,
+    "rendered_prompt_passed_once": true,
+    "source_rebound_at_handoff": true,
+    "verifier_invocation_count_unchanged": true
+  },
+  "candidate_source_sha256": "30cf2f62449a8664cf9f9c677f2a642d79662deee72ec5c15c7e9293101a2f78",
+  "disabled_control_prompt_byte_identical": true,
+  "evaluator_sha256": "01f8a59da709da28796c74d716147a3b651e4145052d33524cb41ea1c4ec4423",
+  "fixture_identity_sha256": "7582e3f1978ad7b1313730588f0a87aa9cc43eef1106782fbaa7b3489eb94cc2",
+  "generated_unix": 1789520490.7756352,
+  "helper_sha256": "05b2059f6138f6515b6bf1ad3a402ed76a7f7deedbba4f8dff00dcb7667c6ce2",
+  "query_inputs_or_labels_used": false,
+  "receipt_delivered": {
+    "candidate_source_sha256": "30cf2f62449a8664cf9f9c677f2a642d79662deee72ec5c15c7e9293101a2f78",
+    "delivered": true,
+    "diagnostics_complete": true,
+    "eligible": true,
+    "payload_characters": 963,
+    "reason": "bound_receipt",
+    "training_context_sha256": "7582e3f1978ad7b1313730588f0a87aa9cc43eef1106782fbaa7b3489eb94cc2"
+  },
+  "sandbox": true,
+  "sandbox_network_mode": "isolated",
+  "schema": "opencode-first-candidate-receipt-v2-integration-gate-v1",
+  "scope": "Synthetic protected-fixture execution plus actual prepared-caller source binding; no model request and no ARC query execution.",
+  "status": "passed",
+  "training_only_marker_observed": true,
+  "verifier_returncode": 1
+}

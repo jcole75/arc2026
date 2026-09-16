@@ -1,0 +1,7 @@
+# First-candidate verifier-receipt pair
+
+Prepared locally on 2026-09-15; **not uploaded, queued, run, or scored**.
+
+This one-seed feasibility pair uses the retained rescue-ON transfer30/49 policy. The control and treatment contain identical receipt instrumentation; only the PLAN flag controlling delivery of the candidate-bound existing-verifier diagnostic differs. The treatment adds no verifier invocation and fails closed to the control prompt when the candidate or protected training context does not match.
+
+It is frozen behind the four-arm task-allocation block. One favorable pair would require paired replication and independent confirmation before promotion.
