@@ -1173,6 +1173,11 @@ def _publish_failure(output_root: Path, request_hint: Mapping[str, Any] | None,
         "execution_finished_unix": execution_finished_unix,
         "test_inputs_executed_by_host": bool(query_results),
         "model_feedback_sent": False,
+        # Failure receipts are still label-free evidence.  Emit the explicit
+        # sentinel on every new receipt so a downstream loader never has to
+        # interpret a missing key as an unknown policy.
+        "query_labels_or_solutions_loaded": False,
+        "scoring_performed": False,
         "candidate_published": False,
         "prediction_published_before_task_terminal": "unknown",
     }

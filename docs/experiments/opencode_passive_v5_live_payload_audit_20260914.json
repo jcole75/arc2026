@@ -1,0 +1,26 @@
+{
+  "schema": "opencode-passive-v5-live-initial-payload-audit-v1",
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_prompt_control_20260914_v4",
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5",
+  "source": "remote text/http_capture/*/request.body from each frozen run; first 120 sequence folders inspected per arm",
+  "matching": "SHA256 of canonical first user-message content, not request arrival order",
+  "matched_initial_user_hashes": 15,
+  "unique_initial_user_hashes_control": 15,
+  "unique_initial_user_hashes_treatment": 15,
+  "control_only_user_hashes": 0,
+  "treatment_only_user_hashes": 0,
+  "whole_chat_body_fields_compared": ["max_tokens", "messages", "model", "seed", "stream", "stream_options", "tool_choice", "tools"],
+  "field_mismatch_counts": {},
+  "server_command_arrays_equal": true,
+  "generation_command_control_items": 63,
+  "generation_command_treatment_items": 71,
+  "generation_command_extra_treatment_items": [
+    "--passive-candidate-cutoff-unix", "1789412982.8870387",
+    "--passive-candidate-workers", "4",
+    "--passive-candidate-max-events", "2048",
+    "--passive-candidate-verifier-timeout", "120"
+  ],
+  "generation_command_missing_control_items": [],
+  "scope_limit": "Initial root requests only for 15 active tasks; this does not establish matched later native continuations, equal random model outputs, passive capture efficacy, or a scored treatment result.",
+  "query_labels_used_in_comparison": false
+}

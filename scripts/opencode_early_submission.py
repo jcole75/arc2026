@@ -166,7 +166,13 @@ def _publish_locked(worker_root, output_root, challenges, challenge_sha, run_id,
                    "manifest_path": str((directory / "manifest.json").resolve()),
                    "available_queries": available_queries,
                    "expected_queries": state["expected_queries"],
-                   "task_terminality": "unknown", "scoring_performed": False}
+                   "task_terminality": "unknown",
+                   # This receipt is published from the label-free worker
+                   # view.  Keep the explicit false sentinel so downstream
+                   # loaders can distinguish a safe empty/partial snapshot
+                   # from an older receipt that omitted the assertion.
+                   "query_labels_or_solutions_loaded": False,
+                   "scoring_performed": False}
         receipt_bytes = _bytes(receipt)
         publish_immutable(receipt_path, receipt_bytes)
     publish_immutable(complete_path, _bytes({

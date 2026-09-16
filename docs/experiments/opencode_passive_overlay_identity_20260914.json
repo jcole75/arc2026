@@ -1,0 +1,52 @@
+{
+  "cutoff_unix": 1789412982.8870387,
+  "inputs_sha256": {
+    "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5/text/pilot/records.json": "d4c36801cd0b8b3573070cc56a04b3585ebe5244cf8aaead65a8d15b3d9206ad",
+    "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5/text/pilot/submission.json": "b6dfc6b0dc3224ff6d04acb7d8b014425d9e199fe8fbac83d02c88f8be1ae797",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5_prepared/bundle/challenges.json": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5_prepared/bundle/empty_baseline.json": "1312fc4e9c12c52e3fd96d1c7491ad44e12f1a2e7bdc0b0ced5cda09e9f16d11"
+  },
+  "interpretation": "The observed treatment trajectory has zero direct final-slot contribution from the capture bank. This does not estimate the capture policy on other seeds or its indirect scheduling effect.",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5",
+  "schema": "opencode-passive-overlay-identity-v1",
+  "scored_submission_canonical_sha256": "44953c792034d88941b7a5145c27bef3c5acce5602d00b7fe5f634323f507d0d",
+  "source_sha256": {
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5_prepared/bundle/scripts/opencode_passive_publication.py": "2cddf3623cad55e4e1239f8e389e6c0faf1eedb24ff292fb7ec9fdb9c138054a",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5_prepared/bundle/src/modules/nvarc_opencode_ensemble.py": "11e5e2946638e3d3d362dd8d7f52dd072ea13c0ee237a9cdcb261a1a8cf962c7"
+  },
+  "status": "sealed_ordinary_and_overlay_identical_to_scored_submission",
+  "variants": {
+    "false": {
+      "ordinary_canonical_sha256": "44953c792034d88941b7a5145c27bef3c5acce5602d00b7fe5f634323f507d0d",
+      "ordinary_equals_scored_submission": true,
+      "ordinary_filled_attempt_1": 22,
+      "ordinary_filled_attempt_2": 0,
+      "overlaid_canonical_sha256": "44953c792034d88941b7a5145c27bef3c5acce5602d00b7fe5f634323f507d0d",
+      "overlay_changed_any_slot": false,
+      "overlay_equals_scored_submission": true,
+      "overlay_stats": {
+        "bank_events": 10,
+        "eligible_events": 10,
+        "filled_attempt_1": 0,
+        "filled_attempt_2": 0,
+        "rejected_events": 0
+      }
+    },
+    "true": {
+      "ordinary_canonical_sha256": "44953c792034d88941b7a5145c27bef3c5acce5602d00b7fe5f634323f507d0d",
+      "ordinary_equals_scored_submission": true,
+      "ordinary_filled_attempt_1": 22,
+      "ordinary_filled_attempt_2": 0,
+      "overlaid_canonical_sha256": "44953c792034d88941b7a5145c27bef3c5acce5602d00b7fe5f634323f507d0d",
+      "overlay_changed_any_slot": false,
+      "overlay_equals_scored_submission": true,
+      "overlay_stats": {
+        "bank_events": 10,
+        "eligible_events": 10,
+        "filled_attempt_1": 0,
+        "filled_attempt_2": 0,
+        "rejected_events": 0
+      }
+    }
+  }
+}

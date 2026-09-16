@@ -1,0 +1,382 @@
+{
+  "control": {
+    "bank_events": 0,
+    "bank_events_identical_to_final_attempt_1": 0,
+    "bank_unique_tasks": 0,
+    "bank_unreturned_tasks_at_seal": [],
+    "budget_sha256": "e8279cd9c65319cab7ac7dd8f9238237aba4433cf896947fa13212d73bdc40c5",
+    "capture_stats": null,
+    "charged_seconds": 3604.0966885089874,
+    "correct_top2_outputs_per_charged_hour": 10.987496569184025,
+    "full_top1_tasks": 7,
+    "full_top2_tasks": 7,
+    "overlay_stats": null,
+    "plan_sha256": "730e05aa08eb70ad704354600f63bb2b1086736c9b64424f7fd233115fc8185e",
+    "query_count": 43,
+    "records_sha256": "c860d88b2698285b21b912237601c635b3b808f71246981c2f41313e39cd48c1",
+    "returned_tasks": 12,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_passive_prompt_control_20260914_v4",
+    "score_curve": [
+      {
+        "returned_tasks": 0,
+        "seconds_observed": 309.0710029602051,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      {
+        "returned_tasks": 1,
+        "seconds_observed": 751.0122561454773,
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      {
+        "returned_tasks": 2,
+        "seconds_observed": 938.8269209861755,
+        "top1_hits": 4,
+        "top2_hits": 4
+      },
+      {
+        "returned_tasks": 3,
+        "seconds_observed": 1178.0182945728302,
+        "top1_hits": 4,
+        "top2_hits": 4
+      },
+      {
+        "returned_tasks": 4,
+        "seconds_observed": 1484.1440043449402,
+        "top1_hits": 4,
+        "top2_hits": 4
+      },
+      {
+        "returned_tasks": 5,
+        "seconds_observed": 1569.5498683452606,
+        "top1_hits": 5,
+        "top2_hits": 5
+      },
+      {
+        "returned_tasks": 6,
+        "seconds_observed": 1689.190907239914,
+        "top1_hits": 6,
+        "top2_hits": 6
+      },
+      {
+        "returned_tasks": 7,
+        "seconds_observed": 1859.0402781963348,
+        "top1_hits": 6,
+        "top2_hits": 6
+      },
+      {
+        "returned_tasks": 8,
+        "seconds_observed": 2182.1963822841644,
+        "top1_hits": 7,
+        "top2_hits": 7
+      },
+      {
+        "returned_tasks": 9,
+        "seconds_observed": 2713.1114478111267,
+        "top1_hits": 9,
+        "top2_hits": 9
+      },
+      {
+        "returned_tasks": 10,
+        "seconds_observed": 2866.048834323883,
+        "top1_hits": 9,
+        "top2_hits": 9
+      },
+      {
+        "returned_tasks": 11,
+        "seconds_observed": 3173.962566614151,
+        "top1_hits": 11,
+        "top2_hits": 11
+      },
+      {
+        "returned_tasks": 12,
+        "seconds_observed": 3226.188504934311,
+        "top1_hits": 11,
+        "top2_hits": 11
+      }
+    ],
+    "score_curve_sha256": "bfd643f3eb539fafd1cba24641b017f942287198161b5e421df1a30b8339d8ae",
+    "score_sha256": "b735e894c3aebbe1d1f2cabb7c128bab007cffd577a88d3fc5ee75a4ef835ac8",
+    "submission_sha256": "b94e813dc8f368856563d2762a7a5cb296ddefd25ecf562b4a957943f96d4fe1",
+    "top1_hits": 11,
+    "top2_hits": 11
+  },
+  "decision": "No final passive candidate slot survived the normal merge; the score difference cannot be attributed to candidate preservation. Keep the mechanism unpromoted and compare the separate inline-feedback interface.",
+  "delta_after_removing_largest_positive_task": 1,
+  "largest_positive_task_delta": 2,
+  "schema": "opencode-passive-capture-terminal-v1",
+  "score_curve_limit": "Observer checkpoints are sparse observations; intermediate solve times are unknown.",
+  "status": "single_exposed_diagnostic_pair_not_promotion",
+  "task_deltas": [
+    {
+      "control_returned": true,
+      "control_top2_hits": 0,
+      "task_id": "a395ee82",
+      "treatment_returned": true,
+      "treatment_top2_hits": 1
+    },
+    {
+      "control_returned": true,
+      "control_top2_hits": 2,
+      "task_id": "247ef758",
+      "treatment_returned": true,
+      "treatment_top2_hits": 1
+    },
+    {
+      "control_returned": true,
+      "control_top2_hits": 2,
+      "task_id": "cbebaa4b",
+      "treatment_returned": false,
+      "treatment_top2_hits": 0
+    },
+    {
+      "control_returned": false,
+      "control_top2_hits": 0,
+      "task_id": "c7f57c3e",
+      "treatment_returned": true,
+      "treatment_top2_hits": 0
+    },
+    {
+      "control_returned": false,
+      "control_top2_hits": 0,
+      "task_id": "62593bfd",
+      "treatment_returned": true,
+      "treatment_top2_hits": 0
+    },
+    {
+      "control_returned": false,
+      "control_top2_hits": 0,
+      "task_id": "135a2760",
+      "treatment_returned": true,
+      "treatment_top2_hits": 0
+    },
+    {
+      "control_returned": true,
+      "control_top2_hits": 0,
+      "task_id": "80a900e0",
+      "treatment_returned": true,
+      "treatment_top2_hits": 1
+    },
+    {
+      "control_returned": false,
+      "control_top2_hits": 0,
+      "task_id": "71e489b6",
+      "treatment_returned": true,
+      "treatment_top2_hits": 2
+    },
+    {
+      "control_returned": true,
+      "control_top2_hits": 0,
+      "task_id": "53fb4810",
+      "treatment_returned": true,
+      "treatment_top2_hits": 1
+    },
+    {
+      "control_returned": true,
+      "control_top2_hits": 1,
+      "task_id": "31f7f899",
+      "treatment_returned": true,
+      "treatment_top2_hits": 0
+    },
+    {
+      "control_returned": false,
+      "control_top2_hits": 0,
+      "task_id": "58f5dbd5",
+      "treatment_returned": true,
+      "treatment_top2_hits": 1
+    },
+    {
+      "control_returned": false,
+      "control_top2_hits": 0,
+      "task_id": "c4d067a0",
+      "treatment_returned": true,
+      "treatment_top2_hits": 1
+    }
+  ],
+  "token_limit": "Completed records have empty usage maps; total/per-task provider tokens are not verified.",
+  "top2_hit_delta": 3,
+  "top2_rate_delta_per_hour": 2.9990484945240237,
+  "treatment": {
+    "bank_events": 10,
+    "bank_events_identical_to_final_attempt_1": 10,
+    "bank_unique_tasks": 8,
+    "bank_unreturned_tasks_at_seal": [],
+    "budget_sha256": "2699a8be307663afb32e64b38147725e5f01fb64a9c4f1a52060dc4e6d3dab98",
+    "capture_stats": {
+      "bank_events": 10,
+      "cutoff_unix": 1789412982.8870387,
+      "stats": {
+        "duplicate": 0,
+        "observed": 18,
+        "over_limit": 0,
+        "queued": 18,
+        "rejected": 8,
+        "submitted": 18,
+        "verified": 10,
+        "worker_error": 0
+      }
+    },
+    "charged_seconds": 3603.4631690979004,
+    "correct_top2_outputs_per_charged_hour": 13.986545063708048,
+    "full_top1_tasks": 10,
+    "full_top2_tasks": 10,
+    "overlay_stats": {
+      "bank_events": 10,
+      "eligible_events": 10,
+      "filled_attempt_1": 0,
+      "filled_attempt_2": 0,
+      "rejected_events": 0
+    },
+    "plan_sha256": "e7098dfc99a8aa5bcf883f724a132eb7bf9d3b25dc0ed188cba8a2c6bb6a5a29",
+    "query_count": 43,
+    "records_sha256": "d4c36801cd0b8b3573070cc56a04b3585ebe5244cf8aaead65a8d15b3d9206ad",
+    "returned_tasks": 17,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5",
+    "score_curve": [
+      {
+        "returned_tasks": 0,
+        "seconds_observed": 298.4044461250305,
+        "top1_hits": 0,
+        "top2_hits": 0
+      },
+      {
+        "returned_tasks": 1,
+        "seconds_observed": 569.6795890331268,
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      {
+        "returned_tasks": 1,
+        "seconds_observed": 1230.1262221336365,
+        "top1_hits": 2,
+        "top2_hits": 2
+      },
+      {
+        "returned_tasks": 2,
+        "seconds_observed": 1519.4673357009888,
+        "top1_hits": 3,
+        "top2_hits": 3
+      },
+      {
+        "returned_tasks": 3,
+        "seconds_observed": 1570.856496334076,
+        "top1_hits": 4,
+        "top2_hits": 4
+      },
+      {
+        "returned_tasks": 4,
+        "seconds_observed": 1725.372507572174,
+        "top1_hits": 5,
+        "top2_hits": 5
+      },
+      {
+        "returned_tasks": 5,
+        "seconds_observed": 1777.1467010974884,
+        "top1_hits": 5,
+        "top2_hits": 5
+      },
+      {
+        "returned_tasks": 6,
+        "seconds_observed": 1828.1827516555786,
+        "top1_hits": 5,
+        "top2_hits": 5
+      },
+      {
+        "returned_tasks": 7,
+        "seconds_observed": 1896.8702445030212,
+        "top1_hits": 6,
+        "top2_hits": 6
+      },
+      {
+        "returned_tasks": 8,
+        "seconds_observed": 1947.9322397708893,
+        "top1_hits": 6,
+        "top2_hits": 6
+      },
+      {
+        "returned_tasks": 9,
+        "seconds_observed": 2067.787944793701,
+        "top1_hits": 7,
+        "top2_hits": 7
+      },
+      {
+        "returned_tasks": 9,
+        "seconds_observed": 2204.714256286621,
+        "top1_hits": 8,
+        "top2_hits": 8
+      },
+      {
+        "returned_tasks": 10,
+        "seconds_observed": 2239.6280434131622,
+        "top1_hits": 8,
+        "top2_hits": 8
+      },
+      {
+        "returned_tasks": 11,
+        "seconds_observed": 2717.4333901405334,
+        "top1_hits": 10,
+        "top2_hits": 10
+      },
+      {
+        "returned_tasks": 12,
+        "seconds_observed": 2770.81702876091,
+        "top1_hits": 10,
+        "top2_hits": 10
+      },
+      {
+        "returned_tasks": 13,
+        "seconds_observed": 3130.5499086380005,
+        "top1_hits": 10,
+        "top2_hits": 10
+      },
+      {
+        "returned_tasks": 14,
+        "seconds_observed": 3233.9970796108246,
+        "top1_hits": 12,
+        "top2_hits": 12
+      },
+      {
+        "returned_tasks": 14,
+        "seconds_observed": 3302.3368368148804,
+        "top1_hits": 12,
+        "top2_hits": 12
+      },
+      {
+        "returned_tasks": 14,
+        "seconds_observed": 3370.4274570941925,
+        "top1_hits": 13,
+        "top2_hits": 13
+      },
+      {
+        "returned_tasks": 15,
+        "seconds_observed": 3423.5682468414307,
+        "top1_hits": 13,
+        "top2_hits": 13
+      },
+      {
+        "returned_tasks": 16,
+        "seconds_observed": 3441.1719229221344,
+        "top1_hits": 13,
+        "top2_hits": 13
+      },
+      {
+        "returned_tasks": 16,
+        "seconds_observed": 3475.569577693939,
+        "top1_hits": 14,
+        "top2_hits": 14
+      },
+      {
+        "returned_tasks": 17,
+        "seconds_observed": 3493.5655415058136,
+        "top1_hits": 14,
+        "top2_hits": 14
+      }
+    ],
+    "score_curve_sha256": "3424d280e0c6172f6036e1e0757775a88a1f8e360e6569d86a999ae2f77c0b21",
+    "score_sha256": "789f0d7463ff890012360d79f245a98b73c7ce7f0c50efa07362d027b1acce35",
+    "submission_sha256": "b6dfc6b0dc3224ff6d04acb7d8b014425d9e199fe8fbac83d02c88f8be1ae797",
+    "top1_hits": 14,
+    "top2_hits": 14
+  }
+}

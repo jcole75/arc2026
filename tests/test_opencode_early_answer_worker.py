@@ -411,6 +411,10 @@ def test_sandbox_launch_failure_without_driver_start_is_infrastructure(
 
     assert result["status"] == "rejected"
     assert result["failure_kind"] == "infrastructure_error"
+    failure_receipt = next(tmp_path.glob("failures/*.receipt.json"))
+    failure = json.loads(failure_receipt.read_text(encoding="utf-8"))
+    assert failure["query_labels_or_solutions_loaded"] is False
+    assert failure["scoring_performed"] is False
     query = result["query_results"][0]
     assert query["status"] == "sandbox_error"
     assert query["driver_started"] is False

@@ -1,0 +1,29 @@
+{
+  "candidate_frozen_grids_equal": true,
+  "candidate_frozen_seconds": 0.09879374504089355,
+  "candidate_frozen_status": "verified",
+  "candidate_frozen_training_ok": true,
+  "candidate_frozen_verifier_sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09",
+  "candidate_grids_equal": true,
+  "early_candidate_count": 1,
+  "early_output_sha256": "adefc1447423ae51b136569826895f25ef9374b44338d859a8e830474a178b35",
+  "early_status": "verified",
+  "early_training_ok": true,
+  "early_training_pair_statuses": [
+    "ok",
+    "ok",
+    "ok"
+  ],
+  "frozen_candidate_count": 1,
+  "frozen_error": null,
+  "frozen_output_sha256": "adefc1447423ae51b136569826895f25ef9374b44338d859a8e830474a178b35",
+  "frozen_training_ok": true,
+  "limit": "One selected source/task on local CPU. Equality does not prove verifier equivalence across arbitrary programs or GH200 runtime.",
+  "model_calls": 0,
+  "query_labels_loaded": false,
+  "schema": "opencode-passive-verifier-equivalence-selected-v1",
+  "selection": "prior known completed-fence feasibility case",
+  "source_sha256": "815f0dda9f51d52fc8ac4197ebd8310b946628519b6c21249279bc987b94db38",
+  "task_id": "58f5dbd5",
+  "task_sha256": "1c38dbfede35aa83edf39d86a7dd5df24f0278e348d2677627d872e391cfa4d7"
+}

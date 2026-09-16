@@ -1,0 +1,16 @@
+{
+  "changed_files": [
+    "PLAN.json",
+    "SHA256SUMS",
+    "scripts/run_rlm_vision_pair.py"
+  ],
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_prompt_control_20260914_v4",
+  "controller_sha256": "24855a6363b6b35a20196ad4b9cbaab8439432f9b3b21c1c4406289095d07c79",
+  "failed_treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v4",
+  "manifest_sha256": "9adc81f3d0829e3c6cadcf287a7ba21158fd791e8e0ff48475d7f2917c72e25e",
+  "new_treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_passive_capture_treatment_20260914_v5",
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_passive_prompt_control_20260914_v4",
+  "query_labels_deployed": false,
+  "reason": "Pre-STARTED command validation cannot read STARTED; compute capture cutoff at actual generation call.",
+  "status": "prepared_not_dispatched_or_scored"
+}

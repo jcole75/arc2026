@@ -60,6 +60,7 @@ def test_real_worker_checkpoint_is_full_panel_durable_and_retry_safe(setup):
     assert receipt["submission_durable_unix"] >= before
     assert receipt["startup_inclusive_seconds"] >= 10
     assert receipt["task_terminality"] == "unknown"
+    assert receipt["query_labels_or_solutions_loaded"] is False
     assert publisher.publish_submission(**options) == receipt
 
 
