@@ -1,0 +1,21 @@
+{
+  "challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "generation_argv_difference": "run ID paths plus --allowed-task-ids only",
+  "generation_argv_sha256": "649afaeb5ad701b3c7ef62372a4cac47be7cbd440f15d8e945537d8c0390cac9",
+  "pilot_allowed_task_ids": [
+    "38007db0",
+    "446ef5d2",
+    "cbebaa4b",
+    "80a900e0",
+    "7b0280bc",
+    "58f5dbd5"
+  ],
+  "pilot_manifest_sha256": "3a3846289d035bb6f37245f1035b10ebebef418769793e4a9ff625cdb4a7efc2",
+  "query_labels_deployed": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_index_six_20260914_v1",
+  "schema": "opencode-dsl-index-six-preparation-v1",
+  "selection": "six lowest SHA256 ranks of dsl-index-pilot-20260914:<task_id>",
+  "source_manifest_sha256": "22762fa79c5145882d1bcb1a9f4b933780edbb9e08ba6c48ddaabd037d2e6d99",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_index_pilot_20260914_v1",
+  "status": "prepared_not_dispatched_or_scored"
+}

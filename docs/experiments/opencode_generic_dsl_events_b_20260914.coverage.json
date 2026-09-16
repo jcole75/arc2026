@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "report": "docs/experiments/opencode_generic_dsl_events_b_20260914.md",
+  "scope": {
+    "task_ids": [
+      "62593bfd",
+      "71e489b6",
+      "7666fa5d",
+      "78332cb0",
+      "7b5033c1",
+      "80a900e0",
+      "89565ca0",
+      "8b7bacbf",
+      "a395ee82",
+      "c7f57c3e",
+      "cbebaa4b",
+      "d35bdbdc",
+      "da515329"
+    ],
+    "stage": "local terminal DSL stage event logs and scratch solver.py only",
+    "archive": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1_trace_archive/scratch",
+    "sequential_chunk_bytes": 65536,
+    "http_capture_present": false,
+    "hidden_test_evidence_present": false,
+    "labels_or_shared_ledger_modified": false
+  },
+  "structural_inventory_receipt": {
+    "path": "docs/experiments/opencode_generic_dsl_events_b_structural_interim_20260914.json",
+    "contains": "all 43 event-file occurrences, byte sizes, line counts, SHA-256 hashes, parse results, event-type coverage, solver hashes, and exact-callID/file-alias linkage"
+  },
+  "aggregate": {
+    "event_file_occurrences": 43,
+    "unique_event_file_contents": 30,
+    "raw_bytes": 8614122,
+    "raw_lines": 5310,
+    "deduplicated_events": 2804,
+    "deduplicated_tool_calls": 856,
+    "step_tokens_reported": 22885231,
+    "parse_errors": 0,
+    "training_verifier_runs": 9,
+    "training_passes": 0,
+    "unclosed_step_tasks": [
+      "78332cb0",
+      "8b7bacbf",
+      "c7f57c3e"
+    ],
+    "dsl_bridge_or_primitive_calls": 0,
+    "dsl_quickstart_reads": 2,
+    "exact_repeated_repl_calls_in_four_no_write_loops": 382,
+    "exact_repeated_repl_scope": [
+      "62593bfd",
+      "7666fa5d",
+      "89565ca0",
+      "da515329"
+    ]
+  },
+  "semantic_rows": [
+    {
+      "id": "62593bfd",
+      "mechanism": "edge relocation hypothesis; repeated object geometry probes",
+      "solver_write": false,
+      "verifier_runs": 0,
+      "repl_total": 146,
+      "repl_unique": 25,
+      "repl_exact_repeats": 121,
+      "evidence": [
+        "opencode.events.jsonl:1-497",
+        "solver.py sha256 aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+      ],
+      "status": "stub and no verifier"
+    },
+    {
+      "id": "71e489b6",
+      "mechanism": "isolated-zero 3x3 paint hypothesis; tuple dimension repair",
+      "solver_write": true,
+      "verifier_runs": 2,
+      "verifier_evidence": [
+        "opencode.events.jsonl:2 tuple TypeError",
+        "opencode.events.jsonl:8 three training mismatches"
+      ],
+      "status": "failed training verifier"
+    },
+    {
+      "id": "7666fa5d",
+      "mechanism": "diagonal marker bands and interior fill geometry",
+      "solver_write": false,
+      "verifier_runs": 0,
+      "repl_total": 61,
+      "repl_unique": 54,
+      "repl_exact_repeats": 7,
+      "evidence": [
+        "opencode.events.jsonl:1-401",
+        "solver.py sha256 aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+      ],
+      "status": "stub and no verifier"
+    },
+    {
+      "id": "78332cb0",
+      "mechanism": "divider-line block partition and reorder hypothesis",
+      "solver_write": false,
+      "verifier_runs": 0,
+      "capture": "partial 6 starts/5 finishes",
+      "evidence": [
+        "opencode.events.jsonl:1-20"
+      ],
+      "status": "partial read-only tail"
+    },
+    {
+      "id": "7b5033c1",
+      "mechanism": "non-background flattening into one-column listing",
+      "solver_write": true,
+      "verifier_runs": 0,
+      "evidence": [
+        "solver.events.jsonl:22 arc_dsl_quickstart read only",
+        "solver.py sha256 439cd4e515b9667d0aa6b81133d66cd6da61d0b7394fccc380b2b31364567b14"
+      ],
+      "status": "unverified write"
+    },
+    {
+      "id": "80a900e0",
+      "mechanism": "hollow Manhattan diamonds and reflected diagonal rays",
+      "solver_write": true,
+      "verifier_runs": 0,
+      "evidence": [
+        "first_candidate_thinking_repair.events.jsonl:1-4",
+        "no_write_rescue.events.jsonl:1-27"
+      ],
+      "status": "unverified write"
+    },
+    {
+      "id": "89565ca0",
+      "mechanism": "rectangular frame and interior noise summary",
+      "solver_write": false,
+      "verifier_runs": 0,
+      "repl_total": 51,
+      "repl_unique": 19,
+      "repl_exact_repeats": 32,
+      "evidence": [
+        "opencode.events.jsonl:1-268",
+        "solver.py sha256 aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+      ],
+      "status": "stub and no verifier"
+    },
+    {
+      "id": "8b7bacbf",
+      "mechanism": "enclosed zero regions filled with singleton marker color",
+      "solver_write": true,
+      "verifier_runs": 1,
+      "capture": "partial 27 starts/26 finishes",
+      "verifier_evidence": [
+        "opencode.events.jsonl:2 unpacking errors on pairs 0-2; pair 3 60/64"
+      ],
+      "status": "failed verifier; no post-fix test"
+    },
+    {
+      "id": "a395ee82",
+      "mechanism": "cluster/plus mapping derived by exploratory analysis",
+      "solver_write": true,
+      "verifier_runs": 1,
+      "verifier_evidence": [
+        "opencode.events.jsonl:2 three mismatches",
+        "opencode.events.jsonl:21 exploratory match=True",
+        "opencode.events.jsonl:24-25 final write without post-write verifier"
+      ],
+      "status": "failed verifier; final write unverified"
+    },
+    {
+      "id": "c7f57c3e",
+      "mechanism": "figure feet color swap and reflection",
+      "solver_write": true,
+      "verifier_runs": 4,
+      "capture": "partial 42 starts/41 finishes",
+      "verifier_evidence": [
+        "opencode.events.jsonl:2 initial mismatches",
+        "opencode.events.jsonl:46 float-index TypeError",
+        "opencode.events.jsonl:63,94 repeated 300/324 mismatch"
+      ],
+      "status": "failed verifier; partial tail"
+    },
+    {
+      "id": "cbebaa4b",
+      "mechanism": "rigid marker-object translations packed around solid block anchor",
+      "solver_write": true,
+      "verifier_runs": 1,
+      "verifier_evidence": [
+        "opencode.events.jsonl:104 failed unpack",
+        "opencode.events.jsonl:110 localized solution[i] integer bug"
+      ],
+      "evidence": [
+        "solver.events.jsonl:11 arc_dsl_quickstart read only"
+      ],
+      "status": "edit after failed verifier; no post-fix test"
+    },
+    {
+      "id": "d35bdbdc",
+      "mechanism": "frame center digits and chain keep/erase rule",
+      "solver_write": true,
+      "verifier_runs": 0,
+      "evidence": [
+        "opencode.events.jsonl:1-24"
+      ],
+      "status": "unverified write"
+    },
+    {
+      "id": "da515329",
+      "mechanism": "hollow plus/X recursive geometric expansion",
+      "solver_write": false,
+      "verifier_runs": 0,
+      "repl_total": 276,
+      "repl_unique": 54,
+      "repl_exact_repeats": 222,
+      "evidence": [
+        "opencode.events.jsonl:1-864",
+        "solver.py sha256 aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+      ],
+      "status": "stub and no verifier"
+    }
+  ],
+  "gaps": [
+    "HTTP capture was not copied; no full forwarded prompt/request audit is claimed.",
+    "The receipt does not contain hidden-test labels, predictions, or official scores.",
+    "Event files preserve model-facing text and tool results but not complete queue/charge semantics.",
+    "The three unbalanced traces may have useful late work after the captured tail; no completion is inferred."
+  ]
+}

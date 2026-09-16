@@ -1,0 +1,87 @@
+{
+  "classification_note": "Native write/edit calls count as solver mutations only when their filePath targets solver.py; exploratory files remain file writes.",
+  "completed_scratch_task_ids": [
+    "135a2760",
+    "136b0064",
+    "247ef758",
+    "38007db0",
+    "45a5af55",
+    "53fb4810",
+    "7b5033c1",
+    "80a900e0",
+    "a395ee82",
+    "cbebaa4b",
+    "d35bdbdc"
+  ],
+  "dsl_import_reference_calls": 0,
+  "empty_event_file_occurrences": 2,
+  "event_file_occurrences": 88,
+  "global_unique_file_hashes": 62,
+  "no_scratch_task_ids": [
+    "6ffbe589",
+    "7b0280bc",
+    "c4d067a0",
+    "f931b4a8"
+  ],
+  "parse_errors": 0,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1",
+  "schema": "opencode-generic-dsl-combined-structural-coverage-v1",
+  "scope": "Complete structural scan of locally copied stage event files only; semantic review of all unique long payloads and full root/helper HTTP capture remain open.",
+  "scratch_task_ids": [
+    "135a2760",
+    "136b0064",
+    "247ef758",
+    "269e22fb",
+    "271d71e2",
+    "31f7f899",
+    "35ab12c3",
+    "38007db0",
+    "446ef5d2",
+    "45a5af55",
+    "4c3d4a41",
+    "53fb4810",
+    "58f5dbd5",
+    "62593bfd",
+    "71e489b6",
+    "7666fa5d",
+    "78332cb0",
+    "7b5033c1",
+    "80a900e0",
+    "89565ca0",
+    "8b7bacbf",
+    "a395ee82",
+    "c7f57c3e",
+    "cbebaa4b",
+    "d35bdbdc",
+    "da515329"
+  ],
+  "source_panel_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+  "source_receipts": [
+    {
+      "path": "docs/experiments/opencode_generic_dsl_events_a_20260914.coverage.json",
+      "sha256": "2c64c6d9f343560a22fc9ff89cb881902dc25eb186fb4059801023925f43c213"
+    },
+    {
+      "path": "docs/experiments/opencode_generic_dsl_events_b_structural_interim_20260914.json",
+      "sha256": "4a83ed3e6b9df2f22c30c6f74fc48d37b97764045bcec315c68cb30f958dd0b4"
+    }
+  ],
+  "tool_calls_after_exact_callid_dedup_within_task": 1773,
+  "unfinished_scratch_task_ids": [
+    "269e22fb",
+    "271d71e2",
+    "31f7f899",
+    "35ab12c3",
+    "446ef5d2",
+    "4c3d4a41",
+    "58f5dbd5",
+    "62593bfd",
+    "71e489b6",
+    "7666fa5d",
+    "78332cb0",
+    "89565ca0",
+    "8b7bacbf",
+    "c7f57c3e",
+    "da515329"
+  ]
+}

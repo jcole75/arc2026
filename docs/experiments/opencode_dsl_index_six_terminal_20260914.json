@@ -1,0 +1,162 @@
+{
+  "budget_result_sha256": "e2eeeb480253d18a2b38f59ee571b3b3657ffc74394fb8205c436c4b021218eb",
+  "charged_seconds": 3603.575542449951,
+  "completed_request_count": 869,
+  "final_output_hashes_stable_across_stop": true,
+  "fully_solved_tasks": 2,
+  "host_score_sha256": "e47b2493a3d5f1e4919ba896f49ed7a2a22ddfc60c655cbbafc608c32b8862eb",
+  "index_sha256": "4550598bd1427de924081421b786ef30a57db7c5c891bec448f53ba5b18ee74b",
+  "mechanism_tasks": [
+    {
+      "dsl_in_tool_arguments": 0,
+      "first_completed_request_has_index": true,
+      "quickstart_read_calls": 0,
+      "root_request_count": 19,
+      "saved_source_uses_dsl": false,
+      "session_ids": [
+        "ses_f5dc21617ffeGp3oO9vvvTRxr4"
+      ],
+      "solver_sha256": "471553f596bfd83bfc2b7df9a4eec316926b91474f6d1e0315e90e5b8dd44b8a",
+      "task_id": "38007db0",
+      "tool_calls": 9,
+      "training_verifier_exit": 0,
+      "training_verifier_output": "ALL 2 training pairs: PASSED\nTRAINING_ONLY_VERIFICATION=true\nNo test input was executed.\n"
+    },
+    {
+      "dsl_in_tool_arguments": 0,
+      "first_completed_request_has_index": true,
+      "quickstart_read_calls": 0,
+      "root_request_count": 279,
+      "saved_source_uses_dsl": false,
+      "session_ids": [
+        "ses_f5dc21702ffeX1qqzFg4zBZM5d"
+      ],
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "446ef5d2",
+      "tool_calls": 8,
+      "training_verifier_exit": 1,
+      "training_verifier_output": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining verification failed\n"
+    },
+    {
+      "dsl_in_tool_arguments": 2,
+      "first_completed_request_has_index": true,
+      "quickstart_read_calls": 0,
+      "root_request_count": 160,
+      "saved_source_uses_dsl": false,
+      "session_ids": [
+        "ses_f5dc20e0fffeFdu35d2lffBpD9"
+      ],
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "cbebaa4b",
+      "tool_calls": 8,
+      "training_verifier_exit": 1,
+      "training_verifier_output": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining verification failed\n"
+    },
+    {
+      "dsl_in_tool_arguments": 0,
+      "first_completed_request_has_index": true,
+      "quickstart_read_calls": 0,
+      "root_request_count": 21,
+      "saved_source_uses_dsl": false,
+      "session_ids": [
+        "ses_f5dc21615ffef6TQYY382IeVj4"
+      ],
+      "solver_sha256": "ae6423c44a6f2474ec225083d760af9b745fa7e8d26e5704daacf69fa5fc0364",
+      "task_id": "80a900e0",
+      "tool_calls": 8,
+      "training_verifier_exit": 0,
+      "training_verifier_output": "ALL 2 training pairs: PASSED\nTRAINING_ONLY_VERIFICATION=true\nNo test input was executed.\n"
+    },
+    {
+      "dsl_in_tool_arguments": 1,
+      "first_completed_request_has_index": true,
+      "quickstart_read_calls": 0,
+      "root_request_count": 366,
+      "saved_source_uses_dsl": false,
+      "session_ids": [
+        "ses_f5dc211ebffeccdTaov2nw8qYP"
+      ],
+      "solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "task_id": "7b0280bc",
+      "tool_calls": 8,
+      "training_verifier_exit": 1,
+      "training_verifier_output": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining verification failed\n"
+    },
+    {
+      "dsl_in_tool_arguments": 0,
+      "first_completed_request_has_index": true,
+      "quickstart_read_calls": 0,
+      "root_request_count": 23,
+      "saved_source_uses_dsl": false,
+      "session_ids": [
+        "ses_f5dc214fdffeercO308Z5OoVTD"
+      ],
+      "solver_sha256": "34499e13489ed056bab1e3df6aff748e4540526dc30edcd7f4ac0c2009ceb0d8",
+      "task_id": "58f5dbd5",
+      "tool_calls": 8,
+      "training_verifier_exit": 0,
+      "training_verifier_output": "ALL 3 training pairs: PASSED\nTRAINING_ONLY_VERIFICATION=true\nNo test input was executed.\n"
+    }
+  ],
+  "query_count": 9,
+  "request_count": 870,
+  "requests_with_index": 66,
+  "returned_tasks": 4,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_index_six_20260914_v1",
+  "schema": "opencode-dsl-index-six-terminal-v1",
+  "scope_note": "Six-task exposed mechanism pilot at at most six-way concurrency; not a full30 score comparison.",
+  "sealed_utc": "2026-09-15T00:23:32.756120+00:00",
+  "status": "budget_censored",
+  "task_count": 6,
+  "task_first_completed_requests_with_index": 6,
+  "task_rows": [
+    {
+      "complete": true,
+      "query_count": 2,
+      "task_id": "38007db0",
+      "top1_hits": 2,
+      "top2_hits": 2
+    },
+    {
+      "complete": true,
+      "query_count": 2,
+      "task_id": "cbebaa4b",
+      "top1_hits": 0,
+      "top2_hits": 0
+    },
+    {
+      "complete": true,
+      "query_count": 1,
+      "task_id": "80a900e0",
+      "top1_hits": 0,
+      "top2_hits": 0
+    },
+    {
+      "complete": false,
+      "query_count": 2,
+      "task_id": "446ef5d2",
+      "top1_hits": 0,
+      "top2_hits": 0
+    },
+    {
+      "complete": true,
+      "query_count": 1,
+      "task_id": "58f5dbd5",
+      "top1_hits": 1,
+      "top2_hits": 1
+    },
+    {
+      "complete": false,
+      "query_count": 1,
+      "task_id": "7b0280bc",
+      "top1_hits": 0,
+      "top2_hits": 0
+    }
+  ],
+  "tasks_reading_quickstart": 0,
+  "tasks_saving_dsl_source": 0,
+  "tasks_training_verified_at_terminal": 3,
+  "tasks_using_dsl_in_tool_arguments": 2,
+  "top1_hits": 3,
+  "top2_hits": 3
+}

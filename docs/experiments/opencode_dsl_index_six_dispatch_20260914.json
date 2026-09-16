@@ -1,0 +1,15 @@
+{
+  "budget_seconds": 3600.0,
+  "bundle_plan_sha256": "bf2587b12f8424a6db2c280844008c10c3575a58351dc8809f97fb707ab3a206",
+  "charged_started_unix": 1789428062.0474415,
+  "dashboard_query_count": 9,
+  "dashboard_verified_status": "running",
+  "local_observer_unit": "arc-generic-dsl-index-six-observer-20260914-v1.service",
+  "local_observer_verified_active": true,
+  "query_labels_deployed": false,
+  "recorded_utc": "2026-09-14T23:28:49.882914+00:00",
+  "remote_unit": "arc-c15-generic-dsl-index-six-20260914-v1.service",
+  "remote_unit_verified_active": true,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_index_six_20260914_v1",
+  "schema": "opencode-dsl-index-six-dispatch-v1"
+}

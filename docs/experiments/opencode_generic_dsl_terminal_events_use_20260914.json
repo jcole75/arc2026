@@ -1,0 +1,1075 @@
+{
+  "archive": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1_trace_archive/scratch",
+  "caveat": "Counts only saved tool arguments and final solver imports. It does not read all reasoning/outputs, establish whether attempted calls succeeded, or infer that missing task work was impossible.",
+  "completed_scratch_tasks": 11,
+  "dsl_source_argument_calls": 1,
+  "non_task_fixture_directories": 1,
+  "quickstart_argument_calls": 5,
+  "rows": [
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 125100,
+        "completed_or_error_tool_calls": 18,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "28ccae8ffcef3225e1991433629aa3d23ed0adae88f962bc097bce2101d64bac"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "d692564fc837976020f1621618de380838198382dcd5da16b0ff42b419097bfb",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 125100,
+          "completed_or_error_tool_calls": 18,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "28ccae8ffcef3225e1991433629aa3d23ed0adae88f962bc097bce2101d64bac"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 30277,
+          "completed_or_error_tool_calls": 4,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "681770e01fb25e15aaf437fb18e918f1a91cf42050fc438dc7aff68d5d696cb8"
+        },
+        "solver.events.jsonl": {
+          "bytes": 40444,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "4331beab36698b183c8cc30efde80fd528d534b54115db135009df6608b6f880"
+        }
+      },
+      "task_id": "135a2760"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 43921,
+        "completed_or_error_tool_calls": 7,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "02360551cdcdc025abbdd2a2d1e8b1d4f395456ee2a9ffe5afdb2e0a17558173"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "1c30dad6f7cc8be62aff0b0cc43c459b2eceb53c8fab2e3702d8b052310d92c3",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 43921,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "02360551cdcdc025abbdd2a2d1e8b1d4f395456ee2a9ffe5afdb2e0a17558173"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 25459,
+          "completed_or_error_tool_calls": 6,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "9f2d8bef24f4fa4ef3bbb560c3438643742afa6b81e68cd487bcfbe701678cbc"
+        },
+        "solver.events.jsonl": {
+          "bytes": 31362,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "85f6edd406b9aea8e629a41b4d1f1e78df8ad0f4d68690f29ac9489a58055870"
+        }
+      },
+      "task_id": "136b0064"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 8693,
+        "completed_or_error_tool_calls": 2,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "ce547661da43963596309ab0378116b7f1ebd5e68a48c8a4a207fa1c486a902e"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "604e17e35a09f0500f22d28e332888ba686234ec3a8a3607a38869bc9ac6f184",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 8693,
+          "completed_or_error_tool_calls": 2,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "ce547661da43963596309ab0378116b7f1ebd5e68a48c8a4a207fa1c486a902e"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 5234,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "b85a9648166036d4e7191706cc076dbb953afb4c57ec0207c5d0dcad7edad20f"
+        },
+        "solver.events.jsonl": {
+          "bytes": 57884,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "7ca4317bef5161109fe355fae124989eccdd4ea938bb620adc9283d69b47f53c"
+        }
+      },
+      "task_id": "247ef758"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 1414467,
+        "completed_or_error_tool_calls": 420,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 1,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 2,
+        "sha256": "0961eca34bec8e072d49e3b24abe83e8f6741938f61fca897f54baf18e55370e"
+      },
+      "quickstart_argument_calls": 2,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 1414467,
+          "completed_or_error_tool_calls": 420,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 1,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 2,
+          "sha256": "0961eca34bec8e072d49e3b24abe83e8f6741938f61fca897f54baf18e55370e"
+        },
+        "solver.events.jsonl": {
+          "bytes": 29250,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "fd474504d7803879dd1ed293f8f0ff54d3a1de94d89aef1aaf5b2d086413757a"
+        }
+      },
+      "task_id": "269e22fb"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 249936,
+        "completed_or_error_tool_calls": 71,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "051ef98c570bde765a1f0faad87db7ef41767ac0da44db7374133263e3993dc1"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 249936,
+          "completed_or_error_tool_calls": 71,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "051ef98c570bde765a1f0faad87db7ef41767ac0da44db7374133263e3993dc1"
+        },
+        "solver.events.jsonl": {
+          "bytes": 36184,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "dde16e5c1d16803711c444528cee63edce844abef5b69bf9431422aa44f4518f"
+        }
+      },
+      "task_id": "271d71e2"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 852698,
+        "completed_or_error_tool_calls": 217,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "3b01c6a132463497e5ad8dc82fe2c8b60ecfaab414d44fbc1913b9f68c436a8e"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 852698,
+          "completed_or_error_tool_calls": 217,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "3b01c6a132463497e5ad8dc82fe2c8b60ecfaab414d44fbc1913b9f68c436a8e"
+        },
+        "solver.events.jsonl": {
+          "bytes": 46524,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "4bd271d2f4664c6327a5781cf11c2764da4e70fff55d639494f205d738d14f64"
+        }
+      },
+      "task_id": "31f7f899"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 0,
+        "completed_or_error_tool_calls": 0,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 0,
+          "completed_or_error_tool_calls": 0,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "solver.events.jsonl": {
+          "bytes": 50215,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "f9724d2b206ade486ba5c6b224e766836169e6d401ee5b7b6c611a767a99fa03"
+        }
+      },
+      "task_id": "35ab12c3"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 36914,
+        "completed_or_error_tool_calls": 7,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "1089db9a37021c16d892ee4695b11bb6b25db4d58d89d2f17b0c17f91313096e"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "02d0f14aebcd2986c5f2429f433873cbbd1d8f80a9ba929653a24d34ffc0a468",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 36914,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "1089db9a37021c16d892ee4695b11bb6b25db4d58d89d2f17b0c17f91313096e"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 3160,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "75b1b66494e7163ce76d3bf578fb19c6817c6225a4864b8feb61029906b52348"
+        },
+        "solver.events.jsonl": {
+          "bytes": 46376,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "66cf0b3e842752545eb9de2de3cfc20b1319f1bbb0a357779e27a78b69cae4bb"
+        }
+      },
+      "task_id": "38007db0"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 33867,
+        "completed_or_error_tool_calls": 6,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "5273a6b4345aefd290c020ccfde156e67008c17ef21d063a42682f0b0ae3832b"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "02d5033bb794cb69af78b4bf732beab659a3f84bd381a08f3004ad3c9a2ceb93",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 33867,
+          "completed_or_error_tool_calls": 6,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "5273a6b4345aefd290c020ccfde156e67008c17ef21d063a42682f0b0ae3832b"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 115813,
+          "completed_or_error_tool_calls": 19,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "b4a90bd2d4d706ae90086c99c64c29034dd3cb724fc56d28f627e6bfb55654b5"
+        },
+        "solver.events.jsonl": {
+          "bytes": 45826,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "16524f9e43e5c8bf7dc145226c4b750390e3d42b69db78a22eb4465d410d3335"
+        }
+      },
+      "task_id": "446ef5d2"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 45526,
+        "completed_or_error_tool_calls": 9,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "5a51192de4de0b2ee4b96739d34454e9d4b4dda47c6e9044defd3e6c5d75c43a"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "07d98e534f657529813a0dd8363b9e0d244d098e44ac45d0f118209616087a34",
+      "stages": {
+        "solver.events.jsonl": {
+          "bytes": 45526,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "5a51192de4de0b2ee4b96739d34454e9d4b4dda47c6e9044defd3e6c5d75c43a"
+        }
+      },
+      "task_id": "45a5af55"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 27664,
+        "completed_or_error_tool_calls": 6,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "9953164bf865a1f1a17db6fde48f41ccb25b6cb39ca8667b6b8d06e91dcdb62d"
+      },
+      "quickstart_argument_calls": 1,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 27664,
+          "completed_or_error_tool_calls": 6,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "9953164bf865a1f1a17db6fde48f41ccb25b6cb39ca8667b6b8d06e91dcdb62d"
+        },
+        "solver.events.jsonl": {
+          "bytes": 37506,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 1,
+          "sha256": "c583282a227c9a9f246343aea1ab0348054596e01264be37663a493485b5c143"
+        }
+      },
+      "task_id": "4c3d4a41"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 105334,
+        "completed_or_error_tool_calls": 14,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "b75f3bed6ce83c86c38a45bd9ebc3a8168f77e0e73de1267a8d690dcccc56fe7"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "0ae62e5b41c71a90c1ccbcf4add59c56748c3979de0c2ab129b6b4c17bef4ce5",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 105334,
+          "completed_or_error_tool_calls": 14,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "b75f3bed6ce83c86c38a45bd9ebc3a8168f77e0e73de1267a8d690dcccc56fe7"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 4887,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "29817ca854fbe0848179980e5bcec447d602d9b855256c9fed618d83f8d6694b"
+        },
+        "solver.events.jsonl": {
+          "bytes": 35404,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "1b3d1804aa82d57f7243d79fdd7879226e7db27a65cdd99ceede91b391f63697"
+        }
+      },
+      "task_id": "53fb4810"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 52452,
+        "completed_or_error_tool_calls": 9,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "8fef8f0a7c575e75e6365aad31888b44a8168ea9e5e3b1f514c6cc7295960b1d"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "a523b2200f9d9d1b680b5f33778d7dbc4621141129b9f1d33c6c653b5588924b",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 52452,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "8fef8f0a7c575e75e6365aad31888b44a8168ea9e5e3b1f514c6cc7295960b1d"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 5089,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "827e5c0eab1cee6060500e26e363af172f6d2a1402226be658679455b7088b5c"
+        },
+        "solver.events.jsonl": {
+          "bytes": 31966,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "f6fe16016bf79030725dbfa72078a8658de914ff41a9fdf75240127346a817f4"
+        }
+      },
+      "task_id": "58f5dbd5"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 1010546,
+        "completed_or_error_tool_calls": 143,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "403f828cde24e93341ba65fbc4aa33069055ecc97f0ddb7860aac0d94334bf18"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 1010546,
+          "completed_or_error_tool_calls": 143,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "403f828cde24e93341ba65fbc4aa33069055ecc97f0ddb7860aac0d94334bf18"
+        },
+        "solver.events.jsonl": {
+          "bytes": 39830,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "1ff35094abc8344c2cbb7ea693647d8a220c9c0caeb2d7a58d5dc442f0b777a3"
+        }
+      },
+      "task_id": "62593bfd"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 170326,
+        "completed_or_error_tool_calls": 22,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "e10a22fa184b7ebf3e7f05fe2ef82e61f0901f5231a44366a63c1e79b2064650"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "95f590860edce2ef10c90671b03a49f698c797a341b92648e7624d498d56b49b",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 170326,
+          "completed_or_error_tool_calls": 22,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "e10a22fa184b7ebf3e7f05fe2ef82e61f0901f5231a44366a63c1e79b2064650"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 2940,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "a06e35872dca51d2598719c91c5ab8b297844f44b58a39950008d5c4ea599282"
+        },
+        "solver.events.jsonl": {
+          "bytes": 43020,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "f6ae5b24973b298d66eabdef4628a4e33caf97709f0b63b08c0518240ebaef7b"
+        }
+      },
+      "task_id": "71e489b6"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 897727,
+        "completed_or_error_tool_calls": 116,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "2c9c8ad46ccf93f5f764200a349acbb2459e90768f976f529b4100848475aa73"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 897727,
+          "completed_or_error_tool_calls": 116,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "2c9c8ad46ccf93f5f764200a349acbb2459e90768f976f529b4100848475aa73"
+        },
+        "solver.events.jsonl": {
+          "bytes": 44827,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "8152c0d0f1f6f5eccaf870ce6295ccfbe00852d4b9f8f4f745228b6bcaddbb18"
+        }
+      },
+      "task_id": "7666fa5d"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 41017,
+        "completed_or_error_tool_calls": 7,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "35efe6d28e455570d334b3beae2740f13a640b37982823e0e4088911624e95bf"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "solver.events.jsonl": {
+          "bytes": 41017,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "35efe6d28e455570d334b3beae2740f13a640b37982823e0e4088911624e95bf"
+        }
+      },
+      "task_id": "78332cb0"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 18811,
+        "completed_or_error_tool_calls": 4,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "2ef52bf77ad0aa85135d3417e3aee516b84b2b0f6748dcee8c364d6ed004b282"
+      },
+      "quickstart_argument_calls": 1,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "439cd4e515b9667d0aa6b81133d66cd6da61d0b7394fccc380b2b31364567b14",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 18811,
+          "completed_or_error_tool_calls": 4,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "2ef52bf77ad0aa85135d3417e3aee516b84b2b0f6748dcee8c364d6ed004b282"
+        },
+        "solver.events.jsonl": {
+          "bytes": 52281,
+          "completed_or_error_tool_calls": 10,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 1,
+          "sha256": "32dfca47be045bfc616d8e77ac9859b4a94fcabb4fa59fb2474b90039fca35ba"
+        }
+      },
+      "task_id": "7b5033c1"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 4884,
+        "completed_or_error_tool_calls": 1,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "c106c89e9fee8cc292e565afc8a9bdf2c29f62b85d9dabc35b21708c6ef68b7a"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "b0611643e717b1b9a80552f4f6f6b2cd84312395dff41dc69acc9e814d1fa64a",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 4884,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "c106c89e9fee8cc292e565afc8a9bdf2c29f62b85d9dabc35b21708c6ef68b7a"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 35114,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "53a55676f7b650d8e1d2a0b19da561e9276894a45d960c82e88941a727011fc3"
+        },
+        "solver.events.jsonl": {
+          "bytes": 27810,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "81a9284ddc9d6cb605adff798c7bcd4e127006ff2818b9db76d685ba23a6652f"
+        }
+      },
+      "task_id": "80a900e0"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 377431,
+        "completed_or_error_tool_calls": 84,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "2359999109fe0a6f939cecdcb40b2f3120b1180dbbeb455c5235b84b383bd62e"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 377431,
+          "completed_or_error_tool_calls": 84,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "2359999109fe0a6f939cecdcb40b2f3120b1180dbbeb455c5235b84b383bd62e"
+        },
+        "solver.events.jsonl": {
+          "bytes": 37119,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "7059cd08b0703b094b97c8e2ee24b0bde648f4a72ec0a58f69cb21c6989e4301"
+        }
+      },
+      "task_id": "89565ca0"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 149912,
+        "completed_or_error_tool_calls": 18,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "d66fa3e2e10e47b45da953ea0af6709f0c3502a2f8990e3033204f78c4787825"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "139aa812e6b0e14a85d74113e227a62caa868336972e5e3e0ca5a4c998696c93",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 149912,
+          "completed_or_error_tool_calls": 18,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "d66fa3e2e10e47b45da953ea0af6709f0c3502a2f8990e3033204f78c4787825"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 2813,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "59ea3c5c577d8c3056e562fc756403957d2355bd8ea14890c00b0c25b3718d6b"
+        },
+        "solver.events.jsonl": {
+          "bytes": 32534,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "6d5267d1029125a564afa937c56fa8ad194797e382959db42f5462d2ee394703"
+        }
+      },
+      "task_id": "8b7bacbf"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 50763,
+        "completed_or_error_tool_calls": 7,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "3c5f71e5531d4e83365b90c3d28127f85b6df4cc51d552439571e1545a9a555d"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "15d3a82dc1527dcf2276d14c354fd8f816e1d9fc02e92ea22455213654782ff4",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 50763,
+          "completed_or_error_tool_calls": 7,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "3c5f71e5531d4e83365b90c3d28127f85b6df4cc51d552439571e1545a9a555d"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 28747,
+          "completed_or_error_tool_calls": 6,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "f47210b341a32576f7593c6179d62783343e80a13768e1e5f2fcd36eeb594a34"
+        },
+        "solver.events.jsonl": {
+          "bytes": 35557,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "7d8ce45434e3e13e6561693bdd45500f858a92cc873be2c8ac2daabac94317ab"
+        }
+      },
+      "task_id": "a395ee82"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 189001,
+        "completed_or_error_tool_calls": 29,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "c3ea9860e272028f9b386c40f30b992cf7b523dc33910ee6b618be0537b1d11f"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "790323756c324b0f54bf4d51421e4778376c70bb2dddcfffa02de596ada2b0ea",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 189001,
+          "completed_or_error_tool_calls": 29,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "c3ea9860e272028f9b386c40f30b992cf7b523dc33910ee6b618be0537b1d11f"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 20528,
+          "completed_or_error_tool_calls": 5,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "9f02f2fe4d927ac125e9c0f243e5e94a1f7b5311351db0333871cfdcd0a6bdea"
+        },
+        "solver.events.jsonl": {
+          "bytes": 31735,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "5698730c70ce175f64bcbdae5d9fec474ba91eed9d0e97cb7d5393c934234f8f"
+        }
+      },
+      "task_id": "c7f57c3e"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 312594,
+        "completed_or_error_tool_calls": 32,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "b1c51a7d575e3c6cf1bd16a90136bccb3e5904994bbcb8ed1881bbfb293c8eaa"
+      },
+      "quickstart_argument_calls": 1,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "475af3e698b2f73fbf295e78343fcc8d2228e2b10dca7dbfb71624e8ea7ba8cc",
+      "stages": {
+        "first_candidate_thinking_repair.events.jsonl": {
+          "bytes": 312594,
+          "completed_or_error_tool_calls": 32,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "b1c51a7d575e3c6cf1bd16a90136bccb3e5904994bbcb8ed1881bbfb293c8eaa"
+        },
+        "no_write_rescue.events.jsonl": {
+          "bytes": 5308,
+          "completed_or_error_tool_calls": 1,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "053e85d0c3805fc6eadb1dabd59db3aed7443315e9fc2b929cb0cecab5f6452f"
+        },
+        "solver.events.jsonl": {
+          "bytes": 54347,
+          "completed_or_error_tool_calls": 11,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 1,
+          "sha256": "65f3710361ddacb8b788943da4425c518ea1b6fd45e90244ff91317432dcfb25"
+        }
+      },
+      "task_id": "cbebaa4b"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": true,
+      "opencode_event_alias": {
+        "bytes": 61039,
+        "completed_or_error_tool_calls": 9,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "1fbf98e8004ad6a46d0d03be1abeef3fe187f45835350175afeef6b5d5cda156"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "91e44be7449804c7efaa490b4edc768486a7d5c34903566ea8073486fbd2f235",
+      "stages": {
+        "solver.events.jsonl": {
+          "bytes": 61039,
+          "completed_or_error_tool_calls": 9,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "1fbf98e8004ad6a46d0d03be1abeef3fe187f45835350175afeef6b5d5cda156"
+        }
+      },
+      "task_id": "d35bdbdc"
+    },
+    {
+      "any_dsl_import_argument": false,
+      "complete": false,
+      "opencode_event_alias": {
+        "bytes": 758481,
+        "completed_or_error_tool_calls": 272,
+        "dsl_import_argument_calls": 0,
+        "dsl_source_argument_calls": 0,
+        "json_parse_errors": 0,
+        "quickstart_argument_calls": 0,
+        "sha256": "05e928dfbb7e872cced60e4e98226a38a77372d19d9674ce31ecf866015a57b4"
+      },
+      "quickstart_argument_calls": 0,
+      "solver_imports_dsl": false,
+      "solver_source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "stages": {
+        "no_write_rescue.events.jsonl": {
+          "bytes": 758481,
+          "completed_or_error_tool_calls": 272,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "05e928dfbb7e872cced60e4e98226a38a77372d19d9674ce31ecf866015a57b4"
+        },
+        "solver.events.jsonl": {
+          "bytes": 34548,
+          "completed_or_error_tool_calls": 8,
+          "dsl_import_argument_calls": 0,
+          "dsl_source_argument_calls": 0,
+          "json_parse_errors": 0,
+          "quickstart_argument_calls": 0,
+          "sha256": "f07b1d30172357ba2803dc2aa172557b27f9433d057c05e0a49c6bb59a3ad952"
+        }
+      },
+      "task_id": "da515329"
+    }
+  ],
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1",
+  "schema": "opencode-generic-dsl-terminal-event-structure-v1",
+  "scratch_tasks": 26,
+  "scratch_tasks_with_dsl_import_attempt": 0,
+  "scratch_tasks_with_solver_dsl_import": 0,
+  "stage_event_counts": {
+    "first_candidate_thinking_repair.events.jsonl": 13,
+    "no_write_rescue.events.jsonl": 23,
+    "solver.events.jsonl": 26
+  },
+  "status": "read_only_structural_scan_not_full_trace_audit",
+  "task_count": 30,
+  "unfinished_scratch_tasks": 15
+}

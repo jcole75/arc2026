@@ -1,0 +1,39 @@
+{
+  "schema": "opencode-generic-dsl-terminal-trace-inventory-interim-v1",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1",
+  "source": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1",
+  "terminal_status": "budget_censored",
+  "http_capture": {
+    "request_directories": 1827,
+    "request_body_files": 1827,
+    "request_json_files": 1827,
+    "response_body_files": 1777,
+    "response_body_partial_files": 50,
+    "result_json_files": 1819,
+    "missing_result_count": 8,
+    "missing_result_sequences": [1189, 1574, 1678, 1716, 1752, 1819, 1823, 1826],
+    "request_body_bytes": 134134099,
+    "response_body_bytes": 174143197,
+    "response_body_partial_bytes": 6858562,
+    "result_json_bytes": 973207
+  },
+  "scratch": {
+    "directories": 27,
+    "task_scratch_workspaces": 26,
+    "non_task_fixture_directories": 1,
+    "stage_event_file_counts": {
+      "first_candidate_thinking_repair.events.jsonl": 13,
+      "no_write_rescue.events.jsonl": 23,
+      "opencode.events.jsonl": 26,
+      "solver.events.jsonl": 26
+    },
+    "stage_event_file_bytes": {
+      "first_candidate_thinking_repair.events.jsonl": 1283761,
+      "no_write_rescue.events.jsonl": 5893130,
+      "opencode.events.jsonl": 7039104,
+      "solver.events.jsonl": 1070131
+    }
+  },
+  "scope": "Read-only remote directory and file-size inventory after authoritative user-systemd terminal state. No capture content or file hash audited here.",
+  "coverage_gap": "Every unique root/helper request and response, eight missing results, 50 partial response files, and every stage event log still require sequential content audit and hashes. Scratch directory presence does not prove a completed task."
+}

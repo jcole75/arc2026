@@ -1,0 +1,135 @@
+{
+  "completed_task_delta": -1,
+  "control": {
+    "actual_elapsed_seconds": 3722.579917907715,
+    "complete_tasks": 12,
+    "frozen_policy_sha256": "20dc8ef7b2efd66b74d8891915df386262c894fe908d13d72e08b46c70ca20bb",
+    "job_order": null,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1",
+    "sources": {
+      "budget_sha256": "b9c606f74c51fd59e32bef51534e0f61afebc7ef46c1c349ca77892b0346772f",
+      "canonical_submission_sha256": "a8368a036644a40896b570a269571a697acfd3efdae99049753d563a54afc5c9",
+      "curve_sha256": "c67164be4250ef56a751d00b4dbd0f9e6bb1c6dc6fa4bdfa66ba468974800ae2",
+      "plan_sha256": "827dcca2a1045ba3d3a41443c63a039f664319c36f5902e5697bde4e57d3355e",
+      "score_sha256": "8e3ae07f4165553a45adee7dde74856f889230a590f95f979baa412378853a26",
+      "sealed_files": {
+        "records.json": "c5626d854c4e26c60744443d4fc2b9f0bf67dc0941fba613a6776b551996b7ba",
+        "submission.json": "68187a87eacd143dc828d7bf67555db90f32f14df65092e81963e49c7ad2a654"
+      }
+    },
+    "strict_plan_sha256": "203b9793fb2d61dcb78854cc7af87375ef40bbc9ab57f64eaccceb443a6416e2",
+    "top1_hits": 9,
+    "top2_hits": 9
+  },
+  "control_score_threshold": 9,
+  "control_threshold_time_bound": {
+    "after_seconds": 3066.6607530117035,
+    "by_seconds": 3599.495857000351
+  },
+  "dsl_import_calls": 0,
+  "dsl_source_reads": 0,
+  "interpretation_limit": "One stochastic exposed-panel comparison cannot isolate a causal quality gain. A score change on tasks that never imported the library is not evidence of a primitive-use benefit. Audit all root/helper traces and replicate before promotion.",
+  "quickstart_reads": 2,
+  "schema": "opencode-optional-generic-dsl-terminal-v1",
+  "status": "single_exposed_seed_diagnostic_not_approval",
+  "task_deltas": [
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "135a2760",
+      "treatment_complete": true,
+      "treatment_hits": 1
+    },
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "136b0064",
+      "treatment_complete": true,
+      "treatment_hits": 1
+    },
+    {
+      "control_complete": true,
+      "control_hits": 2,
+      "task_id": "269e22fb",
+      "treatment_complete": false,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 0,
+      "task_id": "31f7f899",
+      "treatment_complete": false,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 1,
+      "task_id": "7666fa5d",
+      "treatment_complete": false,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 0,
+      "task_id": "78332cb0",
+      "treatment_complete": false,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": true,
+      "control_hits": 0,
+      "task_id": "80a900e0",
+      "treatment_complete": true,
+      "treatment_hits": 1
+    },
+    {
+      "control_complete": true,
+      "control_hits": 0,
+      "task_id": "c7f57c3e",
+      "treatment_complete": false,
+      "treatment_hits": 0
+    },
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "cbebaa4b",
+      "treatment_complete": true,
+      "treatment_hits": 2
+    },
+    {
+      "control_complete": false,
+      "control_hits": 0,
+      "task_id": "d35bdbdc",
+      "treatment_complete": true,
+      "treatment_hits": 0
+    }
+  ],
+  "tasks_with_actual_dsl_use": 0,
+  "terminal_usage_audit_sha256": "10702c8e6005b576759e147299e5a5a6f035e0ea5c126887730eb91400642a1b",
+  "top2_hit_delta": 2,
+  "treatment": {
+    "actual_elapsed_seconds": 3603.7328538894653,
+    "complete_tasks": 11,
+    "frozen_policy_sha256": "20dc8ef7b2efd66b74d8891915df386262c894fe908d13d72e08b46c70ca20bb",
+    "job_order": null,
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1",
+    "sources": {
+      "budget_sha256": "adf8733b6f618d33bc0db7c6e54e339d673eaf3cfce02f12cff8b61396b95d19",
+      "canonical_submission_sha256": "b84b9e69d2c73fc04c8b678159b561c6e5698267ba925aa766dc59fee085ac6c",
+      "curve_sha256": "f376d058063dcc65f766fa377ef3c7c669b1653de0c89beab4b761dfc1ec7a28",
+      "plan_sha256": "a52994bc1de13a0522d76313635bc6289eaaa1ff39638d8269e606f0bda3bc3a",
+      "score_sha256": "1277464ca939081045b5390219a168be2d5718591b48df34d371878bb67158f5",
+      "sealed_files": {
+        "records.json": "d92cc433b94d044de5556337b5a6d6b3f6e7ee312bdfdcbdd13c283377298f28",
+        "submission.json": "7faaaf37d0d3732c42fb04d0696182dafba0ec78b917bb68af8c8028a91a17d1"
+      }
+    },
+    "strict_plan_sha256": "1890f63dfbae58dadf2343dc32f14e01490f6c2ab41f1def5734e2275f1eb9f2",
+    "top1_hits": 11,
+    "top2_hits": 11
+  },
+  "treatment_threshold_time_bound": {
+    "after_seconds": 2480.578711748123,
+    "by_seconds": 2988.3114008903503
+  }
+}

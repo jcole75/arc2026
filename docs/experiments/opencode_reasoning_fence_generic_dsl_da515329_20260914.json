@@ -1,0 +1,8 @@
+{
+  "schema": "opencode-reasoning-code-fence-training-replay-v1",
+  "scratch": "/media/jcole75/8T/arc2026-runs/opencode_generic_dsl_no_write_db_audit_20260914/scratch_da515329",
+  "database_sha256": "a029d31cb31e74204874ecfa1f31be364146c99b349b1a620dd99b51b8971b68",
+  "database_wal_sha256": "59ba461e9ff6e3accfe1e57c6efe6fe2e4d8f27bf873bc6160da8d20b62af1b1",
+  "candidates": [],
+  "note": "Offline audit only. Tests receive training pairs only; no query is executed."
+}

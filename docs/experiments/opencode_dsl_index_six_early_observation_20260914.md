@@ -1,0 +1,7 @@
+# DSL-index six-task pilot: live mechanism check
+
+This is a live, provisional observation, not a sealed result or a full30 score comparison. The run is `opencode_rlm27_ctx65k_n30_c15_generic_dsl_index_six_20260914_v1`; dispatch and charged-clock details are in `opencode_dsl_index_six_dispatch_20260914.json`. The GH200 unit and local scoring observer were both active at inspection. The vLLM startup health check became ready about 293 seconds into the charged clock.
+
+At the first request audit, all 43 then-present model-facing captured request bodies contained the exact distinctive `Generic ARC-DSL primitive index` heading. Six task scratch directories existed. The model-authored training REPL journal for `cbebaa4b` contained two executed snippets importing `arc_dsl_bridge` and `dsl` and calling `dsl.objects`; the other five journals had no such imports in their then-present snippets. This proves early exposure and at least one actual use of the DSL interface. It does **not** yet prove a training pass, a saved solver using the DSL, or an incremental query solve. A staged quickstart file alone was not counted as use.
+
+The dashboard showed the pilot as running with six admitted tasks and nine query outputs; host-only scoring had zero returned groups at this snapshot. Final mechanism and score decisions require terminal receipts and a chronological per-task audit. Request counts and journal counts here are point-in-time observations that will change while the run proceeds.

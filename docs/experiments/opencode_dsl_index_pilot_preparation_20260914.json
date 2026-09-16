@@ -1,0 +1,19 @@
+{
+  "baseline_hint_characters": 265,
+  "changed_files": [
+    "PLAN.json",
+    "SHA256SUMS",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py"
+  ],
+  "generation_argv_differs_only_in_run_id_paths": true,
+  "generation_argv_length": 63,
+  "index_hint_characters": 1391,
+  "index_sha256": "4550598bd1427de924081421b786ef30a57db7c5c891bec448f53ba5b18ee74b",
+  "pilot_manifest_sha256": "22762fa79c5145882d1bcb1a9f4b933780edbb9e08ba6c48ddaabd037d2e6d99",
+  "query_labels_deployed": false,
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_index_pilot_20260914_v1",
+  "schema": "opencode-dsl-index-pilot-preparation-v1",
+  "source_manifest_sha256": "e3da8b4fcc5298536979a8b699eb13b7ffecb0ec0f2c1e1adb5ec8e366d52ff3",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_generic_dsl_20260914_v1",
+  "status": "prepared_not_dispatched_or_scored"
+}

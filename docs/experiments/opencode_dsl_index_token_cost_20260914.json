@@ -1,0 +1,15 @@
+{
+  "actual_full_chat_tokens": 4338,
+  "baseline_hint_source_first_request_body_sha256": "094eb89b0bc95404e153afc712ac5cfa986b00e9006396f34be88aac03a23c8f",
+  "baseline_suffix_characters_including_transport_quote": 266,
+  "incremental_tokens_per_first_request": 319,
+  "index_suffix_characters_including_transport_quote": 1392,
+  "interpretation": "Input-token cost for first message; repeated context and completed-request totals require separate audit. This is no claim of score gain.",
+  "model_id": "qwen38-nvfp4",
+  "observed_utc": "2026-09-15T00:03:44.310527+00:00",
+  "pilot_first_request_body_sha256": "2456f400e2383926c35656727dbfd103da0f05e95d182df0caa5f50ac4fd9913",
+  "same_prompt_with_baseline_hint_tokens": 4019,
+  "schema": "opencode-dsl-index-actual-token-delta-v1",
+  "scope": "first captured pilot messages with and without only the DSL hint suffix; same board and other messages; tools not submitted to tokenize endpoint",
+  "tokenizer_endpoint": "GH200 live vLLM /tokenize"
+}

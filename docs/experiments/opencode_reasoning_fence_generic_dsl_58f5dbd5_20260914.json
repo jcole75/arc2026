@@ -1,0 +1,26 @@
+{
+  "schema": "opencode-reasoning-code-fence-training-replay-v1",
+  "scratch": "/media/jcole75/8T/arc2026-runs/opencode_generic_dsl_no_write_db_audit_20260914/scratch_58f5dbd5",
+  "database_sha256": "b624573266c54c65df98885ef4f521bf9849b7470c755d91c9aab0d669af82e5",
+  "database_wal_sha256": "4b3b67efeedc3c46ce20a3d880ec44f92a9c6c6c604cce0975548e83482de8f8",
+  "candidates": [
+    {
+      "part_id": "prt_09f01ed7700151Qta3WZrUOTQB",
+      "fence_index": 65,
+      "part_created_unix": 1789374098.807,
+      "part_updated_unix": 1789374536.729,
+      "source_sha256": "35eb80718d366db80d9ed59b44f785463e00a298047f264e8ee95b2501bdbc4e",
+      "source_characters": 2343,
+      "parse_error": null,
+      "training_replay": {
+        "exit_code": 1,
+        "stdout": "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR TypeError: grid must be a list/tuple, got NoneType\ntraining pair 1: ERROR TypeError: grid must be a list/tuple, got NoneType\ntraining pair 2: ERROR TypeError: grid must be a list/tuple, got NoneType\n",
+        "stderr": "training verification failed\n",
+        "training_only": true,
+        "train_pair_count": 3,
+        "tests_sha256": "293fca26955e44e7afa25dc0f671e624000f6132fa849e5078e2810b13395e09"
+      }
+    }
+  ],
+  "note": "Offline audit only. Tests receive training pairs only; no query is executed."
+}
