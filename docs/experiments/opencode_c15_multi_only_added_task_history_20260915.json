@@ -1,0 +1,202 @@
+{
+  "added_task_count": 18,
+  "generated_unix": 1789495429.710334,
+  "interpretation": "The label-free panel was already frozen and queued before this audit. Prior outcomes show cohort risk but do not alter task membership or live scheduling. Repeated task-run observations are correlated and do not estimate independent task success probability.",
+  "matched_full_rescue_on_history": {
+    "censored_task_observations": 14,
+    "panel_task_observations": 18,
+    "returned_query_opportunities": 8,
+    "returned_task_observations": 4,
+    "run_ids": [
+      "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1",
+      "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1"
+    ],
+    "top2_correct_outputs": 5
+  },
+  "preparation_sha256": "1cfdba05e8cb27e80c3330c3ea6a7e8a303c4d1d162b6a62b7f6cd2613c60ca7",
+  "prior_censored_task_observations": 19,
+  "prior_returned_query_opportunities": 54,
+  "prior_returned_task_observations": 26,
+  "prior_terminal_panel_task_observations": 45,
+  "prior_top2_correct_outputs": 8,
+  "query_labels_deployed": false,
+  "rows": [
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "1ae2feb7"
+    },
+    {
+      "prior_censored_observations": 3,
+      "prior_returned_observations": 2,
+      "prior_returned_query_opportunities": 6,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "b6f77b65"
+    },
+    {
+      "prior_censored_observations": 1,
+      "prior_returned_observations": 4,
+      "prior_returned_query_opportunities": 8,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 2,
+      "task_id": "13e47133"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "142ca369"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "16de56c4"
+    },
+    {
+      "prior_censored_observations": 3,
+      "prior_returned_observations": 2,
+      "prior_returned_query_opportunities": 4,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "195c6913"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "20270e3b"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "20a9e565"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "21897d95"
+    },
+    {
+      "prior_censored_observations": 1,
+      "prior_returned_observations": 4,
+      "prior_returned_query_opportunities": 8,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "221dfab4"
+    },
+    {
+      "prior_censored_observations": 3,
+      "prior_returned_observations": 2,
+      "prior_returned_query_opportunities": 4,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "2d0172a1"
+    },
+    {
+      "prior_censored_observations": 3,
+      "prior_returned_observations": 2,
+      "prior_returned_query_opportunities": 4,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "36a08778"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "3a25b0d8"
+    },
+    {
+      "prior_censored_observations": 3,
+      "prior_returned_observations": 2,
+      "prior_returned_query_opportunities": 4,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "3e6067c3"
+    },
+    {
+      "prior_censored_observations": 1,
+      "prior_returned_observations": 4,
+      "prior_returned_query_opportunities": 8,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 4,
+      "task_id": "4a21e3da"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "4c7dc4dd"
+    },
+    {
+      "prior_censored_observations": 0,
+      "prior_returned_observations": 0,
+      "prior_returned_query_opportunities": 0,
+      "prior_terminal_panel_appearances": 0,
+      "prior_top2_correct_outputs": 0,
+      "task_id": "4e34c42c"
+    },
+    {
+      "prior_censored_observations": 1,
+      "prior_returned_observations": 4,
+      "prior_returned_query_opportunities": 8,
+      "prior_terminal_panel_appearances": 5,
+      "prior_top2_correct_outputs": 2,
+      "task_id": "581f7754"
+    }
+  ],
+  "schema": "opencode-c15-multi-only-added-task-prior-history-v1",
+  "selection_changed_after_history_review": false,
+  "source_runs": [
+    {
+      "host_score_sha256": "56693d5282e39551e3c4322571432dc427262ff8fe17b5b1762bc6de6fec290a",
+      "observer_terminal_sha256": "652e9be6367b056abb7cf47776bfe5d8c5aaedf7cbf2cc67fb643a38f7f6910a",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260917_pair_20260915_v1"
+    },
+    {
+      "host_score_sha256": "6ae96760410fed56d3b98538349e91b16022ce5e8c378ad1d5e867abfb9014d6",
+      "observer_terminal_sha256": "54894455d78e9d677d18b07cc7a3433cfb9b5455a279d584fb6719ba879d637b",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_off_seed20260918_pair_20260915_v1"
+    },
+    {
+      "host_score_sha256": "191460c8f08de6cf5e21eff2c592b698f73c4decfc575fea3c3a514bd46fe751",
+      "observer_terminal_sha256": "b6533d1e938a2c154880ffead378364e67a4651a90493c56d179f3047079f412",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260917_pair_20260915_v1"
+    },
+    {
+      "host_score_sha256": "68423e1815a45f194232cf2fdb3b7d0feb13f2a1f3de7307808afd0ae7fbca06",
+      "observer_terminal_sha256": "fd14fbd1d488ce1b25f4d56740a2df38d147dd36b71f854415aabc8c33230435",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1"
+    },
+    {
+      "host_score_sha256": "0704e2a3fb410c8e9dddbc72730349cae0e201566bc3bd5cb39c8bfea9ac9929",
+      "observer_terminal_sha256": "5e396b34324b1218751cdb801e03a67b83d8954ecf7cc40c9d996bf5dfcda243",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_user_system_prompt_seed20260918_20260915_v1"
+    }
+  ],
+  "status": "frozen_prestart_retrospective_risk_audit",
+  "tasks_with_prior_returned_observations": 9,
+  "tasks_with_prior_terminal_panel_exposure": 9,
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1"
+}

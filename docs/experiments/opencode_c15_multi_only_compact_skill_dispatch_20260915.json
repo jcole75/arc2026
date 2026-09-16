@@ -1,0 +1,15 @@
+{
+  "bundle_manifest_sha256": "5acf4bf4e50d94bab496db8bc3d9e6adb65de03cc13bbda20ebb52b2a1a17474",
+  "compact_arc_skill_sha256": "c540c9b23ccb0ce7238cf875015ebfbb1a0879d536441e0fd1734dcf527b1571",
+  "dispatch": "",
+  "dispatched_unix": 1789501402.4902442,
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "predecessor_state_at_dispatch": "active",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "remote_unit": "arc-c15-multi-only-compact-skill-s18.service",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1",
+  "runtime_max": "infinity",
+  "schema": "opencode-c15-multi-only-compact-skill-dispatch-v1",
+  "status": "queued_behind_live_multi_only_source_not_started_not_scored"
+}

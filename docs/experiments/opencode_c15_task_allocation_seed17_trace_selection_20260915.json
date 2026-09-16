@@ -1,0 +1,99 @@
+{
+  "comparison": "allocation seed 20260917 challenge order versus random order",
+  "created_unix": 1789497633.3788204,
+  "outcome_independent_draw": {
+    "algorithm": "Python random.Random(seed).sample(sorted(panel minus targeted), 2)",
+    "pool": [
+      "135a2760",
+      "136b0064",
+      "247ef758",
+      "271d71e2",
+      "31f7f899",
+      "35ab12c3",
+      "38007db0",
+      "446ef5d2",
+      "45a5af55",
+      "4c3d4a41",
+      "58f5dbd5",
+      "62593bfd",
+      "6ffbe589",
+      "71e489b6",
+      "7666fa5d",
+      "78332cb0",
+      "7b0280bc",
+      "7b5033c1",
+      "80a900e0",
+      "89565ca0",
+      "8b7bacbf",
+      "a395ee82",
+      "c4d067a0",
+      "c7f57c3e",
+      "cbebaa4b",
+      "da515329"
+    ],
+    "scores_or_query_labels_used": false,
+    "seed": 202609150617,
+    "selected_task_ids": [
+      "89565ca0",
+      "7b5033c1"
+    ],
+    "trace_content_used": false
+  },
+  "review_contract": {
+    "declare_missing_or_censored_arm_task_trajectories": true,
+    "first_pass_withholds_host_scores_and_prior_reviewer_narratives": true,
+    "read_each_available_selected_unique_trajectory_fully": true,
+    "required_evidence": [
+      "actual prompt",
+      "chronological raw content and tool trace",
+      "initial and final solver source",
+      "verifier feedback",
+      "settings and relevant caller/source versions"
+    ]
+  },
+  "schema": "opencode-c15-bounded-trace-selection-v1",
+  "selected_task_ids": [
+    "269e22fb",
+    "f931b4a8",
+    "d35bdbdc",
+    "53fb4810",
+    "89565ca0",
+    "7b5033c1"
+  ],
+  "selection_size": 6,
+  "source": {
+    "challenge_manifest": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1_prepared/bundle/task_order_manifest.json",
+    "challenge_manifest_sha256": "5599420289972c90944cad98d223ef16629b8063b814224dfafa035797d8973b",
+    "random_manifest": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1_prepared/bundle/task_order_manifest.json",
+    "random_manifest_sha256": "8500b6e41240d4fe83a81f4e5f63da0161fca64cf4aa5540943473b8a90fe1a6",
+    "records": {
+      "challenge": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/text/pilot/records.json",
+        "sha256": "25818cac24285f1212b472180d0ed9b80907fef13d3b1bcf0af8f81c2075d662"
+      },
+      "random": {
+        "path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1/text/pilot/records.json",
+        "sha256": "472359cdb9bb36b29edcbcfb87bf3fb19550782760edaade3ba27724ca17097a"
+      }
+    }
+  },
+  "status": "selection_frozen_before_selected_trace_content_review",
+  "targeted_cases": [
+    {
+      "reason": "early in challenge order and late in random order; tests the intended admission-order mechanism",
+      "task_id": "269e22fb"
+    },
+    {
+      "reason": "early enough to return in random and near the challenge tail; tests the reverse admission contrast",
+      "task_id": "f931b4a8"
+    },
+    {
+      "reason": "three-query task; tests whether task-level overhead amortizes across additional official outputs",
+      "task_id": "d35bdbdc"
+    },
+    {
+      "reason": "returned in both arms; tests within-task stochastic divergence under matched payloads",
+      "task_id": "53fb4810"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "authoritative_metric_url": "https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/overview/abstract",
+  "challenge17_vs_reverse18_solved_task_overlap": {
+    "challenge_only_count": 5,
+    "reverse_only_count": 5,
+    "shared_count": 9,
+    "shared_task_ids": [
+      "136b0064",
+      "247ef758",
+      "269e22fb",
+      "38007db0",
+      "45a5af55",
+      "53fb4810",
+      "71e489b6",
+      "7b5033c1",
+      "a395ee82"
+    ]
+  },
+  "decision": "preserve_challenge_as_reference; scheduling advantage remains unproven; continue prospective all-multi-test allocation screen",
+  "generated_unix": 1789503120.0364206,
+  "interpretation": [
+    "The 17/43 reverse-random run confirms that near-record output accuracy can recur on another seed.",
+    "It weakens the claim that challenge order alone caused the 18/43 observation.",
+    "It does not estimate a reverse-random ordering effect because the matching seed18 challenge arm was retired unstarted.",
+    "Different solved-task sets show material trajectory stochasticity and diagnostic ensemble complementarity; no multi-pass leaderboard claim follows."
+  ],
+  "metric": "Kaggle-equivalent accuracy is correct task test outputs divided by all task test outputs.",
+  "query_labels_deployed": false,
+  "retired_unstarted_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260918_20260915_v1",
+  "runs": {
+    "challenge_seed17": {
+      "budget_result_sha256": "f0ead46a1eb9dca30d3558e896999cb0b5715da407e8f9bce1c840a7569a39f4",
+      "charged_seconds": 3604.1959483623505,
+      "complete_tasks": 17,
+      "host_score_sha256": "14818e8294aa6fc4dc05f939e6d178f3196829c6bab4332d7d52326ec610257a",
+      "kaggle_equivalent_top2_fraction": 0.4186046511627907,
+      "order": "challenge",
+      "query_count": 43,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1",
+      "seed": 20260917,
+      "task_count": 30,
+      "top1_correct_outputs": 18,
+      "top2_correct_outputs": 18
+    },
+    "random_seed17": {
+      "budget_result_sha256": "79a6a0308d7d634a32e37bc39cda0bbd0d611657a6821e68dbe57b6da49daad5",
+      "charged_seconds": 3604.651315689087,
+      "complete_tasks": 15,
+      "host_score_sha256": "4c1078eab79a16eaae10f46ec1cce7c3ad5e8c9de8c4e88389bb39cef13d9ad5",
+      "kaggle_equivalent_top2_fraction": 0.23255813953488372,
+      "order": "seeded_random",
+      "query_count": 43,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1",
+      "seed": 20260917,
+      "task_count": 30,
+      "top1_correct_outputs": 10,
+      "top2_correct_outputs": 10
+    },
+    "reverse_random_seed18": {
+      "budget_result_sha256": "7d49110943b838567b02957ac3cf0ce16725a8026644cad94844042f7c1e5f5f",
+      "charged_seconds": 3604.9249675273895,
+      "complete_tasks": 19,
+      "host_score_sha256": "2bd8032367d8ce8401c44286a8fbf88ee817a24f7e481141e3c5aeda0e183d42",
+      "kaggle_equivalent_top2_fraction": 0.3953488372093023,
+      "order": "reverse_seeded_random",
+      "query_count": 43,
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+      "seed": 20260918,
+      "task_count": 30,
+      "top1_correct_outputs": 17,
+      "top2_correct_outputs": 17
+    }
+  },
+  "schema": "opencode-c15-task-allocation-three-run-interpretation-v1",
+  "status": "three_terminal_runs_preserved_fourth_arm_retired_unstarted"
+}

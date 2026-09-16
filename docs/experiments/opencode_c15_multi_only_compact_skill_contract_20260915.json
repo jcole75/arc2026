@@ -1,0 +1,62 @@
+{
+  "change_interpretation": {
+    "PLAN.json": "changes run identity, paths, predecessor, and compact treatment flag",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py": "defines, appends, and records compact guidance",
+    "scripts/run_nvarc_opencode_fallback.py": "parses and records the treatment flag",
+    "scripts/run_rlm_vision_pair.py": "forwards the treatment flag"
+  },
+  "changed_manifest_members": [
+    "PLAN.json",
+    "scripts/eval_opencode_precommit_reconcile_arc2.py",
+    "scripts/run_nvarc_opencode_fallback.py",
+    "scripts/run_rlm_vision_pair.py"
+  ],
+  "compact_guidance": {
+    "characters": 488,
+    "generated_flag_count": 1,
+    "injection_count_in_source": 0,
+    "injection_count_in_treatment": 1,
+    "sha256": "c540c9b23ccb0ce7238cf875015ebfbb1a0879d536441e0fd1734dcf527b1571",
+    "words": 67
+  },
+  "generated_unix": 1789502128.826678,
+  "identical_frozen_data_sha256": {
+    "challenges.json": "3433f936b0dfc58a402a4342680c6d93401069ae0b7b4a14a00b5dcb4850c433",
+    "empty_baseline.json": "f2df6f42e206a382c147ada3f32dc0fcd56d23c02007dfd0132093d55ab50ac4",
+    "task_order_manifest.json": "cf7139734fa54ddedce0cf5ded0c6e495613b5161809cab570cb2d2d33297fd1"
+  },
+  "limit": "Static frozen-bundle audit. Forwarded wire payload must still be checked after the treatment begins.",
+  "matched_invariants": [
+    "challenge_sha256",
+    "seed",
+    "concurrency",
+    "task_count",
+    "query_count",
+    "external_budget_seconds",
+    "root_context_size",
+    "root_output_limit",
+    "model",
+    "model_id",
+    "compaction_policy",
+    "repeated_observation_guard",
+    "repeated_observation_guard_policy",
+    "no_write_rescue_timeout",
+    "no_write_rescue_variant",
+    "no_write_rescue_max_steps",
+    "no_write_rescue_disable_thinking",
+    "solver_tool_first",
+    "max_unmodified_solver_steps",
+    "job_order",
+    "task_ids",
+    "order_seed",
+    "task_order_seed",
+    "query_labels_deployed",
+    "query_outputs_on_remote"
+  ],
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "schema": "opencode-c15-multi-only-compact-skill-contract-audit-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "status": "passed_before_treatment_started",
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1"
+}

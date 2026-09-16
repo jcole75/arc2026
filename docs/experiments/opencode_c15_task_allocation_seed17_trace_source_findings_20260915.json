@@ -1,0 +1,209 @@
+{
+  "available_unique_trajectories": 6,
+  "findings": [
+    {
+      "alternatives": "The forced early candidate may improve total throughput by preventing unconstrained analysis, even though every sampled trajectory crossed the boundary.",
+      "falsifier": "Reject if paired correct outputs per charged hour do not improve or if later admission falls; prior rescue ON/OFF evidence means universal triggering alone is not evidence that the boundary is harmful.",
+      "id": "six_step_handoff_is_universal_in_sample",
+      "measured_cost": {
+        "initial_solver_seconds_median": [
+          355.55,
+          684.13
+        ],
+        "initial_solver_seconds_sum": 2854.72
+      },
+      "mechanism_hypothesis": "The six-step ceiling is functioning as the normal phase boundary rather than an exceptional stall guard, duplicating stage setup and forcing a low-information first write.",
+      "observed": "6/6 available unique trajectories ended the initial solver stage at the six-step unmodified-source cap and entered no-write rescue.",
+      "smallest_intervention": "Keep the strongly validated six-step rescue policy as the reference. Only test a prompt-driven earlier write or higher boundary if it preserves rescue and isolates that one boundary change."
+    },
+    {
+      "alternatives": "The model-issued test provides richer stdout than the current host stop journal, so eliminating it without delivering equivalent diagnostics could reduce repair quality.",
+      "falsifier": "Reject if source-bound exposure does not reduce pre-mutation requests or improve correct outputs per charged hour; the earlier inline-feedback pair's 8/43 tie warns against assuming benefit.",
+      "id": "failed_candidate_feedback_is_reacquired_by_model",
+      "measured_cost": {
+        "duplicate_test_wall_time_isolated": false,
+        "repair_seconds_sum": 3255.12
+      },
+      "mechanism_hypothesis": "The host already knows the immutable candidate failed but the repair prompt supplies no source-bound mismatch details and explicitly asks the model to rerun unchanged tests, adding a model/tool round trip.",
+      "observed": "5/6 rescue candidates failed the host training check and entered repair; 4/5 repair stages issued tests.py before their first subsequent source mutation.",
+      "smallest_intervention": "Deliver the already prepared concise source-hashed failed-verifier result in the repair handoff and instruct the model to mutate before rerunning unchanged tests."
+    },
+    {
+      "alternatives": "The long tail may still be worthwhile when a multi-output task produces correct answers; source-only evidence cannot decide that tradeoff.",
+      "falsifier": "Abandon tighter recovery control if late recovered tasks earn at least as many correct outputs per occupied slot-hour as replacement admissions.",
+      "id": "hard_loop_termination_would_censor_late_valid_program",
+      "measured_cost": {
+        "maximum_rescue_seconds": 1432.32
+      },
+      "mechanism_hypothesis": "One recovery prompt can rescue a loop, but a second bounded post-recovery policy may be needed to cap extreme tails while preserving late mutations.",
+      "observed": "1/6 trajectories triggered the six-repeat observation guard; that rescue lasted 1432.32s and ultimately produced a training-passing candidate.",
+      "smallest_intervention": "Record recovery and first post-recovery mutation times prospectively before changing termination; do not hard-stop at the first repetition receipt."
+    }
+  ],
+  "host_scores_or_query_labels_used": false,
+  "limits": [
+    "Six selected cases are a bounded diagnostic sample, not a population estimate.",
+    "OpenCode input-token counters repeat conversation context and exclude interrupted turns; they are workload counters, not unique prompt length.",
+    "The GPT-6 Pro semantic source review remains pending because the browser surface was unavailable."
+  ],
+  "missing_arm_task_trajectories": [
+    {
+      "arm": "challenge",
+      "gap": "no returned record; trajectory censored or never admitted before cutoff",
+      "task_id": "89565ca0"
+    },
+    {
+      "arm": "challenge",
+      "gap": "no returned record; trajectory censored or never admitted before cutoff",
+      "task_id": "f931b4a8"
+    },
+    {
+      "arm": "random",
+      "gap": "no returned record; trajectory censored or never admitted before cutoff",
+      "task_id": "269e22fb"
+    },
+    {
+      "arm": "random",
+      "gap": "no returned record; trajectory censored or never admitted before cutoff",
+      "task_id": "7b5033c1"
+    },
+    {
+      "arm": "random",
+      "gap": "no returned record; trajectory censored or never admitted before cutoff",
+      "task_id": "89565ca0"
+    },
+    {
+      "arm": "random",
+      "gap": "no returned record; trajectory censored or never admitted before cutoff",
+      "task_id": "d35bdbdc"
+    }
+  ],
+  "packet_manifest_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/manifest.json",
+  "packet_manifest_sha256": "03002b648859b0bda00f69f97186faeed2d3348fa2c75417a90cdf5811a3abdf",
+  "rows": [
+    {
+      "arm": "challenge",
+      "final_training_pass": true,
+      "repair_ran": true,
+      "repair_seconds": 1880.28,
+      "repair_tests_before_first_mutation": 1,
+      "rescue_first_candidate_training_passed": false,
+      "rescue_input_token_counter": 18552,
+      "rescue_observation_recovery_count": 0,
+      "rescue_output_token_counter": 204,
+      "rescue_seconds": 13.1,
+      "rlm_helper_timeout_count": 0,
+      "solver_seconds": 108.16,
+      "solver_steps": 6,
+      "solver_stop_reason": "unmodified_step_cap",
+      "task_id": "269e22fb",
+      "total_seconds": 2003.92,
+      "trace_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/traces/challenge__269e22fb__1.json",
+      "trace_sha256": "d2d7c7a99241b2dad2013a5abd08f8912cbfe9a8fe670528593b48da6ebda368"
+    },
+    {
+      "arm": "challenge",
+      "final_training_pass": true,
+      "repair_ran": true,
+      "repair_seconds": 224.73,
+      "repair_tests_before_first_mutation": 1,
+      "rescue_first_candidate_training_passed": false,
+      "rescue_input_token_counter": 38785,
+      "rescue_observation_recovery_count": 0,
+      "rescue_output_token_counter": 1642,
+      "rescue_seconds": 58.63,
+      "rlm_helper_timeout_count": 0,
+      "solver_seconds": 743.7,
+      "solver_steps": 6,
+      "solver_stop_reason": "unmodified_step_cap",
+      "task_id": "53fb4810",
+      "total_seconds": 1029.44,
+      "trace_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/traces/challenge__53fb4810__1.json",
+      "trace_sha256": "565301fd8a615fecbbc529dc38033bf3fbef81e0beca8a0287b7683701f612a2"
+    },
+    {
+      "arm": "challenge",
+      "final_training_pass": true,
+      "repair_ran": true,
+      "repair_seconds": 67.52,
+      "repair_tests_before_first_mutation": 1,
+      "rescue_first_candidate_training_passed": false,
+      "rescue_input_token_counter": 52737,
+      "rescue_observation_recovery_count": 0,
+      "rescue_output_token_counter": 1605,
+      "rescue_seconds": 39.7,
+      "rlm_helper_timeout_count": 0,
+      "solver_seconds": 355.55,
+      "solver_steps": 6,
+      "solver_stop_reason": "unmodified_step_cap",
+      "task_id": "7b5033c1",
+      "total_seconds": 463.25,
+      "trace_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/traces/challenge__7b5033c1__1.json",
+      "trace_sha256": "40c00036d7e82607dc5d7779201c33af53d54630cbd5bf88c5871601aef4dab1"
+    },
+    {
+      "arm": "challenge",
+      "final_training_pass": true,
+      "repair_ran": true,
+      "repair_seconds": 418.15,
+      "repair_tests_before_first_mutation": 0,
+      "rescue_first_candidate_training_passed": false,
+      "rescue_input_token_counter": 14688,
+      "rescue_observation_recovery_count": 0,
+      "rescue_output_token_counter": 1147,
+      "rescue_seconds": 42.79,
+      "rlm_helper_timeout_count": 0,
+      "solver_seconds": 684.13,
+      "solver_steps": 6,
+      "solver_stop_reason": "unmodified_step_cap",
+      "task_id": "d35bdbdc",
+      "total_seconds": 1145.66,
+      "trace_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/traces/challenge__d35bdbdc__1.json",
+      "trace_sha256": "b4b74912572e809478e7570a042bd0b1b354b803653c24123ee5fec321cd1086"
+    },
+    {
+      "arm": "random",
+      "final_training_pass": true,
+      "repair_ran": true,
+      "repair_seconds": 664.44,
+      "repair_tests_before_first_mutation": 1,
+      "rescue_first_candidate_training_passed": false,
+      "rescue_input_token_counter": 183797,
+      "rescue_observation_recovery_count": 0,
+      "rescue_output_token_counter": 2608,
+      "rescue_seconds": 211.95,
+      "rlm_helper_timeout_count": 1,
+      "solver_seconds": 703.39,
+      "solver_steps": 6,
+      "solver_stop_reason": "unmodified_step_cap",
+      "task_id": "53fb4810",
+      "total_seconds": 1580.38,
+      "trace_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/traces/random__53fb4810__1.json",
+      "trace_sha256": "2cec924b08d4fd99eec6295d6c68e1d1afd9197383460ba9952c1e43720d477e"
+    },
+    {
+      "arm": "random",
+      "final_training_pass": true,
+      "repair_ran": false,
+      "repair_seconds": 0.0,
+      "repair_tests_before_first_mutation": 0,
+      "rescue_first_candidate_training_passed": true,
+      "rescue_input_token_counter": 749477,
+      "rescue_observation_recovery_count": 1,
+      "rescue_output_token_counter": 70882,
+      "rescue_seconds": 1432.32,
+      "rlm_helper_timeout_count": 0,
+      "solver_seconds": 259.79,
+      "solver_steps": 6,
+      "solver_stop_reason": "unmodified_step_cap",
+      "task_id": "f931b4a8",
+      "total_seconds": 1692.6,
+      "trace_path": "/home/jcole75/arc2026/docs/experiments/pro_reviews/20260915_allocation_seed17_source_review/traces/random__f931b4a8__1.json",
+      "trace_sha256": "af9ce489372e4ebd1d933ac4333e5979f8ecea9ebf437f6512c8d4b1daa6e697"
+    }
+  ],
+  "schema": "opencode-c15-seed17-bounded-trace-source-findings-v1",
+  "selection_path": "/home/jcole75/arc2026/docs/experiments/opencode_c15_task_allocation_seed17_trace_selection_20260915.json",
+  "selection_sha256": "c5856642db61f29dce229b88a33c0944fb17a9d1956ccb01c0ebc8afd486dfda",
+  "status": "source_first_mechanical_review_complete_pro_semantic_review_pending"
+}

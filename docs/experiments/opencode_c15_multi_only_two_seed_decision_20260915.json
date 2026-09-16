@@ -1,0 +1,37 @@
+{
+  "decision": "promising_unstable_do_not_promote_yet",
+  "evidence_path": "docs/experiments/opencode_c15_multi_only_two_seed_result_20260915.json",
+  "evidence_sha256": "1ab293e1a97fa5578864504413a69648f5ff800b5a7192573315a43c3b9d7269",
+  "generated_unix": 1789519727.9690344,
+  "interpretation": [
+    "The prospective seed supports the competition-aligned output-opportunity hypothesis.",
+    "The seed signs disagree and the pooled rate gain is 9.3%, below the 25% research target.",
+    "The pooled output delta is sensitive to one four-output task, so promotion would overstate the evidence."
+  ],
+  "next_decision": "Use the pending GPT-6 Pro source review to choose a narrowly preregistered third allocation pair versus the candidate-bound verifier-receipt pair; do not run another arbitrary order check.",
+  "pair_output_deltas": [
+    -2,
+    5
+  ],
+  "pooled": {
+    "control_charged_hours": 2.002339022225804,
+    "control_correct_outputs": 27,
+    "control_correct_outputs_per_hour": 13.48423004311565,
+    "correct_output_delta": 3,
+    "delta_without_largest_net_contributor": -1,
+    "rate_ratio": 1.093091688287666,
+    "treatment_charged_hours": 2.0353472262620924,
+    "treatment_correct_outputs": 30,
+    "treatment_correct_outputs_per_hour": 14.739499783088553
+  },
+  "primary_metric": "official top-2 correct outputs per actual charged hour",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "schema": "opencode-all-multi-two-seed-decision-v1",
+  "seed19_prospective": {
+    "control_correct_outputs": 10,
+    "control_correct_outputs_per_hour": 9.990299661888317,
+    "treatment_correct_outputs": 15,
+    "treatment_correct_outputs_per_hour": 14.503996041061594
+  }
+}

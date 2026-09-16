@@ -1,0 +1,50 @@
+{
+  "limit": "Queue and frozen-identity evidence only. This is an exposed development allocation screen, not an independent confirmation or deployment result.",
+  "preparation_path": "docs/experiments/opencode_c15_task_allocation_pair_preparation_20260915.json",
+  "preparation_sha256": "25c4245edba8b61eb46245a35f9928087423b59fa411e9651cc546e979bfd8c1",
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "runs": [
+    {
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-alloc-challenge-s17.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_transfer_on_seed20260918_pair_20260915_v1",
+      "role": "challenge",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1",
+      "seed": 20260917,
+      "unit": "arc-c15-alloc-challenge-s17.service"
+    },
+    {
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-alloc-random-s17.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1",
+      "role": "random",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1",
+      "seed": 20260917,
+      "unit": "arc-c15-alloc-random-s17.service"
+    },
+    {
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-alloc-reverse-random-s18.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1",
+      "role": "reverse_random",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+      "seed": 20260918,
+      "unit": "arc-c15-alloc-reverse-random-s18.service"
+    },
+    {
+      "dispatch": "",
+      "observer_unit": "arc-observe-c15-alloc-challenge-s18.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+      "role": "challenge",
+      "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260918_20260915_v1",
+      "seed": 20260918,
+      "unit": "arc-c15-alloc-challenge-s18.service"
+    }
+  ],
+  "schema": "opencode-c15-task-allocation-pair-dispatch-v1",
+  "status": "four_preregistered_allocation_arms_queued_not_scored",
+  "transfer_gate_passed": true,
+  "transfer_result_path": "docs/experiments/opencode_c15_rescue_transfer30_pair_result_20260915.json",
+  "transfer_result_sha256": "da7ac0711f5d77f02d7151c49d9cd9bd1aa61860cb851cd76a49893d59283114"
+}

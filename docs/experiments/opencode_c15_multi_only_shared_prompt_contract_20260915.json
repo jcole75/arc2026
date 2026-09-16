@@ -1,0 +1,131 @@
+{
+  "conclusion": "The frozen runner creates one task job containing every query, sends one initial solver prompt/session for that task, and host-applies the resulting shared solver to the complete test-input list. Per-query result rows may duplicate the stored prompt and trace for display, but they do not represent repeated model sessions.",
+  "frozen_sources": {
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1_prepared/bundle/scripts/eval_opencode_precommit_reconcile_arc2.py": "8f2b2ca37362e394c145f457fb8ba815b80ac4b4bfe5248f0e7ae8252803ccc7",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1_prepared/bundle/scripts/run_nvarc_opencode_fallback.py": "f3b1687dd1807a9761118f4540e775efa3a5742aa892bf85360f7d40ed4e2f4b",
+    "/media/jcole75/8T/arc2026-runs/opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1_prepared/bundle/src/modules/opencode_arc_runner.py": "b4e08fa80989369ae55f96534ce3dbb2b1f5da9e51ea0d5119b283a326693a4c"
+  },
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "runtime_evidence": {
+    "checked_task_count": 12,
+    "failed_task_ids": [],
+    "records_path": "/home/jcole75/arc2026/eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1/text/pilot/records.json",
+    "records_sha256": "667ad6511039fb478ed2dc20762bc448591f7cfc7356b82db71216322889b73d",
+    "status": "verified_on_completed_multi_query_tasks",
+    "tasks": [
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "13e47133"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "16de56c4"
+      },
+      {
+        "expected_queries": 3,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 3,
+        "task_id": "1ae2feb7"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "221dfab4"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "247ef758"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "38007db0"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "4c3d4a41"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "62593bfd"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "71e489b6"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "78332cb0"
+      },
+      {
+        "expected_queries": 3,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 3,
+        "task_id": "d35bdbdc"
+      },
+      {
+        "expected_queries": 2,
+        "grouping_flags_valid": true,
+        "one_shared_prompt_value": true,
+        "one_shared_stage_trace": true,
+        "query_rows": 2,
+        "task_id": "f931b4a8"
+      }
+    ]
+  },
+  "schema": "opencode-multi-query-shared-prompt-audit-v1",
+  "source_contract_checks": {
+    "evaluator_declares_one_transform_for_every_test_input": true,
+    "host_executes_complete_test_input_list": true,
+    "one_initial_solver_stage_uses_no_prior_session": true,
+    "records_assert_shared_solver": true,
+    "records_assert_task_grouping": true,
+    "runner_groups_queries_into_one_job": true
+  },
+  "status": "source_contract_verified_runtime_pending_or_verified",
+  "synthetic_prompt_checks": {
+    "example_1_count": 1,
+    "example_2_count": 1,
+    "test_0_count": 1,
+    "test_1_count": 1,
+    "test_2_count": 1
+  }
+}

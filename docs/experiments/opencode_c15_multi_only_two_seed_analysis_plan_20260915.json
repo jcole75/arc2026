@@ -1,0 +1,51 @@
+{
+  "decision_rule": {
+    "goal_scale": "both pair deltas positive and aggregate output-rate ratio at least 1.25; requires a third pair",
+    "otherwise": "inconclusive; run a third pair only if the decision value justifies another two charged hours",
+    "promising": "both pair deltas positive and aggregate output-rate ratio at least 1.10; requires a third pair",
+    "reject": "both pair deltas nonpositive and aggregate output-rate ratio at most 1.0"
+  },
+  "disclosure": "Seed18 was already observed. Its inclusion and values are explicit; seed19 identities and its separate analysis were frozen before either arm started.",
+  "evidence": {
+    "seed18_multi_result": {
+      "path": "docs/experiments/opencode_c15_multi_only_preserve_current_result_20260915.json",
+      "sha256": "045c146fe4a10e52490bdea40e60a68a457f4f432eb51818a9e3e28a73d1a9fa"
+    },
+    "seed19_preregistration": {
+      "path": "docs/experiments/opencode_c15_multi_only_validation_seed19_preregistration_20260915.json",
+      "sha256": "a7504521cdbcc903394a3d9053f435a984459cd3d752c3a1ce609bf938b17349"
+    }
+  },
+  "fixed_denominators": {
+    "control_each": 43,
+    "treatment_each": 63
+  },
+  "frozen_unix": 1789506361.9022274,
+  "known_at_freeze": {
+    "seed18_control_top2_correct_outputs": 17,
+    "seed18_treatment_top2_correct_outputs": 15
+  },
+  "limits": [
+    "Panels differ by the policy under test.",
+    "This is exposed development evidence, not independent confirmation.",
+    "No query labels are available to remote inference or scheduling."
+  ],
+  "pairs": [
+    {
+      "control": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+      "seed": 20260918,
+      "status_at_plan_freeze": "retrospective_already_observed",
+      "treatment": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1"
+    },
+    {
+      "control": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+      "seed": 20260919,
+      "status_at_plan_freeze": "prospective_neither_arm_started",
+      "treatment": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260919_20260915_v1"
+    }
+  ],
+  "primary_estimand": "aggregate and per-seed difference in top-2 correct test outputs per actual startup-through-cleanup charged hour",
+  "purpose": "Use the already-observed exact-code seed18 pair as honest retrospective context and the frozen seed19 pair as prospective replication.",
+  "schema": "opencode-c15-multi-only-two-seed-analysis-plan-v1",
+  "status": "frozen_before_seed19_execution"
+}

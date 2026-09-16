@@ -1,0 +1,50 @@
+{
+  "concurrency": 15,
+  "full_output_opportunity_ratio": 1.4651162790697674,
+  "full_serialized_challenge_char_ratio": 1.2287732193858347,
+  "generated_unix": 1789494820.7770963,
+  "initial_output_opportunity_ratio": 1.375,
+  "initial_serialized_challenge_char_ratio": 0.9457159703052556,
+  "initial_visible_grid_cell_ratio": 0.9366276225285636,
+  "interpretation": "Visible output opportunity and serialized task volume only. More query outputs do not imply proportional solve yield, and the panels differ on 18 tasks.",
+  "labels_scores_and_outcomes_read": false,
+  "schema": "opencode-multi-only-opportunity-v1",
+  "source_full_panel": {
+    "multi_test_task_count": 12,
+    "serialized_challenge_chars": 135501,
+    "task_count": 30,
+    "test_output_opportunities": 43,
+    "visible_grid_cells": 62806
+  },
+  "source_initial_wave": {
+    "multi_test_task_count": 8,
+    "serialized_challenge_chars": 74626,
+    "task_count": 15,
+    "test_output_opportunities": 24,
+    "visible_grid_cells": 34747
+  },
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260918_20260915_v1",
+  "source_sha256": {
+    "preparation": "1cfdba05e8cb27e80c3330c3ea6a7e8a303c4d1d162b6a62b7f6cd2613c60ca7",
+    "source_challenges": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "source_order": "2871b0d5f19fb80a130156eb84685faefcffa3da9323b8cfde7f1be0c84bf583",
+    "treatment_challenges": "3433f936b0dfc58a402a4342680c6d93401069ae0b7b4a14a00b5dcb4850c433",
+    "treatment_order": "cf7139734fa54ddedce0cf5ded0c6e495613b5161809cab570cb2d2d33297fd1"
+  },
+  "status": "label_free_frozen_panel_analysis_not_score_evidence",
+  "treatment_full_panel": {
+    "multi_test_task_count": 30,
+    "serialized_challenge_chars": 166500,
+    "task_count": 30,
+    "test_output_opportunities": 63,
+    "visible_grid_cells": 77459
+  },
+  "treatment_initial_wave": {
+    "multi_test_task_count": 15,
+    "serialized_challenge_chars": 70575,
+    "task_count": 15,
+    "test_output_opportunities": 33,
+    "visible_grid_cells": 32545
+  },
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1"
+}

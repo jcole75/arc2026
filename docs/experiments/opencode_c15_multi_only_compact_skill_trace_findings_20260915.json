@@ -1,0 +1,263 @@
+{
+  "comparison": "compact-guidance treatment versus exact matched source",
+  "decision": "keep_rejected_do_not_replicate_current_compact_addendum",
+  "evidence": {
+    "manifest_sha256": "176e41ddcaf15a9da500a251a10573c896e11bb5768602ef98ebb040bc15a202",
+    "packet_sha256": "5af2423f858c44f4de0517848a3123bfa375376de9116636da920f7d2c60d420",
+    "result_sha256": "8c5823efcebef59967303bc8edc7735baaf088ee452a8070d76ea6d46373b482"
+  },
+  "generated_unix": 1789509373.3011904,
+  "limits": [
+    "This is a source-first bounded review of four mechanism-targeted and two outcome-independent task pairs, not exhaustive semantic review.",
+    "The largest realized score contributor 62593bfd was not in the outcome-withheld selected sample; unread evidence cannot reverse the already negative aggregate decision.",
+    "No GPT-6 Pro response is claimed; the authenticated Chat surface was unavailable to automation and the review remains pending."
+  ],
+  "observations": [
+    {
+      "alternative_explanations": [
+        "Sampling stochasticity",
+        "Different task completion and rescue paths",
+        "Selected cases are not a random estimate of all tasks."
+      ],
+      "fact": "Treatment was faster on 4/6 selected pairs and slower on 2/6; selected-pair latency does not identify a uniform mechanism.",
+      "frequency": {
+        "selected_pairs": 6,
+        "treatment_faster": 4,
+        "treatment_slower": 2
+      },
+      "id": "no_uniform_selected_latency_effect",
+      "mechanism_hypothesis": "The extra abstraction/alternative checks sometimes extend search and sometimes help focus it."
+    },
+    {
+      "alternative_explanations": [
+        "A single stochastic trajectory can delay writing without a causal prompt effect",
+        "The source required a long rescue and is not proof the base prompt reliably avoids the failure."
+      ],
+      "fact": "On selected task 13e47133, treatment used 1389.6 seconds in the solver stage, left solver.py as the original NotImplementedError stub, and the no-write rescue received only 6.3 seconds; source eventually training-verified a solver and earned 2 outputs.",
+      "falsifying_experiment": "A fresh matched multi-seed prompt pair must reduce stub-at-cutoff/censoring without lowering correct outputs per charged hour.",
+      "frequency": {
+        "returned_source_tasks": 12,
+        "returned_source_training_fail_tasks": 0,
+        "returned_treatment_tasks": 17,
+        "returned_treatment_training_fail_tasks": 2,
+        "selected_treatment_pairs": 6,
+        "selected_treatment_pairs_with_final_stub": 1
+      },
+      "id": "stub_censoring_on_13e47133",
+      "measurable_cost": "2 lost correct outputs on this paired task; 1397.99 seconds charged for no training-verified treatment solver.",
+      "mechanism_hypothesis": "The appended request to compare alternatives and check unobserved regimes may worsen delayed commitment on some hard tasks despite the base prompt early-write instruction.",
+      "smallest_intervention": "Do not retain the compact addendum. If revisited after speed bottlenecks improve, isolate one short early-commit sentence rather than the full addendum."
+    }
+  ],
+  "pair_metrics": [
+    {
+      "score_delta": {
+        "query_count": 2,
+        "treatment_minus_source_task_macro_top2_points": -1.0,
+        "treatment_minus_source_top2_outputs": -2
+      },
+      "selection_role": "mechanism_targeted",
+      "source_seconds": 2946.52,
+      "source_solver_sha256": "d12db11e699273f22487f3d31b7f835ce336e239454f08b3bc8691448bdc9f77",
+      "source_stage_seconds": {
+        "first_candidate_thinking_repair": 640.18,
+        "no_write_rescue": 1820.58,
+        "solver": 484.86
+      },
+      "source_tool_calls": 48,
+      "source_training_verified": true,
+      "task_id": "13e47133",
+      "treatment_minus_source_seconds": -1548.53,
+      "treatment_seconds": 1397.99,
+      "treatment_solver_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "treatment_stage_seconds": {
+        "no_write_rescue": 6.33,
+        "solver": 1389.6
+      },
+      "treatment_tool_calls": 7,
+      "treatment_training_verified": false
+    },
+    {
+      "score_delta": {
+        "query_count": 2,
+        "treatment_minus_source_task_macro_top2_points": 0.0,
+        "treatment_minus_source_top2_outputs": 0
+      },
+      "selection_role": "mechanism_targeted",
+      "source_seconds": 224.8,
+      "source_solver_sha256": "4b06fadce28ee07ca6c742119f6cf1d1550869f7598fc40070eb20c444ae514d",
+      "source_stage_seconds": {
+        "solver": 223.9
+      },
+      "source_tool_calls": 7,
+      "source_training_verified": true,
+      "task_id": "38007db0",
+      "treatment_minus_source_seconds": 275.51,
+      "treatment_seconds": 500.31,
+      "treatment_solver_sha256": "a6cf55b55c2e1ddf421a4482b7ee2783551af52def7cf1da0c81b168679c3527",
+      "treatment_stage_seconds": {
+        "first_candidate_thinking_repair": 286.71,
+        "no_write_rescue": 18.16,
+        "solver": 194.64
+      },
+      "treatment_tool_calls": 17,
+      "treatment_training_verified": true
+    },
+    {
+      "score_delta": {
+        "query_count": 2,
+        "treatment_minus_source_task_macro_top2_points": -0.5,
+        "treatment_minus_source_top2_outputs": -1
+      },
+      "selection_role": "mechanism_targeted",
+      "source_seconds": 1004.77,
+      "source_solver_sha256": "86deb6a3137e0bb6f0b32a872636a411b2314ceb6e8eea715ed81af22b281e0e",
+      "source_stage_seconds": {
+        "first_candidate_thinking_repair": 222.51,
+        "no_write_rescue": 31.28,
+        "solver": 750.11
+      },
+      "source_tool_calls": 11,
+      "source_training_verified": true,
+      "task_id": "247ef758",
+      "treatment_minus_source_seconds": 124.66,
+      "treatment_seconds": 1129.43,
+      "treatment_solver_sha256": "f8a31739d89e44091d9a8c4a700577b5ceca700ad4fd131e588d38a5b3824b78",
+      "treatment_stage_seconds": {
+        "first_candidate_thinking_repair": 342.62,
+        "no_write_rescue": 31.49,
+        "solver": 753.47
+      },
+      "treatment_tool_calls": 15,
+      "treatment_training_verified": true
+    },
+    {
+      "score_delta": {
+        "query_count": 2,
+        "treatment_minus_source_task_macro_top2_points": 0.5,
+        "treatment_minus_source_top2_outputs": 1
+      },
+      "selection_role": "mechanism_targeted",
+      "source_seconds": 1244.28,
+      "source_solver_sha256": "666f53606c6d0cf60c065d4797aea900b8e93420700b34d40ed49bbce653d3a9",
+      "source_stage_seconds": {
+        "first_candidate_thinking_repair": 485.2,
+        "no_write_rescue": 35.07,
+        "solver": 722.7
+      },
+      "source_tool_calls": 11,
+      "source_training_verified": true,
+      "task_id": "f931b4a8",
+      "treatment_minus_source_seconds": -93.85,
+      "treatment_seconds": 1150.43,
+      "treatment_solver_sha256": "80ecb299229565090894075f9604ff344ad75057de7314a7147b5c3ecb0d5eb3",
+      "treatment_stage_seconds": {
+        "first_candidate_thinking_repair": 178.01,
+        "no_write_rescue": 865.11,
+        "solver": 106.07
+      },
+      "treatment_tool_calls": 37,
+      "treatment_training_verified": true
+    },
+    {
+      "score_delta": {
+        "query_count": 2,
+        "treatment_minus_source_task_macro_top2_points": 0.0,
+        "treatment_minus_source_top2_outputs": 0
+      },
+      "selection_role": "outcome_independent_draw",
+      "source_seconds": 1028.75,
+      "source_solver_sha256": "fe897e79f2633c3cf8a51354345b6698409451aac3eaf00dcb78e35979ea77a8",
+      "source_stage_seconds": {
+        "first_candidate_thinking_repair": 734.48,
+        "no_write_rescue": 21.35,
+        "solver": 270.94
+      },
+      "source_tool_calls": 20,
+      "source_training_verified": true,
+      "task_id": "78332cb0",
+      "treatment_minus_source_seconds": -251.87,
+      "treatment_seconds": 776.88,
+      "treatment_solver_sha256": "b9c65cc840023235ae02deb18e1f2044376777a2e1c783338fbbbbe20793053d",
+      "treatment_stage_seconds": {
+        "first_candidate_thinking_repair": 36.77,
+        "no_write_rescue": 30.64,
+        "solver": 706.5
+      },
+      "treatment_tool_calls": 16,
+      "treatment_training_verified": true
+    },
+    {
+      "score_delta": {
+        "query_count": 2,
+        "treatment_minus_source_task_macro_top2_points": 0.0,
+        "treatment_minus_source_top2_outputs": 0
+      },
+      "selection_role": "outcome_independent_draw",
+      "source_seconds": 1416.57,
+      "source_solver_sha256": "d361b145b2d049ec64452ae829d1f1939e06061c0fcb37df214410a00f45d4d4",
+      "source_stage_seconds": {
+        "no_write_rescue": 239.01,
+        "solver": 1176.34
+      },
+      "source_tool_calls": 11,
+      "source_training_verified": true,
+      "task_id": "4c3d4a41",
+      "treatment_minus_source_seconds": -358.47,
+      "treatment_seconds": 1058.1,
+      "treatment_solver_sha256": "1a0047607af23d333205fb8bf8896242ac93da4bc4d70bbf381ffeb5539701bc",
+      "treatment_stage_seconds": {
+        "no_write_rescue": 22.06,
+        "solver": 1034.77
+      },
+      "treatment_tool_calls": 9,
+      "treatment_training_verified": true
+    }
+  ],
+  "prompt_change": {
+    "characters": 488,
+    "only_change_confirmed_in_selected_pairs": true,
+    "text": "Compare training input/output shapes and changed regions, then describe one shared transformation using color roles and object relations rather than fixed coordinates. Check an alternative rule against every training pair. Save and training-test a provisional transform(grid) when you have a coherent hypothesis. If it passes, remove branches unsupported by the demonstrations and check visible test-input structure conceptually for an unobserved regime. Let the host execute test inputs."
+  },
+  "result_context": {
+    "decision": "reject_current_compact_guidance_treatment",
+    "source_complete_tasks": 12,
+    "source_top2_correct_outputs": 15,
+    "top2_output_rate_ratio": 0.9331359307003886,
+    "treatment_complete_tasks": 17,
+    "treatment_top2_correct_outputs": 14
+  },
+  "schema": "opencode-compact-guidance-bounded-source-findings-v1",
+  "selected_trajectory_pairs": 6,
+  "selected_unique_trajectories": 12,
+  "selection": {
+    "contains_host_scores": false,
+    "contains_prior_interpretations": false,
+    "contains_query_labels": false,
+    "generated_unix": 1789507039.6865652,
+    "mechanism_targeted": [
+      "13e47133",
+      "38007db0",
+      "247ef758",
+      "f931b4a8"
+    ],
+    "outcome_independent_drawn": [
+      "78332cb0",
+      "4c3d4a41"
+    ],
+    "packet": "docs/experiments/pro_reviews/20260915_compact_skill_source_first/source_packet.jsonl",
+    "packet_bytes": 13895847,
+    "packet_sha256": "5af2423f858c44f4de0517848a3123bfa375376de9116636da920f7d2c60d420",
+    "schema": "compact-skill-source-first-packet-manifest-v1",
+    "selected_task_ids": [
+      "13e47133",
+      "38007db0",
+      "247ef758",
+      "f931b4a8",
+      "78332cb0",
+      "4c3d4a41"
+    ],
+    "trajectory_count": 12
+  },
+  "status": "bounded_source_review_complete_pro_semantic_review_pending"
+}

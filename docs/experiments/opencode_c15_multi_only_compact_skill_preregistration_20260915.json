@@ -1,0 +1,37 @@
+{
+  "analysis": [
+    "show every task contribution",
+    "remove one largest absolute official-point contributor",
+    "retain every unreturned output as zero",
+    "report exact charged seconds and prediction cutoff evidence"
+  ],
+  "charged_budget_seconds": 3600,
+  "comparison_limit": "One historically exposed matched seed. No single outcome promotes the treatment; at least three paired seeds and independent confirmation remain required by the active goal.",
+  "decision_rule": {
+    "goal_scale_single_seed_screen": "primary rate ratio >= 1.25 and top2 correct-output delta > 0; still requires paired replication and independent confirmation",
+    "otherwise": "inconclusive_single_seed; do not promote",
+    "promising_requires_paired_replication": "top2 correct-output delta >= 2, primary rate ratio >= 1.10, and delta after removing the largest official-point contributor remains positive",
+    "reject_current_treatment": "primary delta <= 0 correct outputs/hour or top2 correct-output delta <= 0"
+  },
+  "dispatch_sha256": "29792f257ca76b00af5a718b101341ea18d8e9ecbefe677461b959110e4b0363",
+  "frozen_unix": 1789501856.6604493,
+  "panel_query_count": 63,
+  "panel_task_count": 30,
+  "preparation_sha256": "96cdec28b536aeefb629d9bf34a7d3186385f2d7c3b7e3d181c694f0f2e626dc",
+  "primary_endpoint": "treatment minus source top2 correct outputs per actual startup-through-cleanup charged hour on all 63 outputs",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "schema": "opencode-c15-multi-only-compact-skill-preregistration-v1",
+  "secondary_endpoints": [
+    "top1 correct outputs",
+    "official-equivalent top1 and top2 task points",
+    "fully solved tasks",
+    "completed and censored task/output coverage",
+    "captured input/output/total tokens",
+    "score-time curves"
+  ],
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "status": "frozen_before_treatment_started",
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1",
+  "treatment_started_at_freeze": false
+}

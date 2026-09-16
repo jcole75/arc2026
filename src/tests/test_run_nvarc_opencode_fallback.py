@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,66 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_nvarc_opencode_fallback as runner  # noqa: E402
+
+
+def test_passive_candidate_is_published_while_task_is_still_running(monkeypatch, tmp_path):
+    source = b'def transform(grid): return grid\n'
+    source_sha = hashlib.sha256(source).hexdigest()
+    challenges = {
+        'aaaaaaaa': {'train': [{'input': [[1]], 'output': [[1]]}],
+                     'test': [{'input': [[2]]}]},
+        'bbbbbbbb': {'train': [{'input': [[1]], 'output': [[1]]}],
+                     'test': [{'input': [[3]]}]},
+    }
+    baseline = {task_id: [{'attempt_1': [[0]], 'attempt_2': [[0]]}]
+                for task_id in challenges}
+    challenges_path, baseline_path = tmp_path/'challenges.json', tmp_path/'baseline.json'
+    output_path, records_path = tmp_path/'submission.json', tmp_path/'records.json'
+    challenges_path.write_text(json.dumps(challenges))
+    baseline_path.write_text(json.dumps(baseline))
+    seen_while_running = []
+
+    def fake_evaluate(task_id, _task, query_specs, *, args):
+        if task_id == 'aaaaaaaa':
+            now = time.time()
+            args._completed_candidate_sink(source, {
+                'source_sha256': source_sha, 'message_id': 'msg-a',
+                'session_id': 'ses-a', 'part_id': 'part-a', 'fence_index': 0,
+                'boundary_kind': 'completed_message',
+                'lifecycle_evidence': 'completed_message_in_live_stage',
+                'message_completed_unix': now-0.01, 'observed_unix': now,
+            })
+            time.sleep(0.7)
+            seen_while_running.append(
+                output_path.is_file() and
+                json.loads(output_path.read_text())['aaaaaaaa'][0]['attempt_1'] == [[2]]
+            )
+        return [{'task_id': task_id, 'test_index': int(spec['test_index']),
+                 'attempt_1': None, 'attempt_2': None, 'seconds': 0.01,
+                 'error': None,
+                 'audit': {'protocol_clean': True, 'task_grouped': True,
+                           'shared_solver_across_test_inputs': True}}
+                for spec in query_specs]
+
+    monkeypatch.setattr(runner.protocol, 'evaluate_code_only_task', fake_evaluate)
+    monkeypatch.setattr(sys, 'argv', [
+        'run_nvarc_opencode_fallback.py', '--challenges', str(challenges_path),
+        '--nvarc-submission', str(baseline_path), '--output', str(output_path),
+        '--records-output', str(records_path), '--scratch-root', str(tmp_path/'scratch'),
+        '--base-url', 'http://unused', '--concurrency', '1', '--single-code-only',
+        '--airv-mode', 'single', '--prompt-only-test-inputs', '--opencode-sandbox',
+        '--sandbox-network-mode', 'isolated', '--passive-candidate-prompt',
+        '--passive-candidate-cutoff-unix', str(time.time()+10),
+        '--passive-candidate-workers', '1', '--passive-candidate-max-events', '10',
+        '--passive-candidate-verifier-timeout', '5',
+    ])
+    assert runner.main() == 0
+    assert seen_while_running == [True]
+    assert json.loads(output_path.read_text())['aaaaaaaa'][0]['attempt_1'] == [[2]]
+    checkpoint = json.loads(records_path.read_text())
+    assert len(checkpoint['passive_candidates']) == 1
+    assert checkpoint['merge_stats']['passive_candidates']['eligible_events'] == 1
+    assert {row['task_id'] for row in checkpoint['records']} == {'aaaaaaaa', 'bbbbbbbb'}
 
 
 def test_publish_progress_journals_submission_before_records_checkpoint(monkeypatch, tmp_path):
@@ -297,6 +358,93 @@ def test_visible_sjf_orders_within_priority_without_test_labels():
         for task_id, task in challenges.items()
     }
     assert runner.order_jobs(jobs, changed_hidden, policy="visible-sjf") == ordered
+
+
+def test_multi_test_first_orders_by_visible_test_count_without_test_labels():
+    challenges = {
+        "one": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]], "output": [[9] * 30]}],
+        },
+        "three": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]]}, {"input": [[4]]}, {"input": [[5]]}],
+        },
+        "two": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]]}, {"input": [[4]], "output": [[8] * 40]}],
+        },
+        "also_two": {
+            "train": [{"input": [[1]], "output": [[2]]}],
+            "test": [{"input": [[3]]}, {"input": [[4]]}],
+        },
+    }
+    jobs = [
+        {"task_id": "one", "priority": 1, "task_order": 0},
+        {"task_id": "two", "priority": 1, "task_order": 1},
+        {"task_id": "three", "priority": 1, "task_order": 2},
+        {"task_id": "also_two", "priority": 0, "task_order": 3},
+    ]
+    ordered = runner.order_jobs(jobs, challenges, policy="multi-test-first")
+    assert [job["task_id"] for job in ordered] == ["also_two", "three", "two", "one"]
+    bloated = {
+        task_id: {
+            **task,
+            "test": [
+                {**pair, "output": [[0] * 80 for _ in range(80)]}
+                for pair in task["test"]
+            ],
+        }
+        for task_id, task in challenges.items()
+    }
+    assert runner.order_jobs(jobs, bloated, policy="multi-test-first") == ordered
+
+
+def test_explicit_order_uses_frozen_permutation_and_filters_ineligible_jobs():
+    jobs = [{"task_id": "a"}, {"task_id": "c"}]
+    ordered = runner.order_jobs(
+        jobs,
+        {},
+        policy="explicit",
+        explicit_task_ids=["c", "b", "a"],
+    )
+    assert [job["task_id"] for job in ordered] == ["c", "a"]
+    with pytest.raises(ValueError, match="omits eligible"):
+        runner.order_jobs(jobs, {}, policy="explicit", explicit_task_ids=["a"])
+    with pytest.raises(ValueError, match="duplicate"):
+        runner.order_jobs(jobs, {}, policy="explicit", explicit_task_ids=["a", "a", "c"])
+
+
+def test_explicit_order_manifest_is_hash_bound_and_label_free(tmp_path):
+    challenges = tmp_path / "challenges.json"
+    challenges.write_text(json.dumps({"a": {"test": [{"input": [[0]]}]}}))
+    digest = hashlib.sha256(challenges.read_bytes()).hexdigest()
+    manifest = tmp_path / "order.json"
+    payload = {
+        "schema": "opencode-label-free-explicit-job-order-v1",
+        "challenges_sha256": digest,
+        "task_ids": ["a"],
+        "order_seed": 7,
+        "order_role": "random",
+        "query_outputs_read": False,
+        "scores_read": False,
+        "outcomes_read": False,
+    }
+    manifest.write_text(json.dumps(payload))
+    task_ids, receipt = runner.load_explicit_job_order(manifest, challenges)
+    assert task_ids == ["a"]
+    assert receipt["order_seed"] == 7
+    assert receipt["query_outputs_read"] is False
+    payload["scores_read"] = True
+    manifest.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="scores_read"):
+        runner.load_explicit_job_order(manifest, challenges)
+
+    payload["scores_read"] = False
+    payload["task_ids"] = ["unknown"]
+    manifest.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="unknown task IDs"):
+        runner.load_explicit_job_order(manifest, challenges)
 
 
 def test_task_panel_manifest_pins_challenges_and_selected_ids(tmp_path):

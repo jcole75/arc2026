@@ -1,0 +1,51 @@
+{
+  "base_notebook_sha256": "92965e78820e0b333f08917fd13ba3825acd8fe1b9ede6637f0936870e6db9ae",
+  "competition_submitted": false,
+  "generator": "scripts/create_nvarc93k_nvfp4_multitest_first_notebook.py",
+  "invalid_history": {
+    "version_1": "Rejected: visible child used stale competition mount and generator added code-only fields to markdown cell. Fixed in version 2.",
+    "version_3": "Rejected: runtime hash for settings.py did not account for IPython %%writefile trailing newline. Fixed in version 4."
+  },
+  "kernel": "jcole75/nvarc93k-nvfp4-opencode-multi-test-first-20260915",
+  "policy": {
+    "continuous_admission": true,
+    "hidden_outer_cap_seconds": 42300,
+    "internal_cleanup_reserve_seconds": 600,
+    "nvarc_primary_preserved": true,
+    "nvarc_primary_budget_seconds": 22500,
+    "opencode_reserve_seconds": 20700,
+    "opencode_backend": "vllm-tp4-nvfp4",
+    "opencode_concurrency": 16,
+    "opencode_admission": "descending unattempted multi-test count: 3+ then 2 then unattempted single-test then attempted holes",
+    "opencode_scope": "explicit NVARC holes only",
+    "within_bucket": "original audited NVARC hole-plan order"
+  },
+  "recorded_utc": "2026-09-16T20:16:30.000000+00:00",
+  "remote": {
+    "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461",
+    "internet": false,
+    "machine_shape": "NvidiaL4",
+    "notebook_accelerator": "nvidiaL4",
+    "private": true
+  },
+  "schema": "kaggle-nvarc93k-nvfp4-multitest-first-upload-receipt-v1",
+  "source_notebook": "notebooks/arc2026-nvarc93k-nvfp4-opencode-multitest-first-20260915.ipynb",
+  "source_notebook_sha256": "6b5aff5166262d2eb92aad4c230125c9f5502bfb148e7ed06255125a5bb062f3",
+  "tests": [
+    "python3 -m pytest -q tests/test_create_nvarc93k_nvfp4_multitest_first_notebook.py: 4 passed"
+  ],
+  "url": "https://www.kaggle.com/code/jcole75/nvarc93k-nvfp4-opencode-multi-test-first-20260915",
+  "version": 4,
+  "visible_preflight": {
+    "completion_marker": true,
+    "final_receipt_sha256": "8b7fcab2f9b38c5d609b9abddee93cc7eedc21fc86e51cfc7e009c660ce3a9b7",
+    "log_sha256": "f0cda3f298c570e9197f2958e3a40f20087e2acfdea0e904cf0e47510f42dff6",
+    "mount_error": false,
+    "receipt_status": "visible_structural_preflight_only",
+    "schema_error": false,
+    "status": "complete",
+    "submission_sha256": "deb03dd0c45840dd4cf07c05b9d46e3bb0506459f9adf8d28ed1f0b1f3557d0f",
+    "task_count": 120,
+    "traceback": false
+  }
+}

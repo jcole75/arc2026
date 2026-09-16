@@ -1,0 +1,59 @@
+{
+  "budget_seconds_each": 3600,
+  "comparison_interpretation": "same-seed prospective exposed development comparison of admission policies; panels differ by design and task difficulty remains a possible mechanism, not an exclusion",
+  "concurrency": 15,
+  "control_query_count": 43,
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "evidence": {
+    "control_dispatch": {
+      "path": "docs/experiments/opencode_c15_multi_only_validation_control_seed19_dispatch_20260915.json",
+      "sha256": "9fe3eaf8b2c2c7aea55f62bcf0850df0224073a8972ff8c33b67f2b1dc1a9a0b"
+    },
+    "control_preparation": {
+      "path": "docs/experiments/opencode_c15_multi_only_validation_control_seed19_preparation_20260915.json",
+      "sha256": "be403a4d9064bb84f82eeaa1d3e2d906c0edfa3fdfb7fe50a7a3b68bc439af9a"
+    },
+    "treatment_dispatch": {
+      "path": "docs/experiments/opencode_c15_multi_only_replication_seed19_dispatch_20260915.json",
+      "sha256": "709a92dabf7a0fdf2ebc59811737ba434ee808ba61aee6132add0b030efac717"
+    },
+    "treatment_preparation": {
+      "path": "docs/experiments/opencode_c15_multi_only_replication_seed19_preparation_20260915.json",
+      "sha256": "2aa8e6999320a2f3917b2f7d19dd922395f0fa669379bc2a36baf4fb30ef88bf"
+    }
+  },
+  "execution_order": [
+    "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260919_20260915_v1",
+    "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1"
+  ],
+  "fixed_denominator_rule": "retain all 63 treatment outputs and all 43 control outputs, including unreturned tasks, in score denominators",
+  "frozen_unix": 1789504337.6234844,
+  "goal_scale_gate": {
+    "minimum_rate_ratio": 1.25
+  },
+  "primary_estimand": "difference and ratio in host-scored top-2 correct test outputs per actual startup-through-cleanup charged hour",
+  "promising_gate": {
+    "largest_contributor_removed_delta_must_be_positive": true,
+    "minimum_output_gain": 2,
+    "minimum_rate_ratio": 1.1
+  },
+  "promotion_limit": "A favorable seed19 pair authorizes another paired seed; it does not by itself establish expected performance or independent confirmation.",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "sampling_seed": 20260919,
+  "schema": "opencode-c15-multi-only-validation-preregistration-v1",
+  "secondary_metrics": [
+    "top-1 correct outputs per charged hour",
+    "fully solved tasks",
+    "returned tasks",
+    "returned test outputs",
+    "correct outputs among returned outputs",
+    "score-time curves",
+    "total input/output tokens",
+    "task-level contribution table"
+  ],
+  "status": "frozen_before_either_seed19_arm_started",
+  "task_count_each": 30,
+  "treatment_query_count": 63,
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260919_20260915_v1"
+}

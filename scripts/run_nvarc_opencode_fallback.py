@@ -92,10 +92,33 @@ def order_jobs(
     challenges: dict[str, Any],
     *,
     policy: str,
+    explicit_task_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Order atomic tasks using label-free information only."""
     if policy == "challenge":
         return list(jobs)
+    if policy == "explicit":
+        if explicit_task_ids is None:
+            raise ValueError("explicit job order requires task IDs")
+        if len(explicit_task_ids) != len(set(explicit_task_ids)):
+            raise ValueError("explicit job order contains duplicate task IDs")
+        by_id = {str(job["task_id"]): job for job in jobs}
+        if len(by_id) != len(jobs):
+            raise ValueError("jobs contain duplicate task IDs")
+        missing = sorted(set(by_id) - set(explicit_task_ids))
+        if missing:
+            raise ValueError(f"explicit job order omits eligible task IDs: {missing}")
+        return [by_id[task_id] for task_id in explicit_task_ids if task_id in by_id]
+    if policy == "multi-test-first":
+        return sorted(
+            jobs,
+            key=lambda job: (
+                int(job.get("priority", 1)),
+                -len((challenges.get(str(job["task_id"])) or {}).get("test") or []),
+                int(job.get("task_order", 0)),
+                str(job["task_id"]),
+            ),
+        )
     if policy != "visible-sjf":
         raise ValueError(f"unsupported job-order policy: {policy}")
     return sorted(
@@ -107,6 +130,36 @@ def order_jobs(
             str(job["task_id"]),
         ),
     )
+
+
+def load_explicit_job_order(path: Path, challenges_path: Path) -> tuple[list[str], dict[str, Any]]:
+    raw = path.read_bytes()
+    payload = json.loads(raw)
+    if not isinstance(payload, dict) or payload.get("schema") != "opencode-label-free-explicit-job-order-v1":
+        raise ValueError("unsupported explicit job-order manifest schema")
+    expected = hashlib.sha256(challenges_path.read_bytes()).hexdigest()
+    if payload.get("challenges_sha256") != expected:
+        raise ValueError("explicit job-order challenge hash mismatch")
+    for key in ("query_outputs_read", "scores_read", "outcomes_read"):
+        if payload.get(key) is not False:
+            raise ValueError(f"explicit job-order manifest does not prove {key}=false")
+    task_ids = payload.get("task_ids")
+    if (not isinstance(task_ids, list) or not task_ids
+            or any(not isinstance(task_id, str) or not task_id for task_id in task_ids)
+            or len(task_ids) != len(set(task_ids))):
+        raise ValueError("explicit job-order task_ids must be a nonempty unique string list")
+    challenges = json.loads(challenges_path.read_text(encoding="utf-8"))
+    unknown = sorted(set(task_ids) - set(challenges))
+    if unknown:
+        raise ValueError(f"explicit job-order manifest contains unknown task IDs: {unknown}")
+    if not isinstance(payload.get("order_seed"), int):
+        raise ValueError("explicit job-order order_seed must be an integer")
+    if not isinstance(payload.get("order_role"), str) or not payload["order_role"].strip():
+        raise ValueError("explicit job-order order_role must be a nonempty string")
+    return task_ids, {"schema": payload["schema"], "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "challenges_sha256": expected, "task_count": len(task_ids),
+        "order_seed": payload["order_seed"], "order_role": payload["order_role"],
+        "query_outputs_read": False, "scores_read": False, "outcomes_read": False}
 
 
 def load_task_panel(
@@ -175,6 +228,10 @@ def _evaluate_job(
         views = route_airv_views(job, args.airv_mode)
     if args.airv_mode == "single":
         worker_args = _bounded_worker_args(args, endpoint)
+        passive = getattr(args, "_passive_candidate_coordinator", None)
+        if passive is not None:
+            worker_args._completed_candidate_sink = passive.sink_for_task(task_id)
+            worker_args._completed_candidate_cutoff_unix = passive.cutoff_unix
         evaluator = (
             protocol.evaluate_code_only_task
             if bool(getattr(args, "single_code_only", False)) or not needs_two_candidates
@@ -735,6 +792,13 @@ def _resume_manifest(
             **({"rlm_helper_max_tokens": protocol.rlm_helper_max_tokens(args)}
                if getattr(args, "rlm_training_context", False) else {}),
             **protocol.early_source_prompt_identity(args),
+        **({'passive_candidate_prompt': True} if getattr(args, 'passive_candidate_prompt', False) else {}),
+        **({'passive_candidate_capture': {
+            'cutoff_unix': args.passive_candidate_cutoff_unix,
+            'workers': args.passive_candidate_workers,
+            'max_events': args.passive_candidate_max_events,
+            'verifier_timeout': args.passive_candidate_verifier_timeout,
+        }} if getattr(args, 'passive_candidate_cutoff_unix', None) is not None else {}),
             "model_id": args.model_id,
             "opencode_variant": args.opencode_variant,
             "progressive_repair_opencode_variant": (getattr(args, "progressive_repair_opencode_variant", None)),
@@ -748,6 +812,7 @@ def _resume_manifest(
             "adaptive_second_min_remaining_seconds": float(getattr(args, "adaptive_second_min_remaining_seconds", 60)),
             "airv_mode": args.airv_mode,
             "job_order": getattr(args, "job_order", "challenge"),
+            "job_order_manifest": getattr(args, "job_order_manifest_receipt", None),
             "airv_two_empty_views": ["identity", "rot90"],
             "progressive_phase_order": [{"phase": phase, "view": view} for phase, view, _ in PROGRESSIVE_PHASES],
             "progressive_sjf_policy": ("visible_cells_then_visible_pairs_then_test_count_then_manifest_order"),
@@ -777,6 +842,7 @@ def _resume_manifest(
             "no_write_rescue_timeout": float(getattr(args, "no_write_rescue_timeout", 0) or 0),
             "no_write_rescue_variant": str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
             "no_write_rescue_max_steps": int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
+            "no_write_rescue_disable_thinking": bool(getattr(args, "no_write_rescue_disable_thinking", False)),
             "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
             "atomic_commit_tool": bool(getattr(args, "atomic_commit_tool", False)),
             "atomic_tool_runtime_node_modules": path_setting("atomic_tool_runtime_node_modules"),
@@ -833,6 +899,8 @@ def publish_progress(
     records_path: Path,
     metadata: dict[str, Any],
     require_clean_protocol: bool,
+    passive_candidates: list[dict[str, Any]] | None = None,
+    passive_cutoff_unix: float | None = None,
 ) -> dict[str, Any]:
     merged, merge_stats = merge_nvarc_with_opencode(
         nvarc_submission,
@@ -841,6 +909,15 @@ def publish_progress(
         slot_report,
         require_clean_protocol=require_clean_protocol,
     )
+    if passive_candidates is not None:
+        if passive_cutoff_unix is None:
+            raise ValueError('passive candidates require the authoritative run cutoff')
+        from scripts.opencode_passive_publication import overlay_passive_candidates
+        merged, passive_stats = overlay_passive_candidates(
+            merged, passive_candidates, challenges, slot_report,
+            cutoff_unix=passive_cutoff_unix,
+        )
+        merge_stats['passive_candidates'] = passive_stats
     payload = {
         "format_version": 1,
         "protocol": "nvarc-primary-task-grouped-opencode-fallback-v5-airv",
@@ -848,6 +925,8 @@ def publish_progress(
         "merge_stats": merge_stats,
         "records": records,
     }
+    if passive_candidates is not None:
+        payload['passive_candidates'] = copy.deepcopy(passive_candidates)
     metadata["checkpoint_sequence"] = int(metadata.get("checkpoint_sequence", 0)) + 1
     metadata["last_checkpoint_unix"] = time.time()
     metadata["last_checkpoint_record_count"] = len(records)
@@ -1131,6 +1210,7 @@ def _run_progressive2(  # noqa: PLR0912, PLR0913, PLR0915
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repeated-observation-guard', action='store_true')
     parser.add_argument("--challenges", type=Path, required=True)
     parser.add_argument("--nvarc-submission", type=Path, required=True)
     parser.add_argument("--nvarc-output-dir", type=Path)
@@ -1213,6 +1293,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stage-timeout", type=float, default=3600)
     parser.add_argument("--no-task-timeout", action="store_true",
                         help="Disable root analysis and delivery wall-clock deadlines (single-code-only).")
+    parser.add_argument("--passive-candidate-prompt", action="store_true")
+    parser.add_argument("--passive-candidate-cutoff-unix", type=float)
+    parser.add_argument("--passive-candidate-workers", type=int)
+    parser.add_argument("--passive-candidate-max-events", type=int)
+    parser.add_argument("--passive-candidate-verifier-timeout", type=float)
     parser.add_argument(
         "--max-agent-steps",
         type=int,
@@ -1267,10 +1352,12 @@ def parse_args() -> argparse.Namespace:
             "only from anonymized public-training traces."
         ),
     )
+    parser.add_argument("--prune-unused-opencode-tools", action="store_true")
     parser.add_argument("--detailed-training-feedback", action="store_true")
     parser.add_argument("--no-write-rescue-timeout", type=float, default=0)
     parser.add_argument("--no-write-rescue-variant", default="xhigh")
     parser.add_argument("--no-write-rescue-max-steps", type=int, default=8)
+    parser.add_argument("--no-write-rescue-disable-thinking", action="store_true")
     parser.add_argument(
         "--terminal-artifact-recovery",
         action="store_true",
@@ -1360,13 +1447,14 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--job-order",
-        choices=("challenge", "visible-sjf"),
+        choices=("challenge", "visible-sjf", "explicit", "multi-test-first"),
         default="challenge",
         help=(
             "Order whole-task admissions by challenge order or by a stable "
             "label-free visible-size shortest-job-first policy."
         ),
     )
+    parser.add_argument("--job-order-manifest", type=Path)
     parser.add_argument(
         "--single-code-only",
         action="store_true",
@@ -1580,6 +1668,17 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         if not args.single_code_only or args.deadline_seconds > 0:
             raise SystemExit("--no-task-timeout requires --single-code-only and --deadline-seconds 0")
         args.stage_timeout = float("inf")
+    passive_options = (args.passive_candidate_workers, args.passive_candidate_max_events,
+                       args.passive_candidate_verifier_timeout, args.passive_candidate_cutoff_unix)
+    if any(option is not None for option in passive_options):
+        if not all(option is not None for option in passive_options):
+            raise SystemExit("passive candidate capture requires cutoff, workers, max events, and verifier timeout")
+        if args.passive_candidate_workers <= 0 or args.passive_candidate_max_events <= 0 or args.passive_candidate_verifier_timeout <= 0:
+            raise SystemExit("passive candidate workers, max events, and verifier timeout must be positive")
+        if not (args.single_code_only and args.airv_mode == 'single' and args.prompt_only_test_inputs and args.opencode_sandbox and args.sandbox_network_mode == 'isolated'):
+            raise SystemExit("passive candidate capture requires single-code-only isolated sandbox with prompt-only test inputs")
+    if args.passive_candidate_prompt and not args.single_code_only:
+        raise SystemExit("--passive-candidate-prompt requires --single-code-only")
     try:
         protocol._terminal_artifact_recovery_settings(args)
     except ValueError as exc:
@@ -1733,7 +1832,19 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         challenges,
         allowed_task_ids=allowed_task_ids,
     )
-    jobs = order_jobs(jobs, challenges, policy=args.job_order)
+    explicit_task_ids = None
+    args.job_order_manifest_receipt = None
+    if args.job_order == "explicit":
+        if args.job_order_manifest is None:
+            raise SystemExit("--job-order explicit requires --job-order-manifest")
+        try:
+            explicit_task_ids, args.job_order_manifest_receipt = load_explicit_job_order(
+                args.job_order_manifest, args.challenges)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"invalid explicit job-order manifest: {exc}") from exc
+    elif args.job_order_manifest is not None:
+        raise SystemExit("--job-order-manifest requires --job-order explicit")
+    jobs = order_jobs(jobs, challenges, policy=args.job_order, explicit_task_ids=explicit_task_ids)
     if args.max_items > 0:
         if args.airv_mode == "progressive2":
             identity_plan = [
@@ -1754,6 +1865,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
 
     records: list[dict[str, Any]] = []
     saved_metadata: dict[str, Any] = {}
+    saved_passive_bank: list[dict[str, Any]] = []
     if records_path.is_file():
         saved = _load_json(records_path)
         if isinstance(saved, dict) and isinstance(saved.get("records"), list):
@@ -1765,6 +1877,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                 )
             records = saved["records"]
             saved_metadata = dict(saved.get("metadata") or {})
+            bank = saved.get('passive_candidates') or []
+            if not isinstance(bank, list) or any(not isinstance(item, dict) for item in bank):
+                raise SystemExit('invalid saved passive candidate bank')
+            saved_passive_bank = bank
     if args.airv_mode != "progressive2":
         done: set[tuple[str, int]] = set()
         for record in records:
@@ -1800,6 +1916,18 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         else float("inf")
     )
     args.stop_at_unix = stop_at
+    passive_coordinator = None
+    if getattr(args, "passive_candidate_cutoff_unix", None) is not None:
+        from scripts.opencode_passive_candidate_coordinator import PassiveCandidateCoordinator
+        passive_coordinator = PassiveCandidateCoordinator(
+            challenges=challenges, scratch_parent=args.scratch_root,
+            cutoff_unix=args.passive_candidate_cutoff_unix,
+            max_workers=args.passive_candidate_workers,
+            max_events=args.passive_candidate_max_events,
+            timeout_seconds=args.passive_candidate_verifier_timeout,
+        )
+        passive_coordinator.bank.extend(saved_passive_bank)
+        args._passive_candidate_coordinator = passive_coordinator
     metadata = {
         **shared_slot_identity(args),
         "model_id": args.model_id,
@@ -1824,6 +1952,13 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         **({"rlm_helper_max_tokens": protocol.rlm_helper_max_tokens(args)}
            if getattr(args, "rlm_training_context", False) else {}),
         **protocol.early_source_prompt_identity(args),
+        **({'passive_candidate_prompt': True} if getattr(args, 'passive_candidate_prompt', False) else {}),
+        **({'passive_candidate_capture': {
+            'cutoff_unix': args.passive_candidate_cutoff_unix,
+            'workers': args.passive_candidate_workers,
+            'max_events': args.passive_candidate_max_events,
+            'verifier_timeout': args.passive_candidate_verifier_timeout,
+        }} if getattr(args, 'passive_candidate_cutoff_unix', None) is not None else {}),
         "context_size": args.context_size,
         "output_limit": args.output_limit,
         "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
@@ -1849,6 +1984,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "no_write_rescue_timeout": float(args.no_write_rescue_timeout),
         "no_write_rescue_variant": str(args.no_write_rescue_variant),
         "no_write_rescue_max_steps": int(args.no_write_rescue_max_steps),
+        "no_write_rescue_disable_thinking": bool(args.no_write_rescue_disable_thinking),
         **protocol._terminal_artifact_recovery_settings(args),
         "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
         "atomic_commit_tool": bool(getattr(args, "atomic_commit_tool", False)),
@@ -1893,6 +2029,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "concurrency": args.concurrency,
         "airv_mode": args.airv_mode,
         "job_order": args.job_order,
+        "job_order_manifest": args.job_order_manifest_receipt,
         "airv_two_empty_views": ["identity", "rot90"],
         "resume_manifest": resume_manifest,
         "slot_summary": slot_summary,
@@ -1903,6 +2040,16 @@ def main() -> int:  # noqa: PLR0912, PLR0915
     }
     if args.airv_mode == "progressive2":
         metadata["progressive_view_attempts"] = list(saved_metadata.get("progressive_view_attempts") or [])
+    def passive_publication_kwargs() -> dict[str, Any]:
+        if passive_coordinator is None:
+            return {}
+        metadata['passive_candidate_capture'] = {
+            'cutoff_unix': passive_coordinator.cutoff_unix,
+            'stats': dict(passive_coordinator.stats),
+            'bank_events': len(passive_coordinator.bank),
+        }
+        return {'passive_candidates': passive_coordinator.bank,
+                'passive_cutoff_unix': passive_coordinator.cutoff_unix}
     merge_stats = publish_progress(
         records=records,
         nvarc_submission=nvarc_submission,
@@ -1912,6 +2059,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         records_path=records_path,
         metadata=metadata,
         require_clean_protocol=not args.allow_unclean_protocol,
+        **passive_publication_kwargs(),
     )
     print("NVARC slot summary:", json.dumps(slot_summary, sort_keys=True), flush=True)
     print(
@@ -1957,7 +2105,17 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                 )
 
             while active:
-                completed, _ = wait(active, return_when=FIRST_COMPLETED)
+                completed, _ = wait(active, timeout=0.2 if passive_coordinator else None,
+                                    return_when=FIRST_COMPLETED)
+                if passive_coordinator is not None and passive_coordinator.drain():
+                    merge_stats = publish_progress(
+                        records=records, nvarc_submission=nvarc_submission,
+                        challenges=challenges, slot_report=slot_report,
+                        output_path=args.output, records_path=records_path,
+                        metadata=metadata,
+                        require_clean_protocol=not args.allow_unclean_protocol,
+                        **passive_publication_kwargs(),
+                    )
                 for future in completed:
                     job, endpoint = active.pop(future)
                     try:
@@ -2019,6 +2177,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                         records_path=records_path,
                         metadata=metadata,
                         require_clean_protocol=not args.allow_unclean_protocol,
+        **passive_publication_kwargs(),
                     )
                     print(
                         f"{job.get('task_id')} "
@@ -2046,6 +2205,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915
                         )
                     ] = (next_job, endpoint)
 
+    if passive_coordinator is not None:
+        passive_coordinator.drain()
+        passive_coordinator.close()
+        passive_coordinator.drain()
     metadata["finished_unix"] = time.time()
     metadata["elapsed_seconds"] = round(metadata["finished_unix"] - started, 2)
     merge_stats = publish_progress(
@@ -2057,6 +2220,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         records_path=records_path,
         metadata=metadata,
         require_clean_protocol=not args.allow_unclean_protocol,
+        **passive_publication_kwargs(),
     )
     print("Final merge stats:", json.dumps(merge_stats, sort_keys=True), flush=True)
     print("Wrote progressive submission:", args.output, flush=True)

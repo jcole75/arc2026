@@ -1,0 +1,14 @@
+{
+  "bundle_manifest_sha256": "1b3a9db9441fc5cfa1edecb9545c4f337ab87d8ccd77dd9f4b618db6e13ad2e0",
+  "dispatch": "",
+  "dispatched_unix": 1789504240.101232,
+  "predecessor_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260919_20260915_v1",
+  "predecessor_state_at_dispatch": "active",
+  "query_labels_deployed": false,
+  "query_outputs_on_remote": false,
+  "remote_unit": "arc-c15-alloc-challenge-s19.service",
+  "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260919_20260915_v1",
+  "runtime_max": "infinity",
+  "schema": "opencode-c15-multi-only-validation-control-dispatch-v1",
+  "status": "queued_behind_all_multi_seed19_not_started_not_scored"
+}

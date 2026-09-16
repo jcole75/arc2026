@@ -1,0 +1,37 @@
+{
+  "concurrency": 15,
+  "control_initial_wave": {
+    "multi_test_task_count": 8,
+    "serialized_challenge_chars": 74626,
+    "task_count": 15,
+    "test_output_opportunities": 24,
+    "visible_grid_cells": 34747
+  },
+  "control_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260918_20260915_v1",
+  "generated_unix": 1789491009.4964623,
+  "initial_serialized_challenge_char_ratio": 0.9495752150724949,
+  "initial_test_output_opportunity_delta": 4,
+  "initial_test_output_opportunity_ratio": 1.1666666666666667,
+  "initial_visible_grid_cell_ratio": 0.9451751230322042,
+  "interpretation": "At c15 the policy moves the four multi-test tasks outside the challenge-order initial wave ahead of four single-test tasks. This exposes four additional test outputs immediately without increasing initial serialized task volume; it is an opportunity measure, not a predicted score gain.",
+  "labels_scores_and_outcomes_read": false,
+  "multi_test_tasks_moved_into_initial_wave": 4,
+  "panel_query_count": 43,
+  "panel_task_count": 30,
+  "schema": "opencode-multi-test-first-opportunity-v1",
+  "source_sha256": {
+    "challenges": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "control_order": "2871b0d5f19fb80a130156eb84685faefcffa3da9323b8cfde7f1be0c84bf583",
+    "preparation": "12817532a912cb665d582f52834aab5e5e21ce96b3ad00bde61604da33040d21",
+    "treatment_order": "6f3d317583a85bf741849c1c14d8bb706df2696150bab77cabc2de05a4000283"
+  },
+  "status": "label_free_frozen_order_analysis_not_score_evidence",
+  "treatment_initial_wave": {
+    "multi_test_task_count": 12,
+    "serialized_challenge_chars": 70863,
+    "task_count": 15,
+    "test_output_opportunities": 28,
+    "visible_grid_cells": 32842
+  },
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_test_first_seed20260918_20260915_v1"
+}

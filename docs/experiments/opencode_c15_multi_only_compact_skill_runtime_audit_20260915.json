@@ -1,0 +1,195 @@
+{
+  "compact_guidance_sha256": "c540c9b23ccb0ce7238cf875015ebfbb1a0879d536441e0fd1734dcf527b1571",
+  "evidence": {
+    "source_records_path": "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1/text/pilot/records.json",
+    "source_records_sha256": "667ad6511039fb478ed2dc20762bc448591f7cfc7356b82db71216322889b73d",
+    "source_system_prompt_sha256": "add19798da2e00a21f28b8c92ce415e16d42552d6250455de6d8fb48b170d8a2",
+    "treatment_records_path": "eval_out/opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1/text/pilot/records.json",
+    "treatment_records_sha256": "bfff2ef182aedc4acd1ac9b7e0de906fde701116b293e6f4c5b61ff2b6063b34",
+    "treatment_system_prompt_receipt_sha256": "65d40b9bf18eb304b4ad87bda58e369f3283243748998d117f8acd41e263a3a1"
+  },
+  "failed_task_ids": [],
+  "generated_unix": 1789507444.4101708,
+  "limit": "Verifies persisted completed task inputs and identities; interrupted unpersisted request tails remain outside this receipt.",
+  "overlapping_returned_task_count": 11,
+  "query_labels_deployed": false,
+  "schema": "opencode-c15-multi-only-compact-skill-runtime-audit-v1",
+  "source_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "status": "persisted_model_input_contract_verified",
+  "system_prompt_same": true,
+  "system_prompt_sha256": "b6806e4d191f9fa22d951dda19d1c018b2e6eaf62681675fbb52df57625a60a1",
+  "tasks": [
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "13e47133"
+    },
+    {
+      "base_prompt_matches_source_when_available": null,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "142ca369"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "16de56c4"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 3,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 3,
+      "settings_identity_valid": true,
+      "task_id": "1ae2feb7"
+    },
+    {
+      "base_prompt_matches_source_when_available": null,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "20270e3b"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "221dfab4"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "247ef758"
+    },
+    {
+      "base_prompt_matches_source_when_available": null,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "269e22fb"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "38007db0"
+    },
+    {
+      "base_prompt_matches_source_when_available": null,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "3e6067c3"
+    },
+    {
+      "base_prompt_matches_source_when_available": null,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "446ef5d2"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "4c3d4a41"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "62593bfd"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "78332cb0"
+    },
+    {
+      "base_prompt_matches_source_when_available": null,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "cbebaa4b"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 3,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 3,
+      "settings_identity_valid": true,
+      "task_id": "d35bdbdc"
+    },
+    {
+      "base_prompt_matches_source_when_available": true,
+      "compact_addendum_count": 1,
+      "expected_queries": 2,
+      "grouping_flags_valid": true,
+      "one_shared_prompt": true,
+      "query_rows": 2,
+      "settings_identity_valid": true,
+      "task_id": "f931b4a8"
+    }
+  ],
+  "treatment_completed_task_count": 17,
+  "treatment_run_id": "opencode_rlm27_ctx65k_n30_c15_multi_only_compact_skill_seed20260918_20260915_v1"
+}

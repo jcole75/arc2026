@@ -1,0 +1,328 @@
+{
+  "both_returned_task_count": 10,
+  "challenge": {
+    "charged_seconds": 3604.1959483623505,
+    "correct_outputs_per_charged_hour": 17.97904468247443,
+    "returned_tasks": 17,
+    "top2_correct_outputs": 18
+  },
+  "challenge_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1",
+  "decision": "continue_frozen_seed18_pair_unchanged",
+  "delta_after_removing_all_tied_largest_positive_contributors": 4,
+  "delta_after_removing_one_largest_positive_contributor": 6,
+  "generated_unix": 1789497062.450521,
+  "input_sha256": {
+    "docs/experiments/opencode_c15_task_allocation_wire/seed20260917.json": "2806f1b5aff5c6d0c410dc57ef1c02c4a8befb222e678eb10e2cabed269d1e89",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/BUDGET_RESULT.json": "f0ead46a1eb9dca30d3558e896999cb0b5715da407e8f9bce1c840a7569a39f4",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/HOST_SCORE.json": "14818e8294aa6fc4dc05f939e6d178f3196829c6bab4332d7d52326ec610257a",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/OBSERVER_TERMINAL.json": "8ebb5c22fcfdb33b2845c61185ce701dcb9f416f7257811a045ddd99ed6b0866",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/score_curve.jsonl": "735c715506607666f7a9306726157282d4d69ef40a82d8e7bc711b111e2bca8d",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1/BUDGET_RESULT.json": "79a6a0308d7d634a32e37bc39cda0bbd0d611657a6821e68dbe57b6da49daad5",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1/HOST_SCORE.json": "4c1078eab79a16eaae10f46ec1cce7c3ad5e8c9de8c4e88389bb39cef13d9ad5",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1/OBSERVER_TERMINAL.json": "9fe8c7cbcd403099cfe7ad25c4e97b9cf91c3b5e111c0421f49931970452d988",
+    "eval_out/opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1/score_curve.jsonl": "055ea43178d89b2d807605975f329cb99c46d0a66987f86132fcbb25a11e5852"
+  },
+  "largest_positive_contributor_task_ids": [
+    "269e22fb",
+    "71e489b6"
+  ],
+  "largest_positive_task_contribution": 2,
+  "limits": [
+    "This is one paired exposed-development seed and cannot establish expected gain.",
+    "The counterbalanced seed18 pair is already running and remains unchanged.",
+    "Task order changes contention, admission, censoring, and later trajectories by design."
+  ],
+  "paired_rate_delta_per_charged_hour": 7.991948331903274,
+  "paired_top2_output_delta_challenge_minus_random": 8,
+  "promotion_authorized": false,
+  "query_labels_deployed": false,
+  "random": {
+    "charged_seconds": 3604.651315689087,
+    "correct_outputs_per_charged_hour": 9.987096350571157,
+    "returned_tasks": 15,
+    "top2_correct_outputs": 10
+  },
+  "random_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_random_seed20260917_20260915_v1",
+  "returned_task_delta_challenge_minus_random": 2,
+  "schema": "opencode-c15-task-allocation-seed17-interim-result-v1",
+  "seed": 20260917,
+  "status": "interim_one_seed_complete_second_seed_in_flight",
+  "task_contributions": [
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 1,
+      "task_id": "a395ee82"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 1,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 1,
+      "task_id": "247ef758"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 2,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 2,
+      "task_id": "38007db0"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "cbebaa4b"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 3,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "d35bdbdc"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "c7f57c3e"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "62593bfd"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 2,
+      "challenge_top2_hits": 2,
+      "query_count": 2,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "269e22fb"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "135a2760"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 1,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "80a900e0"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 2,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "8b7bacbf"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 2,
+      "challenge_top2_hits": 2,
+      "query_count": 2,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "71e489b6"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 1,
+      "task_id": "136b0064"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 1,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "7666fa5d"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 1,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "53fb4810"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 1,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "31f7f899"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 2,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "446ef5d2"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "da515329"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 1,
+      "task_id": "45a5af55"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 1,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "7b5033c1"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "271d71e2"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "89565ca0"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "78332cb0"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 1,
+      "challenge_top2_hits": 1,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "58f5dbd5"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "35ab12c3"
+    },
+    {
+      "challenge_complete": true,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 2,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 2,
+      "task_id": "4c3d4a41"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": true,
+      "random_top2_hits": 0,
+      "task_id": "c4d067a0"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "7b0280bc"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": -2,
+      "challenge_top2_hits": 0,
+      "query_count": 2,
+      "random_complete": true,
+      "random_top2_hits": 2,
+      "task_id": "f931b4a8"
+    },
+    {
+      "challenge_complete": false,
+      "challenge_minus_random_top2_hits": 0,
+      "challenge_top2_hits": 0,
+      "query_count": 1,
+      "random_complete": false,
+      "random_top2_hits": 0,
+      "task_id": "6ffbe589"
+    }
+  ],
+  "wire_identity": {
+    "control_exact_duplicate_requests": 14,
+    "shared_task_payloads": 30,
+    "status": "shared_task_payloads_match",
+    "treatment_exact_duplicate_requests": 5
+  }
+}

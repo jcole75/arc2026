@@ -1,0 +1,15 @@
+{
+  "generated_unix": 1789494581.2750401,
+  "query_labels_deployed": false,
+  "reason": "The user selected a 30-task panel composed entirely of 2+ test tasks while retaining all 12 multi-test tasks from the current panel and including all three-test tasks.",
+  "replacement_dispatch_sha256": "c9ebfb37666340701c5c65d9feec49f1b49020ca79cea8d79e720cbc97a06f1c",
+  "replacement_preparation_sha256": "1cfdba05e8cb27e80c3330c3ea6a7e8a303c4d1d162b6a62b7f6cd2613c60ca7",
+  "replacement_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+  "schema": "opencode-c15-multi-test-first-supersession-v1",
+  "status": "superseded_not_dispatched",
+  "superseded_preparation_sha256": "12817532a912cb665d582f52834aab5e5e21ce96b3ad00bde61604da33040d21",
+  "superseded_queued": false,
+  "superseded_run": false,
+  "superseded_run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_test_first_seed20260918_20260915_v1",
+  "superseded_uploaded": false
+}

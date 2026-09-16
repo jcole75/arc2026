@@ -1,0 +1,21 @@
+{
+  "limit": "One exposed development throughput screen on a partly changed cohort. Queue residence is outside its one-hour startup-through-cleanup clock.",
+  "preparation_path": "docs/experiments/opencode_c15_multi_only_preserve_current_preparation_20260915.json",
+  "preparation_sha256": "91e1f25ba58a5f1b31fca57539c7aa8fcf0809e9bc146584b746f02c32983d54",
+  "promotion_authorized": false,
+  "query_count": 63,
+  "query_labels_deployed": false,
+  "queued_unix": 1789499949.6101053,
+  "run": {
+    "dispatch": "",
+    "observer_unit": "arc-observe-c15-alloc-multi-only-preserve12-s18.service",
+    "predecessor": "opencode_rlm27_ctx65k_n30_c15_allocation_reverse_random_seed20260918_20260915_v1",
+    "role": "all_multi_test_preserve12",
+    "run_id": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+    "seed": 20260918,
+    "unit": "arc-c15-alloc-multi-only-preserve12-s18.service"
+  },
+  "schema": "opencode-c15-multi-only-preserve-current-dispatch-v1",
+  "status": "requeued_directly_behind_reverse_random_not_scored",
+  "task_count": 30
+}
