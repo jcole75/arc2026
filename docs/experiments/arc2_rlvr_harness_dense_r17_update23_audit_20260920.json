@@ -1,0 +1,46 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 23,
+  "source_group": 17,
+  "task_id": "a699fb00",
+  "status": "PASS",
+  "adapter_sha256": "5cbbba61a2bbe43cd6211909bbef65594f38e4dcbb0706dcda88ea6fe3d68ad5",
+  "optimizer_updates": 23,
+  "optimizer_state_preserved": true,
+  "rewards": [
+    3.79627685546875,
+    3.776776123046875,
+    3.7835632324218746,
+    3.7969085693359372
+  ],
+  "gradient_norm": 0.002136924536898732,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 15229,
+    "selected_tokens": 15229,
+    "total_requests": 23,
+    "selected_requests": 23,
+    "mean_abs_logprob_drift": 0.01163962110877037,
+    "p99_abs_logprob_drift": 0.1227433979511261,
+    "max_abs_logprob_drift": 0.4620659351348877,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "valid_siblings": 4,
+    "invalid_siblings": 0,
+    "query_exact_general_solvers": 4,
+    "training_perfect_solvers": 4,
+    "untouched_stubs": 0,
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "e2d2590f6144765436bdf9c7a59a51462043c4e0d678add3cf4f3fab55665e8a",
+      "6611df3411b30c080f1db62a369d09f2b834fa889c429268c00894b0bcfd817a",
+      "57d47e8b6a11dd3fcad836ba5cfb86e5d77cc295d3bb58e70954a21d692089df",
+      "2d6fd59ff74c1cc46cb62c21668b8db4fdb1c51182302da16db3641066a75779"
+    ]
+  },
+  "interpretation": "All four siblings wrote legitimate general solvers, passed all three training pairs, and solved the host-only query. The admitted contrast came only from the frozen token-cost term, so this was an efficiency-only update.",
+  "accuracy_improvement_claimed": false
+}

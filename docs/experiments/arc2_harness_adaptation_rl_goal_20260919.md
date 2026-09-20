@@ -263,6 +263,22 @@ the RL checkpoints.
    `docs/experiments/arc2_rlvr_harness_dense_r17_update20_audit_20260920.json`,
    and
    `docs/experiments/arc2_rlvr_harness_dense_r17_update20_milestone_20260920.json`.
+   Dense r17 has also reached update 24.  Updates 21--24 completed in
+   8,692.26 seconds (1.657 verified updates/hour).  Eight of 15 valid
+   siblings passed every training pair and solved the host-only query.
+   Updates 21 and 24 supplied correctness contrast, update 23 was
+   efficiency-only, and update 22 used legitimate dense partial credit but
+   produced no exact training-pair or query solve.  The backend audited
+   212,026 rollout tokens and selected 126,729 causally exact prefix tokens
+   for gradients (59.77%).  Source review again found general,
+   input-dependent programs and no reward hacking.  The update receipts and
+   aggregate are
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update21_audit_20260920.json`,
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update22_audit_20260920.json`,
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update23_audit_20260920.json`,
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update24_audit_20260920.json`,
+   and
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update24_milestone_20260920.json`.
    The prepared matched base/checkpoint-4/8/12 dev8 screen was dispatched at
    2026-09-20 12:26 UTC only after terminal state and free-GPU checks passed.
    Its v1 launcher failed closed before any model request: the frozen bundle's

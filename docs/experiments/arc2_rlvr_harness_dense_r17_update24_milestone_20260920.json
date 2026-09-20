@@ -1,0 +1,30 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-milestone-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "updates": [
+    21,
+    22,
+    23,
+    24
+  ],
+  "elapsed_seconds": 8692.261725187302,
+  "verified_updates_per_hour": 1.6566459289040456,
+  "valid_siblings": 15,
+  "query_exact_siblings": 8,
+  "training_perfect_siblings": 8,
+  "rollout_tokens": 212026,
+  "selected_tokens": 126729,
+  "selected_fraction": 0.5977049984435872,
+  "correctness_contrast_updates": [
+    21,
+    24
+  ],
+  "partial_credit_updates": [
+    22
+  ],
+  "efficiency_only_updates": [
+    23
+  ],
+  "reward_hacking_found": false,
+  "interpretation": "The third four-update block remained healthy at 1.66 verified updates/hour. Eight of 15 valid siblings solved their host-only queries and passed every training pair. Update 22 used legitimate dense partial credit but had no exact training-pair or query solve. Source review found general input-dependent programs and no task-ID/query lookup or hardcoded hidden answer. These remain training-pool diagnostics, not task-disjoint evidence of policy improvement."
+}

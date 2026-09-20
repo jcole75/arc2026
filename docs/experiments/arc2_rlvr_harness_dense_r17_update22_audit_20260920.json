@@ -1,0 +1,45 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 22,
+  "source_group": 15,
+  "task_id": "a416fc5b",
+  "status": "PASS",
+  "adapter_sha256": "e222644b314eba8955e379e46de8c39edbac8fa9de744616fa82b592824ac926",
+  "optimizer_updates": 22,
+  "optimizer_state_preserved": true,
+  "rewards": [
+    0.09406949055989583,
+    -0.067181396484375,
+    -0.06732788085937501
+  ],
+  "gradient_norm": 0.006899534724652767,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 65519,
+    "selected_tokens": 25002,
+    "total_requests": 18,
+    "selected_requests": 18,
+    "mean_abs_logprob_drift": 0.009899626486003399,
+    "p99_abs_logprob_drift": 0.11882000416517258,
+    "max_abs_logprob_drift": 0.6673533916473389,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "valid_siblings": 3,
+    "invalid_siblings": 1,
+    "query_exact_general_solvers": 0,
+    "training_perfect_solvers": 0,
+    "untouched_stubs": 2,
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "dd6d671373fabe247a3db2a38c8d9de67d98845d8958da383d9993b6db71f178",
+      "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+    ]
+  },
+  "interpretation": "One legitimate input-dependent solver earned partial pixel accuracy but passed zero of three training pairs and failed the host-only query; two valid siblings retained the untouched stub and one sibling was invalid and excluded. This was a valid partial-credit update, not evidence of exact-query improvement.",
+  "accuracy_improvement_claimed": false
+}

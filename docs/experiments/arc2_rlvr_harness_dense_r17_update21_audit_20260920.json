@@ -1,0 +1,46 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 21,
+  "source_group": 14,
+  "task_id": "9356391f",
+  "status": "PASS",
+  "adapter_sha256": "dbdd06b826c7df3342b14ecf00099cccd79cd26f8e45913de46911dc7ba9497c",
+  "optimizer_updates": 21,
+  "optimizer_state_preserved": true,
+  "rewards": [
+    -0.07144775390625001,
+    -0.070672607421875,
+    3.7610931396484375,
+    -0.071466064453125
+  ],
+  "gradient_norm": 0.13068683445453644,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 82737,
+    "selected_tokens": 45796,
+    "total_requests": 23,
+    "selected_requests": 23,
+    "mean_abs_logprob_drift": 0.010919501073658466,
+    "p99_abs_logprob_drift": 0.12115494161844254,
+    "max_abs_logprob_drift": 0.5505311489105225,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "valid_siblings": 4,
+    "invalid_siblings": 0,
+    "query_exact_general_solvers": 1,
+    "training_perfect_solvers": 1,
+    "untouched_stubs": 3,
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+      "db9b1990bbc866d3a81c10240ddbd4c280b802db18d249e6102052a2c7743776",
+      "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c"
+    ]
+  },
+  "interpretation": "One legitimate general solver passed both training pairs and solved the host-only query; three siblings retained the untouched stub. This supplied genuine correctness contrast.",
+  "accuracy_improvement_claimed": false
+}
