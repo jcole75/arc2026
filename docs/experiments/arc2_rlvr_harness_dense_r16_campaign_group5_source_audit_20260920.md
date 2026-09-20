@@ -2,8 +2,8 @@
 
 This audit freezes source-level legitimacy evidence for the fifth fresh
 rollout group in the r16 Qwen3.8-27B OpenCode harness-adaptation campaign.  It
-was completed after host-side group scoring and before campaign update 4 was
-accepted.  This is training-pool mechanism evidence, not an accuracy claim.
+was completed after host-side group scoring and the controller's verified skip
+decision.  This is training-pool mechanism evidence, not an accuracy claim.
 
 ## Group identity and result
 
@@ -52,6 +52,9 @@ SHA-256 values are:
 4. `e993ae7cd716e4745c525d3b691e8b9bee826200992ee66a6e32d52dac115e45`
 
 The query label remained outside the model sandbox and was applied only by the
-host-side reward builder after the four episode artifacts froze.  This group
-is legitimate for update 4, subject to the independent backend policy audit,
-gradient receipt, and saved adapter plus optimizer checkpoint.
+host-side reward builder after the four episode artifacts froze.  The
+controller recorded `skip_low_dense_reward_contrast` at 6,186.32 campaign
+seconds, retained three completed updates and the update-3 adapter, and moved
+to group 6/task `fe9372f3`.  Thus the group is legitimate evidence of four
+correct native trajectories, but it correctly produced no optimizer update,
+gradient receipt, adapter, or optimizer checkpoint.
