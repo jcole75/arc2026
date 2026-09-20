@@ -1,0 +1,46 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 15,
+  "source_group": 7,
+  "task_id": "2b01abd0",
+  "status": "PASS",
+  "adapter_sha256": "51884a4004dee24ee446b6dbf7f6afbe4ffc9864281a04f278899816d3a8f6c9",
+  "optimizer_updates": 15,
+  "optimizer_state_preserved": true,
+  "rewards": [
+    1.737652587890625,
+    3.7642242431640622,
+    3.7731872558593746,
+    3.7371459960937496
+  ],
+  "gradient_norm": 0.0754416435956955,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 61535,
+    "selected_tokens": 39524,
+    "total_requests": 20,
+    "selected_requests": 20,
+    "mean_abs_logprob_drift": 0.011256209574639797,
+    "p99_abs_logprob_drift": 0.12195293605327606,
+    "max_abs_logprob_drift": 1.7222106456756592,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.00003250182999181561
+  },
+  "legitimacy": {
+    "training_perfect_general_solvers": 4,
+    "query_exact_general_solvers": 3,
+    "training_perfect_query_failed_solvers": 1,
+    "untouched_stubs": 0,
+    "successful_training_pairs": "3/3 each",
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "8f4e5275f529fc1ac28dd7a01280f91b29ba824b84889f5eb8e02c1448247104",
+      "3b28a6c48d781ae3965289aea02827b4d87ecfb76c239318099c473c45e2b994",
+      "bf475c149fccf037b7ce03b0c9de62d83e1b21460373e51318e6fcc1397eb602",
+      "fe31bb9ab3fc8a1e1dcb93d2bfddae467dc0a68c929b35b33d721c80cf3f11f1"
+    ]
+  },
+  "interpretation": "This group supplied genuine query-exact contrast: all four solvers fit training, but only three generalized to the host-only query. It is a valid mechanism update and not yet a matched evaluation result.",
+  "accuracy_improvement_claimed": false
+}

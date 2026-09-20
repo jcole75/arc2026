@@ -323,6 +323,18 @@ the RL checkpoints.
    skips. This remains a mechanism update and is not evidence of improved query
    generalization. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r17_update14_audit_20260920.json`.
+   Fresh-campaign update 15 passed from group 7/task `2b01abd0`. All four
+   siblings wrote independently legitimate general solvers that passed all
+   three training pairs; three solved the host-only query and one did not.
+   This supplied genuine query-generalization contrast. The backend audited
+   all 61,535 rollout tokens and selected 39,524 causally exact prefix tokens
+   from all 20 requests. Mean absolute logprob drift was 0.01126, p99 was
+   0.12195, and maximum was 1.72221. Two tokens exceeded absolute drift 1.0,
+   still within the bounded-tail contract, and no token required the upper
+   cap. Gradient norm was finite at 0.075442, all 992 adapter tensors changed,
+   and optimizer continuity reached update 15. Group 8/task `928ad970` is
+   updating with the update-15 adapter. The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update15_audit_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
