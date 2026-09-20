@@ -62,7 +62,17 @@ deployable with the competition NVFP4/vLLM configuration.
    state.  The adapter is now serving four fresh siblings for group 2/task
    `1b2d62fb`.  The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r16_update1_audit_20260920.json`.
-   This remains a mechanism milestone, not an accuracy claim.
+   Campaign update 2 has also passed.  Its audited group had rewards
+   `[3.74982, -0.07324, -0.07314, -0.07322]`: one legitimate general solver
+   passed all three training pairs and solved the host-only query, while three
+   siblings timed out without writing source.  The backend audit passed across
+   all 88,402 rollout tokens and selected 40,834 causally exact prefix tokens
+   from all four siblings.  The finite gradient norm was 0.112291; cumulative
+   optimizer state reports 992 changed adapter tensors across two updates.
+   Adapter and optimizer artifacts were saved and the campaign advanced to
+   group 4/task `d9f24cd1` using the update-2 adapter.  The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update2_audit_20260920.json`.
+   These remain mechanism milestones, not accuracy claims.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
    startup-through-cleanup clock, and a task-disjoint development panel.  Track
