@@ -51,7 +51,18 @@ deployable with the competition NVFP4/vLLM configuration.
    `docs/experiments/arc2_rlvr_harness_dense_r16_smoke_audit_20260920.json`.
    The fresh 12-update campaign is active from the original zero-effect base
    adapter, not the smoke adapter.  This is a verified mechanism gate, not
-   evidence of improved accuracy.
+   evidence of improved accuracy.  Campaign update 1 has now passed.  Its
+   legitimate four-sibling group had rewards
+   `[-0.07244, -0.07252, 3.76653, 3.74526]`; the two high-reward siblings
+   independently wrote general solvers that passed all three training pairs
+   and solved the query, while the two low-reward siblings wrote no source.
+   The backend audit passed across 76,407 tokens and selected 48,729 causally
+   exact prefix tokens for gradients.  The update changed all 496 LoRA tensors
+   with finite gradient norm 0.134935 and saved both adapter and optimizer
+   state.  The adapter is now serving four fresh siblings for group 2/task
+   `1b2d62fb`.  The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update1_audit_20260920.json`.
+   This remains a mechanism milestone, not an accuracy claim.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
    startup-through-cleanup clock, and a task-disjoint development panel.  Track
