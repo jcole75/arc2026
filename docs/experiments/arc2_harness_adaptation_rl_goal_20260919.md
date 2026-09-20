@@ -78,9 +78,17 @@ deployable with the competition NVFP4/vLLM configuration.
    three siblings timed out without writing source.  The backend audit passed
    across all 87,530 rollout tokens and selected 40,279 causally exact prefix
    tokens from all four siblings.  The finite gradient norm was 0.095221;
-   adapter and optimizer artifacts were saved, and group 5/task `5783df64`
-   is collecting with the update-3 adapter.  The receipt is
+   adapter and optimizer artifacts were saved.  Group 5/task `5783df64` then
+   produced four independently legitimate exact solvers, all passing 3/3
+   training pairs and the host-only query in 64.61–172.25 seconds.  Because
+   all four were correct and their tiny reward differences came only from the
+   token-cost term, the controller correctly recorded
+   `skip_low_dense_reward_contrast` and made no optimizer update.  Group
+   6/task `fe9372f3` is collecting with the unchanged update-3 adapter.  The
+   update-3 receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r16_update3_audit_20260920.json`.
+   The group-5 source and skip audit is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group5_source_audit_20260920.md`.
    These remain mechanism milestones, not accuracy claims.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
