@@ -1,0 +1,70 @@
+{
+  "run_id": "arc2_rlvr_harness_dense_r16_20260920",
+  "milestone": "campaign_update_4",
+  "status": "PASS",
+  "accuracy_improvement_claimed": false,
+  "source_group": {
+    "task_id": "fe9372f3",
+    "group_sha256": "2b525b7f3e155149425b0e0126f48e2833fb0f1c7561732ea893b3f9e5692dd4",
+    "valid_siblings": 4,
+    "rewards": [-0.07411804199218751, -0.07414855957031251, 3.774789428710937, 3.7684478759765625],
+    "advantages": [-1.9228607177734374, -1.9228912353515624, 1.9260467529296872, 1.9197052001953125],
+    "legitimacy_audit": "docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group6_source_audit_20260920.md"
+  },
+  "update": {
+    "native_rl_update": true,
+    "algorithm": "group-relative PPO with dense harness reward, token IS, and reference KL",
+    "optimizer_updates": 4,
+    "optimizer_state_preserved": true,
+    "loss": 0.00015752343460917473,
+    "gradient_norm": 0.1495559960603714,
+    "changed_adapter_tensors": 992,
+    "peak_allocated_bytes": 81714096128,
+    "peak_reserved_bytes": 82906710016,
+    "elapsed_seconds": 838.7542822360992
+  },
+  "backend_audit": {
+    "tokens": 67184,
+    "mean_abs": 0.009374666959047318,
+    "p99_abs": 0.1188928484916687,
+    "max_abs": 1.3354341983795166,
+    "max_positive": 0.6811790466308594,
+    "min_signed": -1.3354341983795166,
+    "signed_mean": -0.00033125869231298566,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.000014884496522427071,
+    "correction": "token importance sampling, upper cap 2",
+    "usable_with_correction": true,
+    "gradient_selection": {
+      "method": "causally exact generated-prefix gradient bound",
+      "max_sequence_tokens": 20000,
+      "total_requests": 13,
+      "selected_requests": 12,
+      "skipped_requests": 1,
+      "rollout_tokens": 67184,
+      "selected_tokens": 33844,
+      "selected_fraction": 0.5037508930697785,
+      "selected_tokens_by_episode": [8660, 9622, 7182, 8380]
+    }
+  },
+  "artifacts": {
+    "adapter_model_bytes": 467047680,
+    "adapter_model_sha256": "1148c0a2c6ea59666bfddbcb666bf3ca2a6c807ff161e568b7ce437dcea9cd97",
+    "adapter_config_bytes": 1183,
+    "adapter_config_sha256": "12a4d3a55725bdb2f2a7aa1f12817c10dc3b543b9d735ee9d1606429dc194e6e",
+    "optimizer_bytes": 934721477,
+    "optimizer_sha256": "161db01186ecd2eb97a902e560282abe86085a002a7e188c74f6717577929f68",
+    "result_bytes": 1776,
+    "result_sha256": "1c39e5761de6f61c258bdc63732bae19f3722ef2a88348376d2d638a971fd49b"
+  },
+  "continuation": {
+    "verified": true,
+    "completed_updates": 4,
+    "phase": "collecting",
+    "group": 7,
+    "task_id": "d2acf2cb",
+    "served_model": "qwen38-nvfp4",
+    "served_adapter": "campaign/update_004/policy_adapter",
+    "rollout_server_start_observed": true
+  }
+}
