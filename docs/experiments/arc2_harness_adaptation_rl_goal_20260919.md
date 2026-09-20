@@ -256,6 +256,14 @@ the RL checkpoints.
    scoring fixed while using the current usage proxy and the preregistered
    bounded 1,200-second task timeout. It was dispatched at 12:30 UTC under
    `arc-rlvr-harness-dense-r16-dev8-checkpoints-v2-20260920.service`.
+   Version 2 also failed before inference because per-arm OpenCode model IDs
+   violated the harness's canonical `qwen38-nvfp4` routing contract. Version 3
+   fixes this at the audited proxy boundary: every OpenCode client retains the
+   canonical identity and each proxy fail-closed routes requests to its base
+   or LoRA vLLM arm. It was dispatched at 12:47 UTC. Live admission verified
+   four runners, eight workers, four proxies, real response streams, and the
+   intended base/checkpoint-4/8/12 routes. The active unit is
+   `arc-rlvr-harness-dense-r16-dev8-checkpoints-v3-20260920.service`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is

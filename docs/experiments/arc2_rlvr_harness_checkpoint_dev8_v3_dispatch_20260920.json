@@ -1,0 +1,23 @@
+{
+  "schema": "arc2-rlvr-harness-checkpoint-dev8-v3-dispatch-v1",
+  "dispatched_utc": "2026-09-20T12:47:09Z",
+  "unit": "arc-rlvr-harness-dense-r16-dev8-checkpoints-v3-20260920.service",
+  "evaluation_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_dev8_checkpoints_v3_20260920",
+  "launcher_sha256": "ced9327f07eb67aaa0277abeac2eb2aa7e323e19c7e00908359396dfc248510b",
+  "capture_proxy_sha256": "6dd7c58711253a8a81bc45fed761c9c13483f487973fe54ce49bb31b392ca837",
+  "live_admission": {
+    "unit_active": true,
+    "runner_count": 4,
+    "concurrency_per_runner": 2,
+    "capture_proxy_count": 4,
+    "real_requests_observed": true,
+    "base_route": "qwen38-nvfp4 -> qwen38-nvfp4",
+    "checkpoint_routes": [
+      "qwen38-nvfp4 -> checkpoint_4",
+      "qwen38-nvfp4 -> checkpoint_8",
+      "qwen38-nvfp4 -> checkpoint_12"
+    ],
+    "gpu_memory_mib": 89936
+  },
+  "promotion_claim": false
+}

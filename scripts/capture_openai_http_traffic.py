@@ -129,6 +129,44 @@ def prepare_usage_request(
     return forwarded, info
 
 
+def route_request_model(
+    request_body: bytes,
+    *,
+    method: str,
+    path: str,
+    client_model_id: str | None,
+    upstream_model_id: str | None,
+) -> tuple[bytes, dict[str, Any]]:
+    """Route one admitted client model ID to a vLLM LoRA model ID.
+
+    The original client bytes remain in ``request.body`` and the routed bytes
+    are retained in ``forwarded_request.body``. Unknown model IDs fail closed.
+    Non-generation endpoints pass through unchanged.
+    """
+    info: dict[str, Any] = {
+        "requested": bool(upstream_model_id),
+        "routed": False,
+        "client_model_id": client_model_id,
+        "upstream_model_id": upstream_model_id,
+    }
+    if not upstream_model_id:
+        return request_body, info
+    if method.upper() != "POST" or path.split("?", 1)[0] not in USAGE_CAPTURE_PATHS:
+        info["reason"] = "path_not_generation"
+        return request_body, info
+    payload = json.loads(request_body)
+    if not isinstance(payload, dict):
+        raise ValueError("model routing requires a JSON object")
+    observed = payload.get("model")
+    if client_model_id is not None and observed != client_model_id:
+        raise ValueError(
+            f"model routing expected {client_model_id!r}, received {observed!r}"
+        )
+    payload["model"] = upstream_model_id
+    info.update({"routed": True, "observed_model_id": observed, "reason": "routed"})
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(), info
+
+
 def strip_opencode_boilerplate(request_body: bytes, *, enabled: bool) -> tuple[bytes, dict[str, Any]]:
     """Remove only the pinned OpenCode model/env/skill suffix from chat system text.
 
@@ -300,6 +338,8 @@ class CaptureServer(ThreadingHTTPServer):
         capture_root: Path,
         connect_timeout: float,
         include_usage: bool = False,
+        client_model_id: str | None = None,
+        upstream_model_id: str | None = None,
         strip_opencode_boilerplate: bool = False,
         response_body_max_bytes: int | None = None,
     ) -> None:
@@ -311,6 +351,8 @@ class CaptureServer(ThreadingHTTPServer):
         self.capture_root = capture_root
         self.connect_timeout = connect_timeout
         self.include_usage = bool(include_usage)
+        self.client_model_id = client_model_id
+        self.upstream_model_id = upstream_model_id
         self.strip_opencode_boilerplate = bool(strip_opencode_boilerplate)
         self.response_body_max_bytes = response_body_max_bytes
         self._sequence = 0
@@ -366,6 +408,7 @@ class CaptureHandler(BaseHTTPRequestHandler):
         forwarded_body = b""
         usage_injection: dict[str, Any] = {}
         prompt_filter: dict[str, Any] = {}
+        model_route: dict[str, Any] = {}
         upstream_status: int | None = None
         upstream_reason: str | None = None
         content_type = ""
@@ -385,6 +428,13 @@ class CaptureHandler(BaseHTTPRequestHandler):
                 method=self.command,
                 path=self.path,
                 enabled=self.server.include_usage,
+            )
+            forwarded_body, model_route = route_request_model(
+                forwarded_body,
+                method=self.command,
+                path=self.path,
+                client_model_id=self.server.client_model_id,
+                upstream_model_id=self.server.upstream_model_id,
             )
             if (getattr(self.server, "strip_opencode_boilerplate", False) and self.command == "POST"
                     and self.path.split("?", 1)[0] == CHAT_USAGE_REQUEST_PATH):
@@ -414,6 +464,7 @@ class CaptureHandler(BaseHTTPRequestHandler):
                     "forwarded_body_sha256": sha256_bytes(forwarded_body),
                     "usage_injection": usage_injection,
                     "prompt_filter": prompt_filter,
+                    "model_route": model_route,
                 },
             )
 
@@ -567,6 +618,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="request stream_options.include_usage=true and capture parsed usage sidecars",
     )
+    parser.add_argument("--client-model-id", default=None)
+    parser.add_argument("--upstream-model-id", default=None)
     parser.add_argument(
         "--response-body-max-bytes",
         type=int,
@@ -589,6 +642,8 @@ def main() -> None:
             "started_unix": time.time(),
             "pid": os.getpid(),
             "include_usage": bool(args.include_usage),
+            "client_model_id": args.client_model_id,
+            "upstream_model_id": args.upstream_model_id,
             "strip_opencode_boilerplate": bool(args.strip_opencode_boilerplate),
             "response_body_max_bytes": args.response_body_max_bytes,
         },
@@ -601,6 +656,8 @@ def main() -> None:
         capture_root=args.capture_root,
         connect_timeout=args.connect_timeout,
         include_usage=args.include_usage,
+        client_model_id=args.client_model_id,
+        upstream_model_id=args.upstream_model_id,
         strip_opencode_boilerplate=args.strip_opencode_boilerplate,
         response_body_max_bytes=args.response_body_max_bytes,
     )
