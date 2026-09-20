@@ -264,6 +264,20 @@ the RL checkpoints.
    four runners, eight workers, four proxies, real response streams, and the
    intended base/checkpoint-4/8/12 routes. The active unit is
    `arc-rlvr-harness-dense-r16-dev8-checkpoints-v3-20260920.service`.
+   The v3 generation completed in one 3,057-second shared clock. Host scoring
+   recovered from immutable records after the launcher discovered that its
+   bundled scorer path was absent. Base, checkpoint 4, and checkpoint 8 each
+   scored 3/8 exact official top-2 outputs. Checkpoint 12 scored 4/8, gaining
+   two tasks and losing one relative to base. It delivered 4.71 versus 3.53
+   exact outputs/hour with 567,139 versus 571,275 total tokens. This is a
+   promising but statistically weak one-task gain, not a promotion claim. It
+   clears the preregistered gate for a continuation to at least 48 total
+   verified updates because the final checkpoint improved both exact outputs
+   and official points without a throughput or token regression. The result
+   is frozen in
+   `docs/experiments/arc2_rlvr_harness_checkpoint_dev8_v3_result_20260920.json`
+   and summarized in
+   `docs/experiments/arc2_rlvr_harness_checkpoint_dev8_v3_result_20260920.md`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
