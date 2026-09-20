@@ -1,0 +1,43 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 14,
+  "source_group": 5,
+  "task_id": "caa06a1f",
+  "status": "PASS",
+  "adapter_sha256": "cf69b4424701396e5d6d2ac54ccfcee8a781886f6d1993fc20ef941599627255",
+  "optimizer_updates": 14,
+  "optimizer_state_preserved": true,
+  "rewards": [
+    -0.07408447265625,
+    1.7765472412109375,
+    1.785882568359375,
+    -0.074029541015625
+  ],
+  "gradient_norm": 0.0843564048409462,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 60845,
+    "selected_tokens": 28280,
+    "total_requests": 16,
+    "selected_requests": 16,
+    "mean_abs_logprob_drift": 0.01323008630424738,
+    "p99_abs_logprob_drift": 0.12333029508590698,
+    "max_abs_logprob_drift": 0.486771821975708,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "training_perfect_general_solvers": 2,
+    "untouched_stubs": 2,
+    "successful_training_pairs": "3/3 each",
+    "successful_query_exact_fraction": 0.0,
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "11ab4b8f0572349b0255d9303b67475582a23d11bae121656dbb7d5af0bdbb5e",
+      "68ff2c49b1d86762c7fe832aadaeedb7af47a21fed24e144e112ccdd0abed456"
+    ]
+  },
+  "interpretation": "The update used legitimate dense training-fit contrast, but neither training-perfect solver solved the host-only query. It is valid for the frozen reward contract and is not evidence of improved query generalization.",
+  "accuracy_improvement_claimed": false
+}

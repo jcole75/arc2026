@@ -309,6 +309,20 @@ the RL checkpoints.
    continuity reached update 13. Subsequent groups included one invalid group
    and two correct low-contrast skips; group 4 is collecting. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r17_update13_audit_20260920.json`.
+   Fresh-campaign update 14 passed from group 5/task `caa06a1f`. Two
+   independently legitimate general solvers passed all three training pairs,
+   while two siblings timed out with untouched stubs. Neither training-perfect
+   solver solved the host-only query, so this update supplied valid dense
+   training-fit contrast but no query-exact signal. The backend audited all
+   60,845 rollout tokens and selected 28,280 causally exact prefix tokens from
+   all 16 requests. Mean absolute logprob drift was 0.01323, p99 was 0.12333,
+   and maximum was 0.48677, with no token above absolute drift 1.0 or requiring
+   the upper cap. Gradient norm was finite at 0.084356, all 992 adapter tensors
+   changed, and optimizer continuity reached update 14. Groups 2 and 3 were
+   correct low-contrast skips; groups 4 and 6 were unsuccessful low-contrast
+   skips. This remains a mechanism update and is not evidence of improved query
+   generalization. The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update14_audit_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
