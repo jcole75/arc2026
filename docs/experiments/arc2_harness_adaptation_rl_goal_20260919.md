@@ -7,6 +7,26 @@ and adapter movement are diagnostics, not success.  The trained policy must
 beat the frozen base in matched, task-disjoint harness evaluations and remain
 deployable with the competition NVFP4/vLLM configuration.
 
+## Frozen pre-RL baseline
+
+The complete inference result record immediately before the GH200 switched to
+RL is frozen in
+`docs/experiments/pre_rl_inference_results_handoff_20260919.md`. The final
+deployment-style run used the Qwen3.8-27B NVFP4/vLLM quick-conclusion harness,
+concurrency 15, a 1,200-second per-task cap, and a one-hour
+startup-through-cleanup clock over the full public120 queue ordered by visible
+test count. It returned 34 tasks, produced 11 exact top-2 outputs, scored 5.0
+official task points, and achieved 10.99 exact outputs/hour. The two matched
+cap runs pooled to 18 exact outputs in 7,209.26 seconds, or 8.99/hour.
+
+The historical fixed 30-task multi-test panel remains an upper-range reference
+at 18/43 outputs (17.98/hour) and 17/43 outputs (16.98/hour), but it is not a
+matched full-public control. The task-disjoint first-candidate repair result
+improved 6/17 to 13/17 outputs and 16.15 to 20.26 outputs/hour, but its
+candidate-bound receipt replication tied 6/49 and the mechanism remains
+unconfirmed. These distinctions must remain attached to any comparison with
+the RL checkpoints.
+
 ## Current campaign
 
 1. The corrected r15 one-update smoke passed on the GH200.  Preserve r10
@@ -148,7 +168,15 @@ deployable with the competition NVFP4/vLLM configuration.
    was 0.001199. Adapter and optimizer artifacts were saved; this freezes
    checkpoint 8 with adapter SHA-256
    `ee3407e48077c878b2455bf19c9b7f041ddaf5233febc5123a224dbe321924de`.
-   Group 11/task `228f6490` is starting with that adapter. Per the frozen
+   Group 11/task `228f6490` then produced four valid but uniformly unsuccessful
+   episodes. All four reached the rollout budget with the untouched solver
+   stub, passed 0/3 training pairs, and failed the host-only query. Their reward
+   range was only about 0.000311, so the controller correctly recorded
+   `skip_low_dense_reward_contrast` and left update 8 unchanged. Group 12/task
+   `be94b721` is collecting with the same checkpoint-8 adapter. The group-11
+   source and skip audit is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group11_source_audit_20260920.md`.
+   Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r16_update8_audit_20260920.json`.
