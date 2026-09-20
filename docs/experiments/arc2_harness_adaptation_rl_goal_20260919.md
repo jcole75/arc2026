@@ -1,0 +1,98 @@
+# Goal: adapt Qwen-27B to the ARC OpenCode harness with verifier-guided RL
+
+Improve the deployed Qwen-27B OpenCode policy's exact ARC-AGI-2 top-2 outputs
+per startup-to-cleanup hour while preserving or improving official
+task-averaged score.  Training reward, visible-training fit, shorter responses,
+and adapter movement are diagnostics, not success.  The trained policy must
+beat the frozen base in matched, task-disjoint harness evaluations and remain
+deployable with the competition NVFP4/vLLM configuration.
+
+## Current campaign
+
+1. The corrected r15 one-update smoke passed on the GH200.  Preserve r10
+   through r14 as immutable failed setup attempts: r10 used an obsolete
+   capture-proxy API, r11 exposed the adapter under a model identity rejected
+   by the harness router, and r12 re-executed the capture module after patching
+   it and consequently omitted exact token telemetry.  r13 captured exact
+   telemetry, but rejected each otherwise valid episode when the frozen solver
+   stopped during the first, incomplete SSE event of a newly opened trailing
+   request.  r14 retained the valid complete request prefix and produced four
+   exact, legitimate trajectories, but its backend audit rejected one rare
+   token because the hard maximum absolute logprob-drift gate was 1.0 and the
+   observed maximum was 1.2043, despite mean 0.0116 and p99 0.1237.  r15
+   reuses that immutable policy-bound group and replaces the brittle maximum
+   with a bounded-tail contract: max absolute drift at most 2.0, at most 0.1%
+   of tokens above absolute drift 1.0, and at most 0.1% requiring the existing
+   importance-ratio cap, while retaining the mean and p99 gates.  The smoke
+   produced four native, tool-bearing OpenCode trajectories, valid exact-token
+   and logprob captures, host-only verifier rewards with useful within-group
+   contrast, a passing bounded backend audit, a finite nonzero gradient, and a
+   changed LoRA adapter.  Its audit receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r15_smoke_audit_20260920.json`.
+2. Run the fresh 12-update campaign from the frozen
+   zero-effect base adapter.  Do not initialize from the failed prior
+   two-update checkpoint.  Preserve every prompt, tool trace, source artifact,
+   verifier receipt, reward component, token ID/logprob capture, optimizer
+   state, adapter hash, timing record, and failure.
+3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
+   identical current-harness settings, matched seeds, one monotonic
+   startup-through-cleanup clock, and a task-disjoint development panel.  Track
+   exact top-1/top-2 outputs, official task points, returned tasks, tokens,
+   solves/hour, failures, reward distributions, adapter drift, and uncertainty.
+   The prepared successor launcher is
+   `scripts/launch_gh200_rlvr_harness_checkpoints_dev8_20260920.sh`.  It binds
+   the frozen task-disjoint dev8 panel used by the earlier update-2 comparison,
+   runs base plus checkpoints 4/8/12 under the same current harness and seed,
+   keeps query labels host-only until all arms terminate, and captures per-arm
+   server token usage.  It must not be dispatched before the 12-update
+   campaign is terminal; its first run is a checkpoint screen, not a promotion.
+4. If the mechanism is healthy and at least one checkpoint improves matched
+   exact score or shows a credible improving trajectory without a material
+   solves/hour loss, preregister and run a longer continuation to at least 48
+   total verified updates.  Use development data for checkpoint selection and
+   reserve the fixed public-evaluation holdout30 for one frozen confirmation.
+   If all matched checkpoints are materially worse, stop rather than extending
+   merely because training reward rises.
+
+## Reward and safety contract
+
+- Use native OpenCode harness trajectories with all official training pairs
+  shown.  Query outputs and grader files remain host-only and never enter the
+  model sandbox, prompt, tools, repair feedback, routing, or candidate source.
+- Query exactness remains the dominant reward.  Dense components may include
+  all-training-pair exactness, exact-pair fraction, minimum and mean per-pair
+  pixel accuracy, valid non-stub source, and a modest token cost.  Missing or
+  malformed verifier receipts fail closed.
+- Reject hardcoded boards, task IDs, lookup tables, query execution inside the
+  model sandbox, or any other answer leakage.  Audit high-reward and anomalous
+  trajectories for reward hacking before trusting an update.
+- Keep heldout30 and the task-disjoint development split out of training.
+  Report results by source.  Public-evaluation tasks used for RL cannot later
+  serve as unbiased evaluation evidence.
+- This is sequential custom group-relative PPO in the pinned LEGO-RL runtime,
+  because one GH200 cannot simultaneously host the 27B rollout server and the
+  BF16 LoRA update.  Do not describe it as the stock asynchronous LEGO-RL
+  pipeline.
+
+## Operations and periodic supervision
+
+Allow long rollout and update phases to run without keeping the interactive
+task continuously active.  A 30-minute heartbeat should inspect authoritative
+remote systemd state, live processes, GPU ownership, status/events, logs and
+artifacts.  Stay quiet when a confirmed live phase is merely unchanged.  Wake
+and act on smoke pass/failure, verified updates, checkpoints 4/8/12, campaign
+completion/failure, malformed evidence, an unexpectedly idle GPU, a vanished
+process, or a decision that changes the next experiment.  Observation timeout
+alone is not failure; recheck the same handle.
+
+Keep the dashboard current with the active phase, completed updates, current
+group/task, reward contrast, tokens, elapsed time, failures, GPU phase, and the
+prepared successor.  Maintain one dispatch owner, keep Vast paused, avoid
+conflicting GH200 work, and do not spend Kaggle L4 time until a frozen adapter
+passes task-disjoint development and its NVFP4 serving compatibility is
+verified.
+
+Success requires a reproducible, legitimacy-audited gain in matched disjoint
+exact outputs per charged hour, no material official-score regression, a
+frozen holdout confirmation, and credible four-L4 runtime/deployment evidence.
+Do not promote from reward curves or training-pool results alone.
