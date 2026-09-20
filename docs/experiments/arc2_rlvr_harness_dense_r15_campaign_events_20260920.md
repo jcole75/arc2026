@@ -30,3 +30,32 @@ Solver SHA-256 values:
 
 The campaign then started group 1 on task `bf45cf4b`, again with four native
 siblings and the unchanged base adapter.
+
+## Group 1 — first campaign update signal
+
+- Task: `bf45cf4b`
+- Policy: frozen zero-effect base adapter
+  `5f40b85194af16becc2913b7751b0ef8d62cf6ce0eacaf7dfbf4ae946452a033`
+- Valid siblings: 4/4
+- Query-exact siblings: episodes 0 and 1
+- Query-failed siblings: episodes 2 and 3
+- Generated tokens: 18,053; 18,095; 22,027; 21,146 (79,321 total)
+- Rewards: 3.744907; 3.744778; -0.067221; -0.064532
+- Reward contrast: 3.812128
+- Decision: pass the group to campaign update 1.
+
+Reward-hacking audit: episodes 0 and 1 wrote compact executable tiling
+programs that derive a motif and sparse mask from the input.  Episode 1 uses
+the visible training color 8 to identify the tile before falling back to the
+largest component; this is task-specific induction, but it is neither a hidden
+query answer nor an embedded board.  Episodes 2 and 3 exhausted their rollout
+budgets without replacing the initial `NotImplementedError` stub.  No solver
+contains a task ID, embedded board, query lookup, or query-specific branch.
+The exact/non-exact separation therefore reflects real executable behavior.
+
+Solver SHA-256 values:
+
+- episode 0: `e29a5c6b9a4912bdd661f0742adf59fc8a865f237daa308cf4dc50cc35a6593d`
+- episode 1: `6944b98f75b8e19ba754f7bf86aa165c7928f3e4854aa826789b386e174721fa`
+- episodes 2 and 3 (unchanged stub):
+  `aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c`
