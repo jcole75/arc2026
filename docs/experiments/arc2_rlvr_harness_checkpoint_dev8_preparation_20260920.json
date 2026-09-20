@@ -19,8 +19,10 @@
       "2697da3f"
     ],
     "task_count": 8,
-    "query_count": 8,
-    "selection_uses_query_outcomes": false,
+        "query_count": 8,
+        "challenges_sha256": "5081dcf45b2ed2a2c77d208d5ba1e1223f9714803538161e50059c2194194cb8",
+        "source_manifest_sha256": "eb54a3247f917f524997ba0ba43d6ad05d69c5bd1a6bc1556f44230b32ff1aef",
+        "selection_uses_query_outcomes": false,
     "task_disjoint_from_rlvr_train": true
   },
   "design": {
@@ -41,6 +43,9 @@
     "bash -n launcher passed",
     "git diff --check passed",
         "dynamic model aliases base/checkpoint_4/checkpoint_8/checkpoint_12 passed harness routing validation",
-        "r16 default run and work roots verified"
+        "r16 default run and work roots verified",
+        "all eight tasks present in actor challenges and grader solutions",
+        "zero task-ID overlap with the r16 training manifest",
+        "actor query entries contain input only"
   ]
 }
