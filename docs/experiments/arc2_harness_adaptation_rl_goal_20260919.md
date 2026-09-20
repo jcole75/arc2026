@@ -298,6 +298,17 @@ the RL checkpoints.
    update 13. The fresh campaign correctly restarted from frozen update 12,
    not the smoke adapter, and began its own update 13. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r17_smoke_audit_20260920.json`.
+   Fresh-campaign update 13 passed from group 0/task `ae4f1146`. Three
+   independently legitimate general solvers passed all four training pairs
+   and solved the host-only query; one sibling timed out with the untouched
+   stub. The backend audited all 71,765 rollout tokens and selected 53,327
+   causally exact prefix tokens from all 21 requests. Mean absolute logprob
+   drift was 0.00863, p99 was 0.11886, maximum was 0.68203, no token exceeded
+   absolute drift 1.0, and no token required the upper cap. Gradient norm was
+   finite at 0.080470, all 992 adapter tensors changed, and optimizer
+   continuity reached update 13. Subsequent groups included one invalid group
+   and two correct low-contrast skips; group 4 is collecting. The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update13_audit_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is

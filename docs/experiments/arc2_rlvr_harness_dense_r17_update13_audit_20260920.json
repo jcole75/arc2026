@@ -1,0 +1,38 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 13,
+  "source_group": 0,
+  "task_id": "ae4f1146",
+  "status": "PASS",
+  "adapter_sha256": "e7bd662e8a9631a1d79d7cc35ace6e9f86daf5f472eea461c3036583bb469d46",
+  "optimizer_updates": 13,
+  "optimizer_state_preserved": true,
+  "rewards": [-0.0723052978515625, 3.7456298828124996, 3.7781860351562497, 3.7294799804687497],
+  "gradient_norm": 0.08046983927488327,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 71765,
+    "selected_tokens": 53327,
+    "total_requests": 21,
+    "selected_requests": 21,
+    "mean_abs_logprob_drift": 0.00863131508231163,
+    "p99_abs_logprob_drift": 0.11885838210582733,
+    "max_abs_logprob_drift": 0.6820306777954102,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "exact_general_solvers": 3,
+    "untouched_stubs": 1,
+    "successful_training_pairs": "4/4 each",
+    "successful_query_exact_fraction": 1.0,
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "3800867e4ee625b29080caaec1caebdf2b2179cc3f455d1aa4f3b22fe164a95e",
+      "22e7949dcc949d97ef8e66c16c07d01482516dbea1f953bb3fd22f7686cf5fa6",
+      "375a90c7a41e633b6492dac698e8fdb978e03919d8139b4692d4159a35e89e24"
+    ]
+  },
+  "accuracy_improvement_claimed": false
+}
