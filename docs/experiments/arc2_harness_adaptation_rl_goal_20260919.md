@@ -112,6 +112,17 @@ deployable with the competition NVFP4/vLLM configuration.
    saved, and group 8/task `952a094c` is starting with the update-5 adapter.
    The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r16_update5_audit_20260920.json`.
+   Campaign update 6 has passed from group 8/task `952a094c`. Two independently
+   legitimate general solvers passed all three training pairs and solved the
+   host-only query, while two siblings timed out with the untouched stub. The
+   backend audit covered all 73,391 rollout tokens and selected 45,301
+   causally exact prefix tokens from 16 of 17 requests across all four
+   siblings. Mean absolute logprob drift was 0.00959, p99 was 0.11938, and
+   maximum was 0.90171. No token exceeded absolute drift 1.0; one token
+   required the bounded importance-ratio cap. The finite gradient norm was
+   0.135029. Adapter and optimizer artifacts were saved, and group 9/task
+   `bf32578f` is starting with the update-6 adapter. The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update6_audit_20260920.json`.
    These remain mechanism milestones, not accuracy claims.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
