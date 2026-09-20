@@ -315,6 +315,10 @@ def _cohort_run_spec(
             "ema_snapshot_steps": list(args.ema_snapshot_steps),
             "ema_rate": args.ema_rate,
             "initial_batch_size": args.ttt_batch_size,
+            "gradient_accumulation_steps": args.ttt_gradient_accumulation_steps,
+            "initial_optimizer_batch_size": (
+                args.ttt_batch_size * args.ttt_gradient_accumulation_steps
+            ),
             "support_aux": args.support_aux,
             "vicreg_weight": args.vicreg_weight,
             "lr_warmup_steps_override": args.lr_warmup_steps,
@@ -1614,6 +1618,8 @@ def run_cohort(
                 "disabled",
                 "--ema-rate",
                 str(args.ema_rate),
+                "--gradient-accumulation-steps",
+                str(args.ttt_gradient_accumulation_steps),
             ]
             if deterministic_ttt:
                 command.extend(
@@ -1684,6 +1690,10 @@ def run_cohort(
             "seconds": time.monotonic() - started,
             "task_count": len(cohort.task_ids),
             "ttt_batch_size": effective_ttt_batch,
+            "ttt_gradient_accumulation_steps": args.ttt_gradient_accumulation_steps,
+            "ttt_optimizer_batch_size": (
+                effective_ttt_batch * args.ttt_gradient_accumulation_steps
+            ),
             "eval_batch_size": None,
             "adapted_checkpoint": str(adapted_checkpoint),
             "airv_checkpoint_count": 0,
@@ -1803,6 +1813,10 @@ def run_cohort(
         "seconds": time.monotonic() - started,
         "task_count": len(cohort.task_ids),
         "ttt_batch_size": effective_ttt_batch,
+        "ttt_gradient_accumulation_steps": args.ttt_gradient_accumulation_steps,
+        "ttt_optimizer_batch_size": (
+            effective_ttt_batch * args.ttt_gradient_accumulation_steps
+        ),
         "eval_batch_size": effective_eval_batch,
         "ttt_sampling_mode": args.ttt_sampling_mode,
         "adapt_epochs": adapt_epochs,
@@ -2058,6 +2072,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--ttt-batch-size", type=_positive_int, default=int(_env("DRM_TTT_BATCH_SIZE", "12"))
+    )
+    parser.add_argument(
+        "--ttt-gradient-accumulation-steps",
+        type=_positive_int,
+        default=int(_env("DRM_TTT_GRADIENT_ACCUMULATION_STEPS", "1")),
+        help=(
+            "Number of physical TTT microbatches accumulated per optimizer update. "
+            "The trainer constructs one logical optimizer batch first, then slices "
+            "it into --ttt-batch-size microbatches."
+        ),
     )
     parser.add_argument(
         "--eval-batch-size", type=_positive_int, default=int(_env("DRM_EVAL_BATCH_SIZE", "32"))
@@ -2610,6 +2634,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "lpt_support_and_query_cost" if args.balance_cohorts else "input_order"
         ),
         "ttt_sampling_mode": args.ttt_sampling_mode,
+        "ttt_microbatch_size": args.ttt_batch_size,
+        "ttt_gradient_accumulation_steps": args.ttt_gradient_accumulation_steps,
+        "ttt_optimizer_batch_size": (
+            args.ttt_batch_size * args.ttt_gradient_accumulation_steps
+        ),
         "ttt_budget_unit": (
             "optimizer_steps_per_cohort"
             if args.ttt_sampling_mode == "online_complete_puzzles"

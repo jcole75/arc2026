@@ -190,6 +190,7 @@ def test_default_kaggle_budget_is_per_parent_and_per_test_item(
         "DRM_TTT_ADAPT_EPOCHS",
         "DRM_TTT_MAX_STEPS",
         "DRM_TTT_SAMPLING_MODE",
+        "DRM_TTT_GRADIENT_ACCUMULATION_STEPS",
         "DRM_CONFIG_NAME",
         "DRM_SUPPORT_AUX",
         "DRM_TTT_EMA_RATE",
@@ -208,6 +209,7 @@ def test_default_kaggle_budget_is_per_parent_and_per_test_item(
     assert args.airv_num_aug == 64
     assert args.ttt_max_steps == 3500
     assert args.ttt_sampling_mode == "materialized_epochs"
+    assert args.ttt_gradient_accumulation_steps == 1
     assert args.support_aux == "none"
     assert args.ema_rate == pytest.approx(0.999)
     assert args.eval_seed == 20260803
@@ -216,6 +218,17 @@ def test_default_kaggle_budget_is_per_parent_and_per_test_item(
     assert args.progress_interval_seconds == 120
     assert args.deterministic_ttt is False
     assert args.deterministic_sdpa_backend == "flash"
+
+
+def test_ttt_gradient_accumulation_env_sets_optimizer_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DRM_TTT_BATCH_SIZE", "12")
+    monkeypatch.setenv("DRM_TTT_GRADIENT_ACCUMULATION_STEPS", "3")
+    args = parse_args(["--checkpoint", str(tmp_path / "step_100000")])
+
+    assert args.ttt_batch_size == 12
+    assert args.ttt_gradient_accumulation_steps == 3
 
 
 def test_online_complete_puzzle_ttt_uses_an_exact_step_budget(
