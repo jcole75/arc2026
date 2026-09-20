@@ -1,0 +1,46 @@
+{
+  "accuracy_improvement_claimed": false,
+  "r15": {
+    "backend_audit": {
+      "fraction_abs_gt_one": 0.0,
+      "fraction_upper_capped": 0.0,
+      "max_abs": 0.5946259498596191,
+      "mean_abs": 0.008476300165057182,
+      "p99_abs": 0.11833680421113968,
+      "tokens": 79321,
+      "usable_with_correction": true
+    },
+    "completed_updates": 0,
+    "failed_group": 1,
+    "failure": "CUDA out of memory during gradient-checkpoint recomputation",
+    "failure_allocation_bytes_approx": 2437398528,
+    "final_adapter": "frozen zero-effect base adapter",
+    "immutable": true,
+    "max_request_sequence_tokens": 34936,
+    "rewards": [
+      3.7449066162109372,
+      3.7447784423828123,
+      -0.06722106933593751,
+      -0.064532470703125
+    ],
+    "run_id": "arc2_rlvr_harness_dense_r15_20260919",
+    "update_checkpoint_written": false
+  },
+  "r16": {
+    "bundle_manifest_sha256": "163ae7f51e49f2086ae97b5631c4ee0f6c66150e7619baaa21fc93950e1aebc4",
+    "gradient_selection": {
+      "max_sequence_tokens": 20000,
+      "method": "causally exact generated-prefix gradient bound",
+      "rollout_tokens": 79321,
+      "selected_fraction": 0.5307409558503044,
+      "selected_fraction_by_episode": [0.5419597850767185, 0.6686930091185411, 0.3219684932128751, 0.6206847621308994],
+      "selected_tokens": 42098,
+      "selected_tokens_by_episode": [9782, 12100, 7091, 13125]
+    },
+    "query_labels_model_visible": false,
+    "run_id": "arc2_rlvr_harness_dense_r16_20260920",
+    "smoke_group": "r15 campaign group 1",
+    "status": "smoke_dispatched"
+  },
+  "schema": "arc2-rlvr-r15-oom-r16-recovery-v1"
+}

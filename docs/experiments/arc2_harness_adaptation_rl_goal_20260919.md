@@ -29,11 +29,22 @@ deployable with the competition NVFP4/vLLM configuration.
    contrast, a passing bounded backend audit, a finite nonzero gradient, and a
    changed LoRA adapter.  Its audit receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r15_smoke_audit_20260920.json`.
-2. Run the fresh 12-update campaign from the frozen
-   zero-effect base adapter.  Do not initialize from the failed prior
-   two-update checkpoint.  Preserve every prompt, tool trace, source artifact,
-   verifier receipt, reward component, token ID/logprob capture, optimizer
-   state, adapter hash, timing record, and failure.
+2. The r15 campaign failed before its first update after a full passing backend
+   audit: group 1 contained 79,321 generated tokens and individual sequences up
+   to 34,936 tokens, and gradient-checkpoint recomputation OOMed at 91.02 GiB
+   allocated.  It wrote no adapter or optimizer checkpoint and retained the
+   frozen base.  Preserve r15 as immutable failure evidence.  r16 is the active
+   recovery.  It reuses the audited r15 group 1 for a one-update smoke and
+   applies a 20,000-token causally exact generated-prefix gradient bound while
+   continuing to audit policy identity on every rollout token.  Its frozen
+   contract is documented in
+   `docs/experiments/arc2_rlvr_harness_dense_r15_oom_and_r16_recovery_20260920.md`.
+   Only after that smoke passes may r16 run the fresh 12-update campaign from
+   the frozen zero-effect base adapter.  Do not initialize from any smoke or
+   the failed prior two-update checkpoint.  Preserve every prompt, tool trace,
+   source artifact, verifier receipt, reward component, token ID/logprob
+   capture, gradient-selection receipt, optimizer state, adapter hash, timing
+   record, and failure.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
    startup-through-cleanup clock, and a task-disjoint development panel.  Track
