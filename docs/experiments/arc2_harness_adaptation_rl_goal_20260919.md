@@ -136,6 +136,22 @@ deployable with the competition NVFP4/vLLM configuration.
    `48d8fb45` is starting with the update-7 adapter. This update specifically
    does not establish improved query generalization. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r16_update7_audit_20260920.json`.
+   Campaign update 8 has passed from group 10/task `48d8fb45`. All four
+   independently legitimate solvers passed all three training pairs and solved
+   the host-only query. The admitted reward range came entirely from the
+   frozen token-cost term, so this was an efficiency-only update rather than a
+   correctness update. The backend audit covered all 49,996 rollout tokens and
+   selected 41,330 causally exact prefix tokens from all 16 requests across
+   all four siblings. Mean absolute logprob drift was 0.00877, p99 was 0.11816,
+   and maximum was 0.62309, with no token above absolute drift 1.0 or requiring
+   the importance-ratio cap. The correspondingly small finite gradient norm
+   was 0.001199. Adapter and optimizer artifacts were saved; this freezes
+   checkpoint 8 with adapter SHA-256
+   `ee3407e48077c878b2455bf19c9b7f041ddaf5233febc5123a224dbe321924de`.
+   Group 11/task `228f6490` is starting with that adapter. Per the frozen
+   campaign contract, checkpoint evaluation remains prepared but undispatched
+   until the 12-update campaign is terminal. The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update8_audit_20260920.json`.
    These remain mechanism milestones, not accuracy claims.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
