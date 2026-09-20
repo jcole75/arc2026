@@ -1,0 +1,46 @@
+{
+  "schema": "arc2-rlvr-harness-checkpoint-dev8-preparation-v1",
+  "status": "prepared_not_dispatched_until_campaign_terminal",
+    "training_run_id": "arc2_rlvr_harness_dense_r16_20260920",
+  "launcher": "scripts/launch_gh200_rlvr_harness_checkpoints_dev8_20260920.sh",
+    "launcher_sha256": "4dcab73959999f9a3aefbbfaa4957375febec23ad767a3310d422331b679057e",
+  "checkpoints": [4, 8, 12],
+  "comparison_arm": "frozen base",
+  "panel": {
+    "name": "frozen task-disjoint dev8",
+    "task_ids": [
+      "136b0064",
+      "3ac3eb23",
+      "cb227835",
+      "b91ae062",
+      "fea12743",
+      "7b5033c1",
+      "0ca9ddb6",
+      "2697da3f"
+    ],
+    "task_count": 8,
+    "query_count": 8,
+    "selection_uses_query_outcomes": false,
+    "task_disjoint_from_rlvr_train": true
+  },
+  "design": {
+    "same_current_harness": true,
+    "same_sampling_seed": 2026092001,
+    "concurrency_per_arm": 2,
+    "total_concurrency": 8,
+    "task_budget_seconds": 1200,
+    "outer_budget_seconds": 3600,
+    "shared_startup_to_cleanup_clock": true,
+    "query_labels_visible_to_generation": false,
+    "host_scoring_after_all_arms_terminate": true,
+        "per_arm_server_usage_capture": true,
+        "explicit_per_arm_score_summary": true
+  },
+  "gate": "screen only; host legitimacy audit and uncertainty analysis required before promotion",
+  "validation": [
+    "bash -n launcher passed",
+    "git diff --check passed",
+        "dynamic model aliases base/checkpoint_4/checkpoint_8/checkpoint_12 passed harness routing validation",
+        "r16 default run and work roots verified"
+  ]
+}
