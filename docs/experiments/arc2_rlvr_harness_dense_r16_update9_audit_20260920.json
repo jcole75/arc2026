@@ -1,0 +1,90 @@
+{
+  "run_id": "arc2_rlvr_harness_dense_r16_20260920",
+  "milestone": "campaign_update_9",
+  "checkpoint": 9,
+  "status": "PASS",
+  "accuracy_improvement_claimed": false,
+  "source_group": {
+    "task_id": "be94b721",
+    "group_sha256": "a20bc3476684ae6df9f4d7cd03b07371f85801aced9f6f2cbef5d8672df94623",
+    "valid_siblings": 4,
+    "query_exact_siblings": 4,
+    "training_perfect_siblings": 4,
+    "rewards": [
+      3.7920471191406246,
+      3.7701751708984372,
+      3.7897369384765622,
+      3.788308715820312
+    ],
+    "advantages": [
+      0.006980133056640803,
+      -0.014891815185546609,
+      0.0046699523925783915,
+      0.0032417297363283026
+    ],
+    "contrast_note": "All four siblings were exact on training and query; the admitted reward range came only from the frozen token-cost term, making this an efficiency-only update.",
+    "legitimacy_audit": "docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group12_source_audit_20260920.md"
+  },
+  "update": {
+    "native_rl_update": true,
+    "algorithm": "group-relative PPO with dense harness reward, token IS, and reference KL",
+    "optimizer_updates": 9,
+    "optimizer_state_preserved": true,
+    "loss": 0.0000019264998627477325,
+    "gradient_norm": 0.0006565330550074577,
+    "changed_adapter_tensors": 992,
+    "peak_allocated_bytes": 79223512576,
+    "peak_reserved_bytes": 80293658624,
+    "elapsed_seconds": 740.4104807376862
+  },
+  "backend_audit": {
+    "tokens": 19573,
+    "mean_abs": 0.007548551540821791,
+    "p99_abs": 0.11418290436267853,
+    "max_abs": 0.36296606063842773,
+    "max_positive": 0.3315420150756836,
+    "min_signed": -0.36296606063842773,
+    "signed_mean": -0.0002531279169488698,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0,
+    "correction": "token importance sampling, upper cap 2",
+    "usable_with_correction": true,
+    "gradient_selection": {
+      "method": "causally exact generated-prefix gradient bound",
+      "max_sequence_tokens": 20000,
+      "total_requests": 14,
+      "selected_requests": 14,
+      "skipped_requests": 0,
+      "rollout_tokens": 19573,
+      "selected_tokens": 19573,
+      "selected_fraction": 1.0,
+      "selected_tokens_by_episode": [
+        2606,
+        9773,
+        3363,
+        3831
+      ]
+    }
+  },
+  "artifacts": {
+    "adapter_model_bytes": 467047680,
+    "adapter_model_sha256": "8957d7fb4ad2d313c838cb9396303ab429365fee30ac45ad6edd16b88ff07947",
+    "adapter_config_bytes": 1183,
+    "adapter_config_sha256": "e30dbefcf0ddb3475bc673856619b1a7e049466794e691733e53ae5b6c035373",
+    "optimizer_bytes": 934721477,
+    "optimizer_sha256": "2cd8f2bc00b81d46470ba5e65648a5f3d0ab94829c812337a0aa2950e1e9bf8d",
+    "result_bytes": 1752,
+    "result_sha256": "3fe63ba9c4b13233f99aae7ce028b52aed6aa896c47cabb885a0344b6f6a93c1"
+  },
+  "continuation": {
+    "verified": true,
+    "completed_updates": 9,
+    "phase": "collecting",
+    "group": 13,
+    "task_id": "41e4d17e",
+    "served_model": "qwen38-nvfp4",
+    "served_adapter": "campaign/update_009/policy_adapter",
+    "rollout_server_start_observed": true,
+    "checkpoint_evaluation_status": "prepared_not_dispatched_until_campaign_terminal"
+  }
+}

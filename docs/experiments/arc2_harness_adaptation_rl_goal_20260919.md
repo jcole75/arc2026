@@ -172,10 +172,23 @@ the RL checkpoints.
    episodes. All four reached the rollout budget with the untouched solver
    stub, passed 0/3 training pairs, and failed the host-only query. Their reward
    range was only about 0.000311, so the controller correctly recorded
-   `skip_low_dense_reward_contrast` and left update 8 unchanged. Group 12/task
-   `be94b721` is collecting with the same checkpoint-8 adapter. The group-11
+   `skip_low_dense_reward_contrast` and left update 8 unchanged. The group-11
    source and skip audit is
    `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group11_source_audit_20260920.md`.
+   Campaign update 9 then passed from group 12/task `be94b721`. All four
+   independently legitimate solvers passed all four training pairs and solved
+   the host-only query. The admitted reward range again came only from the
+   frozen token-cost term, making this another efficiency-only update. The
+   backend audit covered all 19,573 rollout tokens and selected every one of
+   those causally exact tokens from all 14 requests. Mean absolute logprob
+   drift was 0.00755, p99 was 0.11418, and maximum was 0.36297, with no token
+   above absolute drift 1.0 or requiring the importance-ratio cap. The small
+   finite gradient norm was 0.000657. Adapter and optimizer artifacts were
+   saved, and group 13/task `41e4d17e` is starting with the update-9 adapter.
+   The source audit and update receipt are
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group12_source_audit_20260920.md`
+   and
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update9_audit_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
