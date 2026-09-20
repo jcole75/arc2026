@@ -19,6 +19,15 @@ multi-test-heavy rather than a random sample.
 | cap run 2 | 34/120 | 11 | 5.0000 | 3603.54s | 10.99 |
 | pooled | — | 18 | — | 7209.26s | 8.99 |
 
+**Immediate pre-switch result.**  Cap run 2 was the last completed inference
+experiment before the GH200 was handed to RL.  Its sealed run ID was
+`opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1`.
+Top-1 and top-2 were both 11 exact outputs, the legitimacy audit passed, and
+the terminal decision selected the capped policy over the earlier uncapped
+full-public control (3 exact outputs, 1.3333 official points, 3.00 outputs/hour).
+That decision means the 1,200-second cap remains the frozen inference baseline;
+it does not mean the 10.99/hour replication is the expected rate.
+
 The second run completed all three 3-test tasks and 31 two-test tasks, covering
 71 query outputs; it never reached a one-test task.  Its legitimacy audit
 passed and no query labels were deployed.  The 11-output replication is a
@@ -110,4 +119,3 @@ Evidence:
 
 - `arc2_rlvr_update2_dev8_pair_result_20260919.md`
 - `arc2_harness_adaptation_rl_goal_20260919.md`
-
