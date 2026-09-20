@@ -1,0 +1,21 @@
+{
+  "schema": "arc2-rlvr-harness-dense-r17-dispatch-v1",
+  "dispatched_utc": "2026-09-20T13:57:07Z",
+  "host": "ubuntu@192.222.56.189",
+  "unit": "arc-rlvr-harness-dense-r17-20260920.service",
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r17_20260920",
+  "continuation_runner_sha256": "61e9130bdab94616a3dd8af7ccae0767b3a5d3c4785daad192db3cf2758d2584",
+  "orchestrator_sha256": "7051f2b3e21991df176faae29b6758342e22055b2e2d01ba929839391ef90e5d",
+  "initial_adapter_sha256": "9838d9f64360dbfb0475e8a49b14f02a88518028decefdc5d19845b35504b7bb",
+  "initial_optimizer_sha256": "27a08a41bf5a78eb917b907510ddee8b6646bdc52863a190c7b68a52e2f7450a",
+  "initial_state": {
+    "phase": "smoke_collecting",
+    "task_id": "beb8660c",
+    "completed_updates": 12,
+    "new_updates": 0,
+    "unit_active": true,
+    "gpu_server_started": true
+  },
+  "target_total_updates": 48,
+  "promotion_claim": false
+}

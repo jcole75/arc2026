@@ -278,6 +278,15 @@ the RL checkpoints.
    `docs/experiments/arc2_rlvr_harness_checkpoint_dev8_v3_result_20260920.json`
    and summarized in
    `docs/experiments/arc2_rlvr_harness_checkpoint_dev8_v3_result_20260920.md`.
+   Dense r17 was dispatched at 2026-09-20 13:57 UTC under user unit
+   `arc-rlvr-harness-dense-r17-20260920.service`. It begins with a realistic
+   one-update smoke from the frozen update-12 adapter and optimizer. On a
+   verified smoke pass, its fresh campaign restarts from update 12, excludes
+   all r16 and smoke tasks, and targets 36 new updates through update 48. The
+   preregistration and dispatch receipt are
+   `docs/experiments/arc2_rlvr_harness_dense_r17_continuation_preregistration_20260920.md`
+   and
+   `docs/experiments/arc2_rlvr_harness_dense_r17_dispatch_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
