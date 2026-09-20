@@ -210,6 +210,25 @@ the RL checkpoints.
    `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group14_source_audit_20260920.md`
    and
    `docs/experiments/arc2_rlvr_harness_dense_r16_update10_audit_20260920.json`.
+   Group 15/task `af24b4cc` then produced four independently legitimate exact
+   solvers, all passing 3/3 training pairs and the host-only query. Their
+   reward range was approximately 0.01932, narrowly below the frozen 0.02
+   gate, so the controller correctly skipped the optimizer step. The source
+   and skip audit is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group15_source_audit_20260920.md`.
+   Campaign update 11 passed from group 16/task `007bbfb7`. Three legitimate
+   general solvers passed all five training pairs and solved the host-only
+   query, while one sibling timed out with the untouched stub. The backend
+   audit covered all 37,365 rollout tokens and selected 21,635 causally exact
+   prefix tokens from all 15 requests across every sibling. Mean absolute
+   logprob drift was 0.00819, p99 was 0.12044, and maximum was 0.59646, with
+   no token above absolute drift 1.0 or requiring the importance-ratio cap.
+   The finite gradient norm was 0.137846. Adapter and optimizer artifacts were
+   saved, and group 17/task `8886d717` is starting with the update-11 adapter.
+   The source audit and update receipt are
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group16_source_audit_20260920.md`
+   and
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update11_audit_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is

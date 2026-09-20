@@ -1,0 +1,85 @@
+{
+  "run_id": "arc2_rlvr_harness_dense_r16_20260920",
+  "milestone": "campaign_update_11",
+  "checkpoint": 11,
+  "status": "PASS",
+  "accuracy_improvement_claimed": false,
+  "source_group": {
+    "task_id": "007bbfb7",
+    "group_sha256": "1c6f731f7de93a910dc58e44a0252412af4a5404409149c1681835df0cd52119",
+    "valid_siblings": 4,
+    "query_exact_siblings": 3,
+    "training_perfect_siblings": 3,
+    "rewards": [
+      3.7865264892578123,
+      3.7863800048828122,
+      -0.0745941162109375,
+      3.78765869140625
+    ],
+    "advantages": [
+      0.9650337219238279,
+      0.9648872375488278,
+      -2.896086883544922,
+      0.9661659240722655
+    ],
+    "contrast_note": "Three siblings wrote legitimate general solvers exact on training and query; one sibling retained the untouched stub and solved neither, providing correctness contrast.",
+    "legitimacy_audit": "docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group16_source_audit_20260920.md"
+  },
+  "update": {
+    "native_rl_update": true,
+    "algorithm": "group-relative PPO with dense harness reward, token IS, and reference KL",
+    "optimizer_updates": 11,
+    "optimizer_state_preserved": true,
+    "loss": 0.00004856334999203682,
+    "gradient_norm": 0.13784584403038025,
+    "changed_adapter_tensors": 992,
+    "peak_allocated_bytes": 81714063872,
+    "peak_reserved_bytes": 82896224256,
+    "elapsed_seconds": 868.5238225460052
+  },
+  "backend_audit": {
+    "tokens": 37365,
+    "mean_abs": 0.008189498446881771,
+    "p99_abs": 0.1204356700181961,
+    "max_abs": 0.5964643955230713,
+    "max_positive": 0.5172791481018066,
+    "min_signed": -0.5964643955230713,
+    "signed_mean": -0.0005452052573673427,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0,
+    "correction": "token importance sampling, upper cap 2",
+    "usable_with_correction": true,
+    "gradient_selection": {
+      "method": "causally exact generated-prefix gradient bound",
+      "max_sequence_tokens": 20000,
+      "total_requests": 15,
+      "selected_requests": 15,
+      "skipped_requests": 0,
+      "rollout_tokens": 37365,
+      "selected_tokens": 21635,
+      "selected_fraction": 0.5790177974039877,
+      "selected_tokens_by_episode": [4415, 4463, 8713, 4044]
+    }
+  },
+  "artifacts": {
+    "adapter_model_bytes": 467047680,
+    "adapter_model_sha256": "c5c2f0e74342766fb96c72243785c5bb8bd1a5fb796c86eecb07b8bae1d94d28",
+    "adapter_config_bytes": 1183,
+    "adapter_config_sha256": "6d2fd10015cbbc4fb0f5580f2a5666c799c1b3094c745ed7ad06bbd26e07ae37",
+    "optimizer_bytes": 934721477,
+    "optimizer_sha256": "804ceb9b5ae85a92bcde83a5dc15e6df9588469b56f176c6be8e0be832b5bcf5",
+    "result_bytes": 1751,
+    "result_sha256": "c9808a948d176244450fe4ae347757b94f04052137e7e9b9ad7bd24fc39ca8ea"
+  },
+  "continuation": {
+    "verified": true,
+    "completed_updates": 11,
+    "phase": "collecting",
+    "group": 17,
+    "task_id": "8886d717",
+    "served_model": "qwen38-nvfp4",
+    "served_adapter": "campaign/update_011/policy_adapter",
+    "rollout_server_start_observed": true,
+    "checkpoint_evaluation_status": "prepared_not_dispatched_until_campaign_terminal"
+  }
+}
