@@ -59,3 +59,11 @@ Solver SHA-256 values:
 - episode 1: `6944b98f75b8e19ba754f7bf86aa165c7928f3e4854aa826789b386e174721fa`
 - episodes 2 and 3 (unchanged stub):
   `aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c`
+
+Campaign update 1 passed its exact backend audit across all 79,321 captured
+tokens: mean absolute drift 0.008476, p99 0.118337, maximum absolute drift
+0.594626, signed mean -0.000294, no token above absolute drift 1, and no token
+requiring the upper importance-ratio cap.  The gradient phase was therefore
+allowed to proceed.  This gate establishes rollout/training backend agreement;
+the update remains unproven until it writes a finite gradient, changed adapter,
+and preserved optimizer state.
