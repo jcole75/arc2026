@@ -229,6 +229,26 @@ the RL checkpoints.
    `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group16_source_audit_20260920.md`
    and
    `docs/experiments/arc2_rlvr_harness_dense_r16_update11_audit_20260920.json`.
+   Group 17/task `8886d717` then produced four valid but uniformly unsuccessful
+   episodes: all retained the untouched stub, passed 0/3 training pairs, and
+   failed the host-only query. Their reward range was below 0.000074, so the
+   controller correctly skipped the group. Campaign update 12 then passed from
+   group 18/task `f2829549`. Three independently legitimate general solvers
+   passed all five training pairs and solved the host-only query, while one
+   distinct written solver passed 0/5 and failed the query. The backend audit
+   covered all 46,120 rollout tokens and selected 39,780 causally exact prefix
+   tokens from all 19 requests across every sibling. Mean absolute logprob
+   drift was 0.00806, p99 was 0.11657, maximum was 0.95636, and no token
+   exceeded absolute drift 1.0 or required the importance-ratio cap. The
+   finite gradient norm was 0.091786. The 12-update campaign completed in
+   23,159.79 seconds and froze adapter SHA-256
+   `9838d9f64360dbfb0475e8a49b14f02a88518028decefdc5d19845b35504b7bb`.
+   The full completion/source audit and final receipt are
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_completion_20260920.md`
+   and
+   `docs/experiments/arc2_rlvr_harness_dense_r16_update12_audit_20260920.json`.
+   The prepared matched base/checkpoint-4/8/12 dev8 screen was dispatched at
+   2026-09-20 12:26 UTC only after terminal state and free-GPU checks passed.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is

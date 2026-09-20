@@ -1,0 +1,19 @@
+{
+  "schema": "arc2-rlvr-harness-checkpoint-dev8-dispatch-v1",
+  "dispatched_utc": "2026-09-20T12:26:20Z",
+  "host": "ubuntu@192.222.56.189",
+  "unit": "arc-rlvr-harness-dense-r16-dev8-checkpoints-20260920.service",
+  "launcher": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_20260920/bundle/launch_gh200_rlvr_harness_checkpoints_dev8_20260920.sh",
+  "launcher_sha256": "4dcab73959999f9a3aefbbfaa4957375febec23ad767a3310d422331b679057e",
+  "evaluation_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_dev8_checkpoints_20260920",
+  "campaign_terminal_verified": true,
+  "gpu_free_before_dispatch": true,
+  "checkpoints_verified": [4, 8, 12],
+  "initial_state": {
+    "unit_active": true,
+    "main_pid": 618600,
+    "server_pid": 618620,
+    "phase": "server_starting"
+  },
+  "promotion_claim": false
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "arc2-rlvr-harness-update-audit-v1",
+  "campaign": "arc2_rlvr_harness_dense_r16_20260920",
+  "update": 12,
+  "source_group": 18,
+  "task_id": "f2829549",
+  "status": "PASS",
+  "optimizer_updates": 12,
+  "rewards": [3.762554931640625, -0.024499511718750006, 3.7856201171875, 3.7855773925781246],
+  "gradient_norm": 0.09178559482097626,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 46120,
+    "selected_tokens": 39780,
+    "total_requests": 19,
+    "selected_requests": 19,
+    "mean_abs_logprob_drift": 0.008062487468123436,
+    "p99_abs_logprob_drift": 0.11657214909791946,
+    "max_abs_logprob_drift": 0.9563567638397217,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "artifacts": {
+    "group_017_sha256": "a5f4ee911cc993e8acafde2672a489bb0656fba424a9e9999e9620b3abd7766a",
+    "group_018_sha256": "340cadcc8f7a9e5c04089d9023804b91f74e6fbf5f725ab2a609b0f0d0ec8eab",
+    "result_sha256": "1cebec4d8d053ce75f58f12f3843d65d02fc5e434bddd86f737c4147db6838e3",
+    "adapter_sha256": "9838d9f64360dbfb0475e8a49b14f02a88518028decefdc5d19845b35504b7bb",
+    "optimizer_sha256": "27a08a41bf5a78eb917b907510ddee8b6646bdc52863a190c7b68a52e2f7450a"
+  },
+  "legitimacy": {
+    "successful_siblings": 3,
+    "failed_siblings": 1,
+    "successful_training_pairs": "5/5 each",
+    "successful_query_exact_fraction": 1.0,
+    "task_id_or_query_lookup_found": false,
+    "accuracy_improvement_claimed": false
+  }
+}
