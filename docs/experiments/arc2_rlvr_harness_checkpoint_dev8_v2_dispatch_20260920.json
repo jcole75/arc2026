@@ -1,0 +1,23 @@
+{
+  "schema": "arc2-rlvr-harness-checkpoint-dev8-v2-dispatch-v1",
+  "dispatched_utc": "2026-09-20T12:30:40Z",
+  "host": "ubuntu@192.222.56.189",
+  "unit": "arc-rlvr-harness-dense-r16-dev8-checkpoints-v2-20260920.service",
+  "launcher_sha256": "13d59490aa820815354071eb8cc6acb39765645d456654d1cc8bf0e683cd607d",
+  "capture_proxy_sha256": "1cb6174b6091a37cd4a78693d68ab4702fd3817d85a453545906b9f2ea16e405",
+  "evaluation_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_dev8_checkpoints_v2_20260920",
+  "campaign_terminal_verified": true,
+  "gpu_free_before_dispatch": true,
+  "checkpoints_verified": [4, 8, 12],
+  "fixes_from_v1": [
+    "use current usage-capture proxy with include-usage support",
+    "use bounded 1200-second task timeout compatible with the 3600-second outer deadline"
+  ],
+  "initial_state": {
+    "unit_active": true,
+    "main_pid": 636270,
+    "server_pid": 636281,
+    "phase": "server_starting"
+  },
+  "promotion_claim": false
+}

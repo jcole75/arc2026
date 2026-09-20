@@ -40,6 +40,9 @@ Frozen final receipts:
 The campaign establishes a healthy, reproducible RL mechanism and preserves
 checkpoints 4, 8, and 12.  It does not establish improved task-disjoint score.
 At 2026-09-20 12:26 UTC the prepared base/4/8/12 matched dev8 screen was
-dispatched under user unit
-`arc-rlvr-harness-dense-r16-dev8-checkpoints-20260920.service` after the
-campaign became terminal and the GPU was free.
+dispatched after the campaign became terminal and the GPU was free. That first
+launcher failed closed before any model request because of two CLI-interface
+mismatches and was preserved as setup evidence. Version 2, with the current
+usage proxy and a compatible bounded task timeout, was dispatched at 12:30 UTC
+under user unit
+`arc-rlvr-harness-dense-r16-dev8-checkpoints-v2-20260920.service`.

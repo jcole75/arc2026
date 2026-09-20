@@ -249,6 +249,13 @@ the RL checkpoints.
    `docs/experiments/arc2_rlvr_harness_dense_r16_update12_audit_20260920.json`.
    The prepared matched base/checkpoint-4/8/12 dev8 screen was dispatched at
    2026-09-20 12:26 UTC only after terminal state and free-GPU checks passed.
+   Its v1 launcher failed closed before any model request: the frozen bundle's
+   proxy lacked `--include-usage`, and `--no-task-timeout` conflicted with the
+   nonzero outer deadline. The failed root is preserved and carries no score.
+   Version 2 keeps the panel, checkpoints, seeds, model policy, and host-only
+   scoring fixed while using the current usage proxy and the preregistered
+   bounded 1,200-second task timeout. It was dispatched at 12:30 UTC under
+   `arc-rlvr-harness-dense-r16-dev8-checkpoints-v2-20260920.service`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
