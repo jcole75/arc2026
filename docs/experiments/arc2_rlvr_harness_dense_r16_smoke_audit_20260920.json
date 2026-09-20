@@ -1,0 +1,42 @@
+{
+  "accuracy_improvement_claimed": false,
+  "adapter_sha256": "85fc19cbb4b9c33afdd4444081c641a26474503c53b2fa973095260d0a48a212",
+  "backend_audit": {
+    "fraction_abs_gt_one": 0.0,
+    "fraction_upper_capped": 0.0,
+    "gradient_selection": {
+      "max_sequence_tokens": 20000,
+      "method": "causally exact generated-prefix gradient bound",
+      "rollout_tokens": 79321,
+      "selected_fraction": 0.5307295672016238,
+      "selected_requests": 26,
+      "selected_tokens": 42098,
+      "selected_tokens_by_episode": [9782, 12100, 7091, 13125],
+      "skipped_requests": 10,
+      "total_requests": 36
+    },
+    "max_abs": 0.5946259498596191,
+    "mean_abs": 0.008476300165057182,
+    "p99_abs": 0.11833680421113968,
+    "tokens": 79321,
+    "usable_with_correction": true
+  },
+  "changed_adapter_tensors": 496,
+  "elapsed_seconds": 2063.0647242069244,
+  "gradient_norm": 0.12294692546129227,
+  "group_sha256": "56653b01628799e3da2aa84107f7512179cb8777aa2db6a1db685759103e8058",
+  "initial_campaign_adapter_sha256": "5f40b85194af16becc2913b7751b0ef8d62cf6ce0eacaf7dfbf4ae946452a033",
+  "loss": -0.0003781974082812667,
+  "native_rl_update": true,
+  "optimizer_sha256": "20ccd05003af611f14bae05da0f360b8891fb82199b43fd4c033c4ad9b8bccc1",
+  "optimizer_size_bytes": 934721477,
+  "optimizer_state_preserved": true,
+  "optimizer_updates": 1,
+  "peak_allocated_bytes": 80870885376,
+  "peak_reserved_bytes": 85263908864,
+  "query_labels_model_visible": false,
+  "rewards": [3.7449066162109372, 3.7447784423828123, -0.06722106933593751, -0.064532470703125],
+  "run_id": "arc2_rlvr_harness_dense_r16_20260920",
+  "schema": "arc2-rlvr-harness-dense-r16-smoke-audit-v1",
+  "status": "PASS"
+}
