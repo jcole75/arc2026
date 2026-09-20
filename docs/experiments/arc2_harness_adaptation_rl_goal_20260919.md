@@ -189,6 +189,14 @@ the RL checkpoints.
    `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group12_source_audit_20260920.md`
    and
    `docs/experiments/arc2_rlvr_harness_dense_r16_update9_audit_20260920.json`.
+   Group 13/task `41e4d17e` then produced four independently legitimate exact
+   solvers, all passing both training pairs and the host-only query. They
+   completed in 134.69–245.27 seconds and used 4,217–8,419 generated tokens.
+   Their reward range was approximately 0.01282, below the frozen 0.02 gate,
+   so the controller correctly recorded `skip_low_dense_reward_contrast` and
+   made no optimizer update. Group 14/task `c4d1a9ae` is collecting with the
+   unchanged update-9 adapter. The group-13 source and skip audit is
+   `docs/experiments/arc2_rlvr_harness_dense_r16_campaign_group13_source_audit_20260920.md`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
