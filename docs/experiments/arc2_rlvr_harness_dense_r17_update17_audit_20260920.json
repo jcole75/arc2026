@@ -1,0 +1,44 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-update-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "update": 17,
+  "source_group": 9,
+  "task_id": "48131b3c",
+  "status": "PASS",
+  "adapter_sha256": "edd776de2e8f0b0bff7f4cc1b6320272c339986e46d370cf5de656da224c0a31",
+  "optimizer_updates": 17,
+  "optimizer_state_preserved": true,
+  "rewards": [
+    3.7829864501953123,
+    3.780364990234375,
+    3.790533447265625,
+    3.7682037353515625
+  ],
+  "gradient_norm": 0.0008503738208673894,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 25530,
+    "selected_tokens": 25530,
+    "total_requests": 13,
+    "selected_requests": 13,
+    "mean_abs_logprob_drift": 0.007759710308164358,
+    "p99_abs_logprob_drift": 0.11570290476083755,
+    "max_abs_logprob_drift": 0.6850411891937256,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "query_exact_general_solvers": 4,
+    "untouched_stubs": 0,
+    "successful_training_pairs": "3/3 each",
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "8675f5dbb1d0834c5cfeb87d7af3272e66ec7c6ac27b9b7e4d11e780bc67082e",
+      "e072f579e51c07b80f032df0571220c8be7909212c3aad1eba2e58003c01436a",
+      "67678bf6a9ed7516bba33c3623b6793aed595a5665e0422ee89a198d537574ab",
+      "ce0c6a13a0726ed30dcafdc3c27c1076966adc5ac16be476499f03989e205298"
+    ]
+  },
+  "interpretation": "All four siblings were query-exact. The admitted contrast came only from the frozen token-cost term, producing a deliberately small efficiency-only update rather than a correctness update.",
+  "accuracy_improvement_claimed": false
+}

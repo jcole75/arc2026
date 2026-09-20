@@ -1,0 +1,25 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-four-update-milestone-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "start_update": 13,
+  "end_update": 16,
+  "verified_updates": 4,
+  "groups_processed_through": 8,
+  "elapsed_seconds": 9996.590552091599,
+  "verified_updates_per_hour": 1.4404911279463248,
+  "optimizer_group_siblings": 16,
+  "training_perfect_siblings": 12,
+  "query_exact_siblings": 9,
+  "rollout_tokens": 263310,
+  "selected_gradient_tokens": 162485,
+  "selection_fraction": 0.6170863241046675,
+  "gradient_norms": [
+    0.08046983927488327,
+    0.0843564048409462,
+    0.0754416435956955,
+    0.10509265959262848
+  ],
+  "mechanism_health": "PASS",
+  "accuracy_improvement_claimed": false,
+  "decision": "Continue unchanged to the next preregistered checkpoint; matched task-disjoint evaluation remains the accuracy gate."
+}

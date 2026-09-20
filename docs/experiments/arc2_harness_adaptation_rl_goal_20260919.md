@@ -335,6 +335,29 @@ the RL checkpoints.
    and optimizer continuity reached update 15. Group 8/task `928ad970` is
    updating with the update-15 adapter. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r17_update15_audit_20260920.json`.
+   Fresh-campaign update 16 passed from group 8/task `928ad970`. Three
+   independently legitimate general solvers passed 3/3 training pairs and
+   solved the host-only query; one sibling timed out with the untouched stub.
+   The backend audited 69,165 rollout tokens and selected 41,354 causally exact
+   prefix tokens from all 19 requests. Gradient norm was finite at 0.105093,
+   all 992 adapter tensors changed, and optimizer continuity reached update 16.
+   This completed the first four-update continuation milestone: updates 13-16
+   processed nine groups in 9,996.59 seconds, or 1.44 verified updates/hour.
+   Across the four optimizer groups, 12/16 siblings fit every training pair and
+   9/16 solved the host-only query. This is a healthy mechanism aggregate, not
+   a model-quality estimate; the matched task-disjoint checkpoint remains the
+   accuracy gate. The update and milestone receipts are
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update16_audit_20260920.json`
+   and
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update16_milestone_20260920.json`.
+   Fresh-campaign update 17 then passed from group 9/task `48131b3c`. All four
+   independently legitimate solvers passed 3/3 training pairs and solved the
+   host-only query. Its reward spread came only from the frozen token-cost
+   term, producing the expected tiny efficiency-only gradient norm of 0.000850.
+   The backend audited and selected all 25,530 rollout tokens with bounded
+   drift, and optimizer continuity reached update 17. Group 10/task `1b8318e3`
+   is collecting with the update-17 adapter. The receipt is
+   `docs/experiments/arc2_rlvr_harness_dense_r17_update17_audit_20260920.json`.
    Per the frozen
    campaign contract, checkpoint evaluation remains prepared but undispatched
    until the 12-update campaign is terminal. The receipt is
