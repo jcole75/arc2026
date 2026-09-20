@@ -1,0 +1,40 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-smoke-audit-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "task_id": "beb8660c",
+  "status": "PASS",
+  "initial_update": 12,
+  "verified_update": 13,
+  "initial_adapter_sha256": "9838d9f64360dbfb0475e8a49b14f02a88518028decefdc5d19845b35504b7bb",
+  "result_adapter_sha256": "fdff9ea923bb72c1d915b6910cf27e98c159d861d694a4d4a6affa4f039c9d90",
+  "optimizer_updates": 13,
+  "optimizer_state_preserved": true,
+  "rewards": [-0.07411804199218751, -0.074298095703125, 3.7808380126953125, 3.77515869140625],
+  "gradient_norm": 0.20554152131080627,
+  "changed_adapter_tensors": 992,
+  "backend_audit": {
+    "rollout_tokens": 63052,
+    "selected_tokens": 39212,
+    "total_requests": 18,
+    "selected_requests": 18,
+    "mean_abs_logprob_drift": 0.010306481271982193,
+    "p99_abs_logprob_drift": 0.11954423040151596,
+    "max_abs_logprob_drift": 0.9212238788604736,
+    "fraction_upper_capped": 0.00004757977512781508,
+    "fraction_abs_gt_one": 0.0
+  },
+  "legitimacy": {
+    "exact_general_solvers": 2,
+    "untouched_stubs": 2,
+    "successful_training_pairs": "3/3 each",
+    "successful_query_exact_fraction": 1.0,
+    "task_id_or_query_lookup_found": false,
+    "source_sha256": [
+      "82a183eda656818fda947eceda44c1fe43bcd04961940214d5787dd463e6f040",
+      "d62cface5f71ae9a252c8aa7c6098cb6f0a9df91d64532e9aaf0aa6a4ed4d80e"
+    ]
+  },
+  "fresh_campaign_started_from_update_12": true,
+  "smoke_adapter_reused_by_campaign": false,
+  "accuracy_improvement_claimed": false
+}
