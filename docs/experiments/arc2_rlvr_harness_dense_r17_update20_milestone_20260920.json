@@ -1,0 +1,28 @@
+{
+  "schema": "arc2-rlvr-harness-continuation-milestone-v1",
+  "run": "arc2_rlvr_harness_dense_r17_20260920",
+  "updates": [
+    17,
+    18,
+    19,
+    20
+  ],
+  "elapsed_seconds": 8250.984110355377,
+  "verified_updates_per_hour": 1.7452463618160792,
+  "query_exact_siblings": 14,
+  "training_perfect_siblings": 14,
+  "total_siblings": 16,
+  "rollout_tokens": 177924,
+  "selected_tokens": 137581,
+  "selected_fraction": 0.7732571210179627,
+  "correctness_contrast_updates": [
+    18,
+    20
+  ],
+  "efficiency_only_updates": [
+    17,
+    19
+  ],
+  "reward_hacking_found": false,
+  "interpretation": "The second four-update block remained healthy and slightly faster than updates 13-16. Fourteen of 16 siblings solved their host-only queries and 14 of 16 fit all training pairs, but these are training-pool diagnostics, not task-disjoint evidence of policy improvement. Source review found general input-dependent programs and no task-ID/query lookup or hardcoded hidden answer."
+}
