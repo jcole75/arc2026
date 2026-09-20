@@ -44,7 +44,10 @@ deployable with the competition NVFP4/vLLM configuration.
    the failed prior two-update checkpoint.  Preserve every prompt, tool trace,
    source artifact, verifier receipt, reward component, token ID/logprob
    capture, gradient-selection receipt, optimizer state, adapter hash, timing
-   record, and failure.
+   record, and failure.  The r16 smoke has passed its full 79,321-token backend
+   audit and entered bounded gradient replay with 42,098 selected tokens across
+   all four siblings.  This is a verified mechanism milestone, not yet a smoke
+   pass or evidence of improved accuracy.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
    startup-through-cleanup clock, and a task-disjoint development panel.  Track

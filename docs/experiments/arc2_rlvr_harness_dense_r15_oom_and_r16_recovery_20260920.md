@@ -50,3 +50,15 @@ fresh campaign, if admitted, starts again from the original zero-effect
 adapter.
 
 No accuracy improvement is claimed from this recovery.
+
+## Verified r16 smoke milestone
+
+The r16 smoke wrote its backend receipt after auditing all 79,321 rollout
+tokens.  Its drift statistics exactly reproduced r15 group 1: mean absolute
+0.0084763, p99 0.1183368, maximum 0.5946259, with zero tokens above absolute
+drift 1 and zero capped importance ratios.  The recorded gradient selection is
+42,098 tokens from 26 of 36 requests; ten requests whose prompt alone exceeded
+the bound were skipped.  All four siblings contribute selected tokens.  The
+smoke then entered gradient replay at approximately 83.8 GiB GPU memory.  This
+proves the bounded path reached the phase that failed in r15, but the smoke is
+not a pass until `RESULT.json`, adapter, and optimizer receipts are complete.
