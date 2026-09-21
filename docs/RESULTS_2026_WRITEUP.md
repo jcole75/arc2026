@@ -16595,3 +16595,26 @@ queue is implemented by
 `drm/DenoisingRecursionModels/scripts/run_gh200_longt5_w2048_best_groups_eval.sh`.
 
 These are local labeled holdout results, not Kaggle scores.
+
+### 79. LongT5-DRM effective optimizer batch 36 (2026-09-21)
+
+The completed LongT5-conditioned W1280 step-1.900M experiment held group size
+3, 1,750 optimizer updates per cohort, Adam-Atan2, constant LR `6e-5`, EMA
+0.999, AIRV-8, seed 20260817, and fresh online D4/color/translation transforms
+fixed. It changed physical batch 12 with no accumulation to physical batch 12
+with three-way gradient accumulation, giving optimizer batch 36 and three
+times as many fresh transformed examples per update.
+
+| Run | Physical / optimizer batch | Exact outputs top one / top two | ARC-2 top-two score | Fully solved tasks | Runtime |
+|---|---:|---:|---:|---:|---:|
+| Matched baseline | 12 / 12 | 6/50 / 7/50 | 14.0% | 3/30 | 6h26m52s |
+| Effective batch 36 | 12 / 36 | 8/50 / **9/50** | **18.0%** | 4/30 | 27h58m28s |
+
+ARC-AGI-2 uses exact test outputs for the competition score, so the result is
+`9/50 = 18.0%`. The task-weighted values (`4.333/30` baseline and `4.667/30`
+treatment) are diagnostics inherited from the local scorer and are not the
+ARC-AGI-2 official metric. The treatment gained two net exact outputs, but its
+28-hour local runtime makes optimizer batch 36 unsuitable for a 12-hour Kaggle
+run. Full protocol, taskwise changes, validation evidence, and artifact hashes
+are recorded in
+`docs/experiments/longt5_drm_effective_batch36_result_20260921.md`.
