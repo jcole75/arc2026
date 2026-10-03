@@ -1,0 +1,34 @@
+{
+  "challenge_source_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+  "challenges_sha256": "604f09d32e5de40a49d0289d698689b76fba38f7117a2a4ff11170b2fedf4db5",
+  "generation_uses_all_training_pairs": true,
+  "policy": "bounded ledger with visible-test structural ambiguity check, then no-thinking executable code k4",
+  "query_count": 9,
+  "query_labels_host_only": true,
+  "reserved_confirmation_task_ids": [
+    "e376de54",
+    "a395ee82",
+    "31f7f899",
+    "c4d067a0",
+    "b99e7126",
+    "6ffbe589",
+    "1818057f",
+    "28a6681f"
+  ],
+  "selection": "seed 20260920 shuffle after excluding all prior public30, dev15, bounded-ledger dev8, and bounded-ledger confirmation8 tasks; first 8 development, next 8 reserved",
+  "solution_source_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+  "solutions_sha256": "fec205a4518dfcccb50872f013976133ee31ae3ee26cff327c26f30694957948",
+  "source_split": "ARC-AGI-2 public evaluation",
+  "status": "FROZEN",
+  "task_count": 8,
+  "task_ids": [
+    "aa4ec2a5",
+    "b5ca7ac4",
+    "a6f40cea",
+    "0934a4d8",
+    "981571dc",
+    "b0039139",
+    "e87109e9",
+    "8f3a5a89"
+  ]
+}

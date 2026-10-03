@@ -1,0 +1,26 @@
+{
+  "cap_replication_gate_passed": true,
+  "control_reference": {
+    "official_top2_points": 1.3333333333333333,
+    "top2_exact_outputs_per_hour": 2.997078444982512
+  },
+  "legitimacy_audit_passed": true,
+  "next_action": "preserve prepared LOO-priority successor; hand GPU to harness-adaptation RL",
+  "query_labels_deployed": false,
+  "replication": {
+    "official_top2_points": 5.0,
+    "top2_exact_outputs": 11,
+    "top2_exact_outputs_per_hour": 10.989205821559443
+  },
+  "result_sha256": "4e7169676c570eb03e74bdafaa5f988dcc7a4170f0aec2dd31c103a0924ef85c",
+  "schema": "opencode-taskcap-rep2-terminal-decision-v1",
+  "sealed_unix": 1789873276.3721766,
+  "selected_variant": "capped",
+  "source_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "status": "terminal_decision_sealed",
+  "two_cap_run_pooled": {
+    "startup_through_cleanup_seconds": 7209.259547710419,
+    "top2_exact_outputs": 18,
+    "top2_exact_outputs_per_hour": 8.988440431525282
+  }
+}

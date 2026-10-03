@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Direct-prompt ARC arm against a running vLLM server (ARC Prize model_baseline protocol).
+
+Prompt = ARC Prize's system_prompt.txt template with training pairs rendered as "--Example i--" /
+"INPUT:" / "OUTPUT:" JSON grids and the test input as JSON. One chat request per (task, test input,
+attempt) with the template's reasoning_effort set via chat_template_kwargs; the answer is the last JSON
+grid in the reply content. Writes submission.json (attempt_1/attempt_2 per test input) and records.jsonl
+with usage and finish_reason per request. Nothing here reads solutions.
+
+Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8042 --model ID
+       [--effort xhigh] [--max-tokens 65536] [--attempts 1] [--concurrency 8] [--template system_prompt.txt]
+"""
+import argparse
+import json
+import re
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+FALLBACK_TEMPLATE = (
+    "You are participating in a puzzle solving competition. You are an expert at solving puzzles.\n\n"
+    "Below is a list of input and output pairs with a pattern. Your goal is to identify the pattern or "
+    "transformation in the training examples that maps the input to the output, then apply that pattern "
+    "to the test input to give a final output.\n\nRespond in the format of the training output examples\n\n"
+    "--Training Examples--\n{training_examples}\n--End of Training Examples--\n\n--Test Input--\n{test_input}\n--End of Test Input--\n\n"
+    "Your response:"
+)
+
+
+def build_prompt(template, task, test_index):
+    ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{json.dumps(p['input'])}\n\nOUTPUT: \n\n{json.dumps(p['output'])}\n\n"
+                 for i, p in enumerate(task["train"]))
+    return template.format(training_examples=ex, test_input=json.dumps(task["test"][test_index]["input"]))
+
+
+def parse_grid(text):
+    """Last well-formed 2D integer grid in the text (JSON list of lists), or None."""
+    best = None
+    for m in re.finditer(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", text or ""):
+        try:
+            g = json.loads(m.group(0))
+        except ValueError:
+            continue
+        if g and all(isinstance(r, list) and r and all(isinstance(x, int) for x in r) for r in g) and len({len(r) for r in g}) == 1:
+            best = g
+    return best
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--challenges", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--base-url", default="http://127.0.0.1:8042")
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--effort", default="xhigh")
+    ap.add_argument("--max-tokens", type=int, default=65536)
+    ap.add_argument("--attempts", type=int, default=1)
+    ap.add_argument("--concurrency", type=int, default=8)
+    ap.add_argument("--template", default=None)
+    ap.add_argument("--deadline-seconds", type=int, default=0, help="stop launching new requests after this")
+    ap.add_argument("--targets", default=None, help="JSON list of [task_id, test_index]; default = every test input")
+    ap.add_argument("--hard-deadline-seconds", type=int, default=0,
+                    help="wall clock at which the caller kills this process; with --stream-tokens-per-second, late "
+                         "launches get a cap they can finish and launches that could not reach --min-useful-tokens are skipped")
+    ap.add_argument("--stream-tokens-per-second", type=float, default=0.0, help="measured per-stream decode rate (L4x4 c8: ~30)")
+    ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
+    args = ap.parse_args()
+    out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+    template = Path(args.template).read_text() if args.template and Path(args.template).is_file() else FALLBACK_TEMPLATE
+    (out / "TEMPLATE_USED.txt").write_text(template)
+    ch = json.load(open(args.challenges))
+    if args.targets:
+        pairs = [(str(t), int(j)) for t, j in json.load(open(args.targets))]
+        pairs = [(t, j) for t, j in pairs if t in ch and 0 <= j < len(ch[t]["test"])]
+    else:
+        pairs = [(t, j) for t in ch for j in range(len(ch[t]["test"]))]
+    jobs = [(t, j, a) for t, j in pairs for a in range(args.attempts)]
+    jobs.sort(key=lambda x: (x[2], len(json.dumps(ch[x[0]]))))  # all first attempts before second attempts
+    sub = {t: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
+    lock = threading.Lock()
+    t0 = time.time()
+
+    def run(job):
+        t, j, a = job
+        if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+            return
+        max_tokens = args.max_tokens
+        if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
+            remaining = args.hard_deadline_seconds - (time.time() - t0)
+            max_tokens = min(args.max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
+            if max_tokens < args.min_useful_tokens:
+                with lock:
+                    with open(out / "records.jsonl", "a") as fh:
+                        fh.write(json.dumps({"task": t, "test_index": j, "attempt": a + 1, "skipped": "insufficient_time",
+                                             "affordable_tokens": max_tokens}) + "\n")
+                return
+        body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
+                "max_tokens": max_tokens, "chat_template_kwargs": {"reasoning_effort": args.effort},
+                "seed": 20260910 + a}
+        req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        started = time.time()
+        rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens}
+        try:
+            with urllib.request.urlopen(req, timeout=86400) as r:
+                resp = json.load(r)
+            c = resp["choices"][0]
+            grid = parse_grid(c["message"].get("content") or "")
+            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                       reasoning_chars=len(c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""))
+        except Exception as e:  # noqa: BLE001
+            grid = None
+            rec.update(error=repr(e)[:300])
+        rec["seconds"] = round(time.time() - started, 1)
+        with lock:
+            if grid is not None:
+                sub[t][j][f"attempt_{a + 1}"] = grid
+            (out / "submission.json").write_text(json.dumps(sub))
+            with open(out / "records.jsonl", "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+            print(json.dumps(rec), flush=True)
+
+    with ThreadPoolExecutor(args.concurrency) as ex:
+        list(ex.map(run, jobs))
+    print("done in", round(time.time() - t0), "s")
+
+
+if __name__ == "__main__":
+    main()

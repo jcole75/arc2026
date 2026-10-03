@@ -1,0 +1,23 @@
+{
+  "observed_unix": 1790178260.6817849,
+  "service": "arc2-rlvr-rescue-reclaim-r49-20260923.service",
+  "phase": "evaluating",
+  "arm": "base",
+  "actual_generation_requests": 69,
+  "gpu": "89 %, 76632 MiB, 442.13 W",
+  "first_request": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_rescue_reclaim_r49_20260923/work/dev32/base/capture/000002_post_2e3b96fc12/request.body",
+  "model": "qwen38-nvfp4",
+  "tool_count": 9,
+  "native_tool_integrity": {
+    "requests": 55,
+    "parsed_tool_calls": 91,
+    "valid": true
+  },
+  "system_prompt_sha256": "125f0621c3fdd7e021408eb9a065b2f84b2ed68ecfa1c69a498423cc5bf3e9df",
+  "system_prompt_matches_r48": true,
+  "tool_schema_matches_r48": true,
+  "dataset_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+  "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+  "policy_change": "rescue time reclamation only",
+  "training_updates": 0
+}

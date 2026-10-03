@@ -1,0 +1,29 @@
+{
+  "budget_status": "budget_censored",
+  "evidence_sha256": {
+    "BUDGET_RESULT.json": "c842f857030b2e4f4f30779c0f6a797ada73175acc37963213590ca62ecceff9",
+    "HOST_SCORE.json": "f1e8e971b36fd3373ef06a2bc17c38ef7b98e2c984e6ef4ca1cff27157665758",
+    "TOKEN_SUMMARY_PER_TASK.json": "f3bc957b1f6e22045a114634646a6fe6e610f4af1533b28a2d77e12b72b7ab64",
+    "legitimacy_audit": "3d8378e0421c95f19eb43c92186d1f6464c34f9b83af833796fef6ef61c53afc",
+    "records.json": "3045b859ee2f2bc01082d15997afe8bbb7e307c355bae745efe7dfc2250d32b8",
+    "submission.canonical.json": "7f74535bc7ab0c53bfba64c9a97867108c397b3879f53d71b221bd7d24558f3e",
+    "submission.json": "53aa443c02bdfa7a9e3c1ba6e8605c08632ec7f452293f183989a6260f041d59"
+  },
+  "legitimacy_audit_passed": true,
+  "official_top1_points": 3.1666666666666665,
+  "official_top2_points": 3.1666666666666665,
+  "query_count": 172,
+  "query_labels_deployed": false,
+  "returned_task_groups": 33,
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "schema": "opencode-quickconclusion-full120-taskcap-result-v1",
+  "score_sealed": true,
+  "startup_through_cleanup_seconds": 3605.7234375476837,
+  "status": "complete",
+  "task_count": 120,
+  "terminal_unix": 1789869633.1145318,
+  "token_summary_available": true,
+  "top1_exact_outputs": 7,
+  "top2_exact_outputs": 7,
+  "top2_exact_outputs_per_hour": 6.988888758794814
+}

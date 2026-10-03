@@ -1,0 +1,39 @@
+{
+  "run_id": "arc2_rlvr_r8_speed_resume_003",
+  "status": "complete_no_update",
+  "host": "ubuntu@192.222.56.189",
+  "tmux_session": "arc2_rlvr_r8",
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/native_r8_update2_ctxclamp/speed_resume_003",
+  "resume_checkpoint": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/native_r6_reloadfix/speed_resume_002/update_002",
+  "resume_updates": 2,
+  "target_updates": 3,
+  "max_fresh_groups": 6,
+  "group_offset": 5,
+  "episode_seconds": 900,
+  "context_tokens": 32768,
+  "per_request_output_cap": 4096,
+  "group_size": 4,
+  "arm": "speed",
+  "reward": "exact selected top2 query fraction minus 0.1 * native episode wall / episode budget",
+  "verification": {
+    "independent_compare_reload": "PASS exact on 3 probes",
+    "independent_fresh_process_reload": "PASS exact on 3 probes",
+    "longest_probe_generated_tokens": 4055,
+    "optimizer_state_entries": 992,
+    "optimizer_steps": [
+      2.0
+    ],
+    "cpu_tests": "34 passed"
+  },
+  "purpose": "Bounded test of whether a 4K request cap improves native-group validity and yields one additional verified update without restarting from the previously verified two-update policy.",
+  "promotion_claim": false,
+  "completed_updates": 2,
+  "elapsed_seconds": 2168.1284029483795,
+  "terminal_phase": "stopped_at_group_budget",
+  "fresh_groups_attempted": 6,
+  "valid_groups_without_reward_contrast": 4,
+  "invalid_groups": 2,
+  "trained_model_promoted": false,
+  "result_doc": "docs/experiments/arc2_rlvr_r8_speed_resume_003_result_20260919.md",
+  "local_evidence": "eval_out/arc2_rlvr_r8_speed_resume_003_20260919"
+}

@@ -1,0 +1,24 @@
+{
+  "challenge_source_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+  "challenges_sha256": "8061924e7705c9e4e318d99cd4896d8b987184766844c429e521dbe0f3d03b4b",
+  "generation_uses_all_training_pairs": true,
+  "policy": "identical bounded-ledger to no-thinking executable-code k4 policy",
+  "query_count": 9,
+  "query_labels_host_only": true,
+  "selection": "frozen next 8 from the seed-20260919 shuffle after prior-pool exclusion; reserved before development scoring",
+  "solution_source_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+  "solutions_sha256": "1ea9900aab8bacca832d2b0cd7859abc75296ae4087e8479ad9bb04d98527016",
+  "source_split": "ARC-AGI-2 public evaluation",
+  "status": "FROZEN_CONFIRMATION",
+  "task_count": 8,
+  "task_ids": [
+    "b9e38dc0",
+    "65b59efc",
+    "da515329",
+    "9aaea919",
+    "de809cff",
+    "89565ca0",
+    "a251c730",
+    "7491f3cf"
+  ]
+}

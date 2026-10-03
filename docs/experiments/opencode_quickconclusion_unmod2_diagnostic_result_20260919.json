@@ -1,0 +1,41 @@
+{
+  "schema": "opencode-quickconclusion-unmod2-diagnostic-result-v1",
+  "status": "complete_rejected",
+  "run_id": "opencode_rlm27_quickconclusion_unmod2_diagnostic_n30_c15_1200_seed31_20260919_v2",
+  "comparison_run_id": "opencode_rlm27_quickconclusion_disjointconfirm_n30_c15_1200_seed31_20260919_v1",
+  "panel": "same task-disjoint 30-task/43-output public-evaluation panel",
+  "intended_change": "max_unmodified_solver_steps 6 to 2",
+  "treatment": {
+    "top2_hits": 4,
+    "query_count": 43,
+    "complete_tasks": 2,
+    "official_top2_points": 2.0,
+    "fixed_budget_seconds": 1200.0,
+    "startup_through_cleanup_seconds": 1204.1736438274384,
+    "startup_through_cleanup_outputs_per_hour": 11.958408219457395,
+    "total_tokens": 6275827,
+    "modified_solver_tasks": 9,
+    "median_first_verifier_seconds": 597.884
+  },
+  "source_step6": {
+    "top2_hits": 4,
+    "query_count": 43,
+    "complete_tasks": 3,
+    "official_top2_points": 2.1666666666666665,
+    "fixed_budget_seconds": 1200.0,
+    "startup_through_cleanup_seconds": 1310.2409863471985,
+    "startup_through_cleanup_outputs_per_hour": 10.990344286956995,
+    "total_tokens": 3441000,
+    "modified_solver_tasks": 15,
+    "median_first_verifier_seconds": 261.787
+  },
+  "interpretation": "Both arms produced 4 exact outputs under the fixed clock, but step 2 returned fewer tasks, fewer official points, used 82.4% more tokens and delayed median verification by 336 seconds. The source cleanup clock includes a since-fixed 110-second stuck-sandbox defect, so its lower through-cleanup rate is not evidence for step 2.",
+  "decision": "Reject early rescue at step 2 and do not dispatch the conditionally prepared fresh pair. Keep max_unmodified_solver_steps=6.",
+  "evidence": {
+    "host_score_sha256": "2aad58fef5d787dc619c8e8953d70aa905ac964b3846dffbf7708877a59a42e0",
+    "budget_result_sha256": "dc20265be1d03d7c5cb4146bd303bd13416de8c4d9226efcd68216e3d8ccd194",
+    "trace_audit_sha256": "e155731a1ee54f89eadb7611db1ed3293ebc9fa599c74f392203b84b2cccc331"
+  },
+  "query_labels_deployed": false,
+  "fresh_leaderboard_eligible": false
+}

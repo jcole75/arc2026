@@ -1,0 +1,9 @@
+{
+  "dispatch": "",
+  "dispatched_unix": 1789855385.4930997,
+  "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/qwen27_selfassess_yesno8_outpututility_final30_seed34_20260919_v1",
+  "run_id": "qwen27_selfassess_yesno8_outpututility_final30_seed34_20260919_v1",
+  "schema": "qwen27-yesno8-outpututility-final30-dispatch-v1",
+  "status": "queued_behind_finalcontrol",
+  "unit": "arc-qwen27-yesno8-outpututility-final30-s34"
+}

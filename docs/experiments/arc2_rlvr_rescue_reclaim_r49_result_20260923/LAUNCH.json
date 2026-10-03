@@ -1,0 +1,44 @@
+{
+  "service": "arc2-rlvr-rescue-reclaim-r49-20260923.service",
+  "started_unix": 1790178065.8067837,
+  "command": [
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+    "-u",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_rescue_reclaim_r49_20260923/bundle/rlvr/run_rlvr_matched_dev32_20260922.py",
+    "--bundle",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_rescue_reclaim_r49_20260923/bundle",
+    "--output",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_rescue_reclaim_r49_20260923/work/dev32",
+    "--adapter",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/update_074/policy_adapter",
+    "--seconds",
+    "3600",
+    "--seed",
+    "2026092301",
+    "--arm-order",
+    "base-first"
+  ],
+  "dataset_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/dataset_holdout30_v3",
+  "policy_change": "Reclaim unused primary time for rescue inside the original deadline; prompts unchanged",
+  "preflight": {
+    "status": "PASS",
+    "parent_complete": true,
+    "native_tool_integrity": true,
+    "dataset_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/dataset_holdout30_v3",
+    "dataset_manifest_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+    "task_count": 30,
+    "query_count": 50,
+    "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+    "bundle_files": 52,
+    "bundle_manifest_sha256": "2c515b19bfa8d074ce17dce80e0897fddd21c34a74aba40288cfbb15531d1554",
+    "changed_bundle_files": [
+      "harness/scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "harness/scripts/run_nvarc_opencode_fallback.py",
+      "rlvr/rlvr_harness_contract.py"
+    ],
+    "scheduler_contract": "PASS",
+    "prompts_unchanged": true,
+    "seed_and_order_unchanged": true,
+    "gpu_idle": true
+  }
+}

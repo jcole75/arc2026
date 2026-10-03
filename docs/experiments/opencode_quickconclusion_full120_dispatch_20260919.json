@@ -1,0 +1,16 @@
+{
+  "budget_seconds": 3600.0,
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v1_prepared/bundle",
+  "bundle_manifest_sha256": "366cd4eb8ed5894f60a6e58bef2af797a0f8979b0f07903c0b7dfadb67ae993d",
+  "concurrency": 15,
+  "dispatch": "",
+  "dispatched_unix": 1789859285.869597,
+  "query_count": 172,
+  "query_labels_deployed": false,
+  "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v1",
+  "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v1",
+  "schema": "opencode-quickconclusion-full120-dispatch-v1",
+  "status": "dispatched",
+  "task_count": 120,
+  "unit": "arc-quickconclusion-full120-3600-s18"
+}

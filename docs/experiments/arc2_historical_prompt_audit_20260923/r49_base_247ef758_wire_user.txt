@@ -1,0 +1,80 @@
+"Implement the ARC transformation as executable code.
+
+Read the supplied training examples and all test inputs, then implement def transform(grid) in
+solver.py. You may use Python to inspect the training examples and test transformation hypotheses. Keep tests.py unchanged. Verify solver.py with `python3 tests.py`; it checks the training pairs and deliberately never
+executes the solver on test inputs. The exact same function must be used for every test
+input. Do not run solver.transform on test inputs or print test predictions. Iterate until
+every training pair passes. Then write
+`{\"training_verified\": true}` to solver_done.json and stop. A separate host sandbox will
+execute the final shared solver on all test inputs only after your turn ends.
+
+After the initial workspace reads,
+your next tool phase must replace the stub in `solver.py` with a rough executable hypothesis
+and run `python3 tests.py`. Keep refining `solver.py`; do not spend multiple analysis rounds
+only creating auxiliary scripts. Work from the current workspace using relative file paths;
+do not probe absolute host paths.
+
+Work under a small time budget. Form one concrete rule quickly, write a rough runnable solver early, and test it against every training pair. Reject a rule as soon as a training pair contradicts it. Avoid enumerating alternatives unless the current solver fails.
+
+The training examples are external context in a persistent Python REPL.
+`train` is a list of dictionaries with integer grids at pair[\"input\"] and
+pair[\"output\"]. Inspect the data programmatically; print selected examples,
+objects, or summaries when useful. Variables and imports persist between cells.
+
+Run a cell with:
+python3 arc_training_repl.py <<'PY'
+for i, pair in enumerate(train):
+    print(i, len(pair[\"input\"]), len(pair[\"input\"][0]),
+          len(pair[\"output\"]), len(pair[\"output\"][0]))
+PY
+
+You can call `llm_query(question, context)` from a cell to ask a helper model
+about selected training examples or derived summaries. `context` can be a string,
+list or dictionary; only that context and your question reach the helper. Its
+response is a dictionary with content, reasoning, error and finish_reason.
+Use helper calls when useful for the transformation; they have no tools and their
+suggestions are fallible. Up to two calls are available per task, each with up to
+8192 generated tokens and 90 seconds, within your existing task deadline. Calls
+are sequential and do not increase per-task simultaneous model requests.
+
+REPL cells have a 100-second limit and return up to 24000 characters. Keep query
+inputs out of REPL cells and helper calls. Save the final general transform(grid)
+in solver.py and verify it with the unchanged tests.py.
+
+
+STRICT NO-TEST-EXECUTION MODE: the following test inputs are visible in this model message only. Do not copy them into workspace files or execute transform on them. Infer and training-verify one shared solver; the host will apply it after this agent stops.
+
+Training examples (compact digit format):
+
+Test input 0 (shape 15x20):
+01003991993999469989
+11103900000000000009
+01003900000000000009
+00003100000000000001
+40003900000000000009
+04003900000000000009
+00403300000000000003
+00003400000000000004
+66603400000000000004
+66603600000000000006
+60603900000000000009
+00003900000000000009
+07073100000000000001
+00703900000000000009
+07073981993999469999
+Test output 0:
+
+Test input 1 (shape 12x18):
+600002917173146111
+060002100000000001
+006002700000000007
+000602100000000001
+888062300000000003
+000002400000000004
+004402100000000001
+004002100000000001
+044002600000000006
+007002100000000001
+077702100000000001
+007002117173146111
+Test output 1:"

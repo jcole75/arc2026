@@ -1,0 +1,30 @@
+{
+  "rows": [
+    {
+      "arm": "control",
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_inline_train_control_n30_c15_1200_seed18_20260919_v1/CANCELLED.json",
+      "sha256": "0e7e91dd702f45354143bd415a63331f2ab3d250e93d783eaa1b59c92dcb80b7",
+      "receipt": {
+        "observed_unix": 1789865670.4183855,
+        "reason": "cancelled to prioritize corrected full-public task-cap comparison after v3 infrastructure failure",
+        "schema": "opencode-run-cancellation-v1",
+        "score_eligible": false,
+        "status": "cancelled"
+      },
+      "records_exists": false
+    },
+    {
+      "arm": "treatment",
+      "path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_inline_train_treatment_n30_c15_1200_seed18_20260919_v1/CANCELLED.json",
+      "sha256": "0e7e91dd702f45354143bd415a63331f2ab3d250e93d783eaa1b59c92dcb80b7",
+      "receipt": {
+        "observed_unix": 1789865670.4183855,
+        "reason": "cancelled to prioritize corrected full-public task-cap comparison after v3 infrastructure failure",
+        "schema": "opencode-run-cancellation-v1",
+        "score_eligible": false,
+        "status": "cancelled"
+      },
+      "records_exists": false
+    }
+  ]
+}

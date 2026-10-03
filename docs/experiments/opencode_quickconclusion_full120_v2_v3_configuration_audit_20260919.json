@@ -1,0 +1,53 @@
+{
+  "schema": "opencode-quickconclusion-full120-configuration-audit-v1",
+  "invalid_control": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v2",
+    "status": "stopped_configuration_failure",
+    "complete_tasks": 0,
+    "cause": "PLAN.public_eval_comparison=true selected the generic public-comparison branch before the promoted single-arm branch.",
+    "live_argv_missing": [
+      "--solver-tool-first",
+      "--max-unmodified-solver-steps 6",
+      "--no-write-rescue-timeout inf",
+      "--no-write-rescue-max-steps 0",
+      "--no-write-rescue-disable-thinking",
+      "--autonomous-artifact-contract"
+    ],
+    "performance_use": "excluded"
+  },
+  "invalid_successor": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v2",
+    "status": "stopped_before_generation_inherited_configuration_failure",
+    "complete_tasks": 0,
+    "performance_use": "excluded"
+  },
+  "corrected_control": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3",
+    "status": "running",
+    "remote_worker_argv_verified_unix": 1789861623,
+    "required_flags_verified": [
+      "--solver-tool-first",
+      "--max-unmodified-solver-steps 6",
+      "--no-write-rescue-timeout inf",
+      "--no-write-rescue-variant xhigh",
+      "--no-write-rescue-max-steps 0",
+      "--no-write-rescue-disable-thinking",
+      "--autonomous-artifact-contract",
+      "--job-order explicit"
+    ],
+    "task_budget_seconds": null,
+    "concurrency": 15,
+    "task_count": 120,
+    "query_count": 172
+  },
+  "corrected_successor": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v3",
+    "status": "queued_behind_corrected_control",
+    "frozen_command_preflight": "passed",
+    "single_command_difference": "--task-budget-seconds 1200.0",
+    "concurrency": 15,
+    "task_count": 120,
+    "query_count": 172
+  },
+  "query_labels_deployed": false
+}

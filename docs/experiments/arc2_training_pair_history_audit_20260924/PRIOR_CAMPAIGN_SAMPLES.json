@@ -1,0 +1,221 @@
+{
+  "scope": "First and last episode records per discovered dense campaign; not an exhaustive HTTP audit of older rollouts.",
+  "rows": [
+    {
+      "run": "arc2_rlvr_harness_dense_r15_20260919",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r15_20260919/work/campaign/group_000/episode_0/records.json",
+      "sha256": "58f94424b4dd7988f3a3d648d0c743ea07a38ac342d1efdae833c9c4c8310d99",
+      "task_id": "aabf363d",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 8
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r15_20260919",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r15_20260919/work/campaign/group_001/episode_3/records.json",
+      "sha256": "53703b92697a8867b4b66b57e0f991243128210271d06e9d6b43d60eba6c259e",
+      "task_id": "bf45cf4b",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 8
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r16_20260920",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_20260920/work/campaign/group_000/episode_0/records.json",
+      "sha256": "59d540e29471e1cda74d1910ff4d53c9b8b81daa04f9a95a33b4d58d750d01ee",
+      "task_id": "aabf363d",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 76
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r16_20260920",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_20260920/work/campaign/group_018/episode_3/records.json",
+      "sha256": "923eebd29b1f06a96015eadbdcd0457be406200988b429e04061999c29e5fc57",
+      "task_id": "f2829549",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 76
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r18_20260921",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r18_20260921/work/campaign/group_000/episode_0/records.json",
+      "sha256": "e13e98c47ec59d878d0b78fadebaaefe5bff4a486c07c9496c2f466fdebeec6c",
+      "task_id": "5751f35e",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 52
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r18_20260921",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r18_20260921/work/campaign/group_012/episode_3/records.json",
+      "sha256": "719217891cb9d5d7321cf24dda81c8f8093e01e61a79c75c8bd9937d47e2b30c",
+      "task_id": "7f4411dc",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 52
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r19_20260921",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r19_20260921/work/campaign/group_000/episode_0/records.json",
+      "sha256": "6ab14a93bda2e802768e67c4e4e95924304a7990a17aed01191e44afca3a01f5",
+      "task_id": "396d80d7",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 24
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r19_20260921",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r19_20260921/work/campaign/group_005/episode_3/records.json",
+      "sha256": "1119006bda294bbbd9148a47a74df64137e60f1eed00e8e9a177a60b4a74f4cf",
+      "task_id": "90347967",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 24
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r22_20260921",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_20260921/work/campaign/group_000/episode_0/records.json",
+      "sha256": "82720b624519baad566924851a392a658b9c05a8d2a5e24d52413072c837ef5e",
+      "task_id": "4612dd53",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 16
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r22_20260921",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_20260921/work/campaign/group_003/episode_3/records.json",
+      "sha256": "579ee2f1f7de5b76288dabafccc6da359b2c85155ba1acc15b220f9ab9f7bbc6",
+      "task_id": "689c358e",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 16
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r23_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r23_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "9e06d7fe607814a99fc9b32df5e4a0a1ef0d985d9ae22f238944da1b87103596",
+      "task_id": "e9614598",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 20
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r23_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r23_20260922/work/campaign/group_004/episode_3/records.json",
+      "sha256": "bfb6f3f5505f72864635ac4e1b00b4a85e54f45a4767e29e59652a084d13bd65",
+      "task_id": "6d1d5c90",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 20
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r24_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r24_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "2d05e4495a531e85a564c55ddc661b1c95d143c8767959971be790aeea021cbf",
+      "task_id": "e39e9282",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 48
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r24_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r24_20260922/work/campaign/group_011/episode_3/records.json",
+      "sha256": "c37a7b6d3cd1e27dadf50c8e367b654759cc77ad05dafbf83cb28714adb00a4b",
+      "task_id": "759f3fd3",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 48
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r25_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r25_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "ae4051d70753f8cef942029ca188f79d7f3bd1655e9e1bfed41583fbccd55546",
+      "task_id": "444801d8",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 24
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r25_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r25_20260922/work/campaign/group_005/episode_3/records.json",
+      "sha256": "85b8a448bef2599c5b6c9757367c84101465b40dd42a1460b500294142a65ed0",
+      "task_id": "46c35fc7",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 24
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r26_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r26_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "b22c670bc7493d36b1efa752a3ecc1f3757612e0aa2d95f4de4059d60d0838ee",
+      "task_id": "6e453dd6",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 28
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r26_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r26_20260922/work/campaign/group_006/episode_3/records.json",
+      "sha256": "eee41997a799505a46ac7b1b583d66c0078cbb36d93710f6e5e9c2e1cd225fdd",
+      "task_id": "3e6067c3",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 28
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r27_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "09dcd982ca6f0ad11d051497d459f97541c34c7c9704b8e213b61fc398ac591f",
+      "task_id": "15113be4",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 8
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r27_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/campaign/group_001/episode_3/records.json",
+      "sha256": "aaa68792c97adb142137d585ae06c33765b86ed6a41689bde35ab99c8d34f508",
+      "task_id": "faa9f03d",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 8
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r28_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "724d64bd38e340dad06d96a5a966a875d526e32809b86df952bdd311d5f5b4bb",
+      "task_id": "0c786b71",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 24
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r28_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/campaign/group_003/episode_7/records.json",
+      "sha256": "158ac504cb89b33859ce6c26867abc072a2579c56e79a3e749f35c50933af74a",
+      "task_id": "cb2d8a2c",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 24
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r29_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_0/records.json",
+      "sha256": "3a9d107ef9b758eb1d169144f525028d04cdafb621925052b5089ee5fe5058d1",
+      "task_id": "42a50994",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 64
+    },
+    {
+      "run": "arc2_rlvr_harness_dense_r29_20260922",
+      "record": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_3/records.json",
+      "sha256": "c906ed453b02bcf2ffc877bca867a71283dca8415a62f10afa1a2d0c65931cfb",
+      "task_id": "981571dc",
+      "external_instruction": true,
+      "training_input_headings": 0,
+      "recorded_episode_files_in_run": 64
+    }
+  ]
+}

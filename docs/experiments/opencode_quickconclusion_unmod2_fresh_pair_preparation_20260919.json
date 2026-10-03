@@ -1,0 +1,58 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_unmod2_freshconfirm_n30_c15_1200_seed32_20260919_v1_prepared/bundle",
+      "manifest_sha256": "79e98384a359558143f35093eddeddeea3af106b3ebea5f6d160893340fad98f",
+      "max_unmodified_solver_steps": 2,
+      "role": "treatment",
+      "run_id": "opencode_rlm27_quickconclusion_unmod2_freshconfirm_n30_c15_1200_seed32_20260919_v1"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_unmod6_freshcontrol_n30_c15_1200_seed32_20260919_v1_prepared/bundle",
+      "manifest_sha256": "84ae7465458a30ad3ac91f2f60a135ce77d453cb11b4f0c25256c4da0fddefbe",
+      "max_unmodified_solver_steps": 6,
+      "role": "control",
+      "run_id": "opencode_rlm27_quickconclusion_unmod6_freshcontrol_n30_c15_1200_seed32_20260919_v1"
+    }
+  ],
+  "challenge_sha256": "3d211e01136e3c3ae0e7b5ca60678044b2ee9474fc9335b9471ba0aa86b64a42",
+  "launch_gate": "diagnostic >4/43, or 4/43 with >2.1667 official points, without cleanup-rate regression",
+  "prior_panel_overlap": 0,
+  "query_count": 43,
+  "query_labels_deployed": false,
+  "schema": "opencode-quickconclusion-unmod2-fresh-pair-preparation-v1",
+  "status": "conditionally_prepared_not_dispatched",
+  "task_count": 30,
+  "task_ids": [
+    "b6f77b65",
+    "21897d95",
+    "20270e3b",
+    "581f7754",
+    "8e5c0c38",
+    "195c6913",
+    "36a08778",
+    "20a9e565",
+    "4a21e3da",
+    "2d0172a1",
+    "cb2d8a2c",
+    "7ed72f31",
+    "fc7cae8d",
+    "97d7923e",
+    "b99e7126",
+    "8b9c3697",
+    "9bbf930d",
+    "aa4ec2a5",
+    "409aa875",
+    "dbff022c",
+    "7b3084d4",
+    "7c66cb00",
+    "1818057f",
+    "28a6681f",
+    "a6f40cea",
+    "898e7135",
+    "64efde09",
+    "8698868d",
+    "2b83f449",
+    "eee78d87"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "opencode-vllm-prefix-cache-live-snapshot-v1",
+  "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v2",
+  "status": "live_diagnostic_not_a_score_result",
+  "system_prompt_characters": 9550,
+  "system_prompt_sha256": "2cc86a1f7838ad19ae8a42bebd626d49a8ac3ed74af87df23897cff9a5a4d7b3",
+  "completed_request_count": 82,
+  "running_requests": 15,
+  "waiting_requests": 0,
+  "request_prompt_tokens": 1030551,
+  "prefix_cache_hits": 958400,
+  "observed_prompt_token_cache_hit_fraction": 0.9299879384911567,
+  "generation_tokens": 103902,
+  "kv_cache_usage_fraction": 0.525974025974026,
+  "interpretation": "At this live checkpoint, 93.0% of prompt tokens were served from the local prefix cache. The 9550-character shared system prompt inflates accounting totals but is not being fully recomputed per request. Prompt shortening still may affect model behavior and uncached tail cost, but token count alone is not evidence of an equivalent runtime gain.",
+  "source": "Live vLLM /metrics endpoint on the owned GH200 model server; query labels were not accessed."
+}

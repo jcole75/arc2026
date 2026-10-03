@@ -1,0 +1,2378 @@
+{
+  "method": "Literal matching of each training grid in captured tool responses (JSON arrays, row arrays or digit rows, whitespace insensitive). Positive matches show data reached a request. Derived summaries and alternate encodings may not match; missing matches do not prove absence of information. This is cumulative across a trajectory, not simultaneous final context. No query labels inspected.",
+  "episodes": 64,
+  "all_literal_boards_found": 50,
+  "any_literal_board_found": 62,
+  "rows": [
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_0",
+      "task_id": "42a50994",
+      "training_pairs": 4,
+      "literal_board_count_found": 2,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "13a09379b95a08f202c15606883e300feae28589f2e4db7cc65df2e28aa5f9e9"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "13a09379b95a08f202c15606883e300feae28589f2e4db7cc65df2e28aa5f9e9"
+        }
+      },
+      "source_written": true,
+      "training_verified": true,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_1",
+      "task_id": "42a50994",
+      "training_pairs": 4,
+      "literal_board_count_found": 2,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "acc6bac23a9463ab9dd212a406477201cda4099148151d90c1af51952f3e2fd4"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "acc6bac23a9463ab9dd212a406477201cda4099148151d90c1af51952f3e2fd4"
+        }
+      },
+      "source_written": true,
+      "training_verified": true,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_2",
+      "task_id": "42a50994",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ca8575e81da5af13758efcd4b102977352fa337547aa433f8b50069c2f8323a5"
+        }
+      },
+      "source_written": true,
+      "training_verified": true,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_3",
+      "task_id": "42a50994",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "acc6bac23a9463ab9dd212a406477201cda4099148151d90c1af51952f3e2fd4"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "acc6bac23a9463ab9dd212a406477201cda4099148151d90c1af51952f3e2fd4"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "7f934c14ac4cf96a0e2b4c471d2f9ace1aaae9c836af77b19976135d49319fee"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "7f934c14ac4cf96a0e2b4c471d2f9ace1aaae9c836af77b19976135d49319fee"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "7f934c14ac4cf96a0e2b4c471d2f9ace1aaae9c836af77b19976135d49319fee"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "7f934c14ac4cf96a0e2b4c471d2f9ace1aaae9c836af77b19976135d49319fee"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "7f934c14ac4cf96a0e2b4c471d2f9ace1aaae9c836af77b19976135d49319fee"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "7f934c14ac4cf96a0e2b4c471d2f9ace1aaae9c836af77b19976135d49319fee"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_0",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "08b53483351b51a31f48f2e9c78d4906b33c6ab362f51e248426b48655445393"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "08b53483351b51a31f48f2e9c78d4906b33c6ab362f51e248426b48655445393"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "ba4c1d46503a2543bc94124b7639b5b6568ce777c5a822f5c7b513e3079e1961"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "ba4c1d46503a2543bc94124b7639b5b6568ce777c5a822f5c7b513e3079e1961"
+        },
+        "2:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "8475e27ce2859aee8d38a1dc3c9ec25199d753abb482dc20131d2162036d4fc1"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "8475e27ce2859aee8d38a1dc3c9ec25199d753abb482dc20131d2162036d4fc1"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_1",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "956284a9557ee63a8f2f37611bd00919454b0dd03a47da16bb60971d3baba443"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "956284a9557ee63a8f2f37611bd00919454b0dd03a47da16bb60971d3baba443"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "956284a9557ee63a8f2f37611bd00919454b0dd03a47da16bb60971d3baba443"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "956284a9557ee63a8f2f37611bd00919454b0dd03a47da16bb60971d3baba443"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "956284a9557ee63a8f2f37611bd00919454b0dd03a47da16bb60971d3baba443"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "956284a9557ee63a8f2f37611bd00919454b0dd03a47da16bb60971d3baba443"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_2",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 3
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_3",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "590c76b8c6eaa14943e9903ccb8af99ea95b95200b5204fcfa99a98e25d1f35c"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "590c76b8c6eaa14943e9903ccb8af99ea95b95200b5204fcfa99a98e25d1f35c"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "590c76b8c6eaa14943e9903ccb8af99ea95b95200b5204fcfa99a98e25d1f35c"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "590c76b8c6eaa14943e9903ccb8af99ea95b95200b5204fcfa99a98e25d1f35c"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "590c76b8c6eaa14943e9903ccb8af99ea95b95200b5204fcfa99a98e25d1f35c"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "590c76b8c6eaa14943e9903ccb8af99ea95b95200b5204fcfa99a98e25d1f35c"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_4",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "dfde76b703e526e44249058a0380ca7d0e16cda943e5c32c5485bce0a023a985"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "64df6ea98ac8666ec898ee09b6d41068117b0a05f465751eb956df82aea005b0"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "64df6ea98ac8666ec898ee09b6d41068117b0a05f465751eb956df82aea005b0"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "64df6ea98ac8666ec898ee09b6d41068117b0a05f465751eb956df82aea005b0"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "64df6ea98ac8666ec898ee09b6d41068117b0a05f465751eb956df82aea005b0"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "64df6ea98ac8666ec898ee09b6d41068117b0a05f465751eb956df82aea005b0"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 10
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_5",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "3d5e1b61d1acea9bc3923f8eda357216a7cded1341855a962278345255215b99"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "3d5e1b61d1acea9bc3923f8eda357216a7cded1341855a962278345255215b99"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "3d5e1b61d1acea9bc3923f8eda357216a7cded1341855a962278345255215b99"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "3d5e1b61d1acea9bc3923f8eda357216a7cded1341855a962278345255215b99"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "3d5e1b61d1acea9bc3923f8eda357216a7cded1341855a962278345255215b99"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "3d5e1b61d1acea9bc3923f8eda357216a7cded1341855a962278345255215b99"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_6",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "dfde76b703e526e44249058a0380ca7d0e16cda943e5c32c5485bce0a023a985"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "35030f4f6f8af8c2890d9fa8db09e791ec5ad926a7bea85c9b48e71727443a4f"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "35030f4f6f8af8c2890d9fa8db09e791ec5ad926a7bea85c9b48e71727443a4f"
+        },
+        "0:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "9856d26929875dfd164b8f6742370e672f1d3c717bbd6d0446e1b885cf910589"
+        },
+        "1:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "9856d26929875dfd164b8f6742370e672f1d3c717bbd6d0446e1b885cf910589"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "9856d26929875dfd164b8f6742370e672f1d3c717bbd6d0446e1b885cf910589"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_7",
+      "task_id": "a25697e4",
+      "training_pairs": 3,
+      "literal_board_count_found": 2,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "d2501893d629dfc1520eff22589762efb22f61057418bbfa96c4bc3d2c97c952"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "d2501893d629dfc1520eff22589762efb22f61057418bbfa96c4bc3d2c97c952"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_0",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 4,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "8c1fa4f1fc643353ff15290f1a008ec4578900f87ec05290e92ab791b5e3bc46"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "8c1fa4f1fc643353ff15290f1a008ec4578900f87ec05290e92ab791b5e3bc46"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "8c1fa4f1fc643353ff15290f1a008ec4578900f87ec05290e92ab791b5e3bc46"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "8c1fa4f1fc643353ff15290f1a008ec4578900f87ec05290e92ab791b5e3bc46"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_1",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4cf4ae43eec6bf495e622d6baa558a7d88629002d0705f907d1a94a8739838db"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_2",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "4b7b46ea5c1e861e533018404f5d47048a7e395322d3574eb1c78b6251f61357"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 4
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_3",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 5,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "cbc8457bc57ac63d5a2b26f3476642441e10c67a2909d3a2bf6da85ff78584cd"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "cbc8457bc57ac63d5a2b26f3476642441e10c67a2909d3a2bf6da85ff78584cd"
+        },
+        "1:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5d85e270c683b7f23f330bec0374a13fb6799ba6971dab31f0d9bd8629b57999"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5d85e270c683b7f23f330bec0374a13fb6799ba6971dab31f0d9bd8629b57999"
+        },
+        "3:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5d85e270c683b7f23f330bec0374a13fb6799ba6971dab31f0d9bd8629b57999"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_4",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "5e43fafcadb21af642ccfbc8e321a4a9e6afcb134cef84202ca818f9e794762b"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_5",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "c65f268dbc61493cbbcef6757c03b6c9d6a6bf0e4ef7035d7d40ae0950757bb3"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_6",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "c1166288c2040fea7ca54c6c05774ed07e3998daa0686b5450c35eb0f91ce5b5"
+        }
+      },
+      "source_written": true,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_7",
+      "task_id": "7837ac64",
+      "training_pairs": 4,
+      "literal_board_count_found": 4,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "a98197df6905fdffd6ae632ff5ce394d2241b138b6c2d86cbf9adf56f9c6d7fb"
+        },
+        "1:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1407499d1e957d79d6e4208a826441e02e59458e5a54436e29f9b8a9dabfcde1"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1407499d1e957d79d6e4208a826441e02e59458e5a54436e29f9b8a9dabfcde1"
+        },
+        "3:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1407499d1e957d79d6e4208a826441e02e59458e5a54436e29f9b8a9dabfcde1"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 13
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_0",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9eee6207c250e60386303cb21db72b7d78768949d8581bfcbab6dac8f204f0a1"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9eee6207c250e60386303cb21db72b7d78768949d8581bfcbab6dac8f204f0a1"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9eee6207c250e60386303cb21db72b7d78768949d8581bfcbab6dac8f204f0a1"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9eee6207c250e60386303cb21db72b7d78768949d8581bfcbab6dac8f204f0a1"
+        },
+        "2:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "7c6021e32d64b1ee27072f20b77011c3d73c9e45743c5c936379d2837ac67a9e"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "7c6021e32d64b1ee27072f20b77011c3d73c9e45743c5c936379d2837ac67a9e"
+        },
+        "3:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "7c6021e32d64b1ee27072f20b77011c3d73c9e45743c5c936379d2837ac67a9e"
+        },
+        "3:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "7c6021e32d64b1ee27072f20b77011c3d73c9e45743c5c936379d2837ac67a9e"
+        },
+        "4:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "7c6021e32d64b1ee27072f20b77011c3d73c9e45743c5c936379d2837ac67a9e"
+        },
+        "4:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "7c6021e32d64b1ee27072f20b77011c3d73c9e45743c5c936379d2837ac67a9e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_1",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "4:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        },
+        "4:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "363f93a5c08aab1ed26c22439911623a320737b4d3c23ead87e301291a3e72cb"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_2",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "1d598e3f1e28a57e73d907d42c4717f203df992a2a5cfc73bed7f5feb1fcb49a"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "1d598e3f1e28a57e73d907d42c4717f203df992a2a5cfc73bed7f5feb1fcb49a"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "1d598e3f1e28a57e73d907d42c4717f203df992a2a5cfc73bed7f5feb1fcb49a"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "1d598e3f1e28a57e73d907d42c4717f203df992a2a5cfc73bed7f5feb1fcb49a"
+        },
+        "4:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "1d598e3f1e28a57e73d907d42c4717f203df992a2a5cfc73bed7f5feb1fcb49a"
+        },
+        "4:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "1d598e3f1e28a57e73d907d42c4717f203df992a2a5cfc73bed7f5feb1fcb49a"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_3",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "2:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "ae3666867d0fe85b719f4d6985f1349f9df0bd9484c8f9f7cc6527908561670f"
+        },
+        "2:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "ae3666867d0fe85b719f4d6985f1349f9df0bd9484c8f9f7cc6527908561670f"
+        },
+        "3:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "ae3666867d0fe85b719f4d6985f1349f9df0bd9484c8f9f7cc6527908561670f"
+        },
+        "3:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "ae3666867d0fe85b719f4d6985f1349f9df0bd9484c8f9f7cc6527908561670f"
+        },
+        "4:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "ae3666867d0fe85b719f4d6985f1349f9df0bd9484c8f9f7cc6527908561670f"
+        },
+        "4:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "ae3666867d0fe85b719f4d6985f1349f9df0bd9484c8f9f7cc6527908561670f"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_4",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "2:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1613966a65bfd2073ce8695a78c36fa912cdcc8047cc1d4a64b021f6d1d4e74e"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1613966a65bfd2073ce8695a78c36fa912cdcc8047cc1d4a64b021f6d1d4e74e"
+        },
+        "3:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1613966a65bfd2073ce8695a78c36fa912cdcc8047cc1d4a64b021f6d1d4e74e"
+        },
+        "3:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1613966a65bfd2073ce8695a78c36fa912cdcc8047cc1d4a64b021f6d1d4e74e"
+        },
+        "4:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1613966a65bfd2073ce8695a78c36fa912cdcc8047cc1d4a64b021f6d1d4e74e"
+        },
+        "4:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "1613966a65bfd2073ce8695a78c36fa912cdcc8047cc1d4a64b021f6d1d4e74e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_5",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "2:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "d13e50e879ab4de8202b5bf6bda52df98a1fd73bc5f40b39d93f9b00c1e68c28"
+        },
+        "2:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "d13e50e879ab4de8202b5bf6bda52df98a1fd73bc5f40b39d93f9b00c1e68c28"
+        },
+        "3:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "d13e50e879ab4de8202b5bf6bda52df98a1fd73bc5f40b39d93f9b00c1e68c28"
+        },
+        "3:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "d13e50e879ab4de8202b5bf6bda52df98a1fd73bc5f40b39d93f9b00c1e68c28"
+        },
+        "4:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "d13e50e879ab4de8202b5bf6bda52df98a1fd73bc5f40b39d93f9b00c1e68c28"
+        },
+        "4:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "d13e50e879ab4de8202b5bf6bda52df98a1fd73bc5f40b39d93f9b00c1e68c28"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 12
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_6",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "4:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        },
+        "4:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "f841359bc2284fb23d03d695f734dc2885f8b413bc0a6e04c8d7fa5917c29249"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_7",
+      "task_id": "f931b4a8",
+      "training_pairs": 5,
+      "literal_board_count_found": 10,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "62a55175b6414d0af405e68b6a36dda4bb3700d4b116833d78719f163ba941e5"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "92b01ad3b7fd44c05f056e4bc8d263e8682912177d955a376751d87bde476389"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "92b01ad3b7fd44c05f056e4bc8d263e8682912177d955a376751d87bde476389"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "92b01ad3b7fd44c05f056e4bc8d263e8682912177d955a376751d87bde476389"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "92b01ad3b7fd44c05f056e4bc8d263e8682912177d955a376751d87bde476389"
+        },
+        "4:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "92b01ad3b7fd44c05f056e4bc8d263e8682912177d955a376751d87bde476389"
+        },
+        "4:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "92b01ad3b7fd44c05f056e4bc8d263e8682912177d955a376751d87bde476389"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_0",
+      "task_id": "8d5021e8",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867"
+        }
+      },
+      "source_written": true,
+      "training_verified": true,
+      "requests": 4
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_1",
+      "task_id": "8d5021e8",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        }
+      },
+      "source_written": true,
+      "training_verified": true,
+      "requests": 4
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_2",
+      "task_id": "8d5021e8",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 3
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_3",
+      "task_id": "8d5021e8",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "bda486cc95da9a7ff1ae8991619bc2c54acf61b5a82a8cdc00d902ac3a0a809e"
+        }
+      },
+      "source_written": true,
+      "training_verified": true,
+      "requests": 4
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_0",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 0,
+      "all_literal_boards_found": false,
+      "first_observations": {},
+      "source_written": false,
+      "training_verified": false,
+      "requests": 4
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_1",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 3,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "397cec46d02387feaf1fc560f26fc78c8bd8ec7d60367caa606714df1318ae75"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "397cec46d02387feaf1fc560f26fc78c8bd8ec7d60367caa606714df1318ae75"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "397cec46d02387feaf1fc560f26fc78c8bd8ec7d60367caa606714df1318ae75"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_2",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 1,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "6dca37403500ab60cacf29464d1621d6539f32e05a4f8c925dba13be61653d3e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_3",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 4,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "b4715401bc518a3ddfb5dcbbf5c706c89b438d10e4b61ed312cbfe43d42f6b7b"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "b4715401bc518a3ddfb5dcbbf5c706c89b438d10e4b61ed312cbfe43d42f6b7b"
+        },
+        "1:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "25beef200b5679f8c3bfd7a94b5946dd5b1df3db43cac108e8cf41704616a3a9"
+        },
+        "1:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "25beef200b5679f8c3bfd7a94b5946dd5b1df3db43cac108e8cf41704616a3a9"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_4",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "6dca37403500ab60cacf29464d1621d6539f32e05a4f8c925dba13be61653d3e"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f377c552fe4e3115415d32b588f63d426b9282e3742a292e1c86ad62b399234a"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f377c552fe4e3115415d32b588f63d426b9282e3742a292e1c86ad62b399234a"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f377c552fe4e3115415d32b588f63d426b9282e3742a292e1c86ad62b399234a"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f377c552fe4e3115415d32b588f63d426b9282e3742a292e1c86ad62b399234a"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f377c552fe4e3115415d32b588f63d426b9282e3742a292e1c86ad62b399234a"
+        }
+      },
+      "source_written": true,
+      "training_verified": false,
+      "requests": 11
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_5",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "6dca37403500ab60cacf29464d1621d6539f32e05a4f8c925dba13be61653d3e"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "fafa377fcaeaf5c701275807a4c92cebef39782e7c0831a97879713b9363691b"
+        },
+        "1:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "7281075c7e122946d3725bef392d84a490791392e06e5466a8ab26ce9e07940c"
+        },
+        "1:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "7281075c7e122946d3725bef392d84a490791392e06e5466a8ab26ce9e07940c"
+        },
+        "2:input": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "7281075c7e122946d3725bef392d84a490791392e06e5466a8ab26ce9e07940c"
+        },
+        "2:output": {
+          "request": "000008_post_2e3b96fc12",
+          "tool_content_sha256": "7281075c7e122946d3725bef392d84a490791392e06e5466a8ab26ce9e07940c"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_6",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "a6b66fea0f5a8900fa1b9473c8e07140c1378b2097b9c5fdd5521ef5794b7569"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "a6b66fea0f5a8900fa1b9473c8e07140c1378b2097b9c5fdd5521ef5794b7569"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "a6b66fea0f5a8900fa1b9473c8e07140c1378b2097b9c5fdd5521ef5794b7569"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "a6b66fea0f5a8900fa1b9473c8e07140c1378b2097b9c5fdd5521ef5794b7569"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "a6b66fea0f5a8900fa1b9473c8e07140c1378b2097b9c5fdd5521ef5794b7569"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "a6b66fea0f5a8900fa1b9473c8e07140c1378b2097b9c5fdd5521ef5794b7569"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_7",
+      "task_id": "71e489b6",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "6dca37403500ab60cacf29464d1621d6539f32e05a4f8c925dba13be61653d3e"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9f1c739061f697e61a4ea50206bfd74a9d6ea07f0096165c92059e681e177fc8"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9f1c739061f697e61a4ea50206bfd74a9d6ea07f0096165c92059e681e177fc8"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9f1c739061f697e61a4ea50206bfd74a9d6ea07f0096165c92059e681e177fc8"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9f1c739061f697e61a4ea50206bfd74a9d6ea07f0096165c92059e681e177fc8"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9f1c739061f697e61a4ea50206bfd74a9d6ea07f0096165c92059e681e177fc8"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_0",
+      "task_id": "31adaf00",
+      "training_pairs": 3,
+      "literal_board_count_found": 5,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_1",
+      "task_id": "31adaf00",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "a118239b17e1500148cd7be267b30de8bf1919355fa8a82bba6eefe116f01c27"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_2",
+      "task_id": "31adaf00",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "4556787e32ba2001160c2d3259b2eaa9e869628b941319b07b9fe8877e63009e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_3",
+      "task_id": "31adaf00",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "89b155cb004319ecd8e4c8a28d83c8d86afe5e9193c9e359d545586d831ed54a"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "29e127bdf0f059026d461030bb6e4b720f1f6c3f1e1cc63ecc9b879bbc684c8e"
+        }
+      },
+      "source_written": true,
+      "training_verified": false,
+      "requests": 11
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_0",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e2a4fbdc489d8306f8b3cd139315da7693602262c14837c308f033d1ce097ed1"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e2a4fbdc489d8306f8b3cd139315da7693602262c14837c308f033d1ce097ed1"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e2a4fbdc489d8306f8b3cd139315da7693602262c14837c308f033d1ce097ed1"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e2a4fbdc489d8306f8b3cd139315da7693602262c14837c308f033d1ce097ed1"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e2a4fbdc489d8306f8b3cd139315da7693602262c14837c308f033d1ce097ed1"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e2a4fbdc489d8306f8b3cd139315da7693602262c14837c308f033d1ce097ed1"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_1",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5042c69338fccfed36784375e36c99c79cc17da0f2f572ad574ff2bc58038680"
+        },
+        "0:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5042c69338fccfed36784375e36c99c79cc17da0f2f572ad574ff2bc58038680"
+        },
+        "1:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5042c69338fccfed36784375e36c99c79cc17da0f2f572ad574ff2bc58038680"
+        },
+        "1:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5042c69338fccfed36784375e36c99c79cc17da0f2f572ad574ff2bc58038680"
+        },
+        "2:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5042c69338fccfed36784375e36c99c79cc17da0f2f572ad574ff2bc58038680"
+        },
+        "2:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "5042c69338fccfed36784375e36c99c79cc17da0f2f572ad574ff2bc58038680"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_2",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1a4e56416e8910d76e66be75bd042d16cb864643ace8233525975a2aa38f1640"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "d08082fade779fab94f57080af3a2a161532a165f5e951d62203771d7897fa11"
+        },
+        "1:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "58ac8ceb247e574acf9174c02ce4ec6ac8d302c157584c2502b10dd34d69daf3"
+        },
+        "1:output": {
+          "request": "000012_post_2e3b96fc12",
+          "tool_content_sha256": "33c936fada8488beec17bb4a029f550108ef2258909c11c7a6278593dfea9e75"
+        },
+        "2:input": {
+          "request": "000012_post_2e3b96fc12",
+          "tool_content_sha256": "33c936fada8488beec17bb4a029f550108ef2258909c11c7a6278593dfea9e75"
+        },
+        "2:output": {
+          "request": "000012_post_2e3b96fc12",
+          "tool_content_sha256": "33c936fada8488beec17bb4a029f550108ef2258909c11c7a6278593dfea9e75"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 11
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_3",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1fa02956940d4fdb3cabb0caf442140b193ddbd0445337749b24e93f35fbc09d"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1fa02956940d4fdb3cabb0caf442140b193ddbd0445337749b24e93f35fbc09d"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1fa02956940d4fdb3cabb0caf442140b193ddbd0445337749b24e93f35fbc09d"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1fa02956940d4fdb3cabb0caf442140b193ddbd0445337749b24e93f35fbc09d"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1fa02956940d4fdb3cabb0caf442140b193ddbd0445337749b24e93f35fbc09d"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "1fa02956940d4fdb3cabb0caf442140b193ddbd0445337749b24e93f35fbc09d"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_4",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "78b20e7a5bd40ac34556dac7ab4e6a1a88058c926d6d8d26cd364eeae149a36b"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "3ea20b1785230295ead8fe2db1ed88aea9bcca290b5ef5ff19231eac638606b3"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "3ea20b1785230295ead8fe2db1ed88aea9bcca290b5ef5ff19231eac638606b3"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "3ea20b1785230295ead8fe2db1ed88aea9bcca290b5ef5ff19231eac638606b3"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "3ea20b1785230295ead8fe2db1ed88aea9bcca290b5ef5ff19231eac638606b3"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "3ea20b1785230295ead8fe2db1ed88aea9bcca290b5ef5ff19231eac638606b3"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_5",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "7687c7672b311280328f5546b4e70a6c54de808fd813e8d5198fae3e1d99bb65"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "7687c7672b311280328f5546b4e70a6c54de808fd813e8d5198fae3e1d99bb65"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "7687c7672b311280328f5546b4e70a6c54de808fd813e8d5198fae3e1d99bb65"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "8445a662fe4b0cdc280afb98de33168710cb208f29a12d163d326b73fb9c2cef"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "8445a662fe4b0cdc280afb98de33168710cb208f29a12d163d326b73fb9c2cef"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "8445a662fe4b0cdc280afb98de33168710cb208f29a12d163d326b73fb9c2cef"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 14
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_6",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "78b20e7a5bd40ac34556dac7ab4e6a1a88058c926d6d8d26cd364eeae149a36b"
+        },
+        "0:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "fbc7b9b9e8c2ae02c61060ee0227dedcd260eb70646084dc9470f32b559e1263"
+        },
+        "1:input": {
+          "request": "000010_post_2e3b96fc12",
+          "tool_content_sha256": "43a5d365e93f7fa7f92f5f674a9bc74476cc0ef08f36ed14aeea369ea7f8e3f1"
+        },
+        "1:output": {
+          "request": "000011_post_2e3b96fc12",
+          "tool_content_sha256": "fab899d03a0c34e2315c36c7ec1f4110474d4a60fed88e7cc84dc8204fceb9e3"
+        },
+        "2:input": {
+          "request": "000011_post_2e3b96fc12",
+          "tool_content_sha256": "fab899d03a0c34e2315c36c7ec1f4110474d4a60fed88e7cc84dc8204fceb9e3"
+        },
+        "2:output": {
+          "request": "000011_post_2e3b96fc12",
+          "tool_content_sha256": "fab899d03a0c34e2315c36c7ec1f4110474d4a60fed88e7cc84dc8204fceb9e3"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 12
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_7",
+      "task_id": "2c181942",
+      "training_pairs": 3,
+      "literal_board_count_found": 6,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e9ac88349a8fb92f16a02b5699bcc4691c62730dd6091fe188376030ea4d6c4b"
+        },
+        "0:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e9ac88349a8fb92f16a02b5699bcc4691c62730dd6091fe188376030ea4d6c4b"
+        },
+        "1:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e9ac88349a8fb92f16a02b5699bcc4691c62730dd6091fe188376030ea4d6c4b"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e9ac88349a8fb92f16a02b5699bcc4691c62730dd6091fe188376030ea4d6c4b"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e9ac88349a8fb92f16a02b5699bcc4691c62730dd6091fe188376030ea4d6c4b"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "e9ac88349a8fb92f16a02b5699bcc4691c62730dd6091fe188376030ea4d6c4b"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_0",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "20b4f0549752e83b855e49ac0ce19ccff0bab401fa34d040e34a2cdd54f56fe3"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_1",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f38f1f72785a461195f5282d379b09b3585c9d0c8675fb86b07f5d1e3a10be7c"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f38f1f72785a461195f5282d379b09b3585c9d0c8675fb86b07f5d1e3a10be7c"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f38f1f72785a461195f5282d379b09b3585c9d0c8675fb86b07f5d1e3a10be7c"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f38f1f72785a461195f5282d379b09b3585c9d0c8675fb86b07f5d1e3a10be7c"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "f38f1f72785a461195f5282d379b09b3585c9d0c8675fb86b07f5d1e3a10be7c"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 5
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_2",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 3,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_3",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "71a81d77f5e0f7788a6cb66162ce471c45c0cebeccdf20e8662ca3db788489c9"
+        },
+        "1:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9ab92a1399ee7647749c8e7491f5e3687f357858d280c57329cc75437a8c7ce0"
+        },
+        "2:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9ab92a1399ee7647749c8e7491f5e3687f357858d280c57329cc75437a8c7ce0"
+        },
+        "2:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9ab92a1399ee7647749c8e7491f5e3687f357858d280c57329cc75437a8c7ce0"
+        },
+        "3:input": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9ab92a1399ee7647749c8e7491f5e3687f357858d280c57329cc75437a8c7ce0"
+        },
+        "3:output": {
+          "request": "000006_post_2e3b96fc12",
+          "tool_content_sha256": "9ab92a1399ee7647749c8e7491f5e3687f357858d280c57329cc75437a8c7ce0"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 6
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_4",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "3:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        },
+        "3:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "a1330316c2c4d4c39cf722102e46f232815c6f6db0b0ca3381267da955443703"
+        }
+      },
+      "source_written": true,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_5",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 9
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_6",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "7ebd5ac9a5111ad1b3e920a11cde1339e055dae0edac2848d62a833906497066"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "97d0ee16473dab780008d78f3e6c87c3975ea858f593e08e8265802cc54b7a0e"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 12
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_7",
+      "task_id": "ac3e2b04",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "0:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "1:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "1:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "2:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "2:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "3:input": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        },
+        "3:output": {
+          "request": "000004_post_2e3b96fc12",
+          "tool_content_sha256": "10bdca6e3434c4742d97522e49549d406b468cabaaa513a1ae9fa227c076303c"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_0",
+      "task_id": "981571dc",
+      "training_pairs": 4,
+      "literal_board_count_found": 2,
+      "all_literal_boards_found": false,
+      "first_observations": {
+        "0:input": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "bc9abc0b7478414bd7e812b48edf3b74f98b2df20d7e366d4356b4a957e21de7"
+        },
+        "0:output": {
+          "request": "000007_post_2e3b96fc12",
+          "tool_content_sha256": "bc9abc0b7478414bd7e812b48edf3b74f98b2df20d7e366d4356b4a957e21de7"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_1",
+      "task_id": "981571dc",
+      "training_pairs": 4,
+      "literal_board_count_found": 0,
+      "all_literal_boards_found": false,
+      "first_observations": {},
+      "source_written": true,
+      "training_verified": false,
+      "requests": 12
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_2",
+      "task_id": "981571dc",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "ce57e3b655e065b2dafd691dcb68330d16f8c64678b84ffc5d80356979bf20d2"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 7
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_3",
+      "task_id": "981571dc",
+      "training_pairs": 4,
+      "literal_board_count_found": 8,
+      "all_literal_boards_found": true,
+      "first_observations": {
+        "0:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "0:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "1:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "1:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "2:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "2:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "3:input": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        },
+        "3:output": {
+          "request": "000005_post_2e3b96fc12",
+          "tool_content_sha256": "eaa5513e2d9d97031517cee80d5ed2543a596eebc8edfce841dc3eee9cc1e9d7"
+        }
+      },
+      "source_written": false,
+      "training_verified": false,
+      "requests": 8
+    }
+  ]
+}

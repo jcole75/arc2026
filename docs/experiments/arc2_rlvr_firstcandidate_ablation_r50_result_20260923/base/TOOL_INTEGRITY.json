@@ -1,0 +1,6439 @@
+{
+  "requests": 804,
+  "parsed_tool_calls": 814,
+  "valid": true,
+  "rows": [
+    {
+      "capture": "000001_get_d7b0903584",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": null,
+      "valid": true
+    },
+    {
+      "capture": "000002_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000003_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000004_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000005_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000006_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000007_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000008_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000009_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000010_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000011_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000012_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000013_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000014_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000015_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000016_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000017_post_2e3b96fc12",
+      "parsed_tool_calls": 8,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000018_post_2e3b96fc12",
+      "parsed_tool_calls": 8,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000019_post_2e3b96fc12",
+      "parsed_tool_calls": 4,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000020_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000021_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000022_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000023_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000024_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000025_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000026_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000027_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000028_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000029_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000030_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000031_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000032_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000033_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000034_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000035_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000036_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000037_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000038_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000039_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000040_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000041_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000042_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000043_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000044_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000045_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000046_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000047_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000048_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000049_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000050_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000051_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000052_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000053_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000054_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000055_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000056_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000057_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000058_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000059_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000060_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000061_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000062_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000063_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000064_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000065_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000066_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000067_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000068_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000069_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000070_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000072_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000073_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000074_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000075_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000076_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000077_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000078_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000079_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000080_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000081_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000082_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000083_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000084_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000085_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000086_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000087_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000088_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000089_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000090_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000091_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000092_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000093_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000094_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000095_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000096_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000097_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000098_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000100_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000101_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000102_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000103_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000104_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000105_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000106_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000108_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000109_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000111_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000112_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000113_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000114_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000115_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000116_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000117_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000118_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000119_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000120_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000121_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000122_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000123_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000124_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000125_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000126_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000127_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000128_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000129_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000130_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000132_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000133_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000134_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000135_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000137_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000139_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000141_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000142_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000143_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000144_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000145_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000146_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000147_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000148_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000149_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000150_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000152_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000154_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000155_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000156_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000158_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000159_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000160_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000161_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000162_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000163_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000164_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000165_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000166_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000167_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000168_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000169_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000170_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000171_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000172_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000173_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000174_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000175_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000176_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000177_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000178_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000179_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000180_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000181_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000182_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000183_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000184_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000185_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000187_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000188_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000189_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000191_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000192_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000193_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000194_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000196_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000197_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000199_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000200_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000201_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000202_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000203_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000204_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000205_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000206_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000207_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000208_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000209_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000210_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000211_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000212_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000213_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000214_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000216_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000217_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000218_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000219_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000220_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000221_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000222_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000223_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000225_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000226_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000227_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000228_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000229_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000230_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000231_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000232_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000233_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000234_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000236_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000237_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000238_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000239_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000240_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000241_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000242_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000243_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000244_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000245_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000246_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000247_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000248_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000249_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000250_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000251_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000252_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000254_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000255_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000256_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000258_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000259_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000260_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000261_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000262_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000263_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000264_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000265_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000266_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000267_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000268_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000269_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000270_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000271_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000272_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000273_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000274_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000275_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000276_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000278_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000279_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000280_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000281_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000282_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000283_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000284_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000285_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000286_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000287_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000288_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000289_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000290_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000291_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000292_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000293_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000294_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000295_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000296_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000297_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000298_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000299_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000300_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000301_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000302_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000303_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000304_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000305_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000306_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000307_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000308_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000309_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000310_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000311_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000312_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000313_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000314_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000315_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000316_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000317_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000318_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000319_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000320_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000321_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000322_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000323_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000324_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000325_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000326_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000327_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000328_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000329_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000330_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000331_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000332_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000333_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000334_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000335_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000336_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000337_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000338_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000340_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000341_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000342_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000343_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000344_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000345_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000346_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000347_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000348_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000349_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000350_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000352_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000354_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000355_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000356_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000357_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000358_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000359_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000360_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000361_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000363_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000364_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000365_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000366_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000367_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000368_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000369_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000370_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000371_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000372_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000373_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000374_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000375_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000376_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000377_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000379_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000380_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000381_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000382_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000383_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000384_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000385_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000386_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000387_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000388_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000389_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000390_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000391_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000392_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000394_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000395_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000396_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000397_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000398_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000399_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000400_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000401_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000402_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000403_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000404_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000405_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000406_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000407_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000408_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000409_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000410_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000411_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000412_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000413_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000414_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000415_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000416_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000417_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000418_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000419_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000420_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000421_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000422_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000423_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000424_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000425_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000426_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000427_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000428_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000429_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000430_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000431_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000432_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000433_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000434_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000435_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000436_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000437_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000438_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000439_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000440_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000441_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000442_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000443_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000444_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000445_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000446_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000447_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000448_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000449_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000450_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000451_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000452_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000453_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000454_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000455_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000456_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000457_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000458_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000459_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000460_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000461_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000462_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000463_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000464_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000465_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000466_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000467_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000469_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000470_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000471_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000472_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000473_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000474_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000475_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000477_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000478_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000479_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000480_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000481_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000482_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000483_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000484_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000485_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000486_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000487_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000488_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000489_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000491_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000492_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000493_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000494_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000495_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000496_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000497_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000498_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000499_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000500_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000501_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000502_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000503_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000504_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000505_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000507_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000508_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000509_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000510_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000511_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000512_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000513_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000514_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000515_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000516_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000517_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000518_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000519_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000520_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000521_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000522_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000523_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000524_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000525_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000526_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000527_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000528_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000529_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000530_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000531_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000532_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000533_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000534_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000535_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000536_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000537_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000538_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000539_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000540_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000541_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000542_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000543_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000544_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000545_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000546_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000547_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000548_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000549_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000550_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000551_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000552_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000553_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000554_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000555_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000556_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000557_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000558_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000559_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000560_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000561_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000562_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000563_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000564_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000565_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000566_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000567_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000568_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000569_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000570_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000571_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000572_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000573_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000574_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000575_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000576_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000577_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000578_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000579_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000580_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000581_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000582_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000583_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000584_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000585_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000586_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000587_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000588_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000589_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000590_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000591_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000592_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000593_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000594_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000595_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000596_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000597_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000598_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000599_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000600_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000601_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000602_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000603_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000604_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000605_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000606_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000607_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000608_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000609_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000610_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000612_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000613_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000614_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000615_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000616_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000617_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000618_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000619_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000620_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000621_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000622_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000623_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000624_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000625_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000626_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000627_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000628_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000629_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000630_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000631_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000632_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000633_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000634_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000635_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000636_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000637_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000638_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000639_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000640_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000641_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000642_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000643_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000644_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000645_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000646_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000647_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000648_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000649_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000650_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000651_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000652_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000653_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000654_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000655_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000656_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000657_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000658_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000659_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000660_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000661_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000662_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000663_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000664_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000665_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000666_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000667_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000668_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000669_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000670_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000671_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000672_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000673_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000674_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000675_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000676_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000677_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "length",
+      "valid": true
+    },
+    {
+      "capture": "000678_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000679_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000680_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000681_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000682_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000683_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000684_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000685_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000686_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000687_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000688_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000689_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000690_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000691_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000692_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000693_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000694_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000695_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000696_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000697_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000698_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000700_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000701_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000702_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000703_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000704_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000705_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000706_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000707_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000708_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000709_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000710_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000711_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000712_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000713_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000714_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000715_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000716_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000717_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000718_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000719_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000720_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000721_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000722_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000723_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000724_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000725_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000726_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000727_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000728_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000729_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000730_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000731_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000732_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000733_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000734_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000735_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000736_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000738_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000739_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000740_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000741_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000742_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000744_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000745_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000747_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000748_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000749_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000751_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000752_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000753_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000754_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000755_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000757_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000758_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000759_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000761_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000762_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000763_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000764_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000765_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000766_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000767_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000768_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000770_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000771_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000772_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000773_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000774_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000775_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000776_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000777_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000779_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000780_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000781_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000783_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000784_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000785_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000786_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000787_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000788_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000789_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000790_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000791_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000792_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000793_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000794_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000795_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000796_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000797_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000798_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000799_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000801_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000802_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000803_post_2e3b96fc12",
+      "parsed_tool_calls": 3,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000805_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000806_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000807_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000809_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000810_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000811_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000812_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000813_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000814_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000815_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000816_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000817_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000818_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000819_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000820_post_2e3b96fc12",
+      "parsed_tool_calls": 0,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "stop",
+      "valid": true
+    },
+    {
+      "capture": "000821_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000822_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000823_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000824_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000826_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000827_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000828_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000829_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000832_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000833_post_2e3b96fc12",
+      "parsed_tool_calls": 2,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000834_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000835_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000836_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000837_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000838_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000839_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000841_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000842_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000843_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000845_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000846_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000847_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000848_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000849_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000850_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000851_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000853_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000855_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    },
+    {
+      "capture": "000858_post_2e3b96fc12",
+      "parsed_tool_calls": 1,
+      "tool_markup_in_reasoning": false,
+      "unparsed_tool_markup_in_content": false,
+      "finish_reason": "tool_calls",
+      "valid": true
+    }
+  ]
+}

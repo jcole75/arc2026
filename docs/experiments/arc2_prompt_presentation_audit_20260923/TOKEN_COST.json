@@ -1,0 +1,319 @@
+{
+  "kind": "CPU tokenization only; no generation, model update or current-run mutation",
+  "observed_unix": 1790177469.839769,
+  "source_run": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32",
+  "context_size": 65536,
+  "summary": {
+    "tasks": 30,
+    "actual_tokens_median": 8407.0,
+    "inline_tokens_median": 10065.0,
+    "added_tokens_median": 1589.0,
+    "added_tokens_min": 734,
+    "added_tokens_max": 3777,
+    "inline_tokens_max": 12549,
+    "inline_tokens_total": 310881,
+    "actual_tokens_total": 258172
+  },
+  "rows": [
+    {
+      "task_id": "9385bd28",
+      "training_pairs": 4,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8388,
+      "inline_initial_tokens": 9943,
+      "added_tokens": 1555,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000002_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "b20aec0a671ddd1b99a78f43d26851274ce663590446c1b0bb375256fc1f323b"
+    },
+    {
+      "task_id": "581f7754",
+      "training_pairs": 3,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8409,
+      "inline_initial_tokens": 9784,
+      "added_tokens": 1375,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000003_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "6f688104a5e92ad41021434cf081b7ff1333942de6d2d0982ecda0083086c4a0"
+    },
+    {
+      "task_id": "247ef758",
+      "training_pairs": 3,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8405,
+      "inline_initial_tokens": 9566,
+      "added_tokens": 1161,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000004_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "b56a47958d8fbcaf1d0d1df866340a06f00a04d754c1425a2f0a643bab37f770"
+    },
+    {
+      "task_id": "16de56c4",
+      "training_pairs": 3,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8256,
+      "inline_initial_tokens": 9177,
+      "added_tokens": 921,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000005_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "1162c3617fe810f280c115acd9531fbf3fa16daf6ae6e5ea9d8e636ee11c049c"
+    },
+    {
+      "task_id": "221dfab4",
+      "training_pairs": 2,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9442,
+      "inline_initial_tokens": 12167,
+      "added_tokens": 2725,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000006_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "d3f166543e4f5a16ecf63502845dc9a9defcc62f8e84828b15b120bb47ca27dd"
+    },
+    {
+      "task_id": "4a21e3da",
+      "training_pairs": 3,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8744,
+      "inline_initial_tokens": 10881,
+      "added_tokens": 2137,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000007_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "e60522e61e88bcc4d9a94491c91a0c1eebe5366310e15f906f7f02ce9776613b"
+    },
+    {
+      "task_id": "b6f77b65",
+      "training_pairs": 5,
+      "test_inputs": 3,
+      "actual_initial_tokens": 8350,
+      "inline_initial_tokens": 10051,
+      "added_tokens": 1701,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000008_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "682429eb01664d7a92f79f713ab7d0e3b12975c5e9c6b3023c213dbab0e8553a"
+    },
+    {
+      "task_id": "62593bfd",
+      "training_pairs": 2,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9063,
+      "inline_initial_tokens": 12100,
+      "added_tokens": 3037,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000009_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "07fde2870f9e675be99d2b5c728c48b66d729fb107ebaa7cb6b4aaf9be55a9ce"
+    },
+    {
+      "task_id": "2d0172a1",
+      "training_pairs": 4,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9162,
+      "inline_initial_tokens": 11313,
+      "added_tokens": 2151,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000010_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "d85ae01a59ac0fa14f14581cce98331324215ad1f4ac807a1365edbf55b9d4ab"
+    },
+    {
+      "task_id": "d35bdbdc",
+      "training_pairs": 3,
+      "test_inputs": 3,
+      "actual_initial_tokens": 8212,
+      "inline_initial_tokens": 8957,
+      "added_tokens": 745,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000011_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "a14c2a4fb8b83c60490063b9fe2c062cd778882345c7284467250ec4777b9936"
+    },
+    {
+      "task_id": "446ef5d2",
+      "training_pairs": 2,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8984,
+      "inline_initial_tokens": 9765,
+      "added_tokens": 781,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000012_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "05ad68d088d574e0edf69fa768f4df25ef71bc7e58d2f05e11d7eac2b9e6085a"
+    },
+    {
+      "task_id": "78332cb0",
+      "training_pairs": 3,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8131,
+      "inline_initial_tokens": 8865,
+      "added_tokens": 734,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000013_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "6fcfc0299ebd353b263932f6113baccd2ec14e9b95958dd3feb447ededa3c202"
+    },
+    {
+      "task_id": "88bcf3b4",
+      "training_pairs": 5,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9124,
+      "inline_initial_tokens": 10693,
+      "added_tokens": 1569,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000014_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "898f590431cf7c27105c8fd0380ca2e049d8b1ae2343aebb7e8df69b59867442"
+    },
+    {
+      "task_id": "36a08778",
+      "training_pairs": 6,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9064,
+      "inline_initial_tokens": 11267,
+      "added_tokens": 2203,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000015_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "f9e390220ec8df5dead06b3899cc95e34e7e1764761fb3ebfc1b853120c640f7"
+    },
+    {
+      "task_id": "abc82100",
+      "training_pairs": 4,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8702,
+      "inline_initial_tokens": 10331,
+      "added_tokens": 1629,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000016_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "48bdaf8dd808d645767ef14e6595a3c563905edd616dd5a5ed5eacdcff5d7585"
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "training_pairs": 3,
+      "test_inputs": 2,
+      "actual_initial_tokens": 8126,
+      "inline_initial_tokens": 9003,
+      "added_tokens": 877,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000106_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "4445909af886c5cb2fa5a8c0f9584f42569cbd3a0a5d700e83a3bcc73d905c7e"
+    },
+    {
+      "task_id": "e12f9a14",
+      "training_pairs": 4,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9722,
+      "inline_initial_tokens": 12327,
+      "added_tokens": 2605,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000120_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "c200af35717c5b77719ede36e0897c6b72c56e93e1c4dbefef60b431c5207d30"
+    },
+    {
+      "task_id": "f560132c",
+      "training_pairs": 2,
+      "test_inputs": 2,
+      "actual_initial_tokens": 9494,
+      "inline_initial_tokens": 10571,
+      "added_tokens": 1077,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000170_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "8a8720ad915526218cece1ad1abe8e5ffa33c05b16368f351f559dbdeb7b0f9d"
+    },
+    {
+      "task_id": "16b78196",
+      "training_pairs": 2,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8772,
+      "inline_initial_tokens": 12549,
+      "added_tokens": 3777,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000182_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "fa943da5df4ae3f23dee50a7ff488cc6b03f1fddd0998c48e4e6b0f3bef01f2a"
+    },
+    {
+      "task_id": "332f06d7",
+      "training_pairs": 4,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8262,
+      "inline_initial_tokens": 9871,
+      "added_tokens": 1609,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000195_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "112c8239a886b9bc3cae3e7678ff821b7f6e31e98534384baeb119cd589e6dbc"
+    },
+    {
+      "task_id": "3dc255db",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8010,
+      "inline_initial_tokens": 8939,
+      "added_tokens": 929,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000207_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "b233b29cb5c5335abb298521e79bc5fdf86aa4a2c69a4b24732f8cea77303e80"
+    },
+    {
+      "task_id": "409aa875",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8114,
+      "inline_initial_tokens": 9831,
+      "added_tokens": 1717,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000219_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "a677590695acea55721c635b73971646e0eb1ddf9497f638f0c612e8f11f1fef"
+    },
+    {
+      "task_id": "4c416de3",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8279,
+      "inline_initial_tokens": 11316,
+      "added_tokens": 3037,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000222_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "d7b70796fc7a1198d78efb95951774c55180a7d1ebbe2822e4e3e16864bcbfd0"
+    },
+    {
+      "task_id": "53fb4810",
+      "training_pairs": 2,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8317,
+      "inline_initial_tokens": 9738,
+      "added_tokens": 1421,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000242_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "274404b0056514776e53622882c9e9d1287724066bb4682a257c67c14738ec94"
+    },
+    {
+      "task_id": "7666fa5d",
+      "training_pairs": 2,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8114,
+      "inline_initial_tokens": 9259,
+      "added_tokens": 1145,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000248_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "da3258e98fb25a2e47279af4292bb8f9abdc5be0fb7a86576a9d799419abd15d"
+    },
+    {
+      "task_id": "7b0280bc",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8772,
+      "inline_initial_tokens": 10861,
+      "added_tokens": 2089,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000257_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "39b2aae964fa35133c10696255d585ec54611ea55a02e2e887ac484f791798b4"
+    },
+    {
+      "task_id": "7b3084d4",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8262,
+      "inline_initial_tokens": 9775,
+      "added_tokens": 1513,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000259_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "d6dfcca16c968b45794653b72decae2faa2558670f831a3d7eb7a07a7366a4bf"
+    },
+    {
+      "task_id": "8f215267",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8490,
+      "inline_initial_tokens": 11743,
+      "added_tokens": 3253,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000266_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "861e2f2e717912349d7bf644433de7360f591818f5fa6c7e781662dff61e5d91"
+    },
+    {
+      "task_id": "9bbf930d",
+      "training_pairs": 3,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8348,
+      "inline_initial_tokens": 10159,
+      "added_tokens": 1811,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000274_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "7ca8de740acf687409594562a100f94d0377c9db10bc090525db13e230a3e5b2"
+    },
+    {
+      "task_id": "c7f57c3e",
+      "training_pairs": 2,
+      "test_inputs": 1,
+      "actual_initial_tokens": 8654,
+      "inline_initial_tokens": 10079,
+      "added_tokens": 1425,
+      "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000291_post_2e3b96fc12/request.body",
+      "actual_request_sha256": "51171fbc7c6b6a702d73388f8fd4308722e55c9c095cddb61785497c25f34c7b"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "dispatch": "",
+  "dispatched_unix": 1789855068.2368388,
+  "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed18_20260919_v2",
+  "run_id": "opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed18_20260919_v2",
+  "schema": "opencode-quickconclusion-final30-control-dispatch-v1",
+  "status": "queued_behind_yesno8_control",
+  "unit": "arc-quickconclusion-finalcontrol-s18-v2"
+}

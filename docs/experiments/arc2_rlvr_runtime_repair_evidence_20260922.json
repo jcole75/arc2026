@@ -1,0 +1,1246 @@
+{
+  "observed_unix": 1790099498.1842,
+  "host": "ubuntu@192.222.56.189",
+  "evidence": {
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/acceptance_2/PARITY.json": {
+      "logprob_mean_abs": 0.006428671535104513,
+      "logprob_max_abs": 0.13838577270507812,
+      "gradient_cosine": 0.46130097868260506,
+      "gradient_norm_ratio": 2.618258909149924
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/components/COMPONENTS.json": [
+      {
+        "mode": "torch_repeat",
+        "logprob_mean_abs": 0.0,
+        "logprob_max_abs": 0.0,
+        "gradient_cosine": 0.9999034852481713,
+        "gradient_norm_ratio": 0.998935785192338
+      },
+      {
+        "mode": "fast_conv_only",
+        "logprob_mean_abs": 0.005828932859003544,
+        "logprob_max_abs": 0.12413597106933594,
+        "gradient_cosine": 0.8774567856500103,
+        "gradient_norm_ratio": 1.0169650857119015
+      },
+      {
+        "mode": "fast_norm_only",
+        "logprob_mean_abs": 0.005911628715693951,
+        "logprob_max_abs": 0.11940956115722656,
+        "gradient_cosine": 0.789872200286015,
+        "gradient_norm_ratio": 1.063507070802782
+      },
+      {
+        "mode": "fast_delta_only",
+        "logprob_mean_abs": 0.0059477174654603004,
+        "logprob_max_abs": 0.12847328186035156,
+        "gradient_cosine": 0.926331552288044,
+        "gradient_norm_ratio": 1.0039426953718094
+      }
+    ],
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/tf32x3/COMPONENTS.json": [
+      {
+        "mode": "fast_delta_fp32_tf32x3",
+        "logprob_mean_abs": 0.004393492825329304,
+        "logprob_max_abs": 0.1026153564453125,
+        "gradient_cosine": 0.6493241161738086,
+        "gradient_norm_ratio": 1.2557816399064412
+      }
+    ],
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/ORACLE.json": {
+      "status": "PASS",
+      "reference": "independent direct FP32 recurrence",
+      "cases": [
+        {
+          "length": 63,
+          "metrics": {
+            "output": {
+              "relative_l2_error": 0.000806792639195919,
+              "cosine": 0.9999998807907104,
+              "norm_ratio": 0.9992525577545166
+            },
+            "dq": {
+              "relative_l2_error": 0.000832588761113584,
+              "cosine": 1.0,
+              "norm_ratio": 0.9992222189903259
+            },
+            "dk": {
+              "relative_l2_error": 0.0008346985559910536,
+              "cosine": 1.0,
+              "norm_ratio": 0.99922114610672
+            },
+            "dv": {
+              "relative_l2_error": 0.0008023580303415656,
+              "cosine": 0.9999999403953552,
+              "norm_ratio": 0.999264657497406
+            },
+            "dg": {
+              "relative_l2_error": 0.0006238901987671852,
+              "cosine": 1.0,
+              "norm_ratio": 0.9994062185287476
+            },
+            "dbeta": {
+              "relative_l2_error": 0.0008325203089043498,
+              "cosine": 0.9999998807907104,
+              "norm_ratio": 0.9992407560348511
+            }
+          }
+        },
+        {
+          "length": 129,
+          "metrics": {
+            "output": {
+              "relative_l2_error": 0.0007688155747018754,
+              "cosine": 1.0,
+              "norm_ratio": 0.9992893934249878
+            },
+            "dq": {
+              "relative_l2_error": 0.0007809243979863822,
+              "cosine": 1.0,
+              "norm_ratio": 0.9992799162864685
+            },
+            "dk": {
+              "relative_l2_error": 0.0007829044479876757,
+              "cosine": 0.9999998807907104,
+              "norm_ratio": 0.9992786645889282
+            },
+            "dv": {
+              "relative_l2_error": 0.0007651068735867739,
+              "cosine": 1.0,
+              "norm_ratio": 0.9992977380752563
+            },
+            "dg": {
+              "relative_l2_error": 0.000666766136419028,
+              "cosine": 1.0,
+              "norm_ratio": 0.9993816018104553
+            },
+            "dbeta": {
+              "relative_l2_error": 0.0007132063037715852,
+              "cosine": 1.0,
+              "norm_ratio": 0.9993302822113037
+            }
+          }
+        },
+        {
+          "length": 257,
+          "metrics": {
+            "output": {
+              "relative_l2_error": 0.0007521201623603702,
+              "cosine": 1.0,
+              "norm_ratio": 0.9993113875389099
+            },
+            "dq": {
+              "relative_l2_error": 0.0007332014502026141,
+              "cosine": 0.9999999403953552,
+              "norm_ratio": 0.9993359446525574
+            },
+            "dk": {
+              "relative_l2_error": 0.0007380214519798756,
+              "cosine": 0.9999998807907104,
+              "norm_ratio": 0.9993336796760559
+            },
+            "dv": {
+              "relative_l2_error": 0.0007891978602856398,
+              "cosine": 1.0,
+              "norm_ratio": 0.9992787837982178
+            },
+            "dg": {
+              "relative_l2_error": 0.0007655676454305649,
+              "cosine": 1.0,
+              "norm_ratio": 0.9992901682853699
+            },
+            "dbeta": {
+              "relative_l2_error": 0.0008517188252881169,
+              "cosine": 0.9999999403953552,
+              "norm_ratio": 0.9992226958274841
+            }
+          }
+        }
+      ],
+      "optimizer_steps": 0
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/PREPARATION.json": {
+      "status": "prepared_manifest_verified_waiting_hardware_acceptance",
+      "files": 45,
+      "bundle_sha256": "d2b1498a184dd67dd524e5c3b83f3172f3d4f395d9fd5b75993b2f5862a746bc",
+      "controller_sha256": "820a2d876c60a5aad40df6de31588479616b47bae6d0f351a2afd0fd53add25f",
+      "prepared_unix": 1790098036.0719354,
+      "initial_update": 64,
+      "target_update": 74,
+      "gradient_policy": "full actions required, no prefix truncation",
+      "kernel_policy": "torch_segmented candidate pending parity and full65k capacity; no state detach",
+      "evaluation": "disjoint dev32, matched base/trained, c15 rolling one hour each"
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/acceptance_3/PARITY.json": {
+      "logprob_mean_abs": 0.0,
+      "logprob_max_abs": 0.0,
+      "gradient_cosine": 0.9998993147769759,
+      "gradient_norm_ratio": 1.0002534127380036
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/acceptance_3/PROBES.json": [
+      {
+        "name": "torch_parity",
+        "seconds": 33.693386025726795,
+        "prompt_tokens": 9242,
+        "generated_tokens": 101,
+        "peak_allocated_bytes": 66914946560,
+        "peak_reserved_bytes": 67628957696,
+        "gradient_norm": 0.9154736954374577,
+        "loss": 0.22526824474334717
+      },
+      {
+        "name": "candidate_parity_compile",
+        "seconds": 33.660706176422536,
+        "prompt_tokens": 9242,
+        "generated_tokens": 101,
+        "peak_allocated_bytes": 66914946560,
+        "peak_reserved_bytes": 67607986176,
+        "gradient_norm": 0.9157056881331889,
+        "loss": 0.22526824474334717
+      },
+      {
+        "name": "candidate_parity_warm",
+        "seconds": 33.436439549550414,
+        "prompt_tokens": 9242,
+        "generated_tokens": 101,
+        "peak_allocated_bytes": 66914946560,
+        "peak_reserved_bytes": 67607986176,
+        "gradient_norm": 0.915985319556435,
+        "loss": 0.22526824474334717
+      },
+      {
+        "name": "candidate_real_full_request",
+        "seconds": 189.22027498763055,
+        "prompt_tokens": 16270,
+        "generated_tokens": 16319,
+        "peak_allocated_bytes": 97131249152,
+        "peak_reserved_bytes": 99612622848,
+        "gradient_norm": 0.2305872190566336,
+        "loss": 0.3828207850456238
+      }
+    ],
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_runtime_fast_20260922/acceptance_4/RESULT.json": {
+      "status": "PASS",
+      "runtime": {
+        "python": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+        "packages": {
+          "torch": "2.10.0+cu128",
+          "transformers": "5.4.0",
+          "peft": "0.18.1",
+          "triton": "3.6.0",
+          "flash-linear-attention": null,
+          "fla-core": null,
+          "causal-conv1d": null
+        },
+        "fast_path": false,
+        "device_capability": [
+          9,
+          0
+        ],
+        "implementation": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/lib/python3.12/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py",
+        "kernel_profile": {
+          "profile": "torch_segmented",
+          "gated_delta_layers": 48,
+          "delta_compute": "original Torch FP32 recurrence, BF16 output",
+          "recurrence_checkpoint_segment_tokens": 2048,
+          "recurrent_state_detached": false,
+          "convolution": "original Torch",
+          "normalization": "original Torch"
+        },
+        "kernel_source_sha256": "6b7e600fcdcee93cc24888af1a1a08f20ba97d6707a5859e02ed049b0391d4e2"
+      },
+      "parity": {
+        "logprob_mean_abs": 0.0,
+        "logprob_max_abs": 0.0,
+        "gradient_cosine": 0.9999051565059455,
+        "gradient_norm_ratio": 1.0003319247164584
+      },
+      "probes": [
+        {
+          "name": "torch_parity",
+          "seconds": 32.37171659618616,
+          "prompt_tokens": 9242,
+          "generated_tokens": 101,
+          "peak_allocated_bytes": 66914946560,
+          "peak_reserved_bytes": 67628957696,
+          "gradient_norm": 0.915538380985622,
+          "loss": 0.22526824474334717
+        },
+        {
+          "name": "candidate_parity_compile",
+          "seconds": 46.136658440344036,
+          "prompt_tokens": 9242,
+          "generated_tokens": 101,
+          "peak_allocated_bytes": 61221309440,
+          "peak_reserved_bytes": 62314774528,
+          "gradient_norm": 0.9158422708031373,
+          "loss": 0.22526824474334717
+        },
+        {
+          "name": "candidate_parity_warm",
+          "seconds": 45.91680237930268,
+          "prompt_tokens": 9242,
+          "generated_tokens": 101,
+          "peak_allocated_bytes": 61221309440,
+          "peak_reserved_bytes": 62314774528,
+          "gradient_norm": 0.9155099229613749,
+          "loss": 0.22526824474334717
+        },
+        {
+          "name": "candidate_real_full_request",
+          "seconds": 160.18775187060237,
+          "prompt_tokens": 16270,
+          "generated_tokens": 16319,
+          "peak_allocated_bytes": 77236953600,
+          "peak_reserved_bytes": 80216064000,
+          "gradient_norm": 0.23055905252572437,
+          "loss": 0.3828207850456238
+        },
+        {
+          "name": "candidate_65536_capacity_only",
+          "seconds": 404.159120590426,
+          "prompt_tokens": 49217,
+          "generated_tokens": 16319,
+          "peak_allocated_bytes": 99937421824,
+          "peak_reserved_bytes": 100258545664,
+          "gradient_norm": 0.13050515003659185,
+          "loss": 0.3891465961933136
+        }
+      ],
+      "adapter_unchanged": true,
+      "optimizer_steps": 0
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/campaign/PLAN.json": {
+      "target_new_updates": 10,
+      "target_total_updates": 74,
+      "initial_update": 64,
+      "smoke": false,
+      "max_groups": 71,
+      "seconds": 600,
+      "task_order": [
+        "0c786b71",
+        "dfadab01",
+        "0962bcdd",
+        "cb2d8a2c",
+        "42a50994",
+        "a25697e4",
+        "7837ac64",
+        "f931b4a8",
+        "8d5021e8",
+        "71e489b6",
+        "31adaf00",
+        "2c181942",
+        "ac3e2b04",
+        "981571dc",
+        "6cdd2623",
+        "31f7f899",
+        "bbc9ae5d",
+        "de809cff",
+        "cad67732",
+        "8e5c0c38",
+        "90f3ed37",
+        "e87109e9",
+        "d931c21c",
+        "1818057f",
+        "fb791726",
+        "edb79dae",
+        "8fbca751",
+        "269e22fb",
+        "8e1813be",
+        "4c7dc4dd",
+        "6455b5f5",
+        "1ae2feb7",
+        "5e6bbc0b",
+        "8698868d",
+        "ec883f72",
+        "a251c730",
+        "516b51b7",
+        "e3721c99",
+        "25094a63",
+        "20270e3b",
+        "cce03e0d",
+        "45a5af55",
+        "19bb5feb",
+        "89565ca0",
+        "f8a8fe49",
+        "b99e7126",
+        "4e45f183",
+        "271d71e2",
+        "a59b95c0",
+        "5dbc8537",
+        "85c4e7cd",
+        "21897d95",
+        "d47aa2ff",
+        "20a9e565",
+        "6165ea8f",
+        "b9e38dc0",
+        "0d3d703e",
+        "7ed72f31",
+        "ce039d91",
+        "7b80bb43",
+        "e9c9d9a1",
+        "aa4ec2a5",
+        "a2d730bd",
+        "b0039139",
+        "9565186b",
+        "db0c5428",
+        "ce8d95cc",
+        "8b9c3697",
+        "8a004b2b",
+        "c4d067a0",
+        "f1cefba8"
+      ],
+      "curriculum_manifest": {
+        "policy": "50 percent official evaluation, 50 percent official training; round-robin source-specific size quartiles",
+        "seed": 20260930,
+        "size_exclusions": null,
+        "eligible_before_prior_exclusions": 1058,
+        "available_by_source": {
+          "evaluation": 80,
+          "training": 848
+        },
+        "task_order": [
+          "0c786b71",
+          "dfadab01",
+          "0962bcdd",
+          "cb2d8a2c",
+          "42a50994",
+          "a25697e4",
+          "7837ac64",
+          "f931b4a8",
+          "8d5021e8",
+          "71e489b6",
+          "31adaf00",
+          "2c181942",
+          "ac3e2b04",
+          "981571dc",
+          "6cdd2623",
+          "31f7f899",
+          "bbc9ae5d",
+          "de809cff",
+          "cad67732",
+          "8e5c0c38",
+          "90f3ed37",
+          "e87109e9",
+          "d931c21c",
+          "1818057f",
+          "fb791726",
+          "edb79dae",
+          "8fbca751",
+          "269e22fb",
+          "8e1813be",
+          "4c7dc4dd",
+          "6455b5f5",
+          "1ae2feb7",
+          "5e6bbc0b",
+          "8698868d",
+          "ec883f72",
+          "a251c730",
+          "516b51b7",
+          "e3721c99",
+          "25094a63",
+          "20270e3b",
+          "cce03e0d",
+          "45a5af55",
+          "19bb5feb",
+          "89565ca0",
+          "f8a8fe49",
+          "b99e7126",
+          "4e45f183",
+          "271d71e2",
+          "a59b95c0",
+          "5dbc8537",
+          "85c4e7cd",
+          "21897d95",
+          "d47aa2ff",
+          "20a9e565",
+          "6165ea8f",
+          "b9e38dc0",
+          "0d3d703e",
+          "7ed72f31",
+          "ce039d91",
+          "7b80bb43",
+          "e9c9d9a1",
+          "aa4ec2a5",
+          "a2d730bd",
+          "b0039139",
+          "9565186b",
+          "db0c5428",
+          "ce8d95cc",
+          "8b9c3697",
+          "8a004b2b",
+          "c4d067a0",
+          "f1cefba8"
+        ],
+        "rows": [
+          {
+            "task_id": "0c786b71",
+            "source": "training",
+            "visible_cells": 192,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "dfadab01",
+            "source": "evaluation",
+            "visible_cells": 2400,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "0962bcdd",
+            "source": "training",
+            "visible_cells": 720,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "cb2d8a2c",
+            "source": "evaluation",
+            "visible_cells": 3146,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "42a50994",
+            "source": "training",
+            "visible_cells": 1746,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "a25697e4",
+            "source": "evaluation",
+            "visible_cells": 4350,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "7837ac64",
+            "source": "training",
+            "visible_cells": 4017,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "f931b4a8",
+            "source": "evaluation",
+            "visible_cells": 1040,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "8d5021e8",
+            "source": "training",
+            "visible_cells": 132,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "71e489b6",
+            "source": "evaluation",
+            "visible_cells": 2268,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "31adaf00",
+            "source": "training",
+            "visible_cells": 700,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "2c181942",
+            "source": "evaluation",
+            "visible_cells": 3300,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "ac3e2b04",
+            "source": "training",
+            "visible_cells": 1584,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "981571dc",
+            "source": "evaluation",
+            "visible_cells": 8100,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "6cdd2623",
+            "source": "training",
+            "visible_cells": 1818,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "31f7f899",
+            "source": "evaluation",
+            "visible_cells": 1175,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "bbc9ae5d",
+            "source": "training",
+            "visible_cells": 184,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "de809cff",
+            "source": "evaluation",
+            "visible_cells": 2500,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "cad67732",
+            "source": "training",
+            "visible_cells": 725,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "8e5c0c38",
+            "source": "evaluation",
+            "visible_cells": 2904,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "90f3ed37",
+            "source": "training",
+            "visible_cells": 1050,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "e87109e9",
+            "source": "evaluation",
+            "visible_cells": 3888,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "d931c21c",
+            "source": "training",
+            "visible_cells": 2492,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "1818057f",
+            "source": "evaluation",
+            "visible_cells": 1522,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "fb791726",
+            "source": "training",
+            "visible_cells": 486,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "edb79dae",
+            "source": "evaluation",
+            "visible_cells": 2477,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "8fbca751",
+            "source": "training",
+            "visible_cells": 578,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "269e22fb",
+            "source": "evaluation",
+            "visible_cells": 2754,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "8e1813be",
+            "source": "training",
+            "visible_cells": 956,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "4c7dc4dd",
+            "source": "evaluation",
+            "visible_cells": 3641,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "6455b5f5",
+            "source": "training",
+            "visible_cells": 1794,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "1ae2feb7",
+            "source": "evaluation",
+            "visible_cells": 1534,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "5e6bbc0b",
+            "source": "training",
+            "visible_cells": 265,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "8698868d",
+            "source": "evaluation",
+            "visible_cells": 2428,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "ec883f72",
+            "source": "training",
+            "visible_cells": 794,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "a251c730",
+            "source": "evaluation",
+            "visible_cells": 3032,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "516b51b7",
+            "source": "training",
+            "visible_cells": 1251,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "e3721c99",
+            "source": "evaluation",
+            "visible_cells": 5400,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "25094a63",
+            "source": "training",
+            "visible_cells": 4500,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "20270e3b",
+            "source": "evaluation",
+            "visible_cells": 613,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "cce03e0d",
+            "source": "training",
+            "visible_cells": 279,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "45a5af55",
+            "source": "evaluation",
+            "visible_cells": 1758,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "19bb5feb",
+            "source": "training",
+            "visible_cells": 881,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "89565ca0",
+            "source": "evaluation",
+            "visible_cells": 2590,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "f8a8fe49",
+            "source": "training",
+            "visible_cells": 1575,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "b99e7126",
+            "source": "evaluation",
+            "visible_cells": 5887,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "4e45f183",
+            "source": "training",
+            "visible_cells": 2527,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "271d71e2",
+            "source": "evaluation",
+            "visible_cells": 1670,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "a59b95c0",
+            "source": "training",
+            "visible_cells": 432,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "5dbc8537",
+            "source": "evaluation",
+            "visible_cells": 1935,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "85c4e7cd",
+            "source": "training",
+            "visible_cells": 884,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "21897d95",
+            "source": "evaluation",
+            "visible_cells": 2512,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "d47aa2ff",
+            "source": "training",
+            "visible_cells": 1140,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "20a9e565",
+            "source": "evaluation",
+            "visible_cells": 4479,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "6165ea8f",
+            "source": "training",
+            "visible_cells": 2912,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "b9e38dc0",
+            "source": "evaluation",
+            "visible_cells": 1551,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "0d3d703e",
+            "source": "training",
+            "visible_cells": 81,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "7ed72f31",
+            "source": "evaluation",
+            "visible_cells": 2404,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "ce039d91",
+            "source": "training",
+            "visible_cells": 900,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "7b80bb43",
+            "source": "evaluation",
+            "visible_cells": 2797,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "e9c9d9a1",
+            "source": "training",
+            "visible_cells": 1617,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "aa4ec2a5",
+            "source": "evaluation",
+            "visible_cells": 3740,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "a2d730bd",
+            "source": "training",
+            "visible_cells": 2724,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "b0039139",
+            "source": "evaluation",
+            "visible_cells": 943,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "9565186b",
+            "source": "training",
+            "visible_cells": 81,
+            "size_quartile": 0
+          },
+          {
+            "task_id": "db0c5428",
+            "source": "evaluation",
+            "visible_cells": 2171,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "ce8d95cc",
+            "source": "training",
+            "visible_cells": 748,
+            "size_quartile": 1
+          },
+          {
+            "task_id": "8b9c3697",
+            "source": "evaluation",
+            "visible_cells": 3129,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "8a004b2b",
+            "source": "training",
+            "visible_cells": 1521,
+            "size_quartile": 2
+          },
+          {
+            "task_id": "c4d067a0",
+            "source": "evaluation",
+            "visible_cells": 3903,
+            "size_quartile": 3
+          },
+          {
+            "task_id": "f1cefba8",
+            "source": "training",
+            "visible_cells": 1922,
+            "size_quartile": 3
+          }
+        ],
+        "audit_continuation_of": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r26_20260922/CURRICULUM.json",
+        "consumed_before_handoff": [
+          "3e6067c3",
+          "4acc7107",
+          "6e453dd6",
+          "6e4f6532",
+          "74dd1130",
+          "db695cfb",
+          "e1baa8a4"
+        ],
+        "continued_from": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/CURRICULUM.json",
+        "completed_groups_excluded": [
+          "15113be4",
+          "faa9f03d"
+        ]
+      },
+      "initial_adapter_sha256": "393574701c2f444d0a6ed44accd5b0e1b75170029bb78cb1f976d43748cf9dec",
+      "initial_adapter": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/smoke/update_064/policy_adapter",
+      "initial_optimizer": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/smoke/update_064/optimizer.pt",
+      "initial_policy": "verified predecessor checkpoint with preserved optimizer state",
+      "excluded_task_ids": [
+        "007bbfb7",
+        "025d127b",
+        "08ed6ac7",
+        "1190bc91",
+        "150deff5",
+        "15113be4",
+        "15663ba9",
+        "1b2d62fb",
+        "1b8318e3",
+        "1caeab9d",
+        "1e5d6875",
+        "2281f1f4",
+        "228f6490",
+        "25e02866",
+        "272f95fa",
+        "2753e76c",
+        "27f8ce4f",
+        "2b01abd0",
+        "2faf500b",
+        "396d80d7",
+        "3979b1a8",
+        "3d588dc9",
+        "3de23699",
+        "3e6067c3",
+        "3f7978a0",
+        "412b6263",
+        "41e4d17e",
+        "444801d8",
+        "4522001f",
+        "4612dd53",
+        "46c35fc7",
+        "48131b3c",
+        "48d8fb45",
+        "48f8583b",
+        "4a1cacc2",
+        "4acc7107",
+        "506d28a5",
+        "50aad11f",
+        "52364a65",
+        "55059096",
+        "5751f35e",
+        "5783df64",
+        "5ffb2104",
+        "67e8384a",
+        "689c358e",
+        "68b16354",
+        "6d1d5c90",
+        "6e453dd6",
+        "6e4f6532",
+        "7447852a",
+        "74dd1130",
+        "759f3fd3",
+        "7c9b52a0",
+        "7ee1c6ea",
+        "7f4411dc",
+        "846bdb03",
+        "84ba50d3",
+        "8886d717",
+        "8abad3cf",
+        "8e5a5113",
+        "8eb1be9a",
+        "90347967",
+        "9172f3a0",
+        "928ad970",
+        "9356391f",
+        "9473c6fb",
+        "952a094c",
+        "963e52fc",
+        "99fa7670",
+        "9f669b64",
+        "a416fc5b",
+        "a644e277",
+        "a68b268e",
+        "a699fb00",
+        "a934301b",
+        "aabf363d",
+        "ad7e01d0",
+        "ae4f1146",
+        "af24b4cc",
+        "b0c4d837",
+        "b230c067",
+        "b7999b51",
+        "b7cb93ac",
+        "b94a9452",
+        "bcb3040b",
+        "be94b721",
+        "beb8660c",
+        "bf32578f",
+        "bf45cf4b",
+        "c4d1a9ae",
+        "c64f1187",
+        "c8b7cc0f",
+        "c9680e90",
+        "caa06a1f",
+        "ccd554ac",
+        "cdecee7f",
+        "cf98881b",
+        "d10ecb37",
+        "d19f7514",
+        "d22278a0",
+        "d2acf2cb",
+        "d4f3cd78",
+        "d9f24cd1",
+        "db695cfb",
+        "dbff022c",
+        "de1cd16c",
+        "df9fd884",
+        "e1baa8a4",
+        "e21d9049",
+        "e345f17b",
+        "e39e9282",
+        "e5062a87",
+        "e5790162",
+        "e9614598",
+        "e98196ab",
+        "ea32f347",
+        "ecb67b6d",
+        "f0100645",
+        "f0afb749",
+        "f2829549",
+        "f28a3cbb",
+        "f8ff0b80",
+        "faa9f03d",
+        "fcc82909",
+        "fe9372f3"
+      ],
+      "excluded_campaigns": [
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_20260920/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r17_20260920/work/continuation/smoke",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r17_20260920/work/continuation/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r18_20260921/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r19_20260921/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_20260921/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r23_20260922/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r24_20260922/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r25_20260922/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r26_20260922/work/campaign",
+        "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/campaign"
+      ],
+      "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/campaign",
+      "algorithm": "single-step group-relative policy gradient, token IS cap 2, reference KL 0.001",
+      "training_python": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+      "max_sequence_tokens": 65536,
+      "gradient_policy": "full_actions_required",
+      "require_fast_kernels": false,
+      "kernel_profile": "torch_segmented",
+      "update_timeout_seconds": 0,
+      "retry_no_write_seconds": 1200,
+      "retry_policy": "at most four extra siblings; training-only no-solver condition; same actor",
+      "reward": {
+        "query_exact_fraction": 2.0,
+        "training_perfect": 0.75,
+        "exact_training_pair_fraction": 0.5,
+        "minimum_training_pair_pixel_accuracy": 0.25,
+        "mean_training_pair_pixel_accuracy": 0.25,
+        "source_written": 0.05,
+        "generated_tokens_per_32768": -0.1
+      },
+      "source_hashes": {
+        "run_rlvr_harness_continuation_20260920.py": "fe9c8f44cac92bd89504128ca86e00367178e4a1e263c7707cc8e487cb424472",
+        "rlvr_harness_adaptation_update.py": "8ce1be69eb5b79d336dab77e85d1c861f111cc82b44e77ee4867e345d501b7cb",
+        "rlvr_harness_reward.py": "a0c02fffd04308aac456bd7ef0d43788a491240b9b57f0cd8ba94e60c772e42a",
+        "rlvr_harness_capture.py": "4ecf739e9f0cbff58d8c2d433305b8cbf99d011ea13b2454fc6fcd89449a44cc",
+        "rlvr_harness_native_entry.py": "dfb180dff5f9135492e65ad308487ffaa0311fb1d7fd5fbee55cc79d9b775d2a",
+        "rlvr_core.py": "5629f63033745e68b8d418012ba9c5e620094f2156eddb0c8b93b731bdb044d7",
+        "rlvr_training_diagnostics.py": "185f69602529dd44ecb09e80ae011e3c9c807a8c24b1a8a14f0954cba076721a",
+        "rlvr_training_kernels.py": "6b7e600fcdcee93cc24888af1a1a08f20ba97d6707a5859e02ed049b0391d4e2"
+      }
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/ORCHESTRATOR_STATUS.json": {
+      "phase": "campaign_starting",
+      "observed_unix": 1790098827.9399076,
+      "completed_updates": 64,
+      "target_updates": 74
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/campaign/update_065/PREFLIGHT.json": {
+      "mode": "full_actions",
+      "max_sequence_tokens": 65536,
+      "rollout_tokens": 16640,
+      "dropped_tokens": 0,
+      "requests": [
+        {
+          "episode": "episode_0",
+          "request": 0,
+          "prompt_tokens": 7855,
+          "generated_tokens": 96,
+          "selected_tokens": 96
+        },
+        {
+          "episode": "episode_0",
+          "request": 1,
+          "prompt_tokens": 9054,
+          "generated_tokens": 57,
+          "selected_tokens": 57
+        },
+        {
+          "episode": "episode_0",
+          "request": 2,
+          "prompt_tokens": 9668,
+          "generated_tokens": 1636,
+          "selected_tokens": 1636
+        },
+        {
+          "episode": "episode_1",
+          "request": 0,
+          "prompt_tokens": 7855,
+          "generated_tokens": 125,
+          "selected_tokens": 125
+        },
+        {
+          "episode": "episode_1",
+          "request": 1,
+          "prompt_tokens": 8568,
+          "generated_tokens": 141,
+          "selected_tokens": 141
+        },
+        {
+          "episode": "episode_1",
+          "request": 2,
+          "prompt_tokens": 10695,
+          "generated_tokens": 3689,
+          "selected_tokens": 3689
+        },
+        {
+          "episode": "episode_2",
+          "request": 0,
+          "prompt_tokens": 7855,
+          "generated_tokens": 96,
+          "selected_tokens": 96
+        },
+        {
+          "episode": "episode_2",
+          "request": 1,
+          "prompt_tokens": 8993,
+          "generated_tokens": 114,
+          "selected_tokens": 114
+        },
+        {
+          "episode": "episode_2",
+          "request": 2,
+          "prompt_tokens": 9679,
+          "generated_tokens": 1478,
+          "selected_tokens": 1478
+        },
+        {
+          "episode": "episode_3",
+          "request": 0,
+          "prompt_tokens": 7855,
+          "generated_tokens": 70,
+          "selected_tokens": 70
+        },
+        {
+          "episode": "episode_3",
+          "request": 1,
+          "prompt_tokens": 8554,
+          "generated_tokens": 147,
+          "selected_tokens": 147
+        },
+        {
+          "episode": "episode_3",
+          "request": 2,
+          "prompt_tokens": 10681,
+          "generated_tokens": 8991,
+          "selected_tokens": 8991
+        }
+      ],
+      "runtime": {
+        "python": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+        "packages": {
+          "torch": "2.10.0+cu128",
+          "transformers": "5.4.0",
+          "peft": "0.18.1",
+          "triton": "3.6.0",
+          "flash-linear-attention": null,
+          "fla-core": null,
+          "causal-conv1d": null
+        },
+        "fast_path": false,
+        "device_capability": [
+          9,
+          0
+        ],
+        "implementation": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/lib/python3.12/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py"
+      }
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/campaign/update_065/PROGRESS.json": {
+      "phase": "backpropagation",
+      "request": 2,
+      "requests": 12,
+      "observed_unix": 1790099480.9747589,
+      "elapsed_seconds": 191.5926787853241
+    },
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r28_20260922/work/campaign/update_065/BACKEND_AUDIT.json": {
+      "tokens": 16640,
+      "mean_abs": 0.006580132991075516,
+      "p99_abs": 0.10969725996255875,
+      "max_abs": 0.3773460388183594,
+      "max_positive": 0.3773460388183594,
+      "min_signed": -0.32692456245422363,
+      "signed_mean": -0.00035458660568110645,
+      "fraction_upper_capped": 0.0,
+      "fraction_abs_gt_one": 0.0,
+      "correction": "token importance sampling, upper cap 2",
+      "gradient_selection": {
+        "method": "full_actions",
+        "max_sequence_tokens": 65536,
+        "total_requests": 12,
+        "selected_requests": 12,
+        "skipped_requests": 0,
+        "rollout_tokens": 16640,
+        "selected_tokens": 16640,
+        "selected_fraction": 1.0,
+        "selected_tokens_by_episode": [
+          1789,
+          3955,
+          1688,
+          9208
+        ]
+      },
+      "usable_with_correction": true
+    }
+  }
+}

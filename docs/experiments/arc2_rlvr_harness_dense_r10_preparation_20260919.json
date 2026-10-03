@@ -1,0 +1,30 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/arc2_rlvr_harness_dense_r10_20260919_prepared/bundle",
+  "bundle_manifest_sha256": "bcf268977d7660943bf88d116fe1c5bb6d3db06faff2f5739ee9366a28c157c2",
+  "campaign": {
+    "episode_seconds": 600,
+    "max_groups": 40,
+    "updates": 12
+  },
+  "files": 38,
+  "initial_policy": "frozen zero-effect base LoRA; failed update-2 excluded",
+  "lego_relationship": "LEGO-RL pinned runtime and patched vLLM/verl environment; sequential custom PPO because one GH200 cannot collect and update concurrently",
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "predecessor_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "promotion": "no automatic promotion; checkpoint must beat frozen base on task-disjoint development in score and solves/hour",
+  "query_labels_model_visible": false,
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r10_20260919",
+  "reward": "query exact dominates; dense all-training-pair verifier metrics; token penalty",
+  "run_id": "arc2_rlvr_harness_dense_r10_20260919",
+  "schema": "arc2-rlvr-harness-dense-r10-v1",
+  "smoke": {
+    "episode_seconds": 600,
+    "max_groups": 4,
+    "updates": 1
+  },
+  "source_harness_bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1_prepared/bundle",
+  "source_harness_manifest_sha256": "a4c2185581c8bafe5a89ca8e91ec671e21444c74ffa6dee882e417cf5a6bb2b8",
+  "source_harness_policy": "current quick-conclusion, solver-first, repeated-observation guard, digits, no-write rescue",
+  "status": "prepared_and_manifest_verified",
+  "training_split": "official ARC2 training tasks excluding fixed held-out30 and task-disjoint development32"
+}

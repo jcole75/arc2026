@@ -1,0 +1,19 @@
+--- record18/247ef758_user.txt
++++ r49_base/247ef758_user.txt
+@@ -14,6 +14,7 @@
+ only creating auxiliary scripts. Work from the current workspace using relative file paths;
+ do not probe absolute host paths.
+ 
++Work under a small time budget. Form one concrete rule quickly, write a rough runnable solver early, and test it against every training pair. Reject a rule as soon as a training pair contradicts it. Avoid enumerating alternatives unless the current solver fails.
+ 
+ The training examples are external context in a persistent Python REPL.
+ `train` is a list of dictionaries with integer grids at pair["input"] and
+@@ -33,7 +34,7 @@
+ response is a dictionary with content, reasoning, error and finish_reason.
+ Use helper calls when useful for the transformation; they have no tools and their
+ suggestions are fallible. Up to two calls are available per task, each with up to
+-8192 generated tokens and 90 seconds. Calls
++8192 generated tokens and 90 seconds, within your existing task deadline. Calls
+ are sequential and do not increase per-task simultaneous model requests.
+ 
+ REPL cells have a 100-second limit and return up to 24000 characters. Keep query

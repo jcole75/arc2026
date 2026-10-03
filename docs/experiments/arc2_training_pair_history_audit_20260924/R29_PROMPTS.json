@@ -1,0 +1,2315 @@
+{
+  "scope": "Every saved episode record and initial HTTP request in R29; no inference or training launched. Later derived summaries are not counted as absent data.",
+  "episode_count": 64,
+  "groups": 10,
+  "inline_initial_episodes": 0,
+  "external_context_episodes": 64,
+  "capture_matches": 64,
+  "initial_all_query_count_matches": 64,
+  "rows": [
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_0",
+      "task_id": "42a50994",
+      "records_sha256": "3a9d107ef9b758eb1d169144f525028d04cdafb621925052b5089ee5fe5058d1",
+      "prompt_sha256": "8f59059f77cb69780e984ddd65bf868376ac8a347eba5f1638310d92996f0ee2",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": true,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "af2c8715b27ad08287de4b01f75fac8d13bbeb922a817de7f9bbfaf874313465",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_0/scratch/scratch_42a50994/arc_data.json",
+        "sha256": "2ef975d83716ed665e802ca596ac37abffbbb576796a9370ea20f27449bdfa93",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_000_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_1",
+      "task_id": "42a50994",
+      "records_sha256": "6143f972034c52cc5520adad1c3bb12d451adb9e1acb146c87ede5afc2415157",
+      "prompt_sha256": "8f59059f77cb69780e984ddd65bf868376ac8a347eba5f1638310d92996f0ee2",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": true,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "9e7e774d6c3a5c0e630d08ebea759ea8d06918b2ef233c6b8c1333513abe9ee3",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_1/scratch/scratch_42a50994/arc_data.json",
+        "sha256": "2ef975d83716ed665e802ca596ac37abffbbb576796a9370ea20f27449bdfa93",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_000_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_2",
+      "task_id": "42a50994",
+      "records_sha256": "1ae31f8f464663a9139bad3a8ef7057d8319d26312152230b43b10c4890874dc",
+      "prompt_sha256": "8f59059f77cb69780e984ddd65bf868376ac8a347eba5f1638310d92996f0ee2",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": true,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "be19f533455179174a4b6503adbdd8576f2a9439e3c412c657732b285882f0ee",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_2/scratch/scratch_42a50994/arc_data.json",
+        "sha256": "2ef975d83716ed665e802ca596ac37abffbbb576796a9370ea20f27449bdfa93",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_000_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_3",
+      "task_id": "42a50994",
+      "records_sha256": "48009bec90e630bffd46a32e6c15c915c9119c16c9e90567edfeb38e15ec3fef",
+      "prompt_sha256": "8f59059f77cb69780e984ddd65bf868376ac8a347eba5f1638310d92996f0ee2",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "ce5474e4a232496b6bf3dbb4410b11c6a8e9f1b1ce533b4601f012d143a07164",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_000/episode_3/scratch/scratch_42a50994/arc_data.json",
+        "sha256": "2ef975d83716ed665e802ca596ac37abffbbb576796a9370ea20f27449bdfa93",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_000_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_0",
+      "task_id": "a25697e4",
+      "records_sha256": "c439afaba52c57706296b47bc1d079a02844c9310ceb55693178050658ef2755",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "85364a59046090d33793d499bcd5b389e9099aca0b621a16d04717c231410826",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_0/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_1",
+      "task_id": "a25697e4",
+      "records_sha256": "3a2fd025540565c719b0c4959002cac744b965a01b11960b8b5dacb2698fb70d",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "34e2c453ab7d3e936440861ce4b8d6f7b28e27e861ef98444259748a5fc99c89",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_1/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_2",
+      "task_id": "a25697e4",
+      "records_sha256": "bb398a686bb7411886ca39d47923817229d1420b971d222d6da8ffac0c2ab56d",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "a1704e8f2d31d1de57eee2243615415fbeb0d41e0cf63d949181a3dafbe6c226",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_2/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_3",
+      "task_id": "a25697e4",
+      "records_sha256": "4f94f81451ef15ed19187b433d9311ff2e5602771287affc327942ebd37743e0",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "1706ecbb43f268bda4dd3ff3478528af1533b7897156ccbfdc6fc1160758632d",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_3/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_4",
+      "task_id": "a25697e4",
+      "records_sha256": "c37687620f97dd0558ed3cdbc95b1f83ac23b176832fbddf47c13e22f57fbe7c",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_4/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "626987b504de7b0eedd9e29403af614be58a2d12eb5411c579dd75b7b9341407",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_4/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_4.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_5",
+      "task_id": "a25697e4",
+      "records_sha256": "ebefeee7996732ec16230045d9bb3e6ce9c6898103fb01d65bda69acad159453",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_5/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "9c8d0f54c1291fedfa01b8ee7e67e0daa3d5150ca22d0147069ec35fadcebd05",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_5/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_5.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_6",
+      "task_id": "a25697e4",
+      "records_sha256": "424cdbe1f43f066b41d220639e7153ddf874e95882d267ed70198d1f5e1d352d",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_6/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "3c26cd68a809a6983de3d08e856312caa7e90a9065c7ba580f4b136baef0e92f",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_6/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_6.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_7",
+      "task_id": "a25697e4",
+      "records_sha256": "320817be66c8ae89360f083eb445f22f51352f8ebb5845981faca8bd70b2f640",
+      "prompt_sha256": "a75a70ffc9524618731c81f970c7a05ccb7a1fcb47412d808e690ed4232d377a",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_7/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "7ccb7ab9687e0c6d18aadcb5bfd5dcb1f978205240137de099705b32aacf9326",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_001/episode_7/scratch/scratch_a25697e4/arc_data.json",
+        "sha256": "72bc5ddbda925918fab74ccb654bd454dfab5edb3a96831528f683ad60f8f5e3",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_001_episode_7.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_0",
+      "task_id": "7837ac64",
+      "records_sha256": "8908d533fa19a54acd3cb29aadf25992e23e31b1f1beb39a1d8afb77f31c2981",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "52d5231c5efc1c461b0a8094a091de708ff1c01d155ae72e5eddb2d5125030cd",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_0/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_1",
+      "task_id": "7837ac64",
+      "records_sha256": "a96fd34497aace8c0e3d251e7ddcdf8a8b371aaab5a5f327fc603300ebbd1338",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "919e1fcd7012aed99f644d2e912c552c440915fd57906bc0626b7c10d83b0712",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_1/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_2",
+      "task_id": "7837ac64",
+      "records_sha256": "c14eaabfbf1440c78e38463579a3405d2a55f173a1da9d0476029da5f85cc205",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "bc30b2f7c48ff6b5d1ba194c875647b969d2b9f3ab5d4b642fc60ffd6b7dd4d2",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_2/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_3",
+      "task_id": "7837ac64",
+      "records_sha256": "c78a3f68be3862d8c8f1e5020cb99a927ae16a63184b9e15db53d4ceb726249b",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "dd8e2b0107037387974726e0b49c4310ce041a351325c7ab1c9b2bd48c95dfcb",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_3/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_4",
+      "task_id": "7837ac64",
+      "records_sha256": "c65680b6b3ba751afaf0415fe851796a9c631646697c5c12bc3779b64246246c",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_4/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "58d33cc14fed5da9d20ad82ff0d66dc7ac008035a29a3239ad4d8ada555ca141",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_4/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_4.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_5",
+      "task_id": "7837ac64",
+      "records_sha256": "bbcd0b9bb1d37bd7456d2a7c580027ac31c157e069ac72d6d77b9141055091ee",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_5/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "b394e745f502f44fdd5917330add995dc66f664f556d760e125fc5103645ad70",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_5/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_5.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_6",
+      "task_id": "7837ac64",
+      "records_sha256": "7e2ef636975e408fdda28d2242846a80caf8f6ae33253c7161af8af452257f22",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_6/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "5d645f77c8566a913a265b8702f9ce99b9f03335cbaf3f216335fa4a06aa5000",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_6/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_6.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_7",
+      "task_id": "7837ac64",
+      "records_sha256": "cba1cec46171e7c0856b7079d47fbe136629cfb3e88664def9deea9e9381efcb",
+      "prompt_sha256": "d33f6fef7d1362120b726a728f84566777b8a8b57ed16c44a016a63942f7b52b",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_7/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "5acc37c8a0955e84490dfa293471178f3f2d7c81694607c6f2f3c14a8430f443",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_002/episode_7/scratch/scratch_7837ac64/arc_data.json",
+        "sha256": "d8f75dcf155f0337078ade5d67987aaa4e8f57984a29f4c2d742d8f58c5e6d5b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_002_episode_7.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_0",
+      "task_id": "f931b4a8",
+      "records_sha256": "d51b45c3242a06bc3b0ba9c528105bd7830589566cf7847c8e41ca51b341a64c",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "95ebe5d891676b3ee5c94301a90f6ed3e5ebe4377ba3b3b7bd95c9471f19e201",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_0/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_1",
+      "task_id": "f931b4a8",
+      "records_sha256": "ce2317868d2db1fc3f723eb23a21baded737f034a9bd291a94b73ead5a3cce49",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "cf45019d9a1c07403d6a36beea9a7188a6ca29d89705acbaf8665999bde59f1e",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_1/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_2",
+      "task_id": "f931b4a8",
+      "records_sha256": "7fb51fca5f05fc6a8fd4abd01e9383a359ddda435679ff470326c5a4b04518df",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "c04f7da5de127ed89a12cc12ef859c68c312cdc276bfa260bfca215852178676",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_2/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_3",
+      "task_id": "f931b4a8",
+      "records_sha256": "87d112752b4e828ff95f2f818c1e9c2495103a492b3cbb710ab0212821cbcb59",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "e8882dc9a2f761ad2c68516bad7f4203bf449e321da543b4fd6abf0660dc3419",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_3/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_4",
+      "task_id": "f931b4a8",
+      "records_sha256": "12fc5712188b5686a1a0f794d02e34451a2ba81d5490785733e8d18bb624b31f",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_4/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "82d208bbf7540a1fa09f6a8bd6d0b4b7f8ca8f0bc008927c8ae154d4d94b08ff",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_4/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_4.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_5",
+      "task_id": "f931b4a8",
+      "records_sha256": "7b42b8e10e70b0bd6bce95f636aac41df36c13d428b3094c2fad32a36ba04960",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_5/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "21ebfa400d0b03580a4ac214e4b8685cf8d4dd0f0d36e4e4ff3d53cb67922679",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_5/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_5.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_6",
+      "task_id": "f931b4a8",
+      "records_sha256": "f55343cad26e9407db36f08f615dfb0ee054a0c41d1cd66943000b01221ba064",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_6/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "bb7d8353fd6fb3a5fa788c6e3ed4c09e384ca98a6f98b67dbdfbbb157d291a5f",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_6/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_6.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_7",
+      "task_id": "f931b4a8",
+      "records_sha256": "7ebe9efa9e3aa2b667d6452e667bf8a3de1f67027243870526b6c3a57a1675bb",
+      "prompt_sha256": "9645f539313804343bb8c6174f82dea46146543fafc86c1a8587f9a1dd9bd191",
+      "training_pairs": 5,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_7/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "cac047834feadaf58f3db3f0ae564f18de4b534e0d098de2d90593a16c22000a",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_003/episode_7/scratch/scratch_f931b4a8/arc_data.json",
+        "sha256": "76c4b8b9d80b90086890601da12fef1feebf162c012f17d21e042c35cf5dfe6b",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_003_episode_7.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_0",
+      "task_id": "8d5021e8",
+      "records_sha256": "1e89455861c75193d8cff6dd1f2f7ad1e6612289678a1b8fbde5d3e61d8b0d08",
+      "prompt_sha256": "8af82e7696cad9a24bfcb8c2e4617e44e6e6fc96bd575dbb616dcf0d89d1e0c1",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": true,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "90be797ba3bd3a7f6e3d65561186902d0f2299516535115c53889c5a5d94b69e",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_0/scratch/scratch_8d5021e8/arc_data.json",
+        "sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_004_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_1",
+      "task_id": "8d5021e8",
+      "records_sha256": "3f11c629f0dfa1dd1481704a54231f3c894a36aafe75e01e41d4388865dabd3e",
+      "prompt_sha256": "8af82e7696cad9a24bfcb8c2e4617e44e6e6fc96bd575dbb616dcf0d89d1e0c1",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": true,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "8c5240e20518b837923dcb6a030480df7359593ad581219458bf443227c59d47",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_1/scratch/scratch_8d5021e8/arc_data.json",
+        "sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_004_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_2",
+      "task_id": "8d5021e8",
+      "records_sha256": "fee8fe107e31bcdf9acc6e73ac1629a246ea73baeb7ffbb5807e2efc5aa0ee6c",
+      "prompt_sha256": "8af82e7696cad9a24bfcb8c2e4617e44e6e6fc96bd575dbb616dcf0d89d1e0c1",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "c56f18d045d7993ba759baf0228829b089a6f5aa061793682818ec5d4b3bebbe",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_2/scratch/scratch_8d5021e8/arc_data.json",
+        "sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_004_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_3",
+      "task_id": "8d5021e8",
+      "records_sha256": "8727f7c502fb4f2e48eef1a41ee7014f01444a01304959e716bb2f50f0da2fe1",
+      "prompt_sha256": "8af82e7696cad9a24bfcb8c2e4617e44e6e6fc96bd575dbb616dcf0d89d1e0c1",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": true,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "6308ead9a229a446de4d3689042944f969ccbb9f20c363aa22b2a5afc17d8e29",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_004/episode_3/scratch/scratch_8d5021e8/arc_data.json",
+        "sha256": "1bbd7ac8c061eb850f9b9a63616efd435d57e42f80fbf0a81bb2f17e2d106867",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_004_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_0",
+      "task_id": "71e489b6",
+      "records_sha256": "a67c7a28c183ba1f9dc342e6a49944eb19d1a0dc0b20bf6e5e25382bd1d53df5",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "bc3ac33f9d39c6fb6180fb3d166df43f0ce36d1e89799ceebb1a6153f5ce3ff0",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_0/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_1",
+      "task_id": "71e489b6",
+      "records_sha256": "f5a9d66dd95a93995f8652f156580adc67b9032bdddab22b6b304c3e9e4392f0",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "65954e13c949dfa54b4c0ab0fb4612cd8c5af01ecdbe1ce0f2051021e3a7eab6",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_1/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_2",
+      "task_id": "71e489b6",
+      "records_sha256": "b0268050c16c1cf2f4d0e5495b16a59e99b507acbca7d6fa7a8e95f98b53dcd8",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "3cb678d9b9df3fc627a4932af165a59d1ce7a04db0b4f9bc68d6269d23f34776",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_2/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_3",
+      "task_id": "71e489b6",
+      "records_sha256": "85840153421907770ba9d5d9bb607817678ae9c50cf45ca1e5ad2be2ff5f117d",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "a33f667ab6edb87cce3a83e56a9823aa0cbd880a6ede5a7e9cda96ed46ca5d79",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_3/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_4",
+      "task_id": "71e489b6",
+      "records_sha256": "392302f2c86a2fe9112c2c7da7a3ea24f822a9ec1c55f22f8ce51024e13e57d8",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_4/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "4f207f8a17dc34789a67f94d705d6af4a8ce2a366e17cf2ec7335e9963ad3c91",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_4/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_4.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_5",
+      "task_id": "71e489b6",
+      "records_sha256": "7c1341a3f136dad94621af387ac62553f4763b4900d18bccd252a9b9c2fa19e4",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_5/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "87cc3d719fb0afb4ef3cfcba98681aeb3205268f650a83d6f1c02cd2bdf89c69",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_5/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_5.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_6",
+      "task_id": "71e489b6",
+      "records_sha256": "1aaa319202f8750a21a9585770e8479d31175be334ba7dd2334c097408e1235c",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_6/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "f464df262dead66476dceb0213dd30d9f974c149c7b1edf06284bf150db973d5",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_6/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_6.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_7",
+      "task_id": "71e489b6",
+      "records_sha256": "9a406f070a68a3d58e451f3e0dcdc0a5644dba4735566fa664e2137c5c9ca8d9",
+      "prompt_sha256": "2a4681064233d880c979bf70c32fb3c3c957eff26aa2a844ca4a339fd59f3809",
+      "training_pairs": 3,
+      "query_inputs": 2,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 2,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_7/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "c05d795b21f73be63621ac98bc67a3b4eb4ab3c494cb8ed4ffc1b4ee4072928d",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_005/episode_7/scratch/scratch_71e489b6/arc_data.json",
+        "sha256": "d9c6f705a076b036b1490f0d0bb5a2ce45a6c1eaf9d1e5f3f583328b6b9ddff4",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_005_episode_7.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_0",
+      "task_id": "31adaf00",
+      "records_sha256": "74ff5ff4b856969b6c58c203b5c6a134456ecd7ef41b09201cc92192ecdae564",
+      "prompt_sha256": "5c9f68273fd56ff4a0069cf02b5ff4c6016a08a39fe494265afa70f4aa197c32",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "048954af3bf538a6906b3a68fe9dee970efcd34ffc160455559932a8a7760dbd",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_0/scratch/scratch_31adaf00/arc_data.json",
+        "sha256": "423c9f79b05b04b46f48d3ec9a7bf2bf940176dca442739c5269820ff06e1028",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_006_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_1",
+      "task_id": "31adaf00",
+      "records_sha256": "193653b17fcbcb53663d48c1f1cbbd87c1e6254ba32fbc728b615d0f1eb3f270",
+      "prompt_sha256": "5c9f68273fd56ff4a0069cf02b5ff4c6016a08a39fe494265afa70f4aa197c32",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "39f0fc3f8ebd3e75a3d8075d0605b86cb93df6555d15a113dcbad1679dac7a4d",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_1/scratch/scratch_31adaf00/arc_data.json",
+        "sha256": "423c9f79b05b04b46f48d3ec9a7bf2bf940176dca442739c5269820ff06e1028",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_006_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_2",
+      "task_id": "31adaf00",
+      "records_sha256": "2734894c049959abfd6d0f08cec8ecec2c5b14114fd022ddb8a80ddd207057d1",
+      "prompt_sha256": "5c9f68273fd56ff4a0069cf02b5ff4c6016a08a39fe494265afa70f4aa197c32",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "a6581e28f8789fd3a9818e314a0031490bcfd72e2f4bcd70e70fb6392737d007",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_2/scratch/scratch_31adaf00/arc_data.json",
+        "sha256": "423c9f79b05b04b46f48d3ec9a7bf2bf940176dca442739c5269820ff06e1028",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_006_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_3",
+      "task_id": "31adaf00",
+      "records_sha256": "5c4c5296b91af878c83b7a0b27e645fe074965c13d4fa87c0c6a2ef9bc890842",
+      "prompt_sha256": "5c9f68273fd56ff4a0069cf02b5ff4c6016a08a39fe494265afa70f4aa197c32",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "cf0185342480544c4dd89caec4bb4c0035e7d78ac7458a499bb6a1aa2cb2df4c",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_006/episode_3/scratch/scratch_31adaf00/arc_data.json",
+        "sha256": "423c9f79b05b04b46f48d3ec9a7bf2bf940176dca442739c5269820ff06e1028",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_006_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_0",
+      "task_id": "2c181942",
+      "records_sha256": "8daf5eaf388c2604f7e9d3c86692bf8f1db97075daa4f139511ebdd8d8ed3ed5",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "b8aa3868153ff404354900a88bf1b8ce801de219319a4efe7e2af9010e98bcca",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_0/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_1",
+      "task_id": "2c181942",
+      "records_sha256": "cf5649b6d51e88251111fe8195aef4b0039c08a7a2c0ecbd77e9cb1686829084",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "98661df9d3548088abf801c088c3400ba36565709554f50093a58266662a396e",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_1/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_2",
+      "task_id": "2c181942",
+      "records_sha256": "268163db3b13d4f00ec0237072de078d17919aaf2e9fa79daa00276402d704aa",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "188e7984a888ac766c1264d6366c964ead235990db49b0ca5baa249545279ba4",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_2/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_3",
+      "task_id": "2c181942",
+      "records_sha256": "7a55a5ea8834a8015f5a4f999795c00fd83120fa1a79350db6128b55849d7d69",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "6c7102967103af0a344c9ac3e5dff0e8afab70827b904ebc777c18a9b083bf0a",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_3/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_4",
+      "task_id": "2c181942",
+      "records_sha256": "572df00660747d87c6784f40af37c7d3496a2d55719a1f7bfc3e079023f5c38c",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_4/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "9a43161a788aaacfa71f15923207cb42a9cc8aac3265d498f187b8c0db01df23",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_4/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_4.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_5",
+      "task_id": "2c181942",
+      "records_sha256": "10cc74d07183f38bc5e25a0bba7d587ec5990164e203e123d7deab0c837330be",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_5/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "8b7a3661639d965e8396a7a8f475de764be03948e95f06c661aa1bb03001bf89",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_5/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_5.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_6",
+      "task_id": "2c181942",
+      "records_sha256": "a260db78693167bdc3c39104f07c84480c9fd5bf0639a6b8269c21859372fb44",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_6/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "a90c1520b13d5ec7165c116b0df0e5b62b57263e8f6f0770fa4660e680a0c2b6",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_6/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_6.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_7",
+      "task_id": "2c181942",
+      "records_sha256": "ee3967f997576f740353bd13e6e4ed540bb855ae2392eb3da6e8017bb93e7cd4",
+      "prompt_sha256": "b6d4331514ac04562406c5f399d1797ac15d30b270b182a755864330d0ce342f",
+      "training_pairs": 3,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_7/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "4eeff1d5bd0504fd70d7c722c996eeffb0ab106c979e2b5a9b81230b4d364ceb",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_007/episode_7/scratch/scratch_2c181942/arc_data.json",
+        "sha256": "bdd4a44b9b4ac41ddbc4e366a6810e40506a780b4740cfe302567f2c5fb9bba2",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_007_episode_7.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_0",
+      "task_id": "ac3e2b04",
+      "records_sha256": "ac05497826483e87f7c219ec7d7790fabffe2d47d915464a265b8f1f9ad2e16a",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "3da8d88915a6e58bc0fec44ef269004d009a09a99a7a94b338b405b27299a951",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_0/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_1",
+      "task_id": "ac3e2b04",
+      "records_sha256": "85d32f933d21f02a9090a3990d0fe9e8c9365976dfb98e83c4acf0cd0ac5b637",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "d2263e51d256ea774d1c4b737732987cccd3aec5d6b946a3aec09c76117c9f16",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_1/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_2",
+      "task_id": "ac3e2b04",
+      "records_sha256": "ceabc3e620a76aa59e6a528b77258bd6ad5f03715f60e968a97c2535ee058206",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "ed2afe8ceeadf2f61d18ffdff62df86cbdf198188842666d5378925e3f7f1cec",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_2/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_3",
+      "task_id": "ac3e2b04",
+      "records_sha256": "2f8bcdf0242023966d7cde20452d1b9ecebbd9970e61a0835b857c1bbcaf8097",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "71c7fa729e115ac8afcd33161ad48278a16345948b6e77206da3b928cccdea63",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_3/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_3.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_4",
+      "task_id": "ac3e2b04",
+      "records_sha256": "675020612075fcde87d80ae3de61b4340724f611d0c5a9ea3d7f3c4197a21957",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_4/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "2afdc19f7031e8445fe2986c7a64b54ad2aca573b69bee9fded2076ff24667d5",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_4/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_4.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_5",
+      "task_id": "ac3e2b04",
+      "records_sha256": "0dc5918844984fb0132648d42abd85566a47acc3c4e2c98a0a92964e7954db01",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_5/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "d39e0e612b08a5ae3e488e131b7fdb4094b4e87b2d7e9f3a4c02e309080571f3",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_5/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_5.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_6",
+      "task_id": "ac3e2b04",
+      "records_sha256": "49c870241ef3be127ce1710fac491169e4f909fd480a29ac923e54866afb1d6b",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_6/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "226e507f4b168e54951c78a6f7664483c074ea35e80b4f81d8430d01ffc20da0",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_6/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_6.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_7",
+      "task_id": "ac3e2b04",
+      "records_sha256": "49c9cb7180a714e32b966b41dd0ff84d0c68b145493ad29275f60fe1b9dc6877",
+      "prompt_sha256": "b78f39bcc07dcb37900d4b119d51531a80b7f7c799753e480f1df19ccad666d3",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 1200.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_7/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "b617733e376dbb3f6d81086159c773f59c0885d8488d797ace0df27fe8aef036",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_008/episode_7/scratch/scratch_ac3e2b04/arc_data.json",
+        "sha256": "1e7823cc29e96b7c9ce365ed14c1de66b603a10af01eda66bd26b01ea97258f5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_008_episode_7.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_0",
+      "task_id": "981571dc",
+      "records_sha256": "061b8306b22d516d30671370d45168f39ec32fde2ca90f4e0e2255d9f5050929",
+      "prompt_sha256": "9b430f4566f789b67d5a93852bea00f54e073c846df32acdb023fa51bb33d06c",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_0/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "de28897bebdcb7c5d27e85638282b523195defde9cff051cbdf28611d2138279",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_0/scratch/scratch_981571dc/arc_data.json",
+        "sha256": "608c903d8810092e23ee1cdab7ba929a667e0f9170094f5ee3ee38d8f0c44ee5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_009_episode_0.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_1",
+      "task_id": "981571dc",
+      "records_sha256": "4ba71d1784386ebd36e06f18a365628449d62af1a472715f922c74aa0f2a8463",
+      "prompt_sha256": "9b430f4566f789b67d5a93852bea00f54e073c846df32acdb023fa51bb33d06c",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": true,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_1/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "1b1f3c9ce8ed632ab7a35e19d695b09ffba0b8a0d474a0daae2361be41b9083c",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_1/scratch/scratch_981571dc/arc_data.json",
+        "sha256": "608c903d8810092e23ee1cdab7ba929a667e0f9170094f5ee3ee38d8f0c44ee5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_009_episode_1.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_2",
+      "task_id": "981571dc",
+      "records_sha256": "bf0d5faa4f3537beb105343099e58c2f9f3346d813fb6a19d819d175794eb7c6",
+      "prompt_sha256": "9b430f4566f789b67d5a93852bea00f54e073c846df32acdb023fa51bb33d06c",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_2/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "8fe42bfb2b3203a04e4d1f7039474ff1db55a90f9ab84aa7aaac1f278b4a432e",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_2/scratch/scratch_981571dc/arc_data.json",
+        "sha256": "608c903d8810092e23ee1cdab7ba929a667e0f9170094f5ee3ee38d8f0c44ee5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_009_episode_2.txt"
+    },
+    {
+      "episode": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_3",
+      "task_id": "981571dc",
+      "records_sha256": "c906ed453b02bcf2ffc877bca867a71283dca8415a62f10afa1a2d0c65931cfb",
+      "prompt_sha256": "9b430f4566f789b67d5a93852bea00f54e073c846df32acdb023fa51bb33d06c",
+      "training_pairs": 4,
+      "query_inputs": 1,
+      "initial_training_input_headings": 0,
+      "initial_training_output_headings": 0,
+      "initial_query_input_headings": 1,
+      "external_context_instruction": true,
+      "source_written": false,
+      "training_verified": false,
+      "settings": {
+        "model_id": "qwen38-nvfp4",
+        "context_size": 65536,
+        "stage_timeout": 600.0,
+        "max_unmodified_solver_steps": 6,
+        "no_write_rescue_disable_thinking": false,
+        "solver_tool_first": true
+      },
+      "initial_capture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_3/capture/000002_post_2e3b96fc12/request.body",
+        "sha256": "fdd2299bcdfd29212935488a79d42c0f4c9ff2440971e144fc315d728648f89e",
+        "model": "qwen38-nvfp4",
+        "matches_saved_prompt": true,
+        "training_input_headings": 0
+      },
+      "fixture": {
+        "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/group_009/episode_3/scratch/scratch_981571dc/arc_data.json",
+        "sha256": "608c903d8810092e23ee1cdab7ba929a667e0f9170094f5ee3ee38d8f0c44ee5",
+        "training_equals_challenge": true,
+        "test_entries": 0
+      },
+      "prompt_file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_training_pair_history_audit_20260924/prompts/group_009_episode_3.txt"
+    }
+  ]
+}

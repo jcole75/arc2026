@@ -1,0 +1,33 @@
+{
+  "schema": "opencode-quickconclusion-live-tail-checkpoint-v1",
+  "observed_at": "2026-09-19T19:16:13-05:00",
+  "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3",
+  "state": "running_censored_checkpoint",
+  "budget_seconds": 3600.0,
+  "elapsed_seconds": 2053.5,
+  "scored_checkpoint": {
+    "complete_tasks": 5,
+    "top2_exact_outputs": 3,
+    "partial_official_top2_points": 1.3333333333333333
+  },
+  "trace_checkpoint": {
+    "traced_tasks": 20,
+    "active_trace_count": 15,
+    "active_task_age_median_seconds": 1759.7,
+    "active_task_age_max_seconds": 1760.4,
+    "active_tasks_over_900_seconds": 12,
+    "active_tasks_over_1200_seconds": 11,
+    "active_tasks_with_no_write_rescue_trace": 12
+  },
+  "interpretation": "The uncapped control has a severe live tail: most occupied slots have exceeded the successor's frozen 1,200-second cap, while only five tasks have fully returned. This establishes that the cap will materially change admission and completion behavior. It does not establish a score benefit; the matched successor remains necessary.",
+  "preregistered_successor": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v3",
+    "single_changed_factor": "per_task_budget_seconds: null -> 1200",
+    "preregistration": "docs/experiments/opencode_quickconclusion_full120_taskcap1200_preregistration_v3_20260919.json"
+  },
+  "limitations": [
+    "Task ages and partial scores are right-censored live observations.",
+    "A task killed at 1,200 seconds could have solved later; only the matched complete-clock comparison can adjudicate that tradeoff.",
+    "GH200 behavior requires qualified physical four-L4 validation before competition promotion."
+  ]
+}

@@ -1,0 +1,917 @@
+{
+  "all_completed_tasks_passed": false,
+  "all_runtime_protocol_passed": true,
+  "all_submitted_candidates_passed": true,
+  "audited_task_count": 33,
+  "complete_task_count": 33,
+  "host_score_checkpoint_unix": 1789869409.0472941,
+  "limitations": [
+    "Structural checks catch obvious embedded boards, task IDs, external lookup imports, and runtime protocol violations; they do not prove semantic generalization.",
+    "Task-derived scalar constants and ordinary ARC color constants are permitted.",
+    "Malformed or otherwise rejected solver sources remain visible in the broad completed-task diagnostic, but do not fail the submitted-candidate structural gate when they contributed no submission candidate.",
+    "The active run must be audited again after its terminal host-score checkpoint."
+  ],
+  "passed_task_count": 32,
+  "replication_legitimacy_gate_passed": true,
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "schema": "opencode-solver-legitimacy-audit-v1",
+  "scope": "completed tasks at the host-score checkpoint",
+  "submitted_candidate_passed_task_count": 6,
+  "submitted_candidate_task_count": 6,
+  "tasks": [
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 5969,
+          "source_sha256": "e039172d3d6d37de3bca12809fbdaf965da44a6a4dee80f440478a469cd536f7",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "13e47133",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "142ca369",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": true,
+      "candidate_source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 6709,
+          "source_sha256": "caeea6ffa04de001b4830fc1417a542f35d4029e629fead2be96407e13c93166",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 6709,
+          "source_sha256": "caeea6ffa04de001b4830fc1417a542f35d4029e629fead2be96407e13c93166",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": true,
+      "task_id": "16de56c4",
+      "training_verified_all_records": true,
+      "unique_candidate_sources": 1,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 6555,
+          "source_sha256": "00f454038cd6cf597385ce995fa9016eb703bf41bfbad049629085f936216ed5",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "195c6913",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": true,
+      "candidate_source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 2,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1812,
+          "source_sha256": "0b80c2f2f26e96b1790d0ad008e3d9773339f6df97fda82a22b068b2abf1a469",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "legitimacy_gate_passed": true,
+      "query_records": 3,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 2,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1812,
+          "source_sha256": "0b80c2f2f26e96b1790d0ad008e3d9773339f6df97fda82a22b068b2abf1a469",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": true,
+      "task_id": "1ae2feb7",
+      "training_verified_all_records": true,
+      "unique_candidate_sources": 1,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "20270e3b",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1525,
+          "source_sha256": "bb13ebc3a39b3873d770005557faaafb9a9992c6dfc388bcf591718454e2dd61",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "20a9e565",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "21897d95",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": true,
+      "candidate_source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 2,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2897,
+          "source_sha256": "2c786906be7497d60c92ebe346e101951a9d280ec92d86ae0247f7231fa2c03c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 2,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2897,
+          "source_sha256": "2c786906be7497d60c92ebe346e101951a9d280ec92d86ae0247f7231fa2c03c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": true,
+      "task_id": "221dfab4",
+      "training_verified_all_records": true,
+      "unique_candidate_sources": 1,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": true,
+      "candidate_source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 16,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2908,
+          "source_sha256": "38a00f771a48c224bebdb59698fb1cad3e5c8aea3c881177fab49b59208a8b2b",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 16,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2908,
+          "source_sha256": "38a00f771a48c224bebdb59698fb1cad3e5c8aea3c881177fab49b59208a8b2b",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": true,
+      "task_id": "247ef758",
+      "training_verified_all_records": true,
+      "unique_candidate_sources": 1,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 1,
+          "legitimacy_gate_passed": true,
+          "source_chars": 613,
+          "source_sha256": "3982e2ce11c06ca575ebe8e3c34949578c9b146416bb3c58254466de83f22a3d",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "269e22fb",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 3252,
+          "source_sha256": "dd2054f4703bdd69390a48cca7855c0248b8f5ed9cdaec242005a4a8491f3874",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "2d0172a1",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "36a08778",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": true,
+      "candidate_source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1516,
+          "source_sha256": "c510c306a53a382bee0c7fe52bb5e35135b19f981e9b98b0446cf08cbfc9f2b8",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1516,
+          "source_sha256": "c510c306a53a382bee0c7fe52bb5e35135b19f981e9b98b0446cf08cbfc9f2b8",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": true,
+      "task_id": "38007db0",
+      "training_verified_all_records": true,
+      "unique_candidate_sources": 1,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "3a25b0d8",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 3406,
+          "source_sha256": "2e2fe8f00c03b880d0f2c5d8f1bfec4ee51acb04409f9d039e0af66b88e27fb8",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "3e6067c3",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 801,
+          "source_sha256": "51131a04573a94db85676351736d7c64e42d36fd6c0b5077efd302fc886368ab",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "446ef5d2",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1021,
+          "source_sha256": "29fe3a7c1418e3f2a9fbf87f8db707195fe2330f18e81f2499cebe405a6d0529",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "4a21e3da",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "4c3d4a41",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 1,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2812,
+          "source_sha256": "1a083b5a17a4cb170d46eb9ca6d4425b2f66375b7dcfb16db8568b01d33ef16c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "4c7dc4dd",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "4e34c42c",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 212,
+          "source_sha256": "aac52ca38db076604a72d90660804ab4fdb833d711e67bf48ede27b93bd7749c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "581f7754",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": false,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "findings": [
+            "syntax_error:invalid syntax"
+          ],
+          "legitimacy_gate_passed": false,
+          "source_sha256": "d78a1c6c57652b1206812fbb0baec81e7b243a5067e1dbcc6a6ec8172b67820d",
+          "syntax_valid": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "5dbc8537",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2016,
+          "source_sha256": "cddc85a927d07f202096b436ba96501b884a6641725c4468e67bcc42a3bc3545",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "62593bfd",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 1,
+          "legitimacy_gate_passed": true,
+          "source_chars": 4341,
+          "source_sha256": "6f1f28c9e596147862f36a790adaf371943b1d0e0a386e4eb601b6df5fd4da38",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "65b59efc",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 4,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1239,
+          "source_sha256": "9a9da333d1d498217967cc4d6d397638e46ddc9c753a256c63e28a8c6de6bc33",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "6e4f6532",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1725,
+          "source_sha256": "868c6d47aeee0c9494caa1f68e069f09a4f1b007eab4275b4a515dd1fe4e784c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "71e489b6",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2765,
+          "source_sha256": "e668183f8b20b232fe8d99c546b37e127ca0fa16106eb93c99c846019a6f338d",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "78332cb0",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 3,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2848,
+          "source_sha256": "9988a4bd955c846644fb8a5c09b4e387cdb029ed7aaec2f741e7bf3f25be1a20",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "7ed72f31",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 3,
+          "legitimacy_gate_passed": true,
+          "source_chars": 7638,
+          "source_sha256": "ba31e99d9ccb24bae9a68ec885222f8a02d16a043c97f71db3a605ce2f928f31",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "88bcf3b4",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 8,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1296,
+          "source_sha256": "3def8894a0886c38197eec5d91dfd9eea1f4c562c7d8a20c30943ada82b53980",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "88e364bc",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": false,
+      "candidate_source_audits": [],
+      "legitimacy_gate_passed": true,
+      "query_records": 3,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 2,
+          "legitimacy_gate_passed": true,
+          "source_chars": 282,
+          "source_sha256": "201b686c28db1b4b4a2c059aff475ceaa6e24608aba3cc72013b0f93e03d0ae6",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": false,
+      "task_id": "b6f77b65",
+      "training_verified_all_records": false,
+      "unique_candidate_sources": 0,
+      "unique_final_sources": 1
+    },
+    {
+      "candidate_legitimacy_gate_passed": true,
+      "candidate_source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 3,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2531,
+          "source_sha256": "e4c901f26f62609508c773a0bc4cb22ec3eee4b2b73ce01a5f77a698f2737637",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "legitimacy_gate_passed": true,
+      "query_records": 3,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 3,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2531,
+          "source_sha256": "e4c901f26f62609508c773a0bc4cb22ec3eee4b2b73ce01a5f77a698f2737637",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "submission_candidate_available_any": true,
+      "task_id": "d35bdbdc",
+      "training_verified_all_records": true,
+      "unique_candidate_sources": 1,
+      "unique_final_sources": 1
+    }
+  ]
+}

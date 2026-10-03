@@ -1,0 +1,25 @@
+{
+  "dispatched_unix": 1789845525.1783247,
+  "preparation_sha256": "7c352b2213e4eec6a3375e56649fe7fe09dd63676c5c6974b9283ad0c1fde77b",
+  "query_labels_deployed": false,
+  "runs": [
+    {
+      "dispatch": "",
+      "observer_unit": "arc-observe-quickconclusion-control-1200-s18.service",
+      "predecessor": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_test_first_seed20260918_20260915_v1",
+      "role": "control",
+      "run_id": "opencode_rlm27_quickconclusion_control_n30_c15_1200_seed18_20260919_v1",
+      "unit": "arc-quickconclusion-control-1200-s18.service"
+    },
+    {
+      "dispatch": "",
+      "observer_unit": "arc-observe-quickconclusion-treatment-1200-s18.service",
+      "predecessor": "opencode_rlm27_quickconclusion_control_n30_c15_1200_seed18_20260919_v1",
+      "role": "treatment",
+      "run_id": "opencode_rlm27_quickconclusion_treatment_n30_c15_1200_seed18_20260919_v1",
+      "unit": "arc-quickconclusion-treatment-1200-s18.service"
+    }
+  ],
+  "schema": "opencode-quick-conclusion-pair-dispatch-v1",
+  "status": "queued_control_then_treatment_not_scored"
+}

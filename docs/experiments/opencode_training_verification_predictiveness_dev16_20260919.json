@@ -1,0 +1,323 @@
+{
+  "generated_unix": 1789833200.5938034,
+  "limits": [
+    "One sequential ON/OFF development pair.",
+    "Arms reuse tasks and are not independent pooled observations.",
+    "Training verification is available during competition, but the query outcomes used to assess predictiveness are host-only."
+  ],
+  "query_labels_visible_to_generation": false,
+  "rows": [
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "135a2760",
+      "task_seconds": 1389.22,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 2,
+      "task_id": "13e47133",
+      "task_seconds": 1588.88,
+      "test_task_solved": true,
+      "top2_hits": 2,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "25d8a9c8",
+      "task_seconds": 61.05,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "48634b99",
+      "task_seconds": 615.33,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "4df5b0ae",
+      "task_seconds": 318.7,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "62c24649",
+      "task_seconds": 67.9,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "6ecd11f4",
+      "task_seconds": 376.31,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "780d0b14",
+      "task_seconds": 150.18,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "7b6016b9",
+      "task_seconds": 97.99,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "800d221b",
+      "task_seconds": 793.24,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "855e0971",
+      "task_seconds": 149.05,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "a395ee82",
+      "task_seconds": 618.46,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "afe3afe9",
+      "task_seconds": 1084.86,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "d59b0160",
+      "task_seconds": 2006.51,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "e9bb6954",
+      "task_seconds": 261.61,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_on",
+      "query_count": 1,
+      "task_id": "fc7cae8d",
+      "task_seconds": 962.91,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "135a2760",
+      "task_seconds": 109.24,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 2,
+      "task_id": "13e47133",
+      "task_seconds": 1035.01,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "25d8a9c8",
+      "task_seconds": 68.26,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "48634b99",
+      "task_seconds": 707.48,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "4df5b0ae",
+      "task_seconds": 719.24,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "62c24649",
+      "task_seconds": 65.75,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "6ecd11f4",
+      "task_seconds": 303.36,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "780d0b14",
+      "task_seconds": 145.78,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "7b6016b9",
+      "task_seconds": 159.72,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "800d221b",
+      "task_seconds": 304.56,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "855e0971",
+      "task_seconds": 164.26,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "a395ee82",
+      "task_seconds": 244.19,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "afe3afe9",
+      "task_seconds": 553.01,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "d59b0160",
+      "task_seconds": 109.14,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "e9bb6954",
+      "task_seconds": 380.04,
+      "test_task_solved": true,
+      "top2_hits": 1,
+      "training_verified": true
+    },
+    {
+      "arm": "repair_off",
+      "query_count": 1,
+      "task_id": "fc7cae8d",
+      "task_seconds": 121.02,
+      "test_task_solved": false,
+      "top2_hits": 0,
+      "training_verified": false
+    }
+  ],
+  "schema": "opencode-training-verification-predictiveness-dev16-v1",
+  "source_result": "docs/experiments/opencode_first_candidate_repair_dev16_pair_result_20260919.json",
+  "source_result_sha256": "2df10da7b9ff6c3dc34cb5a8c932b9cd46b40c11b2341b083de9ca7394cbc01c",
+  "status": "terminal_retrospective_host_analysis",
+  "summaries": {
+    "repair_off": {
+      "fisher_greater_p": 0.00012487512487512488,
+      "unverified_failed": 10,
+      "unverified_solve_rate": 0.0,
+      "unverified_solved": 0,
+      "verified_failed": 0,
+      "verified_solve_rate": 1.0,
+      "verified_solved": 6
+    },
+    "repair_on": {
+      "fisher_greater_p": 0.25,
+      "unverified_failed": 1,
+      "unverified_solve_rate": 0.0,
+      "unverified_solved": 0,
+      "verified_failed": 3,
+      "verified_solve_rate": 0.8,
+      "verified_solved": 12
+    }
+  }
+}

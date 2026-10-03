@@ -1,0 +1,71 @@
+{
+  "run_id": "arc2_rlvr_harness_dense_r27_20260922",
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922",
+  "observed_unix": 1790092156.7400553,
+  "service": "ActiveState=active\nSubState=running",
+  "gpu": "39 %, 79893 MiB, 282.30 W",
+  "recovery": {
+    "valid_siblings": 3,
+    "rewards": [
+      0.42262194029678246,
+      -0.0614288330078125,
+      0.4307336209088387
+    ],
+    "used_for_update": true,
+    "recovered_group": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/work/smoke/group_000/GROUP.json"
+  },
+  "smoke": {
+    "phase": "updating",
+    "completed_updates": 63,
+    "group": 0
+  },
+  "campaign": null,
+  "backend_audit": {
+    "tokens": 60353,
+    "mean_abs": 0.00981595553457737,
+    "p99_abs": 0.12133997678756714,
+    "max_abs": 2.1167683601379395,
+    "max_positive": 0.571387529373169,
+    "min_signed": -2.1167683601379395,
+    "signed_mean": -0.00027353057521395385,
+    "fraction_upper_capped": 0.0,
+    "fraction_abs_gt_one": 3.3138370781671256e-05,
+    "correction": "token importance sampling, upper cap 2",
+    "gradient_selection": {
+      "method": "causally exact generated-prefix gradient bound",
+      "max_sequence_tokens": 20000,
+      "total_requests": 24,
+      "selected_requests": 23,
+      "skipped_requests": 1,
+      "rollout_tokens": 60353,
+      "selected_tokens": 26780,
+      "selected_fraction": 0.44372276440276376,
+      "selected_tokens_by_episode": [
+        10746,
+        7143,
+        8891
+      ]
+    },
+    "usable_with_correction": true
+  },
+  "checkpoint64": null,
+  "bundle_manifest_sha256": "99e3ca54bd4f3a49fff187598dbba8dd9656d6b3e5a7025b537bcc3f87a9c69f",
+  "reward_parser_patch": {
+    "patched_unix": 1790092083.3641682,
+    "phase": "after_recovery_frozen_before_fresh_collection",
+    "file": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r27_20260922/bundle/rlvr/rlvr_harness_reward.py",
+    "before_sha256": "a98812e6b6febbbd81ae0532258e919678eebe8b19bf042c23f084a64459ae6e",
+    "after_sha256": "a0c02fffd04308aac456bd7ef0d43788a491240b9b57f0cd8ba94e60c772e42a",
+    "reason": "exception strings cannot spoof mismatch accuracy; recovery GROUP remains immutable"
+  },
+  "local_verification": {
+    "arc2_tests_passed": 41,
+    "dashboard_tests_passed": 4,
+    "arc3_tests_passed": 8,
+    "dashboard_live_api_verified": true,
+    "chart_missing_data_execution_verified": true
+  },
+  "predecessor": "arc2_rlvr_harness_dense_r26_20260922",
+  "target_total_updates": 74,
+  "dispatched_unix": 1790091140
+}

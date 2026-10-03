@@ -1,0 +1,19 @@
+{
+  "bundle_files_verified": 33,
+  "checks": {
+    "all_code_cells_compile": true,
+    "embedded_bundle_manifest_verified": true,
+    "hidden_submission_candidate_false": true,
+    "policy_is_promoted_quickconclusion_baseline": true,
+    "public_l4_validation_enabled": true,
+    "public_l4_validation_mode_present": true,
+    "visible_execution_gate_allows_validation": true,
+    "visible_internal_budget_seconds_is_7200": true
+  },
+  "notebook": "notebooks/arc2026-nvarc93k-nvfp4-opencode-quickconclusion-l4-public-validation-20260919.ipynb",
+  "notebook_sha256": "86781ebebbcae1cf88fd86f8f1bf0000dc1ad864e3294a1e2e75a3df87feb8dc",
+  "policy": "NVARC93K plus multi-test-first promoted quick-conclusion step-6 OpenCode residual",
+  "purpose": "Physical four-L4 visible-public runtime and host-scoring validation; not a hidden submission candidate.",
+  "run_id": "nvarc93k_nvfp4_opencode_quickconclusion_l4_public_validation_20260919",
+  "status": "locally_validated_awaiting_next_daily_l4_budget"
+}

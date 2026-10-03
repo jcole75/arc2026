@@ -1,3 +1,182 @@
+# Current operating amendment: productive prompt selection, then valid RL (2026-09-24)
+
+The user explicitly authorized proceeding with prompt selection by greatest exact
+outputs per fully charged hour, an optional second-answer phase that Kaggle can
+skip, and then fresh legitimate RL. The earlier blanket hold on automatic
+successors is revoked. Keep the GH200 working on justified bounded experiments;
+prepare successors while the current job runs, verify ownership and actual model
+requests/GPU computation, and repair failures promptly. Do not run duplicate or
+utilization-only jobs. The scheduled supervisor now checks every ten minutes.
+
+R57 is the new board-only prompt test at
+`/lambda/nfs/east-3/arc2026-drm/runs/arc2_prompt_boards_r57_20260924`.
+Its one new arm puts complete training input/output grids in the initial prompt.
+It reuses R56's independently accepted unmodified-base arm (9/50) as the external
+control after checksum, policy, server-command and actual-request compatibility
+checks. This is explicitly a reused sequential control, not a new replication.
+All other prompts, REPL tools, sampling, compaction, thinking rescue, queue and
+one-hour clock are fixed. The date is pinned to the reference base's September24
+date. R56's original failed pair receipt remains untouched. No adapter is applied
+to R57 efficacy requests; the same export is merely loaded to match serving.
+
+Test a second **executable** answer as a separate treatment, not silently inside
+R57. Make it opt-in and fully skippable for Kaggle. Preserve the first candidate,
+use training-only feedback, keep query labels and execution host-side, and charge
+both phases inside the same deadline. Measure whether extra exact top2 outputs
+justify its time cost. Record skipped and failed second phases as well as successes.
+
+R57 finished: inline6/50 versus reused external9/50 in about one charged hour
+each, all outputs actually attempted. External presentation is retained for the
+next bounded test. R58 stopped before holdout on a scheduler-metadata audit
+defect; original evidence is preserved. R59 repairs that audit only, passed the
+fresh native two-phase gate, and is evaluating the optional executable answer.
+See `arc2_prompt_boards_r57_result_20260924.md` and
+`arc2_second_answer_r59_20260924.md` for evidence and the single-seed caveat.
+
+After choosing the measured prompt/answer policy, start fresh from pristine
+weights with a new optimizer and immutable presentation contract. First require
+one real finite full-context update, then prove that the resulting nonzero adapter
+changes served logits and is the model used in the **next** rollout. Keep native
+tool/solver, exact sampling/backend replay, host-only labels, independent reward
+verification and full65K connected-gradient gates. Do not resume R29's invalid
+campaign. Run at most eight pilot updates, then fresh matched base/trained
+holdout30 evaluation before considering any long continuation. Use
+host_verified_outputs_v2 and the balanced eligible curriculum outside holdout30.
+The runtime monitor must advance this sequence without another permission pause
+for already authorized bounded work, and must preserve every failed receipt.
+
+# Historical operating amendment: prompt history and serving audit (2026-09-24)
+
+This section supersedes the operating state and continuation instructions below.
+R56 finished both frozen arms at September 24 01:50 UTC: checkpoint74 scored
+4/50 and the fresh base 9/50, with active trained weights and all outputs attempted.
+The final strict comparison check failed on the automatic calendar date changing
+at midnight; instructions, task prompts and tools otherwise matched. See the
+[final result and post-run review](arc2_rlvr_corrected_checkpoint74_r56_result_20260924.md).
+Preserve its failed controller receipt and completed arm scores. No GPU job is
+running. The local next-bundle repair fixes one system date for both arms and
+passed CPU replay; it has not been used for a new GPU experiment.
+
+Hold new RL training and automatic successors while the prompt-policy decision
+is resolved. The [training-pair history audit](arc2_training_pair_history_audit_20260924.md)
+confirms full-inline and successive-reveal experiments, the September 7 move to
+external context, and external initial prompts in all 64 R29 episodes. Complete
+training pairs were available in every workspace; availability is not an
+initial-prompt guarantee. Earlier audits were too narrow. The September 8 bundled
+RLM comparison improved eventual accuracy but failed its speed/score gate; the
+September 19 dedicated inline comparison was cancelled. No clean presentation
+comparison establishes which should be the future RL policy. Do not silently
+promote a prompt change or infer that prompt omission alone invalidates weights.
+
+The [historical namespace audit](arc2_rlvr_lora_namespace_history_audit_20260924.md)
+independently confirms that R29 rollout adapters were not active. R31/R32/R48/R49/
+R50 are not valid base-versus-checkpoint efficacy comparisons. Preserve raw
+outcomes, adapters and optimizers, but do not resume R29 as verified on-policy
+training. R53's unadapted model comparison is unaffected. Any eventual new pilot
+requires an explicit presentation contract checked against actual HTTP requests,
+corrected adapter activation, and the existing full-gradient, reward, isolation
+and real-update gates. Keep holdout30 as the main public evaluation panel and
+exclude it from RL. No new GPU experiment was dispatched for this audit.
+
+# Historical amendment: reliable harness RL and model selection (2026-09-23)
+
+This amendment supersedes the historical campaign instructions below. The
+September 19–22 notes are retained as history, not runnable current policy.
+
+The objective remains exact correct outputs per startup-through-cleanup hour
+under the intended competition harness. The authorized candidates are the
+preserved Qwen3.8-27B checkpoint74, Qwen3.5-9B and Qwen3.6-35B-A3B. No current
+comparison establishes a winning candidate or justifies a long new RL run.
+
+The September 23 audit found two decision-changing defects. vLLM 0.19.0
+swallowed tool calls in 23/65 R41 rollout requests and 32/81 observed R43 base requests
+inside reasoning. R43 is invalidated; R41 is quarantined and must not be
+continued. Separately, the frozen evaluator silently reduced no-write rescue
+to zero. R31/R32 executed zero rescues across 132 returned output rows. Their
+scores describe that restricted policy, not the requested rescue-enabled one;
+the previous decision to abandon 27B based on those comparisons is provisional.
+
+1. Main efficacy and model-selection decisions use the **existing public
+   holdout30**: 30 official ARC2 evaluation tasks, 50 query outputs, no official
+   training tasks. The user explicitly chose it instead of reserving another
+   development panel. It remains excluded from RL training. Repeated use to
+   guide experiments makes it development evidence, not an untouched final test.
+   Official training tasks are used only for quick sanity checks in evaluation;
+   they remain useful and eligible for the RL curriculum.
+2. R48 completed its 27B NVFP4 base/checkpoint74 holdout30 comparison at
+   **1/50 versus 6/50** exact outputs (1.25 versus 7.40 correct/hour), with all
+   receipts returned. A further budget defect stranded unused primary time
+   after early stopping. R49 completed the repaired comparison at **7/50 base
+   versus 6/50 checkpoint74** (6.86 versus 5.88 correct/hour), four gained
+   and five lost. R50 now tests the historical first-candidate rescue and
+   thinking-repair sequence explicitly, holding all other R49 settings fixed:
+   same seed, prompts, model, c15 rolling queue, multiple-test-first order and
+   one-hour maximum per arm. This is a bounded evaluation-only ablation, not
+   a general rescue-policy promotion or a training restart. See the
+   [R49 result and R50 launch](arc2_rlvr_rescue_reclaim_r49_result_20260923.md).
+   Preserve the exact verified R29
+   step74 adapter and native tool capture. The user's question about inline
+   training pairs was an assessment request; no prompt switch is authorized
+   by that question and R49 retains the original prompts.
+   The subsequent [evaluation-process review](arc2_rlvr_evaluation_process_review_20260923.md)
+   distinguishes the historical 18/43 record, the all-multi 15/63 runs and
+   the later capped 11-output run. The first two used no separate task cap;
+   do not infer that restoring the later 1,200-second cap recovers the best
+   policy. R49 also differs in effective compaction and quick-conclusion
+   instructions; rescue thinking is a later requested change. R49 finished
+   unchanged; R50 varies only the explicitly recorded rescue workflow. Establish
+   an explicit effective-policy reference before using these results
+   for long training or model abandonment. Preserve current holdout30 policy.
+   The [historical prompt audit](arc2_historical_prompt_audit_20260923.md)
+   verifies SWE differs only by date and identifies a coupled workflow change:
+   thinking-enabled rescue disables first-candidate capture and thus the
+   separate thinking-repair stage. Tasks on that historical path contributed
+   11/18 and 9/15 correct outputs. Treat this as a priority for a separately
+   identified matched comparison, not proof of causation or authorization to
+   alter the current run. Initial quick-conclusion and compaction changes are
+   separate variables; no automatic inline-training switch follows this audit.
+   A further local deadline repair distinguishes the original configured
+   allowance from a scheduler-clamped sub-minute remainder. R49 emitted eight
+   base and six trained task errors at this boundary; administrative receipts
+   are not complete execution coverage. The repair passed 22 budget/contract
+   and 126 evaluator integration tests but is not in frozen R50; explicitly
+   record it in the next new bundle, without mutating current runs.
+   R45/R46 mixed-panel scores are sanity diagnostics. R46 base finished 24/33;
+   its trained arm was interrupted for the panel change. R47 was abandoned in
+   server startup with zero model requests after the user's correction. Never
+   splice their outputs into R48 or restart the superseded runs.
+3. New runs use `dataset_holdout30_v3` under the original GH200 setup root,
+   explicitly set by `ARC2_RLVR_DATASET_PATH`, and record its checksum. It
+   preserves exactly the original holdout30 IDs and host-only query labels.
+   The RL pool includes **1,000 official training + 90 public evaluation tasks**,
+   all sizes; there is no extra dev32 or sanity-set reservation. Historical RL
+   receipt and exact visible-duplicate checks found no holdout exposure. Keep
+   broad source/size-balanced training and report failed/skipped admissions.
+   Choose continued 27B versus pristine 9B/35B work using matched holdout30
+   correct outputs/hour, exact-output coverage, errors and paired gains/losses.
+   For a 9B pilot, start from pristine R38, pass one fresh corrected real update,
+   then at most eight updates before a fresh matched holdout30 comparison.
+   Never use quarantined R41 or the synthetic-updated capacity adapter.
+4. New training uses the explicitly versioned host_verified_outputs_v2 reward:
+   exact query-output count dominates weaker training-fit shaping, token cost
+   is bounded and only applies to successful query outputs, and length-only
+   failed groups cannot update. Reward query labels belong only to the eligible
+   RL training corpus and remain host-only. Holdout30 remains excluded from RL training; no additional panel is reserved.
+5. Require complete 65,536-token action gradients, unchanged accepted Torch
+   segmented recurrence, model-gradient parity, exact sampling/token capture,
+   effective rescue settings, finite adapter/optimizer identity and actual
+   tool execution. The historical 20K prefix-gradient exception is prohibited.
+6. Keep the GH200 productively occupied through the existing 30-minute
+   supervisor and immediate gated successors, without duplicate workloads.
+   Do not restart R27/R28, rent GPUs, use Kaggle or start ARC3 RL automatically.
+
+Detailed findings, fixes, evidence and further efficiency work:
+[September 23 audit](arc2_rlvr_direction_and_implementation_audit_20260923.md).
+The application goal remains paused; this amendment updates the documented
+research direction and existing authorized heartbeat, not its application state.
+
+---
+
 # Goal: adapt Qwen-27B to the ARC OpenCode harness with verifier-guided RL
 
 Improve the deployed Qwen-27B OpenCode policy's exact ARC-AGI-2 top-2 outputs
@@ -395,6 +574,20 @@ the RL checkpoints.
    until the 12-update campaign is terminal. The receipt is
    `docs/experiments/arc2_rlvr_harness_dense_r16_update8_audit_20260920.json`.
    These remain mechanism milestones, not accuracy claims.
+   Dense r17 later reached verified update 38, then failed closed while applying
+   proposed update 39 from group 49.  Its backend audit covered 44,242 tokens
+   with mean absolute logprob drift 0.00792 and p99 0.11674, but one rare token
+   had absolute drift 3.10254, exceeding the frozen maximum-2.0 bounded-tail
+   contract.  No update-39 adapter or optimizer was accepted.  Preserve r17
+   and its rejected group unchanged.  Recovery r18 starts from r17's last
+   verified update-38 adapter and optimizer, excludes every task used by r16,
+   r17 smoke, and r17 campaign, and draws a fresh seeded curriculum for the
+   remaining 10 verified updates through cumulative update 48.  Its user unit
+   is `arc-rlvr-harness-dense-r18-20260921.service`; its campaign root is
+   `/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r18_20260921/work/campaign`.
+   The recovery was verified collecting a fresh task with the update-38 policy
+   while the vLLM engine owned the GH200 at approximately 83 GiB and 90% GPU
+   utilization.  Do not loosen the backend gate or reuse failed group 49.
 3. Snapshot checkpoints 4, 8, and 12.  Compare each with the frozen base using
    identical current-harness settings, matched seeds, one monotonic
    startup-through-cleanup clock, and a task-disjoint development panel.  Track
@@ -457,3 +650,42 @@ Success requires a reproducible, legitimacy-audited gain in matched disjoint
 exact outputs per charged hour, no material official-score regression, a
 frozen holdout confirmation, and credible four-L4 runtime/deployment evidence.
 Do not promote from reward curves or training-pool results alone.
+
+
+### Recovery after the update-45 backend audit failure
+
+Dense r18 reached and verified cumulative update 44. The proposed update 45 was rejected closed by the unchanged backend agreement gate: 59,194 audited tokens had mean absolute drift 0.00924 and p99 drift 0.11732, but one token reached 2.46332, above the fixed 2.0 maximum. No update 45 was accepted. Preserve r18 and its rejected group 12 unchanged as audit evidence.
+
+Continue as immutable dense r19 from the verified update-44 adapter and optimizer, with a fresh seed and all r16, r17, and r18 task campaigns excluded. Target four new accepted updates through cumulative update 48. Do not loosen the backend gate and do not reuse the rejected r18 group 12.
+
+
+### Recovery after the proposed update-47 backend audit failure
+
+Dense r19 reached verified update 46. Proposed update 47 was rejected closed because one of 83,492 audited tokens had absolute backend logprob drift 4.28619, above the unchanged 2.0 maximum; mean absolute drift was 0.00919 and p99 was 0.11712. No update 47 was accepted. Preserve r19 group 5 and the rejected update directory unchanged.
+
+Dense r22 resumes from the verified update-46 adapter and optimizer with fresh seed 20260925, excludes all prior r16-r19 task campaigns, and targets exactly two new verified updates through cumulative update 48. Its frozen continuation wrapper changes only the campaign minimum from four requested updates to one so the final two updates can run; the RL algorithm and backend agreement gate remain unchanged. r20 and r21 are setup-only failures with no model rollout.
+
+
+### Terminal update 48 and matched checkpoint-48 screen
+
+Dense r22 completed cumulative verified update 48 and exited cleanly. The final adapter is `arc2_rlvr_harness_dense_r22_20260921/work/campaign/update_048/policy_adapter`; it is not promoted from training diagnostics. A matched, task-disjoint development dev8 screen is running under `arc-rlvr-harness-dense-r22-dev8-checkpoint48-20260921.service`, comparing the frozen base with checkpoint 48 on one shared startup-through-cleanup clock. Both arms use the same frozen panel, seed, current harness, four-task concurrency, and host-only query scoring. Decide from the terminal matched result, not the training curves.
+
+
+### Checkpoint-48 matched evaluation decision
+
+The terminal matched dev8 evaluation tied: base and checkpoint 48 each scored 4/8 exact top-1 and 4/8 exact top-2. Checkpoint 48 used 539,747 total tokens versus 466,748 for base (+15.6%) and its arm completed in 1550.4s versus 1035.3s (+49.7%). The solved-task sets changed by one task in each direction, providing no accuracy gain. The promotion gate failed: stop this RL recipe and do not spend the frozen holdout30 confirmation. See `docs/experiments/arc2_rlvr_harness_checkpoint48_dev8_result_20260921.json` and `.md`.
+
+## September 22: broaden curriculum after checkpoint 62
+
+The user directed that the previous 150–1400 visible-cell run be treated as
+initial curriculum only. R26 is queued automatically after R25 checkpoint62,
+with adapter and optimizer continuity, targeting 12 additional verified updates
+(up to74) within80 groups. No visible-size exclusions. Sample40 official
+evaluation and40 official training tasks, alternating sources and cycling
+through source-specific size quartiles. Holdout30 and dev32 remain excluded;
+all prior consumed tasks and possible remaining R25 tasks are excluded.
+Frozen selection: `arc2_rlvr_broad_curriculum_r26_20260922.json`.
+Keep reward, four siblings,600-second rollout budget, and20k gradient bound
+unchanged for this first curriculum comparison. Report skipped/invalid groups
+by source and size: balanced admissions do not guarantee balanced successful
+updates. Evaluate broader-task generalization before claiming improvement.

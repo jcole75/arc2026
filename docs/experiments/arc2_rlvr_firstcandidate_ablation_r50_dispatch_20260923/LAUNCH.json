@@ -1,0 +1,39 @@
+{
+  "service": "arc2-rlvr-firstcandidate-ablation-r50-20260923.service",
+  "started_unix": 1790185776.7848532,
+  "command": [
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+    "-u",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/bundle/rlvr/run_rlvr_matched_dev32_20260922.py",
+    "--bundle",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/bundle",
+    "--output",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32",
+    "--adapter",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/update_074/policy_adapter",
+    "--seconds",
+    "3600",
+    "--seed",
+    "2026092301",
+    "--arm-order",
+    "base-first",
+    "--rescue-policy",
+    "historical-first-candidate"
+  ],
+  "dataset_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/dataset_holdout30_v3",
+  "preflight": {
+    "status": "PASS",
+    "parent_complete": true,
+    "native_tool_integrity": true,
+    "changed_bundle_files": [
+      "rlvr/run_rlvr_matched_dev32_20260922.py"
+    ],
+    "bundle_manifest_sha256": "c82d5b309d09c4ac568736398bd2a14b3b8b007ed2dcb5dbb04dd03e810cff55",
+    "dataset_manifest_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+    "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+    "scheduler_contract": "PASS",
+    "gpu_idle": true,
+    "rescue_policy": "historical-first-candidate",
+    "scope": "Evaluation-only ablation under existing bounded research authorization; no general-policy promotion and no optimizer update."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "arc2-rlvr-harness-checkpoint48-dev8-dispatch-v1",
+  "dispatched_utc": "2026-09-21T16:17:23Z",
+  "dispatched_unix": 1790007443.3434777,
+  "host": "ubuntu@192.222.56.189",
+  "unit": "arc-rlvr-harness-dense-r22-dev8-checkpoint48-20260921.service",
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_dev8_checkpoint48_20260921",
+  "campaign_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_20260921/work/campaign",
+  "comparison": [
+    "base",
+    "checkpoint_48"
+  ],
+  "panel": "frozen task-disjoint development dev8",
+  "task_count": 8,
+  "concurrency_per_arm": 4,
+  "total_concurrency": 8,
+  "shared_clock": true,
+  "query_labels_visible_to_generation": false,
+  "promotion_claim": false
+}

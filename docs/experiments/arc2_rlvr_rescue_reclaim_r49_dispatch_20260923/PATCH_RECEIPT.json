@@ -1,0 +1,21 @@
+{
+  "parent": "arc2_rlvr_holdout30_r48_20260923",
+  "changes": [
+    {
+      "path": "harness/scripts/run_nvarc_opencode_fallback.py",
+      "before_sha256": "10366d61845956165f8ecd23be27c98843834af1e2a4202c88a082f5b150bda7",
+      "after_sha256": "14ce4d9689a8b97b6a53abb1d4cbd4806e6a58073ea50cc37281b9bbcd5b49a2"
+    },
+    {
+      "path": "harness/scripts/eval_opencode_precommit_reconcile_arc2.py",
+      "before_sha256": "ed49ec70b00b9afa8cb07b5bfdbdb8e21021bc7deca10b0d04d3a071de8a1223",
+      "after_sha256": "d4e4724dc3a9204662625b3f982bc84b3e4fcb16cc99e5720be00894d1d50c20"
+    },
+    {
+      "path": "rlvr/rlvr_harness_contract.py",
+      "before_sha256": "ce70751011cd3a6b32a146ee5737b5736af4ab69c23fced35ea40872bd02df1e",
+      "after_sha256": "30c599ee07b83b5311b12bc553faa39dbcc62433112ad8bee9b3ee17fa549257"
+    }
+  ],
+  "policy_change": "Rescue reclaims unused primary-stage time within the original task/global deadline; no prompt change"
+}

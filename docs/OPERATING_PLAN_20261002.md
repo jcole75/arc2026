@@ -1,0 +1,79 @@
+# Operating plan from 2026-10-02 (delegated program)
+
+Mandate (user, 2026-10-02 evening): run submissions and research; one submission per day; GH200 allocated by
+evidence; Kaggle L4x4 visible runs ≤ 2 h/day; remaining vast.ai credit (~$13) only; document everything;
+notebooks self-contained for open-source release; gather intelligence (Kaggle discussions/code, papers, x.com).
+
+## Position (2026-10-02)
+
+- Best public 30.14 (Sep 8, Qwen93k + DRM ensemble); NVARC-family reruns 27–32; gold line ~34–38.
+- Levers with evidence: (1) a fallback that fills NVARC's empty slots in the ~4 h residual: direct prompting
+  (9–12/50 on holdout30 per 2 h on 4x4090, ~+2–3 LB points ceiling) or the agent with the 64k cap fix;
+  (2) a stronger primary: the 27B NVARC-style continuation (segment-1 eval running), or NVARC at more TTT
+  items if L4 time allows; (3) DRM cohort clustering (free on Kaggle, within noise locally).
+- Dead ends recorded: low reasoning effort; larger agent context alone; fp8 KV; skill library/retrieval.
+
+## Daily cadence (Central time)
+
+- Morning: read overnight results (watchers), update the ledger, choose the day's candidate, build/push by
+  early afternoon so a trimmed canary (≤ 40 min) can run and be inspected; submit by ~5 pm with margin
+  before the 7 pm reset. Late-day fallback: resubmit the best known version for a fresh draw.
+- Submission watcher per submission (`work/submission_watch/`), polling from T+10 h.
+- Evening: GH200 scheduling for the night; intelligence sweep twice a week (Kaggle discussions, code tab,
+  arcprize.org, x.com/@arcprize), noted in `docs/experiments/intel_*.md`.
+
+## GH200 decision tree
+
+- Segment-1 eval (TTT10/AIRV10 holdout30) result R vs pre5000 = 0/30:
+  - R ≥ 3/30 top-2: continue segments with micro-batch 4 (`driver_from_seg2_mb4.sh` after a 2-step canary);
+    eval after each segment; consider r64 from a new line if the curve flattens.
+  - R ≤ 1/30: stop the 27B continuation; GH200 goes to fallback research (direct-prompt second attempts,
+    100k caps, hole-targeting policies) and NVARC time/accuracy trade-offs (TTT items vs L4 time), plus
+    RFT of the 27B on verified ARCsmith trajectories if the agent returns to the plan.
+  - 2/30: run the pre5000 baseline under the same protocol and one more segment before deciding.
+
+## Candidate queue for submissions
+
+1. Direct-prompt fallback with whatever the v3 canary shows (fix if the phase failed).
+2. Direct fallback + KGMon targeting (holes first, then lowest-KGMon attempt-2 slots) on the v18 machinery.
+3. Agent fallback with the 64k cap proxy (built: `arc2026-nvarc-arcsmith-cap64k-fp8-20261002.ipynb`, bf16 KV).
+4. NVARC TTT items 64 with the direct fallback, if NVARC's L4 timing leaves ≥ 2 h residual.
+5. DRM-cohort-clustered Qwen93k + DRM ensemble (needs the encoder bundled; free on Kaggle).
+
+## State at end of 2026-10-02 (22:20 CDT)
+
+- 27B continuation parked after segment 1 scored 0/50 (full protocol). A 60-step micro-batch-4 speed test is
+  running to quantify the faster recipe; the decision whether to restart (mb4, possibly r64, ~1M examples)
+  is taken in the morning against the GH200's alternative uses.
+- GH200 overnight: direct-prompt ceiling test on holdout30 (xhigh, cap 98,304, 2 attempts, c16,
+  `direct_xhigh_96k_a2_gh200_20261002`), to set the fallback's cap and attempt policy.
+- Kaggle: direct-fallback v4 (newline fix) queued for its canary; it is the leading candidate for the
+  2026-10-03 slot if the canary passes. In parallel, build the original-4B primary with the public recipe
+  (r=256, alpha=32, 16 train augs, 1,200 s task cap, full clock) on the v13 lineage as the next primary.
+- Local 3090: 4-bit segment-1 eval running under a 280 W cap (crash diagnosis: Xid 79 x3, card trains at
+  x8 of x16; reseat/PSU check recommended to the user).
+
+## 2026-10-03 morning plan (written 02:55 CDT)
+
+Overnight findings: GH200 direct prompting at a 96k cap with two attempts scored 18/50 on holdout30
+(NVARC-93k: 11/50; union 23/50); NVARC leaves almost no empty slots, so the value is in replacing its
+attempt 2 on low-confidence items (NVARC a1 + direct a1 as attempt 2 = 16/50 vs 11/50). Built
+`arc2026-nvarc-direct-kgmon-fallback-20261003.ipynb` (v18 base, KGMon fraction 0.30, direct cap 98,304,
+2 attempts, first attempts first) and pushed it as `jcole75/nvarc-direct-kgmon-fallback` v1 for a canary.
+
+Submission order for today's slot (deadline 7:00 pm CDT; submit by ~5 pm):
+1. direct + KGMon notebook, if its canary passes (acceptance report + DIRECT_FINISHED receipt);
+2. else direct holes-only v4, if its canary passes;
+3. else resubmit v13 (29.44) for a fresh NVARC draw.
+Watcher for whichever is submitted. Next build: original-4B primary with the public recipe (r=256, α=32)
+under the same direct+KGMon fallback.
+- 03:35 CDT: `jcole75/nvarc-direct-kgmon-fallback` v1 pushed (Kaggle's limit is 1,000,000 characters of
+  cell source; the agent-only bundle files were dropped in direct mode: 36 cells, 375k chars). Its canary
+  and the holes-only v4 canary are both queued; whichever passes first with a sane DIRECT_FINISHED receipt
+  is today's submission, direct+KGMon preferred.
+- 05:45 CDT: v4 holes-only canary ran the whole chain but every visible request capped at 24,576 tokens
+  (xhigh answers never finish under 32k; L4 ≈ 34 tok/s per stream). Fixes: visible runs use low effort;
+  the runner now sizes late launches to the remaining clock (`--hard-deadline-seconds`,
+  `--stream-tokens-per-second 30`, skips launches that cannot reach 49,152 tokens). KGMon kernel: v1 still
+  queued (4 h in queue, keeps its position), v2 cancelled, v3 (final code) pushed behind it. GH200: direct
+  holdout30 at effort=high (same protocol) to see whether high buys more attempts per L4 hour.

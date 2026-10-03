@@ -1,0 +1,15 @@
+{
+  "observed_unix": 1790172381.1387906,
+  "service": "arc2-rlvr-holdout30-r48-20260923.service",
+  "phase": "evaluating",
+  "arm": "base",
+  "actual_model_requests": 46,
+  "first_request": {
+    "path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_holdout30_r48_20260923/work/dev32/base/capture/000002_post_2e3b96fc12/request.json",
+    "model": "qwen38-nvfp4",
+    "tools": 9,
+    "chat_template_kwargs": null
+  },
+  "gpu": "100 %, 76608 MiB, 606.39 W",
+  "dataset_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/dataset_holdout30_v3"
+}

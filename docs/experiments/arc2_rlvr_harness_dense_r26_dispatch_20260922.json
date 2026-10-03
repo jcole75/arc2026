@@ -1,0 +1,8 @@
+{
+  "run_id": "arc2_rlvr_harness_dense_r26_20260922",
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r26_20260922",
+  "predecessor": "arc2_rlvr_harness_dense_r25_20260922",
+  "target_total_updates": 74,
+  "dispatched_unix": 1790086768.2445252,
+  "status": "running_broad_curriculum"
+}

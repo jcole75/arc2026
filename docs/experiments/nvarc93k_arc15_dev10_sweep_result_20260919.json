@@ -1,0 +1,39 @@
+{
+  "status": "complete",
+  "panel": "ARC-1.5 eval_set_100_hard development task_51-task_60",
+  "denominator": 10,
+  "arms": [
+    {
+      "name": "baseline_train32",
+      "train_augmentations": 32,
+      "top1": 8,
+      "top2": 9,
+      "wall_seconds": 2795.7250814437866,
+      "correct_outputs_per_hour": 11.589122340765988,
+      "run_valid": true,
+      "fallback_result_keys": ["task_57_0"]
+    },
+    {
+      "name": "train16",
+      "train_augmentations": 16,
+      "top1": 7,
+      "top2": 8,
+      "wall_seconds": 2324.0852830410004,
+      "correct_outputs_per_hour": 12.391972106254212,
+      "run_valid": true,
+      "fallback_result_keys": []
+    },
+    {
+      "name": "train64",
+      "train_augmentations": 64,
+      "top1": 7,
+      "top2": 8,
+      "wall_seconds": 3977.598702430725,
+      "correct_outputs_per_hour": 7.240549425561763,
+      "run_valid": true,
+      "fallback_result_keys": []
+    }
+  ],
+  "decision": "run_train8_followup_then_confirm_selected_setting_on_arc2_holdout",
+  "source_results_sha256": "78791f1c4c47e6fc0ed0376433357d02431be9c355fa01504fc3ac97494af1d7"
+}

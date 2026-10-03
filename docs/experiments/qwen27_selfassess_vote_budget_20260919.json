@@ -1,0 +1,370 @@
+{
+  "budgets": [
+    {
+      "ever_solved_auc": 0.5652173913043478,
+      "linear_prompt_tokens_projection_from_32_vote_run": 129508.0,
+      "linear_wall_seconds_projection_from_32_vote_run": 53.658532947301865,
+      "repeated_fast_auc": 0.6047619047619047,
+      "request_count_for_30_tasks": 120,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 4,
+      "top15_task_ids": [
+        "71e489b6",
+        "31f7f899",
+        "38007db0",
+        "45a5af55",
+        "4c3d4a41",
+        "62593bfd",
+        "7b0280bc",
+        "7b5033c1",
+        "a395ee82",
+        "135a2760",
+        "136b0064",
+        "271d71e2",
+        "53fb4810",
+        "58f5dbd5",
+        "7666fa5d"
+      ],
+      "top15_tie_randomized": {
+        "ever_solved_max": 15,
+        "ever_solved_mean": 13.3591,
+        "ever_solved_min": 12,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 3.5453,
+        "repeated_fast_min": 3
+      },
+      "views_per_task": 1.0,
+      "votes_per_task": 4
+    },
+    {
+      "ever_solved_auc": 0.6594202898550725,
+      "linear_prompt_tokens_projection_from_32_vote_run": 259016.0,
+      "linear_wall_seconds_projection_from_32_vote_run": 107.31706589460373,
+      "repeated_fast_auc": 0.5571428571428572,
+      "request_count_for_30_tasks": 240,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 4,
+      "top15_task_ids": [
+        "62593bfd",
+        "31f7f899",
+        "38007db0",
+        "4c3d4a41",
+        "71e489b6",
+        "7b0280bc",
+        "a395ee82",
+        "135a2760",
+        "45a5af55",
+        "53fb4810",
+        "58f5dbd5",
+        "7666fa5d",
+        "7b5033c1",
+        "80a900e0",
+        "c4d067a0"
+      ],
+      "top15_tie_randomized": {
+        "ever_solved_max": 14,
+        "ever_solved_mean": 14.0,
+        "ever_solved_min": 14,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 4.0,
+        "repeated_fast_min": 4
+      },
+      "views_per_task": 2.0,
+      "votes_per_task": 8
+    },
+    {
+      "ever_solved_auc": 0.5942028985507246,
+      "linear_prompt_tokens_projection_from_32_vote_run": 388524.0,
+      "linear_wall_seconds_projection_from_32_vote_run": 160.9755988419056,
+      "repeated_fast_auc": 0.6047619047619047,
+      "request_count_for_30_tasks": 360,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 4,
+      "top15_task_ids": [
+        "62593bfd",
+        "4c3d4a41",
+        "7b0280bc",
+        "a395ee82",
+        "135a2760",
+        "31f7f899",
+        "38007db0",
+        "45a5af55",
+        "53fb4810",
+        "71e489b6",
+        "7b5033c1",
+        "c4d067a0",
+        "271d71e2",
+        "58f5dbd5",
+        "7666fa5d"
+      ],
+      "top15_tie_randomized": {
+        "ever_solved_max": 14,
+        "ever_solved_mean": 14.0,
+        "ever_solved_min": 14,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 4.0,
+        "repeated_fast_min": 4
+      },
+      "views_per_task": 3.0,
+      "votes_per_task": 12
+    },
+    {
+      "ever_solved_auc": 0.572463768115942,
+      "linear_prompt_tokens_projection_from_32_vote_run": 518032.0,
+      "linear_wall_seconds_projection_from_32_vote_run": 214.63413178920746,
+      "repeated_fast_auc": 0.5428571428571428,
+      "request_count_for_30_tasks": 480,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 12,
+      "top15_repeated_fast": 4,
+      "top15_task_ids": [
+        "62593bfd",
+        "a395ee82",
+        "4c3d4a41",
+        "7b0280bc",
+        "c4d067a0",
+        "135a2760",
+        "45a5af55",
+        "7666fa5d",
+        "31f7f899",
+        "38007db0",
+        "53fb4810",
+        "71e489b6",
+        "7b5033c1",
+        "d35bdbdc",
+        "271d71e2"
+      ],
+      "top15_tie_randomized": {
+        "ever_solved_max": 14,
+        "ever_solved_mean": 13.7968,
+        "ever_solved_min": 13,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 4.0,
+        "repeated_fast_min": 4
+      },
+      "views_per_task": 4.0,
+      "votes_per_task": 16
+    },
+    {
+      "ever_solved_auc": 0.5797101449275363,
+      "linear_prompt_tokens_projection_from_32_vote_run": 777048.0,
+      "linear_wall_seconds_projection_from_32_vote_run": 321.9511976838112,
+      "repeated_fast_auc": 0.4142857142857143,
+      "request_count_for_30_tasks": 720,
+      "top15_ever_solved": 13,
+      "top15_overlap_with_full": 13,
+      "top15_repeated_fast": 2,
+      "top15_task_ids": [
+        "62593bfd",
+        "4c3d4a41",
+        "7666fa5d",
+        "7b0280bc",
+        "a395ee82",
+        "7b5033c1",
+        "c4d067a0",
+        "d35bdbdc",
+        "31f7f899",
+        "45a5af55",
+        "135a2760",
+        "136b0064",
+        "71e489b6",
+        "c7f57c3e",
+        "cbebaa4b"
+      ],
+      "top15_tie_randomized": {
+        "ever_solved_max": 13,
+        "ever_solved_mean": 13.0,
+        "ever_solved_min": 13,
+        "repeated_fast_max": 2,
+        "repeated_fast_mean": 2.0,
+        "repeated_fast_min": 2
+      },
+      "views_per_task": 6.0,
+      "votes_per_task": 24
+    },
+    {
+      "ever_solved_auc": 0.6956521739130435,
+      "linear_prompt_tokens_projection_from_32_vote_run": 1036064.0,
+      "linear_wall_seconds_projection_from_32_vote_run": 429.2682635784149,
+      "repeated_fast_auc": 0.46190476190476193,
+      "request_count_for_30_tasks": 960,
+      "top15_ever_solved": 15,
+      "top15_overlap_with_full": 15,
+      "top15_repeated_fast": 2,
+      "top15_task_ids": [
+        "7666fa5d",
+        "4c3d4a41",
+        "62593bfd",
+        "7b5033c1",
+        "c4d067a0",
+        "7b0280bc",
+        "d35bdbdc",
+        "136b0064",
+        "31f7f899",
+        "45a5af55",
+        "80a900e0",
+        "c7f57c3e",
+        "271d71e2",
+        "71e489b6",
+        "a395ee82"
+      ],
+      "top15_tie_randomized": {
+        "ever_solved_max": 15,
+        "ever_solved_mean": 15.0,
+        "ever_solved_min": 15,
+        "repeated_fast_max": 2,
+        "repeated_fast_mean": 2.0,
+        "repeated_fast_min": 2
+      },
+      "views_per_task": 8.0,
+      "votes_per_task": 32
+    }
+  ],
+  "four_vote_by_view": [
+    {
+      "ever_solved_auc": 0.5652173913043478,
+      "repeated_fast_auc": 0.6047619047619047,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 4,
+      "top15_tie_randomized": {
+        "ever_solved_max": 15,
+        "ever_solved_mean": 13.3595,
+        "ever_solved_min": 12,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 3.5447,
+        "repeated_fast_min": 3
+      },
+      "view": "identity",
+      "view_index": 0
+    },
+    {
+      "ever_solved_auc": 0.6521739130434783,
+      "repeated_fast_auc": 0.5380952380952381,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 10,
+      "top15_repeated_fast": 3,
+      "top15_tie_randomized": {
+        "ever_solved_max": 14,
+        "ever_solved_mean": 14.0,
+        "ever_solved_min": 14,
+        "repeated_fast_max": 5,
+        "repeated_fast_mean": 3.1272,
+        "repeated_fast_min": 2
+      },
+      "view": "r90",
+      "view_index": 1
+    },
+    {
+      "ever_solved_auc": 0.39855072463768115,
+      "repeated_fast_auc": 0.6190476190476191,
+      "top15_ever_solved": 13,
+      "top15_overlap_with_full": 10,
+      "top15_repeated_fast": 4,
+      "top15_tie_randomized": {
+        "ever_solved_max": 13,
+        "ever_solved_mean": 13.0,
+        "ever_solved_min": 13,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 3.5005,
+        "repeated_fast_min": 3
+      },
+      "view": "r180",
+      "view_index": 2
+    },
+    {
+      "ever_solved_auc": 0.5072463768115942,
+      "repeated_fast_auc": 0.3904761904761905,
+      "top15_ever_solved": 13,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 2,
+      "top15_tie_randomized": {
+        "ever_solved_max": 13,
+        "ever_solved_mean": 12.8159,
+        "ever_solved_min": 12,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 2.5425,
+        "repeated_fast_min": 2
+      },
+      "view": "r270",
+      "view_index": 3
+    },
+    {
+      "ever_solved_auc": 0.47101449275362317,
+      "repeated_fast_auc": 0.4523809523809524,
+      "top15_ever_solved": 13,
+      "top15_overlap_with_full": 12,
+      "top15_repeated_fast": 3,
+      "top15_tie_randomized": {
+        "ever_solved_max": 14,
+        "ever_solved_mean": 12.9977,
+        "ever_solved_min": 12,
+        "repeated_fast_max": 3,
+        "repeated_fast_mean": 2.5046,
+        "repeated_fast_min": 2
+      },
+      "view": "flip",
+      "view_index": 4
+    },
+    {
+      "ever_solved_auc": 0.5289855072463768,
+      "repeated_fast_auc": 0.32857142857142857,
+      "top15_ever_solved": 14,
+      "top15_overlap_with_full": 9,
+      "top15_repeated_fast": 3,
+      "top15_tie_randomized": {
+        "ever_solved_max": 14,
+        "ever_solved_mean": 13.4523,
+        "ever_solved_min": 13,
+        "repeated_fast_max": 3,
+        "repeated_fast_mean": 2.0896,
+        "repeated_fast_min": 1
+      },
+      "view": "flip_r90",
+      "view_index": 5
+    },
+    {
+      "ever_solved_auc": 0.7463768115942029,
+      "repeated_fast_auc": 0.5095238095238095,
+      "top15_ever_solved": 15,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 3,
+      "top15_tie_randomized": {
+        "ever_solved_max": 15,
+        "ever_solved_mean": 14.2467,
+        "ever_solved_min": 13,
+        "repeated_fast_max": 4,
+        "repeated_fast_mean": 2.7486,
+        "repeated_fast_min": 2
+      },
+      "view": "flip_r180",
+      "view_index": 6
+    },
+    {
+      "ever_solved_auc": 0.8043478260869565,
+      "repeated_fast_auc": 0.5428571428571428,
+      "top15_ever_solved": 15,
+      "top15_overlap_with_full": 11,
+      "top15_repeated_fast": 4,
+      "top15_tie_randomized": {
+        "ever_solved_max": 15,
+        "ever_solved_mean": 15.0,
+        "ever_solved_min": 15,
+        "repeated_fast_max": 5,
+        "repeated_fast_mean": 3.2846,
+        "repeated_fast_min": 2
+      },
+      "view": "flip_r270",
+      "view_index": 7
+    }
+  ],
+  "full_screen_prompt_tokens": 1036064,
+  "full_screen_wall_seconds": 429.2682635784149,
+  "historically_observed_tasks": 26,
+  "interpretation_constraint": "Development-only deterministic prefixes of one 32-vote run. Runtime and token figures are linear projections, not measured smaller runs. Freeze a budget before prospective use.",
+  "schema": "qwen27-selfassess-vote-budget-retrospective-v1",
+  "status": "complete_retrospective"
+}

@@ -1,0 +1,44 @@
+{
+  "schema": "opencode-quickconclusion-taskcap-live-checkpoint-v1",
+  "observed_at": "2026-09-19T20:05:36-05:00",
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "state": "running_censored_checkpoint",
+  "budget_seconds": 3600.0,
+  "per_task_budget_seconds": 1200.0,
+  "concurrency": 15,
+  "elapsed_seconds_approx": 790.0,
+  "completed_tasks": 1,
+  "top1_exact_outputs": 2,
+  "top2_exact_outputs": 2,
+  "completed_task": {
+    "task_id": "1ae2feb7",
+    "query_count": 3,
+    "task_seconds": 343.48,
+    "training_ok_final": true,
+    "top2_exact_outputs": 2
+  },
+  "continuous_admission_check": {
+    "initial_scratch_task_count": 15,
+    "observed_scratch_task_count": 16,
+    "newly_admitted_task_id": "38007db0",
+    "mechanism_verified": true,
+    "interpretation": "After 1ae2feb7 completed, the runner admitted the sixteenth ordered task while the remaining initial tasks continued. This verifies slot recycling before the first forced cap event."
+  },
+  "effective_runtime_check": {
+    "fallback_process_live": true,
+    "task_budget_argv": "--task-budget-seconds 1200.0",
+    "explicit_order": true,
+    "job_order_manifest": "task_order_manifest.json",
+    "query_labels_deployed": false
+  },
+  "evidence": {
+    "bundle_manifest_sha256": "b2538a9274a534178963b7a71a13221c4cd24de11d3d37e63b623ab72c20b9cf",
+    "preregistration_sha256": "2b8cc48073c58dcc5a6f25e261cc44ea862a90512b3fc280995aa429da875b80",
+    "dispatch_receipt_sha256": "046345616c745887c4bbabe0befc133969046a56c3270f1504c4820791152dfb"
+  },
+  "limitations": [
+    "This is a live right-censored checkpoint, not the final matched comparison.",
+    "The first task completed naturally before the 1200-second cap, so this checkpoint verifies admission but not forced-cap cleanup.",
+    "Same-seed batched inference remains stochastic; final keep or reject depends on the complete charged-clock result."
+  ]
+}

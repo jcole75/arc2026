@@ -1,0 +1,25 @@
+{
+  "status": "frozen_before_generation",
+  "calibration_panel": "public30",
+  "confirmation_panel": "task-disjoint dev16",
+  "frozen_feature": "heldout_training_pixel_accuracy",
+  "frozen_threshold": 0.0,
+  "selection_operator": ">",
+  "primary_label": "repair_on_task_solved",
+  "fixed": {
+    "samples_per_task": 1,
+    "thinking": false,
+    "max_tokens": 4096,
+    "concurrency": 15,
+    "seed": 20260919,
+    "holdout_rule": "int(sha256(task_id),16) modulo training_pair_count"
+  },
+  "advance_gate": {
+    "minimum_selected_tasks": 2,
+    "minimum_selected_repair_on_solves": 1,
+    "selected_rate_strictly_greater_than_rejected_rate": true,
+    "one_sided_fisher_p_max": 0.2
+  },
+  "minimum_exploration_share_if_advanced": 0.2,
+  "dev16_cutoff_retuning_allowed": false
+}

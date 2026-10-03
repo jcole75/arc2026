@@ -1,0 +1,52 @@
+{
+  "arms": {
+    "control": {
+      "charged_seconds": 1203.70183467865,
+      "evidence_sha256": {
+        "BUDGET_RESULT.json": "d5fff3127579b846ab16fcebf0b9c3d36dff591b019b004d36e00ecc6f8d3234",
+        "HOST_SCORE.json": "0612244322cd503f8a2a35864f5e20ef4a916ec3ef97fc6d976b659adea3ecef",
+        "records.json": "561cd39799f16c5f0f0162806997270731a09b0d7b1707bbd201d4e5850e2aeb"
+      },
+      "official_top1_points": 1.0,
+      "official_top2_points": 1.0,
+      "record_task_count": 1,
+      "returned_tasks": 1,
+      "run_id": "opencode_rlm27_quickconclusion_disjointcontrol_n30_c15_1200_seed31_20260919_v1",
+      "top1_correct_outputs": 1,
+      "top2_correct_outputs": 1,
+      "top2_correct_outputs_per_hour": 2.9907738746290815,
+      "training_verified_tasks": 1
+    },
+    "treatment": {
+      "charged_seconds": 1310.2409863471985,
+      "evidence_sha256": {
+        "BUDGET_RESULT.json": "8837bf51ba3670104e7333a23af637fdbcbfb2fe1ca2949c05ecda4174dfe229",
+        "HOST_SCORE.json": "78f0c689a0fbc1f431a33997d9d61408fac03161ca88370359237c2300eb9688",
+        "records.json": "c22e75def19cdfe5af4df456caddeb5dfcd331f208cf4bc34532e1f66f10bfea"
+      },
+      "official_top1_points": 2.1666666666666665,
+      "official_top2_points": 2.1666666666666665,
+      "record_task_count": 3,
+      "returned_tasks": 3,
+      "run_id": "opencode_rlm27_quickconclusion_disjointconfirm_n30_c15_1200_seed31_20260919_v1",
+      "top1_correct_outputs": 4,
+      "top2_correct_outputs": 4,
+      "top2_correct_outputs_per_hour": 10.990344638924437,
+      "training_verified_tasks": 3
+    }
+  },
+  "decision": "promote_quick_conclusion_prompt_to_competition_policy_candidate",
+  "deltas_treatment_minus_control": {
+    "official_top2_points": 1.1666666666666665,
+    "returned_tasks": 2,
+    "top2_correct_outputs": 3,
+    "top2_correct_outputs_per_hour": 7.999570764295356
+  },
+  "finished_unix": 1789851183.907813,
+  "matched_prompt_gain_gate_passed": true,
+  "schema": "opencode-quick-conclusion-disjoint-pair-result-v1",
+  "scope": "Matched reverse-order pair on a frozen 30-task/43-output public-evaluation panel disjoint from the exposed discovery panel.",
+  "status": "complete",
+  "task_disjoint_replication_passed": true,
+  "treatment_absolute_gate_passed": true
+}

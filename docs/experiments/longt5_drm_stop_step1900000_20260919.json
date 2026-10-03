@@ -1,0 +1,19 @@
+{
+  "action": "stopped_longt5_drm_training",
+  "authorized_by_user": true,
+  "host": "ubuntu@192.222.56.189",
+  "tmux_session": "longt5_drm",
+  "terminated_process_group": 1667007,
+  "checkpoint": "/lambda/nfs/east-3/arc2026-drm/checkpoints/drm_w1280_longt5_layerdo_full_edit_corrected_qwen4b_mix_pretrain_20260818/step_1900000",
+  "checkpoint_bytes": 1211705559,
+  "latest_checkpoint_step": 1900000,
+  "checkpoint_timestamp_utc": "2026-09-19T12:17:24.517466011Z",
+  "post_stop_gpu": {
+    "memory_used_mib": 5566,
+    "memory_total_mib": 97871,
+    "utilization_percent": 0
+  },
+  "post_stop_target_processes": [],
+  "signal": "SIGTERM to process group",
+  "note": "Stopped only the LongT5 training process group after a complete resumable checkpoint; Lambda ops collector outside the group was preserved."
+}

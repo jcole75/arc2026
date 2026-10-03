@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "parent_complete": true,
+  "native_tool_integrity": true,
+  "changed_bundle_files": [
+    "rlvr/run_rlvr_matched_dev32_20260922.py"
+  ],
+  "bundle_manifest_sha256": "c82d5b309d09c4ac568736398bd2a14b3b8b007ed2dcb5dbb04dd03e810cff55",
+  "dataset_manifest_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+  "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+  "scheduler_contract": "PASS",
+  "gpu_idle": true,
+  "rescue_policy": "historical-first-candidate",
+  "scope": "Evaluation-only ablation under existing bounded research authorization; no general-policy promotion and no optimizer update."
+}

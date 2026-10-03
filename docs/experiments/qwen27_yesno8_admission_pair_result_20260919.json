@@ -1,0 +1,45 @@
+{
+  "control": {
+    "budget_result_sha256": "8ae993221df64494a1820acbfb62eb5f101054e7b0d44cc18bd2d4eab4cae9f0",
+    "complete_tasks": 1,
+    "host_score_sha256": "d0bd001fb03885dab90d620ec483e38b6ef2c8b33753109226b38af0b51f53da",
+    "official_top2_points": 0.0,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_quickconclusion_yesno8_matchedcontrol_n30_c15_1200_seed32_20260919_v1",
+    "startup_through_cleanup_seconds": 1203.668844461441,
+    "top2_hits": 0,
+    "top2_outputs_per_hour": 0.0
+  },
+  "decision": "promote_yesno8_admission_for_replication",
+  "finished_unix": 1789856330.6222446,
+  "panel": "third task-disjoint public-evaluation 30-task/43-output panel",
+  "promotion_gate": "Observed composite treatment outputs/hour must exceed control and official points must not decrease. Integrated-server projection is diagnostic only.",
+  "query_labels_deployed": false,
+  "schema": "qwen27-yesno8-admission-pair-result-v1",
+  "screen": {
+    "completion_tokens": 480,
+    "generation_seconds": 120.1370689868927,
+    "prompt_tokens": 315452,
+    "request_count": 60,
+    "run_id": "qwen27_selfassess_yesno8_fresh30_seed33_20260919_v1",
+    "startup_through_cleanup_seconds": 251.0,
+    "summary_sha256": "4d6ffb6e976ea3a70eccb0e1de5d6836865e1d89dfdf4e5ed1c841224f0921f1",
+    "valid_votes": 240
+  },
+  "status": "complete",
+  "treatment": {
+    "budget_result_sha256": "574ee1eb47981207da51d16d5ef97d2c362f7daa3e752582f1f58627c5d45a16",
+    "complete_tasks": 2,
+    "host_score_sha256": "aa685116ec5b1b0a731e0e5237531588abbf307fca6c56b4a265577754682e1b",
+    "integrated_server_projection_outputs_per_hour": 5.440245349128536,
+    "integrated_server_projection_seconds": 1323.469722032547,
+    "observed_composite_outputs_per_hour": 4.95072429606927,
+    "observed_composite_seconds_with_screen": 1454.3326530456543,
+    "official_top2_points": 2.0,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_quickconclusion_yesno8_admission_n30_c15_1200_seed32_20260919_v1",
+    "startup_through_cleanup_seconds": 1203.3326530456543,
+    "top2_hits": 2,
+    "top2_outputs_per_hour": 5.983382884006915
+  }
+}

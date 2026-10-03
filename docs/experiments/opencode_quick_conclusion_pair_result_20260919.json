@@ -1,0 +1,54 @@
+{
+  "arms": {
+    "control": {
+      "charged_seconds": 1203.2652201652527,
+      "completion_tokens_lower_bound": 0,
+      "evidence_sha256": {
+        "BUDGET_RESULT.json": "af5828dd29df658c5f22b0298c70d9c49299ef46f1306fb9f62e229c99b720c1",
+        "HOST_SCORE.json": "3354f87e55de867025953524ed519227778ea83e39a1a63ce275455b4c42d98e",
+        "records.json": "e07beca2ebe34f8bb84bf95f0600a4325675098089ab18f7f9d21792f36cdc5e"
+      },
+      "official_top1_points": 1.0,
+      "official_top2_points": 1.0,
+      "prompt_tokens_lower_bound": 0,
+      "record_task_count": 2,
+      "returned_tasks": 2,
+      "run_id": "opencode_rlm27_quickconclusion_control_n30_c15_1200_seed18_20260919_v1",
+      "top1_correct_outputs": 1,
+      "top2_correct_outputs": 1,
+      "top2_correct_outputs_per_hour": 2.991859101109552,
+      "training_verified_tasks": 2
+    },
+    "treatment": {
+      "charged_seconds": 1204.0804419517517,
+      "completion_tokens_lower_bound": 0,
+      "evidence_sha256": {
+        "BUDGET_RESULT.json": "4d0b8fce6636ae311563923e9a58650fc43e7d867b89f1fe5bf259fc74a58975",
+        "HOST_SCORE.json": "100430a715a2d920ed7bf1a8a1dfb2db0cc3c467315e8ba468ebf545ebb93d9f",
+        "records.json": "0cd86e1d34549d20fee9486dda29d8bd323f2c2e8c5410b5c276c8eab4859671"
+      },
+      "official_top1_points": 2.0,
+      "official_top2_points": 2.0,
+      "prompt_tokens_lower_bound": 0,
+      "record_task_count": 2,
+      "returned_tasks": 2,
+      "run_id": "opencode_rlm27_quickconclusion_treatment_n30_c15_1200_seed18_20260919_v1",
+      "top1_correct_outputs": 4,
+      "top2_correct_outputs": 4,
+      "top2_correct_outputs_per_hour": 11.959333860334405,
+      "training_verified_tasks": 2
+    }
+  },
+  "decision": "replicate_or_confirm_treatment_before_policy_use",
+  "deltas_treatment_minus_control": {
+    "official_top2_points": 1.0,
+    "returned_tasks": 0,
+    "top2_correct_outputs": 3,
+    "top2_correct_outputs_per_hour": 8.967474759224853
+  },
+  "finished_unix": 1789847945.1651332,
+  "promotion_gate_passed": true,
+  "schema": "opencode-quick-conclusion-pair-result-v1",
+  "scope_limit": "Single exposed-panel matched pair; not independent confirmation.",
+  "status": "complete"
+}

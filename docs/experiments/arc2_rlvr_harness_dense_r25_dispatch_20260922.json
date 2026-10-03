@@ -1,0 +1,10 @@
+{
+  "schema": "arc2-rlvr-harness-dense-continuation-dispatch-v1",
+  "run_id": "arc2_rlvr_harness_dense_r25_20260922",
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r25_20260922",
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r24_20260922/work/campaign/update_057",
+  "target_total_updates": 62,
+  "dispatched_unix": 1790075766,
+  "status": "running_repaired_backend_gate_validation_then_continuation",
+  "note": "Revalidates candidate 58 from immutable checkpoint 57, then continues for four additional verified updates from 58."
+}

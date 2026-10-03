@@ -1,0 +1,188 @@
+{
+  "role": "development calibration; heldout training labels only",
+  "rows": [
+    {
+      "holdout_training_index": 2,
+      "task_id": "247ef758",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "38007db0",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "cbebaa4b",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "d35bdbdc",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "62593bfd",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 4,
+      "task_id": "269e22fb",
+      "training_pair_count": 5
+    },
+    {
+      "holdout_training_index": 3,
+      "task_id": "8b7bacbf",
+      "training_pair_count": 4
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "71e489b6",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "446ef5d2",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "78332cb0",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "4c3d4a41",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 3,
+      "task_id": "f931b4a8",
+      "training_pair_count": 5
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "1ae2feb7",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 4,
+      "task_id": "b6f77b65",
+      "training_pair_count": 5
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "13e47133",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "142ca369",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "16de56c4",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "195c6913",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "20270e3b",
+      "training_pair_count": 4
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "20a9e565",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 3,
+      "task_id": "21897d95",
+      "training_pair_count": 4
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "221dfab4",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "2d0172a1",
+      "training_pair_count": 4
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "36a08778",
+      "training_pair_count": 6
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "3a25b0d8",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "3e6067c3",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "4a21e3da",
+      "training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "4c7dc4dd",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "4e34c42c",
+      "training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "581f7754",
+      "training_pair_count": 3
+    }
+  ],
+  "schema": "qwen27-loo-code-screen-public30-v1",
+  "task_ids": [
+    "247ef758",
+    "38007db0",
+    "cbebaa4b",
+    "d35bdbdc",
+    "62593bfd",
+    "269e22fb",
+    "8b7bacbf",
+    "71e489b6",
+    "446ef5d2",
+    "78332cb0",
+    "4c3d4a41",
+    "f931b4a8",
+    "1ae2feb7",
+    "b6f77b65",
+    "13e47133",
+    "142ca369",
+    "16de56c4",
+    "195c6913",
+    "20270e3b",
+    "20a9e565",
+    "21897d95",
+    "221dfab4",
+    "2d0172a1",
+    "36a08778",
+    "3a25b0d8",
+    "3e6067c3",
+    "4a21e3da",
+    "4c7dc4dd",
+    "4e34c42c",
+    "581f7754"
+  ]
+}

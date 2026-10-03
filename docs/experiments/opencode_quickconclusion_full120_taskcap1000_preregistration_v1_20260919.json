@@ -1,0 +1,14 @@
+{
+  "control_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "dispatch_condition": "Dispatch only if the terminal 1,200-second arm beats the uncapped control's exact outputs per startup-through-cleanup hour without lowering official task-averaged points.",
+  "frozen_unix": 1789866701.8489032,
+  "primary_metric": "exact top-2 outputs per startup-through-cleanup charged hour",
+  "promotion_gate": "Treat as exploratory threshold evidence; promotion still requires replication because batched same-seed inference is stochastic.",
+  "query_labels_deployed": false,
+  "rationale": "All exact outputs observed in the promoted quick-conclusion evidence through the uncapped full-public control arrived by 929.56 task-seconds. A 1,000-second cap retains a measured buffer while recycling stalled tasks 200 seconds earlier.",
+  "schema": "opencode-quickconclusion-full120-taskcap-preregistration-v1",
+  "secondary_metric": "official task-averaged top-2 points and returned task groups",
+  "single_changed_factor": "per_task_budget_seconds: 1200 -> 1000",
+  "status": "frozen_prepared_not_dispatched",
+  "treatment_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1000_c15_3600_seed18_20260919_v1"
+}

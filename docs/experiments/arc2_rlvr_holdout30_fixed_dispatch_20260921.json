@@ -1,0 +1,20 @@
+{
+  "status": "checkpoint_12_generating",
+  "queue_unit": "arc-rlvr-holdout30-c15-fixed-20260921.service",
+  "checkpoints": [
+    12,
+    19,
+    34,
+    48
+  ],
+  "concurrency": 15,
+  "sequential": true,
+  "task_budget_seconds": 1200,
+  "per_run_budget_seconds": 3600,
+  "ready_unix": 1790017796,
+  "initial_task_workspaces": 15,
+  "regression_tests_passed": 27,
+  "contract_watch_interval_seconds": 30,
+  "hourly_followup": "fixed-rlvr-checkpoint-evaluations",
+  "updated_unix": 1790017825.913778
+}

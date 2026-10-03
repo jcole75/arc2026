@@ -1,0 +1,26 @@
+{
+  "budget_status": "budget_censored",
+  "evidence_sha256": {
+    "BUDGET_RESULT.json": "d3eb92780ec29c3c1b6dd6c645872a57896a08f45924f3842de9a0772e6d2d28",
+    "HOST_SCORE.json": "a2bd67333a5ee30db0847fda7eff18cd9e044833f3fe47a77dab6ed5046dbbc4",
+    "legitimacy_audit": "0a48bba0d1021419becb3a021c8b4254564231a5bc826a1b40d6d0fa643e1030",
+    "records.json": "58221f4100323ae51a61da7806312f11c0a73f8869540271971cf3a5df63b528",
+    "submission.canonical.json": "a3c60ce1c3fff82431b4b09bf2049b01ea2e8e5798191c87b767a575e5cb1776",
+    "submission.json": "88dd5052524e1d1707215b32bd21872c58da4fce06d393782cfd7be1098ecfa2"
+  },
+  "legitimacy_audit_passed": true,
+  "official_top2_points": 5.0,
+  "query_count": 172,
+  "query_labels_deployed": false,
+  "returned_task_groups": 34,
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "schema": "opencode-quickconclusion-full120-taskcap-replication-result-v1",
+  "score_sealed": true,
+  "startup_through_cleanup_seconds": 3603.536110162735,
+  "status": "complete",
+  "task_count": 120,
+  "terminal_unix": 1789873276.361058,
+  "top1_exact_outputs": 11,
+  "top2_exact_outputs": 11,
+  "top2_exact_outputs_per_hour": 10.989205821559443
+}

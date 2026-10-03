@@ -1,0 +1,33 @@
+{
+  "model": "llama.cpp/qwen38-nvfp4",
+  "provider": {
+    "llama.cpp": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "local OpenAI-compatible ARC model",
+      "options": {
+        "baseURL": "http://127.0.0.1:8043/v1"
+      },
+      "models": {
+        "qwen38-nvfp4": {
+          "name": "Qwen3.8-27B local precommit-reconcile",
+          "limit": {
+            "context": 65536,
+            "output": 32768
+          }
+        }
+      }
+    }
+  },
+  "permission": {
+    "*": "allow",
+    "external_directory": "deny",
+    "webfetch": "deny",
+    "websearch": "deny",
+    "bash": "allow",
+    "edit": "allow",
+    "read": "allow"
+  },
+  "instructions": [
+    "./autonomous-artifact-contract.txt"
+  ]
+}

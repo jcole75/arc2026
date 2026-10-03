@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "all_code_cells_compile": true,
+    "bundle_sha256_manifest_valid": true,
+    "eight_vote_router_embedded": true,
+    "fail_open_embedded": true,
+    "no_query_labels_metadata": true,
+    "output_utility_rank_embedded": true,
+    "publication_validation_present": true,
+    "quick_conclusion_policy_retained": true,
+    "screen_runner_embedded": true,
+    "screen_runner_help_exit_zero": true,
+    "seeded_exploration_embedded": true,
+    "shared_clock_router_cap": true
+  },
+  "compiled_code_cells": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+  ],
+  "embedded_bundle_archive_sha256": "d1c46b78f95bb5277bd031c50164721cf0497ed90638f673f715bd7e50de0e5b",
+  "embedded_bundle_file_count": 34,
+  "notebook": "/home/jcole75/arc2026/notebooks/arc2026-nvarc93k-nvfp4-opencode-outpututility-20260919.ipynb",
+  "notebook_sha256": "2293fec1c89d49e781a23e9bb270e2414c7e3a80cc3ef48c4586ba9236ad2940",
+  "schema": "nvarc93k-nvfp4-opencode-outpututility-notebook-validation-v1",
+  "screen_runner_help_stderr": "",
+  "valid": true
+}

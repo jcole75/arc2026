@@ -1,0 +1,828 @@
+{
+  "decision": "do_not_promote_combined_router",
+  "historically_unobserved_task_ids": [
+    "6ffbe589",
+    "89565ca0",
+    "8b7bacbf",
+    "da515329"
+  ],
+  "historically_unobserved_tasks": 4,
+  "interpretation_constraint": "Retrospective development only. Query exactness is reported but never used in the router score.",
+  "metrics": {
+    "any_all_training_pass": {
+      "ever_solved": {
+        "auc": 0.5,
+        "permutation_p_ge": 1.0,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.5,
+        "permutation_p_ge": 1.0,
+        "positive_tasks": 5
+      }
+    },
+    "distinct_code_count": {
+      "ever_solved": {
+        "auc": 0.5,
+        "permutation_p_ge": 1.0,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.5,
+        "permutation_p_ge": 1.0,
+        "positive_tasks": 5
+      }
+    },
+    "execution_ok_candidate_count": {
+      "ever_solved": {
+        "auc": 0.5072463768115942,
+        "permutation_p_ge": 0.5684431556844316,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.34285714285714286,
+        "permutation_p_ge": 0.8708129187081292,
+        "positive_tasks": 5
+      }
+    },
+    "max_mean_training_pixel_accuracy": {
+      "ever_solved": {
+        "auc": 0.39855072463768115,
+        "permutation_p_ge": 0.7042295770422957,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.2761904761904762,
+        "permutation_p_ge": 0.9373062693730627,
+        "positive_tasks": 5
+      }
+    },
+    "max_min_training_pixel_accuracy": {
+      "ever_solved": {
+        "auc": 0.391304347826087,
+        "permutation_p_ge": 0.7331266873312668,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.2761904761904762,
+        "permutation_p_ge": 0.9417058294170583,
+        "positive_tasks": 5
+      }
+    },
+    "max_training_pair_pass_fraction": {
+      "ever_solved": {
+        "auc": 0.5217391304347826,
+        "permutation_p_ge": 0.8852114788521148,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.6,
+        "permutation_p_ge": 0.1999800019998,
+        "positive_tasks": 5
+      }
+    },
+    "predeclared_combined_score": {
+      "ever_solved": {
+        "auc": 0.5942028985507246,
+        "permutation_p_ge": 0.3137686231376862,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.319047619047619,
+        "permutation_p_ge": 0.8846115388461154,
+        "positive_tasks": 5
+      }
+    },
+    "valid_candidate_count": {
+      "ever_solved": {
+        "auc": 0.391304347826087,
+        "permutation_p_ge": 1.0,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.5,
+        "permutation_p_ge": 0.6698330166983302,
+        "positive_tasks": 5
+      }
+    },
+    "yes_fraction": {
+      "ever_solved": {
+        "auc": 0.6956521739130435,
+        "permutation_p_ge": 0.15108489151084892,
+        "positive_tasks": 23
+      },
+      "repeatedly_solved_within_1200s": {
+        "auc": 0.46190476190476193,
+        "permutation_p_ge": 0.6058394160583942,
+        "positive_tasks": 5
+      }
+    }
+  },
+  "schema": "qwen27-public30-grounded-router-k4-result-v1",
+  "screen_summary": {
+    "attempts": 120,
+    "challenge_sha256": "c7a1b2cf1fd892f1005de789a5e36a2e902f3314cb886fb37f2400b3fc8e14f2",
+    "generation": {
+      "completion_tokens": 66936,
+      "completion_tokens_per_second": 668.2350646303186,
+      "prompt_tokens": 131638,
+      "request_count": 30,
+      "solutions_opened_during_generation": false,
+      "wall_seconds": 100.16834425926208
+    },
+    "label_safety": {
+      "generation_input": "challenge_only",
+      "heldout_outputs_sent_to_model": false,
+      "scoring": "host_side_pinned_executor",
+      "solutions_opened_after_generation_complete": true
+    },
+    "model": "qwen38-nvfp4",
+    "normalized": {
+      "attempts": 120,
+      "rates": {
+        "contract_ok": 0.9416666666666667,
+        "demo_exact": 0.0,
+        "fully_solved": 0.0,
+        "syntax_ok": 0.9916666666666667
+      },
+      "solve_at_k": {
+        "1": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        },
+        "2": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        },
+        "3": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        },
+        "4": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        }
+      },
+      "tasks": 30
+    },
+    "raw": {
+      "attempts": 120,
+      "rates": {
+        "contract_ok": 0.9416666666666667,
+        "demo_exact": 0.0,
+        "fully_solved": 0.0,
+        "syntax_ok": 0.9916666666666667
+      },
+      "solve_at_k": {
+        "1": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        },
+        "2": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        },
+        "3": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        },
+        "4": {
+          "demo_fit_tasks": 0,
+          "exact_tasks": 0,
+          "official_task_macro_points": 0.0,
+          "query_hits": 0,
+          "query_total": 43
+        }
+      },
+      "tasks": 30
+    },
+    "samples_per_task": 4,
+    "schema_version": "arc2-direct-code-multiseq-v1",
+    "solution_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+    "status": "COMPLETE",
+    "task_ids": [
+      "a395ee82",
+      "247ef758",
+      "38007db0",
+      "cbebaa4b",
+      "d35bdbdc",
+      "c7f57c3e",
+      "62593bfd",
+      "269e22fb",
+      "135a2760",
+      "80a900e0",
+      "8b7bacbf",
+      "71e489b6",
+      "136b0064",
+      "7666fa5d",
+      "53fb4810",
+      "31f7f899",
+      "446ef5d2",
+      "da515329",
+      "45a5af55",
+      "7b5033c1",
+      "271d71e2",
+      "89565ca0",
+      "78332cb0",
+      "58f5dbd5",
+      "35ab12c3",
+      "4c3d4a41",
+      "c4d067a0",
+      "7b0280bc",
+      "f931b4a8",
+      "6ffbe589"
+    ]
+  },
+  "status": "complete_retrospective_not_deployable",
+  "tasks": [
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 2,
+      "max_mean_training_pixel_accuracy": 0.9001377410468319,
+      "max_min_training_pixel_accuracy": 0.8863636363636364,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.61,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "a395ee82",
+      "valid_candidate_count": 3,
+      "yes_fraction": 0.53125
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.8421428571428571,
+      "max_min_training_pixel_accuracy": 0.78,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.44,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": true,
+      "task_id": "247ef758",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.40625
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 0,
+      "max_mean_training_pixel_accuracy": 0.0,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.22999999999999998,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": true,
+      "task_id": "38007db0",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.46875
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 1,
+      "distinct_code_count": 4,
+      "ever_solved": false,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.8512396694214877,
+      "max_min_training_pixel_accuracy": 0.8388429752066116,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.54,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "cbebaa4b",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.5
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.82,
+      "max_min_training_pixel_accuracy": 0.82,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.6799999999999999,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "d35bdbdc",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.625
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.9444444444444444,
+      "max_min_training_pixel_accuracy": 0.9259259259259259,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.78,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "c7f57c3e",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.59375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.9370217209690894,
+      "max_min_training_pixel_accuracy": 0.9229323308270677,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.9099999999999999,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "62593bfd",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.75
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 0,
+      "max_mean_training_pixel_accuracy": 0.0,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.08,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "269e22fb",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.25
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": false,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.9825674325674326,
+      "max_min_training_pixel_accuracy": 0.9805194805194806,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.66,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "135a2760",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.4375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.9248015873015873,
+      "max_min_training_pixel_accuracy": 0.9138888888888889,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.74,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "80a900e0",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.59375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.883469588493292,
+      "max_min_training_pixel_accuracy": 0.8671875,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.59,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "71e489b6",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.53125
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 2,
+      "max_mean_training_pixel_accuracy": 0.1360544217687075,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.44,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "136b0064",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.59375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.73828125,
+      "max_min_training_pixel_accuracy": 0.625,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.7,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "7666fa5d",
+      "valid_candidate_count": 3,
+      "yes_fraction": 0.8125
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.7563156951743908,
+      "max_min_training_pixel_accuracy": 0.6822742474916388,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.33999999999999997,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": true,
+      "task_id": "53fb4810",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.40625
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.9234531524641415,
+      "max_min_training_pixel_accuracy": 0.9053254437869822,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.72,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "31f7f899",
+      "valid_candidate_count": 3,
+      "yes_fraction": 0.59375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 1,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 2,
+      "max_mean_training_pixel_accuracy": 0.6595833333333334,
+      "max_min_training_pixel_accuracy": 0.64,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.21,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "446ef5d2",
+      "valid_candidate_count": 2,
+      "yes_fraction": 0.25
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.0,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.37,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": true,
+      "task_id": "45a5af55",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.59375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 1,
+      "max_mean_training_pixel_accuracy": 0.6363636363636364,
+      "max_min_training_pixel_accuracy": 0.2727272727272727,
+      "max_training_pair_pass_fraction": 0.5,
+      "predeclared_combined_score": 0.5700000000000001,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": true,
+      "task_id": "7b5033c1",
+      "valid_candidate_count": 3,
+      "yes_fraction": 0.71875
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 1,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 2,
+      "max_mean_training_pixel_accuracy": 0.6497581058567218,
+      "max_min_training_pixel_accuracy": 0.6089965397923875,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.42000000000000004,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "271d71e2",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.5625
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": false,
+      "execution_ok_candidate_count": 2,
+      "max_mean_training_pixel_accuracy": 0.0,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.16999999999999998,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "78332cb0",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.40625
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.0,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.13,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "58f5dbd5",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.34375
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.7923456790123456,
+      "max_min_training_pixel_accuracy": 0.5911111111111111,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.3,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "35ab12c3",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.3125
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 4,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.796875,
+      "max_min_training_pixel_accuracy": 0.7875,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.73,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "4c3d4a41",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.75
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 2,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.947069943289225,
+      "max_min_training_pixel_accuracy": 0.9319470699432892,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.9099999999999999,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "c4d067a0",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.71875
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 1,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 4,
+      "max_mean_training_pixel_accuracy": 0.8177983539094651,
+      "max_min_training_pixel_accuracy": 0.7111111111111111,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.68,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "7b0280bc",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.6875
+    },
+    {
+      "any_all_training_pass": false,
+      "attempt_exposures": 3,
+      "distinct_code_count": 4,
+      "ever_solved": true,
+      "execution_ok_candidate_count": 3,
+      "max_mean_training_pixel_accuracy": 0.0,
+      "max_min_training_pixel_accuracy": 0.0,
+      "max_training_pair_pass_fraction": 0.0,
+      "predeclared_combined_score": 0.05,
+      "query_solved_by_any_probe_candidate": false,
+      "repeatedly_solved_within_1200s": false,
+      "task_id": "f931b4a8",
+      "valid_candidate_count": 4,
+      "yes_fraction": 0.125
+    }
+  ],
+  "top_k_predeclared_combined": [
+    {
+      "ever_solved": 5,
+      "k": 5,
+      "probe_query_solves": 0,
+      "repeated_fast": 0,
+      "task_ids": [
+        "62593bfd",
+        "c4d067a0",
+        "c7f57c3e",
+        "80a900e0",
+        "4c3d4a41"
+      ]
+    },
+    {
+      "ever_solved": 9,
+      "k": 10,
+      "probe_query_solves": 0,
+      "repeated_fast": 0,
+      "task_ids": [
+        "62593bfd",
+        "c4d067a0",
+        "c7f57c3e",
+        "80a900e0",
+        "4c3d4a41",
+        "31f7f899",
+        "7666fa5d",
+        "7b0280bc",
+        "d35bdbdc",
+        "135a2760"
+      ]
+    },
+    {
+      "ever_solved": 13,
+      "k": 15,
+      "probe_query_solves": 0,
+      "repeated_fast": 1,
+      "task_ids": [
+        "62593bfd",
+        "c4d067a0",
+        "c7f57c3e",
+        "80a900e0",
+        "4c3d4a41",
+        "31f7f899",
+        "7666fa5d",
+        "7b0280bc",
+        "d35bdbdc",
+        "135a2760",
+        "a395ee82",
+        "71e489b6",
+        "7b5033c1",
+        "cbebaa4b",
+        "136b0064"
+      ]
+    },
+    {
+      "ever_solved": 18,
+      "k": 20,
+      "probe_query_solves": 0,
+      "repeated_fast": 4,
+      "task_ids": [
+        "62593bfd",
+        "c4d067a0",
+        "c7f57c3e",
+        "80a900e0",
+        "4c3d4a41",
+        "31f7f899",
+        "7666fa5d",
+        "7b0280bc",
+        "d35bdbdc",
+        "135a2760",
+        "a395ee82",
+        "71e489b6",
+        "7b5033c1",
+        "cbebaa4b",
+        "136b0064",
+        "247ef758",
+        "271d71e2",
+        "45a5af55",
+        "53fb4810",
+        "35ab12c3"
+      ]
+    },
+    {
+      "ever_solved": 22,
+      "k": 25,
+      "probe_query_solves": 0,
+      "repeated_fast": 5,
+      "task_ids": [
+        "62593bfd",
+        "c4d067a0",
+        "c7f57c3e",
+        "80a900e0",
+        "4c3d4a41",
+        "31f7f899",
+        "7666fa5d",
+        "7b0280bc",
+        "d35bdbdc",
+        "135a2760",
+        "a395ee82",
+        "71e489b6",
+        "7b5033c1",
+        "cbebaa4b",
+        "136b0064",
+        "247ef758",
+        "271d71e2",
+        "45a5af55",
+        "53fb4810",
+        "35ab12c3",
+        "38007db0",
+        "446ef5d2",
+        "78332cb0",
+        "58f5dbd5",
+        "269e22fb"
+      ]
+    },
+    {
+      "ever_solved": 23,
+      "k": 30,
+      "probe_query_solves": 0,
+      "repeated_fast": 5,
+      "task_ids": [
+        "62593bfd",
+        "c4d067a0",
+        "c7f57c3e",
+        "80a900e0",
+        "4c3d4a41",
+        "31f7f899",
+        "7666fa5d",
+        "7b0280bc",
+        "d35bdbdc",
+        "135a2760",
+        "a395ee82",
+        "71e489b6",
+        "7b5033c1",
+        "cbebaa4b",
+        "136b0064",
+        "247ef758",
+        "271d71e2",
+        "45a5af55",
+        "53fb4810",
+        "35ab12c3",
+        "38007db0",
+        "446ef5d2",
+        "78332cb0",
+        "58f5dbd5",
+        "269e22fb",
+        "f931b4a8"
+      ]
+    }
+  ],
+  "valid_historical_tasks": 26
+}

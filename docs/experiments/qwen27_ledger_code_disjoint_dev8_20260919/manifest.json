@@ -1,0 +1,33 @@
+{
+  "challenge_source_sha256": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
+  "challenges_sha256": "a71e89a1921956fd9dc1a65344d3ebf047e07940134dc0584847eb045a853c93",
+  "generation_uses_all_training_pairs": true,
+  "query_count": 10,
+  "query_labels_host_only": true,
+  "reserved_confirmation_task_ids": [
+    "b9e38dc0",
+    "65b59efc",
+    "da515329",
+    "9aaea919",
+    "de809cff",
+    "89565ca0",
+    "a251c730",
+    "7491f3cf"
+  ],
+  "selection": "seed 20260919 shuffle of sorted task IDs after excluding union of prior public30 and public-dev15 pools; first 8 development, next 8 reserved",
+  "solution_source_sha256": "84be4f4f39b79e82c36d565fc878830988b094917f052ee7069aef30b33ca8f1",
+  "solutions_sha256": "9324d83e396bb42e5d17e85d3900f84f3a58f173e1c88607b1d9f0f801209a52",
+  "source_split": "ARC-AGI-2 public evaluation",
+  "status": "FROZEN",
+  "task_count": 8,
+  "task_ids": [
+    "5545f144",
+    "88bcf3b4",
+    "fc7cae8d",
+    "7b5033c1",
+    "db695cfb",
+    "a32d8b75",
+    "d59b0160",
+    "800d221b"
+  ]
+}

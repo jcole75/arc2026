@@ -1,0 +1,1 @@
+Your candidate is saved in solver.py. The host training-only verifier did not pass. Run the unchanged tests.py, inspect the training feedback, and repair or replace the transformation. Continue until the general solver passes the training examples.

@@ -1,0 +1,74 @@
+{
+  "schema": "arc2-rlvr-update2-dev8-pair-dispatch-v1",
+  "run_id": "arc2_rlvr_update2_dev8_pair_20260919",
+  "status": "complete_failed_promotion_gate",
+  "host": "ubuntu@192.222.56.189",
+  "tmux_session": "arc2_rlvr_update2_eval",
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/native_r9_update2_dev8_pair",
+  "launched_utc": "2026-09-19T14:16:11Z",
+  "launched_unix": 1789827371.0,
+  "question": "Does the verified two-update Qwen3.8-27B speed-policy adapter improve score-time behavior over its frozen base under matched native OpenCode inference?",
+  "panel": {
+    "selection": "seed-20260919 random eight from manifest development tasks with visible size 150..1400; no query outcomes read",
+    "task_ids": [
+      "136b0064",
+      "3ac3eb23",
+      "cb227835",
+      "b91ae062",
+      "fea12743",
+      "7b5033c1",
+      "0ca9ddb6",
+      "2697da3f"
+    ],
+    "task_count": 8,
+    "query_count": 8,
+    "challenges_sha256": "5081dcf45b2ed2a2c77d208d5ba1e1223f9714803538161e50059c2194194cb8",
+    "task_disjoint_from_rlvr_train": true
+  },
+  "design": {
+    "shared_vllm_server": true,
+    "base_model_id": "base",
+    "adapter_model_id": "policy",
+    "concurrency_per_arm": 2,
+    "total_concurrency": 4,
+    "same_sampling_seed": 2026091901,
+    "global_seconds_per_arm": 3600,
+    "stage_seconds": 720,
+    "rescue_seconds": 180,
+    "query_labels_visible_to_generation": false,
+    "host_scoring_after_both_arms_terminate": true
+  },
+  "launcher_sha256": "47e6d126746b75f82d1f436763e6191c2056b6347fde0f19bc846c65004bb05f",
+  "watcher": {
+    "automation_id": "watch-gh200-arc-runs",
+    "status": "active",
+    "interval_minutes": 10
+  },
+  "successor_gate": {
+    "plan": "docs/experiments/arc2_rlvr_update2_dev8_pair_successor_20260919.md",
+    "positive_launcher": "scripts/launch_gh200_rlvr_update2_dev8_replication_20260919.sh",
+    "positive_launcher_sha256": "d97403bff8886a74af9f7a02264b9eddafb061625f4c0ab0fa2bcb70b97c195e",
+    "positive_panel_sha256": "79f4a1801dbcb4bda80636bcf9adbce368d433932a2187d333eccb3fcbed84f5",
+    "negative_successor": "task-disjoint first-candidate thinking-repair ON/OFF dev16 pair",
+    "negative_launcher": "scripts/launch_gh200_first_candidate_repair_dev16_pair_20260919.sh",
+    "negative_launcher_sha256": "6d83af3aa4726f24c681da6e23f5dcf1d1591313663908d473302eb11557cfbc",
+    "negative_preparation_receipt": "docs/experiments/opencode_first_candidate_repair_dev16_pair_preparation_20260919.json",
+    "retired_successor": "candidate-bound verifier receipt; seed-20260920 replication tied 6/49 and failed its gate",
+    "positive_launcher_note": "shutdown process-group fix applied before any replication launch",
+    "negative_status": "launched_2026-09-19T14:47:08Z"
+  },
+  "promotion_claim": false,
+  "terminal_utc": "2026-09-19T14:46:15Z",
+  "result": {
+    "base_query_top2": 3,
+    "update2_query_top2": 2,
+    "base_official_top2_points": 3.0,
+    "update2_official_top2_points": 2.0,
+    "base_orchestrator_seconds": 1023.58,
+    "update2_orchestrator_seconds": 1111.16,
+    "delta_query_top2": -1,
+    "promotion_gate_passed": false,
+    "decision": "freeze_update2_unpromoted",
+    "shutdown_issue": "generation completed, then server shutdown hung because launcher signaled a nonexistent process group; owned server PID was terminated and scoring completed without artifact loss"
+  }
+}

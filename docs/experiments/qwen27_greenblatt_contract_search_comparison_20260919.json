@@ -1,0 +1,94 @@
+{
+  "v1": {
+    "generation": {
+      "completion_tokens": 97051,
+      "completion_tokens_per_second": 1168.9937644996542,
+      "prompt_tokens": 70900,
+      "request_count": 16,
+      "solutions_opened_during_generation": false,
+      "wall_seconds": 83.0209732055664
+    },
+    "rates": {
+      "contract_ok": 0.765625,
+      "demo_exact": 0.0625,
+      "fully_solved": 0.0625,
+      "syntax_ok": 0.875
+    },
+    "coverage": {
+      "1": {
+        "demo_fit_tasks": 1,
+        "exact_tasks": 1,
+        "official_task_macro_points": 1.0,
+        "query_hits": 1,
+        "query_total": 17
+      },
+      "2": {
+        "demo_fit_tasks": 1,
+        "exact_tasks": 1,
+        "official_task_macro_points": 1.0,
+        "query_hits": 1,
+        "query_total": 17
+      },
+      "3": {
+        "demo_fit_tasks": 1,
+        "exact_tasks": 3,
+        "official_task_macro_points": 3.0,
+        "query_hits": 3,
+        "query_total": 17
+      },
+      "4": {
+        "demo_fit_tasks": 1,
+        "exact_tasks": 3,
+        "official_task_macro_points": 3.0,
+        "query_hits": 3,
+        "query_total": 17
+      }
+    }
+  },
+  "v2": {
+    "generation": {
+      "completion_tokens": 107028,
+      "completion_tokens_per_second": 1183.1826050605991,
+      "prompt_tokens": 71668,
+      "request_count": 16,
+      "solutions_opened_during_generation": false,
+      "wall_seconds": 90.45771932601929
+    },
+    "rates": {
+      "contract_ok": 0.875,
+      "demo_exact": 0.234375,
+      "fully_solved": 0.234375,
+      "syntax_ok": 0.90625
+    },
+    "coverage": {
+      "1": {
+        "demo_fit_tasks": 4,
+        "exact_tasks": 4,
+        "official_task_macro_points": 4.0,
+        "query_hits": 4,
+        "query_total": 17
+      },
+      "2": {
+        "demo_fit_tasks": 4,
+        "exact_tasks": 5,
+        "official_task_macro_points": 5.0,
+        "query_hits": 5,
+        "query_total": 17
+      },
+      "3": {
+        "demo_fit_tasks": 4,
+        "exact_tasks": 6,
+        "official_task_macro_points": 6.0,
+        "query_hits": 6,
+        "query_total": 17
+      },
+      "4": {
+        "demo_fit_tasks": 4,
+        "exact_tasks": 6,
+        "official_task_macro_points": 6.0,
+        "query_hits": 6,
+        "query_total": 17
+      }
+    }
+  }
+}

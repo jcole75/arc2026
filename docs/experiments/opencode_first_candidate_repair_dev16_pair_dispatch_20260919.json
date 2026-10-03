@@ -1,0 +1,59 @@
+{
+  "control": {
+    "arm": "off",
+    "challenge_sha256": "22d81f610269869a6599f3a44240aa4fa8af3c816a360c56e1dd361e78320b27",
+    "disable_first_candidate_thinking_repair": true,
+    "manifest_sha256": "f39c3f4625f85a67a4088e0a8f78c1c18326048259ae7e542b6bdf2cd19da28d",
+    "prepared": "/media/jcole75/8T/arc2026-runs/opencode_qwen38_nvfp4_first_candidate_repair_off_dev16_20260919_v1_prepared",
+    "remote_bundle": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_qwen38_nvfp4_first_candidate_repair_off_dev16_20260919_v1/bundle",
+    "remote_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_qwen38_nvfp4_first_candidate_repair_off_dev16_20260919_v1",
+    "run_id": "opencode_qwen38_nvfp4_first_candidate_repair_off_dev16_20260919_v1"
+  },
+  "decision": "advance_repair_on_to_task_disjoint_replication_and_shadow_selector_collection",
+  "host": "ubuntu@192.222.56.189",
+  "launched_utc": "2026-09-19T14:47:08Z",
+  "launcher": "scripts/launch_gh200_first_candidate_repair_dev16_pair_20260919.sh",
+  "launcher_sha256": "6d83af3aa4726f24c681da6e23f5dcf1d1591313663908d473302eb11557cfbc",
+  "panel": {
+    "query_count": 17,
+    "query_labels_deployed": false,
+    "task_count": 16,
+    "task_disjoint_from_both_rlvr_eval_panels": true,
+    "task_ids": [
+      "13e47133",
+      "135a2760",
+      "25d8a9c8",
+      "48634b99",
+      "4df5b0ae",
+      "62c24649",
+      "6ecd11f4",
+      "780d0b14",
+      "7b6016b9",
+      "800d221b",
+      "855e0971",
+      "a395ee82",
+      "afe3afe9",
+      "d59b0160",
+      "e9bb6954",
+      "fc7cae8d"
+    ]
+  },
+  "preparation_receipt": "docs/experiments/opencode_first_candidate_repair_dev16_pair_preparation_20260919.json",
+  "query_labels_visible_to_generation": false,
+  "result": "docs/experiments/opencode_first_candidate_repair_dev16_pair_result_20260919.json",
+  "result_sha256": "2df10da7b9ff6c3dc34cb5a8c932b9cd46b40c11b2341b083de9ca7394cbc01c",
+  "schema": "opencode-first-candidate-repair-dev16-pair-dispatch-v1",
+  "status": "terminal_host_scored",
+  "terminal_collection": "pull both arm roots after pair terminal, host-score against immutable development solutions, report 16-task/17-output full denominator and charged arm clocks",
+  "tmux_session": "opencode_repair_dev16_pair",
+  "treatment": {
+    "arm": "on",
+    "challenge_sha256": "22d81f610269869a6599f3a44240aa4fa8af3c816a360c56e1dd361e78320b27",
+    "disable_first_candidate_thinking_repair": false,
+    "manifest_sha256": "a02427476d3cb54be1627e8e35bb2705313e01b8837e50de5d741a732c8a7d80",
+    "prepared": "/media/jcole75/8T/arc2026-runs/opencode_qwen38_nvfp4_first_candidate_repair_on_dev16_20260919_v1_prepared",
+    "remote_bundle": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_qwen38_nvfp4_first_candidate_repair_on_dev16_20260919_v1/bundle",
+    "remote_output": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_qwen38_nvfp4_first_candidate_repair_on_dev16_20260919_v1",
+    "run_id": "opencode_qwen38_nvfp4_first_candidate_repair_on_dev16_20260919_v1"
+  }
+}

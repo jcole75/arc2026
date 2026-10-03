@@ -1,0 +1,18 @@
+{
+  "schema": "arc2-rlvr-dense-reward-counterfactual-v1",
+  "source_run": "arc2_rlvr_r8_speed_resume_003_20260919",
+  "status": "complete_read_only_replay",
+  "groups": [
+    {"group": 0, "valid_siblings": 3, "dense_rewards": [0.0222, 0.0217, 0.4269], "dense_spread": 0.4052, "would_update": true},
+    {"group": 1, "valid_siblings": 4, "dense_rewards": [0.2618, -0.0215, 0.3829, 0.0919], "dense_spread": 0.4044, "would_update": true},
+    {"group": 2, "valid_siblings": 3, "dense_rewards": [0.3141, 0.1394, 0.1745], "dense_spread": 0.1747, "would_update": true},
+    {"group": 3, "valid_siblings": 4, "dense_rewards": [0.1646, 0.2250, 0.1762, 0.3288], "dense_spread": 0.1642, "would_update": true},
+    {"group": 4, "valid_siblings": 4, "dense_rewards": [0.0213, 0.0150, -0.0334, -0.0330], "dense_spread": 0.0547, "would_update": true},
+    {"group": 5, "valid_siblings": 4, "dense_rewards": [0.4347, -0.0325, 0.4347, 0.4362], "dense_spread": 0.4687, "would_update": true}
+  ],
+  "old_useful_update_groups": 0,
+  "dense_reward_useful_update_groups": 6,
+  "total_groups": 6,
+  "minimum_update_spread": 0.02,
+  "interpretation": "All six previously non-updating groups would have supplied usable centered advantages. This is counterfactual reward evidence, not evidence that the resulting optimizer updates improve held-out ARC performance."
+}

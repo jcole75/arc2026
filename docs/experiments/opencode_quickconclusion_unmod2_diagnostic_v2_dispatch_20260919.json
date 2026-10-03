@@ -1,0 +1,21 @@
+{
+  "challenge_sha256": "ff1d096a47737d2c11316a9c8fe3460af6ec623560d9e2e4550f9fd54c3c5b7c",
+  "changed_field": {
+    "max_unmodified_solver_steps": {
+      "from": 6,
+      "to": 2
+    }
+  },
+  "dispatch": "",
+  "dispatched_unix": 1789852237.4181747,
+  "fresh_leaderboard_eligible": false,
+  "manifest_sha256": "f482e0af601237a73570e5318c9f09df430f0e057ff2ddc1efbe6f3a7f2164b3",
+  "query_count": 43,
+  "query_labels_deployed": false,
+  "run_id": "opencode_rlm27_quickconclusion_unmod2_diagnostic_n30_c15_1200_seed31_20260919_v2",
+  "schema": "opencode-quickconclusion-unmod2-diagnostic-dispatch-v1",
+  "source_run_id": "opencode_rlm27_quickconclusion_disjointconfirm_n30_c15_1200_seed31_20260919_v1",
+  "status": "dispatched",
+  "task_count": 30,
+  "unit": "arc-quickconclusion-unmod2-diagnostic-1200-s31-v2.service"
+}

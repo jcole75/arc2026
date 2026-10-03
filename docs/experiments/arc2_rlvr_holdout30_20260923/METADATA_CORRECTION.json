@@ -1,0 +1,9 @@
+{
+  "scope": "Descriptive metadata only; immutable manifest and its artifacts are unchanged.",
+  "inherited_field": "holdout_excluded_from_all_generated_solutions",
+  "inherited_value": true,
+  "correction": false,
+  "reason": "The existing holdout30 now has labels in grader/development_solutions.json for host-side evaluation. Holdout30 remains excluded from actor/train_challenges.json and grader/train_solutions.json. IDs and artifact checksums, rather than this legacy description, enforce training exclusion.",
+  "holdout_excluded_from_rl_training": true,
+  "development_query_labels_host_only": true
+}

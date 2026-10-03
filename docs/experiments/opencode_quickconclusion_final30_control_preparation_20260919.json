@@ -1,0 +1,13 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed34_20260919_v1_prepared/bundle",
+  "bundle_manifest_sha256": "7462aab62729537023d221c660b68fa058568d5b853994e55c3b7fda89909b64",
+  "challenge_sha256": "b3ef29a7877f8f7df6d8c7cb505d4daf2f39bbd89b67e530858344e1f2318fbc",
+  "dispatch_gate": "Run after the current treatment/control pair seals; use as the fallback successor if routing fails, or as the matched control if routing promotes.",
+  "prepared_unix": 1789854937.8852725,
+  "query_count": 43,
+  "run_id": "opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed34_20260919_v1",
+  "schema": "opencode-quickconclusion-final30-control-preparation-v1",
+  "status": "conditional_prepared_not_dispatched",
+  "task_count": 30,
+  "task_order_manifest_sha256": "04510b78f2778a217ddbb83293202142a4c83d49d9a986297d93dcee37e9b0e8"
+}

@@ -1,0 +1,28 @@
+{
+  "observed_unix": 1790186406.6028233,
+  "request_stage_modes": {
+    "('rescue', 'False')": 37,
+    "('thinking_repair', 'server_default')": 5
+  },
+  "examples": {
+    "rescue": {
+      "request": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/base/capture/000072_post_2e3b96fc12/request.body",
+      "enable_thinking": false
+    },
+    "thinking_repair": {
+      "request": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/base/capture/000109_post_2e3b96fc12/request.body",
+      "enable_thinking": "server_default"
+    }
+  },
+  "returned_task_stages": {
+    "solver": 1,
+    "no_write_rescue": 1
+  },
+  "gpu": "100 %, 78526 MiB",
+  "thinking_repair_response_evidence": {
+    "source": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/base/capture/000109_post_2e3b96fc12/response.body.partial",
+    "reasoning_characters": 34131,
+    "content_characters": 0,
+    "tool_call_deltas": 0
+  }
+}

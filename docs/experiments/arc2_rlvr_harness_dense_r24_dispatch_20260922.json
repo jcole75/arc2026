@@ -1,0 +1,10 @@
+{
+  "schema": "arc2-rlvr-harness-dense-continuation-dispatch-v1",
+  "run_id": "arc2_rlvr_harness_dense_r24_20260922",
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r24_20260922",
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r23_20260922",
+  "target_total_updates": 60,
+  "dispatched_unix": 1790045009,
+  "status": "terminal_failed_after_verified_update_57",
+  "note": "Updates 51 through 57 were verified. Candidate update 58 was rejected by the backend audit and did not replace checkpoint 57."
+}

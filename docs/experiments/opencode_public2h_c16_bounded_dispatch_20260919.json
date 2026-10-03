@@ -1,0 +1,54 @@
+{
+  "schema": "opencode-kaggle-l4-dispatch-v1",
+  "recorded_at": "2026-09-19T06:20:58-05:00",
+  "kernel": "jcole75/opencode-public2h-c16-bounded-20260919",
+  "url": "https://www.kaggle.com/code/jcole75/opencode-public2h-c16-bounded-20260919",
+  "version": 1,
+  "status_at_dispatch_verification": "RUNNING",
+  "machine_shape": "NvidiaL4",
+  "notebook_accelerator": "nvidiaL4",
+  "private": true,
+  "internet_enabled": false,
+  "competition_submission_created": false,
+  "public_only": true,
+  "provider_timeout_seconds": 7200,
+  "startup_through_cleanup_budget_seconds": 7200,
+  "daily_allowance_note": "Earlier ensemble structural preflight occupied approximately 70 seconds and started neither model; this run is the only inference-bearing four-L4 test dispatched today.",
+  "quota_before_dispatch": {
+    "used_gpu_hours": 4.302443333333334,
+    "remaining_unreserved_gpu_hours": 55.697556666666664,
+    "total_gpu_hours": 60.0,
+    "refresh_at": "2026-09-26T00:00:00+00:00"
+  },
+  "source": "/home/jcole75/arc2026/notebooks/arc2026-opencode-public2h-c16-bounded-20260919.ipynb",
+  "notebook_sha256": "28ef2d6ac30f96253ea2402fc18491a9ae8c1077a310bfc789eaf1b655da12ad",
+  "remote_source_cells_equal": true,
+  "remote_source_sha256": "aec48152f758654d63aeae06d9791d7e8dffbe117e4f327881b9b168384f7c05",
+  "local_validation": {
+    "focused_tests_passed": 19,
+    "nbformat_valid": true,
+    "all_python_bundle_files_compile": true
+  },
+  "policy": {
+    "concurrency": 16,
+    "context_size": 65536,
+    "output_limit": 32768,
+    "stage_timeout_seconds": 4200,
+    "max_unmodified_solver_steps": 10,
+    "rescue_timeout_seconds": 600,
+    "rescue_variant": "medium",
+    "rescue_max_steps": 8,
+    "first_candidate_thinking_repair": false,
+    "job_order": "multi-test-first"
+  },
+  "decision_metrics": [
+    "correct test outputs / 172",
+    "correct outputs per actual charged hour",
+    "tasks completed",
+    "tasks deadline-censored",
+    "tasks unstarted",
+    "verified prediction coverage",
+    "60-minute versus terminal score curve",
+    "startup and cleanup time"
+  ]
+}

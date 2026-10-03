@@ -1,0 +1,41 @@
+{
+  "schema": "opencode-quickconclusion-taskcap-live-checkpoint-v1",
+  "observed_at": "2026-09-19T20:17:41-05:00",
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "state": "running_censored_checkpoint_after_first_cap_wave",
+  "budget_seconds": 3600.0,
+  "per_task_budget_seconds": 1200.0,
+  "concurrency": 15,
+  "elapsed_seconds_approx": 1557.7,
+  "returned_task_groups": 16,
+  "top1_exact_outputs": 7,
+  "top2_exact_outputs": 7,
+  "official_top1_points": 3.1666666666666665,
+  "official_top2_points": 3.1666666666666665,
+  "first_cap_wave": {
+    "capped_initial_tasks": 9,
+    "typical_recorded_task_seconds": 1190.94,
+    "host_tail_seconds": 10.0,
+    "replacement_scratch_workspaces_created": 15,
+    "replacement_tasks_active_after_transition": 15,
+    "mechanism_verified": true,
+    "note": "The initial stalled tasks returned near the enclosing deadline, all freed slots were refilled, and concurrency recovered to 15 after the brief transition."
+  },
+  "natural_late_solve": {
+    "task_id": "247ef758",
+    "task_seconds": 1085.76,
+    "top2_exact_outputs": 2,
+    "implication": "Reject the prepared 1000-second threshold because it would terminate this measured two-output solve."
+  },
+  "matched_uncapped_terminal_reference": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3",
+    "charged_seconds": 3603.509283542633,
+    "returned_task_groups": 9,
+    "top2_exact_outputs": 3,
+    "official_top2_points": 1.3333333333333333,
+    "top2_exact_outputs_per_hour": 2.997078444982512
+  },
+  "interim_interpretation": "The treatment already exceeds the uncapped control's terminal outputs and official points while preserving full occupancy after forced recycling. Because several early differences occurred before the cap and batched inference is stochastic, the run must still complete and the cap strategy requires replication before competition promotion.",
+  "query_labels_deployed": false,
+  "score_sealed": false
+}

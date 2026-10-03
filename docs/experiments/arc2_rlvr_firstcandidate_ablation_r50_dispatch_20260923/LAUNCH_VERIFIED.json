@@ -1,0 +1,1238 @@
+{
+  "verified_unix": 1790186127.968193,
+  "STATUS.json": {
+    "phase": "evaluating",
+    "arm": "base",
+    "elapsed_seconds": 217.5059220790863,
+    "score": {
+      "correct_top1": 0,
+      "correct_top2": 0,
+      "total_outputs": 50,
+      "task_count": 30,
+      "rows": [
+        {
+          "task_id": "b6f77b65",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "b6f77b65",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "b6f77b65",
+          "test_index": 2,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "d35bdbdc",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "d35bdbdc",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "d35bdbdc",
+          "test_index": 2,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "16de56c4",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "16de56c4",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "221dfab4",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "221dfab4",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "247ef758",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "247ef758",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "2d0172a1",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "2d0172a1",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "36a08778",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "36a08778",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "446ef5d2",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "446ef5d2",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "4a21e3da",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "4a21e3da",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "581f7754",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "581f7754",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "62593bfd",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "62593bfd",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "78332cb0",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "78332cb0",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "88bcf3b4",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "88bcf3b4",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "9385bd28",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "9385bd28",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "abc82100",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "abc82100",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "dd6b8c4b",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "e12f9a14",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "e12f9a14",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "f560132c",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "f560132c",
+          "test_index": 1,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "16b78196",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "332f06d7",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "3dc255db",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "409aa875",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "4c416de3",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "53fb4810",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "7666fa5d",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "7b0280bc",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "7b3084d4",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "8f215267",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "9bbf930d",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        },
+        {
+          "task_id": "c7f57c3e",
+          "test_index": 0,
+          "top1": false,
+          "top2": false
+        }
+      ],
+      "observed_unix": 1790186119.7678561,
+      "score_basis": "exact correct outputs / all frozen panel outputs; missing outputs are wrong",
+      "returned_outputs": 0,
+      "pending_outputs": 50,
+      "solver_written_outputs": 0,
+      "training_verified_outputs": 0
+    }
+  },
+  "base/COMMAND.json": [
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+    "-u",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/bundle/rlvr/rlvr_harness_native_entry.py",
+    "--single-code-only",
+    "--airv-mode",
+    "single",
+    "--prompt-only-test-inputs",
+    "--board-encoding",
+    "digits",
+    "--disable-runtime-recovery",
+    "--disable-direct-candidates",
+    "--rlm-training-context",
+    "--deadline-seconds",
+    "3600",
+    "--final-buffer-seconds",
+    "60",
+    "--task-budget-seconds",
+    "3600",
+    "--context-size",
+    "65536",
+    "--output-limit",
+    "32768",
+    "--opencode-variant",
+    "xhigh",
+    "--stop-on-training-pass",
+    "--detailed-training-feedback",
+    "--concurrency",
+    "15",
+    "--autonomous-artifact-contract",
+    "--solver-tool-first",
+    "--repeated-observation-guard",
+    "--max-unmodified-solver-steps",
+    "6",
+    "--no-write-rescue-timeout",
+    "inf",
+    "--no-write-rescue-variant",
+    "xhigh",
+    "--no-write-rescue-max-steps",
+    "0",
+    "--rlm-compaction-policy",
+    "qwen27_nonthinking_matched",
+    "--challenges",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/challenges.json",
+    "--nvarc-submission",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/empty.json",
+    "--output",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/base/submission.json",
+    "--records-output",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/base/records.json",
+    "--scratch-root",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32/base/scratch",
+    "--base-url",
+    "http://127.0.0.1:18420",
+    "--model-id",
+    "qwen38-nvfp4",
+    "--opencode-bin",
+    "/home/ubuntu/.opencode/bin/opencode",
+    "--bwrap-bin",
+    "/usr/bin/bwrap",
+    "--opencode-sandbox",
+    "--sandbox-network-mode",
+    "isolated",
+    "--no-write-rescue-disable-thinking"
+  ],
+  "base/TOOL_INTEGRITY.json": {
+    "requests": 82,
+    "parsed_tool_calls": 123,
+    "valid": true,
+    "rows": [
+      {
+        "capture": "000001_get_d7b0903584",
+        "parsed_tool_calls": 0,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": null,
+        "valid": true
+      },
+      {
+        "capture": "000002_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000003_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000004_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000005_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000006_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000007_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000008_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000009_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000010_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000011_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000012_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000013_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000014_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000015_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000016_post_2e3b96fc12",
+        "parsed_tool_calls": 3,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000017_post_2e3b96fc12",
+        "parsed_tool_calls": 8,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000018_post_2e3b96fc12",
+        "parsed_tool_calls": 8,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000019_post_2e3b96fc12",
+        "parsed_tool_calls": 4,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000020_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000021_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000022_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000023_post_2e3b96fc12",
+        "parsed_tool_calls": 2,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000024_post_2e3b96fc12",
+        "parsed_tool_calls": 2,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000025_post_2e3b96fc12",
+        "parsed_tool_calls": 2,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000026_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000027_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000028_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000029_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000030_post_2e3b96fc12",
+        "parsed_tool_calls": 2,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000031_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000032_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000033_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000034_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000035_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000036_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000037_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000038_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000039_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000040_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000041_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000042_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000043_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000044_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000045_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000046_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000048_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000049_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000051_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000052_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000055_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000057_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000059_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000062_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000064_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000065_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000066_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000067_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000068_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000069_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000070_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000072_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000073_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000075_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000076_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000077_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000079_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000080_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000081_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000083_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000084_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000085_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000086_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000089_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000090_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000091_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000092_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000093_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000094_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000095_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000096_post_2e3b96fc12",
+        "parsed_tool_calls": 1,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "tool_calls",
+        "valid": true
+      },
+      {
+        "capture": "000097_post_2e3b96fc12",
+        "parsed_tool_calls": 0,
+        "tool_markup_in_reasoning": false,
+        "unparsed_tool_markup_in_content": false,
+        "finish_reason": "stop",
+        "valid": true
+      }
+    ]
+  },
+  "PLAN.json": {
+    "panel": "Public evaluation holdout30",
+    "dataset_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/dataset_holdout30_v3",
+    "evaluation_is_holdout30": true,
+    "panel_composition": {
+      "task_ids": [
+        "16b78196",
+        "16de56c4",
+        "221dfab4",
+        "247ef758",
+        "2d0172a1",
+        "332f06d7",
+        "36a08778",
+        "3dc255db",
+        "409aa875",
+        "446ef5d2",
+        "4a21e3da",
+        "4c416de3",
+        "53fb4810",
+        "581f7754",
+        "62593bfd",
+        "7666fa5d",
+        "78332cb0",
+        "7b0280bc",
+        "7b3084d4",
+        "88bcf3b4",
+        "8f215267",
+        "9385bd28",
+        "9bbf930d",
+        "abc82100",
+        "b6f77b65",
+        "c7f57c3e",
+        "d35bdbdc",
+        "dd6b8c4b",
+        "e12f9a14",
+        "f560132c"
+      ],
+      "task_count": 30,
+      "query_count": 50,
+      "official_training_tasks": 0,
+      "official_evaluation_tasks": 30
+    },
+    "source_by_task": {
+      "b6f77b65": "official_evaluation",
+      "d35bdbdc": "official_evaluation",
+      "16de56c4": "official_evaluation",
+      "221dfab4": "official_evaluation",
+      "247ef758": "official_evaluation",
+      "2d0172a1": "official_evaluation",
+      "36a08778": "official_evaluation",
+      "446ef5d2": "official_evaluation",
+      "4a21e3da": "official_evaluation",
+      "581f7754": "official_evaluation",
+      "62593bfd": "official_evaluation",
+      "78332cb0": "official_evaluation",
+      "88bcf3b4": "official_evaluation",
+      "9385bd28": "official_evaluation",
+      "abc82100": "official_evaluation",
+      "dd6b8c4b": "official_evaluation",
+      "e12f9a14": "official_evaluation",
+      "f560132c": "official_evaluation",
+      "16b78196": "official_evaluation",
+      "332f06d7": "official_evaluation",
+      "3dc255db": "official_evaluation",
+      "409aa875": "official_evaluation",
+      "4c416de3": "official_evaluation",
+      "53fb4810": "official_evaluation",
+      "7666fa5d": "official_evaluation",
+      "7b0280bc": "official_evaluation",
+      "7b3084d4": "official_evaluation",
+      "8f215267": "official_evaluation",
+      "9bbf930d": "official_evaluation",
+      "c7f57c3e": "official_evaluation"
+    },
+    "task_order": [
+      "b6f77b65",
+      "d35bdbdc",
+      "16de56c4",
+      "221dfab4",
+      "247ef758",
+      "2d0172a1",
+      "36a08778",
+      "446ef5d2",
+      "4a21e3da",
+      "581f7754",
+      "62593bfd",
+      "78332cb0",
+      "88bcf3b4",
+      "9385bd28",
+      "abc82100",
+      "dd6b8c4b",
+      "e12f9a14",
+      "f560132c",
+      "16b78196",
+      "332f06d7",
+      "3dc255db",
+      "409aa875",
+      "4c416de3",
+      "53fb4810",
+      "7666fa5d",
+      "7b0280bc",
+      "7b3084d4",
+      "8f215267",
+      "9bbf930d",
+      "c7f57c3e"
+    ],
+    "query_count": 50,
+    "model": "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4",
+    "adapter": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/update_074/policy_adapter",
+    "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+    "dataset_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+    "challenges_sha256": "2fe8c61fa7efadf7c7ceacba63c5f51ef625d8d8749071c86dd4b0b0430dacbd",
+    "arms": [
+      "base",
+      "trained"
+    ],
+    "concurrency_per_arm": 15,
+    "arms_sequential": true,
+    "arm_budget_seconds": 3600,
+    "per_task_time_cap": 3600,
+    "per_task_cap_note": "equal to the whole-arm deadline, so it cannot shorten a task within this run",
+    "context_tokens": 65536,
+    "rescue_policy": "historical-first-candidate",
+    "rescue_thinking": false,
+    "first_candidate_thinking_repair": true,
+    "seed": 2026092301,
+    "prefix_cache": "reset before each arm; failure prevents the arm from starting",
+    "promotion": "host review required; no automatic holdout consumption or promotion"
+  },
+  "request_count": 100,
+  "latest_request_age_seconds": 3.518911361694336,
+  "initial_system_sha256": "125f0621c3fdd7e021408eb9a065b2f84b2ed68ecfa1c69a498423cc5bf3e9df",
+  "initial_tool_schema_sha256": "135a1f62ece553e429ebe4beec07dfa99a641de64e46dcf89672b84a1ff8c51a",
+  "gpu": "89 %, 76398 MiB",
+  "PREFLIGHT.json": {
+    "status": "PASS",
+    "parent_complete": true,
+    "native_tool_integrity": true,
+    "changed_bundle_files": [
+      "rlvr/run_rlvr_matched_dev32_20260922.py"
+    ],
+    "bundle_manifest_sha256": "c82d5b309d09c4ac568736398bd2a14b3b8b007ed2dcb5dbb04dd03e810cff55",
+    "dataset_manifest_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+    "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+    "scheduler_contract": "PASS",
+    "gpu_idle": true,
+    "rescue_policy": "historical-first-candidate",
+    "scope": "Evaluation-only ablation under existing bounded research authorization; no general-policy promotion and no optimizer update."
+  },
+  "LAUNCH.json": {
+    "service": "arc2-rlvr-firstcandidate-ablation-r50-20260923.service",
+    "started_unix": 1790185776.7848532,
+    "command": [
+      "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/venv-lego/bin/python",
+      "-u",
+      "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/bundle/rlvr/run_rlvr_matched_dev32_20260922.py",
+      "--bundle",
+      "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/bundle",
+      "--output",
+      "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_firstcandidate_ablation_r50_20260923/work/dev32",
+      "--adapter",
+      "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r29_20260922/work/campaign/update_074/policy_adapter",
+      "--seconds",
+      "3600",
+      "--seed",
+      "2026092301",
+      "--arm-order",
+      "base-first",
+      "--rescue-policy",
+      "historical-first-candidate"
+    ],
+    "dataset_path": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_setup_20260917_r1/dataset_holdout30_v3",
+    "preflight": {
+      "status": "PASS",
+      "parent_complete": true,
+      "native_tool_integrity": true,
+      "changed_bundle_files": [
+        "rlvr/run_rlvr_matched_dev32_20260922.py"
+      ],
+      "bundle_manifest_sha256": "c82d5b309d09c4ac568736398bd2a14b3b8b007ed2dcb5dbb04dd03e810cff55",
+      "dataset_manifest_sha256": "d25726444c56b51844f7a652ab984e88f832fdbc154b59f585186ded437245cc",
+      "adapter_sha256": "33e822f1176f26f24ffe6cfe0caa912eacba592a9394bdc4b7a2cea9fcb59127",
+      "scheduler_contract": "PASS",
+      "gpu_idle": true,
+      "rescue_policy": "historical-first-candidate",
+      "scope": "Evaluation-only ablation under existing bounded research authorization; no general-policy promotion and no optimizer update."
+    }
+  }
+}

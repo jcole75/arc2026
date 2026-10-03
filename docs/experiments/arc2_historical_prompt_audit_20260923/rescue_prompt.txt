@@ -1,0 +1,8 @@
+The initial exploration budget ended before solver.py was changed.
+
+Commit the best current hypothesis now. Read the existing training-only workspace only as needed,
+replace the stub in solver.py on your first edit-capable tool call, and immediately run
+`python3 tests.py`. Use its training-only diagnostics to make bounded repairs. Prefer the simplest
+rule supported across all demonstrations; do not create auxiliary analysis scripts, do not execute
+the solver on test inputs, and do not print test predictions. When all training pairs pass, write
+`{"training_verified": true, "no_write_rescue": true}` to solver_done.json and stop.

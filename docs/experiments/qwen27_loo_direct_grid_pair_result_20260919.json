@@ -1,0 +1,1037 @@
+{
+  "cutoff_status": "exploratory: root inspected dev distributions before this durable cutoff record; continuous AUC is the preregistered task-disjoint statistic",
+  "decision": "advance_to_prospective_priority_router_pair_not_hard_rejection",
+  "dev16": {
+    "cutoff": 0.8,
+    "cutoff_fisher_greater_p": 0.1923076923076923,
+    "loo_exact_and_opencode_solved": 4,
+    "loo_exact_tasks": 4,
+    "opencode_solved_tasks": 12,
+    "pixel_auc": 0.75,
+    "pixel_auc_exact_one_sided_permutation_p": 0.07857142857142857,
+    "rejected_opencode_solves": 4,
+    "rejected_tasks": 7,
+    "rows": [
+      {
+        "loo_exact": true,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 1.0,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "135a2760"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.755,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "13e47133"
+      },
+      {
+        "loo_exact": true,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 1.0,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "25d8a9c8"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.94140625,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "48634b99"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "parse_error",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4df5b0ae"
+      },
+      {
+        "loo_exact": true,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 1.0,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "62c24649"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.4444444444444444,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "6ecd11f4"
+      },
+      {
+        "loo_exact": true,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 1.0,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "780d0b14"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9036363636363637,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "7b6016b9"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.7,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "800d221b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8456140350877193,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "855e0971"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9256198347107438,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "a395ee82"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "afe3afe9"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.640625,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "d59b0160"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8015873015873016,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "e9bb6954"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "fc7cae8d"
+      }
+    ],
+    "selected_opencode_solves": 8,
+    "selected_tasks": 9,
+    "tasks": 16
+  },
+  "generation": {
+    "combined_completion_tokens": 32218,
+    "combined_startup_to_cleanup_seconds": 191,
+    "dev_seconds": 15.509577989578247,
+    "public_seconds": 42.483275175094604,
+    "tasks": 46
+  },
+  "limits": [
+    "OpenCode outcomes are historical and the screen was not prospectively used for admission.",
+    "The dev16 OpenCode solve prevalence is high, limiting precision comparisons.",
+    "A router must reserve exploration because both panels contain below-cutoff solves.",
+    "The 0.8 cutoff is exploratory; only the direction of continuous AUC was preregistered before dev inspection."
+  ],
+  "public30": {
+    "cutoff": 0.8,
+    "cutoff_fisher_greater_p": 0.02416484065659478,
+    "loo_exact_and_opencode_solved": 0,
+    "loo_exact_tasks": 1,
+    "opencode_solved_tasks": 10,
+    "pixel_auc": 0.73,
+    "pixel_auc_exact_one_sided_permutation_p": 0.018641162269348175,
+    "rejected_opencode_solves": 3,
+    "rejected_tasks": 18,
+    "rows": [
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.6975,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "13e47133"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8179012345679012,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "142ca369"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.9,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "16de56c4"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "195c6913"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.875,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "1ae2feb7"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "20270e3b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "20a9e565"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "21897d95"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8432601880877743,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "221dfab4"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.8714285714285714,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "247ef758"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "269e22fb"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "2d0172a1"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.7361111111111112,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "36a08778"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9774436090225563,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "38007db0"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "3a25b0d8"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "3e6067c3"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.6791666666666667,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "446ef5d2"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9228395061728395,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "4a21e3da"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.975,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "4c3d4a41"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4c7dc4dd"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4e34c42c"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8476190476190476,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "581f7754"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "parse_error",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "62593bfd"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.890625,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "71e489b6"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "78332cb0"
+      },
+      {
+        "loo_exact": true,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 1.0,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "8b7bacbf"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.7430555555555556,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "b6f77b65"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8946280991735537,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "cbebaa4b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.71,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "d35bdbdc"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "f931b4a8"
+      }
+    ],
+    "selected_opencode_solves": 7,
+    "selected_tasks": 12,
+    "tasks": 30
+  },
+  "public30_full120_replication": {
+    "cutoff": 0.8,
+    "cutoff_fisher_greater_p": 0.03870861771911247,
+    "loo_exact_and_opencode_solved": 0,
+    "loo_exact_tasks": 0,
+    "opencode_solved_tasks": 10,
+    "pixel_auc": 0.68,
+    "pixel_auc_exact_one_sided_permutation_p": 0.04939731266567848,
+    "rejected_opencode_solves": 4,
+    "rejected_tasks": 20,
+    "rows": [
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.6725,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "13e47133"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.7932098765432098,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "142ca369"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "parse_error",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "16de56c4"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9088,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "195c6913"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8920454545454546,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "1ae2feb7"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "20270e3b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "20a9e565"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "21897d95"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.8401253918495298,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "221dfab4"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json_numeric_strings",
+        "pixel_accuracy": 0.8857142857142857,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "247ef758"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.4875,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "269e22fb"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "2d0172a1"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "36a08778"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9097744360902256,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "38007db0"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "3a25b0d8"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "3e6067c3"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.6791666666666667,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "446ef5d2"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9104938271604939,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "4a21e3da"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.95625,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "4c3d4a41"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4c7dc4dd"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4e34c42c"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "581f7754"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "parse_error",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "62593bfd"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.90234375,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "71e489b6"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "78332cb0"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.9375,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "8b7bacbf"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.7222222222222222,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "b6f77b65"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "cbebaa4b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.86,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "d35bdbdc"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "raw_json",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "f931b4a8"
+      }
+    ],
+    "selected_opencode_solves": 6,
+    "selected_tasks": 10,
+    "tasks": 30
+  },
+  "public30_two_sample_mean": {
+    "cutoff": 0.8,
+    "cutoff_fisher_greater_p": 0.01839010564647746,
+    "loo_exact_and_opencode_solved": 0,
+    "loo_exact_tasks": 1,
+    "opencode_solved_tasks": 10,
+    "pixel_auc": 0.735,
+    "pixel_auc_exact_one_sided_permutation_p": 0.01784286012172069,
+    "rejected_opencode_solves": 4,
+    "rejected_tasks": 21,
+    "rows": [
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.685,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "13e47133"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.8055555555555556,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "142ca369"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.45,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "16de56c4"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.4544,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "195c6913"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.8835227272727273,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "1ae2feb7"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "20270e3b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "20a9e565"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "21897d95"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.841692789968652,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "221dfab4"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.8785714285714286,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "247ef758"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.24375,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "269e22fb"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "2d0172a1"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.3680555555555556,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "36a08778"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.9436090225563909,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "38007db0"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "3a25b0d8"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "3e6067c3"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.6791666666666667,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "446ef5d2"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.9166666666666667,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "4a21e3da"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.965625,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "4c3d4a41"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4c7dc4dd"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "4e34c42c"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.4238095238095238,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "581f7754"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "62593bfd"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.896484375,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "71e489b6"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "78332cb0"
+      },
+      {
+        "loo_exact": true,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.96875,
+        "selected_at_cutoff": true,
+        "shape_match": true,
+        "task_id": "8b7bacbf"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.7326388888888888,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "b6f77b65"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.44731404958677684,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "cbebaa4b"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 0,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.7849999999999999,
+        "selected_at_cutoff": false,
+        "shape_match": true,
+        "task_id": "d35bdbdc"
+      },
+      {
+        "loo_exact": false,
+        "opencode_solved": 1,
+        "parse_mode": "two_sample_mean",
+        "pixel_accuracy": 0.0,
+        "selected_at_cutoff": false,
+        "shape_match": false,
+        "task_id": "f931b4a8"
+      }
+    ],
+    "selected_opencode_solves": 6,
+    "selected_tasks": 9,
+    "tasks": 30
+  },
+  "schema": "qwen27-loo-direct-grid-pair-analysis-v1",
+  "status": "COMPLETE"
+}

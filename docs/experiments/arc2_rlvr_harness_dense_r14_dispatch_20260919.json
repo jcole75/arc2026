@@ -1,0 +1,16 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/arc2_rlvr_harness_dense_r14_20260919_prepared/bundle",
+  "bundle_manifest_sha256": "f788f37ef91861ba958ea002b58947b4ea026c0edd62126e52284c77a3da8cca",
+  "dispatch": "",
+  "dispatched_unix": 1789875068.972028,
+  "observer_dispatch": "",
+  "observer_unit": "arc-observe-rlvr-harness-dense-r14-20260919",
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "query_labels_model_visible": false,
+  "remote_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r14_20260919",
+  "run_id": "arc2_rlvr_harness_dense_r14_20260919",
+  "schema": "arc2-rlvr-harness-dense-r14-dispatch-v1",
+  "smoke_gate": "one verified dense-reward LoRA update before the fresh 12-update campaign",
+  "status": "queued_behind_active_full120_replication",
+  "unit": "arc-rlvr-harness-dense-r14-20260919"
+}

@@ -1,0 +1,65 @@
+{
+  "arms": [
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_yesno8_admission_n30_c15_1200_seed32_20260919_v1_prepared/bundle",
+      "dispatch": "",
+      "manifest_sha256": "e198ef3cc568c829c72cd221699bc4d067cc4f6b38518eba62b836c5180fec0b",
+      "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_yesno8_admission_n30_c15_1200_seed32_20260919_v1",
+      "role": "treatment",
+      "run_id": "opencode_rlm27_quickconclusion_yesno8_admission_n30_c15_1200_seed32_20260919_v1",
+      "unit": "arc-yesno8-admission-treatment-s32"
+    },
+    {
+      "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_yesno8_matchedcontrol_n30_c15_1200_seed32_20260919_v1_prepared/bundle",
+      "dispatch": "",
+      "manifest_sha256": "41931c984a2523bea49310ee98789901a09dcd6a195fed653487391f9ecc85f0",
+      "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_yesno8_matchedcontrol_n30_c15_1200_seed32_20260919_v1",
+      "role": "control",
+      "run_id": "opencode_rlm27_quickconclusion_yesno8_matchedcontrol_n30_c15_1200_seed32_20260919_v1",
+      "unit": "arc-yesno8-admission-control-s32"
+    }
+  ],
+  "dispatched_unix": 1789853896.7944508,
+  "exploitation_tasks": [
+    "b99e7126",
+    "36a08778",
+    "97d7923e",
+    "9bbf930d",
+    "dbff022c",
+    "1818057f",
+    "20a9e565",
+    "28a6681f",
+    "2b83f449",
+    "64efde09",
+    "7c66cb00",
+    "aa4ec2a5"
+  ],
+  "exploration_tasks": [
+    "195c6913",
+    "8e5c0c38",
+    "581f7754"
+  ],
+  "first_wave": [
+    "b99e7126",
+    "36a08778",
+    "97d7923e",
+    "9bbf930d",
+    "dbff022c",
+    "1818057f",
+    "20a9e565",
+    "28a6681f",
+    "2b83f449",
+    "64efde09",
+    "7c66cb00",
+    "aa4ec2a5",
+    "195c6913",
+    "8e5c0c38",
+    "581f7754"
+  ],
+  "query_labels_deployed": false,
+  "routing_screen_generation_seconds": 120.1370689868927,
+  "routing_screen_run_id": "qwen27_selfassess_yesno8_fresh30_seed33_20260919_v1",
+  "routing_screen_startup_through_cleanup_seconds": 251.0,
+  "schema": "qwen27-yesno8-admission-pair-dispatch-v1",
+  "status": "treatment_running_control_queued"
+}

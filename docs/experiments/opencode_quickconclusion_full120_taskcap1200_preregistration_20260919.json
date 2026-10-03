@@ -1,0 +1,14 @@
+{
+  "bundle_manifest_sha256": "447d9e816ce89e48c7ee2d1f5bdaef13c14e467c4ef1e75c2425610c04c8c49c",
+  "control_run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v1",
+  "frozen_unix": 1789859984.076197,
+  "primary_metric": "exact top-2 outputs per startup-through-cleanup charged hour",
+  "promotion_gate": "Treatment must exceed control correct outputs per charged hour without lowering official points; otherwise reject the cap.",
+  "query_labels_deployed": false,
+  "rationale": "All 10 observed exact solves under the promoted quick-conclusion policy completed within 902 seconds; 1,200 seconds preserves those observations while recycling stalled slots.",
+  "schema": "opencode-quickconclusion-full120-taskcap-preregistration-v1",
+  "secondary_metric": "official task-averaged top-2 points and completed tasks",
+  "single_changed_factor": "per_task_budget_seconds: null -> 1200",
+  "status": "frozen_before_treatment_start",
+  "treatment_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v1"
+}

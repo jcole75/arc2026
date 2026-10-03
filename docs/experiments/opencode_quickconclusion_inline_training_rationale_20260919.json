@@ -1,0 +1,41 @@
+{
+  "schema": "opencode-inline-training-prompt-rationale-v1",
+  "created_at": "2026-09-19T19:08:23-05:00",
+  "source_run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3",
+  "source_state": "running_censored_checkpoint",
+  "trace_scope": {
+    "stage": "solver",
+    "trace_count": 16,
+    "first_tool_window": 4
+  },
+  "observations": {
+    "early_workspace_listing_first4": 16,
+    "direct_read_arc_data": 8,
+    "direct_arc_data_read_output_chars": 17160,
+    "median_direct_arc_data_read_output_chars": 2145.0,
+    "median_first_direct_arc_data_read_seconds": 8.77,
+    "direct_arc_data_reads_truncated": 0,
+    "solver_mutation_observed_by_native_write_or_edit": 1,
+    "median_first_native_mutation_seconds": 328.0,
+    "median_first_native_mutation_tool_index": 9
+  },
+  "interpretation": "All 16 sampled solver traces spent an early tool call enumerating the workspace. Eight directly invoked the read tool on arc_data.json, returning 17,160 characters in total at a median 8.77 seconds after trace start. The existing RLM root prompt supplies test inputs but leaves training pairs in files, so the model must discover and load training evidence before synthesis. Native write/edit detection understates code creation because most code may be emitted through bash; it is retained only as a limited diagnostic.",
+  "treatment": "Inline every compact official training input/output pair in the initial RLM root prompt and tell the model to use those pairs directly instead of beginning with workspace enumeration or arc_data.json inspection.",
+  "comparison": {
+    "control_run_id": "opencode_rlm27_quickconclusion_inline_train_control_n30_c15_1200_seed18_20260919_v1",
+    "treatment_run_id": "opencode_rlm27_quickconclusion_inline_train_treatment_n30_c15_1200_seed18_20260919_v1",
+    "single_changed_factor": "rlm_inline_training_prompt: false -> true",
+    "primary_metric": "exact top-2 output hits per startup-through-cleanup hour",
+    "secondary_metrics": [
+      "official task-averaged top-2 points",
+      "completed tasks per hour",
+      "tokens per completed task",
+      "time and tool index to first solver mutation"
+    ]
+  },
+  "limitations": [
+    "The source run is still active, so these trace counts are a fixed early snapshot.",
+    "The prompt treatment can increase initial prompt tokens even if it removes repeated file-discovery turns.",
+    "A public30 development result requires task-disjoint replication before promotion."
+  ]
+}

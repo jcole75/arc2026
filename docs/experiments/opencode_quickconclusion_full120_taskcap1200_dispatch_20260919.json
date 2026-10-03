@@ -1,0 +1,18 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v1_prepared/bundle",
+  "bundle_manifest_sha256": "447d9e816ce89e48c7ee2d1f5bdaef13c14e467c4ef1e75c2425610c04c8c49c",
+  "concurrency": 15,
+  "dispatch": "",
+  "dispatched_unix": 1789859992.6675446,
+  "outer_budget_seconds": 3600.0,
+  "per_task_budget_seconds": 1200.0,
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v1",
+  "query_count": 172,
+  "query_labels_deployed": false,
+  "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v1",
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v1",
+  "schema": "opencode-quickconclusion-full120-taskcap-dispatch-v1",
+  "status": "queued_behind_uncapped_control",
+  "task_count": 120,
+  "unit": "arc-quickconclusion-full120-taskcap1200-s18"
+}

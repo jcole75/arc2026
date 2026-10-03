@@ -1,0 +1,52 @@
+{
+  "panel": "ARC-1.5 eval_set_100_hard development task_51-task_60",
+  "task_ids": [
+    "task_51",
+    "task_52",
+    "task_53",
+    "task_54",
+    "task_55",
+    "task_56",
+    "task_57",
+    "task_58",
+    "task_59",
+    "task_60"
+  ],
+  "model": "/media/jcole75/8T/arc2026-data/models/nvarc-qwen3-4b-step93000-kaggle",
+  "arms": [
+    {
+      "name": "baseline_train32",
+      "train_permute": 4
+    },
+    {
+      "name": "train16",
+      "train_permute": 2
+    },
+    {
+      "name": "train64",
+      "train_permute": 8
+    }
+  ],
+  "fixed": {
+    "inference_augs": 16,
+    "rescore_augs": 8,
+    "kgmon": "both",
+    "max_seq_length": 8192,
+    "task_concurrency": 1,
+    "per_task_budget_seconds": 1320,
+    "per_arm_budget_seconds": 14400
+  },
+  "selection": "correct test outputs per elapsed hour; report top1/top2, task-macro, completeness and errors; incomplete arms not promoted",
+  "holdout30": "untouched",
+  "hashes": {
+    "challenges.json": "eaa16c575179ceda0216905c050f334622b088e9ba5a5078524e1ed17f709014",
+    "extract_nvarc_notebook.py": "be898f7604f279c2b798ad7995bf5322095818539847f04b0884e17e1c7da227",
+    "notebook.ipynb": "b788a276c5e85a036bd675ae427d782dfd21db957f8ef6a5f84960067f607c19",
+    "run_nvarc_notebook_local.py": "0a0a8541600ed3b8448f72f8f84ee27eea8117fe3df518290ce18af113e150c2",
+    "solutions.json": "a6f5e5f24c874ce39644e7d4043d6d868cc419adf7313f52d1518f0e4b65ccb4"
+  },
+  "run_root": "/media/jcole75/8T/arc2026-runs/nvarc93k_arc15_dev10_sweep_20260919",
+  "tmux": "nvarc3090-sweep-0919",
+  "worker_pid": 270078,
+  "status_at_dispatch": "baseline loading on RTX3090, subsequent arms queued sequentially"
+}

@@ -1,0 +1,25 @@
+{
+  "changed_generation_factors": [],
+  "dispatch_condition": "Dispatch only if the terminal source arm beats the uncapped control's exact outputs per startup-through-cleanup hour without lowering official task-averaged points.",
+  "frozen_unix": 1789867174.089375,
+  "identity_only_changes": [
+    "run_id",
+    "title",
+    "container",
+    "remote_output",
+    "remote_bundle",
+    "predecessor",
+    "purpose",
+    "comparison_scope",
+    "quick_conclusion_role",
+    "dispatch_status"
+  ],
+  "primary_metric": "pooled and per-run exact top-2 outputs per startup-through-cleanup charged hour",
+  "query_labels_deployed": false,
+  "replication_gate": "The cap strategy must beat the uncapped terminal reference again; report both runs separately and pooled, without treating same-seed batching as deterministic.",
+  "replication_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "schema": "opencode-quickconclusion-full120-taskcap-replication-preregistration-v1",
+  "secondary_metric": "official task-averaged top-2 points and returned task groups",
+  "source_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "status": "frozen_prepared_not_dispatched"
+}

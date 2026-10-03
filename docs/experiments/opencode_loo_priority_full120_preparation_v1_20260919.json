@@ -1,0 +1,15 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_loo_priority_full120_taskcap1200_c15_3600_seed18_20260919_v1_prepared/bundle",
+  "bundle_manifest_sha256": "7bfcb5f39051f29f299ffacb973be765d593d0152d2a04f8d5411093fbb677f6",
+  "charged_screen": true,
+  "dispatch_gate": "Dispatch only after the active task-cap replication is terminal and supports using the 1200-second cap; otherwise rebuild against the accepted uncapped policy.",
+  "exploration_share": 0.2,
+  "heldout_training_labels_deployed_for_host_side_screen_scoring": true,
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "prepared_unix": 1789870506.7459776,
+  "query_labels_deployed": false,
+  "run_id": "opencode_rlm27_loo_priority_full120_taskcap1200_c15_3600_seed18_20260919_v1",
+  "schema": "opencode-loo-priority-full120-preparation-v1",
+  "screen_samples": 2,
+  "status": "prepared_not_dispatched"
+}

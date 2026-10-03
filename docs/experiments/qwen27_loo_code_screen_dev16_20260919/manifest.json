@@ -1,0 +1,130 @@
+{
+  "artifacts": {
+    "heldout_training_solutions.json": "5a9ee32ce3461e97ad79213581460115f7301938f75561388c9b0798c3860df0",
+    "masked_challenges.json": "791feb8544de2e810858999569bf692d152a2cc4f8ee9a1e2a1fcecb4cb9249e"
+  },
+  "query_test_inputs_copied": false,
+  "query_test_outputs_read": false,
+  "role": "development calibration; heldout training labels only",
+  "rows": [
+    {
+      "holdout_training_index": 1,
+      "task_id": "13e47133",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "135a2760",
+      "training_pair_count": 2,
+      "visible_training_pair_count": 1
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "25d8a9c8",
+      "training_pair_count": 4,
+      "visible_training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "48634b99",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "4df5b0ae",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "62c24649",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "6ecd11f4",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "780d0b14",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "7b6016b9",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "800d221b",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 3,
+      "task_id": "855e0971",
+      "training_pair_count": 4,
+      "visible_training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "a395ee82",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 2,
+      "task_id": "afe3afe9",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "d59b0160",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    },
+    {
+      "holdout_training_index": 0,
+      "task_id": "e9bb6954",
+      "training_pair_count": 4,
+      "visible_training_pair_count": 3
+    },
+    {
+      "holdout_training_index": 1,
+      "task_id": "fc7cae8d",
+      "training_pair_count": 3,
+      "visible_training_pair_count": 2
+    }
+  ],
+  "schema": "arc2-loo-code-screen-panel-v1",
+  "selection_rule": "int(sha256(task_id), 16) modulo training_pair_count",
+  "source_challenges": "/media/jcole75/8T/arc2026-runs/opencode_qwen38_nvfp4_first_candidate_repair_on_dev16_20260919_v1_prepared/bundle/challenges.json",
+  "source_challenges_sha256": "22d81f610269869a6599f3a44240aa4fa8af3c816a360c56e1dd361e78320b27",
+  "task_count": 16,
+  "task_ids": [
+    "13e47133",
+    "135a2760",
+    "25d8a9c8",
+    "48634b99",
+    "4df5b0ae",
+    "62c24649",
+    "6ecd11f4",
+    "780d0b14",
+    "7b6016b9",
+    "800d221b",
+    "855e0971",
+    "a395ee82",
+    "afe3afe9",
+    "d59b0160",
+    "e9bb6954",
+    "fc7cae8d"
+  ]
+}

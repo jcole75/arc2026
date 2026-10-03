@@ -1,0 +1,22 @@
+{
+  "record18": {
+    "run": "opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1",
+    "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_allocation_challenge_seed20260917_20260915_v1/text/http_capture/000008_post_2e3b96fc12/request.body",
+    "sha256": "38286b7fb2d09d6d6ea447afd80b57191c64398cd039cdb94556f3cec59f943d",
+    "initial_training_input_headings": 0,
+    "external_instruction": true,
+    "completed_task_records": 17,
+    "record_prompts_external": 17,
+    "record_prompts_inline": 0
+  },
+  "multi15": {
+    "run": "opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1",
+    "request_path": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_ctx65k_n30_c15_allocation_multi_only_preserve12_seed20260918_20260915_v1/text/http_capture/000001_post_2e3b96fc12/request.body",
+    "sha256": "287bf5edd16a13c20c748844890d62548f6a50aaeaece66f0bfdab1d1d295a3b",
+    "initial_training_input_headings": 0,
+    "external_instruction": true,
+    "completed_task_records": 12,
+    "record_prompts_external": 12,
+    "record_prompts_inline": 0
+  }
+}

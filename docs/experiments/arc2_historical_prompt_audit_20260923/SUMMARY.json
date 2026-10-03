@@ -1,0 +1,57 @@
+{
+  "historical_initial_prompts_identical_for_shared_task": true,
+  "main_system_only_date_changed": true,
+  "tool_schema_unchanged": true,
+  "autonomous_artifact_contract_unchanged": true,
+  "user_prompt_changes": [
+    "Work under a small time budget. Form one concrete rule quickly, write a rough runnable solver early, and test it against every training pair. Reject a rule as soon as a training pair contradicts it. Avoid enumerating alternatives unless the current solver fails.",
+    "Helper allowance adds: within your existing task deadline."
+  ],
+  "training_data_externalized_in_all_three": true,
+  "all_test_inputs_visible_once_in_shared_task": true,
+  "rescue_prompt_wording_unchanged": true,
+  "compaction_prompt_wording_unchanged": true,
+  "continuation_prompt_wording_unchanged": true,
+  "historical_repair_stage_counts": {
+    "record18": 10,
+    "multi15": 8,
+    "r49_base": 0
+  },
+  "score_associations_not_causal_effects": {
+    "record18": {
+      "no_write_rescue_without_repair": {
+        "tasks": 6,
+        "correct_outputs": 5,
+        "correct_tasks": 5
+      },
+      "main_or_no_record": {
+        "tasks": 14,
+        "correct_outputs": 2,
+        "correct_tasks": 1
+      },
+      "first_candidate_thinking_repair": {
+        "tasks": 10,
+        "correct_outputs": 11,
+        "correct_tasks": 8
+      }
+    },
+    "multi15": {
+      "first_candidate_thinking_repair": {
+        "tasks": 8,
+        "correct_outputs": 9,
+        "correct_tasks": 5
+      },
+      "main_or_no_record": {
+        "tasks": 19,
+        "correct_outputs": 2,
+        "correct_tasks": 1
+      },
+      "no_write_rescue_without_repair": {
+        "tasks": 3,
+        "correct_outputs": 4,
+        "correct_tasks": 2
+      }
+    }
+  },
+  "running_evaluation_changed": false
+}

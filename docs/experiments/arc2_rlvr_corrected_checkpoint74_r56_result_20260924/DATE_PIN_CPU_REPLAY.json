@@ -1,0 +1,18 @@
+{
+  "status": "PASS_CPU_REPLAY_ONLY",
+  "observed_unix": 1790215351.4522345,
+  "counts": {
+    "trained": {
+      "replayed_chat_requests": 348,
+      "pinned_solver_requests": 283
+    },
+    "base": {
+      "replayed_chat_requests": 432,
+      "pinned_solver_requests": 350
+    }
+  },
+  "pinned_system_hashes": [
+    "051f62be0f9d05fbd76ed0e11aaf759c4b0b966f61fc3ada06c6703a7d46b972"
+  ],
+  "scope": "Replay of every R56 forwarded chat body through prepared date pin; user/tool messages and tool schema unchanged. No GPU inference or new experiment. Frozen R56 untouched."
+}

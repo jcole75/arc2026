@@ -1,0 +1,16 @@
+{
+  "schema": "opencode-quickconclusion-taskcap-threshold-rejection-v1",
+  "observed_at": "2026-09-19T20:16:00-05:00",
+  "status": "rejected_before_dispatch",
+  "rejected_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1000_c15_3600_seed18_20260919_v1",
+  "source_run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "reason": "The live source run produced two exact outputs for task 247ef758 at 1085.76 task-seconds. A 1000-second cap would terminate that observed solve before publication.",
+  "falsified_assumption": "All useful exact outputs arrive by 1000 task-seconds.",
+  "saved_gpu_work": "The conditional arm was frozen locally but never uploaded or dispatched, so rejection consumed no additional GH200 inference time.",
+  "decision": "Do not dispatch the 1000-second cap. Continue the preregistered 1200-second arm and judge its terminal charged result.",
+  "query_labels_deployed": false,
+  "limitations": [
+    "This proves the 1000-second threshold can lose a measured solve; it does not establish that 1200 seconds is globally optimal.",
+    "Batched inference is stochastic, so a different run might finish this task earlier or later."
+  ]
+}

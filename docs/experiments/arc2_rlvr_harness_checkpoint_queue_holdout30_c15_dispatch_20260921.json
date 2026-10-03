@@ -1,0 +1,24 @@
+{
+  "schema": "arc2-rlvr-checkpoint-queue-holdout30-c15-dispatch-v1",
+  "status": "halted_invalid_harness_evaluation",
+  "unit": "arc-rlvr-checkpoint-holdout30-c15-queue-20260921.service",
+  "steps": [
+    12,
+    19,
+    34,
+    48
+  ],
+  "execution": "sequential",
+  "concurrency_per_checkpoint": 15,
+  "clock_per_checkpoint_seconds": 3600,
+  "clock_scope": "startup-through-cleanup",
+  "panel": "public evaluation holdout30",
+  "query_labels_visible_to_generation": false,
+  "invalid_predecessor_run_excluded": true,
+  "started_unix": 1790011378,
+  "valid_checkpoint_score": false,
+  "invalid_result_reason": "max-unmodified-solver-steps=6 terminated every task before solver write while no-write rescue was disabled; RESULT complete means process completion only and 0/50 is not a model-performance estimate",
+  "checkpoint_12_model_broken_inference": false,
+  "checkpoint_12_prior_evidence": "valid RL training rollouts and prior nonzero dev8 evaluation contradict model-collapse interpretation",
+  "corrected_unix": 1790017358
+}

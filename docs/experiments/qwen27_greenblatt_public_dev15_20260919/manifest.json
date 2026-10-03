@@ -1,0 +1,29 @@
+{
+  "status": "FROZEN",
+  "task_ids": [
+    "16b78196",
+    "16de56c4",
+    "247ef758",
+    "36a08778",
+    "3dc255db",
+    "409aa875",
+    "4a21e3da",
+    "4c416de3",
+    "62593bfd",
+    "7b3084d4",
+    "9385bd28",
+    "abc82100",
+    "c7f57c3e",
+    "d35bdbdc",
+    "f560132c"
+  ],
+  "task_count": 15,
+  "query_count": 25,
+  "source_split": "ARC-AGI-2 public evaluation",
+  "selection": "existing label-free dev15 panel; no new score-based item selection",
+  "disjoint_from_greenblatt_dev16": true,
+  "generation_uses_all_training_pairs": true,
+  "query_labels_host_only": true,
+  "challenges_sha256": "efd2069b01214c817cc2912e317eeb73ceaeb59c61d54fea39f575213da9d3cb",
+  "solutions_sha256": "33753ffa3db45a201d30366cab36318ee10b84e3c8dcaa81184bfc3612875e16"
+}

@@ -1,0 +1,47 @@
+{
+  "base": {
+    "record_rows": 50,
+    "task_records": 30,
+    "tasks_with_solver": 7,
+    "training_verified_tasks": 7,
+    "task_errors": {
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 3,
+      "none": 7,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining pair 3: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 5,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 5,
+      "fallback worker failed: ValueError: task_budget_seconds must be finite and at least 60 seconds": 8,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining pair 3: ERROR NotImplementedError: implement transform(grid)\ntraining pair 4: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 2
+    },
+    "stage_endings": {
+      "solver:unmodified_step_cap": 21,
+      "no_write_rescue:None": 15,
+      "no_write_rescue:validated_watch": 7,
+      "solver:None": 1,
+      "rlm_helper_1:None": 2
+    }
+  },
+  "trained": {
+    "record_rows": 50,
+    "task_records": 30,
+    "tasks_with_solver": 11,
+    "training_verified_tasks": 9,
+    "task_errors": {
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 4,
+      "none": 9,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: SHAPE expected=[11, 12] actual=[11, 11]\ntraining pair 2: SHAPE expected=[7, 5] actual=[6, 5]\ntraining pair 3: SHAPE expected=[9, 11] actual=[11, 11]\n\ntraining verification failed": 1,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining pair 3: ERROR NotImplementedError: implement transform(grid)\ntraining pair 4: ERROR NotImplementedError: implement transform(grid)\ntraining pair 5: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 1,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 4,
+      "fallback worker failed: ValueError: task_budget_seconds must be finite and at least 60 seconds": 6,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: MISMATCH matched=47/49 accuracy=0.9592 first_differences=[row,column,expected,actual][[0, 4, 0, 4], [0, 5, 4, 0]]\n\ntraining verification failed": 1,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining pair 3: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 3,
+      "FAILED on training pairs (training labels only):\ntraining pair 0: ERROR NotImplementedError: implement transform(grid)\ntraining pair 1: ERROR NotImplementedError: implement transform(grid)\ntraining pair 2: ERROR NotImplementedError: implement transform(grid)\ntraining pair 3: ERROR NotImplementedError: implement transform(grid)\ntraining pair 4: ERROR NotImplementedError: implement transform(grid)\n\ntraining verification failed": 1
+    },
+    "stage_endings": {
+      "solver:unmodified_step_cap": 20,
+      "no_write_rescue:None": 15,
+      "no_write_rescue:validated_watch": 8,
+      "solver:None": 3,
+      "solver:validated_watch": 1
+    }
+  }
+}

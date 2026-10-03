@@ -1,0 +1,50 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_quickconclusion_outpututility_final30_n30_c15_1200_seed18_20260919_v1_prepared/bundle",
+  "bundle_manifest_sha256": "c4f1102f3aad3c8d1e85ad48d5d46713ddbeb1ae74fe7797d151c9e82f1def4f",
+  "dispatch": "",
+  "dispatched_unix": 1789857792.3472545,
+  "exploitation_tasks": [
+    "e3721c99",
+    "dd6b8c4b",
+    "142ca369",
+    "7491f3cf",
+    "16de56c4",
+    "4e34c42c",
+    "b0039139",
+    "b10624e5",
+    "b5ca7ac4",
+    "332f06d7",
+    "67e490f4",
+    "3a25b0d8"
+  ],
+  "exploration_tasks": [
+    "2c181942",
+    "3dc255db",
+    "abc82100"
+  ],
+  "first_wave": [
+    "e3721c99",
+    "dd6b8c4b",
+    "142ca369",
+    "7491f3cf",
+    "16de56c4",
+    "4e34c42c",
+    "b0039139",
+    "b10624e5",
+    "b5ca7ac4",
+    "332f06d7",
+    "67e490f4",
+    "3a25b0d8",
+    "2c181942",
+    "3dc255db",
+    "abc82100"
+  ],
+  "first_wave_query_opportunities": 23,
+  "query_labels_deployed": false,
+  "remote_run": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_outpututility_final30_n30_c15_1200_seed18_20260919_v1",
+  "routing_screen_run_id": "qwen27_selfassess_yesno8_outpututility_final30_seed34_20260919_v1",
+  "run_id": "opencode_rlm27_quickconclusion_outpututility_final30_n30_c15_1200_seed18_20260919_v1",
+  "schema": "qwen27-outpututility-final30-treatment-dispatch-v1",
+  "status": "dispatched_behind_screen",
+  "unit": "arc-quickconclusion-outpututility-final30-s18"
+}

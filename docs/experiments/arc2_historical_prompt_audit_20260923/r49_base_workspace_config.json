@@ -1,0 +1,51 @@
+{
+  "model": "llama.cpp/qwen38-nvfp4",
+  "provider": {
+    "llama.cpp": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "local OpenAI-compatible ARC model",
+      "options": {
+        "baseURL": "http://127.0.0.1:18420/v1"
+      },
+      "models": {
+        "qwen38-nvfp4": {
+          "name": "Qwen3.8-27B local precommit-reconcile",
+          "limit": {
+            "context": 65536,
+            "output": 32768
+          }
+        },
+        "qwen38-nvfp4-compact": {
+          "name": "Qwen3.8-27B local precommit-reconcile",
+          "limit": {
+            "context": 65536,
+            "output": 32768
+          },
+          "id": "qwen38-nvfp4"
+        }
+      }
+    }
+  },
+  "permission": {
+    "*": "allow",
+    "external_directory": "deny",
+    "webfetch": "deny",
+    "websearch": "deny",
+    "bash": "allow",
+    "edit": "allow",
+    "read": "allow"
+  },
+  "agent": {
+    "compaction": {
+      "model": "llama.cpp/qwen38-nvfp4-compact",
+      "options": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      }
+    }
+  },
+  "instructions": [
+    "./autonomous-artifact-contract.txt"
+  ]
+}

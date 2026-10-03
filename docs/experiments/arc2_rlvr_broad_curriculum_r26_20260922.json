@@ -1,0 +1,574 @@
+{
+  "policy": "50 percent official evaluation, 50 percent official training; round-robin source-specific size quartiles",
+  "seed": 20260930,
+  "size_exclusions": null,
+  "eligible_before_prior_exclusions": 1058,
+  "available_by_source": {
+    "evaluation": 80,
+    "training": 848
+  },
+  "task_order": [
+    "6e453dd6",
+    "74dd1130",
+    "db695cfb",
+    "4acc7107",
+    "6e4f6532",
+    "e1baa8a4",
+    "3e6067c3",
+    "15113be4",
+    "faa9f03d",
+    "0c786b71",
+    "dfadab01",
+    "0962bcdd",
+    "cb2d8a2c",
+    "42a50994",
+    "a25697e4",
+    "7837ac64",
+    "f931b4a8",
+    "8d5021e8",
+    "71e489b6",
+    "31adaf00",
+    "2c181942",
+    "ac3e2b04",
+    "981571dc",
+    "6cdd2623",
+    "31f7f899",
+    "bbc9ae5d",
+    "de809cff",
+    "cad67732",
+    "8e5c0c38",
+    "90f3ed37",
+    "e87109e9",
+    "d931c21c",
+    "1818057f",
+    "fb791726",
+    "edb79dae",
+    "8fbca751",
+    "269e22fb",
+    "8e1813be",
+    "4c7dc4dd",
+    "6455b5f5",
+    "1ae2feb7",
+    "5e6bbc0b",
+    "8698868d",
+    "ec883f72",
+    "a251c730",
+    "516b51b7",
+    "e3721c99",
+    "25094a63",
+    "20270e3b",
+    "cce03e0d",
+    "45a5af55",
+    "19bb5feb",
+    "89565ca0",
+    "f8a8fe49",
+    "b99e7126",
+    "4e45f183",
+    "271d71e2",
+    "a59b95c0",
+    "5dbc8537",
+    "85c4e7cd",
+    "21897d95",
+    "d47aa2ff",
+    "20a9e565",
+    "6165ea8f",
+    "b9e38dc0",
+    "0d3d703e",
+    "7ed72f31",
+    "ce039d91",
+    "7b80bb43",
+    "e9c9d9a1",
+    "aa4ec2a5",
+    "a2d730bd",
+    "b0039139",
+    "9565186b",
+    "db0c5428",
+    "ce8d95cc",
+    "8b9c3697",
+    "8a004b2b",
+    "c4d067a0",
+    "f1cefba8"
+  ],
+  "rows": [
+    {
+      "task_id": "6e453dd6",
+      "source": "evaluation",
+      "visible_cells": 1532,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "74dd1130",
+      "source": "training",
+      "visible_cells": 81,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "db695cfb",
+      "source": "evaluation",
+      "visible_cells": 1919,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "4acc7107",
+      "source": "training",
+      "visible_cells": 900,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "6e4f6532",
+      "source": "evaluation",
+      "visible_cells": 3348,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "e1baa8a4",
+      "source": "training",
+      "visible_cells": 1051,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "3e6067c3",
+      "source": "evaluation",
+      "visible_cells": 4519,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "15113be4",
+      "source": "training",
+      "visible_cells": 3703,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "faa9f03d",
+      "source": "evaluation",
+      "visible_cells": 1408,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "0c786b71",
+      "source": "training",
+      "visible_cells": 192,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "dfadab01",
+      "source": "evaluation",
+      "visible_cells": 2400,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "0962bcdd",
+      "source": "training",
+      "visible_cells": 720,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "cb2d8a2c",
+      "source": "evaluation",
+      "visible_cells": 3146,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "42a50994",
+      "source": "training",
+      "visible_cells": 1746,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "a25697e4",
+      "source": "evaluation",
+      "visible_cells": 4350,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "7837ac64",
+      "source": "training",
+      "visible_cells": 4017,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "f931b4a8",
+      "source": "evaluation",
+      "visible_cells": 1040,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "8d5021e8",
+      "source": "training",
+      "visible_cells": 132,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "71e489b6",
+      "source": "evaluation",
+      "visible_cells": 2268,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "31adaf00",
+      "source": "training",
+      "visible_cells": 700,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "2c181942",
+      "source": "evaluation",
+      "visible_cells": 3300,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "ac3e2b04",
+      "source": "training",
+      "visible_cells": 1584,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "981571dc",
+      "source": "evaluation",
+      "visible_cells": 8100,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "6cdd2623",
+      "source": "training",
+      "visible_cells": 1818,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "31f7f899",
+      "source": "evaluation",
+      "visible_cells": 1175,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "bbc9ae5d",
+      "source": "training",
+      "visible_cells": 184,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "de809cff",
+      "source": "evaluation",
+      "visible_cells": 2500,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "cad67732",
+      "source": "training",
+      "visible_cells": 725,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "8e5c0c38",
+      "source": "evaluation",
+      "visible_cells": 2904,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "90f3ed37",
+      "source": "training",
+      "visible_cells": 1050,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "e87109e9",
+      "source": "evaluation",
+      "visible_cells": 3888,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "d931c21c",
+      "source": "training",
+      "visible_cells": 2492,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "1818057f",
+      "source": "evaluation",
+      "visible_cells": 1522,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "fb791726",
+      "source": "training",
+      "visible_cells": 486,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "edb79dae",
+      "source": "evaluation",
+      "visible_cells": 2477,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "8fbca751",
+      "source": "training",
+      "visible_cells": 578,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "269e22fb",
+      "source": "evaluation",
+      "visible_cells": 2754,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "8e1813be",
+      "source": "training",
+      "visible_cells": 956,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "4c7dc4dd",
+      "source": "evaluation",
+      "visible_cells": 3641,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "6455b5f5",
+      "source": "training",
+      "visible_cells": 1794,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "1ae2feb7",
+      "source": "evaluation",
+      "visible_cells": 1534,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "5e6bbc0b",
+      "source": "training",
+      "visible_cells": 265,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "8698868d",
+      "source": "evaluation",
+      "visible_cells": 2428,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "ec883f72",
+      "source": "training",
+      "visible_cells": 794,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "a251c730",
+      "source": "evaluation",
+      "visible_cells": 3032,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "516b51b7",
+      "source": "training",
+      "visible_cells": 1251,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "e3721c99",
+      "source": "evaluation",
+      "visible_cells": 5400,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "25094a63",
+      "source": "training",
+      "visible_cells": 4500,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "20270e3b",
+      "source": "evaluation",
+      "visible_cells": 613,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "cce03e0d",
+      "source": "training",
+      "visible_cells": 279,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "45a5af55",
+      "source": "evaluation",
+      "visible_cells": 1758,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "19bb5feb",
+      "source": "training",
+      "visible_cells": 881,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "89565ca0",
+      "source": "evaluation",
+      "visible_cells": 2590,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "f8a8fe49",
+      "source": "training",
+      "visible_cells": 1575,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "b99e7126",
+      "source": "evaluation",
+      "visible_cells": 5887,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "4e45f183",
+      "source": "training",
+      "visible_cells": 2527,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "271d71e2",
+      "source": "evaluation",
+      "visible_cells": 1670,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "a59b95c0",
+      "source": "training",
+      "visible_cells": 432,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "5dbc8537",
+      "source": "evaluation",
+      "visible_cells": 1935,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "85c4e7cd",
+      "source": "training",
+      "visible_cells": 884,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "21897d95",
+      "source": "evaluation",
+      "visible_cells": 2512,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "d47aa2ff",
+      "source": "training",
+      "visible_cells": 1140,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "20a9e565",
+      "source": "evaluation",
+      "visible_cells": 4479,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "6165ea8f",
+      "source": "training",
+      "visible_cells": 2912,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "b9e38dc0",
+      "source": "evaluation",
+      "visible_cells": 1551,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "0d3d703e",
+      "source": "training",
+      "visible_cells": 81,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "7ed72f31",
+      "source": "evaluation",
+      "visible_cells": 2404,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "ce039d91",
+      "source": "training",
+      "visible_cells": 900,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "7b80bb43",
+      "source": "evaluation",
+      "visible_cells": 2797,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "e9c9d9a1",
+      "source": "training",
+      "visible_cells": 1617,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "aa4ec2a5",
+      "source": "evaluation",
+      "visible_cells": 3740,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "a2d730bd",
+      "source": "training",
+      "visible_cells": 2724,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "b0039139",
+      "source": "evaluation",
+      "visible_cells": 943,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "9565186b",
+      "source": "training",
+      "visible_cells": 81,
+      "size_quartile": 0
+    },
+    {
+      "task_id": "db0c5428",
+      "source": "evaluation",
+      "visible_cells": 2171,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "ce8d95cc",
+      "source": "training",
+      "visible_cells": 748,
+      "size_quartile": 1
+    },
+    {
+      "task_id": "8b9c3697",
+      "source": "evaluation",
+      "visible_cells": 3129,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "8a004b2b",
+      "source": "training",
+      "visible_cells": 1521,
+      "size_quartile": 2
+    },
+    {
+      "task_id": "c4d067a0",
+      "source": "evaluation",
+      "visible_cells": 3903,
+      "size_quartile": 3
+    },
+    {
+      "task_id": "f1cefba8",
+      "source": "training",
+      "visible_cells": 1922,
+      "size_quartile": 3
+    }
+  ]
+}

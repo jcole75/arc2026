@@ -1,0 +1,16 @@
+{
+  "bundle": "/media/jcole75/8T/arc2026-runs/opencode_rlm27_loo_priority_full120_uncapped_c15_3600_seed18_20260919_v1_prepared/bundle",
+  "bundle_manifest_sha256": "ce9750c5debdaa431c27a893ecc7f8a2c1bb9b5ab50abbcb52c3765e379f8481",
+  "charged_screen": true,
+  "dispatch_gate": "Dispatch if the active task-cap replication fails its frozen gate.",
+  "exploration_share": 0.2,
+  "heldout_training_labels_deployed_for_host_side_screen_scoring": true,
+  "predecessor": "/lambda/nfs/east-3/arc2026-drm/runs/opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1",
+  "prepared_unix": 1789870731.6767826,
+  "query_labels_deployed": false,
+  "run_id": "opencode_rlm27_loo_priority_full120_uncapped_c15_3600_seed18_20260919_v1",
+  "runtime_policy": "uncapped",
+  "schema": "opencode-loo-priority-full120-preparation-v1",
+  "screen_samples": 2,
+  "status": "prepared_not_dispatched"
+}

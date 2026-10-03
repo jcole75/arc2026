@@ -1,0 +1,27 @@
+{
+  "schema": "arc2-rlvr-harness-dense-r22-dispatch-v1",
+  "run_id": "arc2_rlvr_harness_dense_r22_20260921",
+  "dispatched_utc": "2026-09-21T14:08:11Z",
+  "dispatched_unix": 1789999691.113094,
+  "host": "ubuntu@192.222.56.189",
+  "unit": "arc-rlvr-harness-dense-r22-20260921.service",
+  "run_root": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_20260921",
+  "initial_update": 46,
+  "initial_adapter": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r19_20260921/work/campaign/update_046/policy_adapter",
+  "initial_optimizer": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r19_20260921/work/campaign/update_046/optimizer.pt",
+  "fresh_seed": 20260925,
+  "new_updates": 2,
+  "target_total_updates": 48,
+  "continuation_wrapper_change": "campaign minimum reduced from four updates to one; algorithm and backend gate unchanged",
+  "prior_campaigns_excluded": [
+    "arc2_rlvr_harness_dense_r16_20260920",
+    "arc2_rlvr_harness_dense_r17_20260920",
+    "arc2_rlvr_harness_dense_r18_20260921",
+    "arc2_rlvr_harness_dense_r19_20260921"
+  ],
+  "supersedes_failed_setup_runs": [
+    "arc2_rlvr_harness_dense_r20_20260921",
+    "arc2_rlvr_harness_dense_r21_20260921"
+  ],
+  "promotion_claim": false
+}

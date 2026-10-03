@@ -1,0 +1,21 @@
+# ARC Prize 2026 submission ledger
+
+One submission per day (user preference; each is data). Daily slot resets 7:00 pm Central (00:00 UTC).
+Public LB is noisy: near-identical reruns of the NVARC pipeline range about 28–32. Judge configurations by
+their mean over draws and by holdout30 mechanism evidence, not by one score.
+
+| Date (UTC) | Public | Config | What it tested | Notes |
+|---|---:|---|---|---|
+| 2026-09-27 00:30 | 29.44 | v13 NVARC + ARCsmith (holes only) | ensemble baseline | best ensemble draw |
+| 2026-09-28 02:02 | 28.89 | v16 KGMon lower-quartile routing | agent on low-confidence items | within noise |
+| 2026-09-29 01:11 | 27.36 | v18 KGMon scored-hole admission | attempt-2 replacement | within noise, lowest |
+| 2026-10-01 22:41 | 28.19 | Qwen93k + DRM W1280 ensemble (30.14 version, rerun) | rerun variance | ~12 h runtime |
+| 2026-10-02 10:52 | 28.47 | NVARC v13 + direct-prompt fallback (v2) | direct fill of NVARC holes | finished < 10 h: fallback likely ended early; canary v3 pending |
+
+## Policy
+
+- Candidate for a day's slot = the configuration with the best expected public score given current
+  evidence, with ties broken toward the one that answers an open question.
+- Visible L4x4 runs: at most 2 hours per day; canaries use trimmed visible phases.
+- Record for every submission: notebook/version, settings diff vs previous, holdout30 evidence, runtime
+  (watcher), public score, and what was learned.

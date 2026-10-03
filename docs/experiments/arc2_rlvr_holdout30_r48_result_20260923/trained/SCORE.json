@@ -1,0 +1,322 @@
+{
+  "correct_top1": 6,
+  "correct_top2": 6,
+  "total_outputs": 50,
+  "task_count": 30,
+  "rows": [
+    {
+      "task_id": "b6f77b65",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "b6f77b65",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "b6f77b65",
+      "test_index": 2,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "d35bdbdc",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "d35bdbdc",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "d35bdbdc",
+      "test_index": 2,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "16de56c4",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "16de56c4",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "221dfab4",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "221dfab4",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "247ef758",
+      "test_index": 0,
+      "top1": true,
+      "top2": true
+    },
+    {
+      "task_id": "247ef758",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "2d0172a1",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "2d0172a1",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "36a08778",
+      "test_index": 0,
+      "top1": true,
+      "top2": true
+    },
+    {
+      "task_id": "36a08778",
+      "test_index": 1,
+      "top1": true,
+      "top2": true
+    },
+    {
+      "task_id": "446ef5d2",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "446ef5d2",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "4a21e3da",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "4a21e3da",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "581f7754",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "581f7754",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "62593bfd",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "62593bfd",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "78332cb0",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "78332cb0",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "88bcf3b4",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "88bcf3b4",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "9385bd28",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "9385bd28",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "abc82100",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "abc82100",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "dd6b8c4b",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "e12f9a14",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "e12f9a14",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "f560132c",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "f560132c",
+      "test_index": 1,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "16b78196",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "332f06d7",
+      "test_index": 0,
+      "top1": true,
+      "top2": true
+    },
+    {
+      "task_id": "3dc255db",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "409aa875",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "4c416de3",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "53fb4810",
+      "test_index": 0,
+      "top1": true,
+      "top2": true
+    },
+    {
+      "task_id": "7666fa5d",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "7b0280bc",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "7b3084d4",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "8f215267",
+      "test_index": 0,
+      "top1": true,
+      "top2": true
+    },
+    {
+      "task_id": "9bbf930d",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    },
+    {
+      "task_id": "c7f57c3e",
+      "test_index": 0,
+      "top1": false,
+      "top2": false
+    }
+  ],
+  "observed_unix": 1790177901.8207405,
+  "score_basis": "exact correct outputs / all frozen panel outputs; missing outputs are wrong",
+  "returned_outputs": 50,
+  "pending_outputs": 0,
+  "solver_written_outputs": 13,
+  "training_verified_outputs": 11,
+  "charged_seconds": 2918.7722256183624,
+  "correct_outputs_per_hour": 7.400371913373229,
+  "tokens": {
+    "prompt_tokens": 5319021,
+    "completion_tokens": 1543085,
+    "total_tokens": 6862106,
+    "request_count": 312
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "opencode-quickconclusion-taskcap-live-checkpoint-v1",
+  "observed_at": "2026-09-19T20:09:58-05:00",
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "state": "running_censored_checkpoint",
+  "budget_seconds": 3600.0,
+  "per_task_budget_seconds": 1200.0,
+  "concurrency": 15,
+  "elapsed_seconds_approx": 1067.5,
+  "returned_task_groups": 3,
+  "top1_exact_outputs": 5,
+  "top2_exact_outputs": 5,
+  "returned_tasks": [
+    {
+      "task_id": "1ae2feb7",
+      "query_count": 3,
+      "task_seconds": 343.48,
+      "training_ok_final": true,
+      "top2_exact_outputs": 2
+    },
+    {
+      "task_id": "38007db0",
+      "query_count": 2,
+      "task_seconds": 389.3,
+      "training_ok_final": true,
+      "top2_exact_outputs": 2
+    },
+    {
+      "task_id": "221dfab4",
+      "query_count": 2,
+      "task_seconds": 737.16,
+      "training_ok_final": true,
+      "top2_exact_outputs": 1
+    }
+  ],
+  "continuous_admission_check": {
+    "initial_task_count": 15,
+    "observed_scratch_task_count": 18,
+    "replacement_tasks_admitted": 3,
+    "active_task_count": 15,
+    "mechanism_verified": true
+  },
+  "causal_interpretation": {
+    "forced_cap_events_observed": 0,
+    "note": "All three returned tasks completed naturally before 1200 seconds. The early 5-output score therefore demonstrates run-to-run stochasticity and the unchanged policy's quality, not a causal benefit from the cap. The causal throughput comparison begins when stalled initial tasks are recycled at their deadlines."
+  },
+  "query_labels_deployed": false,
+  "limitations": [
+    "This is a live right-censored checkpoint, not the final matched comparison.",
+    "No forced-cap cleanup had occurred at this observation.",
+    "Final keep or reject depends on startup-through-cleanup rate and official task-averaged points after the full clock."
+  ]
+}

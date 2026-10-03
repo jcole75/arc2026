@@ -1,0 +1,36 @@
+{
+  "schema": "opencode-quickconclusion-taskcap-live-checkpoint-v1",
+  "observed_at": "2026-09-19T20:38:21-05:00",
+  "run_id": "opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4",
+  "state": "running_censored_checkpoint_after_second_cap_wave",
+  "budget_seconds": 3600.0,
+  "per_task_budget_seconds": 1200.0,
+  "concurrency": 15,
+  "elapsed_seconds_approx": 2704.4,
+  "returned_task_groups": 30,
+  "records_task_groups_visible": 31,
+  "top1_exact_outputs": 7,
+  "top2_exact_outputs": 7,
+  "official_top1_points": 3.1666666666666665,
+  "official_top2_points": 3.1666666666666665,
+  "cap_recycling_observation": {
+    "task_groups_returned_by_checkpoint": 30,
+    "uncapped_control_terminal_task_groups": 9,
+    "later_ranked_groups_examined": 15,
+    "later_ranked_training_perfect_groups": 0,
+    "later_ranked_exact_outputs": 0,
+    "mechanism_verified": true
+  },
+  "matched_uncapped_terminal_reference": {
+    "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3",
+    "charged_seconds": 3603.509283542633,
+    "returned_task_groups": 9,
+    "top2_exact_outputs": 3,
+    "official_top2_points": 1.3333333333333333,
+    "top2_exact_outputs_per_hour": 2.997078444982512
+  },
+  "causal_caveat": "The seven current exact outputs arose among tasks ranked 1 through 16. Task 16 was admitted after a natural early completion and was also reached by the uncapped control. No exact output yet came from a task whose completion depended on forced 1200-second recycling.",
+  "interim_interpretation": "The cap decisively increases completed task throughput, but the extra returned tasks have not yet added exact outputs. The observed score difference versus the control is confounded by stochastic differences on shared early tasks. Complete the run and execute the preregistered exact replication before promotion.",
+  "query_labels_deployed": false,
+  "score_sealed": false
+}

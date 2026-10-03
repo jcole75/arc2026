@@ -1,0 +1,122 @@
+{
+  "all_completed_tasks_passed": true,
+  "audited_task_count": 5,
+  "complete_task_count": 5,
+  "host_score_checkpoint_unix": 1789863288.129836,
+  "limitations": [
+    "Structural checks catch obvious embedded boards, task IDs, external lookup imports, and runtime protocol violations; they do not prove semantic generalization.",
+    "Task-derived scalar constants and ordinary ARC color constants are permitted.",
+    "The active run must be audited again after its terminal host-score checkpoint."
+  ],
+  "passed_task_count": 5,
+  "run_id": "opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3",
+  "schema": "opencode-solver-legitimacy-audit-v1",
+  "scope": "completed tasks at the host-score checkpoint",
+  "tasks": [
+    {
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 3981,
+          "source_sha256": "d6f277f66494e4b9c46bceb97b032f81ec68942bd02cad952747eba5528f3135",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "task_id": "16de56c4",
+      "training_verified_all_records": true,
+      "unique_final_sources": 1
+    },
+    {
+      "legitimacy_gate_passed": true,
+      "query_records": 3,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1698,
+          "source_sha256": "0e303a64b169e9810b5625a55d47f69a98e6f7097ccf8ff1bf63c52bc9cf23c9",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "task_id": "1ae2feb7",
+      "training_verified_all_records": true,
+      "unique_final_sources": 1
+    },
+    {
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 1070,
+          "source_sha256": "a86e83ffb08a4b7f4345a08e20151ca95a9269d1e532129531fe6706e06c9b9d",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "task_id": "221dfab4",
+      "training_verified_all_records": true,
+      "unique_final_sources": 1
+    },
+    {
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2866,
+          "source_sha256": "d838f0e83b0d15b3eb5897dede1aadf32cff6d6951d7fb75839e863aafc80d0e",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "task_id": "247ef758",
+      "training_verified_all_records": true,
+      "unique_final_sources": 1
+    },
+    {
+      "legitimacy_gate_passed": true,
+      "query_records": 2,
+      "runtime_protocol_gate_passed": true,
+      "source_audits": [
+        {
+          "exact_training_board_literal_indices": [],
+          "findings": [],
+          "largest_literal_cells": 0,
+          "legitimacy_gate_passed": true,
+          "source_chars": 2692,
+          "source_sha256": "2371e915004275afac8e7d6b08bcc3a69a801d0aae2e4076e129444a9f46aa2c",
+          "suspicious_modules": [],
+          "syntax_valid": true,
+          "task_id_embedded": false
+        }
+      ],
+      "task_id": "38007db0",
+      "training_verified_all_records": true,
+      "unique_final_sources": 1
+    }
+  ]
+}

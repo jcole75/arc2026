@@ -1,0 +1,139 @@
+{
+  "schema": "arc2-rlvr-update2-dev8-pair-audit-v1",
+  "status": "complete_failed_promotion_gate",
+  "panel": {
+    "schema": "arc2-rlvr-task-disjoint-dev8-v1",
+    "selection": "seed-20260919 random eight from manifest development tasks with visible size 150..1400; no query outcomes read",
+    "task_ids": [
+      "136b0064",
+      "3ac3eb23",
+      "cb227835",
+      "b91ae062",
+      "fea12743",
+      "7b5033c1",
+      "0ca9ddb6",
+      "2697da3f"
+    ],
+    "task_count": 8,
+    "query_count": 8,
+    "challenges_sha256": "5081dcf45b2ed2a2c77d208d5ba1e1223f9714803538161e50059c2194194cb8",
+    "source_manifest_sha256": "eb54a3247f917f524997ba0ba43d6ad05d69c5bd1a6bc1556f44230b32ff1aef",
+    "actor_query_answers_present": false,
+    "task_disjoint_from_rlvr_train": true
+  },
+  "arms": {
+    "base": {
+      "task_count": 8,
+      "query_count": 8,
+      "query_top1": 3,
+      "query_top2": 3,
+      "official_top1_points": 3.0,
+      "official_top2_points": 3.0,
+      "official_task_macro_top2": 0.375,
+      "orchestrator_wall_seconds": 1023.58,
+      "correct_outputs_per_orchestrator_hour": 10.551202641708512,
+      "training_verified_tasks": 4,
+      "source_written_tasks": 8,
+      "committed_candidate_tasks": 4,
+      "no_write_rescue_tasks": 6,
+      "no_submission_candidate_tasks": 4,
+      "tool_calls": 72,
+      "tool_calls_by_name": {
+        "bash": 27,
+        "read": 32,
+        "write": 9,
+        "opencode_harness": 1,
+        "glob": 1,
+        "edit": 1,
+        "invalid": 1
+      },
+      "stage_counts": {
+        "solver": 8,
+        "no_write_rescue": 6,
+        "first_candidate_thinking_repair": 6
+      },
+      "recorded_usage_nonempty": 0,
+      "model_ids": [
+        "base"
+      ],
+      "records_sha256": "a5c9ec9bb29fa71ff20eb8479624e67bbada2cb2b803445b0d622bb8b5e9be78",
+      "score_sha256": "08df711d6589521389d5c772722b28d2fde2f35b07831c28896539c711762f55"
+    },
+    "update2": {
+      "task_count": 8,
+      "query_count": 8,
+      "query_top1": 2,
+      "query_top2": 2,
+      "official_top1_points": 2.0,
+      "official_top2_points": 2.0,
+      "official_task_macro_top2": 0.25,
+      "orchestrator_wall_seconds": 1111.16,
+      "correct_outputs_per_orchestrator_hour": 6.479714892544727,
+      "training_verified_tasks": 3,
+      "source_written_tasks": 8,
+      "committed_candidate_tasks": 3,
+      "no_write_rescue_tasks": 6,
+      "no_submission_candidate_tasks": 5,
+      "tool_calls": 76,
+      "tool_calls_by_name": {
+        "bash": 28,
+        "read": 32,
+        "write": 9,
+        "opencode_harness": 4,
+        "edit": 2,
+        "invalid": 1
+      },
+      "stage_counts": {
+        "solver": 8,
+        "no_write_rescue": 6,
+        "first_candidate_thinking_repair": 6
+      },
+      "recorded_usage_nonempty": 0,
+      "model_ids": [
+        "policy"
+      ],
+      "records_sha256": "66213098eb3988c4100e7c0ceb18e86c5150be5f5f49306b352210eecd346577",
+      "score_sha256": "ed1e990136df400da5be43461973dfeca2b04a53184c2868a75d697d2011805e"
+    }
+  },
+  "delta_update2_minus_base": {
+    "query_top2": -1,
+    "official_top2_points": -1.0,
+    "orchestrator_wall_seconds": 87.58000000000004,
+    "correct_outputs_per_orchestrator_hour": -4.071487749163785
+  },
+  "shared_startup_to_cleanup_seconds": 1804.0,
+  "query_labels_visible_to_generation": false,
+  "host_rescore_recomputed_equal": true,
+  "routing_integrity": {
+    "passed": true,
+    "served_model_ids": [
+      "base",
+      "policy"
+    ],
+    "policy_parent": "base",
+    "base_record_model_ids": [
+      "base"
+    ],
+    "update2_record_model_ids": [
+      "policy"
+    ]
+  },
+  "token_accounting": {
+    "available": false,
+    "reason": "native records contain empty usage objects and the vLLM access log does not emit per-request token counts"
+  },
+  "shutdown_incident": {
+    "generation_artifacts_affected": false,
+    "cause": "launcher sent SIGTERM to -server_pid although the server shared the shell process group; wait then blocked on a live server",
+    "recovery": "terminated only the owned API server PID after both records files were terminal, then the original launcher scored and wrote RESULT.json",
+    "future_fix": "start vLLM with setsid so the existing process-group cleanup targets the owned server tree"
+  },
+  "promotion_gate_passed": false,
+  "decision": "freeze_update2_unpromoted_and_run_first_candidate_repair_dev16_pair",
+  "artifact_hashes": {
+    "result": "0f1b8d71edc90c91867a50c2cf71933605136562259ab16e6150266ea9efc7f5",
+    "models": "22123064ddac6affeedbec1007a7ca23d42840c93afdc25b139e0a2bc749e18c",
+    "panel": "53c216ab931e65151024acc7a54c64bac682e7abd5fcdfef2820d0daeb774b42"
+  }
+}

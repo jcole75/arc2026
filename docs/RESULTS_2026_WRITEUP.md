@@ -16618,3 +16618,17 @@ ARC-AGI-2 official metric. The treatment gained two net exact outputs, but its
 run. Full protocol, taskwise changes, validation evidence, and artifact hashes
 are recorded in
 `docs/experiments/longt5_drm_effective_batch36_result_20260921.md`.
+
+
+## 2026-09-22: W1280 regularization horizons and intermediate candidates
+
+On the fixed ARC-2 30-task / 50-output panel, annealed recurrent weight noise
+(.001) scored 8/50, 10/50, and 7/50 top-2 at 1750, 2000, and 2250 optimizer
+steps respectively, versus 10/50 for the original 1750-step baseline. Harvesting
+intermediate clean grids also scored 10/50, with the same solved outputs and no
+new exact candidates absent from final states. Tested fusion rankings scored
+6–8/50. All reported counts use exact test-output scoring.
+
+A new-seed 2000-step repeat and then microbatch 8 × accumulation 4 (effective
+batch 32), 2000-step annealed-noise run were launched/queued on September 22.
+See [full protocol and artifacts](experiments/drm_w1280_noise_horizons_intermediates_20260922.md).

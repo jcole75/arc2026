@@ -1,0 +1,2186 @@
+{
+  "scope": "Read-only archived prompt audit; no inference, training or prompt deployment.",
+  "sept8_original": {
+    "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/pilot/records.json",
+    "records_sha256": "4c94f9f350e74880b3f09187b5932372c1f0af9e9e618dafe4774247c0defaca",
+    "task_count": 15,
+    "output_rows": 23,
+    "tasks_with_inline_boards": 15,
+    "tasks_with_external_context_instruction": 0,
+    "capture_matched_initial_tasks": 15,
+    "capture": {
+      "58490d8a": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000001_post_2e3b96fc12/request.body",
+        "request_sha256": "c6ddd792633dad0ec0895d158ca028329eac53c1a55ba31ea3a7f0df736fd7af",
+        "characters": 6077,
+        "sha256": "f5bbb6cdb74b1a96430ca21a60b5aa1c131b6cff76d48ecb75290ec76da74778",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "88bcf3b4": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000002_post_2e3b96fc12/request.body",
+        "request_sha256": "77760e0d74c83a33822076a0755c6f33a2b0f32d51d0d47988db94cdf8ebfcf8",
+        "characters": 6742,
+        "sha256": "07db1953cca72d6a8d9c69a23112ea52094f68e07dcddaff2d834d882eb84ecd",
+        "training_input_headings": 5,
+        "training_output_headings": 5,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "faa9f03d": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000003_post_2e3b96fc12/request.body",
+        "request_sha256": "8262a36c66fbf142a35e2f68f48a04283098dff0a425c907055cd0f869ffe9fc",
+        "characters": 5436,
+        "sha256": "dbdb7840c96bd5f67f118b9031b8dcc642dd9acb852299b93daf59c79fdeeccf",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "db695cfb": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000004_post_2e3b96fc12/request.body",
+        "request_sha256": "fa277dab37b42fafee8ac73949dd5a7c3dd68221c42e1186b4069dc1dce11eaf",
+        "characters": 6056,
+        "sha256": "209637650403cc7a43a7321bfa17102f2b9cb388b66c84dc97b0442d31bf5970",
+        "training_input_headings": 5,
+        "training_output_headings": 5,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "aa4ec2a5": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000005_post_2e3b96fc12/request.body",
+        "request_sha256": "cbfd94bc1d1671b8872ce8679be5a1f693a8edf16f0c363243d4beb5de2d6bc3",
+        "characters": 7788,
+        "sha256": "67b83fbe124bc8bf0b6dbe27038aa777e7b6f3c98cadc27c13a6772f192e4c5b",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "6e4f6532": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000006_post_2e3b96fc12/request.body",
+        "request_sha256": "35d187d4476dd8d4e56a649aeeea78c0d8944654978b9f50ad8139f37a689b15",
+        "characters": 7346,
+        "sha256": "5ea804a8de60f630c53e73f6e2418ebd4e467dab0981c398f3c47596c2cab8e3",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "981571dc": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000007_post_2e3b96fc12/request.body",
+        "request_sha256": "22de2cfa8df54b56f887601b50bf14129c914b7ffc63935dba5f37479b14269c",
+        "characters": 12314,
+        "sha256": "7b30ecb17ede295a116b0a9ce7bf27bad6d46da59e152b098a04a161edd3cf5a",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "2d0172a1": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000008_post_2e3b96fc12/request.body",
+        "request_sha256": "2c1ea22085707f42157eef6b84617de615e1e291a138f13cb70275d4c3189ce2",
+        "characters": 7326,
+        "sha256": "73b91ceea1d5d0b7476365bb38a9b19fb3bca2fae4640ed7ba62451b94c7c877",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "a32d8b75": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000009_post_2e3b96fc12/request.body",
+        "request_sha256": "4e949cce8b792b784a4cedacf1ea467dfda0e7992bb9a1a82f26327ed8db324e",
+        "characters": 9144,
+        "sha256": "2b3fd864da79b5358d23177d7c675acbd7459420855acd96f06d108e51de699b",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "8f3a5a89": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000010_post_2e3b96fc12/request.body",
+        "request_sha256": "1f4f269d3463a3d8d94808790dc5d919f2f0f0dcbf1ed9ba48915814f060c909",
+        "characters": 5640,
+        "sha256": "b9e25ddfdc72832e6a9eff8c3efffd5062a9fc285ff249f4c7f0e37067bfa963",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "8e5c0c38": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000011_post_2e3b96fc12/request.body",
+        "request_sha256": "49b70065068209029b0269ea14c50893f559e70e3e87ac73175ea1fa2733337f",
+        "characters": 6896,
+        "sha256": "3b30abed4554c02a4547ad084bffdf2b1781dba7d9fb2c89a81d07230c157827",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "4c7dc4dd": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000012_post_2e3b96fc12/request.body",
+        "request_sha256": "50eefc4afd5427bc65ca45c25d5d4cb3f54eaee5bee12e848760d19a58e66b5a",
+        "characters": 7626,
+        "sha256": "716903f23193af71f22a432d4d64091883414d9d948823342ac66a681f25c054",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "7b3084d4": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000013_post_2e3b96fc12/request.body",
+        "request_sha256": "04567a3a0185c70089ae8851168d6cdf412741f2e0ee777dd9b08a0d4138e6e3",
+        "characters": 5728,
+        "sha256": "3a13fcaf354805fe6d2e8312961a356d62e6a4ec4bfd54da4670fff65d3d3113",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "dd6b8c4b": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000014_post_2e3b96fc12/request.body",
+        "request_sha256": "3f2c8f4e67fabbd946f9dc34e8213c73c6ab65856ba66d20d232d1dd3c4860d7",
+        "characters": 4980,
+        "sha256": "3017bb03d582e74ce346c54ed5b49cd8e563c1440ba046ddc1463e80d504a8ee",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 2,
+        "external_context_instruction": false
+      },
+      "16b78196": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/original/http_capture/000015_post_2e3b96fc12/request.body",
+        "request_sha256": "37bc089e4cf60749ae46a1160dc59da416e5ba3be856b3cfc91fe2d523df2a02",
+        "characters": 8466,
+        "sha256": "8a154d7244522db174668c37308b4952b7ed527aabdd29fdbdd59b923b6e84cd",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      }
+    },
+    "prompts": [
+      {
+        "task_id": "16b78196",
+        "characters": 8466,
+        "sha256": "8a154d7244522db174668c37308b4952b7ed527aabdd29fdbdd59b923b6e84cd",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/16b78196.prompt.txt"
+      },
+      {
+        "task_id": "2d0172a1",
+        "characters": 7326,
+        "sha256": "73b91ceea1d5d0b7476365bb38a9b19fb3bca2fae4640ed7ba62451b94c7c877",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/2d0172a1.prompt.txt"
+      },
+      {
+        "task_id": "4c7dc4dd",
+        "characters": 7626,
+        "sha256": "716903f23193af71f22a432d4d64091883414d9d948823342ac66a681f25c054",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/4c7dc4dd.prompt.txt"
+      },
+      {
+        "task_id": "58490d8a",
+        "characters": 6077,
+        "sha256": "f5bbb6cdb74b1a96430ca21a60b5aa1c131b6cff76d48ecb75290ec76da74778",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/58490d8a.prompt.txt"
+      },
+      {
+        "task_id": "6e4f6532",
+        "characters": 7346,
+        "sha256": "5ea804a8de60f630c53e73f6e2418ebd4e467dab0981c398f3c47596c2cab8e3",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/6e4f6532.prompt.txt"
+      },
+      {
+        "task_id": "7b3084d4",
+        "characters": 5728,
+        "sha256": "3a13fcaf354805fe6d2e8312961a356d62e6a4ec4bfd54da4670fff65d3d3113",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/7b3084d4.prompt.txt"
+      },
+      {
+        "task_id": "88bcf3b4",
+        "characters": 6742,
+        "sha256": "07db1953cca72d6a8d9c69a23112ea52094f68e07dcddaff2d834d882eb84ecd",
+        "training_input_headings": 5,
+        "training_output_headings": 5,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/88bcf3b4.prompt.txt"
+      },
+      {
+        "task_id": "8e5c0c38",
+        "characters": 6896,
+        "sha256": "3b30abed4554c02a4547ad084bffdf2b1781dba7d9fb2c89a81d07230c157827",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/8e5c0c38.prompt.txt"
+      },
+      {
+        "task_id": "8f3a5a89",
+        "characters": 5640,
+        "sha256": "b9e25ddfdc72832e6a9eff8c3efffd5062a9fc285ff249f4c7f0e37067bfa963",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/8f3a5a89.prompt.txt"
+      },
+      {
+        "task_id": "981571dc",
+        "characters": 12314,
+        "sha256": "7b30ecb17ede295a116b0a9ce7bf27bad6d46da59e152b098a04a161edd3cf5a",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/981571dc.prompt.txt"
+      },
+      {
+        "task_id": "a32d8b75",
+        "characters": 9144,
+        "sha256": "2b3fd864da79b5358d23177d7c675acbd7459420855acd96f06d108e51de699b",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/a32d8b75.prompt.txt"
+      },
+      {
+        "task_id": "aa4ec2a5",
+        "characters": 7788,
+        "sha256": "67b83fbe124bc8bf0b6dbe27038aa777e7b6f3c98cadc27c13a6772f192e4c5b",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/aa4ec2a5.prompt.txt"
+      },
+      {
+        "task_id": "db695cfb",
+        "characters": 6056,
+        "sha256": "209637650403cc7a43a7321bfa17102f2b9cb388b66c84dc97b0442d31bf5970",
+        "training_input_headings": 5,
+        "training_output_headings": 5,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/db695cfb.prompt.txt"
+      },
+      {
+        "task_id": "dd6b8c4b",
+        "characters": 4980,
+        "sha256": "3017bb03d582e74ce346c54ed5b49cd8e563c1440ba046ddc1463e80d504a8ee",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/dd6b8c4b.prompt.txt"
+      },
+      {
+        "task_id": "faa9f03d",
+        "characters": 5436,
+        "sha256": "dbdb7840c96bd5f67f118b9031b8dcc642dd9acb852299b93daf59c79fdeeccf",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 2,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_original/faa9f03d.prompt.txt"
+      }
+    ],
+    "settings": {
+      "concurrency": 15,
+      "context_size": 65536,
+      "output_limit": 32768,
+      "elapsed_seconds": 1806.23,
+      "stage_timeout": 1200.0,
+      "no_task_timeout": false,
+      "max_unmodified_solver_steps": 6,
+      "structured_synthesis_prompt": true,
+      "stop_on_training_pass": false,
+      "no_write_rescue_timeout": 600.0,
+      "code_only_phase2_prompt": true
+    },
+    "clock": {
+      "startup_inclusive_elapsed_seconds": 2100.5326447486877,
+      "generation_exit_code": 0,
+      "budget_seconds": null,
+      "root_task_deadline": null
+    },
+    "score": {
+      "checkpoint_unix": 1788880681.1541739,
+      "complete_tasks": 15,
+      "elapsed_seconds": 2100.257888317108,
+      "query_count": 23,
+      "task_count": 15,
+      "top1_query_hits": 3,
+      "top1_query_rate": 0.13043478260869565,
+      "top1_task_macro_points": 3.0,
+      "top2_query_hits": 3,
+      "top2_query_rate": 0.13043478260869565,
+      "top2_task_macro_points": 3.0
+    }
+  },
+  "sept8_rlm": {
+    "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/pilot/records.json",
+    "records_sha256": "9a2b0685e994f3c7085446a90715e97cf5a424cf42ebb3387fc0c0998e001412",
+    "task_count": 15,
+    "output_rows": 23,
+    "tasks_with_inline_boards": 0,
+    "tasks_with_external_context_instruction": 15,
+    "capture_matched_initial_tasks": 15,
+    "capture": {
+      "8f3a5a89": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000001_post_2e3b96fc12/request.body",
+        "request_sha256": "61b4e4ab594813e1130a5323bcb6caf5949fc7767704b6816248e42fa5831c4a",
+        "characters": 2573,
+        "sha256": "c9ee71dd99e91c067257bcc256247ee0b5c8f250e0b29a58dd91e82fcf3cf9e4",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "dd6b8c4b": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000002_post_2e3b96fc12/request.body",
+        "request_sha256": "f3133932fe44aedd03f462690d5908aa25960cb4daaf86fc340dfafc612afe40",
+        "characters": 2725,
+        "sha256": "29dca79e10ee686e1a79f943327cbb6e1664cc6beb3280ae5b607d788008ce04",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "4c7dc4dd": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000003_post_2e3b96fc12/request.body",
+        "request_sha256": "ecc54b870593f384edb8708ad7cd79c07e516635bfdba883f7952553b87dcf42",
+        "characters": 4321,
+        "sha256": "79d5aae64154c3ac97f13b368417d4744537bd4e123f7553b6c91c1a18f74c38",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "8e5c0c38": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000004_post_2e3b96fc12/request.body",
+        "request_sha256": "7cacbb7e078287fbca11ab4d5de2cb80a7b523502b396246f0c978a6876fb4e0",
+        "characters": 3473,
+        "sha256": "3c85d22b99b0f6828cc58f7c17fae8ad1012d2fbadc2ecf85055f443bec5e005",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "a32d8b75": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000005_post_2e3b96fc12/request.body",
+        "request_sha256": "18cc2d04ea25562ea28f71799f81ae3090b2d92e8c9fbaaded42b06a82aa348e",
+        "characters": 4321,
+        "sha256": "448b7418679b9ded338af056da66bcf8920098ca4761d212734ea4b01ff60f62",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "88bcf3b4": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000006_post_2e3b96fc12/request.body",
+        "request_sha256": "1e3107904ba1b3de29cf0869559efb8fdec7ceb84b55a70ca25d44e5ed687657",
+        "characters": 3723,
+        "sha256": "f4b6bb8e3248539e0e1fb3ae3022930b1ee709215d3ed05969a3ca59c1755569",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "aa4ec2a5": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000007_post_2e3b96fc12/request.body",
+        "request_sha256": "70c2c059882155869bb02c921a5cf0fc20ea886cde4d1fb19ef08ba7d02a74e8",
+        "characters": 3145,
+        "sha256": "71142d6e68ceadd6d0e4352e2e8bb473d723a9658dc96714c27bd6a2383d5f18",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "faa9f03d": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000008_post_2e3b96fc12/request.body",
+        "request_sha256": "82b2b21f6c08b7026c9218c165041c08366c11e739f2106b7912c4037bba147d",
+        "characters": 3037,
+        "sha256": "0cfe1a65e4d55029c647cf29d593f101ba2ae183448b50ce3fb08626fb4efb27",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "981571dc": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000009_post_2e3b96fc12/request.body",
+        "request_sha256": "74cd6a6bd3b26b9336ffe6433147c4f20885ea7dfc2b8b7c72675a4afc1fb48e",
+        "characters": 3347,
+        "sha256": "50fc0422b1a68e66b3de5290f7768499fa13db6fc6f7109e07a2c2a635ee1438",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "58490d8a": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000010_post_2e3b96fc12/request.body",
+        "request_sha256": "0b25bfe9c342541825c06d9d05eef3186ee16cd57e40387d81b1f4db76caf0ff",
+        "characters": 2989,
+        "sha256": "2708f082d7b63faeec9a3b3222372c8e6db50ed54670a479e5d7752711118b78",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "6e4f6532": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000011_post_2e3b96fc12/request.body",
+        "request_sha256": "4b7730e63a21f08196b52f5e75d8b82b08b9ac9104ef5250a17023639223068a",
+        "characters": 3841,
+        "sha256": "501e963f412bd4ec4c482f9d1b58bcd1bde95b86472ff8b1023f782cae879216",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      },
+      "db695cfb": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000012_post_2e3b96fc12/request.body",
+        "request_sha256": "e9779cea18ad706a7322de768d23e7e3dd9e961992d021b1f6cd8f96559c1f10",
+        "characters": 2967,
+        "sha256": "da3aecd4d350c972e72cf646061fc4e469c1cb7d0f96d911738017f745981f35",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "7b3084d4": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000013_post_2e3b96fc12/request.body",
+        "request_sha256": "23a4a14cea7ddc4af044417923980600a5b82e21ff41be6a70e26b7ebb5cb044",
+        "characters": 2837,
+        "sha256": "bfc8f3c223cdfc01f5d5cadb054968c6e6ebaba55db300d80d5ac12e80be10ec",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "16b78196": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000014_post_2e3b96fc12/request.body",
+        "request_sha256": "2d1c09fbb31666f0b0bb72309c579e9c7eed1c4c476b270e77f46580a97dde68",
+        "characters": 3347,
+        "sha256": "236baf5f79e63f545a66815f191a029fbd1fcfd7e338fcb3c0c310a314d742f8",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "2d0172a1": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_matched_random15_20260908/rlm/http_capture/000015_post_2e3b96fc12/request.body",
+        "request_sha256": "94e56b21b616a0f16fdf5887b60820c82c13d5520573ee66c88b8df51493b1d3",
+        "characters": 3761,
+        "sha256": "9630a7e1f1671d51ea0d7e7de5e9cf0f3309d9891bb9664cce0e89982ab226ff",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true
+      }
+    },
+    "prompts": [
+      {
+        "task_id": "16b78196",
+        "characters": 3347,
+        "sha256": "236baf5f79e63f545a66815f191a029fbd1fcfd7e338fcb3c0c310a314d742f8",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/16b78196.prompt.txt"
+      },
+      {
+        "task_id": "2d0172a1",
+        "characters": 3761,
+        "sha256": "9630a7e1f1671d51ea0d7e7de5e9cf0f3309d9891bb9664cce0e89982ab226ff",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/2d0172a1.prompt.txt"
+      },
+      {
+        "task_id": "4c7dc4dd",
+        "characters": 4321,
+        "sha256": "79d5aae64154c3ac97f13b368417d4744537bd4e123f7553b6c91c1a18f74c38",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/4c7dc4dd.prompt.txt"
+      },
+      {
+        "task_id": "58490d8a",
+        "characters": 2989,
+        "sha256": "2708f082d7b63faeec9a3b3222372c8e6db50ed54670a479e5d7752711118b78",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/58490d8a.prompt.txt"
+      },
+      {
+        "task_id": "6e4f6532",
+        "characters": 3841,
+        "sha256": "501e963f412bd4ec4c482f9d1b58bcd1bde95b86472ff8b1023f782cae879216",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/6e4f6532.prompt.txt"
+      },
+      {
+        "task_id": "7b3084d4",
+        "characters": 2837,
+        "sha256": "bfc8f3c223cdfc01f5d5cadb054968c6e6ebaba55db300d80d5ac12e80be10ec",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/7b3084d4.prompt.txt"
+      },
+      {
+        "task_id": "88bcf3b4",
+        "characters": 3723,
+        "sha256": "f4b6bb8e3248539e0e1fb3ae3022930b1ee709215d3ed05969a3ca59c1755569",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/88bcf3b4.prompt.txt"
+      },
+      {
+        "task_id": "8e5c0c38",
+        "characters": 3473,
+        "sha256": "3c85d22b99b0f6828cc58f7c17fae8ad1012d2fbadc2ecf85055f443bec5e005",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/8e5c0c38.prompt.txt"
+      },
+      {
+        "task_id": "8f3a5a89",
+        "characters": 2573,
+        "sha256": "c9ee71dd99e91c067257bcc256247ee0b5c8f250e0b29a58dd91e82fcf3cf9e4",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/8f3a5a89.prompt.txt"
+      },
+      {
+        "task_id": "981571dc",
+        "characters": 3347,
+        "sha256": "50fc0422b1a68e66b3de5290f7768499fa13db6fc6f7109e07a2c2a635ee1438",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/981571dc.prompt.txt"
+      },
+      {
+        "task_id": "a32d8b75",
+        "characters": 4321,
+        "sha256": "448b7418679b9ded338af056da66bcf8920098ca4761d212734ea4b01ff60f62",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/a32d8b75.prompt.txt"
+      },
+      {
+        "task_id": "aa4ec2a5",
+        "characters": 3145,
+        "sha256": "71142d6e68ceadd6d0e4352e2e8bb473d723a9658dc96714c27bd6a2383d5f18",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/aa4ec2a5.prompt.txt"
+      },
+      {
+        "task_id": "db695cfb",
+        "characters": 2967,
+        "sha256": "da3aecd4d350c972e72cf646061fc4e469c1cb7d0f96d911738017f745981f35",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/db695cfb.prompt.txt"
+      },
+      {
+        "task_id": "dd6b8c4b",
+        "characters": 2725,
+        "sha256": "29dca79e10ee686e1a79f943327cbb6e1664cc6beb3280ae5b607d788008ce04",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/dd6b8c4b.prompt.txt"
+      },
+      {
+        "task_id": "faa9f03d",
+        "characters": 3037,
+        "sha256": "0cfe1a65e4d55029c647cf29d593f101ba2ae183448b50ce3fb08626fb4efb27",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 2,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/sept8_rlm/faa9f03d.prompt.txt"
+      }
+    ],
+    "settings": {
+      "concurrency": 15,
+      "context_size": 65536,
+      "output_limit": 32768,
+      "elapsed_seconds": 7726.92,
+      "stage_timeout": null,
+      "no_task_timeout": true,
+      "max_unmodified_solver_steps": 0,
+      "structured_synthesis_prompt": false,
+      "stop_on_training_pass": true,
+      "no_write_rescue_timeout": 0.0,
+      "code_only_phase2_prompt": false
+    },
+    "clock": {
+      "startup_inclusive_elapsed_seconds": 7837.533213853836,
+      "generation_exit_code": 0,
+      "budget_seconds": null,
+      "root_task_deadline": null
+    },
+    "score": {
+      "checkpoint_unix": 1788888519.199817,
+      "complete_tasks": 15,
+      "elapsed_seconds": 7836.993706226349,
+      "query_count": 23,
+      "task_count": 15,
+      "top1_query_hits": 9,
+      "top1_query_rate": 0.391304347826087,
+      "top1_task_macro_points": 7.5,
+      "top2_query_hits": 9,
+      "top2_query_rate": 0.391304347826087,
+      "top2_task_macro_points": 7.5
+    }
+  },
+  "aug26_best44": {
+    "records_path": "/media/jcole75/8T/arc2026-runs/gh200-experiment-archives/20260826T2305Z-gh200a-best44-compat-c8-complete/arc_holdout30_opencode_nvfp4_best44_compat_xhigh_ctx65_out32_fullc30_c8_20260826_1204.records.json",
+    "records_sha256": "a6a273b49104695ba5fa746abdd01a6d004341fdc19dba8a1d37fbfdef5174de",
+    "task_count": 30,
+    "output_rows": 50,
+    "tasks_with_inline_boards": 0,
+    "tasks_with_external_context_instruction": 0,
+    "capture_matched_initial_tasks": 0,
+    "capture": {},
+    "prompts": [
+      {
+        "task_id": "16b78196",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/16b78196.prompt.txt"
+      },
+      {
+        "task_id": "16de56c4",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/16de56c4.prompt.txt"
+      },
+      {
+        "task_id": "221dfab4",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/221dfab4.prompt.txt"
+      },
+      {
+        "task_id": "247ef758",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/247ef758.prompt.txt"
+      },
+      {
+        "task_id": "2d0172a1",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/2d0172a1.prompt.txt"
+      },
+      {
+        "task_id": "332f06d7",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/332f06d7.prompt.txt"
+      },
+      {
+        "task_id": "36a08778",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/36a08778.prompt.txt"
+      },
+      {
+        "task_id": "3dc255db",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/3dc255db.prompt.txt"
+      },
+      {
+        "task_id": "409aa875",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/409aa875.prompt.txt"
+      },
+      {
+        "task_id": "446ef5d2",
+        "characters": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/446ef5d2.prompt.txt"
+      },
+      {
+        "task_id": "4a21e3da",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/4a21e3da.prompt.txt"
+      },
+      {
+        "task_id": "4c416de3",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/4c416de3.prompt.txt"
+      },
+      {
+        "task_id": "53fb4810",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/53fb4810.prompt.txt"
+      },
+      {
+        "task_id": "581f7754",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/581f7754.prompt.txt"
+      },
+      {
+        "task_id": "62593bfd",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/62593bfd.prompt.txt"
+      },
+      {
+        "task_id": "7666fa5d",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/7666fa5d.prompt.txt"
+      },
+      {
+        "task_id": "78332cb0",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/78332cb0.prompt.txt"
+      },
+      {
+        "task_id": "7b0280bc",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/7b0280bc.prompt.txt"
+      },
+      {
+        "task_id": "7b3084d4",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/7b3084d4.prompt.txt"
+      },
+      {
+        "task_id": "88bcf3b4",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/88bcf3b4.prompt.txt"
+      },
+      {
+        "task_id": "8f215267",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/8f215267.prompt.txt"
+      },
+      {
+        "task_id": "9385bd28",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/9385bd28.prompt.txt"
+      },
+      {
+        "task_id": "9bbf930d",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/9bbf930d.prompt.txt"
+      },
+      {
+        "task_id": "abc82100",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/abc82100.prompt.txt"
+      },
+      {
+        "task_id": "b6f77b65",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/b6f77b65.prompt.txt"
+      },
+      {
+        "task_id": "c7f57c3e",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/c7f57c3e.prompt.txt"
+      },
+      {
+        "task_id": "d35bdbdc",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/d35bdbdc.prompt.txt"
+      },
+      {
+        "task_id": "dd6b8c4b",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/dd6b8c4b.prompt.txt"
+      },
+      {
+        "task_id": "e12f9a14",
+        "characters": 1337,
+        "sha256": "76bff409acf9f4fb087308245af6c11d4213d4e5635c96c9096bed1212d3a40d",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/e12f9a14.prompt.txt"
+      },
+      {
+        "task_id": "f560132c",
+        "characters": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 0,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/aug26_best44/f560132c.prompt.txt"
+      }
+    ],
+    "settings": {
+      "concurrency": 8,
+      "context_size": 65536,
+      "output_limit": 32768,
+      "elapsed_seconds": 21654.79,
+      "stage_timeout": 14400.0,
+      "no_task_timeout": null,
+      "max_unmodified_solver_steps": null,
+      "structured_synthesis_prompt": null,
+      "stop_on_training_pass": null,
+      "no_write_rescue_timeout": null,
+      "code_only_phase2_prompt": null
+    },
+    "presentation_status": "UNKNOWN_FROM_THIS_ARCHIVE",
+    "limitation": "The old record prompt field contains instruction templates without task boards. No initial HTTP capture was found in this archive. Zero board headings here must not be interpreted as evidence that the model did not receive boards."
+  },
+  "sept1_reveal": {
+    "summary_path": "/media/jcole75/8T/arc2026-runs/qwen38_opencode_two_pair_reveal_dev4_recovered_gh200b_20260901/combined_audit/summary.json",
+    "summary_sha256": "22df66cadf3daba3e5d9744faacf20190886725c2ea0eb90a0a522ac7954dd69",
+    "summary": {
+      "arms": {
+        "full_context": {
+          "early_stopped_tasks": 3,
+          "exact_task_ids": [
+            "8f215267"
+          ],
+          "exact_tasks": 1,
+          "official_top1_points": 1.0,
+          "official_top2_points": 1.0,
+          "points_per_task_hour": 1.0487445955257113,
+          "query_count": 6,
+          "query_hits": 1,
+          "task_budget_exhaustions": 1,
+          "task_seconds_sum": 3432.6756155490875,
+          "training_pass_tasks": 2,
+          "usage": {
+            "input_tokens": 1324354,
+            "output_tokens": 365432,
+            "reasoning_tokens": 0,
+            "steps": 63,
+            "total_tokens": 1689786
+          }
+        },
+        "stateful_reveal": {
+          "early_stopped_tasks": 0,
+          "exact_task_ids": [],
+          "exact_tasks": 0,
+          "official_top1_points": 0.0,
+          "official_top2_points": 0.0,
+          "points_per_task_hour": 0.0,
+          "query_count": 6,
+          "query_hits": 0,
+          "task_budget_exhaustions": 2,
+          "task_seconds_sum": 4657.846638441086,
+          "training_pass_tasks": 0,
+          "usage": {
+            "input_tokens": 1023339,
+            "output_tokens": 428329,
+            "reasoning_tokens": 0,
+            "steps": 41,
+            "total_tokens": 1451668
+          }
+        }
+      },
+      "diagnostic_gate": {
+        "early_stop_before_all_pairs": false,
+        "fewer_output_tokens": false,
+        "higher_points_per_task_hour": false,
+        "no_official_loss": false,
+        "passed": false,
+        "protocol_clean": false,
+        "reason": "frozen original control redundantly exposed unlabeled test inputs in reveal_state.json; no test labels were exposed, but a corrected matched confirmation is required before production promotion"
+      },
+      "finished_unix": 1788298728.1516988,
+      "format_version": "qwen38-two-pair-reveal-reconstructed-gate-v1",
+      "label_safety": {
+        "offline_test_scoring_after_generation": true,
+        "original_control_test_inputs_redundantly_tool_readable": true,
+        "recovery_reveal_test_inputs_message_only": true,
+        "test_outputs_available_to_generation": false,
+        "training_outputs_used_only_for_training_verification": true
+      },
+      "provenance": {
+        "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+        "failed_control_plan_sha256": "5a311c7d0d628b0c064ca5b9d782f91fe4b4e93a0452035db0555613e1f1ea96",
+        "failed_control_root": "/home/ubuntu/arc2026/eval_out/qwen38_opencode_two_pair_reveal_dev4_gh200b_20260901",
+        "finalizer_sha256": "0176dac826ba630863b60b71f48b7aa84e4ef2d72b52b82361a6208b1559a284",
+        "reveal_root": "/home/ubuntu/arc2026/eval_out/qwen38_opencode_two_pair_reveal_dev4_recovery1_gh200b_20260901",
+        "reveal_summary_sha256": "61292b8fd2b96e55e5ccdcfc03a85613ca1959f5f02a246a1ac991552fed8ad0",
+        "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58"
+      },
+      "status": "AUDITED_WITH_DECLARED_PROTOCOL_DEVIATION",
+      "task_ids": [
+        "2d0172a1",
+        "8f215267",
+        "4c416de3",
+        "581f7754"
+      ]
+    },
+    "tasks": [
+      {
+        "task_id": "2d0172a1",
+        "session_id": "ses_fa1295cffffekqGhmC6PTtQ43O",
+        "revealed_indices_by_round": [
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "source_database_sha256": "a4bdbb983399bf2888b75a94837b496d55c9c2872550b6d3f37d5519f9237eda",
+        "source_wal_sha256": "c0db83e26f95985e33f8f63db912e60c143ce894af90db8f39313c280daa88f0",
+        "native_user_messages": [
+          {
+            "message_id": "msg_05ed6a32f001r051IRAm13ikwH",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_00.txt",
+            "characters": 3849,
+            "sha256": "8280778faa7266e55e94711cb55b0d81a2ac4df1697c74fbd8b8530550dadd8b",
+            "training_input_headings": 2,
+            "training_output_headings": 2,
+            "test_input_headings": 2,
+            "external_context_instruction": false,
+            "excerpt": "\"Implement the ARC transformation as executable code.\n\nRead the supplied training examples and all test inputs, then implement def transform(grid) in\nsolver.py. Run only `python3 tests.py`; it checks the training pairs and deliberately never\nexecutes the solver on test inputs. The exact same function must be used for every test\ninput. Do not run solver.transform on test inputs or print test predictions. Iterate until\nevery training pair passes. Then write\n`{\\\"training_verified\\\": true}` to solver_done.json and stop. A separate host sandbox will\nexecute the final shared solver on all test input"
+          },
+          {
+            "message_id": "msg_05edb24f20019a9mdxvjaGvP6R",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_01.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05edbb369001BBho8XA37l5tCy",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_02.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05ee0e8ea001UT3gndVVuc2OIT",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_03.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee0edc6001rwQkR2YYjZ6Hc8",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_04.txt",
+            "characters": 642,
+            "sha256": "6f132413435f9cf9e992ba42ab6a54e5366265041f84cc0b3031713b84ee592d",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "\"Continue the same OpenCode session and preserve useful work. The controller revealed the fixed next training output; it did not reveal hidden test information or private verifier details. Read the updated README.md, arc_data.json, and reveal_state.json. Revise the same solver.py using the newly revealed complete pair and run tests.py.\nREVEAL_DELTA_JSON={\\\"revealed_training_index\\\":3,\\\"true_output\\\":[[4,4,4,4,4,4,4,4,4,4,4],[4,2,2,2,2,2,2,2,2,2,4],[4,2,4,4,4,4,4,2,2,2,4],[4,2,4,2,2,2,4,2,2,2,4],[4,2,4,2,4,2,4,2,4,2,4],[4,2,4,2,2,2,4,2,2,2,4],[4,2,4,4,4,4,4,2,2,2,4],[4,2,2,2,2,2,2,2,2,2,4],[4,4"
+          },
+          {
+            "message_id": "msg_05ee1a5c3001Vgv9oUH93XEpOp",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_05.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05ee1ce97001RGMbMqGmmaMizQ",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_06.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee627610010i1LifynR4j1YL",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/2d0172a1_07.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          }
+        ]
+      },
+      {
+        "task_id": "8f215267",
+        "session_id": "ses_fa1295d26ffedpvvARQovZnyll",
+        "revealed_indices_by_round": [
+          [
+            2,
+            0
+          ],
+          [
+            2,
+            0,
+            1
+          ]
+        ],
+        "source_database_sha256": "0fe1b3927cf9a765aa2a77902c328b5737ac57d6c26278c387eee223681358ef",
+        "source_wal_sha256": "9781a5aa8d3b0d930b4022a54f69cf82026762e9734ba2f5136ce4837b57a6c0",
+        "native_user_messages": [
+          {
+            "message_id": "msg_05ed6a3050013miyc5Xyatmmve",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_00.txt",
+            "characters": 4469,
+            "sha256": "d48c27743cf13e76bc961d2cb25a188be881403190c84430c725fe67a47f8df6",
+            "training_input_headings": 2,
+            "training_output_headings": 2,
+            "test_input_headings": 1,
+            "external_context_instruction": false,
+            "excerpt": "\"Implement the ARC transformation as executable code.\n\nRead the supplied training examples and all test inputs, then implement def transform(grid) in\nsolver.py. Run only `python3 tests.py`; it checks the training pairs and deliberately never\nexecutes the solver on test inputs. The exact same function must be used for every test\ninput. Do not run solver.transform on test inputs or print test predictions. Iterate until\nevery training pair passes. Then write\n`{\\\"training_verified\\\": true}` to solver_done.json and stop. A separate host sandbox will\nexecute the final shared solver on all test input"
+          },
+          {
+            "message_id": "msg_05edae6c10017p1lrTlS5ET1nB",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_01.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05edb88210010noSLRV2hNtDX3",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_02.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05edf6d8b001nM1cQ4axsb9V8I",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_03.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05edf7241001Pjzmdq1fZxhG4b",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_04.txt",
+            "characters": 1528,
+            "sha256": "4c408d7774b1376279fb909f446a68a10f61087ec184491c42cdd3bcd0520a36",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "\"Continue the same OpenCode session and preserve useful work. The controller revealed the fixed next training output; it did not reveal hidden test information or private verifier details. Read the updated README.md, arc_data.json, and reveal_state.json. All training pairs are now revealed. Revise the same solver.py and run tests.py.\nREVEAL_DELTA_JSON={\\\"revealed_training_index\\\":1,\\\"true_output\\\":[[8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8],[8,8,1,1,1,1,1,1,1,1,1,1,1,8,8,8,8,8,8,8,8,8,8],[8,8,1,8,8,8,8,8,8,8,8,8,1,8,8,8,8,8,8,8,8,8,8],[8,8,1"
+          },
+          {
+            "message_id": "msg_05ee03f0a001daCzBlXSPKObqM",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_05.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05ee05709001Sds7X0lf2CZYdV",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_06.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee12d45001r926SfjC8sxUIN",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_07.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05ee58f64001FRG3zmz9eA7VdX",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_08.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee6cc75001q1zDtxLebaMVlt",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/8f215267_09.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          }
+        ]
+      },
+      {
+        "task_id": "4c416de3",
+        "session_id": "ses_fa1295d20ffe0Qca5l0D1EmyDb",
+        "revealed_indices_by_round": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            2,
+            1
+          ]
+        ],
+        "source_database_sha256": "234b4382a75c93e04c63f21a8dbd1325db9480e6e0be4abb7c89728cbe9142bd",
+        "source_wal_sha256": "6041de271aad4a01532954ac2e67f96224ba57ef0e08c6051d30a3439967eb6f",
+        "native_user_messages": [
+          {
+            "message_id": "msg_05ed6a30b001r9IKtKrnvkY7aD",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/4c416de3_00.txt",
+            "characters": 4042,
+            "sha256": "34f3e400c147a0b09e59385f8f1c67fe564698c0d565461901cf25a9eea56501",
+            "training_input_headings": 2,
+            "training_output_headings": 2,
+            "test_input_headings": 1,
+            "external_context_instruction": false,
+            "excerpt": "\"Implement the ARC transformation as executable code.\n\nRead the supplied training examples and all test inputs, then implement def transform(grid) in\nsolver.py. Run only `python3 tests.py`; it checks the training pairs and deliberately never\nexecutes the solver on test inputs. The exact same function must be used for every test\ninput. Do not run solver.transform on test inputs or print test predictions. Iterate until\nevery training pair passes. Then write\n`{\\\"training_verified\\\": true}` to solver_done.json and stop. A separate host sandbox will\nexecute the final shared solver on all test input"
+          },
+          {
+            "message_id": "msg_05edb0a85001Unh6lFXSquQvar",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/4c416de3_01.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05edb9d90001F1UDaU2h8Q1DyG",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/4c416de3_02.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05edffdb9001fdPTNFhVojZLOo",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/4c416de3_03.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee00226001ohw6A9JjxC1Iu0",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/4c416de3_04.txt",
+            "characters": 1528,
+            "sha256": "e9ecfdd6f7dc5aa76a1c01f31adef3c07ce08610c4ba8dc41572306a43965b29",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "\"Continue the same OpenCode session and preserve useful work. The controller revealed the fixed next training output; it did not reveal hidden test information or private verifier details. Read the updated README.md, arc_data.json, and reveal_state.json. All training pairs are now revealed. Revise the same solver.py and run tests.py.\nREVEAL_DELTA_JSON={\\\"revealed_training_index\\\":1,\\\"true_output\\\":[[8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8],[8,8,8,8,1,1,8,8,8,8,8,4,4,8,8,8,8,8,8,8,8,8,8],[8,8,8,8,1,0,1,0,0,0,4,0,4,8,8,8,8,8,8,8,8,8,8],[8,8,8"
+          },
+          {
+            "message_id": "msg_05ee52e75001kvok5Q5j539i3H",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/4c416de3_05.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          }
+        ]
+      },
+      {
+        "task_id": "581f7754",
+        "session_id": "ses_fa1295d1bffeQTPKngGJKo8E53",
+        "revealed_indices_by_round": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "source_database_sha256": "3c0eba7ffacf8eae89fc6396239742036133fab0e18b71c834e3d04a9bcfd39b",
+        "source_wal_sha256": "edbc782f46754b28f78f4f636128a826fa61837e5a996368afe5cbff304f6361",
+        "native_user_messages": [
+          {
+            "message_id": "msg_05ed6a30f001c8Q7EwoQFOpNwO",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_00.txt",
+            "characters": 3110,
+            "sha256": "52d3acea7c48550957a5e7da814b92d02f9881749553228236e31258a032bea5",
+            "training_input_headings": 2,
+            "training_output_headings": 2,
+            "test_input_headings": 2,
+            "external_context_instruction": false,
+            "excerpt": "\"Implement the ARC transformation as executable code.\n\nRead the supplied training examples and all test inputs, then implement def transform(grid) in\nsolver.py. Run only `python3 tests.py`; it checks the training pairs and deliberately never\nexecutes the solver on test inputs. The exact same function must be used for every test\ninput. Do not run solver.transform on test inputs or print test predictions. Iterate until\nevery training pair passes. Then write\n`{\\\"training_verified\\\": true}` to solver_done.json and stop. A separate host sandbox will\nexecute the final shared solver on all test input"
+          },
+          {
+            "message_id": "msg_05ed9ea5c001dW37LgQoyIAkKk",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_01.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05edac974001uhp5fOEJnC25ce",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_02.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05edb4c3f001s3A9APsR1JYpRT",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_03.txt",
+            "characters": 952,
+            "sha256": "248f8abd2d7c28c7951921819ee14b92331751ec92c7f3792c130c9aa2ae3f23",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "\"Continue the same OpenCode session and preserve useful work. The controller revealed the fixed next training output; it did not reveal hidden test information or private verifier details. Read the updated README.md, arc_data.json, and reveal_state.json. All training pairs are now revealed. Revise the same solver.py and run tests.py.\nREVEAL_DELTA_JSON={\\\"revealed_training_index\\\":2,\\\"true_output\\\":[[3,3,3,3,2,3,3,3,3,3,3],[3,3,3,3,3,3,3,3,3,3,3],[3,3,3,3,3,3,3,3,3,3,3],[3,3,3,1,1,1,3,3,3,3,3],[3,3,3,3,1,3,3,3,3,3,3],[3,3,3,3,2,3,3,3,3,3,3],[3,3,3,1,1,1,3,3,3,3,3],[3,3,3,3,3,3,3,3,3,3,3],[3,3,3"
+          },
+          {
+            "message_id": "msg_05edfbf9a0013s6FJNitiN7cij",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_04.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee29542001RY9HlgrIg74WT3",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_05.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          },
+          {
+            "message_id": "msg_05ee834ce001HMZo800oRqKElL",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_06.txt",
+            "characters": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": ""
+          },
+          {
+            "message_id": "msg_05ee8ce5c0013jpZZb3Ymlsn89",
+            "path": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/reveal_prompts/581f7754_07.txt",
+            "characters": 100,
+            "sha256": "80a62c1aa08786982ccca7e60fa1d71e6e807bd4af669df041041c5ffb17b0a0",
+            "training_input_headings": 0,
+            "training_output_headings": 0,
+            "test_input_headings": 0,
+            "external_context_instruction": false,
+            "excerpt": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+          }
+        ]
+      }
+    ]
+  },
+  "opencode_rlm_training15_20260907": {
+    "records_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/pilot/records.json",
+    "records_sha256": "c9e84b7c52b7661b4573b9a8fe3051c5691dd72dd09cfcc4900314f72010c4c8",
+    "task_count": 15,
+    "output_rows": 15,
+    "tasks_with_inline_boards": 0,
+    "tasks_with_external_context_instruction": 15,
+    "capture_matched_initial_tasks": 15,
+    "capture": {
+      "332efdb3": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000001_post_2e3b96fc12/request.body",
+        "request_sha256": "50763842458b513ee770de7e8369d06764cc094a639fa6c89bed56f5887dff11",
+        "characters": 2585,
+        "sha256": "d84b6b01d228fb92e73a35c63b550ccfcb67945e0d4f6f3f4db935fee19507ec",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "712bf12e": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000002_post_2e3b96fc12/request.body",
+        "request_sha256": "660f81e57093ea84092ce12ea9c93d9ad8645de881c0ba8cce8e20b204b3f72e",
+        "characters": 2635,
+        "sha256": "6a827a237213a4fa8d4ab1ef28c926f926103ab8c00552ed05cd256359e63fa2",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "5ad4f10b": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000003_post_2e3b96fc12/request.body",
+        "request_sha256": "a8ded9626d8f5ef667905b70c8133b1a153bc655b186fda29bef2203d0146d5e",
+        "characters": 3047,
+        "sha256": "ea5e4fd72b9161cdee24c6613dddafbac428daefdc6568ac9402cc84675cb6b2",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "22168020": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000004_post_2e3b96fc12/request.body",
+        "request_sha256": "2c01453aa41d0acf485e5d13f16cfda46c71e22f671771db71c3e3d05b0824eb",
+        "characters": 2563,
+        "sha256": "ea483ddc4d3162c5dfb32ca13ebc44a3d98f8925781250534fce2a7ecb0e0ac4",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "42a15761": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000005_post_2e3b96fc12/request.body",
+        "request_sha256": "96a7482038a469a4c73a43b6c682775d679b290684213e72158b0dd4645f2c4d",
+        "characters": 2673,
+        "sha256": "bd093783e07d1d77b75effa740ef9929af4b4a36d4ef3f0b089b408b4583dd96",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "a04b2602": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000006_post_2e3b96fc12/request.body",
+        "request_sha256": "dbce29f7b52962ae4761f23e7cedb436279ddbdb3c3f24678ef7af9508de0e18",
+        "characters": 2901,
+        "sha256": "b5283e16915912293bbfce9c060d48c3be9b831b2b55da560adcc9394d82c432",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "4258a5f9": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000007_post_2e3b96fc12/request.body",
+        "request_sha256": "c187359b55e68280c3cbf26b13ea9a20d685b133593a4b8e876bb1a3b5dde901",
+        "characters": 2541,
+        "sha256": "e4ee760a9606433ced146bbddc05170da759ca816afe57879901823f957e2e88",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "2697da3f": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000008_post_2e3b96fc12/request.body",
+        "request_sha256": "265ca5e4fb97080d6981697db1e1ddb75d7d317341e8251219047c3463b16d9d",
+        "characters": 2540,
+        "sha256": "cebe95418e4985858802f376d19ed03a70f5cfcaf78d468b954069868aa49736",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "b0f4d537": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000009_post_2e3b96fc12/request.body",
+        "request_sha256": "980e7f481cb86f639a41a53f5c97c723ecb75cc1807e4305cb577d87b1cea232",
+        "characters": 2645,
+        "sha256": "33f087c44e6d1505fb85473848e0b5fbcda5796406e7944e1e829b3348558531",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "39e1d7f9": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000010_post_2e3b96fc12/request.body",
+        "request_sha256": "41d1997bbc79d474d34507aef89928cdd949957abfb86fe7ff22b38903d2ec97",
+        "characters": 3323,
+        "sha256": "0837c169cd04de80803328f667f88ab22deaabc1e9abb74f773641d4557cb064",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "d4c90558": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000011_post_2e3b96fc12/request.body",
+        "request_sha256": "0006f30bd1b28d7e3a805a55412d9c950d9cb37c768aa562895026e09c69d83b",
+        "characters": 2915,
+        "sha256": "e3ba62a7b9f0a4a2c4efd57078eb889129fa1eba9bdf1f433f3bf25911ce1756",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "ae3edfdc": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000012_post_2e3b96fc12/request.body",
+        "request_sha256": "3528d4bfdde1b1145d30b0321bb75e064208a3e4fae5ea60e947141b9b7a0e13",
+        "characters": 2693,
+        "sha256": "badd3758134889cf5f0561314efc22cda0390c56db5a9bb72d1d7193768d191b",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "42f14c03": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000013_post_2e3b96fc12/request.body",
+        "request_sha256": "90c64cfb0e44b45bbc9862285e74e740bd2055b03048edc7dbd4b6ec2db42585",
+        "characters": 2725,
+        "sha256": "fb20bd9d557b456849230d89fb6673c747975e7402721398cedc56d2c9317b59",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "1a07d186": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000014_post_2e3b96fc12/request.body",
+        "request_sha256": "c23f1dde086265286d15f17ad5383c11e9f4e498d80e0c0306ee7eed7a7c4d6e",
+        "characters": 2966,
+        "sha256": "fd8892d7df9bff282d68db04ed3cb7e44a082d318a2fcdc8afc88e0b06507030",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      },
+      "18286ef8": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_rlm_training15_20260907/http_capture/000015_post_2e3b96fc12/request.body",
+        "request_sha256": "9bcb9a6c62832e44a1d1fe1c51074c4efa39425712a81d50be18429dc0c50511",
+        "characters": 2833,
+        "sha256": "7947b7101b8052369980f3979b87b83e25c7c057e94e7374235848b66b48e3d5",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true
+      }
+    },
+    "prompts": [
+      {
+        "task_id": "18286ef8",
+        "characters": 2833,
+        "sha256": "7947b7101b8052369980f3979b87b83e25c7c057e94e7374235848b66b48e3d5",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/18286ef8.prompt.txt"
+      },
+      {
+        "task_id": "1a07d186",
+        "characters": 2966,
+        "sha256": "fd8892d7df9bff282d68db04ed3cb7e44a082d318a2fcdc8afc88e0b06507030",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/1a07d186.prompt.txt"
+      },
+      {
+        "task_id": "22168020",
+        "characters": 2563,
+        "sha256": "ea483ddc4d3162c5dfb32ca13ebc44a3d98f8925781250534fce2a7ecb0e0ac4",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/22168020.prompt.txt"
+      },
+      {
+        "task_id": "2697da3f",
+        "characters": 2540,
+        "sha256": "cebe95418e4985858802f376d19ed03a70f5cfcaf78d468b954069868aa49736",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/2697da3f.prompt.txt"
+      },
+      {
+        "task_id": "332efdb3",
+        "characters": 2585,
+        "sha256": "d84b6b01d228fb92e73a35c63b550ccfcb67945e0d4f6f3f4db935fee19507ec",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/332efdb3.prompt.txt"
+      },
+      {
+        "task_id": "39e1d7f9",
+        "characters": 3323,
+        "sha256": "0837c169cd04de80803328f667f88ab22deaabc1e9abb74f773641d4557cb064",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/39e1d7f9.prompt.txt"
+      },
+      {
+        "task_id": "4258a5f9",
+        "characters": 2541,
+        "sha256": "e4ee760a9606433ced146bbddc05170da759ca816afe57879901823f957e2e88",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/4258a5f9.prompt.txt"
+      },
+      {
+        "task_id": "42a15761",
+        "characters": 2673,
+        "sha256": "bd093783e07d1d77b75effa740ef9929af4b4a36d4ef3f0b089b408b4583dd96",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/42a15761.prompt.txt"
+      },
+      {
+        "task_id": "42f14c03",
+        "characters": 2725,
+        "sha256": "fb20bd9d557b456849230d89fb6673c747975e7402721398cedc56d2c9317b59",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/42f14c03.prompt.txt"
+      },
+      {
+        "task_id": "5ad4f10b",
+        "characters": 3047,
+        "sha256": "ea5e4fd72b9161cdee24c6613dddafbac428daefdc6568ac9402cc84675cb6b2",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/5ad4f10b.prompt.txt"
+      },
+      {
+        "task_id": "712bf12e",
+        "characters": 2635,
+        "sha256": "6a827a237213a4fa8d4ab1ef28c926f926103ab8c00552ed05cd256359e63fa2",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/712bf12e.prompt.txt"
+      },
+      {
+        "task_id": "a04b2602",
+        "characters": 2901,
+        "sha256": "b5283e16915912293bbfce9c060d48c3be9b831b2b55da560adcc9394d82c432",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/a04b2602.prompt.txt"
+      },
+      {
+        "task_id": "ae3edfdc",
+        "characters": 2693,
+        "sha256": "badd3758134889cf5f0561314efc22cda0390c56db5a9bb72d1d7193768d191b",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/ae3edfdc.prompt.txt"
+      },
+      {
+        "task_id": "b0f4d537",
+        "characters": 2645,
+        "sha256": "33f087c44e6d1505fb85473848e0b5fbcda5796406e7944e1e829b3348558531",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/b0f4d537.prompt.txt"
+      },
+      {
+        "task_id": "d4c90558",
+        "characters": 2915,
+        "sha256": "e3ba62a7b9f0a4a2c4efd57078eb889129fa1eba9bdf1f433f3bf25911ce1756",
+        "training_input_headings": 0,
+        "training_output_headings": 0,
+        "test_input_headings": 1,
+        "external_context_instruction": true,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_rlm_training15_20260907/d4c90558.prompt.txt"
+      }
+    ],
+    "settings": {
+      "concurrency": 15,
+      "context_size": 65536,
+      "output_limit": 32768,
+      "elapsed_seconds": 1021.33,
+      "stage_timeout": 1200.0,
+      "no_task_timeout": null,
+      "max_unmodified_solver_steps": 0,
+      "structured_synthesis_prompt": false,
+      "stop_on_training_pass": true,
+      "no_write_rescue_timeout": 0.0,
+      "code_only_phase2_prompt": false
+    }
+  },
+  "opencode_training_repl_train15_20260907": {
+    "records_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/pilot/records.json",
+    "records_sha256": "58d54fadc4e04e159ae6c07caed233152b9d7fb0a4e04ece7ee73ed74f6eed83",
+    "task_count": 15,
+    "output_rows": 15,
+    "tasks_with_inline_boards": 15,
+    "tasks_with_external_context_instruction": 0,
+    "capture_matched_initial_tasks": 15,
+    "capture": {
+      "332efdb3": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000001_post_2e3b96fc12/request.body",
+        "request_sha256": "401abcc016bad24d21c2bab3adfef840a2cf5cd3cbba4862d9432115935842dd",
+        "characters": 2299,
+        "sha256": "8bae47e1109092e9202d8cd8c234c7777f9f6617c3979b0fe0c2347a89bca5ca",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "2697da3f": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000002_post_2e3b96fc12/request.body",
+        "request_sha256": "e3859bb18ba0c8bc0e48efdaf171ad1a0cdbafea2a3ec730252c7036328f8091",
+        "characters": 2977,
+        "sha256": "a36853dcab66e48c14545913b76513039fe0f491b225ceabd32e08bc48e3b013",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "712bf12e": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000003_post_2e3b96fc12/request.body",
+        "request_sha256": "494072cefad2ddbfa37eac63f0862e43e2524a3631cdfc228c1528d7da66c789",
+        "characters": 3151,
+        "sha256": "3978eeda985aa04f01c677743d207c8dd3d8cefa5a8dc12c246bef653bc82bda",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "42f14c03": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000004_post_2e3b96fc12/request.body",
+        "request_sha256": "b9e5c6e1355dde2740c28e39871e013a28bff1ecc6302ba82ba22ce57848399f",
+        "characters": 2982,
+        "sha256": "4452a31745e9f3b69b30f7d98de58a0675f448ab3a733914859b9fdbc6764e2b",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "39e1d7f9": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000005_post_2e3b96fc12/request.body",
+        "request_sha256": "4f657c574a1e17204e9abd333f6da4e009ab8cc39ef8d5f920a1bee924f6065c",
+        "characters": 6921,
+        "sha256": "49e7c97f965af268d9966b5ad6fe52b767a658095c63caf3751233bf818f5cff",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "ae3edfdc": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000006_post_2e3b96fc12/request.body",
+        "request_sha256": "7c11c69ec07b777351a81c14bd3df57f96394a728d63c0465ce4fa81b71bfa20",
+        "characters": 3507,
+        "sha256": "c1e0b52aa74a3d7e502b461bec60baeb2e4319dcacb59c97d19da2836996a154",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "42a15761": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000007_post_2e3b96fc12/request.body",
+        "request_sha256": "ffc9e17553f93ec348b46bc739d9832af43a3bd79be1544628c5495277707463",
+        "characters": 2785,
+        "sha256": "e28eccdb233dc23651ee5e7cce522cf2ac9ea5189cab5a327750fd33931b95db",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "a04b2602": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000008_post_2e3b96fc12/request.body",
+        "request_sha256": "0d60f93a675ea757b908ed7cd2c764c7b13a2a104eaf424cf67efb0aaeab11c9",
+        "characters": 4315,
+        "sha256": "205439551078cbe7b55e566d8bebe8c6e6a8fec9bb22e3b5464e73ceab1c8012",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "22168020": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000009_post_2e3b96fc12/request.body",
+        "request_sha256": "c706a9a4699bc95ce57e37ac53b24fc92c4cf5e4e2b08a5ef88016259861afc6",
+        "characters": 2597,
+        "sha256": "4d6adfd2c2856c69e04101485998e2ce3809b468da82bc163f103ced73214f23",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "5ad4f10b": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000010_post_2e3b96fc12/request.body",
+        "request_sha256": "f046d889607ec75d72f84f2ba5de773d00b930f06a64f1418202a3d9a42de070",
+        "characters": 4055,
+        "sha256": "9b7bc3bc521ee933f214209ab0c16710e686185811b5e89439023aaf984a8a35",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "18286ef8": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000011_post_2e3b96fc12/request.body",
+        "request_sha256": "ba5e81bb1eb27b84f0af4ddbcf4ddaa6ad27501de5df26956fdd2268cd419650",
+        "characters": 3139,
+        "sha256": "82db5a1b34d5b0a6c26e36588adbc65d952ea62ebc9c8f4fe1faf206a1a0d8b9",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "d4c90558": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000012_post_2e3b96fc12/request.body",
+        "request_sha256": "c93d2931ea51c0e665a069789693ab7d460692cb569040be731a6d92e4c5f810",
+        "characters": 3838,
+        "sha256": "a7df4d234b44e693bb5f0d5cdf526fcdece3c2c4c54020737c729d8aa9cf6dd9",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "1a07d186": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000013_post_2e3b96fc12/request.body",
+        "request_sha256": "42989955076d99e5759fac5f4da8ba99d753572e7a17c413f30ce1f709b995a8",
+        "characters": 4020,
+        "sha256": "6eac84e37db7413cc206c111b537a12817bab84af053e6f3336fdb9167cee1bf",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "4258a5f9": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000014_post_2e3b96fc12/request.body",
+        "request_sha256": "09fb8bf2a646673786906a9042d797cadfda666f5544ca9c1f6af354876a471b",
+        "characters": 2203,
+        "sha256": "d906dfd3a7e05dae5b1d628e848a52f5bfc34875190bf51b765228df37b7e6dc",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      },
+      "b0f4d537": {
+        "request_path": "/media/jcole75/8T/arc2026-runs/opencode_training_repl_train15_20260907/http_capture/000015_post_2e3b96fc12/request.body",
+        "request_sha256": "d49991841ade4ddbbd4dbfcc8b0d0a913d4ea92a4ef0994e9517113669e5d164",
+        "characters": 2847,
+        "sha256": "6e399a3e35c1a0bafe25a4450763d6618e6add431838badd06360bd066f47a5b",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 1,
+        "external_context_instruction": false
+      }
+    },
+    "prompts": [
+      {
+        "task_id": "18286ef8",
+        "characters": 3139,
+        "sha256": "82db5a1b34d5b0a6c26e36588adbc65d952ea62ebc9c8f4fe1faf206a1a0d8b9",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/18286ef8.prompt.txt"
+      },
+      {
+        "task_id": "1a07d186",
+        "characters": 4020,
+        "sha256": "6eac84e37db7413cc206c111b537a12817bab84af053e6f3336fdb9167cee1bf",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/1a07d186.prompt.txt"
+      },
+      {
+        "task_id": "22168020",
+        "characters": 2597,
+        "sha256": "4d6adfd2c2856c69e04101485998e2ce3809b468da82bc163f103ced73214f23",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/22168020.prompt.txt"
+      },
+      {
+        "task_id": "2697da3f",
+        "characters": 2977,
+        "sha256": "a36853dcab66e48c14545913b76513039fe0f491b225ceabd32e08bc48e3b013",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/2697da3f.prompt.txt"
+      },
+      {
+        "task_id": "332efdb3",
+        "characters": 2299,
+        "sha256": "8bae47e1109092e9202d8cd8c234c7777f9f6617c3979b0fe0c2347a89bca5ca",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/332efdb3.prompt.txt"
+      },
+      {
+        "task_id": "39e1d7f9",
+        "characters": 6921,
+        "sha256": "49e7c97f965af268d9966b5ad6fe52b767a658095c63caf3751233bf818f5cff",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/39e1d7f9.prompt.txt"
+      },
+      {
+        "task_id": "4258a5f9",
+        "characters": 2203,
+        "sha256": "d906dfd3a7e05dae5b1d628e848a52f5bfc34875190bf51b765228df37b7e6dc",
+        "training_input_headings": 2,
+        "training_output_headings": 2,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/4258a5f9.prompt.txt"
+      },
+      {
+        "task_id": "42a15761",
+        "characters": 2785,
+        "sha256": "e28eccdb233dc23651ee5e7cce522cf2ac9ea5189cab5a327750fd33931b95db",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/42a15761.prompt.txt"
+      },
+      {
+        "task_id": "42f14c03",
+        "characters": 2982,
+        "sha256": "4452a31745e9f3b69b30f7d98de58a0675f448ab3a733914859b9fdbc6764e2b",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/42f14c03.prompt.txt"
+      },
+      {
+        "task_id": "5ad4f10b",
+        "characters": 4055,
+        "sha256": "9b7bc3bc521ee933f214209ab0c16710e686185811b5e89439023aaf984a8a35",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/5ad4f10b.prompt.txt"
+      },
+      {
+        "task_id": "712bf12e",
+        "characters": 3151,
+        "sha256": "3978eeda985aa04f01c677743d207c8dd3d8cefa5a8dc12c246bef653bc82bda",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/712bf12e.prompt.txt"
+      },
+      {
+        "task_id": "a04b2602",
+        "characters": 4315,
+        "sha256": "205439551078cbe7b55e566d8bebe8c6e6a8fec9bb22e3b5464e73ceab1c8012",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/a04b2602.prompt.txt"
+      },
+      {
+        "task_id": "ae3edfdc",
+        "characters": 3507,
+        "sha256": "c1e0b52aa74a3d7e502b461bec60baeb2e4319dcacb59c97d19da2836996a154",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/ae3edfdc.prompt.txt"
+      },
+      {
+        "task_id": "b0f4d537",
+        "characters": 2847,
+        "sha256": "6e399a3e35c1a0bafe25a4450763d6618e6add431838badd06360bd066f47a5b",
+        "training_input_headings": 4,
+        "training_output_headings": 4,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/b0f4d537.prompt.txt"
+      },
+      {
+        "task_id": "d4c90558",
+        "characters": 3838,
+        "sha256": "a7df4d234b44e693bb5f0d5cdf526fcdece3c2c4c54020737c729d8aa9cf6dd9",
+        "training_input_headings": 3,
+        "training_output_headings": 3,
+        "test_input_headings": 1,
+        "external_context_instruction": false,
+        "prompt_file": "/media/jcole75/8T/arc2026-runs/arc2_training_pair_history_audit_20260924/opencode_training_repl_train15_20260907/d4c90558.prompt.txt"
+      }
+    ],
+    "settings": {
+      "concurrency": 15,
+      "context_size": 65536,
+      "output_limit": 32768,
+      "elapsed_seconds": 899.72,
+      "stage_timeout": 1200.0,
+      "no_task_timeout": null,
+      "max_unmodified_solver_steps": 0,
+      "structured_synthesis_prompt": false,
+      "stop_on_training_pass": true,
+      "no_write_rescue_timeout": 0.0,
+      "code_only_phase2_prompt": false
+    }
+  }
+}

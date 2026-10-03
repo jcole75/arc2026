@@ -1,0 +1,66 @@
+{
+  "source": "/media/jcole75/8T/arc2026-runs/qwen38_stateful_successive_reveal_dev4_k1_gh200b_20260901_retry1/summary.json",
+  "sha256": "7458470227a67d651685c7f1c92feff3e831864a43873650b0bd3f5984de005b",
+  "summary": {
+    "arms": {
+      "full": {
+        "attempts": 4,
+        "early_stopped_attempts": 0,
+        "mean_rounds": 1.0,
+        "output_tokens": 5925,
+        "probe_exact": 0,
+        "probe_predictions": 0,
+        "request_seconds_sum": 46.28320121765137,
+        "requests": 4,
+        "solve_at_k": {
+          "1": {
+            "demo_fit_tasks": 0,
+            "exact_tasks": 0,
+            "official_task_macro_points": 0.0,
+            "query_count": 6,
+            "query_hits": 0
+          }
+        }
+      },
+      "stateful": {
+        "attempts": 4,
+        "early_stopped_attempts": 0,
+        "mean_rounds": 3.25,
+        "output_tokens": 60230,
+        "probe_exact": 0,
+        "probe_predictions": 6,
+        "request_seconds_sum": 436.0546247959137,
+        "requests": 13,
+        "solve_at_k": {
+          "1": {
+            "demo_fit_tasks": 0,
+            "exact_tasks": 0,
+            "official_task_macro_points": 0.0,
+            "query_count": 6,
+            "query_hits": 0
+          }
+        }
+      }
+    },
+    "generation_used_test_labels": false,
+    "generation_wall_seconds": 145.87044215202332,
+    "inputs": {
+      "challenges_sha256": "5407b5acd23b80f303038a5c6094d33238203a527785c998af142cce346cda2c",
+      "runtime_manifest_sha256": "06bc55a7e21ff85e46740381e92216feaa4c44e0208dc095180ebbbfd5c95075",
+      "sandbox_sha256": "f4a67a60adee0da4df13eb50d6cf94bebd25d61975bb95ef4c347758e5fac2e6",
+      "solutions_sha256": "ca0548b3aee390a1d4b3f5e668f3da58692adce64d23bf730bec30be3ee83c58",
+      "verifier_sha256": "3a9f4a0074320dbafc07c05d5931301a1aebd811995b5aca272f0751876531ad"
+    },
+    "offline_scoring_used_test_labels": true,
+    "panel_role": "difficulty-selected development mechanism gate",
+    "schema_version": "arc2-stateful-successive-reveal-screen-v2",
+    "status": "COMPLETE",
+    "task_ids": [
+      "2d0172a1",
+      "7b0280bc",
+      "8f215267",
+      "78332cb0"
+    ],
+    "training_verification_used_test_labels": false
+  }
+}

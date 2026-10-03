@@ -1,0 +1,45 @@
+{
+  "control": {
+    "budget_result_sha256": "927e19d6188bb58d6e79f8ebf18324d4bbcd2fea6872e5ab7c92f6f3840e4958",
+    "complete_tasks": 2,
+    "host_score_sha256": "56061de7ad9634698fd4c85a0e1c305be4bb433a9c21090813a89c1678cb1ef9",
+    "official_top2_points": 1.0,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed18_20260919_v2",
+    "startup_through_cleanup_seconds": 1203.8688864707947,
+    "top2_hits": 2,
+    "top2_outputs_per_hour": 5.980717735057661
+  },
+  "decision": "do_not_promote_output_utility_router",
+  "finished_unix": 1789859008.840464,
+  "panel": "exact final 30 ARC2 public-evaluation tasks and 43 test outputs",
+  "promotion_gate": "Observed composite treatment outputs/hour must exceed control and official points must not decrease. Integrated-server projection is diagnostic only.",
+  "query_labels_deployed": false,
+  "schema": "qwen27-outpututility-final30-pair-result-v1",
+  "screen": {
+    "completion_tokens": 480,
+    "generation_seconds": 133.5269684791565,
+    "prompt_tokens": 339192,
+    "request_count": 60,
+    "run_id": "qwen27_selfassess_yesno8_outpututility_final30_seed34_20260919_v1",
+    "startup_through_cleanup_seconds": 265.0,
+    "summary_sha256": "5ccb25b3cf631d241302796299452dde289eb95f229fc18bae0dd3e007dec52f",
+    "valid_votes": 240
+  },
+  "status": "complete",
+  "treatment": {
+    "budget_result_sha256": "5966a4b348cf69090b044185f5e03b92298be13740bd888fdcea82641c0eb357",
+    "complete_tasks": 1,
+    "host_score_sha256": "09a59cf62c8c665d45481bfc6cfee42023a9e545aae877bd9efaa6253b0d265e",
+    "integrated_server_projection_outputs_per_hour": 5.3861507314004715,
+    "integrated_server_projection_seconds": 1336.7616984844208,
+    "observed_composite_outputs_per_hour": 4.903848037959288,
+    "observed_composite_seconds_with_screen": 1468.2347300052643,
+    "official_top2_points": 1.0,
+    "query_count": 43,
+    "run_id": "opencode_rlm27_quickconclusion_outpututility_final30_n30_c15_1200_seed18_20260919_v1",
+    "startup_through_cleanup_seconds": 1203.2347300052643,
+    "top2_hits": 2,
+    "top2_outputs_per_hour": 5.9838698305928215
+  }
+}

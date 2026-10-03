@@ -1,0 +1,57 @@
+{
+  "challenge_sha256": "a596bb2f026a7c4aa03c6960e8e93b1515c8c974bf0ca1fb93403f2012814c79",
+  "created_unix": 1789838806.8158238,
+  "generation_uses_all_training_pairs": true,
+  "query_count": 17,
+  "query_outputs_opened_only_after_generation": true,
+  "query_outputs_sent_to_model": false,
+  "schema": "qwen27-greenblatt-fulltrain-dev16-panel-v1",
+  "selection_uses_query_outputs": false,
+  "solution_sha256": "f2ac2c8311b74e3cffa5456af9f521105a2ee49659b19cf3d336265ea138e9be",
+  "source_challenges": [
+    "data/arc-agi-2_training_challenges.json",
+    "data/arc-agi-2_evaluation_challenges.json"
+  ],
+  "source_solutions": [
+    "data/arc-agi-2_training_solutions.json",
+    "data/arc-agi-2_evaluation_solutions.json"
+  ],
+  "source_split_by_task": {
+    "135a2760": "evaluation",
+    "13e47133": "evaluation",
+    "25d8a9c8": "training",
+    "48634b99": "training",
+    "4df5b0ae": "training",
+    "62c24649": "training",
+    "6ecd11f4": "training",
+    "780d0b14": "training",
+    "7b6016b9": "training",
+    "800d221b": "evaluation",
+    "855e0971": "training",
+    "a395ee82": "evaluation",
+    "afe3afe9": "training",
+    "d59b0160": "evaluation",
+    "e9bb6954": "training",
+    "fc7cae8d": "evaluation"
+  },
+  "status": "FROZEN",
+  "task_count": 16,
+  "task_ids": [
+    "13e47133",
+    "135a2760",
+    "25d8a9c8",
+    "48634b99",
+    "4df5b0ae",
+    "62c24649",
+    "6ecd11f4",
+    "780d0b14",
+    "7b6016b9",
+    "800d221b",
+    "855e0971",
+    "a395ee82",
+    "afe3afe9",
+    "d59b0160",
+    "e9bb6954",
+    "fc7cae8d"
+  ]
+}

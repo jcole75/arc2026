@@ -1,0 +1,78 @@
+[
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r16_20260920/work/campaign",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r17_20260920/work/continuation/smoke",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r17_20260920/work/continuation/campaign",
+    "failures": {
+      "multi_query_cardinality": 4,
+      "capture": 3
+    },
+    "multi_query_failures": [
+      "group_001/episode_0/FAILED.json",
+      "group_001/episode_1/FAILED.json",
+      "group_001/episode_2/FAILED.json",
+      "group_001/episode_3/FAILED.json"
+    ]
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r18_20260921/work/campaign",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r19_20260921/work/campaign",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r22_20260921/work/campaign",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r23_20260922/work/campaign",
+    "failures": {
+      "multi_query_cardinality": 4
+    },
+    "multi_query_failures": [
+      "group_000/episode_0/FAILED.json",
+      "group_000/episode_1/FAILED.json",
+      "group_000/episode_2/FAILED.json",
+      "group_000/episode_3/FAILED.json"
+    ]
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r24_20260922/work/campaign",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r25_20260922/work/campaign",
+    "failures": {},
+    "multi_query_failures": []
+  },
+  {
+    "campaign": "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_harness_dense_r26_20260922/work/campaign",
+    "failures": {
+      "capture": 2,
+      "multi_query_cardinality": 7
+    },
+    "multi_query_failures": [
+      "group_004/episode_0/FAILED.json",
+      "group_004/episode_1/FAILED.json",
+      "group_004/episode_3/FAILED.json",
+      "group_006/episode_0/FAILED.json",
+      "group_006/episode_1/FAILED.json",
+      "group_006/episode_2/FAILED.json",
+      "group_006/episode_3/FAILED.json"
+    ]
+  }
+]

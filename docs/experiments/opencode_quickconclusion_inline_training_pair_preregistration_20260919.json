@@ -1,0 +1,18 @@
+{
+  "control_run_id": "opencode_rlm27_quickconclusion_inline_train_control_n30_c15_1200_seed18_20260919_v1",
+  "frozen_unix": 1789862233.525618,
+  "primary_metric": "exact top-2 outputs per startup-through-cleanup charged hour",
+  "promotion_gate": "Treatment must improve outputs/hour without lowering official points, then replicate on a task-disjoint panel.",
+  "query_labels_deployed": false,
+  "schema": "opencode-quickconclusion-inline-training-pair-preregistration-v1",
+  "secondary_metrics": [
+    "official task-averaged points",
+    "completed tasks",
+    "time to first solver write",
+    "root turns before first solver write",
+    "tokens per completed task"
+  ],
+  "single_changed_factor": "rlm_inline_training_prompt: false -> true",
+  "status": "frozen_before_both_arms",
+  "treatment_run_id": "opencode_rlm27_quickconclusion_inline_train_treatment_n30_c15_1200_seed18_20260919_v1"
+}

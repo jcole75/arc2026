@@ -1,0 +1,93 @@
+{
+  "comparisons": {
+    "multi_test_first_then_yes": {
+      "ever_solved_tasks": 13,
+      "historical_correct_outputs": 40.0,
+      "historical_solve_exposures": 27,
+      "overlap_with_yes_fraction_top15": 8,
+      "repeated_fast_tasks": 3,
+      "selected_tasks": 15,
+      "task_ids": [
+        "d35bdbdc",
+        "4c3d4a41",
+        "62593bfd",
+        "71e489b6",
+        "cbebaa4b",
+        "38007db0",
+        "247ef758",
+        "78332cb0",
+        "269e22fb",
+        "446ef5d2",
+        "f931b4a8",
+        "7666fa5d",
+        "7b5033c1",
+        "c4d067a0",
+        "7b0280bc"
+      ],
+      "visible_query_opportunities": 27
+    },
+    "yes_fraction": {
+      "ever_solved_tasks": 15,
+      "historical_correct_outputs": 32.0,
+      "historical_solve_exposures": 28,
+      "overlap_with_yes_fraction_top15": 15,
+      "repeated_fast_tasks": 2,
+      "selected_tasks": 15,
+      "task_ids": [
+        "7666fa5d",
+        "4c3d4a41",
+        "62593bfd",
+        "7b5033c1",
+        "c4d067a0",
+        "7b0280bc",
+        "d35bdbdc",
+        "136b0064",
+        "31f7f899",
+        "45a5af55",
+        "80a900e0",
+        "c7f57c3e",
+        "271d71e2",
+        "71e489b6",
+        "a395ee82"
+      ],
+      "visible_query_opportunities": 20
+    },
+    "yes_fraction_times_query_count": {
+      "ever_solved_tasks": 13,
+      "historical_correct_outputs": 37.0,
+      "historical_solve_exposures": 29,
+      "overlap_with_yes_fraction_top15": 11,
+      "repeated_fast_tasks": 4,
+      "selected_tasks": 15,
+      "task_ids": [
+        "d35bdbdc",
+        "4c3d4a41",
+        "62593bfd",
+        "71e489b6",
+        "cbebaa4b",
+        "38007db0",
+        "7666fa5d",
+        "247ef758",
+        "78332cb0",
+        "7b5033c1",
+        "c4d067a0",
+        "7b0280bc",
+        "136b0064",
+        "31f7f899",
+        "45a5af55"
+      ],
+      "visible_query_opportunities": 24
+    }
+  },
+  "historically_observed_tasks": 26,
+  "interpretation": "A task-solvability score can reduce correct-output opportunity by favoring one-output tasks. This posthoc result may motivate a frozen output-utility treatment on a new panel, but cannot change or rescue the active prospective comparison.",
+  "prospective_third_panel_opportunities": {
+    "multi_test_first_control_first15": 28,
+    "treatment_opportunity_ratio": 0.7142857142857143,
+    "yesno8_treatment_first15": 20
+  },
+  "schema": "qwen27-selfassess-output-utility-retrospective-v1",
+  "selection_size": 15,
+  "source": "/home/jcole75/arc2026/docs/experiments/qwen27_selfassess_yesno_public30_result_20260919.json",
+  "status": "complete_posthoc_exploratory"
+}

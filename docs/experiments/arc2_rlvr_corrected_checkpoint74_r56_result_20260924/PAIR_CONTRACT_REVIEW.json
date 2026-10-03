@@ -1,0 +1,299 @@
+{
+  "status": "COMPLETED_ARMS_WITH_DATE_ONLY_CONTRACT_FAILURE",
+  "observed_unix": 1790215147.0741434,
+  "original_controller_status": {
+    "phase": "failed",
+    "error": "ValueError('paired effective prompt/tool contract differs: system_prompt_sha256')",
+    "observed_unix": 1790214617.902304
+  },
+  "original_result_exists": false,
+  "arms": {
+    "trained": {
+      "score": {
+        "correct_top1": 4,
+        "correct_top2": 4,
+        "total_outputs": 50,
+        "task_count": 30,
+        "observed_unix": 1790211031.846357,
+        "score_basis": "exact correct outputs / all frozen panel outputs; missing outputs are wrong",
+        "returned_outputs": 50,
+        "pending_outputs": 0,
+        "administrative_returned_outputs": 50,
+        "model_attempted_outputs": 50,
+        "not_model_attempted_outputs": 0,
+        "execution_error_outputs": 0,
+        "deadline_skipped_outputs": 0,
+        "solver_written_outputs": 22,
+        "training_verified_outputs": 17,
+        "charged_seconds": 3576.9804783798754,
+        "correct_outputs_per_hour": 4.025741847638543
+      },
+      "tokens": {
+        "prompt_tokens": 6261472,
+        "completion_tokens": 2028619,
+        "total_tokens": 8290091,
+        "requests_with_usage": 296,
+        "requests_with_reasoning_usage": 296,
+        "reasoning_tokens": 1885610,
+        "answer_and_tool_tokens": 143009
+      },
+      "capture": {
+        "valid": true,
+        "complete_model_requests": 296,
+        "incomplete_model_requests": 52,
+        "model_ids": [
+          "checkpoint74"
+        ],
+        "system_prompt_sha256": [
+          "051f62be0f9d05fbd76ed0e11aaf759c4b0b966f61fc3ada06c6703a7d46b972",
+          "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34"
+        ],
+        "tool_schema_sha256": [
+          "135a1f62ece553e429ebe4beec07dfa99a641de64e46dcf89672b84a1ff8c51a"
+        ]
+      },
+      "execution": {
+        "valid": true,
+        "coverage": {
+          "returned_outputs": 50,
+          "pending_outputs": 0,
+          "administrative_returned_outputs": 50,
+          "model_attempted_outputs": 50,
+          "not_model_attempted_outputs": 0,
+          "execution_error_outputs": 0,
+          "deadline_skipped_outputs": 0,
+          "solver_written_outputs": 22,
+          "training_verified_outputs": 17,
+          "total_outputs": 50
+        },
+        "task_prompt_sha256": {
+          "16b78196": "0dbb66ef4c42a45867d0de92dafe3bd0b6dba4686db222794e3a858b6435219b",
+          "16de56c4": "36dc86c441707e720336b14f9c5a42c7dcf3461be0330e08f5107b6bbdea0de2",
+          "221dfab4": "83f158a18d9bd2da847bedd4a89f5c5678ecc0457787dbb59e61f831bc1a0e56",
+          "247ef758": "6e5bbc3bf3e889efef6b3a005d2b9720703d2e0e7c73552dafe0e6b24c211586",
+          "2d0172a1": "a66f42a0dd742f97c100d1367da64f2b2209c91dd3f5ece24571f3d4c6ac9c57",
+          "332f06d7": "347d806d53ce23dcd60ab4cf41a6fc9ea55e6482824e70a68b4c9794e294870d",
+          "36a08778": "67756e04825a22e43520a5fbd90f3095a33b2b7241598bba571644ac46481608",
+          "3dc255db": "ba7ea3de6f879dc970da24b332365a4fb242d065b6e256cbf48c833c4ee88056",
+          "409aa875": "63275c10724e7fdad886ce73ed4b14a3b6598efda5330cf208f134525cb47d23",
+          "446ef5d2": "53ddb1d32f5c3a5d3d2cf7f21cd0efc333032de2312b16f61eb5ae6269096350",
+          "4a21e3da": "4a81e0cc6f86e327b0f73d8919750c82776c8bc6284c05593b17df01751bc4e9",
+          "4c416de3": "430bf60aa3673439fbec61431902f1e28e59fe25b619bd4e7b86b8eb260001c1",
+          "53fb4810": "31e4dc6fe63c762369ca0a169bc11da6d5b93b9aa3d04e1d988a4ffa9261be78",
+          "581f7754": "d2fe894bf11b2a9f924808caa3332ea9fdf2f2422a80a9f7bcb7dc51d5204154",
+          "62593bfd": "b024a7d29ba9ca19ffc7e5ed0e1b3bcdca947c2e5163f822392f254d714a54f5",
+          "7666fa5d": "43e37bbde7b02b61ccddaca21909e9c5762e018dcc36c602d4e2bb72a4de47ae",
+          "78332cb0": "cd0bfce9c427ca771d76ccdd5610a79a9996c27434d527a128cb380836da2b83",
+          "7b0280bc": "5bcb595f793a9715ebf23f98b6c42ff225c6e009f36a9a3b08f7cec69115a635",
+          "7b3084d4": "0601822551c75072fba95d49dc2869b8cda1451f67ef1823da92bdb854784d4a",
+          "88bcf3b4": "146ce9a49e1c75d250b93f1c453c4027534a4219e40bc14746f3ac489e490126",
+          "8f215267": "253409dab5098d581fafc6eb68812f88ba5f77caa344be123ac83d996d3b52db",
+          "9385bd28": "0a01f7460d7989767788279d13c88607e3506f6fff18f6a6f5a66d42bb57452e",
+          "9bbf930d": "5b9375c4938af6cbfab870fc03a81544037e12b435e4ddef89a0a40c9d3e84ea",
+          "abc82100": "8523296d9fb1630c57203406b525e2837859670b760c3b781c78884dbbeeaadb",
+          "b6f77b65": "82f0aa21128e0fa82ed2fd2cab4229c4824b2f63513990b658a975e540ccbac0",
+          "c7f57c3e": "8ba73336a65f71adb3d8b44c84bc893f800e09ca8a1a94a7398e7f0802361b5f",
+          "d35bdbdc": "42ef42cf6763fdee19810fc72e4020965ec44ed1c190f654ef504fe83bad5bab",
+          "dd6b8c4b": "47d76821fa51f3e4c08ca2ba7f72e71e9d7d6c30dfb547a0273abf9d7439885f",
+          "e12f9a14": "9ed18d72674bd2829cbbace73b1a0fbf83aa3a9fd9228f29ef911636d9a9785e",
+          "f560132c": "de5cdef6f16c6e9ab6353eef55cb3a6a2adc2a2db5a349d56a7bd8ad7e997ca5"
+        }
+      },
+      "acceptance_status": "PASS",
+      "adapter_effect_status": "PASS",
+      "solver_request_system_hash_counts": {
+        "051f62be0f9d05fbd76ed0e11aaf759c4b0b966f61fc3ada06c6703a7d46b972": 82,
+        "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34": 201
+      },
+      "date_line_counts": {
+        "  Today's date: Wed Sep 23 2026": 82,
+        "  Today's date: Thu Sep 24 2026": 201
+      },
+      "date_normalized_system_hashes": [
+        "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34"
+      ],
+      "chat_requests": 348
+    },
+    "base": {
+      "score": {
+        "correct_top1": 9,
+        "correct_top2": 9,
+        "total_outputs": 50,
+        "task_count": 30,
+        "observed_unix": 1790214613.1636043,
+        "score_basis": "exact correct outputs / all frozen panel outputs; missing outputs are wrong",
+        "returned_outputs": 50,
+        "pending_outputs": 0,
+        "administrative_returned_outputs": 50,
+        "model_attempted_outputs": 50,
+        "not_model_attempted_outputs": 0,
+        "execution_error_outputs": 0,
+        "deadline_skipped_outputs": 0,
+        "solver_written_outputs": 29,
+        "training_verified_outputs": 25,
+        "charged_seconds": 3581.8877459233627,
+        "correct_outputs_per_hour": 9.045509602269156
+      },
+      "tokens": {
+        "prompt_tokens": 7988816,
+        "completion_tokens": 2254015,
+        "total_tokens": 10242831,
+        "requests_with_usage": 372,
+        "requests_with_reasoning_usage": 372,
+        "reasoning_tokens": 2084206,
+        "answer_and_tool_tokens": 169809
+      },
+      "capture": {
+        "valid": true,
+        "complete_model_requests": 372,
+        "incomplete_model_requests": 60,
+        "model_ids": [
+          "qwen38-nvfp4"
+        ],
+        "system_prompt_sha256": [
+          "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34"
+        ],
+        "tool_schema_sha256": [
+          "135a1f62ece553e429ebe4beec07dfa99a641de64e46dcf89672b84a1ff8c51a"
+        ]
+      },
+      "execution": {
+        "valid": true,
+        "coverage": {
+          "returned_outputs": 50,
+          "pending_outputs": 0,
+          "administrative_returned_outputs": 50,
+          "model_attempted_outputs": 50,
+          "not_model_attempted_outputs": 0,
+          "execution_error_outputs": 0,
+          "deadline_skipped_outputs": 0,
+          "solver_written_outputs": 29,
+          "training_verified_outputs": 25,
+          "total_outputs": 50
+        },
+        "task_prompt_sha256": {
+          "16b78196": "0dbb66ef4c42a45867d0de92dafe3bd0b6dba4686db222794e3a858b6435219b",
+          "16de56c4": "36dc86c441707e720336b14f9c5a42c7dcf3461be0330e08f5107b6bbdea0de2",
+          "221dfab4": "83f158a18d9bd2da847bedd4a89f5c5678ecc0457787dbb59e61f831bc1a0e56",
+          "247ef758": "6e5bbc3bf3e889efef6b3a005d2b9720703d2e0e7c73552dafe0e6b24c211586",
+          "2d0172a1": "a66f42a0dd742f97c100d1367da64f2b2209c91dd3f5ece24571f3d4c6ac9c57",
+          "332f06d7": "347d806d53ce23dcd60ab4cf41a6fc9ea55e6482824e70a68b4c9794e294870d",
+          "36a08778": "67756e04825a22e43520a5fbd90f3095a33b2b7241598bba571644ac46481608",
+          "3dc255db": "ba7ea3de6f879dc970da24b332365a4fb242d065b6e256cbf48c833c4ee88056",
+          "409aa875": "63275c10724e7fdad886ce73ed4b14a3b6598efda5330cf208f134525cb47d23",
+          "446ef5d2": "53ddb1d32f5c3a5d3d2cf7f21cd0efc333032de2312b16f61eb5ae6269096350",
+          "4a21e3da": "4a81e0cc6f86e327b0f73d8919750c82776c8bc6284c05593b17df01751bc4e9",
+          "4c416de3": "430bf60aa3673439fbec61431902f1e28e59fe25b619bd4e7b86b8eb260001c1",
+          "53fb4810": "31e4dc6fe63c762369ca0a169bc11da6d5b93b9aa3d04e1d988a4ffa9261be78",
+          "581f7754": "d2fe894bf11b2a9f924808caa3332ea9fdf2f2422a80a9f7bcb7dc51d5204154",
+          "62593bfd": "b024a7d29ba9ca19ffc7e5ed0e1b3bcdca947c2e5163f822392f254d714a54f5",
+          "7666fa5d": "43e37bbde7b02b61ccddaca21909e9c5762e018dcc36c602d4e2bb72a4de47ae",
+          "78332cb0": "cd0bfce9c427ca771d76ccdd5610a79a9996c27434d527a128cb380836da2b83",
+          "7b0280bc": "5bcb595f793a9715ebf23f98b6c42ff225c6e009f36a9a3b08f7cec69115a635",
+          "7b3084d4": "0601822551c75072fba95d49dc2869b8cda1451f67ef1823da92bdb854784d4a",
+          "88bcf3b4": "146ce9a49e1c75d250b93f1c453c4027534a4219e40bc14746f3ac489e490126",
+          "8f215267": "253409dab5098d581fafc6eb68812f88ba5f77caa344be123ac83d996d3b52db",
+          "9385bd28": "0a01f7460d7989767788279d13c88607e3506f6fff18f6a6f5a66d42bb57452e",
+          "9bbf930d": "5b9375c4938af6cbfab870fc03a81544037e12b435e4ddef89a0a40c9d3e84ea",
+          "abc82100": "8523296d9fb1630c57203406b525e2837859670b760c3b781c78884dbbeeaadb",
+          "b6f77b65": "82f0aa21128e0fa82ed2fd2cab4229c4824b2f63513990b658a975e540ccbac0",
+          "c7f57c3e": "8ba73336a65f71adb3d8b44c84bc893f800e09ca8a1a94a7398e7f0802361b5f",
+          "d35bdbdc": "42ef42cf6763fdee19810fc72e4020965ec44ed1c190f654ef504fe83bad5bab",
+          "dd6b8c4b": "47d76821fa51f3e4c08ca2ba7f72e71e9d7d6c30dfb547a0273abf9d7439885f",
+          "e12f9a14": "9ed18d72674bd2829cbbace73b1a0fbf83aa3a9fd9228f29ef911636d9a9785e",
+          "f560132c": "de5cdef6f16c6e9ab6353eef55cb3a6a2adc2a2db5a349d56a7bd8ad7e997ca5"
+        }
+      },
+      "acceptance_status": "PASS",
+      "adapter_effect_status": "PASS",
+      "solver_request_system_hash_counts": {
+        "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34": 350
+      },
+      "date_line_counts": {
+        "  Today's date: Thu Sep 24 2026": 350
+      },
+      "date_normalized_system_hashes": [
+        "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34"
+      ],
+      "chat_requests": 432
+    }
+  },
+  "paired_observations": {
+    "gained": [
+      [
+        "16de56c4",
+        0
+      ],
+      [
+        "16de56c4",
+        1
+      ]
+    ],
+    "lost": [
+      [
+        "332f06d7",
+        0
+      ],
+      [
+        "4a21e3da",
+        0
+      ],
+      [
+        "4a21e3da",
+        1
+      ],
+      [
+        "62593bfd",
+        0
+      ],
+      [
+        "62593bfd",
+        1
+      ],
+      [
+        "9385bd28",
+        0
+      ],
+      [
+        "9385bd28",
+        1
+      ]
+    ],
+    "shared": [
+      [
+        "247ef758",
+        0
+      ],
+      [
+        "581f7754",
+        1
+      ]
+    ]
+  },
+  "review": {
+    "only_system_prompt_difference": "Automatic environment date changed from Wed Sep 23 2026 to Thu Sep 24 2026 at UTC midnight. All solver requests normalize to exactly one system-message hash by replacing only this date line.",
+    "date_normalized_hashes": [
+      "c8c2d632afd851cc40c7e0a34ad3f27b462b81764ae2fed705a44b9321311c34"
+    ],
+    "system_variant_count": 2,
+    "task_prompt_hashes_match": true,
+    "tool_schema_hashes_match": true,
+    "unmodified_frozen_gate": "FAILED; not bypassed. No RESULT.json created or historical receipt overwritten.",
+    "interpretation": "Raw scores are real observations with active checkpoint weights. Strict matched acceptance failed on the date difference. This does not validate the earlier invalid RL campaign."
+  },
+  "sources": {
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/trained/SCORE.json": "8eb10cf3281e09bd75c795235fef86966bb5c1abe3b0b7a23e09042bba47da5f",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/trained/eval/TOOL_INTEGRITY.json": "8926f325d6dcc55406a4d3e761ad057cc44190244dbfb6d895e847d646c35ad3",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/trained/eval/EXECUTION_INTEGRITY.json": "11ca6fbe510923e0e51b53043825ef2d8bfc7e055e9620b63586d78986b9b2ce",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/trained/CHECKPOINT_IDENTITY.json": "cdf74bf92352e1aa2725748038d7c4ab63fc9607a782f651e87af57d92cea8c2",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/trained/ADAPTER_EFFECT.json": "17723b5756d55985b990d18591dc2e00e218951a78d7cda5a359122867cac0b8",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/trained/ACCEPTANCE.json": "22113ab9f7b60ad4c2cd46013feb240d5f4b346bd1fa6d6bb6cd36ae312820f9",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/base/SCORE.json": "d7761e71f0f231daa8fe1d684aa21bc6ded61a61b97e333c38c4adfe12b487de",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/base/eval/TOOL_INTEGRITY.json": "b681743c7d047155522e4ad3f2f794c10291635b9382b03da56e35248492db26",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/base/eval/EXECUTION_INTEGRITY.json": "34de2357179627822b414524418fc3cabc726b80f2ea8241f76e5f8d94864658",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/base/CHECKPOINT_IDENTITY.json": "cdf74bf92352e1aa2725748038d7c4ab63fc9607a782f651e87af57d92cea8c2",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/base/ADAPTER_EFFECT.json": "b2f7cd25f4411ef5641bdb826b682b17a5e2c5e7f62f9f3e704c1542f352cc53",
+    "/lambda/nfs/east-3/arc2026-drm/runs/arc2_rlvr_corrected_checkpoint74_r56_20260923/work/compare/base/ACCEPTANCE.json": "eaebc4eaa041169fd2b1d639a9cbd684ef32d932717c8f8def38eb2b3e9fd249"
+  },
+  "gpu": "0 %, 42 MiB"
+}
