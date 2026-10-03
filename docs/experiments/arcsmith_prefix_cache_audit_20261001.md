@@ -553,3 +553,10 @@ costs ~74% of the 128-item stage (inference dominates), the time saved is ~5% (�
 "Escalate only on no candidates" never triggers (0 empty slots at 128 items). Conclusion: the gate is accurate
 but the cheap stage is not cheap enough; test progressive *inference* (8 views, then more views for
 low-confidence items) once the 8-view arms report, and keep using the low-score band for the fallback.
+
+3090 8-view arm (`nvarc93k_t16_v8_holdout30_3090`, 128 items, r=64 α=128, 8 inference views, 8 rescoring):
+**9/50 top-2, 7 top-1, 4 full tasks, 14 empty slots**, total 2.22 h vs 3.39 h at 16 views (−35%). Accuracy
+unchanged on this draw; empty slots rise (6 → 14), which the direct fallback fills. Combined with batch 4
+(−9%) this is roughly −40% of NVARC time: enough to lift the 1,200 s cap pressure on L4 or to hand the direct
+phase several hours. GH200 rerun of 8 views (math SDPA) is the second accuracy draw; the 3090 now runs
+8 views + batch 4 together.
