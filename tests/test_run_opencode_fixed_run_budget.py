@@ -83,6 +83,21 @@ FALLBACK = textwrap.dedent(
 )
 
 
+STUBBORN_FALLBACK = textwrap.dedent(
+    """
+    import argparse
+    import signal
+    import time
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--duration', type=float, required=True)
+    args, _ = parser.parse_known_args()
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: None)
+    time.sleep(args.duration)
+    """
+)
+
+
 def _bundle(
     tmp_path: Path,
     *,
@@ -166,6 +181,32 @@ def test_budget_starts_after_started_and_signals_only_owned_child(tmp_path: Path
     assert intent['generation_argv_sha256']
     assert (run_root / 'original/pilot/stopped').read_text() == 'SIGTERM'
     assert result['actual_elapsed_seconds'] >= 0.12
+
+
+@pytest.mark.skipif(
+    not hasattr(os, 'pidfd_open') or not hasattr(MODULE.signal, 'pidfd_send_signal'),
+    reason='pidfd signaling is unavailable',
+)
+def test_budget_escalates_only_identity_bound_stubborn_child(tmp_path: Path) -> None:
+    bundle, run_root = _bundle(tmp_path, budget=0.08, child_duration=10.0)
+    fallback = bundle / 'scripts/run_nvarc_opencode_fallback.py'
+    fallback.write_text(STUBBORN_FALLBACK)
+    manifest = []
+    for path in (bundle / 'PLAN.json', bundle / 'scripts/run_rlm_vision_pair.py', fallback):
+        manifest.append(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(bundle)}')
+    (bundle / 'SHA256SUMS').write_text('\n'.join(manifest) + '\n')
+
+    result = MODULE.run_supervised(
+        bundle,
+        poll_seconds=0.01,
+        termination_grace_seconds=0.05,
+    )
+
+    assert result['status'] == 'budget_censored'
+    assert result['kill_details']['signal'] == 'SIGKILL'
+    assert result['kill_details']['grace_seconds'] == pytest.approx(0.05)
+    assert result['actual_elapsed_seconds'] < 2.0
+    assert (run_root / 'TERMINAL').is_file()
 
 
 def test_missing_child_at_cutoff_records_attention_and_does_not_kill_controller(tmp_path: Path) -> None:

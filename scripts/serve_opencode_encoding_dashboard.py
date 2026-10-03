@@ -21,6 +21,7 @@ if str(ROOT / 'scripts') not in sys.path:
     sys.path.insert(0, str(ROOT / 'scripts'))
 
 from qwen38_gh200_dashboard_current import snapshot as qwen38_gh200_snapshot, detail as qwen38_gh200_detail
+from rlvr_dashboard_views import public_dashboard_payload
 ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/opencode-board-encoding-retry1-v2-20260905')
 EVAL_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/opencode-board-encoding-eval15-20260905')
 WAVE2_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/opencode-board-encoding-wave2-20260905')
@@ -440,11 +441,13 @@ TRIAGE_SHADOW_SCREEN_LABEL = 'development15 shadow screening, 2 seeds, no solver
 TRIAGE_DEVELOPMENT_PANEL_ROOT = Path(
     '/media/jcole75/8T/arc2026-runs/opencode_task_triage_development15_20260909'
 )
-# Current Kaggle full-public-evaluation L4x4 run.  This is a provider
-# lifecycle receipt only; it intentionally contains no per-task predictions or
-# scores.  The dashboard must never infer solver progress from its existence.
-KAGGLE_FULL_EVAL_CONTROL = ROOT / 'eval_out/opencode_kaggle_l4_full_eval_c16_20260909'
+# Current Kaggle full-public-evaluation L4x4 diagnostic.  The provider receipt
+# and host score are separate: this visible-public run was never submitted for
+# a hidden competition rerun, so its score must never be labelled a leaderboard
+# result.  Keep the earlier September 9 run as an explicit history source.
+KAGGLE_FULL_EVAL_CONTROL = ROOT / 'eval_out/opencode_public2h_c16_bounded_20260919'
 KAGGLE_FULL_EVAL_STATUS = KAGGLE_FULL_EVAL_CONTROL / 'PROVIDER_STATUS.json'
+KAGGLE_LEGACY_FULL_EVAL_CONTROL = ROOT / 'eval_out/opencode_kaggle_l4_full_eval_c16_20260909'
 # Fresh current-source original OpenCode control assigned behind the local
 # shadow gate.  Its local queue receipt is the only pre-inference admission
 # evidence; the prepared bundle itself must not look queued.
@@ -1265,9 +1268,26 @@ NVARC_RECOVERY_ARCHIVE = Path('/media/jcole75/8T/arc2026-runs/nvarc_random_eval1
 state = {'observed_unix': None, 'error': 'Connecting to GH200', 'panels': {}}
 lock = threading.Lock()
 _qwen38_snapshot_lock = threading.Lock()
-_qwen38_snapshot_cache = {'body': None, 'expires': 0.0, 'last_good': None}
+_qwen38_snapshot_cache = {
+    'body': None, 'expires': 0.0, 'last_good': None, 'refreshing': False,
+}
 _score_timelines_lock = threading.Lock()
 _score_timelines_cache = {'body': None, 'expires': 0.0}
+_rlvr_public_lock = threading.Lock()
+_rlvr_public_cache = {'key': None, 'snapshot': {}}
+
+
+def rlvr_public_snapshot():
+    path = ROOT / 'eval_out/rlvr_public15_live.json'
+    if not path.exists():
+        return {}
+    stat_result = path.stat()
+    key = (str(path), stat_result.st_mtime_ns, stat_result.st_size)
+    with _rlvr_public_lock:
+        if _rlvr_public_cache['key'] != key:
+            snapshot = public_dashboard_payload(json.loads(path.read_text()))
+            _rlvr_public_cache.update(key=key, snapshot=snapshot)
+        return _rlvr_public_cache['snapshot']
 
 
 def _qwen38_snapshot_is_complete(snapshot):
@@ -1284,35 +1304,76 @@ def _qwen38_snapshot_is_complete(snapshot):
     return len(identities) == len(arms)
 
 
+def _build_qwen38_snapshot():
+    snapshot = qwen38_gh200_snapshot()
+    if not _qwen38_snapshot_is_complete(snapshot):
+        retry = qwen38_gh200_snapshot()
+        if len(retry.get('arms') or []) > len(snapshot.get('arms') or []):
+            snapshot = retry
+    return snapshot
+
+
+def _store_qwen38_snapshot_locked(snapshot):
+    if _qwen38_snapshot_is_complete(snapshot):
+        _qwen38_snapshot_cache['last_good'] = snapshot
+    elif isinstance(_qwen38_snapshot_cache.get('last_good'), dict):
+        snapshot = dict(_qwen38_snapshot_cache['last_good'])
+        snapshot['snapshot_warning'] = (
+            'A transient incomplete archive scan was rejected; showing the last complete snapshot.'
+        )
+    else:
+        snapshot = dict(snapshot) if isinstance(snapshot, dict) else {'arms': []}
+        snapshot['snapshot_warning'] = (
+            'The archive scan is incomplete; live state will retry without replacing prior browser data.'
+        )
+    body = json.dumps(snapshot).encode()
+    _qwen38_snapshot_cache.update(
+        body=body, expires=time.monotonic() + 10.0, refreshing=False,
+    )
+    return body
+
+
+def _refresh_qwen38_snapshot_in_background():
+    try:
+        snapshot = _build_qwen38_snapshot()
+        with _qwen38_snapshot_lock:
+            _store_qwen38_snapshot_locked(snapshot)
+    except Exception:
+        with _qwen38_snapshot_lock:
+            _qwen38_snapshot_cache['refreshing'] = False
+
+
 def qwen38_snapshot_body():
-    """Share one recent-run scan across dashboard tabs for ten seconds."""
+    live_path = ROOT / 'eval_out/rlvr_public15_live.json'
+    if live_path.exists():
+        live = rlvr_public_snapshot()
+        if live.get('arms'):
+            prior = _qwen38_snapshot_cache.get('last_good') or {}
+            live_ids = {arm.get('arm') for arm in live['arms']}
+            age = max(0, time.time() - float(live.get('generated_unix') or 0))
+            return json.dumps({**prior, 'generated_unix': live.get('generated_unix'),
+                'arms': live['arms'] + [a for a in prior.get('arms', []) if a.get('arm') not in live_ids and not (a.get('training_history') and any(x.get('training_history') for x in live['arms'])) and not a.get('arm', '').startswith(('untimed_', 'dev8_', 'rlvr_dev32_'))],
+                'running_now': next((a for a in live['arms'] if a['status'] in ('running', 'starting_server')), None),
+                'rlvr_current_work': live.get('current_work'),
+                'recent_evaluations': live.get('recent_evaluations'),
+                'training_status': live.get('training_status'),
+                'snapshot_warning': f'RLVR collector stale ({int(age)}s); showing last known state.' if age > 120 else None,
+                'note': 'Live RLVR training and checkpoint evaluations; historical archive loading is independent.'}).encode()
+    """Return cached run state immediately and refresh expensive history off-thread."""
     now = time.monotonic()
-    if _qwen38_snapshot_cache['body'] is not None and now < _qwen38_snapshot_cache['expires']:
-        return _qwen38_snapshot_cache['body']
     with _qwen38_snapshot_lock:
-        now = time.monotonic()
-        if _qwen38_snapshot_cache['body'] is not None and now < _qwen38_snapshot_cache['expires']:
-            return _qwen38_snapshot_cache['body']
-        snapshot = qwen38_gh200_snapshot()
-        if not _qwen38_snapshot_is_complete(snapshot):
-            retry = qwen38_gh200_snapshot()
-            if len(retry.get('arms') or []) > len(snapshot.get('arms') or []):
-                snapshot = retry
-        if _qwen38_snapshot_is_complete(snapshot):
-            _qwen38_snapshot_cache['last_good'] = snapshot
-        elif isinstance(_qwen38_snapshot_cache.get('last_good'), dict):
-            snapshot = dict(_qwen38_snapshot_cache['last_good'])
-            snapshot['snapshot_warning'] = (
-                'A transient incomplete archive scan was rejected; showing the last complete snapshot.'
-            )
-        else:
-            snapshot = dict(snapshot) if isinstance(snapshot, dict) else {'arms': []}
-            snapshot['snapshot_warning'] = (
-                'The archive scan is incomplete; live state will retry without replacing prior browser data.'
-            )
-        body = json.dumps(snapshot).encode()
-        _qwen38_snapshot_cache.update(body=body, expires=time.monotonic() + 10.0)
-        return body
+        body = _qwen38_snapshot_cache['body']
+        if body is not None and now < _qwen38_snapshot_cache['expires']:
+            return body
+        if body is not None:
+            if not _qwen38_snapshot_cache.get('refreshing'):
+                _qwen38_snapshot_cache['refreshing'] = True
+                threading.Thread(
+                    target=_refresh_qwen38_snapshot_in_background,
+                    daemon=True,
+                ).start()
+            return body
+        return _store_qwen38_snapshot_locked(_build_qwen38_snapshot())
 
 
 def score_timelines_body():
@@ -9486,20 +9547,43 @@ def score_timelines_snapshot():
         )
         if item is not None:
             series.append(item)
-    full_curve_path = KAGGLE_FULL_EVAL_CONTROL / 'HOST_SCORE_CURVE.json'
-    full_curve = read(full_curve_path)
-    full_score = read(KAGGLE_FULL_EVAL_CONTROL / 'HOST_FINAL_SCORE.json')
-    if (isinstance(full_curve, dict) and isinstance(full_score, dict)
-            and full_score.get('run_id') == 'opencode_kaggle_l4_full_eval_c16_20260909'
-            and full_curve.get('task_count') == full_score.get('task_count') == 120
-            and full_curve.get('source_sha256', {}).get('panel') == full_score.get('hashes', {}).get('panel_sha256')):
+    for full_control, expected_run_id, series_id, label, status in (
+        (
+            KAGGLE_FULL_EVAL_CONTROL,
+            'opencode_public2h_c16_bounded_20260919',
+            'kaggle-l4-public120-c16-bounded-20260919',
+            'Kaggle L4 public120 · c16 bounded · Sep 19',
+            'complete',
+        ),
+        (
+            KAGGLE_LEGACY_FULL_EVAL_CONTROL,
+            'opencode_kaggle_l4_full_eval_c16_20260909',
+            'kaggle-l4-full120-c16',
+            'Kaggle L4 public120 · c16 · Sep 9',
+            'budget_censored',
+        ),
+    ):
+        full_curve_path = full_control / 'HOST_SCORE_CURVE.json'
+        full_curve = read(full_curve_path)
+        full_score = read(full_control / 'HOST_FINAL_SCORE.json')
+        if (not isinstance(full_curve, dict) or not isinstance(full_score, dict)
+                or full_score.get('run_id') != expected_run_id
+                or full_curve.get('task_count') != full_score.get('task_count')
+                or full_score.get('task_count') != 120
+                or full_curve.get('source_sha256', {}).get('panel')
+                != full_score.get('hashes', {}).get('panel_sha256')):
+            notes.append(f'{label}: score-curve identity check failed.')
+            continue
         points = _score_timeline_points(full_curve.get('points'), denominator=120)
         if points:
             series.append(_score_timeline_series(
-                series_id='kaggle-l4-full120-c16', label='Kaggle L4 full public120 · c16',
-                hardware='L4', run_id=full_score['run_id'], status='budget_censored',
+                series_id=series_id, label=label, hardware='L4',
+                run_id=full_score['run_id'], status=status,
                 points=points, query_count=172, panel_task_count=120,
-                basis='Actual immutable submissions; full120 denominator, distinct from random15 panels',
+                basis=(
+                    'Visible-public, host-scored immutable checkpoints; full120 denominator; '
+                    'no hidden competition rerun and no leaderboard score'
+                ),
                 source_path=full_curve_path,
                 elapsed_seconds=full_score.get('timing', {}).get('startup_inclusive_elapsed_seconds'),
                 score_status='host_scored', history_available=True))
@@ -15585,6 +15669,13 @@ class Handler(BaseHTTPRequestHandler):
             from dashboard_local_research_status import local_research_snapshot
             body = json.dumps(local_research_snapshot()).encode()
             content_type = 'application/json'
+        elif path == '/api/rlvr-summary':
+            body = json.dumps(rlvr_public_snapshot()).encode()
+            content_type = 'application/json'
+        elif path == '/api/rlvr-public15-current':
+            live_path = Path(__file__).resolve().parents[1] / 'eval_out/rlvr_public15_live.json'
+            body = live_path.read_bytes() if live_path.exists() else b'{"arms":[]}'
+            content_type = 'application/json'
         elif path == '/api/qwen38-gh200-current':
             body = qwen38_snapshot_body()
             content_type = 'application/json'
@@ -15862,7 +15953,13 @@ class Handler(BaseHTTPRequestHandler):
             body = (ROOT / 'dashboard/opencode-recent-score-chart.js').read_bytes()
             content_type = 'application/javascript; charset=utf-8'
         elif path in ('/', '/grouped.html', '/grouped-encodings.html'):
-            body = (ROOT / 'dashboard/opencode-encodings.html').read_bytes()
+            current = parse_qs(urlsplit(self.path).query).get('view') == ['current']
+            body = (ROOT / ('dashboard/opencode-live.html' if current else 'dashboard/opencode-encodings.html')).read_bytes()
+            if current:
+                live_path = ROOT / 'eval_out/rlvr_public15_live.json'
+                if live_path.exists():
+                    payload = live_path.read_bytes().replace(b'<', b'\\u003c')
+                    body = body.replace(b'/*LIVE_SNAPSHOT*/null', payload)
             content_type = 'text/html; charset=utf-8'
         else:
             self.send_error(404)

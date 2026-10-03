@@ -29,7 +29,9 @@ PROMPT_PREFIX = (
     "Define transform(grid) and infer one general rule from the training pairs. "
     "The same transform must handle every test input independently. Do not use "
     "task IDs, test indices, file access, network access, or lookup tables over "
-    "complete examples. Return only raw Python source code.\nTASK_JSON="
+    "complete examples. grid is a 2D NumPy int8 array; for list-based code, begin with "
+    "grid = grid.tolist(). Return a 2D NumPy array or a rectangular list of lists of "
+    "Python int values 0 through 9. Return only raw Python source code.\nTASK_JSON="
 )
 
 
@@ -70,6 +72,7 @@ def request_completion(
     max_tokens: int,
     timeout: float,
     retries: int,
+    enable_thinking: bool = False,
 ) -> dict[str, Any]:
     payload = {
         "model": model,
@@ -79,7 +82,7 @@ def request_completion(
         "top_p": 0.95,
         "top_k": 20,
         "seed": seed,
-        "chat_template_kwargs": {"enable_thinking": False},
+        "chat_template_kwargs": {"enable_thinking": enable_thinking},
     }
     body = json.dumps(payload, separators=(",", ":")).encode()
     last_error = ""
@@ -212,6 +215,7 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=20260831)
     parser.add_argument("--request-timeout", type=float, default=900)
     parser.add_argument("--request-retries", type=int, default=2)
+    parser.add_argument("--enable-thinking", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--candidate-timeout", type=float, default=2)
     parser.add_argument("--candidate-memory-mb", type=int, default=2048)
     args = parser.parse_args()
@@ -242,6 +246,7 @@ def main() -> int:
         "samples_per_task": args.samples_per_task,
         "concurrency": args.concurrency,
         "max_tokens": args.max_tokens,
+        "enable_thinking": args.enable_thinking,
         "prompt_sha256": {task_id: sha256_text(prompts[task_id]) for task_id in task_ids},
         "started_unix": time.time(),
     }
@@ -262,6 +267,7 @@ def main() -> int:
                 args.max_tokens,
                 args.request_timeout,
                 args.request_retries,
+                args.enable_thinking,
             )
             request.update(
                 {

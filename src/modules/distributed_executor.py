@@ -45,6 +45,7 @@ import traceback
 
 from .grid_utils import makeprompt, prompt_style_uses_compact_suffix
 from .refine_utils import ensure_general_prompt_prefix
+from .ttt_recovery import require_cuda_training_device
 
 
 def _effective_runtime_buffer_seconds() -> float:
@@ -278,6 +279,7 @@ def _unique_train_data_disk_path(reload_path: str, train_args: dict[str, Any] | 
 
 
 _TRAINING_WORKER_BOOL_KEYS = [
+    "require_cuda_training",
     "use_gradient_checkpointing",
     "use_mixed_precision",
     "use_bf16",
@@ -627,11 +629,17 @@ class PersistentLoraTrainingSession:
                     proc.kill()
 
     def train(self, model_path: str, dataset, reload_path: str, train_args: dict) -> dict[str, Any] | None:
+        # The production runtime always imports torch. Keeping this guard
+        # conditional preserves the lightweight cleanup seam used by CPU-only
+        # unit tests that replace the optional torch module with None.
+        if torch is not None:
+            require_cuda_training_device(torch.cuda)
         runtime_issue = get_torch_cuda_runtime_issue()
         if runtime_issue:
             raise RuntimeError(f"PyTorch CUDA training unavailable: {runtime_issue}")
         train_args = dict(train_args or {})
         train_args["num_processes"] = 1
+        train_args["require_cuda_training"] = True
         stdout_prefix = str(train_args.get("stdout_prefix") or self.stdout_prefix or "")
         self.stdout_prefix = stdout_prefix
 
@@ -1112,8 +1120,10 @@ def train_distributed_flax(
 
 
 def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args: dict) -> None:
+    require_cuda_training_device(torch.cuda if torch is not None else None)
     runtime_issue = get_torch_cuda_runtime_issue()
     train_args = dict(train_args or {})
+    train_args["require_cuda_training"] = True
     stdout_prefix = str(train_args.get("stdout_prefix") or "")
 
     def _training_log(message: str) -> None:
@@ -1203,6 +1213,7 @@ def train_distributed_gpu(model_path: str, dataset, reload_path: str, train_args
         cmd = [sys.executable, *worker_cmd]
 
     bool_keys = [
+        "require_cuda_training",
         "use_gradient_checkpointing",
         "use_mixed_precision",
         "use_bf16",

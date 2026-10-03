@@ -148,6 +148,12 @@ def _append_prompt_treatment_flags(run, plan):
     prune_tools = plan.get('prune_unused_opencode_tools', False)
     if type(prune_tools) is not bool:
         raise ValueError('prune_unused_opencode_tools must be a boolean')
+    inline_training = plan.get('rlm_inline_training_prompt', False)
+    if type(inline_training) is not bool:
+        raise ValueError('rlm_inline_training_prompt must be a boolean')
+    repeated_guard = plan.get('repeated_observation_guard', False)
+    if type(repeated_guard) is not bool:
+        raise ValueError('repeated_observation_guard must be a boolean')
     requested = []
     if contract is True:
         requested.append('--autonomous-artifact-contract')
@@ -159,6 +165,10 @@ def _append_prompt_treatment_flags(run, plan):
         requested.append('--compact-arc-skill')
     if prune_tools:
         requested.append('--prune-unused-opencode-tools')
+    if inline_training:
+        requested.append('--rlm-inline-training-prompt')
+    if repeated_guard:
+        requested.append('--repeated-observation-guard')
     if not requested:
         return run
     try:
@@ -169,6 +179,34 @@ def _append_prompt_treatment_flags(run, plan):
         if flag not in run:
             run.insert(insert_at, flag)
             insert_at += 1
+    return run
+
+
+def _append_single_arm_runtime_flags(run, plan):
+    """Append the accepted single-arm runtime policy with strict opt-ins."""
+    solver_first = plan.get('solver_tool_first', False)
+    if type(solver_first) is not bool:
+        raise ValueError('solver_tool_first must be a boolean')
+    if solver_first:
+        run.append('--solver-tool-first')
+    steps = plan.get('max_unmodified_solver_steps')
+    if steps is not None:
+        if type(steps) is not int or steps < 1:
+            raise ValueError('max_unmodified_solver_steps must be a positive integer')
+        run.extend(['--max-unmodified-solver-steps', str(steps)])
+    timeout = plan.get('no_write_rescue_timeout')
+    if timeout is not None:
+        run.extend(['--no-write-rescue-timeout', str(timeout)])
+        run.extend(['--no-write-rescue-variant', str(plan.get('no_write_rescue_variant', 'xhigh'))])
+        rescue_steps = plan.get('no_write_rescue_max_steps', 0)
+        if type(rescue_steps) is not int or rescue_steps < 0:
+            raise ValueError('no_write_rescue_max_steps must be a nonnegative integer')
+        run.extend(['--no-write-rescue-max-steps', str(rescue_steps)])
+        disable = plan.get('no_write_rescue_disable_thinking', False)
+        if type(disable) is not bool:
+            raise ValueError('no_write_rescue_disable_thinking must be a boolean')
+        if disable:
+            run.append('--no-write-rescue-disable-thinking')
     return run
 
 
@@ -213,17 +251,131 @@ def _append_generic_arc_dsl_flag(run, plan, bundle):
     return run
 
 
-def _append_job_order_flag(run, plan):
-    """Select an existing label-free admission policy only when opted in."""
+def _append_job_order_flag(run, plan, bundle=None):
+    """Select a frozen label-free admission policy only when opted in."""
     order = plan.get('job_order')
     if order is None:
         return run
-    if order != 'visible-sjf':
-        raise ValueError('the matched admission-order treatment must use visible-sjf')
+    if order not in ('visible-sjf', 'explicit'):
+        raise ValueError('matched admission order must use visible-sjf or explicit')
     if '--job-order' in run:
-        raise ValueError('generation command already sets job order')
-    run.extend(['--job-order', order])
+        index = run.index('--job-order')
+        if index + 1 >= len(run):
+            raise ValueError('generation command has an incomplete job-order flag')
+        run[index + 1] = order
+    else:
+        run.extend(['--job-order', order])
+    manifest = plan.get('job_order_manifest')
+    if order == 'explicit':
+        dynamic = plan.get('dynamic_loo_priority_screen')
+        if dynamic is not None:
+            if not isinstance(dynamic, dict) or dynamic.get('enabled') is not True:
+                raise ValueError('dynamic LOO priority screen must be an enabled object')
+            if manifest != 'runtime_loo_priority' or bundle is None:
+                raise ValueError('dynamic LOO priority requires its runtime manifest sentinel')
+            folder = Path(run[run.index('--output') + 1]).parents[1]
+            manifest_path = folder / 'loo_priority_screen' / 'task_order_manifest.json'
+        elif manifest == 'task_order_manifest.json' and bundle is not None:
+            manifest_path = Path(bundle) / manifest
+        else:
+            raise ValueError('explicit admission order requires the frozen task-order manifest or dynamic LOO manifest')
+        if '--job-order-manifest' in run:
+            raise ValueError('generation command already sets a job-order manifest')
+        run.extend(['--job-order-manifest', str(manifest_path)])
+    elif manifest is not None:
+        raise ValueError('job-order manifest requires explicit admission order')
     return run
+
+
+def validate_dynamic_loo_priority_screen(plan, bundle):
+    """Validate the frozen label-safe runtime-screen contract."""
+    config = plan.get('dynamic_loo_priority_screen')
+    if config is None:
+        return None
+    if not isinstance(config, dict) or config.get('enabled') is not True:
+        raise ValueError('dynamic_loo_priority_screen must be an enabled object')
+    if plan.get('job_order') != 'explicit' or plan.get('job_order_manifest') != 'runtime_loo_priority':
+        raise ValueError('dynamic LOO priority requires explicit runtime job order')
+    if len(plan.get('arms') or []) != 1 or plan['arms'][0].get('vision') is not False:
+        raise ValueError('dynamic LOO priority requires one text-only arm')
+    seeds = config.get('seeds')
+    if (not isinstance(seeds, list) or len(seeds) != 2
+            or any(type(seed) is not int for seed in seeds) or len(set(seeds)) != 2):
+        raise ValueError('dynamic LOO priority requires two distinct integer seeds')
+    for key in ('concurrency', 'max_tokens', 'order_seed'):
+        if type(config.get(key)) is not int or config[key] <= 0:
+            raise ValueError(f'dynamic LOO priority {key} must be a positive integer')
+    if config['concurrency'] > int(plan.get('concurrency', 0)):
+        raise ValueError('screen concurrency exceeds frozen generation concurrency')
+    main_tasks = json.loads((bundle / 'challenges.json').read_text())
+    paths = {}
+    for role in ('masked_challenges', 'heldout_training_solutions'):
+        relative = config.get(role)
+        if not isinstance(relative, str) or Path(relative).name != relative:
+            raise ValueError(f'dynamic LOO priority {role} must be a bundle filename')
+        path = bundle / relative
+        expected = config.get(role + '_sha256')
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f'dynamic LOO priority {role} hash mismatch')
+        paths[role] = path
+    masked = json.loads(paths['masked_challenges'].read_text())
+    solutions = json.loads(paths['heldout_training_solutions'].read_text())
+    if set(masked) != set(main_tasks) or set(solutions) != set(main_tasks):
+        raise ValueError('dynamic LOO priority task set differs from public challenges')
+    if any(len(task.get('test') or []) != 1 for task in masked.values()):
+        raise ValueError('each LOO masked challenge must have exactly one held-out input')
+    if any(len(targets) != 1 for targets in solutions.values()):
+        raise ValueError('each LOO task must have exactly one held-out training output')
+    return {**config, **paths}
+
+
+def run_dynamic_loo_priority_screen(plan, bundle, folder, base_url, config):
+    """Run two fresh LOO samples and materialize the runtime order receipt."""
+    if config is None:
+        return None
+    screen_root = folder / 'loo_priority_screen'
+    screen_root.mkdir(exist_ok=False)
+    started = time.time()
+    receipts = []
+    for index, seed in enumerate(config['seeds'], 1):
+        output = screen_root / f'sample{index}'
+        command = [
+            str(plan['python']), '-u', str(bundle / 'scripts/run_arc2_loo_direct_grid_v1.py'),
+            '--challenges', str(config['masked_challenges']),
+            '--solutions', str(config['heldout_training_solutions']),
+            '--base-url', base_url, '--model', str(plan['model_id']),
+            '--output-dir', str(output), '--concurrency', str(config['concurrency']),
+            '--max-tokens', str(config['max_tokens']), '--seed', str(seed),
+        ]
+        write_json(screen_root / f'sample{index}_command.json', command)
+        with (screen_root / f'sample{index}.log').open('w') as log:
+            subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+        summary = json.loads((output / 'summary.json').read_text())
+        receipts.append(summary)
+    manifest = screen_root / 'task_order_manifest.json'
+    order_command = [
+        str(plan['python']), '-u', str(bundle / 'scripts/build_loo_priority_job_order.py'),
+        '--challenges', str(bundle / 'challenges.json'),
+        '--sample1', str(screen_root / 'sample1/scored_attempts.jsonl'),
+        '--sample2', str(screen_root / 'sample2/scored_attempts.jsonl'),
+        '--seed', str(config['order_seed']), '--output', str(manifest),
+    ]
+    write_json(screen_root / 'order_command.json', order_command)
+    subprocess.run(order_command, check=True)
+    receipt = {
+        'schema': 'opencode-dynamic-loo-priority-screen-v1',
+        'status': 'COMPLETE',
+        'started_unix': started,
+        'completed_unix': time.time(),
+        'wall_seconds': time.time() - started,
+        'samples': receipts,
+        'task_order_manifest': str(manifest),
+        'task_order_manifest_sha256': hashlib.sha256(manifest.read_bytes()).hexdigest(),
+        'query_labels_read': False,
+    }
+    write_json(screen_root / 'SCREEN_RECEIPT.json', receipt)
+    (screen_root / 'COMPLETE').write_text(str(time.time()))
+    return receipt
 
 
 EARLY_SOURCE_BUNDLE_FILES = frozenset({
@@ -609,7 +761,28 @@ def generation_command(plan, arm, folder, bundle):
         return _append_second_guess_diff_flags(_append_inline_training_feedback_flags(_append_passive_candidate_flags(_append_job_order_flag(_append_generic_arc_dsl_flag(
             _append_prompt_treatment_flags(build_generation_command(plan, arm, folder, bundle), plan),
             plan, bundle,
-        ), plan), plan), plan), plan)
+        ), plan, bundle), plan), plan), plan)
+    if plan.get('single_arm_command_reference') == 'matched_public_rlm_plus_compaction':
+        try:
+            from opencode_matched_eval_policy import build_generation_command
+        except ModuleNotFoundError:
+            from scripts.opencode_matched_eval_policy import build_generation_command
+        builder_plan = dict(plan)
+        builder_plan['public_eval_comparison'] = True
+        run = build_generation_command(
+            builder_plan,
+            {'name': arm['name'], 'policy': 'rlm', 'vision': False},
+            folder,
+            bundle,
+        )
+        _append_single_arm_runtime_flags(run, plan)
+        run.extend(arm_policy_arguments(arm))
+        if bool(arm.get('native_compaction_continue', False)):
+            run.append('--native-compaction-continue')
+        return _append_second_guess_diff_flags(_append_inline_training_feedback_flags(
+            _append_passive_candidate_flags(_append_job_order_flag(_append_generic_arc_dsl_flag(
+                _append_prompt_treatment_flags(run, plan), plan, bundle,
+            ), plan, bundle), plan), plan), plan)
     run = [plan['python'], '-u', str(bundle / 'scripts/run_nvarc_opencode_fallback.py'),
         '--single-code-only', '--airv-mode', 'single', '--prompt-only-test-inputs',
         '--disable-runtime-recovery', '--disable-direct-candidates', '--rlm-training-context',
@@ -626,7 +799,7 @@ def generation_command(plan, arm, folder, bundle):
         run.extend(['--rlm-vision', '--rlm-vision-cell-size', '32'])
     run.extend(arm_policy_arguments(arm))
     return _append_second_guess_diff_flags(_append_inline_training_feedback_flags(_append_passive_candidate_flags(
-        _append_job_order_flag(_append_generic_arc_dsl_flag(run, plan, bundle), plan), plan), plan), plan)
+        _append_job_order_flag(_append_generic_arc_dsl_flag(run, plan, bundle), plan, bundle), plan), plan), plan)
 
 
 def main():
@@ -639,6 +812,7 @@ def main():
     plan = json.loads((bundle / 'PLAN.json').read_text())
     validate_public_inputs(plan, bundle)
     validate_early_runnable_hypothesis_plan(plan)
+    dynamic_loo_priority = validate_dynamic_loo_priority_screen(plan, bundle)
     if plan.get('shared_task_slots') is not None:
         from run_rlm_shared_pair import validate_shared_plan
         validate_shared_plan(plan)
@@ -743,6 +917,9 @@ def main():
                 vision_preflight(base, plan['model_id'], folder)
                 if plan.get('long_input_admission_preflight'):
                     text_admission_preflight(base, plan['model_id'], folder)
+                run_dynamic_loo_priority_screen(
+                    plan, bundle, folder, base, dynamic_loo_priority
+                )
                 proxy_command = [plan['python'], '-u', str(bundle / 'scripts/capture_openai_http_traffic.py'),
                     '--listen-host', '127.0.0.1', '--listen-port', str(plan['capture_port']),
                     '--upstream-host', '127.0.0.1', '--upstream-port', str(plan['model_port']),

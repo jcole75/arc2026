@@ -204,6 +204,23 @@ _ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK = threading.Lock()
 _OPENCODE_SHUTDOWN = threading.Event()
 
 
+def _signal_opencode_process_group(process_group: int, sig: signal.Signals) -> bool:
+    """Send a signal to an owned stage, tolerating an already-exited group.
+
+    The evaluator polls ``Popen`` and then signals a detached process group when
+    an artifact, validator, or budget condition fires.  The child can exit in
+    the small interval between those operations, in which case ``killpg``
+    raises ``ProcessLookupError`` even though the requested stop succeeded.
+    Treat that race as a no-op so a successful stage is not reported as a
+    harness failure.
+    """
+    try:
+        os.killpg(process_group, sig)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def terminate_active_opencode_process_groups(
     sig: signal.Signals = signal.SIGTERM,
 ) -> list[int]:
@@ -212,8 +229,7 @@ def terminate_active_opencode_process_groups(
     with _ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK:
         process_groups = sorted(_ACTIVE_OPENCODE_PROCESS_GROUPS)
     for process_group in process_groups:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process_group, sig)
+        _signal_opencode_process_group(process_group, sig)
     return process_groups
 
 
@@ -1365,6 +1381,7 @@ class LocalModelRelay:
         if delimiter not in buffer:
             return bytes(buffer), False
         raw_headers, body_prefix = bytes(buffer).split(delimiter, 1)
+        body_prefix = bytearray(body_prefix)
         try:
             header_lines = raw_headers.decode("latin-1").split("\r\n")
             headers = {}
@@ -1381,13 +1398,13 @@ class LocalModelRelay:
         while len(body_prefix) < content_length:
             chunk = client.recv(min(1024 * 1024, content_length - len(body_prefix)))
             if not chunk:
-                return raw_headers + delimiter + body_prefix, False
-            body_prefix += chunk
+                return raw_headers + delimiter + bytes(body_prefix), False
+            body_prefix.extend(chunk)
         if len(body_prefix) != content_length:
             # Pipelined bytes are deliberately left untouched.  The relay will
             # not risk rewriting a request it cannot frame exactly.
-            return raw_headers + delimiter + body_prefix, False
-        return raw_headers + delimiter + body_prefix, True
+            return raw_headers + delimiter + bytes(body_prefix), False
+        return raw_headers + delimiter + bytes(body_prefix), True
 
     @staticmethod
     def _force_request_model(request: bytes, model_id: str) -> bytes:
@@ -1658,7 +1675,7 @@ def build_opencode_sandbox_command(
     )
     sandbox_dir = scratch_dir / ".sandbox"
     sandbox_dir.mkdir(parents=True, exist_ok=True)
-    for relative in (".home", ".cache", ".local/share", ".config/opencode"):
+    for relative in (".home", ".cache", ".local/share", ".config/opencode", ".tmp"):
         (scratch_dir / relative).mkdir(parents=True, exist_ok=True)
     if network_mode == "isolated":
         if relay_dir is None:
@@ -1756,6 +1773,15 @@ def build_opencode_sandbox_command(
             "XDG_CACHE_HOME",
             "/workspace/.cache",
             "--setenv",
+            "TMPDIR",
+            "/workspace/.tmp",
+            "--setenv",
+            "TMP",
+            "/workspace/.tmp",
+            "--setenv",
+            "TEMP",
+            "/workspace/.tmp",
+            "--setenv",
             "PATH",
             "/usr/bin:/bin:/opt",
             "--setenv",
@@ -1803,6 +1829,11 @@ def build_opencode_sandbox_command(
 PROOT_NETWORK_POLICY = "outer-offline-loopback-only"
 PROOT_RUNTIME_WRITE_DENIED_MARKER = "PROOT_PYTHON_RUNTIME_WRITE_DENIED=true"
 PROOT_TRUSTED_PYTHON_GUEST_BIN = "/opt/arc-python/bin/python3"
+# PRoot 5.1.0's translated statx path can return ENOENT for bind-mounted
+# directories/files even when open(2), newfstatat(2), and relative lookup all
+# succeed.  Bun/OpenCode uses statx for native tools, so load the narrowly
+# scoped fallback only inside the PRoot guest.
+PROOT_STATX_SHIM_GUEST = "/opt/libproot-statx-fallback.so"
 PROOT_TOOL_NOTICE = """
 
 Kaggle PRoot safety note: arbitrary shell commands are unavailable in this phase.
@@ -2036,12 +2067,38 @@ def _ensure_proot_guest_target(root: Path, source: Path, guest: str) -> None:
         target.touch(exist_ok=True)
 
 
+def _resolve_proot_statx_shim(path: str | Path | None) -> Path | None:
+    """Validate the one-file statx compatibility shim before binding it.
+
+    The shim is an exact, host-provided shared object.  It is deliberately
+    kept separate from ``extra_binds`` so callers cannot accidentally preload
+    an arbitrary guest path or a directory.  ``resolve`` follows an optional
+    staging symlink once, matching the runtime-asset validation used for the
+    other exact-file binds.
+    """
+    if path is None:
+        # The frozen Kaggle notebook sets this once, after compiling the
+        # audited shim, before it runs either the native-tools probe or the
+        # evaluator.  Keep the explicit argument authoritative while making
+        # every PRoot call in that notebook inherit the same fix.
+        path = os.environ.get("ARC_PROOT_STATX_SHIM") or None
+    if path is None:
+        return None
+    resolved = Path(path).resolve()
+    if not resolved.is_file():
+        raise ValueError(f"PRoot statx shim must be one exact regular file: {resolved}")
+    if not os.access(resolved, os.R_OK):
+        raise PermissionError(f"PRoot statx shim is not readable: {resolved}")
+    return resolved
+
+
 def build_proot_sandbox_command(  # noqa: PLR0912
     *,
     scratch_dir: Path,
     command: list[str],
     proot_bin: str,
     extra_binds: tuple[tuple[Path, str], ...] = (),
+    proot_statx_shim: str | Path | None = None,
     env: dict[str, str] | None = None,
     network_policy: str = PROOT_NETWORK_POLICY,
     expose_host_proc_to_trusted_command: bool = False,
@@ -2065,6 +2122,7 @@ def build_proot_sandbox_command(  # noqa: PLR0912
     """
     if network_policy != PROOT_NETWORK_POLICY:
         raise ValueError(f"unsupported PRoot network policy: {network_policy!r}")
+    statx_shim = _resolve_proot_statx_shim(proot_statx_shim)
     python_runtime = _trusted_python_runtime(trusted_python_bin, trusted_python_prefix)
     resolved_proot = Path(proot_bin).resolve() if Path(proot_bin).is_file() else None
     if resolved_proot is None:
@@ -2136,6 +2194,8 @@ def build_proot_sandbox_command(  # noqa: PLR0912
         # A caller may preserve a stage's explicit bash policy only after its
         # startup hardening probe proves foreign proc trees are inaccessible.
         binds.append((Path("/proc"), "/proc"))
+    if statx_shim is not None:
+        binds.append((statx_shim, PROOT_STATX_SHIM_GUEST))
     for source, guest in extra_binds:
         resolved_source = source.resolve()
         if not resolved_source.is_file():
@@ -2143,6 +2203,11 @@ def build_proot_sandbox_command(  # noqa: PLR0912
         if not guest.startswith("/opt/"):
             raise ValueError(f"PRoot extra bind target must be below /opt: {guest!r}")
         binds.append((resolved_source, guest))
+    if statx_shim is not None:
+        existing_preload = supplied_env.get("LD_PRELOAD", "")
+        supplied_env["LD_PRELOAD"] = PROOT_STATX_SHIM_GUEST + (
+            f":{existing_preload}" if existing_preload else ""
+        )
     result = [*launcher_prefix, str(resolved_proot), "-v", "-1", "-r", str(root)]
     for source, guest in binds:
         source = source.resolve()
@@ -2181,6 +2246,7 @@ def build_proot_python_runtime_probe_command(
     trusted_python_bin: str | Path,
     trusted_python_prefix: str | Path | None = None,
     proot_exposes_host_proc: bool = False,
+    proot_statx_shim: str | Path | None = None,
 ) -> list[str]:
     """Build a startup probe proving Python works and its host tree is read-only.
 
@@ -2228,6 +2294,7 @@ def build_proot_python_runtime_probe_command(
         expose_host_proc_to_trusted_command=proot_exposes_host_proc,
         trusted_python_bin=executable,
         trusted_python_prefix=prefix,
+        proot_statx_shim=proot_statx_shim,
     )
 
 
@@ -2476,6 +2543,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
     sandbox_network_mode: str = "isolated",
     proot_bin: str = "/usr/bin/proot",
     proot_lib_dir: str | Path | None = None,
+    proot_statx_shim: str | Path | None = None,
     proot_allow_bash: bool = False,
     proot_native_tools_verified: bool = False,
     proot_python_bin: str | Path | None = None,
@@ -2778,6 +2846,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                     expose_host_proc_to_trusted_command=True,
                     trusted_python_bin=proot_python_bin,
                     trusted_python_prefix=proot_python_prefix,
+                    proot_statx_shim=proot_statx_shim,
                     env=native_env,
                 )
             else:
@@ -2828,7 +2897,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                 while process.poll() is None:
                     now = time.monotonic()
                     if _OPENCODE_SHUTDOWN.is_set():
-                        os.killpg(process.pid, signal.SIGTERM)
+                        _signal_opencode_process_group(process.pid, signal.SIGTERM)
                         break
                     poll_completed_candidates(raw_stdout)
                     if stop_path is not None and stop_path.is_file():
@@ -2842,7 +2911,7 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                         if artifact_stable_since is not None and now - artifact_stable_since >= 0.75:
                             stopped_after_artifact = True
                             stop_reason = "artifact"
-                            os.killpg(process.pid, signal.SIGTERM)
+                            _signal_opencode_process_group(process.pid, signal.SIGTERM)
                             break
                     if stop_watch_path is not None and stop_validator is not None and stop_watch_path.is_file():
                         watched_stat = stop_watch_path.stat()
@@ -2867,13 +2936,13 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                                 if validator_passed:
                                     stopped_after_artifact = True
                                     stop_reason = "validated_watch"
-                                    os.killpg(process.pid, signal.SIGTERM)
+                                    _signal_opencode_process_group(process.pid, signal.SIGTERM)
                                     break
                     if repetition_guard is not None:
                         repetition_receipt = repetition_guard.poll(raw_stdout)
                         if repetition_receipt:
                             stop_reason = "repeated_observation"
-                            os.killpg(process.pid, signal.SIGTERM)
+                            _signal_opencode_process_group(process.pid, signal.SIGTERM)
                             break
                     if max_steps is not None or max_unmodified_steps is not None:
                         (
@@ -2898,30 +2967,29 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
                                 if initial_watch_sha256 is not None and current_sha256 == initial_watch_sha256:
                                     stopped_after_unmodified_step_cap = True
                                     stop_reason = "unmodified_step_cap"
-                                    os.killpg(process.pid, signal.SIGTERM)
+                                    _signal_opencode_process_group(process.pid, signal.SIGTERM)
                                     break
                         if max_steps is not None and observed_steps >= int(max_steps):
                             stopped_after_step_cap = True
                             stop_reason = "step_cap"
-                            os.killpg(process.pid, signal.SIGTERM)
+                            _signal_opencode_process_group(process.pid, signal.SIGTERM)
                             break
                     if now >= deadline:
                         timed_out = True
-                        os.killpg(process.pid, signal.SIGTERM)
+                        _signal_opencode_process_group(process.pid, signal.SIGTERM)
                         break
                     time.sleep(0.25)
                 try:
                     returncode = process.wait(timeout=15)
                 except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    _signal_opencode_process_group(process.pid, signal.SIGKILL)
                     returncode = process.wait(timeout=15)
             finally:
                 if native_repl_tool_enabled:
                     # The task-local REPL inherits this owned stage process
                     # group. Keep its state across calls and native compactions,
                     # then release it even when OpenCode exits naturally.
-                    with contextlib.suppress(ProcessLookupError):
-                        os.killpg(process.pid, signal.SIGTERM)
+                    _signal_opencode_process_group(process.pid, signal.SIGTERM)
                 with _ACTIVE_OPENCODE_PROCESS_GROUPS_LOCK:
                     _ACTIVE_OPENCODE_PROCESS_GROUPS.discard(process.pid)
                 poll_completed_candidates(raw_stdout, returned=True)
@@ -2994,6 +3062,11 @@ def run_opencode_agent(  # noqa: PLR0912, PLR0913, PLR0915
             ),
             "proot_native_tools_verified": bool(
                 proot_native_tools_verified if sandbox and sandbox_network_mode == "proot" else False
+            ),
+            "proot_statx_shim": (
+                str(_resolve_proot_statx_shim(proot_statx_shim))
+                if sandbox and sandbox_network_mode == "proot" and proot_statx_shim is not None
+                else None
             ),
             "stopped_after_artifact": stopped_after_artifact,
             "stopped_after_step_cap": stopped_after_step_cap,

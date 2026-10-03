@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+import os
 from typing import Any, Mapping
 
 
-SERVED_MODEL_ID = "qwen38-nvfp4"
-SOLVER_ALIAS = "qwen38-nvfp4"
-COMPACTION_ALIAS = "qwen38-nvfp4-compact"
+SERVED_MODEL_ID = os.environ.get("ARC2_RLVR_HARNESS_MODEL_ID", "qwen38-nvfp4")
+SOLVER_ALIAS = SERVED_MODEL_ID
+COMPACTION_ALIAS = SOLVER_ALIAS + "-compact"
+MODEL_DISPLAY_NAME = os.environ.get("ARC2_RLVR_MODEL_DISPLAY_NAME", "Qwen3.8-27B")
 SOLVER_VARIANT = "xhigh"
 COMPACTION_VARIANT = "none"
 SOLVER_MAX_TOKENS = 32768
@@ -95,7 +97,7 @@ def build_opencode_config(base_url: str, provider_id: str = "vllm", served_model
                 "models": {
                     solver.alias: {
                         "id": solver.served_model_id,
-                        "name": "Qwen3.8-27B solver",
+                        "name": MODEL_DISPLAY_NAME + " solver",
                         "reasoning": True,
                         "temperature": True,
                         "tool_call": True,
@@ -104,7 +106,7 @@ def build_opencode_config(base_url: str, provider_id: str = "vllm", served_model
                     },
                     compact.alias: {
                         "id": compact.served_model_id,
-                        "name": "Qwen3.8-27B compaction alias",
+                        "name": MODEL_DISPLAY_NAME + " compaction alias",
                         "reasoning": True,
                         "temperature": True,
                         "tool_call": True,
@@ -176,7 +178,7 @@ def apply_compaction_policy(
         raise RoutingIdentityError(f"existing compact alias {COMPACTION_ALIAS!r} is bound to another model")
     compact_model = copy.deepcopy(dict(root_model))
     compact_model["id"] = served_model_id
-    compact_model["name"] = "Qwen3.8-27B compaction alias"
+    compact_model["name"] = MODEL_DISPLAY_NAME + " compaction alias"
     limits = compact_model.get("limit")
     if isinstance(limits, Mapping):
         compact_limits = copy.deepcopy(dict(limits))

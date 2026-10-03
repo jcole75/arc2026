@@ -19,6 +19,7 @@ from src.modules.opencode_arc_runner import (
     PROOT_HARDENED_SHELL_TOOL_NOTICE,
     PROOT_NATIVE_TOOLS_VERIFIED_NOTICE,
     PROOT_NETWORK_POLICY,
+    PROOT_STATX_SHIM_GUEST,
     PROOT_TOOL_NOTICE,
     PROOT_TRUSTED_PYTHON_GUEST_BIN,
     LocalModelRelay,
@@ -732,6 +733,40 @@ def test_proot_command_uses_actual_usr_python_without_extra_prefix_bind(tmp_path
     assert command[-3:] == [str(python_bin), "-c", "print('ok')"]
 
 
+def test_proot_command_binds_statx_shim_and_preloads_only_inside_guest(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    shim = tmp_path / "libproot-statx-fallback.so"
+    shim.write_bytes(b"ELF-test-shim")
+    command = build_proot_sandbox_command(
+        scratch_dir=scratch,
+        command=["/bin/true"],
+        proot_bin=str(proot),
+        proot_statx_shim=shim,
+        env={"LD_PRELOAD": "/opt/existing.so"},
+    )
+    assert f"{shim.resolve()}:{PROOT_STATX_SHIM_GUEST}" in command
+    assert f"LD_PRELOAD={PROOT_STATX_SHIM_GUEST}:/opt/existing.so" in command
+    # The fallback is a guest preload, never a host launcher environment entry.
+    assert command[command.index("/usr/bin/env") + 1] == "-i"
+
+
+def test_proot_command_rejects_missing_statx_shim(tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    proot = tmp_path / "proot"
+    proot.write_text("binary")
+    with pytest.raises(ValueError, match="statx shim"):
+        build_proot_sandbox_command(
+            scratch_dir=scratch,
+            command=["/bin/true"],
+            proot_bin=str(proot),
+            proot_statx_shim=tmp_path / "missing.so",
+        )
+
+
 def test_proot_python_runtime_probe_checks_real_uid_and_write_denial(tmp_path):
     scratch = tmp_path / "scratch"
     scratch.mkdir()
@@ -1279,6 +1314,42 @@ def test_agent_stops_as_soon_as_requested_artifact_is_stable(tmp_path):
     assert time.monotonic() - started < 5
     assert result["stopped_after_artifact"] is True
     assert result["timed_out"] is False
+
+
+def test_agent_tolerates_process_group_exit_race_during_artifact_stop(tmp_path, monkeypatch):
+    fake_opencode = tmp_path / "fake-opencode"
+    fake_opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "from pathlib import Path\n"
+        "import time\n"
+        "Path('generated_answer.json').write_text('[[1]]')\n"
+        "time.sleep(2)\n"
+    )
+    fake_opencode.chmod(0o755)
+    kill_attempts = []
+
+    def process_group_already_gone(process_group, sig):
+        kill_attempts.append((process_group, sig))
+        raise ProcessLookupError
+
+    monkeypatch.setattr(runner.os, "killpg", process_group_already_gone)
+    runner._OPENCODE_SHUTDOWN.clear()
+    result, _content, _trace = run_opencode_agent(
+        tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model="llama.cpp/test",
+        timeout_s=10,
+        opencode_bin=str(fake_opencode),
+        sandbox=False,
+        bwrap_bin="/usr/bin/bwrap",
+        prompt="write the answer",
+        stop_path=tmp_path / "generated_answer.json",
+    )
+
+    assert kill_attempts
+    assert result["stopped_after_artifact"] is True
+    assert result["timed_out"] is False
+    assert result["error"] is None
 
 
 def test_agent_stops_when_stable_watched_source_passes_validator(tmp_path):

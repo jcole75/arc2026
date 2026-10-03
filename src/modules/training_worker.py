@@ -23,6 +23,11 @@ from typing import Any
 import types
 import warnings
 
+try:
+    from .ttt_recovery import require_cuda_training_device
+except ImportError:  # pragma: no cover - script mode
+    from ttt_recovery import require_cuda_training_device  # type: ignore
+
 
 sys.stdout.reconfigure(line_buffering=True)
 sys.stderr.reconfigure(line_buffering=True)
@@ -6219,6 +6224,11 @@ def main():
     p.add_argument("--train_data_path", required=True)
     p.add_argument("--reload_path", required=True)
     p.add_argument("--timeout", type=int, default=3600)
+    p.add_argument(
+        "--require_cuda_training",
+        action="store_true",
+        help="Fail before model loading if CUDA is unavailable; never fall back to CPU.",
+    )
     p.add_argument("--num_train_epochs", type=float, default=3.0)
     p.add_argument("--per_device_train_batch_size", type=int, default=1)
     p.add_argument("--per_device_eval_batch_size", type=int, default=3)
@@ -6427,6 +6437,8 @@ def main():
     p.add_argument("--lora_layers_to_transform", action="append", default=None)
     p.add_argument("--lora_layers_pattern", type=str, default=None)
     args = p.parse_args()
+    if args.require_cuda_training:
+        require_cuda_training_device(torch.cuda)
     if not hasattr(args, "is_coda_model"):
         args.is_coda_model = False
     if not hasattr(args, "is_dream_model"):

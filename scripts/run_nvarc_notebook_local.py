@@ -822,6 +822,13 @@ def _apply_notebook_defaults(model_path: str) -> None:
         os.environ.setdefault(key, value)
 
 
+def _effective_learning_rate(arc_solver: Any, modern_settings: bool) -> tuple[str, str]:
+    """Report the optimizer rate actually supplied by the modern notebook."""
+    if modern_settings:
+        return str(arc_solver.make_train_args()["learning_rate"]), "solver.make_train_args"
+    return os.getenv("NVARC_LEARNING_RATE", "2e-5"), "legacy_environment"
+
+
 def _to_builtin(value: Any) -> Any:
     if hasattr(value, "tolist"):
         return value.tolist()
@@ -991,6 +998,7 @@ def main() -> None:
             "selection_algorithm": None,
         }
 
+    effective_learning_rate, learning_rate_source = _effective_learning_rate(arc_solver, modern_settings)
     summary: dict[str, Any] = {
         "task_ids": selected_keys,
         "data_path": str(args.data_path.resolve()),
@@ -1010,7 +1018,8 @@ def main() -> None:
         "executed_settings": executed_settings,
         "train_aug_count": executed_settings["train_aug_count"],
         "eval_aug_count": executed_settings["inference_aug_count"],
-        "learning_rate": os.getenv("NVARC_LEARNING_RATE", "2e-5"),
+        "learning_rate": effective_learning_rate,
+        "learning_rate_source": learning_rate_source,
         "ttt_mode": os.getenv("NVARC_TTT_MODE", "normal"),
         "ttt_prompt_mode": os.getenv("NVARC_TTT_PROMPT_MODE", "normal"),
         "ttt_context_count": os.getenv("NVARC_TTT_CONTEXT_COUNT", ""),

@@ -39,6 +39,12 @@ HOP_BY_HOP = {
     "upgrade",
 }
 STREAM_READ_BYTES = 64 * 1024
+# A capture is evidence for later audit, while the downstream stream still
+# needs to flush every chunk for token latency.  Batching the file flushes
+# avoids one syscall per model token without allowing more than this much
+# completed response data to remain buffered in a worker process.
+RESPONSE_FILE_FLUSH_BYTES = 1024 * 1024
+RESPONSE_FILE_FLUSH_INTERVAL_SECONDS = 0.25
 USAGE_CAPTURE_PATHS = {"/v1/chat/completions", "/v1/responses"}
 CHAT_USAGE_REQUEST_PATH = "/v1/chat/completions"
 JSON_USAGE_BUFFER_BYTES = 8 * 1024 * 1024
@@ -427,14 +433,14 @@ class CaptureHandler(BaseHTTPRequestHandler):
                 request_body,
                 method=self.command,
                 path=self.path,
-                enabled=self.server.include_usage,
+                enabled=getattr(self.server, "include_usage", False),
             )
             forwarded_body, model_route = route_request_model(
                 forwarded_body,
                 method=self.command,
                 path=self.path,
-                client_model_id=self.server.client_model_id,
-                upstream_model_id=self.server.upstream_model_id,
+                client_model_id=getattr(self.server, "client_model_id", None),
+                upstream_model_id=getattr(self.server, "upstream_model_id", None),
             )
             if (getattr(self.server, "strip_opencode_boilerplate", False) and self.command == "POST"
                     and self.path.split("?", 1)[0] == CHAT_USAGE_REQUEST_PATH):
@@ -510,6 +516,8 @@ class CaptureHandler(BaseHTTPRequestHandler):
                 # the old method as a compatibility fallback for test doubles
                 # and older response implementations without read1.
                 read1 = getattr(upstream, "read1", None)
+                bytes_since_flush = 0
+                last_file_flush = time.monotonic()
                 while True:
                     chunk = (
                         read1(STREAM_READ_BYTES)
@@ -526,13 +534,20 @@ class CaptureHandler(BaseHTTPRequestHandler):
                         retained = chunk[: max(0, remaining)]
                     if retained:
                         response_file.write(retained)
-                        response_file.flush()
                         response_hash.update(retained)
                         response_body_bytes += len(retained)
+                        bytes_since_flush += len(retained)
+                        now = time.monotonic()
+                        if (bytes_since_flush >= RESPONSE_FILE_FLUSH_BYTES
+                                or now - last_file_flush >= RESPONSE_FILE_FLUSH_INTERVAL_SECONDS):
+                            response_file.flush()
+                            bytes_since_flush = 0
+                            last_file_flush = now
                     self.wfile.write(f"{len(chunk):X}\r\n".encode("ascii"))
                     self.wfile.write(chunk)
                     self.wfile.write(b"\r\n")
                     self.wfile.flush()
+                response_file.flush()
                 os.fsync(response_file.fileno())
             self.wfile.write(b"0\r\n\r\n")
             self.wfile.flush()

@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
 import json
+import math
 from numbers import Integral
 from pathlib import Path
 import pickle
@@ -62,8 +63,7 @@ def transform_task_for_view(task: Mapping[str, Any], view: str) -> dict[str, Any
     forward, _inverse = GEOM_TRANSFORMS[view]
     return {
         "train": [
-            {"input": forward(pair["input"]), "output": forward(pair["output"])}
-            for pair in task.get("train", [])
+            {"input": forward(pair["input"]), "output": forward(pair["output"])} for pair in task.get("train", [])
         ],
         # Deliberately project only the input field. Hidden/evaluation labels
         # cannot enter an AIRV workspace, resume manifest, or voting decision.
@@ -90,10 +90,7 @@ def route_airv_views(job: Mapping[str, Any], mode: str) -> list[str]:
         return ["identity"]
     if mode not in {"adaptive2", "progressive2"}:
         raise ValueError(f"unknown OpenCode AIRV mode: {mode}")
-    both_empty = any(
-        set(query.get("empty_slots") or []) == set(ATTEMPTS)
-        for query in job.get("queries") or []
-    )
+    both_empty = any(set(query.get("empty_slots") or []) == set(ATTEMPTS) for query in job.get("queries") or [])
     return ["identity", "rot90"] if both_empty else ["identity"]
 
 
@@ -112,14 +109,8 @@ def visible_task_cost(task: Mapping[str, Any]) -> tuple[int, int, int]:
     train = list(task.get("train") or [])
     test = list(task.get("test") or [])
     cell_count = sum(
-        cells(pair.get("input")) + cells(pair.get("output"))
-        for pair in train
-        if isinstance(pair, Mapping)
-    ) + sum(
-        cells(pair.get("input"))
-        for pair in test
-        if isinstance(pair, Mapping)
-    )
+        cells(pair.get("input")) + cells(pair.get("output")) for pair in train if isinstance(pair, Mapping)
+    ) + sum(cells(pair.get("input")) for pair in test if isinstance(pair, Mapping))
     return cell_count, len(train) + len(test), len(test)
 
 
@@ -176,9 +167,7 @@ def reconstruct_airv_view_records(
     nested rows.  This lets progressive2 reuse a committed identity rollout
     without rerunning it while still failing closed on malformed checkpoints.
     """
-    outer_by_index, outer_errors = validate_airv_view_records(
-        task_id, query_specs, aggregate_records
-    )
+    outer_by_index, outer_errors = validate_airv_view_records(task_id, query_specs, aggregate_records)
     if outer_errors:
         return [], [f"aggregate_{error}" for error in outer_errors]
     raw_rows: list[Mapping[str, Any]] = []
@@ -192,19 +181,13 @@ def reconstruct_airv_view_records(
             errors.append(f"missing_nested_{view}_test_index_{test_index}")
             continue
         raw_index = raw.get("test_index")
-        if (
-            isinstance(raw_index, bool)
-            or not isinstance(raw_index, Integral)
-            or int(raw_index) != test_index
-        ):
+        if isinstance(raw_index, bool) or not isinstance(raw_index, Integral) or int(raw_index) != test_index:
             errors.append(f"nested_{view}_wrong_test_index_{test_index}")
             continue
         raw_rows.append(raw)
     if errors:
         return [], sorted(set(errors))
-    _validated, raw_errors = validate_airv_view_records(
-        task_id, query_specs, raw_rows
-    )
+    _validated, raw_errors = validate_airv_view_records(task_id, query_specs, raw_rows)
     if raw_errors:
         return [], [f"nested_{view}_{error}" for error in raw_errors]
     return raw_rows, []
@@ -222,9 +205,7 @@ def rank_airv_candidates(
         by_key.setdefault(candidate.key, []).append(candidate)
     ranked: list[dict[str, Any]] = []
     for key, rows in by_key.items():
-        supporting_views = sorted(
-            {row.view for row in rows}, key=lambda view: order.get(view, 10_000)
-        )
+        supporting_views = sorted({row.view for row in rows}, key=lambda view: order.get(view, 10_000))
         representative = min(
             rows,
             key=lambda row: (
@@ -267,18 +248,14 @@ def rank_airv_task_candidates(
 ) -> list[dict[str, Any]]:
     """Vote over whole-task candidate bundles, never query-by-query mixtures."""
     order = {view: index for index, view in enumerate(view_order)}
-    by_key: dict[
-        tuple[tuple[tuple[int, ...], ...], ...], list[AIRVTaskCandidate]
-    ] = {}
+    by_key: dict[tuple[tuple[tuple[int, ...], ...], ...], list[AIRVTaskCandidate]] = {}
     for candidate in candidates:
         if len(candidate.grids) != len(test_indices):
             continue
         by_key.setdefault(candidate.key, []).append(candidate)
     ranked: list[dict[str, Any]] = []
     for key, rows in by_key.items():
-        supporting_views = sorted(
-            {row.view for row in rows}, key=lambda view: order.get(view, 10_000)
-        )
+        supporting_views = sorted({row.view for row in rows}, key=lambda view: order.get(view, 10_000))
         representative = min(
             rows,
             key=lambda row: (
@@ -315,10 +292,7 @@ def rank_airv_task_candidates(
             row["representative_view"] != "identity",
             order.get(str(row["representative_view"]), 10_000),
             int(row["representative_attempt_rank"]),
-            tuple(
-                grid_key(output["grid"])
-                for output in row["outputs"]
-            ),
+            tuple(grid_key(output["grid"]) for output in row["outputs"]),
         )
     )
     return ranked
@@ -380,9 +354,7 @@ def aggregate_airv_view_records(  # noqa: PLR0912
     validated: dict[str, dict[int, Mapping[str, Any]]] = {}
     validation_errors: dict[str, list[str]] = {}
     for view in views:
-        rows, errors = validate_airv_view_records(
-            task_id, query_specs, records_by_view.get(view)
-        )
+        rows, errors = validate_airv_view_records(task_id, query_specs, records_by_view.get(view))
         validated[view] = rows
         validation_errors[view] = errors
     all_views_clean = all(not validation_errors[view] for view in views)
@@ -402,9 +374,9 @@ def aggregate_airv_view_records(  # noqa: PLR0912
                     source = str(record.get(f"{attempt}_source") or attempt)
                     grids.append(grid)
                     sources.append(source)
-                    training_verified = training_verified and bool(
-                        record.get("training_ok_final")
-                    ) and source == "final_code"
+                    training_verified = (
+                        training_verified and bool(record.get("training_ok_final")) and source == "final_code"
+                    )
                 if len(grids) == len(test_indices):
                     task_candidates.append(
                         AIRVTaskCandidate(
@@ -438,29 +410,24 @@ def aggregate_airv_view_records(  # noqa: PLR0912
                 if isinstance(record.get("seconds"), (int, float)):
                     seconds += float(record["seconds"])
                 for stage in record.get("stages") or []:
-                    stages.append(
-                        {**stage, "name": f"airv:{view}:{stage.get('name', 'stage')}"}
-                    )
+                    stages.append({**stage, "name": f"airv:{view}:{stage.get('name', 'stage')}"})
                 for call in record.get("tool_trace") or []:
                     tool_trace.append({**call, "airv_view": view})
         else:
             for view in views:
                 raw_rows = records_by_view.get(view)
-                raw_record = next(
-                    (
-                        row
-                        for row in raw_rows
-                        if isinstance(row, Mapping)
-                        and row.get("test_index") == test_index
-                    ),
-                    {},
-                ) if isinstance(raw_rows, list) else {}
+                raw_record = (
+                    next(
+                        (row for row in raw_rows if isinstance(row, Mapping) and row.get("test_index") == test_index),
+                        {},
+                    )
+                    if isinstance(raw_rows, list)
+                    else {}
+                )
                 if raw_record:
                     view_records[view] = raw_record
                     for stage in raw_record.get("stages") or []:
-                        stages.append(
-                            {**stage, "name": f"airv:{view}:{stage.get('name', 'stage')}"}
-                        )
+                        stages.append({**stage, "name": f"airv:{view}:{stage.get('name', 'stage')}"})
                     for call in raw_record.get("tool_trace") or []:
                         tool_trace.append({**call, "airv_view": view})
                 view_audits[view] = {
@@ -472,11 +439,7 @@ def aggregate_airv_view_records(  # noqa: PLR0912
         ranked = []
         for task_candidate in ranked_task_candidates:
             grid = next(
-                (
-                    row["grid"]
-                    for row in task_candidate["outputs"]
-                    if int(row["test_index"]) == test_index
-                ),
+                (row["grid"] for row in task_candidate["outputs"] if int(row["test_index"]) == test_index),
                 None,
             )
             if grid is not None:
@@ -498,27 +461,20 @@ def aggregate_airv_view_records(  # noqa: PLR0912
         for view, view_record in view_records.items():
             view_audit = view_audits.get(view) or {}
             attempted_blocked.extend(
-                {**row, "airv_view": view}
-                for row in view_audit.get("attempted_but_blocked") or []
+                {**row, "airv_view": view} for row in view_audit.get("attempted_but_blocked") or []
             )
             successful_forbidden.extend(
-                {**row, "airv_view": view}
-                for row in view_audit.get("successful_forbidden_execution") or []
+                {**row, "airv_view": view} for row in view_audit.get("successful_forbidden_execution") or []
             )
             protected_inputs.extend(
-                {"airv_view": view, "value": value}
-                for value in view_audit.get("protected_input_mutations") or []
+                {"airv_view": view, "value": value} for value in view_audit.get("protected_input_mutations") or []
             )
             protected_fixtures.extend(
-                {"airv_view": view, "value": value}
-                for value in view_audit.get("protected_fixture_mutations") or []
+                {"airv_view": view, "value": value} for value in view_audit.get("protected_fixture_mutations") or []
             )
             if isinstance(view_audit.get("workspace_preflight"), Mapping):
                 preflights[view] = view_audit["workspace_preflight"]
-            host_feedback.extend(
-                {**row, "airv_view": view}
-                for row in view_record.get("host_execution_feedback") or []
-            )
+            host_feedback.extend({**row, "airv_view": view} for row in view_record.get("host_execution_feedback") or [])
         workspace_preflight = {
             "passed": all_views_clean
             and len(preflights) == len(views)
@@ -526,10 +482,7 @@ def aggregate_airv_view_records(  # noqa: PLR0912
             "airv_view_preflights": preflights,
             "label_free_test_projection": all_views_clean
             and len(preflights) == len(views)
-            and all(
-                bool(row.get("label_free_test_projection"))
-                for row in preflights.values()
-            ),
+            and all(bool(row.get("label_free_test_projection")) for row in preflights.values()),
         }
         output.append(
             {
@@ -538,8 +491,20 @@ def aggregate_airv_view_records(  # noqa: PLR0912
                 "test_index": test_index,
                 "attempt_1": first,
                 "attempt_2": second,
-                "attempt_1_source": "airv_vote" if first is not None else None,
-                "attempt_2_source": "airv_runner_up" if second is not None else None,
+                "attempt_1_source": (
+                    "airv_vote_verified"
+                    if first is not None and ranked and ranked[0].get("training_verified_views")
+                    else "airv_vote"
+                    if first is not None
+                    else None
+                ),
+                "attempt_2_source": (
+                    "airv_runner_up_verified"
+                    if second is not None and len(ranked) > 1 and ranked[1].get("training_verified_views")
+                    else "airv_runner_up"
+                    if second is not None
+                    else None
+                ),
                 "airv_views": list(views),
                 "airv_ranked_candidates": ranked,
                 "airv_view_records": view_records,
@@ -550,15 +515,11 @@ def aggregate_airv_view_records(  # noqa: PLR0912
                 },
                 "seconds": round(seconds, 2),
                 "error": None if all_views_clean else "required AIRV view failed closed",
-                "runtime_recovery_ran": any(
-                    bool(row.get("runtime_recovery_ran"))
-                    for row in view_records.values()
-                ),
+                "runtime_recovery_ran": any(bool(row.get("runtime_recovery_ran")) for row in view_records.values()),
                 "training_ok_final": bool(view_records)
                 and all(bool(row.get("training_ok_final")) for row in view_records.values()),
                 "solver_source_final": "\n\n".join(
-                    f"# AIRV view: {view}\n{row.get('solver_source_final') or ''}"
-                    for view, row in view_records.items()
+                    f"# AIRV view: {view}\n{row.get('solver_source_final') or ''}" for view, row in view_records.items()
                 ),
                 "host_execution_feedback": host_feedback,
                 "stages": stages,
@@ -646,10 +607,7 @@ def atomic_write_json(path: str | Path, payload: Any) -> Path:
 
 def empty_submission(challenges: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
     return {
-        task_id: [
-            {"attempt_1": [[0]], "attempt_2": [[0]]}
-            for _query in task.get("test", [])
-        ]
+        task_id: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _query in task.get("test", [])]
         for task_id, task in challenges.items()
     }
 
@@ -658,6 +616,38 @@ def _row_attempts(row: Any) -> dict[str, Any]:
     if not isinstance(row, Mapping):
         return {"attempt_1": None, "attempt_2": None}
     return {attempt: row.get(attempt) for attempt in ATTEMPTS}
+
+
+def _row_replaceable(row: Any) -> set[str]:
+    """Return explicitly authorized replacement slots for one NVARC row.
+
+    ``replaceable`` is the canonical field.  ``replaceable_slots`` is accepted
+    as a compatibility alias for older fallback manifests, but a row carrying
+    both fields must agree before the merge can use it.
+    """
+    if not isinstance(row, Mapping):
+        return set()
+    direct = row.get("replaceable")
+    alias = row.get("replaceable_slots")
+    if direct is not None and alias is not None and direct != alias:
+        raise ValueError("replaceable and replaceable_slots disagree")
+    raw = direct if direct is not None else alias
+    if raw is None:
+        return set()
+    if isinstance(raw, (str, bytes)) or not isinstance(raw, Sequence):
+        raise ValueError("replaceable slots must be a list")
+    try:
+        return set(raw)
+    except TypeError as exc:
+        raise ValueError("replaceable slots must contain strings") from exc
+
+
+def _finite_kgmon_score(value: Any) -> float | None:
+    """Normalize a JSON/Python numeric KGMon score, rejecting bool/NaN."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    score = float(value)
+    return score if math.isfinite(score) else None
 
 
 def query_base_key(task_id: str, query_index: int) -> str:
@@ -718,9 +708,7 @@ def classify_nvarc_slots(
             submission_rows = []
         report_rows: list[dict[str, Any]] = []
         for query_index, query in enumerate(task.get("test", [])):
-            attempts = _row_attempts(
-                submission_rows[query_index] if query_index < len(submission_rows) else None
-            )
+            attempts = _row_attempts(submission_rows[query_index] if query_index < len(submission_rows) else None)
             decoded = dict(counts.get(query_base_key(task_id, query_index), {}))
             have_counts = bool(decoded)
             floors = {
@@ -739,12 +727,7 @@ def classify_nvarc_slots(
                 if preserve_all_valid_candidates:
                     keep = key is not None and not placeholder
                 elif have_counts:
-                    keep = (
-                        key is not None
-                        and not placeholder
-                        and not copy_input
-                        and occurrences >= floors[attempt]
-                    )
+                    keep = key is not None and not placeholder and not copy_input and occurrences >= floors[attempt]
                 else:
                     keep = key is not None and not is_placeholder_grid(grid) and not copy_input
                 row_status[attempt] = {
@@ -757,6 +740,105 @@ def classify_nvarc_slots(
             report_rows.append(row_status)
         report[task_id] = report_rows
     return report
+
+
+def validate_slot_report(  # noqa: PLR0912
+    slot_report: Any,
+    challenges: Mapping[str, Any],
+    *,
+    baseline_submission: Mapping[str, Any] | None = None,
+) -> None:
+    """Validate a frozen slot report before it can control a merge.
+
+    A truncated or stale report would otherwise make ``empty_submission``
+    silently discard valid NVARC rows.  This check validates structure and the
+    report's own keep/empty bookkeeping.  When ``baseline_submission`` is
+    supplied, every recorded slot grid is also bound to the current NVARC
+    submission, so a same-task/same-shape report from an older run fails closed.
+    It never recomputes occurrence thresholds or consults hidden labels.
+    """
+    if not isinstance(slot_report, Mapping):
+        raise ValueError("slot report must be an object")
+    if baseline_submission is not None and not isinstance(baseline_submission, Mapping):
+        raise ValueError("baseline NVARC submission must be an object")
+    if set(slot_report) != set(challenges):
+        missing = sorted(set(challenges).difference(slot_report))
+        extra = sorted(set(slot_report).difference(challenges))
+        raise ValueError(
+            "slot report task IDs do not match challenges"
+            + (f"; missing={missing}" if missing else "")
+            + (f"; extra={extra}" if extra else "")
+        )
+    for task_id, task in challenges.items():
+        expected_count = len(task.get("test") or [])
+        rows = slot_report[task_id]
+        if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+            raise ValueError(f"{task_id}: slot report rows must be a list")
+        if len(rows) != expected_count:
+            raise ValueError(f"{task_id}: slot report query count {len(rows)} expected {expected_count}")
+        for test_index, row in enumerate(rows):
+            if not isinstance(row, Mapping):
+                raise ValueError(f"{task_id}:{test_index}: malformed slot report row")
+            try:
+                kept = set(row.get("kept") or [])
+                empty = set(row.get("empty") or [])
+                replaceable = _row_replaceable(row)
+            except TypeError as exc:
+                raise ValueError(f"{task_id}:{test_index}: invalid kept/empty slots") from exc
+            except ValueError as exc:
+                raise ValueError(f"{task_id}:{test_index}: {exc}") from exc
+            if kept | empty != set(ATTEMPTS) or kept & empty:
+                raise ValueError(f"{task_id}:{test_index}: invalid kept/empty slots")
+            if replaceable and replaceable != {"attempt_2"}:
+                raise ValueError(f"{task_id}:{test_index}: only attempt_2 may be replaceable")
+            if replaceable and kept != set(ATTEMPTS):
+                raise ValueError(
+                    f"{task_id}:{test_index}: replaceable attempt_2 requires both NVARC slots retained"
+                )
+            baseline_rows = baseline_submission.get(task_id) if baseline_submission is not None else None
+            if baseline_submission is not None and (
+                not isinstance(baseline_rows, list) or len(baseline_rows) != expected_count
+            ):
+                raise ValueError(f"{task_id}: baseline query count does not match challenges")
+            baseline_row = baseline_rows[test_index] if isinstance(baseline_rows, list) else None
+            if baseline_submission is not None and not isinstance(baseline_row, Mapping):
+                raise ValueError(f"{task_id}:{test_index}: malformed baseline row")
+            baseline_attempts = _row_attempts(baseline_row)
+            for attempt in ATTEMPTS:
+                details = row.get(attempt)
+                if not isinstance(details, Mapping):
+                    raise ValueError(f"{task_id}:{test_index}: missing {attempt} details")
+                if not isinstance(details.get("keep"), bool):
+                    raise ValueError(f"{task_id}:{test_index}: {attempt}.keep must be boolean")
+                if bool(details["keep"]) != (attempt in kept):
+                    raise ValueError(f"{task_id}:{test_index}: {attempt} keep bookkeeping disagrees")
+                if baseline_submission is not None:
+                    recorded_raw = details.get("grid")
+                    recorded_grid = as_arc_grid(recorded_raw)
+                    if recorded_raw is not None and recorded_grid is None:
+                        raise ValueError(f"{task_id}:{test_index}: {attempt}.grid is malformed")
+                    baseline_grid = as_arc_grid(baseline_attempts[attempt])
+                    if baseline_attempts[attempt] is not None and baseline_grid is None:
+                        raise ValueError(f"{task_id}:{test_index}: baseline {attempt}.grid is malformed")
+                    if details["keep"] and baseline_grid is None:
+                        raise ValueError(f"{task_id}:{test_index}: kept {attempt} is missing from baseline")
+                    if recorded_grid != baseline_grid:
+                        raise ValueError(
+                            f"{task_id}:{test_index}: {attempt}.grid does not match the current NVARC baseline"
+                        )
+            if replaceable:
+                admission = row.get("kgmon_admission")
+                if not isinstance(admission, Mapping):
+                    raise ValueError(f"{task_id}:{test_index}: replaceable row is missing kgmon_admission")
+                if admission.get("metric") != "score_kgmon":
+                    raise ValueError(f"{task_id}:{test_index}: invalid kgmon admission metric")
+                score = _finite_kgmon_score(admission.get("top1_score"))
+                if score is None:
+                    raise ValueError(f"{task_id}:{test_index}: kgmon top1_score must be finite float")
+                admitted_grid = as_arc_grid(admission.get("top1_grid"))
+                attempt_1_grid = as_arc_grid(row["attempt_1"].get("grid"))
+                if admitted_grid is None or attempt_1_grid is None or admitted_grid != attempt_1_grid:
+                    raise ValueError(f"{task_id}:{test_index}: kgmon top1_grid is not bound to attempt_1")
 
 
 def _retained_slot_payload(
@@ -773,14 +855,19 @@ def _retained_slot_payload(
         for test_index, _query in enumerate(task.get("test", [])):
             attempts = _row_attempts(rows[test_index] if test_index < len(rows) else None)
             status = status_rows[test_index] if test_index < len(status_rows) else {}
+            replaceable = _row_replaceable(status)
             for attempt in ATTEMPTS:
                 if attempt not in status.get("kept", []):
                     continue
+                # An explicitly admitted KGMon replacement is the only
+                # retained-looking slot that a fallback may overwrite.  The
+                # report validator restricts this to attempt_2 and binds the
+                # admission to the original attempt_1 grid.
+                if attempt in replaceable:
+                    continue
                 grid = as_arc_grid(attempts[attempt])
                 if grid is None:
-                    raise ValueError(
-                        f"retained NVARC slot became invalid: {task_id}:{test_index}:{attempt}"
-                    )
+                    raise ValueError(f"retained NVARC slot became invalid: {task_id}:{test_index}:{attempt}")
                 payload.append(
                     {
                         "task_id": task_id,
@@ -824,11 +911,24 @@ def summarize_slot_report(slot_report: Mapping[str, Sequence[Mapping[str, Any]]]
         "empty_both": 0,
     }
     remaining_tasks: list[str] = []
+    replaceable_tasks: list[str] = []
+    replaceable_queries = 0
+    kgmon_scores: list[float] = []
     for task_id, rows in slot_report.items():
         task_has_hole = False
+        task_has_replaceable = False
         for row in rows:
             summary["query_count"] += 1
             empty = set(row.get("empty") or [])
+            replaceable = _row_replaceable(row)
+            if replaceable:
+                replaceable_queries += 1
+                task_has_replaceable = True
+                admission = row.get("kgmon_admission")
+                if isinstance(admission, Mapping):
+                    score = _finite_kgmon_score(admission.get("top1_score"))
+                    if score is not None:
+                        kgmon_scores.append(score)
             task_has_hole = task_has_hole or bool(empty)
             if empty == set(ATTEMPTS):
                 summary["empty_both"] += 1
@@ -840,8 +940,19 @@ def summarize_slot_report(slot_report: Mapping[str, Sequence[Mapping[str, Any]]]
                 summary["kept_both"] += 1
         if task_has_hole:
             remaining_tasks.append(task_id)
+        if task_has_replaceable:
+            replaceable_tasks.append(task_id)
     summary["remaining_task_count"] = len(remaining_tasks)
     summary["remaining_task_ids"] = remaining_tasks
+    if replaceable_queries:
+        summary.update(
+            {
+                "replaceable_query_count": replaceable_queries,
+                "replaceable_task_count": len(replaceable_tasks),
+                "replaceable_task_ids": replaceable_tasks,
+                "replaceable_kgmon_min": min(kgmon_scores) if kgmon_scores else None,
+            }
+        )
     return summary
 
 
@@ -850,13 +961,20 @@ def build_opencode_jobs(
     challenges: Mapping[str, Any],
     *,
     allowed_task_ids: Sequence[str] | None = None,
+    baseline_submission: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Return atomic task jobs, prioritizing tasks with a both-empty query.
 
     A task is never split across workers: one inferred transform must be used for
     all of its test inputs. ``queries`` records only which final Kaggle rows need
-    fallback candidates; ``all_test_indices`` records the shared execution set.
+    fallback candidates or an explicitly admitted attempt-2 replacement;
+    ``all_test_indices`` records the shared execution set.
     """
+    validate_slot_report(
+        slot_report,
+        challenges,
+        baseline_submission=baseline_submission,
+    )
     allowed = {str(value) for value in allowed_task_ids} if allowed_task_ids is not None else None
     jobs: list[dict[str, Any]] = []
     for task_order, task_id in enumerate(challenges):
@@ -864,42 +982,185 @@ def build_opencode_jobs(
             continue
         rows = slot_report.get(task_id, [])
         queries: list[dict[str, Any]] = []
+        kgmon_scores: list[float] = []
         for test_index, row in enumerate(rows):
             empty = [attempt for attempt in ATTEMPTS if attempt in set(row.get("empty") or [])]
-            if not empty:
+            replaceable = sorted(_row_replaceable(row), key=ATTEMPTS.index)
+            if not empty and not replaceable:
                 continue
-            queries.append({"test_index": test_index, "empty_slots": empty})
+            query = {"test_index": test_index, "empty_slots": empty}
+            if replaceable:
+                query["replaceable_slots"] = replaceable
+            if "attempt_2" in empty or replaceable:
+                admission = row.get("kgmon_admission")
+                if isinstance(admission, Mapping):
+                    score = _finite_kgmon_score(admission.get("top1_score"))
+                    if score is not None:
+                        query["kgmon_score"] = score
+                        kgmon_scores.append(score)
+            queries.append(query)
         if not queries:
             continue
         priority = 0 if any(set(row["empty_slots"]) == set(ATTEMPTS) for row in queries) else 1
-        jobs.append(
-            {
-                "task_id": task_id,
-                "queries": queries,
-                "all_test_indices": list(range(len(challenges[task_id].get("test", [])))),
-                "priority": priority,
-                "task_order": task_order,
-            }
-        )
+        job = {
+            "task_id": task_id,
+            "queries": queries,
+            "all_test_indices": list(range(len(challenges[task_id].get("test", [])))),
+            "priority": priority,
+            "task_order": task_order,
+        }
+        if kgmon_scores:
+            job["kgmon_score"] = min(kgmon_scores)
+        jobs.append(job)
     return sorted(jobs, key=lambda job: (job["priority"], job["task_order"]))
 
 
-def _record_candidates(record: Mapping[str, Any], query_input: Any) -> list[list[list[int]]]:
-    raw_candidates = [
-        record.get("code_candidate_final"),
-        record.get("precommit_answer"),
-        record.get("attempt_1"),
-        record.get("attempt_2"),
+def _candidate_source_is_input_copy(
+    record: Mapping[str, Any],
+    field: str,
+) -> bool:
+    """Reject candidates explicitly marked as a visible-input copy.
+
+    Shape equality catches the normal copy-input path, but source metadata is
+    still useful as a fail-closed guard when a transformed/serialized record
+    accidentally changes the grid before merge.  The source fields are
+    producer metadata, so accept both the field-specific source and the
+    attempt source used by the current protocol.
+    """
+    source_fields = {
+        "code_candidate_final": ("code_candidate_source", "attempt_1_source"),
+        "precommit_answer": ("precommit_source", "attempt_2_source"),
+        "attempt_1": ("attempt_1_source",),
+        "attempt_2": ("attempt_2_source",),
+    }
+    source = " ".join(str(record.get(name) or "") for name in source_fields.get(field, ())).lower()
+    normalized = source.replace("-", "_").replace(" ", "_")
+    return "copy_input" in normalized or "input_copy" in normalized
+
+
+def _candidate_is_verified_execution(
+    record: Mapping[str, Any],
+    field: str,
+) -> bool:
+    """Allow a zero grid only with explicit host-execution evidence.
+
+    ``[[0]]`` is both ARC's valid one-cell zero output and this pipeline's
+    empty-slot sentinel.  A clean, training-verified host execution can
+    disambiguate the two; ordinary guesses, frozen precommit answers, and
+    missing provenance cannot.
+    """
+    if record.get("training_ok_final") is not True:
+        return False
+    audit = record.get("audit")
+    if not isinstance(audit, Mapping) or audit.get("protocol_clean") is not True:
+        return False
+    source_fields = {
+        "code_candidate_final": ("code_candidate_source", "attempt_1_source"),
+        "precommit_answer": ("precommit_source", "attempt_2_source"),
+        "attempt_1": ("attempt_1_source",),
+        "attempt_2": ("attempt_2_source",),
+    }
+    sources = [
+        str(record.get(name) or "").lower().replace("-", "_").replace(" ", "_") for name in source_fields.get(field, ())
     ]
+    if any(
+        source
+        in {
+            "final_code",
+            "adaptive_second_pass_attempt_1",
+            "adaptive_second_pass_code_candidate_final",
+            "airv_vote_verified",
+            "airv_runner_up_verified",
+        }
+        for source in sources
+    ):
+        return True
+    if audit.get("independent_task_bundles") is True:
+        return any(
+            source.startswith("independent_") and source.rsplit(":", 1)[-1] in {"attempt_1", "code_candidate_final"}
+            for source in sources
+        )
+    return False
+
+
+def _record_candidates(record: Mapping[str, Any], query_input: Any) -> list[list[list[int]]]:
+    raw_candidates = (
+        ("code_candidate_final", record.get("code_candidate_final")),
+        ("precommit_answer", record.get("precommit_answer")),
+        ("attempt_1", record.get("attempt_1")),
+        ("attempt_2", record.get("attempt_2")),
+    )
     candidates: list[list[list[int]]] = []
-    for candidate in raw_candidates:
+    for field, candidate in raw_candidates:
         normalized = as_arc_grid(candidate)
-        if normalized is None or is_placeholder_grid(normalized) or grids_equal(normalized, query_input):
+        verified_execution = _candidate_is_verified_execution(record, field)
+        if (
+            normalized is None
+            or (is_placeholder_grid(normalized) and not verified_execution)
+            or (grids_equal(normalized, query_input) and not verified_execution)
+            or _candidate_source_is_input_copy(record, field)
+        ):
             continue
         if any(grids_equal(normalized, existing) for existing in candidates):
             continue
         candidates.append(normalized)
     return candidates
+
+
+def _replacement_record_is_verified(record: Mapping[str, Any]) -> bool:
+    """Require provenance that is stronger than ordinary hole filling.
+
+    A KGMon replacement must come from the trained, source-written ARCsmith
+    solver.  This deliberately does not reuse the permissive ordinary fallback
+    path, which still supports older records and empty-slot recovery.
+    """
+    audit = record.get("audit")
+    if record.get("source_written") is not True or record.get("training_ok_final") is not True:
+        return False
+    if not isinstance(audit, Mapping) or audit.get("protocol_clean") is not True:
+        return False
+    if record.get("error") or record.get("timed_out") is True or record.get("pred_present") is False:
+        return False
+    status = str(record.get("status") or "").strip().lower()
+    return status not in {"error", "failed", "timeout", "timed_out", "cancelled"}
+
+
+def _replacement_candidate(
+    record: Mapping[str, Any],
+    query_input: Any,
+    original_attempts: Mapping[str, Any],
+) -> list[list[int]] | None:
+    """Return one safe replacement, or preserve the original pair.
+
+    ARCsmith emits one answer per test item.  Treat the first present candidate
+    field as that answer: malformed, input-copy, placeholder, or duplicate
+    output is a failed replacement, rather than permission to search through
+    another field and accidentally overwrite a valid NVARC answer.
+    """
+    fields = (
+        "code_candidate_final",
+        "precommit_answer",
+        "attempt_1",
+        "attempt_2",
+    )
+    for field in fields:
+        raw = record.get(field)
+        if raw is None:
+            continue
+        normalized = as_arc_grid(raw)
+        verified_execution = _candidate_is_verified_execution(record, field)
+        if (
+            normalized is None
+            or not verified_execution
+            or (is_placeholder_grid(normalized) and not verified_execution)
+            or (grids_equal(normalized, query_input) and not verified_execution)
+            or _candidate_source_is_input_copy(record, field)
+            or grids_equal(normalized, original_attempts.get("attempt_1"))
+            or grids_equal(normalized, original_attempts.get("attempt_2"))
+        ):
+            return None
+        return normalized
+    return None
 
 
 def _independent_task_group(
@@ -911,15 +1172,11 @@ def _independent_task_group(
 ) -> tuple[dict[int, Mapping[str, Any]], list[str]]:
     """Validate one independent rollout as an atomic saved task group."""
     task_records = [
-        record
-        for record in records
-        if isinstance(record, Mapping) and str(record.get("task_id")) == task_id
+        record for record in records if isinstance(record, Mapping) and str(record.get("task_id")) == task_id
     ]
     errors: list[str] = []
     if len(task_records) != len(expected_indices):
-        errors.append(
-            f"record_count_{len(task_records)}_expected_{len(expected_indices)}"
-        )
+        errors.append(f"record_count_{len(task_records)}_expected_{len(expected_indices)}")
     by_index: dict[int, Mapping[str, Any]] = {}
     for position, record in enumerate(task_records):
         test_index = record.get("test_index")
@@ -940,9 +1197,7 @@ def _independent_task_group(
         else:
             if require_clean_protocol and not audit.get("protocol_clean"):
                 errors.append(f"record_{position}_unclean_protocol")
-            if not audit.get("task_grouped") or not audit.get(
-                "shared_solver_across_test_inputs"
-            ):
+            if not audit.get("task_grouped") or not audit.get("shared_solver_across_test_inputs"):
                 errors.append(f"record_{position}_not_task_grouped")
         by_index[test_index] = record
     missing = sorted(expected_indices.difference(by_index))
@@ -980,14 +1235,14 @@ def _independent_candidate_bundles(
             test_rows = task.get("test") or []
             query_input = (
                 test_rows[test_index].get("input")
-                if test_index < len(test_rows)
-                and isinstance(test_rows[test_index], Mapping)
+                if test_index < len(test_rows) and isinstance(test_rows[test_index], Mapping)
                 else None
             )
             if (
                 candidate is None
-                or is_placeholder_grid(candidate)
-                or grids_equal(candidate, query_input)
+                or (is_placeholder_grid(candidate) and not _candidate_is_verified_execution(record, field))
+                or (grids_equal(candidate, query_input) and not _candidate_is_verified_execution(record, field))
+                or _candidate_source_is_input_copy(record, field)
             ):
                 grids.append(None)
             else:
@@ -1045,8 +1300,7 @@ def combine_independent_opencode_records(  # noqa: PLR0912
         expected_indices = {
             test_index
             for test_index, _query in enumerate(task.get("test", []))
-            if test_index < len(status_rows)
-            and bool(status_rows[test_index].get("empty"))
+            if test_index < len(status_rows) and bool(status_rows[test_index].get("empty"))
         }
         if not expected_indices:
             continue
@@ -1083,9 +1337,7 @@ def combine_independent_opencode_records(  # noqa: PLR0912
         # Prefer one primary bundle per independent replica before considering
         # a replica's lower-ranked internal alternatives.
         ordered_bundles: list[dict[str, Any]] = []
-        max_candidates = max(
-            (len(source["bundles"]) for source in valid_sources), default=0
-        )
+        max_candidates = max((len(source["bundles"]) for source in valid_sources), default=0)
         for candidate_rank in range(max_candidates):
             for source in valid_sources:
                 if candidate_rank >= len(source["bundles"]):
@@ -1107,9 +1359,7 @@ def combine_independent_opencode_records(  # noqa: PLR0912
                 break
         if not selected:
             continue
-        stats[
-            "tasks_with_two_bundles" if len(selected) == 2 else "tasks_with_one_bundle"
-        ] += 1
+        stats["tasks_with_two_bundles" if len(selected) == 2 else "tasks_with_one_bundle"] += 1
 
         for bundle_index, test_index in enumerate(test_indices):
             source_rows = [source["group"][test_index] for source in valid_sources]
@@ -1125,13 +1375,9 @@ def combine_independent_opencode_records(  # noqa: PLR0912
                 for stage in source["group"][test_index].get("stages") or []
                 if isinstance(stage, Mapping)
             ]
-            per_source_seconds = [
-                float(row.get("seconds") or 0.0) for row in source_rows
-            ]
+            per_source_seconds = [float(row.get("seconds") or 0.0) for row in source_rows]
             attempts = [
-                selected[index]["grids"][bundle_index]
-                if index < len(selected)
-                else None
+                selected[index]["grids"][bundle_index] if index < len(selected) else None
                 for index in range(len(ATTEMPTS))
             ]
             combined.append(
@@ -1141,13 +1387,9 @@ def combine_independent_opencode_records(  # noqa: PLR0912
                     "test_index": test_index,
                     "attempt_1": attempts[0],
                     "attempt_2": attempts[1],
-                    "attempt_1_source": (
-                        f"independent_{selected[0]['source_index']}:"
-                        f"{selected[0]['field']}"
-                    ),
+                    "attempt_1_source": (f"independent_{selected[0]['source_index']}:{selected[0]['field']}"),
                     "attempt_2_source": (
-                        f"independent_{selected[1]['source_index']}:"
-                        f"{selected[1]['field']}"
+                        f"independent_{selected[1]['source_index']}:{selected[1]['field']}"
                         if len(selected) > 1
                         else None
                     ),
@@ -1164,8 +1406,7 @@ def combine_independent_opencode_records(  # noqa: PLR0912
                     "independent_compute_seconds": sum(per_source_seconds),
                     "error": None,
                     "training_ok_final": all(
-                        bool(source["group"][test_index].get("training_ok_final"))
-                        for source in valid_sources
+                        bool(source["group"][test_index].get("training_ok_final")) for source in valid_sources
                     ),
                     "stages": stages,
                     "tool_trace": tool_trace,
@@ -1180,10 +1421,7 @@ def combine_independent_opencode_records(  # noqa: PLR0912
                             {**dict(event), "independent_source_index": source["source_index"]}
                             for source in valid_sources
                             for event in (
-                                source["group"][test_index].get("audit", {}).get(
-                                    "successful_forbidden_execution"
-                                )
-                                or []
+                                source["group"][test_index].get("audit", {}).get("successful_forbidden_execution") or []
                             )
                             if isinstance(event, Mapping)
                         ],
@@ -1195,7 +1433,7 @@ def combine_independent_opencode_records(  # noqa: PLR0912
     return combined, stats
 
 
-def merge_nvarc_with_opencode(  # noqa: PLR0912
+def merge_nvarc_with_opencode(  # noqa: PLR0912,PLR0915
     nvarc_submission: Mapping[str, Any],
     opencode_records: Sequence[Mapping[str, Any]],
     challenges: Mapping[str, Any],
@@ -1203,7 +1441,12 @@ def merge_nvarc_with_opencode(  # noqa: PLR0912
     *,
     require_clean_protocol: bool = True,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
-    """Fill only empty NVARC slots with distinct valid OpenCode candidates."""
+    """Fill holes or replace admitted second slots with verified novel answers."""
+    validate_slot_report(
+        slot_report,
+        challenges,
+        baseline_submission=nvarc_submission,
+    )
     merged = empty_submission(challenges)
     stats: dict[str, Any] = {
         "task_count": len(challenges),
@@ -1215,6 +1458,9 @@ def merge_nvarc_with_opencode(  # noqa: PLR0912
         "task_groups_rejected_structure": 0,
         "filled_attempt_1": 0,
         "filled_attempt_2": 0,
+        "replaceable_query_count": 0,
+        "filled_replaceable_attempt_2": 0,
+        "remaining_replaceable_slots": 0,
         "remaining_empty_slots": 0,
     }
     # Revalidate the saved checkpoint at the merge boundary.  A dict
@@ -1235,7 +1481,7 @@ def merge_nvarc_with_opencode(  # noqa: PLR0912
             test_index
             for test_index, _query in enumerate(task.get("test", []))
             if test_index < len(status_rows)
-            and bool(status_rows[test_index].get("empty"))
+            and (bool(status_rows[test_index].get("empty")) or bool(_row_replaceable(status_rows[test_index])))
         }
         task_records = records_by_task.get(task_id, [])
         if not expected or not task_records:
@@ -1258,16 +1504,28 @@ def merge_nvarc_with_opencode(  # noqa: PLR0912
             stats["records_rejected_structure"] += len(task_records)
             stats["task_groups_rejected_structure"] += 1
             continue
-        if require_clean_protocol and any(
+        # A clean flag alone does not prove that all test rows came from one
+        # shared transform.  For multi-test tasks, require the task-group
+        # evidence at the merge boundary as well; otherwise query-by-query
+        # workers can silently become a published ensemble.  Single-test
+        # records remain compatible with older checkpoints where these two
+        # vacuous properties were omitted.
+        requires_group_evidence = len(task.get("test") or []) > 1
+        if any(
             not isinstance(record.get("audit"), Mapping)
-            or not record["audit"].get("protocol_clean")
+            or (
+                requires_group_evidence
+                and (
+                    not record["audit"].get("task_grouped")
+                    or not record["audit"].get("shared_solver_across_test_inputs")
+                )
+            )
+            or (require_clean_protocol and not record["audit"].get("protocol_clean"))
             for record in by_index.values()
         ):
             stats["records_rejected_protocol"] += len(task_records)
             continue
-        records_by_query.update(
-            {(task_id, test_index): record for test_index, record in by_index.items()}
-        )
+        records_by_query.update({(task_id, test_index): record for test_index, record in by_index.items()})
     for task_id, task in challenges.items():
         nvarc_rows = nvarc_submission.get(task_id)
         if not isinstance(nvarc_rows, list):
@@ -1283,22 +1541,62 @@ def merge_nvarc_with_opencode(  # noqa: PLR0912
                     if normalized is not None:
                         output_row[attempt] = normalized
 
+            replaceable = _row_replaceable(status)
+            if replaceable:
+                # A replacement row retains both original answers before any
+                # candidate is considered.  The validator restricts this path
+                # to attempt_2 with both original slots kept, so a timeout or
+                # rejected candidate cannot erase the baseline pair.
+                for attempt in replaceable:
+                    normalized = as_arc_grid(attempts[attempt])
+                    if normalized is not None:
+                        output_row[attempt] = normalized
+                stats["replaceable_query_count"] += 1
+                record = records_by_query.get((task_id, test_index))
+                original_attempts = {
+                    attempt: as_arc_grid(attempts[attempt]) for attempt in ATTEMPTS
+                }
+                candidate = (
+                    _replacement_candidate(record, query.get("input"), original_attempts)
+                    if record is not None and _replacement_record_is_verified(record)
+                    else None
+                )
+                if candidate is not None:
+                    output_row["attempt_2"] = candidate
+                    stats["filled_attempt_2"] += 1
+                    stats["filled_replaceable_attempt_2"] += 1
+                    stats["records_used"] += 1
+                else:
+                    stats["remaining_replaceable_slots"] += 1
+                # A KGMon replacement is a complete one-answer decision.  Do
+                # not let ordinary hole-filling logic broaden it to attempt_1.
+                continue
+
             record = records_by_query.get((task_id, test_index))
             candidates = _record_candidates(record or {}, query.get("input"))
             used_record = False
+            filled_slots: set[str] = set()
             for attempt in ATTEMPTS:
                 if attempt not in status.get("empty", []):
                     continue
+                filled_slot = False
                 while candidates:
                     candidate = candidates.pop(0)
                     other = "attempt_2" if attempt == "attempt_1" else "attempt_1"
-                    if grids_equal(candidate, output_row.get(other)):
+                    other_is_unfilled_placeholder = (
+                        other in status.get("empty", [])
+                        and other not in filled_slots
+                        and is_placeholder_grid(output_row.get(other))
+                    )
+                    if not other_is_unfilled_placeholder and grids_equal(candidate, output_row.get(other)):
                         continue
                     output_row[attempt] = candidate
                     stats[f"filled_{attempt}"] += 1
                     used_record = True
+                    filled_slot = True
+                    filled_slots.add(attempt)
                     break
-                if is_placeholder_grid(output_row[attempt]):
+                if not filled_slot and is_placeholder_grid(output_row[attempt]):
                     stats["remaining_empty_slots"] += 1
             if used_record:
                 stats["records_used"] += 1

@@ -18,6 +18,7 @@ This repository contains my working setup for the ARC Prize 2026 challenge. The 
 
 Our solution uses multiple techniques:
 
+- **ARCsmith — Tool-Guided Program Synthesis for ARC**: Our OpenCode-based approach builds executable solvers, verifies them on training examples, and applies them to test inputs. It runs standalone or as **NVARC + ARCsmith**. The editable submission notebooks are [ARCsmith](notebooks/arc2026-opencode-l4-readable-20260922.ipynb) and [NVARC + ARCsmith](notebooks/arc2026-nvarc-opencode-l4-readable-20260922.ipynb).
 - **Test-Time Training (TTT)**: Fine tuning the model on augmented versions of the original tasks.
 - **Distributed Processing**: Multi-GPU training and inference using PyTorch and Accelerate.
 - **Ensemble Methods**: Multiple model runs with confidence-based filtering (supports Ensemble and Self-Ensemble).

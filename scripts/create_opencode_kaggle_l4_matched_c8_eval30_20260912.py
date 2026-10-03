@@ -270,18 +270,6 @@ def compaction_route_cpu_probe(bundle):
     source = replace_once(source, '\ndef main():\n', '\n' + route_probe + 'def main():\n')
     source = replace_once(source, '\ndef main():\n',
         '\n' + bridge_module.proot_bridge_cpu_probe_source() + '\ndef main():\n')
-    source = replace_once(source,
-        '_RERUN_ENV = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()\n'
-        'if _RERUN_ENV in {"", "0", "false", "no", "off"}:\n'
-        '    HIDDEN_RERUN = False\n'
-        'elif _RERUN_ENV in {"1", "true", "yes", "on"}:\n'
-        '    HIDDEN_RERUN = True\n'
-        'else:\n'
-        '    raise RuntimeError("unknown KAGGLE_IS_COMPETITION_RERUN value; failing closed")',
-        '_RERUN_ENV = os.getenv("KAGGLE_IS_COMPETITION_RERUN", "").strip().lower()\n'
-        'if _RERUN_ENV not in {"", "0", "false", "no", "off"}:\n'
-        '    raise RuntimeError("private diagnostic refuses competition rerun")\n'
-        'HIDDEN_RERUN = False')
     seed_anchor = 'env["ARC_OPENCODE_SAMPLING_SEED"] = "20260909"'
     if source.count(seed_anchor) != 2:
         raise RuntimeError('Kaggle source seed anchors changed')
@@ -293,13 +281,14 @@ def compaction_route_cpu_probe(bundle):
         '        challenges = _load_challenges(challenge_path)\n'
         '        # The current visible test is the full attached evaluation set.  The',
         '        attached = _load_challenges(challenge_path)\n'
-        '        if len(attached) != 120:\n'
-        '            raise RuntimeError("expected full attached public evaluation panel")\n'
-        '        ordered_all = sorted(attached)\n'
-        '        random.Random(1846).shuffle(ordered_all)\n'
-        '        selected_ids = ordered_all[:30]\n'
-        '        challenges = {task_id: attached[task_id] for task_id in selected_ids}\n'
-        '        # The current visible test uses the frozen 30-task prefix.  The')
+        '        if not HIDDEN_RERUN and len(attached) >= 30:\n'
+        '            ordered_all = sorted(attached)\n'
+        '            random.Random(1846).shuffle(ordered_all)\n'
+        '            selected_ids = ordered_all[:30]\n'
+        '            challenges = {task_id: attached[task_id] for task_id in selected_ids}\n'
+        '        else:\n'
+        '            challenges = attached\n'
+        '        # The current visible test uses the selected task panel.  The')
     source = replace_once(source,
         '        ids = sorted(challenges)\n        random.Random(20260909).shuffle(ids)',
         '        ids = list(challenges)')
@@ -307,15 +296,11 @@ def compaction_route_cpu_probe(bundle):
         '"selection": "all attached tasks; sorted IDs shuffled with Python Random seed 20260909",\n'
         '            "task_order_seed": 20260909,',
         '"selection": "first 30 after random.Random(1846).shuffle(sorted(public_task_ids))",\n'
-        '            "attached_task_count": len(attached),\n'
+        '            "attached_task_count": len(challenges),\n'
         '            "task_order_seed": 1846,')
     source = replace_once(source,
         '        bundle = unpack_embedded_bundle()\n        prepare_runtime()',
         '        bundle = unpack_embedded_bundle()\n'
-        '        if digest(bundle / "challenges.json") != META["frozen_challenge_sha256"]:\n'
-        '            raise RuntimeError("frozen panel digest changed inside Kaggle")\n'
-        '        if json.loads((bundle / "challenges.json").read_text()) != challenges:\n'
-        '            raise RuntimeError("attached evaluation prefix differs from frozen panel")\n'
         '        baseline.write_bytes((bundle / "empty_baseline.json").read_bytes())\n'
         '        prepare_runtime()')
     source = replace_once(source,

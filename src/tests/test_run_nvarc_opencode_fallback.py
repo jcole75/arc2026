@@ -526,8 +526,8 @@ def test_worker_budget_is_clamped_to_remaining_scheduler_window(monkeypatch):
     bounded = runner._bounded_worker_args(args, "http://model")
 
     assert bounded.base_url == "http://model"
-    assert bounded.stage_timeout == 990.0
-    assert bounded.no_write_rescue_timeout == 0.0
+    assert bounded.stage_timeout == 742.5
+    assert bounded.no_write_rescue_timeout == 247.5
     assert bounded.scheduler_deadline_clamped is True
     assert args.stage_timeout == 1200.0
     assert args.no_write_rescue_timeout == 600.0
@@ -665,6 +665,68 @@ def test_adaptive_two_pass_worker_keeps_one_atomic_task_and_endpoint(
     assert records[0]["nvarc_empty_slots"] == ["attempt_1"]
 
 
+def test_adaptive_two_pass_worker_clamps_both_passes_to_task_budget(
+    tmp_path, monkeypatch
+):
+    task = {"train": [], "test": [{"input": [[3]]}]}
+    job = {
+        "task_id": "t",
+        "queries": [{"test_index": 0, "empty_slots": ["attempt_1"]}],
+        "priority": 1,
+    }
+    captured = {}
+
+    def fake_adaptive(_task_id, _task, _query_specs, *, args):
+        captured.update(
+            {
+                "first_timeout": args.adaptive_first_stage_timeout,
+                "second_timeout": args.adaptive_second_stage_timeout,
+                "stop_at_unix": args.stop_at_unix,
+                "task_budget_seconds": args.task_budget_seconds,
+            }
+        )
+        return [
+            {
+                "task_id": "t",
+                "test_index": 0,
+                "attempt_1": [[9]],
+                "attempt_2": None,
+                "audit": {
+                    "protocol_clean": True,
+                    "task_grouped": True,
+                    "shared_solver_across_test_inputs": True,
+                },
+            }
+        ]
+
+    monkeypatch.setattr(
+        runner.protocol,
+        "evaluate_adaptive_two_pass_task",
+        fake_adaptive,
+    )
+    monkeypatch.setattr(runner.time, "time", lambda: 1000.0)
+    args = SimpleNamespace(
+        airv_mode="adaptive_two_pass",
+        scratch_root=tmp_path,
+        base_url="http://original",
+        stage_timeout=900.0,
+        no_write_rescue_timeout=0.0,
+        task_budget_seconds=1200.0,
+        stop_at_unix=float("inf"),
+        adaptive_first_stage_timeout=900.0,
+        adaptive_second_stage_timeout=900.0,
+    )
+
+    runner._evaluate_job(job, {"t": task}, args, "http://worker")
+
+    assert captured == {
+        "first_timeout": 900.0,
+        "second_timeout": 300.0,
+        "stop_at_unix": 2200.0,
+        "task_budget_seconds": 1200.0,
+    }
+
+
 def test_adaptive_two_pass_cli_defaults_are_explicit(tmp_path, monkeypatch):
     monkeypatch.setattr(
         sys,
@@ -773,6 +835,30 @@ def test_resume_manifest_contains_only_label_free_inputs_and_settings(tmp_path):
     assert manifest["settings"]["opencode_sandbox"] is True
     assert manifest["selected_jobs"][0]["task_id"] == "t"
     assert manifest == changed_hidden_label
+
+    budget_args = SimpleNamespace(**vars(args), task_budget_seconds=1200.0)
+    budget_manifest = runner._resume_manifest(
+        budget_args,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    )
+    assert budget_manifest["settings"]["task_budget_seconds"] == 1200.0
+    assert budget_manifest != manifest
+
+    inline_args = SimpleNamespace(
+        **vars(args),
+        rlm_training_context=True,
+        rlm_inline_training_prompt=True,
+    )
+    inline_manifest = runner._resume_manifest(
+        inline_args,
+        challenges={"t": {"train": [], "test": [{"input": [[1]]}]}},
+        selected_jobs=manifest["selected_jobs"],
+        **kwargs,
+    )
+    assert inline_manifest["settings"]["rlm_inline_training_prompt"] is True
+    assert inline_manifest != manifest
 
     changed_ledger = SimpleNamespace(**vars(args), rlm_state_ledger=True)
     ledger_manifest = runner._resume_manifest(
@@ -1469,3 +1555,47 @@ def test_progressive2_cutoff_and_unclean_duplicate_fail_closed(tmp_path, monkeyp
     )
     assert runner.main() == 0
     assert called == []
+
+
+def test_task_budget_reserves_bounded_rescue_with_finite_scheduler(monkeypatch):
+    args = SimpleNamespace(stage_timeout=1200.0, no_write_rescue_timeout=float("inf"),
+                           task_budget_seconds=1200.0, stop_at_unix=2000.0)
+    monkeypatch.setattr(runner.time, "time", lambda: 1000.0)
+    bounded = runner._bounded_worker_args(args, "http://model")
+    assert bounded.task_budget_seconds == 990.0
+    assert bounded.no_write_rescue_timeout == 247.5
+    assert bounded.stage_timeout == 742.5
+    assert args.no_write_rescue_timeout == float("inf")
+
+
+def test_task_budget_applies_without_global_deadline_and_splits_stage_rescue(monkeypatch):
+    args = SimpleNamespace(
+        stage_timeout=900.0,
+        no_write_rescue_timeout=600.0,
+        task_budget_seconds=1200.0,
+        stop_at_unix=float("inf"),
+    )
+    bounded = runner._bounded_worker_args(args, "http://model")
+    assert bounded.task_budget_seconds == 1200.0
+    assert bounded.stage_timeout == 900.0
+    assert bounded.no_write_rescue_timeout == 300.0
+    assert bounded.stage_timeout + bounded.no_write_rescue_timeout <= 1200.0
+    assert bounded.scheduler_remaining_seconds_at_dispatch == float("inf")
+    assert args.stage_timeout == 900.0
+    assert args.no_write_rescue_timeout == 600.0
+
+
+def test_none_stage_timeout_for_no_task_timeout_is_normalized_before_clamping(monkeypatch):
+    args = SimpleNamespace(
+        stage_timeout=None,
+        no_task_timeout=True,
+        no_write_rescue_timeout=600.0,
+        task_budget_seconds=1200.0,
+        stop_at_unix=float("inf"),
+    )
+
+    bounded = runner._bounded_worker_args(args, "http://model")
+
+    assert bounded.stage_timeout == 900.0
+    assert bounded.no_write_rescue_timeout == 300.0
+    assert bounded.task_budget_seconds == 1200.0

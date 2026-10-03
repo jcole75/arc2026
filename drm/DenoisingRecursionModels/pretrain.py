@@ -245,6 +245,10 @@ class PretrainConfig(pydantic.BaseModel):
     # restarting from the fully masked prior.  Set arch inference steps to N
     # and passes=1 for an N-draft + N-refine compute-matched experiment.
     eval_drm_refinement_passes: int = 0
+    # Diagnostic bridge for cross-model candidate refinement.  The evaluation
+    # dataset must contain candidate grids rather than hidden ground truth;
+    # evaluate() rejects challenge-only datasets when this is enabled.
+    eval_drm_refinement_external_draft_from_labels: bool = False
     eval_drm_refinement_initial_mask_fraction: float = 0.25
     eval_drm_refinement_mask_mode: str = "random"
     # Run a separate frozen-model quality pass on the completed draft before
@@ -4540,6 +4544,13 @@ def _select_drm_refinement_mask(
     return selected
 
 
+def _external_refinement_draft_from_labels(labels: torch.Tensor) -> torch.Tensor:
+    """Convert candidate-dataset labels back into embeddable draft tokens."""
+    draft = labels.clone()
+    draft[draft == IGNORE_LABEL_ID] = 0
+    return draft
+
+
 def _scale_drm_refinement_timesteps(
     timesteps: Sequence[int],
     *,
@@ -4924,6 +4935,15 @@ def evaluate(
             "eval_drm_refinement_sampling_temperature must be finite and positive"
         )
     refinement_enabled = config.eval_drm_refinement_passes == 1
+    if config.eval_drm_refinement_external_draft_from_labels:
+        if not refinement_enabled:
+            raise ValueError(
+                "external DRM drafts require eval_drm_refinement_passes=1"
+            )
+        if not query_labels_available:
+            raise ValueError(
+                "external DRM drafts require an explicitly labeled candidate dataset"
+            )
     scheduled_noise_total_calls = (
         len(drm_timesteps) * (1 + int(config.eval_drm_refinement_passes))
         + int(config.eval_drm_refinement_score_pass)
@@ -5308,7 +5328,11 @@ def evaluate(
                             swd_incorrect_cell_count
                         )
                     if refinement_enabled:
-                        draft_predictions = preds["preds"].clone()
+                        draft_predictions = (
+                            _external_refinement_draft_from_labels(batch["labels"])
+                            if config.eval_drm_refinement_external_draft_from_labels
+                            else preds["preds"].clone()
+                        )
                         refinement_score_logits = preds["logits"]
                         refinement_quality_scores = preds.get(
                             "prism_quality_logits"

@@ -20,7 +20,7 @@ from rlvr_core import (
     DATA, INITIAL, INITIAL_SHA, MODEL, PYTHON, SETUP, controlled_stage_stops,
     digest, exact_score, load_capture, read_json, validate_data, write_json,
 )
-from rlvr_harness_reward import harness_reward, training_metrics
+from rlvr_harness_reward import harness_reward, task_training_metrics
 from rlvr_harness_contract import HARNESS_MODEL_ID, vllm_identity_args
 
 
@@ -61,6 +61,7 @@ def environment(source: Path, seed=20260919):
         ARC_RLVR_SETUP=str(SETUP),
         PYTHONUNBUFFERED="1",
         PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True",
+        PYTORCH_ALLOC_CONF="expandable_segments:True",
     )
     return env
 
@@ -127,7 +128,7 @@ def episode_command(folder, task_id, source, port, seconds):
         "--autonomous-artifact-contract", "--solver-tool-first",
         "--repeated-observation-guard", "--max-unmodified-solver-steps", "6",
         "--no-write-rescue-timeout", "inf", "--no-write-rescue-variant", "xhigh",
-        "--no-write-rescue-max-steps", "0", "--no-write-rescue-disable-thinking",
+        "--no-write-rescue-max-steps", "0",
         "--rlm-compaction-policy", "qwen27_nonthinking_matched",
         "--challenges", str(folder / "challenges.json"),
         "--nvarc-submission", str(folder / "baseline.json"),
@@ -176,9 +177,7 @@ def run_episode(folder, task_id, task, sibling, seed, seconds, source):
         if not any(request["tool_count"] for request in requests):
             raise ValueError("not a native tool-bearing rollout")
         records = read_json(folder / "records.json").get("records") or []
-        if len(records) != 1 or records[0].get("task_id") != task_id:
-            raise ValueError("episode does not contain exactly one matching task record")
-        metrics = training_metrics(records[0], len(task["train"]))
+        metrics = task_training_metrics(records, task_id, task, selected)
         episode = {
             "valid": True,
             "episode_id": folder.name,

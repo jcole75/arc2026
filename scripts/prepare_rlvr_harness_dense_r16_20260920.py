@@ -25,6 +25,7 @@ RLVR_FILES = (
     "run_rlvr_harness_adaptation_20260919.py",
     "orchestrate_rlvr_harness_adaptation_20260919.py",
     "rlvr_harness_adaptation_update.py",
+    "rlvr_training_kernels.py",
     "rlvr_harness_contract.py",
     "rlvr_harness_reward.py",
     "rlvr_harness_capture.py",

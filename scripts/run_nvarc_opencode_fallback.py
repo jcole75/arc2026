@@ -40,6 +40,7 @@ from src.modules.nvarc_opencode_ensemble import (  # noqa: E402
     summarize_slot_report,
     transform_task_for_view,
     validate_airv_view_records,
+    validate_slot_report,
     visible_task_cost,
 )
 
@@ -206,6 +207,23 @@ def load_task_panel(
     return normalized, provenance
 
 
+def _evaluate_with_repl_cleanup(evaluator, task_id, task, query_specs, *, args):
+    """Retain the REPL across stages, then release this task's exact workspaces."""
+    try:
+        return evaluator(task_id, task, query_specs, args=args)
+    finally:
+        from arc_training_repl import cleanup_server
+
+        root = getattr(args, "scratch_root", None)
+        if root is not None:
+            root = Path(root)
+            roots = [root]
+            if getattr(args, "airv_mode", None) == "adaptive_two_pass":
+                roots.extend(root / "adaptive_two_pass" / phase for phase in ("first", "second"))
+            for task_root in roots:
+                cleanup_server(task_root / f"scratch_{task_id}")
+
+
 def _evaluate_job(
     job: dict[str, Any],
     challenges: dict[str, Any],
@@ -214,11 +232,42 @@ def _evaluate_job(
 ) -> list[dict[str, Any]]:
     task_id = str(job["task_id"])
     query_specs = list(job.get("queries") or [])
+    if float(getattr(args, "stop_at_unix", float("inf"))) - time.time() <= 10.0:
+        return [{"task_id": task_id, "task_group_id": task_id,
+                 "test_index": int(spec["test_index"]), "attempt_1": None, "attempt_2": None,
+                 "source_written": False, "training_ok_final": False,
+                 "execution_status": "not_started_deadline_exhausted", "error": None,
+                 "stages": [], "fallback_priority": int(job["priority"]),
+                 "nvarc_empty_slots": list(spec.get("empty_slots") or []), "endpoint": endpoint}
+                for spec in query_specs]
     needs_two_candidates = any(set(spec.get("empty_slots") or []) == {"attempt_1", "attempt_2"} for spec in query_specs)
     if args.airv_mode == "adaptive_two_pass":
-        worker_args = copy.copy(args)
-        worker_args.base_url = endpoint
-        records = protocol.evaluate_adaptive_two_pass_task(
+        # The adaptive protocol owns two nested passes.  Give it the same
+        # bounded clone as the single/AIRV paths so its first pass cannot run
+        # past the scheduler or per-task envelope before the second pass sees
+        # the remaining time.
+        worker_args = _bounded_worker_args(args, endpoint)
+        remaining = float(
+            getattr(worker_args, "scheduler_remaining_seconds_at_dispatch", float("inf"))
+        )
+        task_budget = float(getattr(worker_args, "task_budget_seconds", 0.0) or 0.0)
+        if task_budget > 0:
+            remaining = min(remaining, task_budget)
+        first_timeout = min(
+            max(1.0, float(getattr(args, "adaptive_first_stage_timeout", 900.0))),
+            float(getattr(worker_args, "stage_timeout", float("inf"))),
+            remaining,
+        )
+        second_timeout = min(
+            max(1.0, float(getattr(args, "adaptive_second_stage_timeout", 900.0))),
+            max(1.0, remaining - first_timeout),
+        )
+        worker_args.adaptive_first_stage_timeout = first_timeout
+        worker_args.adaptive_second_stage_timeout = second_timeout
+        if math.isfinite(remaining):
+            worker_args.stop_at_unix = time.time() + remaining
+        records = _evaluate_with_repl_cleanup(
+            protocol.evaluate_adaptive_two_pass_task,
             task_id,
             challenges[task_id],
             query_specs,
@@ -237,7 +286,7 @@ def _evaluate_job(
             if bool(getattr(args, "single_code_only", False)) or not needs_two_candidates
             else protocol.evaluate_task
         )
-        records = evaluator(task_id, challenges[task_id], query_specs, args=worker_args)
+        records = _evaluate_with_repl_cleanup(evaluator, task_id, challenges[task_id], query_specs, args=worker_args)
         _validated, validation_errors = validate_airv_view_records(task_id, query_specs, records)
         if validation_errors:
             records = [
@@ -271,8 +320,8 @@ def _evaluate_job(
             view_args.scratch_root = args.scratch_root / "airv_views" / task_id / view
             transformed_task = transform_task_for_view(challenges[task_id], view)
             try:
-                records_by_view[view] = protocol.evaluate_code_only_task(
-                    task_id, transformed_task, query_specs, args=view_args
+                records_by_view[view] = _evaluate_with_repl_cleanup(
+                    protocol.evaluate_code_only_task, task_id, transformed_task, query_specs, args=view_args
                 )
             except Exception as exc:
                 records_by_view[view] = [
@@ -313,28 +362,61 @@ def _bounded_worker_args(args: argparse.Namespace, endpoint: str) -> argparse.Na
     its complete solver plus no-write-rescue envelope, leaving the outer
     notebook watchdog to kill it before the task-level checkpoint was written.
     Keep a small publication allowance, bound the main stage to what remains,
-    and run the optional rescue only when its full configured envelope fits.
+    and reserve part of that same envelope for an optional no-write rescue.
     """
 
     worker_args = copy.copy(args)
     worker_args.base_url = endpoint
     stop_at = float(getattr(args, "stop_at_unix", float("inf")))
-    if not math.isfinite(stop_at):
-        return worker_args
-
-    publication_allowance = 10.0
-    remaining = max(1.0, stop_at - time.time() - publication_allowance)
-    configured_stage = max(1.0, float(getattr(args, "stage_timeout", 1.0)))
+    if math.isfinite(stop_at):
+        publication_allowance = 10.0
+        remaining = max(0.0, stop_at - time.time() - publication_allowance)
+    else:
+        # A per-task budget still applies when the outer scheduler has no
+        # deadline.  The previous early return made --task-budget-seconds a
+        # no-op for this common single-task configuration.
+        remaining = float("inf")
+    raw_stage_timeout = getattr(
+        args,
+        "stage_timeout",
+        float("inf") if getattr(args, "no_task_timeout", False) else 1.0,
+    )
+    # Older embedded callers represented --no-task-timeout as None before the
+    # CLI normalized it to infinity.  Preserve that meaning while still
+    # allowing a finite task budget or shared stop to clamp the worker.
+    if raw_stage_timeout is None:
+        raw_stage_timeout = float("inf") if getattr(args, "no_task_timeout", False) else 1.0
+    configured_stage = max(1.0, float(raw_stage_timeout))
     configured_rescue = max(
         0.0,
         float(getattr(args, "no_write_rescue_timeout", 0.0) or 0.0),
     )
-    worker_args.stage_timeout = min(configured_stage, remaining)
-    worker_args.no_write_rescue_timeout = (
-        configured_rescue
-        if configured_stage + configured_rescue <= remaining
-        else 0.0
-    )
+    # Preserve the user's ceiling separately from the initial reservation.
+    # A code-only task with an enclosing deadline can reclaim unused primary
+    # time after an early stop; other evaluator paths retain the static cap.
+    worker_args.configured_no_write_rescue_timeout = configured_rescue
+    task_budget = float(getattr(args, "task_budget_seconds", 0.0) or 0.0)
+    effective_budget = min(task_budget, remaining) if task_budget > 0 else remaining
+    if task_budget > 0:
+        worker_args.configured_task_budget_seconds = task_budget
+        worker_args.task_budget_seconds = effective_budget
+    if math.isfinite(effective_budget):
+        # The prior stage-first clamp consumed the whole shared window when
+        # --no-task-timeout selected an infinite primary stage.  Every no-write
+        # rescue then received zero seconds, even after an early unchanged-code
+        # stop.  Keep at least three quarters for the primary; a finite rescue
+        # receives at most its configured timeout and stays inside the same
+        # task and notebook deadlines.
+        rescue_reserve = min(configured_rescue, effective_budget / 4.0)
+        worker_args.stage_timeout = min(
+            configured_stage, max(0.0, effective_budget - rescue_reserve)
+        )
+        worker_args.no_write_rescue_timeout = min(
+            configured_rescue, max(0.0, effective_budget - worker_args.stage_timeout)
+        )
+    else:
+        worker_args.stage_timeout = configured_stage
+        worker_args.no_write_rescue_timeout = configured_rescue
     worker_args.scheduler_remaining_seconds_at_dispatch = remaining
     worker_args.scheduler_deadline_clamped = (
         worker_args.stage_timeout < configured_stage
@@ -360,7 +442,9 @@ def _evaluate_progressive_view(
     repair_variant = getattr(args, "progressive_repair_opencode_variant", None)
     view_args.opencode_variant = repair_variant if view == "rot90" and repair_variant else args.opencode_variant
     transformed_task = transform_task_for_view(challenges[task_id], view)
-    rows = protocol.evaluate_code_only_task(task_id, transformed_task, query_specs, args=view_args)
+    rows = _evaluate_with_repl_cleanup(
+        protocol.evaluate_code_only_task, task_id, transformed_task, query_specs, args=view_args
+    )
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
@@ -791,6 +875,10 @@ def _resume_manifest(
                if getattr(args, "rlm_training_context", False) else {}),
             **({"rlm_helper_max_tokens": protocol.rlm_helper_max_tokens(args)}
                if getattr(args, "rlm_training_context", False) else {}),
+            "rlm_inline_training_prompt": bool(
+                getattr(args, "rlm_inline_training_prompt", False)
+            ),
+            "rlm_inline_training_boards_only": bool(getattr(args, "rlm_inline_training_boards_only", False)),
             **protocol.early_source_prompt_identity(args),
         **({'passive_candidate_prompt': True} if getattr(args, 'passive_candidate_prompt', False) else {}),
         **({'passive_candidate_capture': {
@@ -820,6 +908,7 @@ def _resume_manifest(
             "output_limit": args.output_limit,
             "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
             "no_task_timeout": bool(getattr(args, "no_task_timeout", False)),
+            "task_budget_seconds": getattr(args, "task_budget_seconds", None),
             "max_agent_steps": int(getattr(args, "max_agent_steps", 0)),
             "max_unmodified_solver_steps": int(getattr(args, "max_unmodified_solver_steps", 0)),
             "recovery_timeout": args.recovery_timeout,
@@ -1293,6 +1382,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stage-timeout", type=float, default=3600)
     parser.add_argument("--no-task-timeout", action="store_true",
                         help="Disable root analysis and delivery wall-clock deadlines (single-code-only).")
+    parser.add_argument(
+        "--task-budget-seconds",
+        type=float,
+        default=None,
+        help="Optional total wall-clock budget for each admitted task, including rescue and repair stages.",
+    )
     parser.add_argument("--passive-candidate-prompt", action="store_true")
     parser.add_argument("--passive-candidate-cutoff-unix", type=float)
     parser.add_argument("--passive-candidate-workers", type=int)
@@ -1358,6 +1453,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-write-rescue-variant", default="xhigh")
     parser.add_argument("--no-write-rescue-max-steps", type=int, default=8)
     parser.add_argument("--no-write-rescue-disable-thinking", action="store_true")
+    parser.add_argument("--rescue-capture-first-candidate", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument(
         "--terminal-artifact-recovery",
         action="store_true",
@@ -1469,6 +1565,13 @@ def parse_args() -> argparse.Namespace:
                         help='Provide persistent training-only Python inspection via arc_training_repl.py')
     parser.add_argument('--rlm-training-context', action='store_true',
                         help='Externalize training context in the REPL and enable two bounded depth-one model helper calls')
+    parser.add_argument('--rlm-inline-training-prompt', action='store_true',
+                        help=('With RLM, also place the compact training pairs in the initial root prompt '
+                              'to avoid discovery turns that only re-read the training fixture.'))
+    from arc_second_answer import options as second_answer_options
+    second_answer_options(parser)
+    parser.add_argument('--rlm-inline-training-boards-only', action='store_true',
+                        help='Include complete training boards without changing any RLM instructions.')
     parser.add_argument('--rlm-native-repl-tool', action='store_true',
                         help='Expose the persistent training-only Python REPL as a native OpenCode tool; requires offline tool dependencies')
     parser.add_argument('--rlm-native-repl-prompt', choices=('append', 'direct'), default='append',
@@ -1620,6 +1723,22 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if args.early_runnable_hypothesis and not args.autonomous_artifact_contract:
         parser.error('--early-runnable-hypothesis requires --autonomous-artifact-contract')
+    if args.rlm_inline_training_prompt and not args.rlm_training_context:
+        parser.error('--rlm-inline-training-prompt requires --rlm-training-context')
+    if args.rlm_inline_training_prompt and not args.prompt_only_test_inputs:
+        parser.error('--rlm-inline-training-prompt requires --prompt-only-test-inputs')
+    if args.rlm_inline_training_boards_only and (
+        not args.rlm_training_context or not args.prompt_only_test_inputs or args.rlm_inline_training_prompt
+    ):
+        parser.error('--rlm-inline-training-boards-only requires RLM prompt-only queries and excludes --rlm-inline-training-prompt')
+    if args.second_answer_phase and args.second_answer_max_seconds > 0 and (
+        not args.single_code_only or args.airv_mode != 'single'
+        or not args.prompt_only_test_inputs or not args.opencode_sandbox
+        or not args.disable_direct_candidates or not args.disable_runtime_recovery
+    ):
+        parser.error('--second-answer-phase requires single code-only mode, sandboxed prompt-only queries, and disabled direct/runtime recovery')
+    from arc_second_answer import configuration as second_answer_configuration
+    second_answer_configuration(args)
     return args
 
 
@@ -1668,6 +1787,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         if not args.single_code_only or args.deadline_seconds > 0:
             raise SystemExit("--no-task-timeout requires --single-code-only and --deadline-seconds 0")
         args.stage_timeout = float("inf")
+    if args.task_budget_seconds is not None and (
+        not math.isfinite(args.task_budget_seconds) or args.task_budget_seconds < 60
+    ):
+        raise SystemExit("--task-budget-seconds must be finite and at least 60 seconds")
     passive_options = (args.passive_candidate_workers, args.passive_candidate_max_events,
                        args.passive_candidate_verifier_timeout, args.passive_candidate_cutoff_unix)
     if any(option is not None for option in passive_options):
@@ -1826,11 +1949,21 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             challenges,
             occurrence_counts=occurrence_counts,
         )
+    try:
+        validate_slot_report(
+            slot_report,
+            challenges,
+            baseline_submission=nvarc_submission,
+        )
+    except ValueError as exc:
+        source = "frozen" if args.slot_report is not None else "generated"
+        raise SystemExit(f"invalid {source} NVARC slot report: {exc}") from exc
     slot_summary = summarize_slot_report(slot_report)
     jobs = build_opencode_jobs(
         slot_report,
         challenges,
         allowed_task_ids=allowed_task_ids,
+        baseline_submission=nvarc_submission,
     )
     explicit_task_ids = None
     args.job_order_manifest_receipt = None
@@ -1951,6 +2084,10 @@ def main() -> int:  # noqa: PLR0912, PLR0915
            if getattr(args, "rlm_training_context", False) else {}),
         **({"rlm_helper_max_tokens": protocol.rlm_helper_max_tokens(args)}
            if getattr(args, "rlm_training_context", False) else {}),
+        "rlm_inline_training_prompt": bool(
+            getattr(args, "rlm_inline_training_prompt", False)
+        ),
+        "rlm_inline_training_boards_only": bool(getattr(args, "rlm_inline_training_boards_only", False)),
         **protocol.early_source_prompt_identity(args),
         **({'passive_candidate_prompt': True} if getattr(args, 'passive_candidate_prompt', False) else {}),
         **({'passive_candidate_capture': {
@@ -1963,6 +2100,7 @@ def main() -> int:  # noqa: PLR0912, PLR0915
         "output_limit": args.output_limit,
         "stage_timeout": None if getattr(args, "no_task_timeout", False) else args.stage_timeout,
         "no_task_timeout": bool(getattr(args, "no_task_timeout", False)),
+        "task_budget_seconds": getattr(args, "task_budget_seconds", None),
         "code_delivery_reserve_seconds": args.code_delivery_reserve_seconds,
         "disable_runtime_recovery": args.disable_runtime_recovery,
         "disable_direct_candidates": args.disable_direct_candidates,

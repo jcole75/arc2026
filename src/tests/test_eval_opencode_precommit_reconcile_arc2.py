@@ -1887,6 +1887,205 @@ def test_code_only_no_write_rescue_resumes_session_with_bounded_override(
     assert records[0]["attempt_1"] == [[3]]
 
 
+def test_code_only_task_budget_overrides_unbounded_primary_stage(
+    tmp_path,
+    monkeypatch,
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        opencode_variant="xhigh",
+        context_size=65536,
+        output_limit=32768,
+        stage_timeout=float("inf"),
+        no_task_timeout=True,
+        task_budget_seconds=120,
+        stop_on_training_pass=True,
+        no_write_rescue_timeout=float("inf"),
+        no_write_rescue_variant="xhigh",
+        no_write_rescue_max_steps=0,
+        recovery_timeout=0,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    stage_calls = []
+
+    def fake_run_stage(scratch_dir, *, name, args, timeout_s=None, **kwargs):
+        stage_calls.append((name, timeout_s, args.no_task_timeout, args.stage_timeout))
+        (scratch_dir / "solver.py").write_text("def transform(grid):\n    return [[3]]\n")
+        return {
+            "name": name,
+            "session_id": "session-1",
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        }
+
+    monkeypatch.setattr(module, "run_stage", fake_run_stage)
+    monkeypatch.setattr(
+        module,
+        "execute_task_solver",
+        lambda *_args, **_kwargs: {
+            "candidates": [[[3]]],
+            "training_ok": True,
+            "error": None,
+        },
+    )
+
+    records = module.evaluate_code_only_task(
+        "abc",
+        task,
+        [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}],
+        args=args,
+    )
+
+    assert stage_calls == [("solver", 120, False, 120)]
+    assert records[0]["settings"]["task_budget_seconds"] == 120
+    assert records[0]["settings"]["stage_timeout"] == 120
+    assert records[0]["attempt_1"] == [[3]]
+
+
+def test_code_only_host_verifier_receives_outer_scheduler_deadline(
+    tmp_path,
+    monkeypatch,
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        opencode_variant="xhigh",
+        context_size=65536,
+        output_limit=32768,
+        stage_timeout=120,
+        no_task_timeout=False,
+        task_budget_seconds=120,
+        stop_at_unix=2000.0,
+        stop_on_training_pass=True,
+        no_write_rescue_timeout=0,
+        recovery_timeout=0,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    verifier_kwargs = []
+
+    def fake_run_stage(scratch_dir, *, name, args, timeout_s=None, **kwargs):
+        (scratch_dir / "solver.py").write_text("def transform(grid):\n    return [[3]]\n")
+        return {
+            "name": name,
+            "session_id": "session-1",
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {},
+        }
+
+    def fake_execute(*_args, **kwargs):
+        verifier_kwargs.append(kwargs)
+        return {"candidates": [[[3]]], "training_ok": True, "error": None}
+
+    monkeypatch.setattr(module, "run_stage", fake_run_stage)
+    monkeypatch.setattr(module, "execute_task_solver", fake_execute)
+    records = module.evaluate_code_only_task(
+        "deadline",
+        task,
+        [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}],
+        args=args,
+    )
+    assert records[0]["attempt_1"] == [[3]]
+    assert verifier_kwargs
+    assert all(kwargs["deadline_unix"] == 2000.0 for kwargs in verifier_kwargs)
+
+
+def test_code_only_task_budget_is_shared_by_rescue_and_repair(
+    tmp_path,
+    monkeypatch,
+):
+    module = sys.modules["eval_opencode_precommit_reconcile_arc2"]
+    task = {"train": [{"input": [[0]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+    args = SimpleNamespace(
+        scratch_root=tmp_path,
+        base_url="http://127.0.0.1:8085",
+        model_id="qwen",
+        opencode_variant="xhigh",
+        context_size=65536,
+        output_limit=32768,
+        stage_timeout=float("inf"),
+        no_task_timeout=True,
+        task_budget_seconds=120,
+        stop_on_training_pass=True,
+        no_write_rescue_timeout=float("inf"),
+        no_write_rescue_variant="xhigh",
+        no_write_rescue_max_steps=0,
+        no_write_rescue_disable_thinking=True,
+        recovery_timeout=0,
+        opencode_bin="opencode",
+        bwrap_bin="bwrap",
+        opencode_sandbox=False,
+    )
+    now = [1000.0]
+    stage_calls = []
+
+    def fake_run_stage(scratch_dir, *, name, args, timeout_s=None, **kwargs):
+        stage_calls.append((name, timeout_s))
+        if name == "solver":
+            now[0] += 40
+            first_candidate = {}
+        elif name == "no_write_rescue":
+            now[0] += 30
+            (scratch_dir / "solver.py").write_text("def transform(grid):\n    return [[3]]\n")
+            first_candidate = {
+                "captured": True,
+                "training_passed": False,
+                "source_sha256": "candidate-sha",
+            }
+        else:
+            (scratch_dir / "solver.py").write_text("def transform(grid):\n    return [[4]]\n")
+            first_candidate = {}
+        return {
+            "name": name,
+            "session_id": "session-1",
+            "content": "",
+            "reasoning": "",
+            "tool_trace": [],
+            "model_result": {"first_candidate_stop": first_candidate},
+        }
+
+    monkeypatch.setattr(module.time, "time", lambda: now[0])
+    monkeypatch.setattr(module, "run_stage", fake_run_stage)
+    monkeypatch.setattr(
+        module,
+        "execute_task_solver",
+        lambda *_args, **_kwargs: {
+            "candidates": [[[4]]],
+            "training_ok": True,
+            "error": None,
+        },
+    )
+
+    records = module.evaluate_code_only_task(
+        "abc",
+        task,
+        [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}],
+        args=args,
+    )
+
+    assert stage_calls == [
+        ("solver", 120),
+        ("no_write_rescue", 70),
+        ("first_candidate_thinking_repair", 40),
+    ]
+    assert records[0]["settings"]["task_budget_seconds"] == 120
+    assert records[0]["attempt_1"] == [[4]]
+
+
 def test_code_only_terminal_artifact_recovery_resumes_normal_stub_without_caps(
     tmp_path,
     monkeypatch,
@@ -3236,6 +3435,7 @@ def test_reserved_delivery_uses_native_tools_and_reuses_session(tmp_path, monkey
     assert captured["stop_path"] is None
     assert captured["stop_on_training_pass"] is True
     assert captured["variant"] == "xhigh"
+    assert captured["max_unmodified_solver_steps_override"] == 0
     assert stage["session_id"] == "analysis-session"
 
 

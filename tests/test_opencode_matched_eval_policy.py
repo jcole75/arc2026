@@ -80,6 +80,18 @@ def test_rlm_arm_matches_current_uncapped_reference_flags():
     assert "--structured-synthesis-prompt" not in command
 
 
+def test_rlm_arm_can_add_an_explicit_total_task_budget():
+    command = _command("rlm", _plan(per_task_budget_seconds=1200))
+    assert _value(command, "--task-budget-seconds") == "1200.0"
+    assert "--no-task-timeout" in command
+
+
+@pytest.mark.parametrize("value", [True, 0, 59, 3601, float("inf")])
+def test_builder_rejects_invalid_total_task_budget(value):
+    with pytest.raises(ValueError, match="per_task_budget_seconds"):
+        _command("rlm", _plan(per_task_budget_seconds=value))
+
+
 @pytest.mark.parametrize(
     ("update", "message"),
     [

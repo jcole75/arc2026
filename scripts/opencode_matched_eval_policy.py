@@ -48,7 +48,10 @@ def _validate_plan(plan: Mapping[str, object]) -> None:
     _require_int(plan, "root_context_size", _ROOT_CONTEXT)
     _require_int(plan, "root_output_limit", _ROOT_OUTPUT)
     _require_int(plan, "concurrency", _CONCURRENCY)
-    _require_int(plan, "seed", _PUBLIC_SEED)
+    expected_seed = plan.get("frozen_public_seed", _PUBLIC_SEED)
+    if type(expected_seed) is not int:
+        raise ValueError("public comparison requires an integer frozen_public_seed")
+    _require_int(plan, "seed", expected_seed)
     capture_port = plan.get("capture_port")
     if type(capture_port) is not int or not 1024 <= capture_port <= 65535:
         raise ValueError("public comparison requires a valid integer capture_port")
@@ -59,6 +62,11 @@ def _validate_plan(plan: Mapping[str, object]) -> None:
     for key in ("run_deadline", "root_task_deadline"):
         if plan.get(key) is not None:
             raise ValueError(f"public comparison requires plan.{key}=null")
+    task_budget = plan.get("per_task_budget_seconds")
+    if task_budget is not None and (
+        type(task_budget) not in (int, float) or not 60 <= float(task_budget) <= 3600
+    ):
+        raise ValueError("public comparison per_task_budget_seconds must be between 60 and 3600")
     if plan.get("query_outputs_on_remote") not in (None, False):
         raise ValueError("public comparison must keep query outputs off the remote solver")
     if plan.get("shared_task_slots") is not None or plan.get("shared_capture_ports") is not None:
@@ -183,15 +191,19 @@ def _original_argv() -> list[str]:
     ]
 
 
-def _rlm_argv() -> list[str]:
+def _rlm_argv(plan: Mapping[str, object]) -> list[str]:
     """The current uncapped RLM reference policy used by the paired runner."""
-    return [
+    result = [
         "--disable-runtime-recovery",
         "--disable-direct-candidates",
         "--rlm-training-context",
         "--no-task-timeout",
         "--stop-on-training-pass",
     ]
+    task_budget = plan.get("per_task_budget_seconds")
+    if task_budget is not None:
+        result.extend(["--task-budget-seconds", str(float(task_budget))])
+    return result
 
 
 def build_generation_command(
@@ -212,7 +224,7 @@ def build_generation_command(
     folder_path = Path(folder)
     bundle_path = Path(bundle)
     run = _common_argv(plan, folder_path, bundle_path)
-    run.extend(_original_argv() if policy == "original" else _rlm_argv())
+    run.extend(_original_argv() if policy == "original" else _rlm_argv(plan))
     return run
 
 

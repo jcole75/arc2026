@@ -48,7 +48,9 @@ def test_observer_recovers_after_long_remote_outage(tmp_path, monkeypatch):
     observer.main()
 
     local = tmp_path / 'eval_out' / run_id
-    assert len(calls) == 12
+    # One final mirror after the inactive terminal observation closes the race
+    # between the top-level TERMINAL marker and the wrapper's final receipts.
+    assert len(calls) == 13
     assert not (local / 'OBSERVER_WARNING.json').exists()
     terminal = json.loads((local / 'OBSERVER_TERMINAL.json').read_text())
     assert terminal['terminal'] is True
@@ -78,6 +80,6 @@ def test_inactive_unit_does_not_end_observer_before_terminal_mirror(tmp_path, mo
     observer.main()
 
     local = tmp_path / 'eval_out' / run_id
-    assert len(calls) == 2
+    assert len(calls) == 3
     assert (local / 'OBSERVER_WAITING_FOR_TERMINAL.json').is_file()
     assert json.loads((local / 'OBSERVER_TERMINAL.json').read_text())['terminal'] is True

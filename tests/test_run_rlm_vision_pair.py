@@ -62,6 +62,11 @@ def test_unused_tool_pruning_is_opt_in_and_preserves_other_policy(tmp_path):
     ]
     with pytest.raises(ValueError, match='prune_unused_opencode_tools'):
         _append_prompt_treatment_flags(argv.copy(), {'prune_unused_opencode_tools': 'true'})
+    assert _append_prompt_treatment_flags(argv.copy(), {'rlm_inline_training_prompt': True}) == [
+        'python3', '--rlm-inline-training-prompt', '--detailed-training-feedback', '--concurrency', '15'
+    ]
+    with pytest.raises(ValueError, match='rlm_inline_training_prompt'):
+        _append_prompt_treatment_flags(argv.copy(), {'rlm_inline_training_prompt': 'true'})
 
     config = {'agent': {'build': {'prompt': 'fixed ARC system prompt'}},
               'permission': {'*': 'allow', 'webfetch': 'deny', 'task': 'allow', 'glob': 'allow'}}
@@ -264,8 +269,26 @@ def test_visible_size_order_changes_only_runner_job_order(tmp_path):
     treatment = dict(plan, job_order='visible-sjf')
     command = generation_command(treatment, treatment['arms'][0], tmp_path / 'arm', bundle)
     assert command == baseline + ['--job-order', 'visible-sjf']
-    with pytest.raises(ValueError, match='must use visible-sjf'):
+    with pytest.raises(ValueError, match='must use visible-sjf or explicit'):
         generation_command(dict(plan, job_order='random'), plan['arms'][0],
+                           tmp_path / 'arm', bundle)
+
+
+def test_explicit_order_replaces_default_and_forwards_manifest(tmp_path):
+    from run_rlm_vision_pair import generation_command
+
+    plan = _runnable_hypothesis_command_plan()
+    plan.update(job_order='explicit', job_order_manifest='task_order_manifest.json')
+    bundle = tmp_path / 'bundle'
+    command = generation_command(plan, plan['arms'][0], tmp_path / 'arm', bundle)
+    assert command.count('--job-order') == 1
+    index = command.index('--job-order')
+    assert command[index:index + 2] == ['--job-order', 'explicit']
+    assert command[-2:] == [
+        '--job-order-manifest', str(bundle / 'task_order_manifest.json')
+    ]
+    with pytest.raises(ValueError, match='frozen task-order manifest'):
+        generation_command(dict(plan, job_order_manifest='other.json'), plan['arms'][0],
                            tmp_path / 'arm', bundle)
 
 

@@ -8,6 +8,7 @@ import copy
 from datetime import timedelta, timezone
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,13 @@ DEFAULT_UNSLOTH_UTILITY_DOCKER_IMAGE = (
     "320043e14c68293f1c946585b9257123385205a58af4b94b17d31868cae4e868"
 )
 KAGGLE_CMD = [sys.executable, "-m", "kaggle"]
+_KAGGLE_CODE_URL_RE = re.compile(
+    r"https?://(?:www\.)?kaggle\.com/code/"
+    r"(?P<owner>[A-Za-z0-9][A-Za-z0-9_-]*)/"
+    r"(?P<slug>[A-Za-z0-9][A-Za-z0-9_-]*)"
+    r"(?=$|[\s/?#.,;:!)]|\x1b)",
+    re.IGNORECASE,
+)
 
 
 def _fetch_gpu_quota_snapshot() -> dict[str, float | str | None]:
@@ -86,6 +94,36 @@ def _fetch_gpu_quota_snapshot() -> dict[str, float | str | None]:
 
 def _run_kaggle(args: list[str], **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run([*KAGGLE_CMD, *args], **kwargs)
+
+
+def _resolve_pushed_kernel_id(
+    requested_kernel_id: str,
+    stdout: str | None,
+    stderr: str | None,
+) -> str:
+    """Resolve the id that Kaggle actually assigned after a successful push.
+
+    ``kernels push`` can accept a requested metadata id while deriving the
+    remote slug from the human-readable title.  The CLI then prints a
+    ``/code/<owner>/<slug>`` URL, but a later pull of the requested id fails.
+    Prefer a URL on the success line, fall back to any code URL in the output,
+    and retain the requested id for older/noisy CLI versions that print none.
+    """
+    output = f"{stdout or ''}\n{stderr or ''}"
+    successful_lines = [
+        line for line in output.splitlines() if "successfully pushed" in line.lower()
+    ]
+    for line in reversed(successful_lines):
+        matches = list(_KAGGLE_CODE_URL_RE.finditer(line))
+        if matches:
+            match = matches[-1]
+            return f"{match.group('owner')}/{match.group('slug')}"
+
+    matches = list(_KAGGLE_CODE_URL_RE.finditer(output))
+    if matches:
+        match = matches[-1]
+        return f"{match.group('owner')}/{match.group('slug')}"
+    return requested_kernel_id
 
 
 def _ensure_kaggle_module_cli() -> bool:
@@ -189,14 +227,25 @@ def _verify_remote_kernel_bundle(  # noqa: PLR0912
     bundle_path: Path,
     remote_metadata: dict,
     remote_notebook_accelerator: str | None,
+    *,
+    expected_kernel_id: str | None = None,
 ) -> list[str]:
-    """Return fail-closed post-push verification errors for the pulled kernel."""
+    """Return fail-closed post-push verification errors for the pulled kernel.
+
+    Kaggle may canonicalize the requested id from the pushed title.  When the
+    caller obtained that canonical id from the CLI's success URL, use it for
+    the identity check while retaining the exported metadata for every other
+    field.
+    """
     expected_metadata = json.loads((bundle_path / "kernel-metadata.json").read_text())
     errors: list[str] = []
     for key in ("id", "title", "language", "kernel_type"):
-        if remote_metadata.get(key) != expected_metadata.get(key):
+        expected_value = (
+            expected_kernel_id if key == "id" and expected_kernel_id is not None else expected_metadata.get(key)
+        )
+        if remote_metadata.get(key) != expected_value:
             errors.append(
-                f"{key}: expected {expected_metadata.get(key)!r}, "
+                f"{key}: expected {expected_value!r}, "
                 f"got {remote_metadata.get(key)!r}"
             )
     for key in ("is_private", "enable_internet", "enable_gpu", "enable_tpu"):
@@ -214,11 +263,15 @@ def _verify_remote_kernel_bundle(  # noqa: PLR0912
         observed = _metadata_sources(remote_metadata.get(key))
         if observed is None or sorted(observed) != sorted(expected or []):
             errors.append(f"{key}: expected {expected!r}, got {remote_metadata.get(key)!r}")
-    if remote_metadata.get("machine_shape") != expected_metadata.get("machine_shape"):
+    expected_shape = expected_metadata.get("machine_shape")
+    observed_shape = remote_metadata.get("machine_shape")
+    # Kaggle serializes a CPU notebook's absent machine shape as the string
+    # "None" on pull.  This exception must not weaken GPU shape checks.
+    cpu_shape_omitted = expected_shape is None and observed_shape in (None, "None")
+    if observed_shape != expected_shape and not cpu_shape_omitted:
         errors.append(
             "machine_shape: "
-            f"expected {expected_metadata.get('machine_shape')!r}, "
-            f"got {remote_metadata.get('machine_shape')!r}"
+            f"expected {expected_shape!r}, got {observed_shape!r}"
         )
 
     expected_docker = expected_metadata.get("docker_image")
@@ -488,9 +541,15 @@ def main() -> int:  # noqa: PLR0912
         print("❌ Kaggle reported a kernel push error even though the CLI exited successfully.")
         return 1
 
+    verification_kernel_id = _resolve_pushed_kernel_id(args.kernel_id, stdout, stderr)
+    if verification_kernel_id != args.kernel_id:
+        print(
+            "Kaggle returned canonical kernel id "
+            f"{verification_kernel_id}; using it for remote verification."
+        )
     try:
         remote_metadata, remote_notebook_accelerator = _pull_remote_kernel_metadata(
-            args.kernel_id
+            verification_kernel_id
         )
     except Exception as exc:
         print(f"❌ Could not verify pulled remote kernel after push: {exc}")
@@ -504,6 +563,7 @@ def main() -> int:  # noqa: PLR0912
         bundle_path,
         remote_metadata,
         remote_notebook_accelerator,
+        expected_kernel_id=verification_kernel_id,
     )
     if verification_errors:
         print("❌ Pulled remote kernel does not match the exact exported bundle:")

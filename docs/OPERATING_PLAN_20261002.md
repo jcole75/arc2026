@@ -77,14 +77,14 @@ under the same direct+KGMon fallback.
   `--stream-tokens-per-second 30`, skips launches that cannot reach 49,152 tokens). KGMon kernel: v1 still
   queued (4 h in queue, keeps its position), v2 cancelled, v3 (final code) pushed behind it. GH200: direct
   holdout30 at effort=high (same protocol) to see whether high buys more attempts per L4 hour.
-- 06:00 CDT: built the original-4B primary on the direct+KGMon machinery
+- 05:37 CDT: built the original-4B primary on the direct+KGMon machinery
   (`scripts/create_original4b_direct_kgmon_20261003.py` → `notebooks/arc2026-nvarc-orig4b-direct-kgmon-20261003.ipynb`):
   sorokin 4B, r=256 α=32, 128 training items, 1,200 s per task (our 32.36 recipe = public 33.89 recipe),
   direct fallback on whatever residual remains. Pushed as `jcole75/nvarc-original-4b-direct-kgmon-fallback` v1.
   Cancelled the KGMon v1/v3 queue entries and re-pushed KGMon as v4 with a 50-min visible clock so both
   canaries fit the 2 h/day L4 budget. Submission preference for today: original-4B notebook if its canary
   passes, else KGMon v4 if its canary passes, else resubmit v13.
-- 06:20 CDT: target-selection analysis (audit doc) showed the lowest-30% KGMon band holds only 2 of the 7
+- 05:45 CDT: target-selection analysis (audit doc) showed the lowest-30% KGMon band holds only 2 of the 7
   outputs direct fixes on holdout30; smallest-first ordering beats KGMon ordering at every budget. Both direct
   notebooks now admit every answered item and order targets holes-first, smallest-first. Re-pushed:
   `nvarc-original-4b-direct-kgmon-fallback` v2 (started running immediately) and `nvarc-direct-kgmon-fallback`

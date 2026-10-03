@@ -38,6 +38,7 @@
   };
   let arms = [], hidden = new Set(), legendKey = '', initialized = false, observedUnix = null;
   let showAllRecent = false, showAllLeaderboard = false;
+  let evaluations = [], trainingStatus = null;
   const finite = value => value !== null && value !== undefined && value !== '' &&
     Number.isFinite(Number(value)) ? Number(value) : null;
   const elapsed = arm => finite(arm.elapsed_seconds);
@@ -61,7 +62,47 @@
     if (arm.status==='budget_censored') return 'Finished · seal unverified';
     return escape(arm.status);
   };
+  function renderEvaluations() {
+    const current = evaluations.find(run => run.current) || evaluations[0];
+    const armScore = arm => (arm.comparison_eligible === false && !arm.score_valid) || arm.top2_hits == null ||
+      ['queued','starting_server','stopped','failed','invalid'].includes(arm.status)
+      ? '—' : `${arm.top2_hits}/${arm.query_count}`;
+    const armState = arm => arm.status==='complete' && arm.comparison_phase==='failed'
+      ? 'Finished · comparison check failed' : ({complete:'Finished', running:'Still running · provisional',
+      queued:'Queued', starting_server:'Starting / acceptance checks',
+      stopped:'Stopped · no accepted score', failed:'Failed', invalid:'Invalid comparison'}[arm.status] || arm.status);
+    const date = run => run.started_unix ? new Date(run.started_unix*1000).toLocaleString(undefined,
+      {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+    const link = (run,arm) => `<a href="#running-now-heading" data-result-arm="${escape(arm.arm)}">${escape(run.run_label)} · ${escape(arm.model_label)}</a>`;
+    byId('recent-results-explanation').textContent = 'Latest evaluations on the same public holdout30: 30 tasks, 50 test outputs. Scores count exact correct outputs. Finished and running arms are shown separately. Invalid comparisons do not establish whether RL helped.';
+    byId('recent-results-snapshot').innerHTML =
+      (trainingStatus ? `<div class="notice warn" style="flex-basis:100%"><strong>${escape(trainingStatus.title)}</strong><p>${escape(trainingStatus.explanation)}</p></div>` : '') +
+      current.arms.map(arm => `<div class="card"><strong>${link(current,arm)}</strong>`+
+        `<div class="snapshot-score">${armScore(arm)} correct outputs</div><p>${escape(armState(arm))}</p>`+
+        `<p>${arm.status==='complete'?`${duration(arm)} fully charged`:'Final score pending'}`+
+        `${arm.execution_coverage?.administrative_returned_outputs!=null?` · ${arm.execution_coverage.administrative_returned_outputs}/${arm.query_count} output receipts`:''}</p>`+
+        `${arm.adapter_effect_status==='PASS'&&arm.model_label==='RL checkpoint74'?'<p>Trained-weight activation check passed.</p>':''}</div>`).join('') +
+      `<p style="flex-basis:100%">${escape(current.conclusion)}${current.title.includes('checkpoint74')?` ${escape(current.run_label)} is the experiment number; checkpoint74 is the saved model being tested. The base is repeated with matching adapter-enabled serving settings.`:''}</p>`;
+    const shown=showAllRecent?evaluations:evaluations.slice(0,6);
+    byId('recent-results-toggle').hidden=evaluations.length<=6;
+    byId('recent-results-toggle').textContent=showAllRecent?'Show fewer experiments':`Show all ${evaluations.length} experiments`;
+    byId('recent-results-toggle').setAttribute('aria-expanded',String(showAllRecent));
+    byId('recent-results-table').innerHTML='<table class="recent-results-table"><thead><tr><th>Experiment</th><th>Models and exact scores</th><th>State / interpretation</th></tr></thead><tbody>'+
+      shown.map(run=>`<tr class="${run.current?'current-run':''}"><td><strong>${escape(run.run_label)} · ${escape(run.title)}</strong><span class="muted small" style="display:block">${escape(date(run))}</span></td>`+
+        `<td>${run.arms.map(arm=>`<p>${link(run,arm)}: <strong>${armScore(arm)}</strong> · ${escape(armState(arm))}</p>`).join('')}</td>`+
+        `<td>${escape(run.conclusion)}</td></tr>`).join('')+'</tbody></table>';
+    const completed=evaluations.find(run=>run.status==='complete'&&run.arms.every(arm=>arm.comparison_eligible===true));
+    byId('recent-leaderboard-heading').textContent='Latest completed comparison';
+    byId('recent-leaderboard-toggle').hidden=true;
+    byId('recent-leaderboard-table').innerHTML=completed?
+      `<p><strong>${escape(completed.run_label)} · ${escape(completed.title)}</strong>: `+
+      completed.arms.map(arm=>`${escape(arm.model_label)} <strong>${armScore(arm)}</strong> (${duration(arm)})`).join(' versus ')+
+      `.</p><p>${escape(completed.conclusion)}${completed.run_id!==current.run_id?' This earlier result is separate from the current matched comparison.':''}</p>`:
+      '<p>No completed, accepted matched comparison yet.</p>';
+    byId('recent-results-status').textContent=`Updated ${observedUnix?new Date(observedUnix*1000).toLocaleTimeString():'time unknown'}. Full task traces remain available through each model link. Public development panel, not an untouched final test.`;
+  }
   function renderResults() {
+    if (evaluations.length) {renderEvaluations();return;}
     // Recent work can legitimately move between fixed 30-task panels with
     // different numbers of test outputs.  Keep all panel-bound 30-task runs
     // visible, while ranking only the cohort matched to the current/newest run.
@@ -211,7 +252,7 @@
   function redraw(){if(typeof preserveRefreshViewport==='function')preserveRefreshViewport(render);else render();}
   byId('recent-results-toggle').addEventListener('click',()=>{showAllRecent=!showAllRecent;redraw();});
   byId('recent-leaderboard-toggle').addEventListener('click',()=>{showAllLeaderboard=!showAllLeaderboard;redraw();});
-  for (const id of ['recent-results-table','recent-leaderboard-table']) byId(id).addEventListener('click',event => {
+  for (const id of ['recent-results-snapshot','recent-results-table','recent-leaderboard-table']) byId(id).addEventListener('click',event => {
     const link=event.target.closest('[data-result-arm]');
     if (link && typeof selectQwen38Arm === 'function') selectQwen38Arm(link.dataset.resultArm);
   });
@@ -233,6 +274,8 @@
       const previous = new Map(arms.map(a => [a.arm,a.status]));
       const payload=await response.json();
       arms=payload.arms||[];
+      evaluations=payload.recent_evaluations||[];
+      trainingStatus=payload.training_status||null;
       observedUnix=payload.generated_unix;
       for (const arm of arms) if (arm.status === 'running' && previous.get(arm.arm) !== 'running') {
         hidden.delete(arm.arm);

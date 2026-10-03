@@ -3260,18 +3260,22 @@ def execute_task_solver(
         sandbox_network_mode=sandbox_network_mode,
         sandbox_python_bin=sandbox_python_bin,
     )
-    tests = _run_solver_command(
-        scratch_dir,
-        [python_bin, "tests.py"],
-        bwrap_bin=bwrap_bin,
-        sandbox=sandbox,
-        sandbox_network_mode=sandbox_network_mode,
-        proot_bin=proot_bin,
-        proot_lib_dir=proot_lib_dir,
-        sandbox_python_bin=sandbox_python_bin,
-        sandbox_python_prefix=sandbox_python_prefix,
-        timeout_s=stage_timeout(),
-    )
+    def bounded_command(command: list[str]) -> subprocess.CompletedProcess[str]:
+        try:
+            return _run_solver_command(
+                scratch_dir, command, bwrap_bin=bwrap_bin, sandbox=sandbox,
+                sandbox_network_mode=sandbox_network_mode, proot_bin=proot_bin,
+                proot_lib_dir=proot_lib_dir, sandbox_python_bin=sandbox_python_bin,
+                sandbox_python_prefix=sandbox_python_prefix, timeout_s=stage_timeout(),
+            )
+        except subprocess.TimeoutExpired:
+            # A generated solver that loops or runs out of its allotted time
+            # is a failed model artifact, not an infrastructure worker crash.
+            # Retain the task's stages and capture receipts for coverage/audit.
+            return subprocess.CompletedProcess(command, 124, '',
+                'Generated solver execution exceeded its allotted host time')
+
+    tests = bounded_command([python_bin, "tests.py"])
     if tests.returncode != 0:
         return {
             "candidates": None,
@@ -3302,18 +3306,7 @@ def execute_task_solver(
         "print('FINAL_SOLVER_OUTPUTS='+json.dumps(values,separators=(',',':')))\n"
         "print('FINAL_SOLVER_ERRORS='+json.dumps(errors,separators=(',',':')))\n"
     )
-    result = _run_solver_command(
-        scratch_dir,
-        [python_bin, "-c", runner],
-        bwrap_bin=bwrap_bin,
-        sandbox=sandbox,
-        sandbox_network_mode=sandbox_network_mode,
-        proot_bin=proot_bin,
-        proot_lib_dir=proot_lib_dir,
-        sandbox_python_bin=sandbox_python_bin,
-        sandbox_python_prefix=sandbox_python_prefix,
-        timeout_s=stage_timeout(),
-    )
+    result = bounded_command([python_bin, "-c", runner])
     candidates = None
     solver_errors: list[dict[str, Any]] = []
     for line in result.stdout.splitlines():
@@ -4037,6 +4030,11 @@ def _run_reserved_delivery_stage(
         host_fixture=host_fixture,
         stop_on_training_pass=True,
         variant=str(getattr(args, "opencode_variant", "xhigh") or "xhigh"),
+        # The normal solver stage uses the unchanged-stub watchdog to hand
+        # stalled analysis to this stage.  Delivery itself is that handoff:
+        # inheriting the same cap would terminate the continuation before it
+        # can write solver.py, defeating the reserved code budget.
+        max_unmodified_solver_steps_override=0,
     )
 
 
@@ -4079,6 +4077,53 @@ def prepare_task_snapshot_sink(task_id, task, scratch_dir, args):
     )
 
 
+def available_no_write_rescue_seconds(
+    args: argparse.Namespace, task_deadline: float | None, *, now: float | None = None,
+) -> float:
+    """Honor the configured rescue ceiling within the actual remaining task time.
+
+    The scheduler reserves time so a long primary stage cannot starve rescue.
+    That reservation is not a separate cap when the primary returns early.
+    Without an enclosing task deadline, retain the scheduler's static bound.
+    """
+    reserved = max(0.0, float(getattr(args, "no_write_rescue_timeout", 0) or 0))
+    if task_deadline is None:
+        return reserved
+    configured = max(0.0, float(getattr(args, "configured_no_write_rescue_timeout", reserved) or 0))
+    remaining = max(0.0, task_deadline - (time.time() if now is None else now) - 10.0)
+    return min(configured, remaining)
+
+
+def validated_code_only_task_budget(args: argparse.Namespace) -> float | None:
+    """Validate the configured allowance while preserving a shorter queue tail."""
+    raw = getattr(args, "task_budget_seconds", None)
+    if raw is None:
+        return None
+    budget = float(raw)
+    configured = float(getattr(args, "configured_task_budget_seconds", budget))
+    if not math.isfinite(configured) or configured < 60:
+        raise ValueError("task_budget_seconds must be finite and at least 60 seconds")
+    if not math.isfinite(budget) or budget <= 0 or budget > configured:
+        raise ValueError("effective task budget must be positive and within its configured allowance")
+    if budget < 60:
+        remaining = float(getattr(args, "scheduler_remaining_seconds_at_dispatch", float("inf")))
+        if (not getattr(args, "scheduler_deadline_clamped", False)
+                or not math.isfinite(remaining) or budget > remaining):
+            raise ValueError("a sub-minute task budget requires a bounded scheduler receipt")
+    return budget
+
+
+def rescue_captures_first_candidate(args: argparse.Namespace) -> bool:
+    """Keep artifact/repair control independent of the generation thinking mode.
+
+    An omitted option retains legacy callers' behavior. New frozen policies
+    must set this explicitly, including when rescue thinking is enabled.
+    """
+    explicit = getattr(args, "rescue_capture_first_candidate", None)
+    return (bool(getattr(args, "no_write_rescue_disable_thinking", False))
+            if explicit is None else bool(explicit))
+
+
 def evaluate_code_only_task(
     task_id: str,
     task: dict[str, Any],
@@ -4087,7 +4132,28 @@ def evaluate_code_only_task(
     args: argparse.Namespace,
 ) -> list[dict[str, Any]]:
     """Infer one executable transform and apply it to every test input in a task."""
+    if bool(getattr(args, 'second_answer_phase', False)):
+        import arc_second_answer
+        return arc_second_answer.evaluate(task_id, task, query_specs, args=args,
+                                           protocol=sys.modules[__name__])
     started = time.time()
+    task_budget_seconds = validated_code_only_task_budget(args)
+    task_deadline: float | None = None
+    if task_budget_seconds is not None:
+        task_deadline = started + task_budget_seconds
+        # The legacy --no-task-timeout setting means that each individual stage
+        # is unbounded.  A task budget is a stricter enclosing deadline: expose
+        # it to the RLM helper and use it for the primary stage as well.
+        args = copy.copy(args)
+        args.no_task_timeout = False
+        args.stage_timeout = min(float(args.stage_timeout), task_budget_seconds)
+
+    def remaining_task_seconds(requested: float, *, host_tail: float = 10.0) -> float:
+        requested = float(requested)
+        if task_deadline is None:
+            return requested
+        remaining = max(0.0, task_deadline - time.time() - host_tail)
+        return min(requested, remaining)
     # Validate the opt-in before any model request or workspace mutation.  The
     # CLI performs the same gate, but this function is also used directly by
     # the checkpointed fallback worker.
@@ -4108,6 +4174,13 @@ def evaluate_code_only_task(
     if scratch_dir.exists():
         shutil.rmtree(scratch_dir)
     prompt_only_test_inputs = bool(getattr(args, "prompt_only_test_inputs", False))
+    rlm_inline_training_prompt = bool(getattr(args, "rlm_inline_training_prompt", False))
+    rlm_inline_training_boards_only = bool(getattr(args, "rlm_inline_training_boards_only", False))
+    if rlm_inline_training_boards_only and (
+        not getattr(args, "rlm_training_context", False) or not prompt_only_test_inputs
+        or rlm_inline_training_prompt
+    ):
+        raise ValueError('Board-only presentation requires RLM prompt-only queries and excludes the instruction-changing inline flag')
     host_test_inputs = [pair.get("input") for pair in task.get("test", [])] if prompt_only_test_inputs else None
     harness.seed_task_code_workspace(
         task,
@@ -4264,7 +4337,11 @@ def evaluate_code_only_task(
             config_path = scratch_dir / 'opencode.json'
             apply_policy = (apply_compaction_thinking_only_policy
                             if compaction_policy == 'qwen27_nonthinking_matched' else apply_compaction_policy)
-            policy_config = apply_policy(json.loads(config_path.read_text()), provider_id='llama.cpp')
+            policy_config = apply_policy(
+                json.loads(config_path.read_text()),
+                provider_id="llama.cpp",
+                served_model_id=getattr(args, "model_id", "policy"),
+            )
             config_path.write_text(json.dumps(policy_config, indent=2) + '\n')
             workspace_preflight['compaction_policy'] = {
                 'name': compaction_policy, 'solver_context': args.context_size,
@@ -4296,6 +4373,12 @@ def evaluate_code_only_task(
             'Keep tests.py unchanged. Verify solver.py with `python3 tests.py`;')
     if rlm_enabled:
         solver_prompt_used += '\n\n' + RLM_PROMPT
+        if rlm_inline_training_prompt:
+            solver_prompt_used += (
+                '\n\nThe complete compact training pairs are included below. Use them directly; '
+                'do not spend an initial turn listing the workspace or re-reading arc_data.json. '
+                'The training REPL remains available for targeted calculations and verification.'
+            )
         if rlm_vision:
             from arc_rlm_visual_context import IMAGE_PROMPT
             solver_prompt_used += '\n\n' + IMAGE_PROMPT
@@ -4337,10 +4420,13 @@ def evaluate_code_only_task(
             "files or execute transform on them. Infer and training-verify one shared "
             + host_application
             + harness.build_task_user_prompt(
-                {'train': [], 'test': task.get('test', [])} if rlm_enabled else task,
+                ({'train': [], 'test': task.get('test', [])}
+                 if rlm_enabled and not (rlm_inline_training_prompt or rlm_inline_training_boards_only) else task),
                 board_encoding=getattr(args, "board_encoding", "digits")
             )
         )
+    if getattr(args, '_second_answer_prompt_addendum', None):
+        solver_prompt_used += args._second_answer_prompt_addendum
     if atomic_commit_tool:
         solver_prompt_used += "\n\n" + ATOMIC_COMMIT_PROMPT_ADDENDUM
     delivery_reserve, solver_timeout = _code_delivery_budget(
@@ -4396,7 +4482,7 @@ def evaluate_code_only_task(
             delivery_receipt["skip_reason"] = "deadline_exhausted"
     elif delivery_reserve:
         delivery_receipt["skip_reason"] = "solver_already_written"
-    no_write_rescue_timeout = float(getattr(args, "no_write_rescue_timeout", 0) or 0)
+    no_write_rescue_timeout = available_no_write_rescue_seconds(args, task_deadline)
     no_write_rescue_ran = False
     no_write_rescue_stage: dict[str, Any] | None = None
     no_write_rescue_source_sha256: str | None = None
@@ -4421,12 +4507,14 @@ def evaluate_code_only_task(
                 variant=str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
                 max_agent_steps_override=int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
                 max_unmodified_solver_steps_override=0,
-                stop_after_first_nonstub=bool(getattr(args, "no_write_rescue_disable_thinking", False)),
+                stop_after_first_nonstub=rescue_captures_first_candidate(args),
             )
         no_write_rescue_stage["thinking_override"] = no_write_rescue_thinking_receipt
         stages.append(no_write_rescue_stage)
         first_candidate = no_write_rescue_stage['model_result'].get('first_candidate_stop', {})
-        if first_candidate.get('captured') and not first_candidate.get('training_passed'):
+        repair_timeout = remaining_task_seconds(float("inf"))
+        if (first_candidate.get('captured') and not first_candidate.get('training_passed')
+                and repair_timeout > 0):
             repair_session = no_write_rescue_stage.get('session_id')
             if not repair_session:
                 raise RuntimeError('first-candidate repair requires the original session')
@@ -4436,7 +4524,7 @@ def evaluate_code_only_task(
                 scratch_dir, name='first_candidate_thinking_repair',
                 prompt='Your candidate is saved in solver.py. The host training-only verifier did not pass. Run the unchanged tests.py, inspect the training feedback, and repair or replace the transformation. Continue until the general solver passes the training examples.',
                 session_id=repair_session, stop_path=solver_done_path, args=args,
-                timeout_s=float('inf'), host_fixture=host_fixture,
+                timeout_s=repair_timeout, host_fixture=host_fixture,
                 stop_on_training_pass=True, variant='xhigh',
                 max_agent_steps_override=0, max_unmodified_solver_steps_override=0,
             )
@@ -4464,6 +4552,8 @@ def evaluate_code_only_task(
             normal_end, normal_reason = _normal_solver_stage_termination(solver_stage)
             if not normal_end:
                 terminal_artifact_recovery_skip_reason = normal_reason
+            elif remaining_task_seconds(float("inf")) <= 0:
+                terminal_artifact_recovery_skip_reason = "task_budget_exhausted"
             else:
                 terminal_artifact_recovery_ran = True
                 terminal_artifact_recovery_skip_reason = None
@@ -4476,7 +4566,7 @@ def evaluate_code_only_task(
                     session_id=solver_stage.get("session_id"),
                     stop_path=solver_done_path,
                     args=args,
-                    timeout_s=float("inf"),
+                    timeout_s=remaining_task_seconds(float("inf")),
                     host_fixture=host_fixture,
                     stop_on_training_pass=True,
                     variant=str(getattr(args, "opencode_variant", "xhigh") or "xhigh"),
@@ -4504,6 +4594,7 @@ def evaluate_code_only_task(
         sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
         host_fixture=host_fixture,
         test_inputs=host_test_inputs,
+        deadline_unix=getattr(args, "stop_at_unix", None),
     )
     # A failed first handoff gets at most one more native-tool continuation,
     # using only the unused portion of the original delivery reserve.  The
@@ -4541,6 +4632,7 @@ def evaluate_code_only_task(
                 sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
                 host_fixture=host_fixture,
                 test_inputs=host_test_inputs,
+                deadline_unix=getattr(args, "stop_at_unix", None),
             )
             delivery_receipt["repair_stage_seconds"] = repair_stage.get("seconds")
             delivery_receipt["repair_session_id"] = repair_stage.get("session_id")
@@ -4599,6 +4691,7 @@ def evaluate_code_only_task(
             sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
             host_fixture=host_fixture,
             test_inputs=host_test_inputs,
+            deadline_unix=getattr(args, "stop_at_unix", None),
         )
         if repair_preserves_known_candidates(code_initial, recovered_code, test_count):
             code_final = recovered_code
@@ -4741,9 +4834,11 @@ def evaluate_code_only_task(
             "wikiskill_process_addendum_sha256": getattr(args, "wikiskill_process_addendum_sha256", None),
             "detailed_training_feedback": detailed_training_feedback,
             "no_write_rescue_timeout": no_write_rescue_timeout,
+            "task_budget_seconds": task_budget_seconds,
             "no_write_rescue_variant": str(getattr(args, "no_write_rescue_variant", "xhigh") or "xhigh"),
             "no_write_rescue_max_steps": int(getattr(args, "no_write_rescue_max_steps", 8) or 0),
             "no_write_rescue_disable_thinking": bool(getattr(args, "no_write_rescue_disable_thinking", False)),
+            "rescue_capture_first_candidate": rescue_captures_first_candidate(args),
             **terminal_artifact_recovery_settings,
             **({
                 "terminal_artifact_recovery_skip_reason": terminal_artifact_recovery_skip_reason,
@@ -4752,6 +4847,8 @@ def evaluate_code_only_task(
             "stop_on_training_pass": bool(getattr(args, "stop_on_training_pass", False)),
             "atomic_commit_tool": atomic_commit_tool,
             "prompt_only_test_inputs": prompt_only_test_inputs,
+            "rlm_inline_training_prompt": rlm_inline_training_prompt,
+            "rlm_inline_training_boards_only": rlm_inline_training_boards_only,
             "code_only_phase2_prompt": code_only_phase2_prompt,
             "post_code_second_candidate": bool(getattr(args, "post_code_second_candidate", False)),
             "solver_use_precommit_reasoning": bool(getattr(args, "solver_use_precommit_reasoning", False)),
@@ -5353,6 +5450,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
         sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
         host_fixture=host_fixture,
         test_inputs=host_test_inputs,
+        deadline_unix=getattr(args, "stop_at_unix", None),
     )
     solver_source_initial = harness.load_solver_source(scratch_dir)
     runtime_recovery_ran = False
@@ -5384,6 +5482,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
             host_fixture=host_fixture,
             test_inputs=host_test_inputs,
+            deadline_unix=getattr(args, "stop_at_unix", None),
         )
         if repair_preserves_known_candidates(code_initial, recovered_code, test_count):
             code_before = recovered_code
@@ -5466,6 +5565,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
             host_fixture=host_fixture,
             test_inputs=host_test_inputs,
+            deadline_unix=getattr(args, "stop_at_unix", None),
         )
     code_final_before_post_reconcile_recovery = code_final
     post_reconcile_runtime_recovery_ran = False
@@ -5505,6 +5605,7 @@ def evaluate_task(  # noqa: PLR0912, PLR0915
             sandbox_python_prefix=getattr(args, "sandbox_python_prefix", None),
             host_fixture=host_fixture,
             test_inputs=host_test_inputs,
+            deadline_unix=getattr(args, "stop_at_unix", None),
         )
     reconciliation_snapshot_restored = False
     if reconciliation_ran and not repair_preserves_known_candidates(code_before, code_final, test_count):
@@ -5842,6 +5943,10 @@ def parse_args() -> argparse.Namespace:
         help="Opt in to native chat_template_kwargs.enable_thinking=false only during the same-session no-write rescue.",
     )
     parser.add_argument(
+        "--rescue-capture-first-candidate", action=argparse.BooleanOptionalAction, default=None,
+        help="Explicitly capture and training-check the first rescue solver before repair, independently of thinking.",
+    )
+    parser.add_argument(
         "--raw-tool-recovery-rounds",
         type=int,
         default=4,
@@ -5998,6 +6103,10 @@ def parse_args() -> argparse.Namespace:
             "the model prompt, and apply the solver host-side after the agent stops."
         ),
     )
+    from arc_second_answer import options as second_answer_options
+    second_answer_options(parser)
+    parser.add_argument("--rlm-inline-training-boards-only", action="store_true",
+                        help="Include complete training boards without changing any RLM instructions.")
     parser.add_argument(
         "--rlm-training-context",
         action="store_true",

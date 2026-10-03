@@ -67,11 +67,35 @@ def mirror(run_id: str, local: Path) -> None:
     ], check=True, capture_output=True, timeout=300)
 
 
+def mirror_terminal_trace_evidence(run_id: str, local: Path) -> None:
+    """Archive audit-complete text traces without copying caches or databases."""
+    remote = f'{REMOTE_BASE}/{run_id}/text/pilot/scratch'
+    target = local / 'trace_scratch'
+    target.mkdir(parents=True, exist_ok=True)
+    subprocess.run([
+        'rsync', '-a', '--prune-empty-dirs',
+        '--include=*/',
+        '--include=solver.events.jsonl',
+        '--include=no_write_rescue.events.jsonl',
+        '--include=first_candidate_thinking_repair.events.jsonl',
+        '--include=opencode.raw.stdout',
+        '--include=opencode.raw.stderr',
+        '--include=training_repl_journal.jsonl',
+        '--include=training_repl_server.log',
+        '--include=solver.py',
+        '--include=solver_done.json',
+        '--include=rlm_config.json',
+        '--exclude=*',
+        HOST + ':' + remote + '/', str(target) + '/',
+    ], check=True, capture_output=True, timeout=300)
+
+
 def capture_system_prompt(run_id: str, local: Path) -> None:
     target = local / 'SYSTEM_PROMPT.json'
     if target.exists():
         return
     subdir = 'text/' if (run_id.startswith('opencode_rlm27_prompt_') or
+                         run_id.startswith('opencode_rlm27_quickconclusion_') or
                          is_rescue_replication_run_id(run_id) or
                          run_id in ('opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1',
                                     'opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1',
@@ -167,11 +191,28 @@ def score(run_id: str, local: Path, bundle: Path) -> None:
     if digest != records.get('metadata', {}).get('last_checkpoint_submission_sha256'):
         return
     challenges = read(bundle / 'challenges.json')
-    solutions = read(ROOT / 'data/arc-agi-2_evaluation_solutions.json')
+    # Most historical panels were drawn wholly from public evaluation.  Newer
+    # task-disjoint development panels may deliberately mix public-evaluation
+    # and training tasks.  Resolve each task against exactly one label source
+    # rather than silently assuming every hex ID belongs to evaluation.
+    solution_paths = {
+        'arc_agi_2_evaluation': ROOT / 'data/arc-agi-2_evaluation_solutions.json',
+        'arc_agi_2_training': ROOT / 'data/arc-agi-2_training_solutions.json',
+    }
+    solution_maps = {name: read(path) or {} for name, path in solution_paths.items()}
     plan = read(bundle / 'PLAN.json')
-    if not challenges or not solutions or not plan or plan['challenge_sha256'] != hashlib.sha256(
+    if not challenges or not plan or plan['challenge_sha256'] != hashlib.sha256(
             (bundle / 'challenges.json').read_bytes()).hexdigest():
         raise ValueError('Panel/plan validation failed')
+    solutions = {}
+    solution_source = {}
+    for task_id in challenges:
+        matches = [name for name, values in solution_maps.items() if task_id in values]
+        if len(matches) != 1:
+            raise ValueError(f'{task_id}: expected exactly one solution source, got {matches}')
+        source = matches[0]
+        solutions[task_id] = solution_maps[source][task_id]
+        solution_source[task_id] = source
     by_id = completed_task_ids(records.get('records', []), challenges)
     rows = []
     for task_id, task in challenges.items():
@@ -196,6 +237,15 @@ def score(run_id: str, local: Path, bundle: Path) -> None:
         'top2_hits': sum(row['top2_hits'] for row in rows),
         'submission_sha256': digest, 'task_rows': rows,
         'labels_used_only_in_local_host_scorer': True,
+        'solution_sources': {
+            name: {
+                'path': str(solution_paths[name]),
+                'sha256': hashlib.sha256(solution_paths[name].read_bytes()).hexdigest(),
+                'task_count': sum(source == name for source in solution_source.values()),
+            }
+            for name in solution_paths
+            if any(source == name for source in solution_source.values())
+        },
     }
     prior = read(local / 'HOST_SCORE.json') or {}
     if (prior.get('submission_sha256'), prior.get('complete_tasks')) != (
@@ -233,6 +283,28 @@ def main() -> None:
     args = parser.parse_args()
     if not (re.fullmatch(r'opencode_rlm27_prompt_(short|short_stripped|legacy_repeat)_n30_c16_20260913_v1', args.run_id)
             or is_rescue_replication_run_id(args.run_id)
+            or re.fullmatch(r'opencode_rlm27_quickconclusion_(control|treatment)_n30_c15_1200_seed18_20260919_v1', args.run_id)
+            or args.run_id == 'opencode_rlm27_quickconclusion_disjointconfirm_n30_c15_1200_seed31_20260919_v1'
+            or args.run_id == 'opencode_rlm27_quickconclusion_disjointcontrol_n30_c15_1200_seed31_20260919_v1'
+            or args.run_id == 'opencode_rlm27_quickconclusion_unmod2_diagnostic_n30_c15_1200_seed31_20260919_v2'
+            or args.run_id in (
+                'opencode_rlm27_quickconclusion_yesno8_admission_n30_c15_1200_seed32_20260919_v1',
+                'opencode_rlm27_quickconclusion_yesno8_matchedcontrol_n30_c15_1200_seed32_20260919_v1',
+                'opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed34_20260919_v1',
+                'opencode_rlm27_quickconclusion_finalcontrol_n30_c15_1200_seed18_20260919_v2',
+                'opencode_rlm27_quickconclusion_outpututility_final30_n30_c15_1200_seed18_20260919_v1',
+                'opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v1',
+                'opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v1',
+                'opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v2',
+                'opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v2',
+                'opencode_rlm27_quickconclusion_full120_c15_3600_seed18_20260919_v3',
+                'opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v3',
+                'opencode_rlm27_quickconclusion_full120_taskcap1200_c15_3600_seed18_20260919_v4',
+                'opencode_rlm27_quickconclusion_full120_taskcap1000_c15_3600_seed18_20260919_v1',
+                'opencode_rlm27_quickconclusion_full120_taskcap1200_rep2_c15_3600_seed18_20260919_v1',
+                'opencode_rlm27_quickconclusion_inline_train_control_n30_c15_1200_seed18_20260919_v1',
+                'opencode_rlm27_quickconclusion_inline_train_treatment_n30_c15_1200_seed18_20260919_v1',
+            )
             or args.run_id in ('opencode_rlm27_ctx65k_n30_c15_repeat_20260913_v1',
                                'opencode_rlm27_prompt_short_stripped_repeat_n30_c16_20260914_v1',
                                'opencode_rlm27_swift_nvfp4_vllm_n30_c15_20260914_v1',
@@ -290,6 +362,19 @@ def main() -> None:
             time.sleep(min(60, 15 * failures))
             continue
         if (local / 'TERMINAL').exists():
+            # The fixed-budget wrapper writes its top-level terminal marker
+            # immediately before its final receipts.  A mirror can therefore
+            # observe TERMINAL while BUDGET_RESULT.json is still absent.  Do
+            # not seal that partial snapshot.  Wait for the unit to stop, then
+            # perform one final authoritative mirror and rescore the terminal
+            # submission before archiving the larger traces.
+            if state in ('active', 'activating'):
+                time.sleep(5)
+                continue
+            mirror(args.run_id, local)
+            capture_system_prompt(args.run_id, local)
+            score(args.run_id, local, bundle)
+            mirror_terminal_trace_evidence(args.run_id, local)
             capture_token_summary(args.run_id, local)
             write(local / 'OBSERVER_TERMINAL.json', {'unix': time.time(), 'unit_state': state,
                                                      'terminal': True})

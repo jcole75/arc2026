@@ -183,17 +183,19 @@ def validate_bundle(bundle: Path) -> tuple[dict[str, Any], dict[str, Any]]:
         raise BudgetError("fixed run budget requires exactly one arm")
     arm = arms[0]
     original = arm.get("name") == "original" and arm.get("policy", "original") == "original"
-    rlm30 = (
+    rlm_public = (
         arm.get("name") == "text" and arm.get("policy") == "rlm"
         and plan.get("budgeted_rlm30") is True
         and plan.get("public_eval_single_arm") is True
         and plan.get("single_arm_command_reference") == "matched_public_rlm_plus_compaction"
-        and plan.get("task_count") == 30
+        and isinstance(plan.get("task_count"), int)
+        and not isinstance(plan.get("task_count"), bool)
+        and plan.get("task_count") > 0
         and isinstance(plan.get("task_ids"), list)
-        and len(plan["task_ids"]) == 30
+        and len(plan["task_ids"]) == plan.get("task_count")
     )
-    if not (original or rlm30):
-        raise BudgetError("fixed run budget requires original or explicitly frozen public RLM30 arm")
+    if not (original or rlm_public):
+        raise BudgetError("fixed run budget requires original or explicitly frozen public RLM arm")
     if arm.get("vision", False) is not False:
         raise BudgetError("fixed run budget requires a non-vision arm")
     arm_name = str(arm["name"])
@@ -464,6 +466,7 @@ def run_supervised(
     bundle: Path,
     *,
     poll_seconds: float = 1.0,
+    termination_grace_seconds: float = 30.0,
     popen_factory: Callable[..., subprocess.Popen] = subprocess.Popen,
     sleep_fn: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.time,
@@ -471,6 +474,8 @@ def run_supervised(
     """Launch one validated frozen arm and supervise only its direct child."""
     if not math.isfinite(poll_seconds) or poll_seconds <= 0:
         raise BudgetError("poll_seconds must be finite and positive")
+    if not math.isfinite(termination_grace_seconds) or termination_grace_seconds <= 0:
+        raise BudgetError("termination_grace_seconds must be finite and positive")
     plan, info = validate_bundle(bundle)
     root = Path(info["root"])
     root.mkdir(parents=True, exist_ok=True)
@@ -576,6 +581,7 @@ def run_supervised(
             child_seen = False
             signal_sent = False
             signal_details: dict[str, Any] | None = None
+            kill_details: dict[str, Any] | None = None
             pre_snapshot = None
             post_snapshot = None
             while True:
@@ -736,6 +742,48 @@ def run_supervised(
                         "cutoff_unix": cutoff_unix,
                         "signal_details": signal_details,
                     })
+                elif signal_sent and kill_details is None and signal_details is not None:
+                    # A generated solver can be inside a non-terminating
+                    # sandbox verification when SIGTERM reaches the fallback
+                    # process.  Give its handler a bounded cleanup window,
+                    # then kill only the same identity-bound direct generation
+                    # child.  Bubblewrap's --die-with-parent contract removes
+                    # that child's sandbox descendants; the controller stays
+                    # alive to stop the model server and publish terminal
+                    # artifacts.
+                    signal_age = now - float(signal_details["signal_sent_unix"])
+                    same_child = (
+                        child is not None
+                        and child.pid == int(signal_details["generation_pid"])
+                        and child.start_ticks == int(signal_details["generation_start_ticks"])
+                        and child.argv_sha256 == signal_details["generation_argv_sha256"]
+                    )
+                    if signal_age >= termination_grace_seconds and same_child:
+                        pidfd = _pidfd_for_owned(child, controller_pid)
+                        if pidfd is not None:
+                            try:
+                                signal.pidfd_send_signal(pidfd, signal.SIGKILL, None, 0)
+                                kill_details = {
+                                    "signal": "SIGKILL",
+                                    "signal_sent_unix": clock(),
+                                    "grace_seconds": termination_grace_seconds,
+                                    "generation_pid": child.pid,
+                                    "generation_start_ticks": child.start_ticks,
+                                    "generation_argv_sha256": child.argv_sha256,
+                                }
+                                _write_json(root / "EXTERNAL_BUDGET_STATUS.json", {
+                                    "schema": SCHEMA,
+                                    "status": "kill_sent_waiting_for_controller_cleanup",
+                                    "run_id": info["run_id"],
+                                    "controller_pid": controller_pid,
+                                    "generation_pid": child.pid,
+                                    "started_unix": started_unix,
+                                    "cutoff_unix": cutoff_unix,
+                                    "signal_details": signal_details,
+                                    "kill_details": kill_details,
+                                })
+                            finally:
+                                os.close(pidfd)
                 sleep_fn(poll_seconds)
 
             # The controller has exited after receiving SIGTERM from its child;
@@ -759,6 +807,7 @@ def run_supervised(
                 natural_completion=False,
                 actual_elapsed_seconds=max(0.0, clock() - started_unix),
                 signal_details=signal_details,
+                kill_details=kill_details,
                 pre_stop_snapshot=pre_snapshot,
                 post_stop_snapshot=post_snapshot,
                 attention_recorded=attention_recorded,

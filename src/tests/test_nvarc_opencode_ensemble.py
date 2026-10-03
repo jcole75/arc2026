@@ -17,6 +17,7 @@ from src.modules.nvarc_opencode_ensemble import (
     route_airv_views,
     summarize_slot_report,
     transform_task_for_view,
+    validate_slot_report,
     verify_retained_nvarc_slots,
     visible_task_cost,
 )
@@ -66,9 +67,7 @@ def test_jobs_prioritize_both_missing_queries():
     assert build_opencode_jobs(slot_report, challenges()) == [
         {
             "task_id": "both",
-            "queries": [
-                {"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}
-            ],
+            "queries": [{"test_index": 0, "empty_slots": ["attempt_1", "attempt_2"]}],
             "all_test_indices": [0],
             "priority": 0,
             "task_order": 0,
@@ -139,22 +138,124 @@ def test_holes_only_distinguishes_unfinished_zero_placeholder_from_decoded_zero_
     assert decoded["task"][0]["attempt_1"]["occurrences"] == 2
 
 
+def test_frozen_slot_report_validation_rejects_truncated_or_inconsistent_reports():
+    task_subset = {
+        "task": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    # Build an equivalent report for the two-row fixture, then exercise the
+    # two failure modes that could otherwise drop retained NVARC rows.
+    valid = classify_nvarc_slots(
+        {
+            "task": [
+                {"attempt_1": [[0]], "attempt_2": [[0]]},
+                {"attempt_1": [[3]], "attempt_2": [[4]]},
+            ]
+        },
+        task_subset,
+        preserve_all_valid_candidates=True,
+    )
+    validate_slot_report(valid, task_subset)
+
+    truncated = {"task": valid["task"][:1]}
+    try:
+        validate_slot_report(truncated, task_subset)
+    except ValueError as exc:
+        assert "query count" in str(exc)
+    else:  # pragma: no cover - assertion branch
+        raise AssertionError("truncated slot report was accepted")
+
+    inconsistent = {
+        "task": [
+            {
+                **valid["task"][0],
+                "attempt_1": {
+                    **valid["task"][0]["attempt_1"],
+                    "keep": not valid["task"][0]["attempt_1"]["keep"],
+                },
+            },
+            valid["task"][1],
+        ]
+    }
+    try:
+        validate_slot_report(inconsistent, task_subset)
+    except ValueError as exc:
+        assert "bookkeeping" in str(exc)
+    else:  # pragma: no cover - assertion branch
+        raise AssertionError("inconsistent slot report was accepted")
+
+    malformed = {
+        "task": [
+            {**valid["task"][0], "kept": [["attempt_1"]]},
+            valid["task"][1],
+        ]
+    }
+    try:
+        validate_slot_report(malformed, task_subset)
+    except ValueError as exc:
+        assert "kept/empty" in str(exc)
+    else:  # pragma: no cover - assertion branch
+        raise AssertionError("unhashable slot bookkeeping was accepted")
+
+
+def test_slot_report_validation_is_enforced_at_job_and_merge_boundaries():
+    challenges_subset = {"t": {"train": [], "test": [{"input": [[1]]}]}}
+    invalid = {"t": []}
+    try:
+        build_opencode_jobs(invalid, challenges_subset)
+    except ValueError as exc:
+        assert "query count" in str(exc)
+    else:  # pragma: no cover - assertion branch
+        raise AssertionError("job builder accepted an invalid slot report")
+
+    try:
+        merge_nvarc_with_opencode(
+            {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]},
+            [],
+            challenges_subset,
+            invalid,
+        )
+    except ValueError as exc:
+        assert "query count" in str(exc)
+    else:  # pragma: no cover - assertion branch
+        raise AssertionError("merge accepted an invalid slot report")
+
+
+def test_slot_report_validation_rejects_missing_baseline_rows():
+    challenges_subset = {
+        "t": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    baseline = {
+        "t": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(baseline, challenges_subset)
+    try:
+        validate_slot_report(slots, challenges_subset, baseline_submission=baseline)
+    except ValueError as exc:
+        assert "baseline query count" in str(exc)
+    else:  # pragma: no cover - assertion branch
+        raise AssertionError("slot report accepted a truncated NVARC baseline")
+
+
 def test_merge_emits_immutable_retained_slot_hashes():
     slot_report = classify_nvarc_slots(
         nvarc_submission(),
         challenges(),
         preserve_all_valid_candidates=True,
     )
-    merged, stats = merge_nvarc_with_opencode(
-        nvarc_submission(), [], challenges(), slot_report
-    )
+    merged, stats = merge_nvarc_with_opencode(nvarc_submission(), [], challenges(), slot_report)
     assert merged == nvarc_submission()
     assert stats["retained_nvarc_slots"] == 3
     assert stats["retained_nvarc_preserved"] is True
     assert stats["retained_nvarc_sha256"] == stats["retained_output_sha256"]
-    assert verify_retained_nvarc_slots(
-        nvarc_submission(), merged, challenges(), slot_report
-    ) == {
+    assert verify_retained_nvarc_slots(nvarc_submission(), merged, challenges(), slot_report) == {
         "retained_nvarc_slots": 3,
         "retained_nvarc_sha256": stats["retained_nvarc_sha256"],
         "retained_output_sha256": stats["retained_output_sha256"],
@@ -215,9 +316,7 @@ def test_merge_preserves_nvarc_and_uses_code_then_frozen_answer():
             "audit": {"protocol_clean": True},
         },
     ]
-    merged, stats = merge_nvarc_with_opencode(
-        nvarc_submission(), records, challenges(), slot_report
-    )
+    merged, stats = merge_nvarc_with_opencode(nvarc_submission(), records, challenges(), slot_report)
     assert merged["both"][0] == {"attempt_1": [[1, 1]], "attempt_2": [[2, 2]]}
     assert merged["second"][0] == {"attempt_1": [[6]], "attempt_2": [[9]]}
     assert merged["complete"][0] == {"attempt_1": [[7]], "attempt_2": [[8]]}
@@ -278,12 +377,184 @@ def test_merge_rejects_duplicate_or_partial_saved_task_as_one_atomic_group():
         [clean(0, 3), clean(0, 4)],
         [clean(0, 3)],
     ):
-        merged, stats = merge_nvarc_with_opencode(
-            submission, malformed, task_subset, slots
-        )
+        merged, stats = merge_nvarc_with_opencode(submission, malformed, task_subset, slots)
         assert merged == submission
         assert stats["task_groups_rejected_structure"] == 1
         assert stats["records_used"] == 0
+
+
+def test_merge_rejects_clean_rows_without_shared_task_group_evidence():
+    task_subset = {
+        "multi": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "multi",
+            "test_index": index,
+            "attempt_1": [[3 + index]],
+            # protocol_clean by itself is insufficient for a multi-test task.
+            "audit": {"protocol_clean": True},
+        }
+        for index in range(2)
+    ]
+
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
+
+    assert merged == submission
+    assert stats["records_rejected_protocol"] == 2
+    assert stats["records_used"] == 0
+
+
+def test_merge_rejects_candidates_marked_as_input_copies_even_if_grid_differs():
+    task_subset = {"t": {"train": [], "test": [{"input": [[1]]}]}}
+    submission = {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    slots = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "t",
+            "test_index": 0,
+            "attempt_1": [[7]],
+            "attempt_1_source": "fallback_input_copy",
+            "audit": {"protocol_clean": True},
+        }
+    ]
+
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
+
+    assert merged == submission
+    assert stats["remaining_empty_slots"] == 2
+
+
+def test_merge_keeps_verified_host_zero_grid_and_counts_it_as_filled():
+    task_subset = {"t": {"train": [], "test": [{"input": [[1]]}]}}
+    submission = {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    slots = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "t",
+            "test_index": 0,
+            "attempt_1": [[0]],
+            "attempt_2": [[7]],
+            "attempt_1_source": "final_code",
+            "attempt_2_source": "final_code",
+            "training_ok_final": True,
+            "audit": {"protocol_clean": True},
+        }
+    ]
+
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
+
+    assert merged["t"] == [{"attempt_1": [[0]], "attempt_2": [[7]]}]
+    assert stats["filled_attempt_1"] == stats["filled_attempt_2"] == 1
+    assert stats["remaining_empty_slots"] == 0
+
+    records[0] = {
+        **records[0],
+        "attempt_1_source": "frozen_precommit",
+        "attempt_2": None,
+    }
+    rejected, rejected_stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
+    assert rejected["t"] == submission["t"]
+    assert rejected_stats["filled_attempt_1"] == 0
+
+
+def test_verified_host_identity_with_explicit_copy_provenance_stays_rejected():
+    task_subset = {"t": {"train": [], "test": [{"input": [[0]]}]}}
+    submission = {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    slots = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "t",
+            "test_index": 0,
+            "attempt_1": [[0]],
+            "attempt_1_source": "final_code:copy_input",
+            "training_ok_final": True,
+            "audit": {"protocol_clean": True},
+        }
+    ]
+
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
+
+    assert merged == submission
+    assert stats["filled_attempt_1"] == 0
+
+
+def test_verified_host_identity_output_is_accepted_for_single_row():
+    task_subset = {"t": {"train": [], "test": [{"input": [[4]]}]}}
+    submission = {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    slots = classify_nvarc_slots(submission, task_subset)
+    records = [
+        {
+            "task_id": "t",
+            "test_index": 0,
+            "attempt_1": [[4]],
+            "attempt_1_source": "final_code",
+            "training_ok_final": True,
+            "audit": {
+                "protocol_clean": True,
+                "task_grouped": True,
+                "shared_solver_across_test_inputs": True,
+            },
+        }
+    ]
+
+    merged, stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
+
+    assert merged["t"] == [{"attempt_1": [[4]], "attempt_2": [[0]]}]
+    assert stats["filled_attempt_1"] == 1
+
+
+def test_verified_shared_transform_can_leave_one_multi_test_row_unchanged():
+    task_subset = {
+        "multi": {
+            "train": [],
+            "test": [{"input": [[1]]}, {"input": [[2]]}],
+        }
+    }
+    submission = {
+        "multi": [
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+            {"attempt_1": [[0]], "attempt_2": [[0]]},
+        ]
+    }
+    slots = classify_nvarc_slots(submission, task_subset)
+
+    def replica(first, second):
+        return [
+            {
+                **_independent_record("multi", 0, first),
+                "attempt_1_source": "final_code",
+            },
+            {
+                **_independent_record("multi", 1, second),
+                "attempt_1_source": "final_code",
+            },
+        ]
+
+    combined, stats = combine_independent_opencode_records(
+        [replica([[1]], [[9]]), replica([[1]], [[8]])],
+        task_subset,
+        slots,
+    )
+    merged, merge_stats = merge_nvarc_with_opencode(submission, combined, task_subset, slots)
+
+    assert stats["tasks_with_two_bundles"] == 1
+    assert [row["attempt_1"] for row in merged["multi"]] == [[[1]], [[9]]]
+    # The second replica repeats the identity grid on row zero, so the
+    # distinct-candidate merge policy keeps that slot empty while accepting
+    # its changed row.  Identity is still retained in the first slot.
+    assert [row["attempt_2"] for row in merged["multi"]] == [[[0]], [[8]]]
+    assert merge_stats["remaining_empty_slots"] == 1
 
 
 def test_merge_uses_direct_fallback_when_code_fields_exist_but_are_none():
@@ -316,9 +587,7 @@ def test_occurrence_counts_accept_numpy_like_solution_sidecars(tmp_path):
 
 
 def test_adaptive_airv_routing_is_slot_only_and_task_atomic():
-    both_job, one_job = build_opencode_jobs(
-        classify_nvarc_slots(nvarc_submission(), challenges()), challenges()
-    )
+    both_job, one_job = build_opencode_jobs(classify_nvarc_slots(nvarc_submission(), challenges()), challenges())
     assert route_airv_views(both_job, "adaptive2") == ["identity", "rot90"]
     assert route_airv_views(one_job, "adaptive2") == ["identity"]
     assert route_airv_views(both_job, "single") == ["identity"]
@@ -340,11 +609,14 @@ def test_progressive_plan_is_phase_ordered_label_free_sjf():
             "test": [{"input": [[4]]}],
         },
     }
-    report = {
-        "large": [{"empty": ["attempt_1", "attempt_2"]}],
-        "small": [{"empty": ["attempt_1", "attempt_2"]}],
-        "one": [{"empty": ["attempt_2"]}],
-    }
+    report = classify_nvarc_slots(
+        {
+            "large": [{"attempt_1": [[0]], "attempt_2": [[0]]}],
+            "small": [{"attempt_1": [[0]], "attempt_2": [[0]]}],
+            "one": [{"attempt_1": [[5]], "attempt_2": [[0]]}],
+        },
+        tasks,
+    )
     jobs = build_opencode_jobs(report, tasks)
     plan = build_progressive_view_plan(jobs, tasks)
     assert [(row["phase"], row["task_id"], row["view"]) for row in plan] == [
@@ -367,10 +639,7 @@ def test_progressive_plan_places_all_120_identity_attempts_before_any_rotation()
         }
         for index in range(120)
     }
-    submission = {
-        task_id: [{"attempt_1": [[0]], "attempt_2": [[0]]}]
-        for task_id in tasks
-    }
+    submission = {task_id: [{"attempt_1": [[0]], "attempt_2": [[0]]}] for task_id in tasks}
     jobs = build_opencode_jobs(classify_nvarc_slots(submission, tasks), tasks)
     plan = build_progressive_view_plan(jobs, tasks)
 
@@ -399,31 +668,28 @@ def test_progressive_reconstruct_rejects_partial_or_unclean_nested_view():
             },
         }
 
-    aggregate = aggregate_airv_view_records(
-        "t", specs, ["identity"], {"identity": [raw(0), raw(1)]}
-    )
-    recovered, errors = reconstruct_airv_view_records(
-        "t", specs, aggregate, "identity"
-    )
+    aggregate = aggregate_airv_view_records("t", specs, ["identity"], {"identity": [raw(0), raw(1)]})
+    recovered, errors = reconstruct_airv_view_records("t", specs, aggregate, "identity")
     assert not errors
     assert [row["test_index"] for row in recovered] == [0, 1]
 
     duplicate = [dict(aggregate[0]), dict(aggregate[0])]
-    assert reconstruct_airv_view_records(
-        "t", specs, duplicate, "identity"
-    )[1]
+    assert reconstruct_airv_view_records("t", specs, duplicate, "identity")[1]
     unclean = [dict(row) for row in aggregate]
-    unclean[1] = {**unclean[1], "airv_view_records": {"identity": {
-        **unclean[1]["airv_view_records"]["identity"],
-        "audit": {
-            "protocol_clean": False,
-            "task_grouped": True,
-            "shared_solver_across_test_inputs": True,
+    unclean[1] = {
+        **unclean[1],
+        "airv_view_records": {
+            "identity": {
+                **unclean[1]["airv_view_records"]["identity"],
+                "audit": {
+                    "protocol_clean": False,
+                    "task_grouped": True,
+                    "shared_solver_across_test_inputs": True,
+                },
+            }
         },
-    }}}
-    assert reconstruct_airv_view_records(
-        "t", specs, unclean, "identity"
-    )[1]
+    }
+    assert reconstruct_airv_view_records("t", specs, unclean, "identity")[1]
 
 
 def test_airv_transform_and_vote_are_label_free_and_inverse_rectangles():
@@ -484,6 +750,7 @@ def test_airv_aggregate_inverse_transforms_and_preserves_view_traces():
     )
     assert records[0]["attempt_1"] == [[1, 2]]
     assert records[0]["attempt_2"] is None
+    assert records[0]["attempt_1_source"] == "airv_vote_verified"
     assert records[0]["airv_ranked_candidates"][0]["votes"] == 2
     assert set(records[0]["airv_view_records"]) == {"identity", "rot90"}
     assert [stage["name"] for stage in records[0]["stages"]] == [
@@ -533,11 +800,7 @@ def test_airv_multi_query_voting_ranks_coherent_task_bundles():
         {"test_index": 1, "grid": [[2]]},
     ]
     assert records[1]["airv_ranked_candidates"][0]["outputs"] == first_bundle
-    assert all(
-        candidate["task_atomic_bundle"]
-        for record in records
-        for candidate in record["airv_ranked_candidates"]
-    )
+    assert all(candidate["task_atomic_bundle"] for record in records for candidate in record["airv_ranked_candidates"])
 
 
 def test_airv_clean_direct_fallback_survives_training_error_and_merges_atomically():
@@ -586,20 +849,11 @@ def test_airv_clean_direct_fallback_survives_training_error_and_merges_atomicall
     assert [row["attempt_2"] for row in aggregate] == [[[5]], [[6]]]
     assert all(row["error"] is None for row in aggregate)
     assert all(row["audit"]["protocol_clean"] for row in aggregate)
-    assert all(
-        row["airv_view_errors"] == {"identity": "training verification failed"}
-        for row in aggregate
-    )
-    assert all(
-        row["airv_view_records"]["identity"]["error"]
-        == "training verification failed"
-        for row in aggregate
-    )
+    assert all(row["airv_view_errors"] == {"identity": "training verification failed"} for row in aggregate)
+    assert all(row["airv_view_records"]["identity"]["error"] == "training verification failed" for row in aggregate)
 
     slots = classify_nvarc_slots(submission, task_subset)
-    merged, stats = merge_nvarc_with_opencode(
-        submission, aggregate, task_subset, slots
-    )
+    merged, stats = merge_nvarc_with_opencode(submission, aggregate, task_subset, slots)
     assert merged["t"] == [
         {"attempt_1": [[3]], "attempt_2": [[5]]},
         {"attempt_1": [[4]], "attempt_2": [[6]]},
@@ -633,14 +887,14 @@ def test_airv_duplicate_partial_or_unclean_view_fails_whole_task_closed():
                 "protocol_clean": False,
                 "task_grouped": True,
                 "shared_solver_across_test_inputs": True,
-                "successful_forbidden_execution": [
-                    {"reasons": ["host_or_label_access"]}
-                ],
+                "successful_forbidden_execution": [{"reasons": ["host_or_label_access"]}],
             },
         },
     ]
     records = aggregate_airv_view_records(
-        "t", specs, ["identity", "rot90"],
+        "t",
+        specs,
+        ["identity", "rot90"],
         {"identity": duplicate_and_partial, "rot90": unclean},
     )
     assert [row["attempt_1"] for row in records] == [None, None]
@@ -656,17 +910,17 @@ def test_adaptive_airv_merge_never_overwrites_retained_nvarc_attempt():
     task_subset = {"second": challenges()["second"]}
     submission = {"second": [{"attempt_1": [[6]], "attempt_2": [[0]]}]}
     slots = classify_nvarc_slots(submission, task_subset)
-    records = [{
-        "task_id": "second",
-        "test_index": 0,
-        "attempt_1": [[8]],
-        "attempt_2": [[9]],
-        "airv_views": ["identity"],
-        "audit": {"protocol_clean": True},
-    }]
-    merged, _stats = merge_nvarc_with_opencode(
-        submission, records, task_subset, slots
-    )
+    records = [
+        {
+            "task_id": "second",
+            "test_index": 0,
+            "attempt_1": [[8]],
+            "attempt_2": [[9]],
+            "airv_views": ["identity"],
+            "audit": {"protocol_clean": True},
+        }
+    ]
+    merged, _stats = merge_nvarc_with_opencode(submission, records, task_subset, slots)
     assert merged["second"][0] == {"attempt_1": [[6]], "attempt_2": [[8]]}
 
 
@@ -710,9 +964,7 @@ def test_independent_replicas_fill_two_slots_with_atomic_task_bundles():
         _independent_record("multi", 0, [[5]]),
         _independent_record("multi", 1, [[6]]),
     ]
-    combined, pair_stats = combine_independent_opencode_records(
-        [first, second], task_subset, slots
-    )
+    combined, pair_stats = combine_independent_opencode_records([first, second], task_subset, slots)
     assert [(row["attempt_1"], row["attempt_2"]) for row in combined] == [
         ([[3]], [[5]]),
         ([[4]], [[6]]),
@@ -725,14 +977,34 @@ def test_independent_replicas_fill_two_slots_with_atomic_task_bundles():
         1,
     }
 
-    merged, merge_stats = merge_nvarc_with_opencode(
-        submission, combined, task_subset, slots
-    )
+    merged, merge_stats = merge_nvarc_with_opencode(submission, combined, task_subset, slots)
     assert merged["multi"] == [
         {"attempt_1": [[3]], "attempt_2": [[5]]},
         {"attempt_1": [[4]], "attempt_2": [[6]]},
     ]
     assert merge_stats["remaining_empty_slots"] == 0
+
+
+def test_independent_verified_host_zero_bundle_survives_merge():
+    task_subset = {
+        "t": {
+            "train": [],
+            "test": [{"input": [[1]]}],
+        }
+    }
+    submission = {"t": [{"attempt_1": [[0]], "attempt_2": [[0]]}]}
+    slots = classify_nvarc_slots(submission, task_subset)
+    first = _independent_record("t", 0, [[0]])
+    first["attempt_1_source"] = "final_code"
+    second = _independent_record("t", 0, [[7]])
+    second["attempt_1_source"] = "final_code"
+
+    combined, pair_stats = combine_independent_opencode_records([[first], [second]], task_subset, slots)
+    merged, merge_stats = merge_nvarc_with_opencode(submission, combined, task_subset, slots)
+
+    assert pair_stats["tasks_with_two_bundles"] == 1
+    assert merged["t"] == [{"attempt_1": [[0]], "attempt_2": [[7]]}]
+    assert merge_stats["filled_attempt_1"] == merge_stats["filled_attempt_2"] == 1
 
 
 def test_independent_replica_partial_group_is_rejected_without_query_mixing():
@@ -754,9 +1026,7 @@ def test_independent_replica_partial_group_is_rejected_without_query_mixing():
         _independent_record("multi", 1, [[4]]),
     ]
     partial = [_independent_record("multi", 0, [[5]])]
-    combined, stats = combine_independent_opencode_records(
-        [complete, partial], task_subset, slots
-    )
+    combined, stats = combine_independent_opencode_records([complete, partial], task_subset, slots)
     assert [row["attempt_1"] for row in combined] == [[[3]], [[4]]]
     assert [row["attempt_2"] for row in combined] == [None, None]
     assert stats["rejected_source_task_groups"] == 1
@@ -788,14 +1058,10 @@ def test_independent_replica_uses_only_complete_distinct_bundle_fields():
         _independent_record("multi", 0, [[5]], [[7]]),
         _independent_record("multi", 1, [[2]], [[8]]),
     ]
-    combined, stats = combine_independent_opencode_records(
-        [first, second], task_subset, slots
-    )
+    combined, stats = combine_independent_opencode_records([first, second], task_subset, slots)
     assert [(row["attempt_1"], row["attempt_2"]) for row in combined] == [
         ([[3]], [[7]]),
         ([[4]], [[8]]),
     ]
     assert stats["tasks_with_two_bundles"] == 1
-    assert [
-        bundle["field"] for bundle in combined[0]["independent_candidate_bundles"]
-    ] == ["attempt_1", "attempt_2"]
+    assert [bundle["field"] for bundle in combined[0]["independent_candidate_bundles"]] == ["attempt_1", "attempt_2"]

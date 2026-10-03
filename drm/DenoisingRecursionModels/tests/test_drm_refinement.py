@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from pretrain import (
     TrainState,
     _attach_self_generated_error_controls,
+    _external_refinement_draft_from_labels,
     _scale_drm_refinement_timesteps,
     _select_drm_refinement_mask,
 )
@@ -153,6 +154,15 @@ def test_refinement_timesteps_start_at_partial_noise_and_keep_horizon() -> None:
 
     assert scaled == [250, 188, 62, 1]
     assert len(scaled) == 4
+
+
+def test_external_refinement_draft_restores_padding_tokens() -> None:
+    labels = torch.tensor([[1, 2, -100, 11, -100]])
+
+    draft = _external_refinement_draft_from_labels(labels)
+
+    assert draft.tolist() == [[1, 2, 0, 11, 0]]
+    assert labels.tolist() == [[1, 2, -100, 11, -100]]
 
 
 class _FakeScheduler:

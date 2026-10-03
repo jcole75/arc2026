@@ -38,6 +38,7 @@ from .distributed_executor import PersistentLoraTrainingSession, predict_distrib
 from .grid_refine_uncertainty import FINAL_PREFIX, REFINE_ANSWER_PREFIX, SEP
 from .grid_utils import grid_to_string, is_valid_prediction, output_to_grid, prompt_style_uses_compact_suffix
 from .legacy_output_metadata import extract_legacy_output_metadata
+from .ttt_recovery import classify_ttt_failure, is_nonfinite_ttt_error
 from .giotto import (
     GiottoSettings,
     _normalize_traversals,
@@ -9195,8 +9196,7 @@ def _run_ttt(
         phase_tag=f"ttt_run_{run_num + 1}",
     )
     def _is_nonfinite_ttt_error(exc: Exception) -> bool:
-        lowered = str(exc).lower()
-        return any(token in lowered for token in ("non-finite", "nonfinite", "nan", "inf"))
+        return is_nonfinite_ttt_error(exc)
 
     def _uses_reduced_precision(train_args: dict[str, Any]) -> bool:
         return bool(
@@ -9236,7 +9236,8 @@ def _run_ttt(
                 )
                 traceback.print_exc(file=sys.stderr)
                 e = retry_exc
-        if training_session is not None and not _is_nonfinite_ttt_error(e):
+        failure_kind = classify_ttt_failure(e)
+        if training_session is not None and failure_kind not in {"nonfinite", "device"}:
             print(
                 f"Persistent LoRA TTT failed for {mc.model_basename}: {e}. "
                 "Falling back to cold training_worker path for this group.",

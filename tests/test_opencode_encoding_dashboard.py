@@ -22,7 +22,29 @@ def write_json(path, value):
     path.write_text(json.dumps(value))
 
 
-def test_qwen38_snapshot_cache_rejects_transient_partial_scan(monkeypatch):
+def test_rlvr_summary_refreshes_results_without_polling_full_traces(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    path=tmp_path/'eval_out/rlvr_public15_live.json'
+    data={'generated_unix':1,'arms':[{'arm':'trained','status':'complete','top2_hits':4}],
+          'details':{'trained/a':{'reasoning':['full archived trace']}},
+          'recent_evaluations':[{'run_label':'R56','status':'running'}],
+          'training_status':{'status':'invalid'}}
+    write_json(path,data)
+    first=module.rlvr_public_snapshot()
+    assert 'details' not in first and first['arms'][0]['top2_hits']==4
+    assert first is module.rlvr_public_snapshot()
+    body=json.loads(module.qwen38_snapshot_body())
+    assert body['recent_evaluations'][0]['run_label']=='R56'
+    assert body['training_status']['status']=='invalid'
+    assert json.loads(path.read_text())['details']==data['details']
+    data['generated_unix']=2
+    data['arms'][0]['top2_hits']=5
+    write_json(path,data)
+    assert module.rlvr_public_snapshot()['arms'][0]['top2_hits']==5
+
+
+def test_qwen38_snapshot_cache_rejects_transient_partial_scan(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
     good = {
         'generated_unix': 1,
         'arms': [{'run_id': f'run-{index}'} for index in range(10)],
@@ -39,12 +61,54 @@ def test_qwen38_snapshot_cache_rejects_transient_partial_scan(monkeypatch):
     assert 'incomplete archive scan was rejected' in recovered['snapshot_warning']
 
 
+def test_qwen38_expired_cache_returns_stale_body_and_refreshes_off_thread(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    started = []
+
+    class FakeThread:
+        def __init__(self, *, target, daemon):
+            self.target = target
+            self.daemon = daemon
+
+        def start(self):
+            started.append((self.target, self.daemon))
+
+    cached = json.dumps({
+        'generated_unix': 1,
+        'arms': [{'run_id': f'run-{index}'} for index in range(10)],
+    }).encode()
+    module._qwen38_snapshot_cache.update(
+        body=cached, expires=0.0, last_good=None, refreshing=False,
+    )
+    monkeypatch.setattr(module.threading, 'Thread', FakeThread)
+
+    assert module.qwen38_snapshot_body() == cached
+    assert module._qwen38_snapshot_cache['refreshing'] is True
+    assert started == [(module._refresh_qwen38_snapshot_in_background, True)]
+
+
 def test_qwen38_current_header_keeps_prepared_allocation_block_visible():
     html = (Path(__file__).parents[1] / 'dashboard/opencode-encodings.html').read_text()
     assert 'Current GH200 allocation confirmation' in html
     assert 'allocationCounts.running' in html
     assert 'allocationExperiment.purpose' in html
     assert 'paused behind current prompt run' in html
+
+
+def test_rlvr_live_snapshot_preserves_work_and_deduplicates_training_arm(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    arm = {'arm': 'rlvr-training', 'status': 'running', 'complete_tasks': 63}
+    work = {'run_id': 'r27', 'phase': 'updating', 'completed_updates': 63}
+    write_json(tmp_path / 'eval_out/rlvr_public15_live.json', {
+        'generated_unix': module.time.time(), 'arms': [arm], 'current_work': work,
+    })
+    monkeypatch.setitem(module._qwen38_snapshot_cache, 'last_good', {
+        'arms': [dict(arm, complete_tasks=62), {'arm': 'history', 'status': 'complete'}],
+    })
+    result = json.loads(module.qwen38_snapshot_body())
+    assert result['rlvr_current_work'] == work
+    assert result['arms'] == [arm, {'arm': 'history', 'status': 'complete'}]
+    assert result['snapshot_warning'] is None
 
 
 def test_score_timeline_body_reuses_archive_heavy_projection(monkeypatch):

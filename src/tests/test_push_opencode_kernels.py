@@ -238,6 +238,24 @@ def test_remote_verifier_accepts_observed_kaggle_docker_serialization(tmp_path):
     ) == []
 
 
+def test_remote_verifier_accepts_cpu_none_shape_without_weakening_gpu_shape(tmp_path):
+    module = _load_script("push_kaggle_kernel")
+    bundle, metadata, notebook = _verification_bundle(tmp_path)
+    metadata["enable_gpu"] = False
+    metadata.pop("machine_shape")
+    notebook["metadata"]["kaggle"].pop("accelerator")
+    (bundle / "kernel-metadata.json").write_text(json.dumps(metadata))
+    (bundle / "exact.ipynb").write_text(json.dumps(notebook))
+    remote = {**metadata, "machine_shape": "None", "_pulled_notebook": notebook}
+    assert module._verify_remote_kernel_bundle(bundle, remote, None) == []
+
+    metadata["enable_gpu"] = True
+    metadata["machine_shape"] = "NvidiaL4"
+    (bundle / "kernel-metadata.json").write_text(json.dumps(metadata))
+    assert any("machine_shape" in error for error in
+               module._verify_remote_kernel_bundle(bundle, remote, None))
+
+
 def test_remote_verifier_does_not_generalize_missing_original_pin_exception(
     tmp_path,
 ):
@@ -335,7 +353,7 @@ def test_push_main_fails_after_successful_cli_push_when_remote_verification_drif
     monkeypatch.setattr(
         module,
         "_verify_remote_kernel_bundle",
-        lambda *_args: ["pulled source drift"],
+        lambda *_args, **_kwargs: ["pulled source drift"],
     )
     assert module.main() == 1
     assert pulled == ["jcole75/exact-kernel"]

@@ -12,6 +12,7 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+import platform
 import sys
 import time
 from typing import Any
@@ -45,6 +46,55 @@ def file_sha256(path: Path) -> str:
 def require_hash(path: Path, expected: str, label: str) -> None:
     if not path.is_file() or file_sha256(path) != expected:
         raise CandidateInputError(f"{label}:sha256_mismatch")
+
+
+def portable_runtime_identity(manifest_path: Path) -> dict[str, Any]:
+    """Validate the manifest's portable ABI/artifact contract.
+
+    The historical manifest also records volatile evidence such as the exact
+    CPython build timestamp and kernel string.  Those are useful provenance,
+    but rejecting a byte-identical CPython 3.12 ABI and NumPy installation
+    after an OS patch rebuild is stricter than the manifest's own source note,
+    which says the Python patch version is intentionally non-portable.
+    """
+    manifest = json.loads(manifest_path.read_text())
+    expected_contract = {
+        "python_implementation": "cpython",
+        "python_abi": "cp312",
+        "python_major_minor": "3.12",
+        "numpy_version": "2.3.5",
+    }
+    if manifest.get("schema_version") != "arc-transformer-code-executor-runtime-v1":
+        raise CandidateInputError("runtime_manifest:schema")
+    if manifest.get("contract") != expected_contract:
+        raise CandidateInputError("runtime_manifest:contract")
+    runtime = _runtime_identity(None)
+    if platform.python_implementation().lower() != "cpython" or sys.version_info[:2] != (3, 12):
+        raise CandidateInputError("runtime:python_abi")
+    installed = manifest.get("installed") or {}
+    for key in ("numpy_version", "python_cache_tag", "python_soabi"):
+        if runtime.get(key) != installed.get(key):
+            raise CandidateInputError(f"runtime:{key}")
+    for key in ("numpy_module", "numpy_record"):
+        actual = runtime.get(key) or {}
+        expected = installed.get(key) or {}
+        if actual.get("sha256") != expected.get("sha256"):
+            raise CandidateInputError(f"runtime:{key}_sha256")
+    wheel = manifest.get("wheel") or {}
+    wheel_path = Path(str(wheel.get("path", ""))).resolve()
+    if (
+        not wheel_path.is_file()
+        or wheel_path.stat().st_size != wheel.get("bytes")
+        or file_sha256(wheel_path) != wheel.get("sha256")
+    ):
+        raise CandidateInputError("runtime:wheel_identity")
+    runtime["contract"] = expected_contract
+    runtime["contract_manifest"] = {
+        "path": str(manifest_path),
+        "sha256": file_sha256(manifest_path),
+    }
+    runtime["numpy_wheel"] = wheel
+    return runtime
 
 
 def validate_pairs(value: Any, label: str) -> list[dict[str, Any]]:
@@ -113,8 +163,44 @@ def verify(payload: dict[str, Any], timeout: float, memory_mb: int) -> dict[str,
         bool(output.get("ok")) and output.get("output") == pair["output"]
         for output, pair in zip(outputs, pairs, strict=True)
     ]
+    pixel_accuracy = []
+    shape_match = []
+    matched_pixels = []
+    total_pixels = []
+    for output, pair in zip(outputs, pairs, strict=True):
+        prediction = output.get("output") if output.get("ok") else None
+        target = pair["output"]
+        same_shape = (
+            isinstance(prediction, list)
+            and len(prediction) == len(target)
+            and all(isinstance(row, list) for row in prediction)
+            and all(len(row) == len(target[index]) for index, row in enumerate(prediction))
+        )
+        shape_match.append(same_shape)
+        total = sum(len(row) for row in target)
+        total_pixels.append(total)
+        if not same_shape:
+            pixel_accuracy.append(0.0)
+            matched_pixels.append(0)
+            continue
+        matched = sum(
+            predicted == expected
+            for predicted_row, expected_row in zip(prediction, target, strict=True)
+            for predicted, expected in zip(predicted_row, expected_row, strict=True)
+        )
+        matched_pixels.append(matched)
+        pixel_accuracy.append(matched / total)
     train_exact = exact[: len(train)]
     test_exact = exact[len(train) :]
+    train_outputs = outputs[: len(train)]
+    train_pixel = pixel_accuracy[: len(train)]
+    test_pixel = pixel_accuracy[len(train) :]
+    train_shape = shape_match[: len(train)]
+    test_shape = shape_match[len(train) :]
+    train_matched = matched_pixels[: len(train)]
+    test_matched = matched_pixels[len(train) :]
+    train_totals = total_pixels[: len(train)]
+    test_totals = total_pixels[len(train) :]
     result.update(
         {
             "execution_ok": execution_ok,
@@ -123,6 +209,24 @@ def verify(payload: dict[str, Any], timeout: float, memory_mb: int) -> dict[str,
             "solved": all(train_exact) and all(test_exact),
             "train_pair_exact": train_exact,
             "test_query_exact": test_exact,
+            # Visible-training predictions are safe repair feedback. Deliberately
+            # do not expose predictions for the held-out test portion.
+            "train_pair_execution_ok": [bool(row.get("ok")) for row in train_outputs],
+            "train_pair_predictions": [
+                row.get("output") if row.get("ok") else None for row in train_outputs
+            ],
+            "train_pair_errors": [
+                None if row.get("ok") else str(row.get("error") or "execution_failed")[:1000]
+                for row in train_outputs
+            ],
+            "train_pair_pixel_accuracy": train_pixel,
+            "test_query_pixel_accuracy": test_pixel,
+            "train_pair_shape_match": train_shape,
+            "test_query_shape_match": test_shape,
+            "train_pair_matched_pixels": train_matched,
+            "test_query_matched_pixels": test_matched,
+            "train_pair_total_pixels": train_totals,
+            "test_query_total_pixels": test_totals,
             "wall_seconds": time.monotonic() - started,
         }
     )
@@ -152,7 +256,7 @@ def main() -> int:
         args.expected_sandbox_sha256,
         "sandbox",
     )
-    runtime = _runtime_identity(runtime_manifest)
+    runtime = portable_runtime_identity(runtime_manifest)
     try:
         payload = json.load(sys.stdin)
         if not isinstance(payload, dict):

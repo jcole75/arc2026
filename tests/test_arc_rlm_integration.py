@@ -14,6 +14,24 @@ import eval_opencode_precommit_reconcile_arc2 as evaluator
 from arc_rlm_support import RLM_PROMPT, RLM_STATE_PROMPT
 
 
+@pytest.mark.parametrize('phase', ['expired', 'training', 'query'])
+def test_generated_solver_timeout_is_a_model_failure_not_worker_crash(monkeypatch, tmp_path, phase):
+    import subprocess
+    calls = []
+    def run(*args, **kwargs):
+        calls.append(args[1])
+        if phase == 'query' and len(calls) == 1:
+            return subprocess.CompletedProcess(args[1], 0, 'passed', '')
+        raise subprocess.TimeoutExpired(args[1], kwargs['timeout_s'])
+    monkeypatch.setattr(evaluator, '_run_solver_command', run)
+    result = evaluator.execute_task_solver(tmp_path, bwrap_bin='bwrap', sandbox=False,
+        test_inputs=[[[1]]], deadline_unix=time.time()-1 if phase == 'expired' else time.time()+60)
+    assert not result['candidates']
+    assert 'exceeded' in result['error']
+    if phase == 'expired':
+        assert not calls
+
+
 def rlm_args(tmp_path):
     return SimpleNamespace(
         scratch_root=tmp_path / "scratch",
@@ -37,6 +55,50 @@ def rlm_args(tmp_path):
         post_code_second_candidate=False,
         solver_use_precommit_reasoning=False,
     )
+
+
+@pytest.mark.parametrize('disable_thinking', [False, True])
+def test_explicit_first_candidate_repair_survives_either_thinking_mode(monkeypatch, tmp_path, disable_thinking):
+    import hashlib
+    args = rlm_args(tmp_path)
+    args.no_write_rescue_timeout = 90
+    args.no_write_rescue_disable_thinking = disable_thinking
+    args.rescue_capture_first_candidate = True
+    seen = []
+    source = 'def transform(grid): return [list(reversed(row)) for row in grid]\n'
+
+    def stage(scratch, *, name, **kwargs):
+        seen.append(name)
+        result = {'name': name, 'session_id': 'same-session', 'content': '',
+                  'tool_trace': [], 'model_result': {'usage': {'output_tokens': 1}}}
+        if name == 'no_write_rescue':
+            assert kwargs['stop_after_first_nonstub'] is True
+            (scratch / 'solver.py').write_text(source)
+            result['model_result']['first_candidate_stop'] = {
+                'captured': True, 'training_passed': False,
+                'source_sha256': hashlib.sha256(source.encode()).hexdigest()}
+        if name == 'first_candidate_thinking_repair':
+            assert kwargs['session_id'] == 'same-session'
+            config = json.loads((scratch / 'opencode.json').read_text())
+            options = config.get('agent', {}).get('build', {}).get('options', {})
+            assert options.get('chat_template_kwargs', {}).get('enable_thinking') is not False
+        return result
+
+    monkeypatch.setattr(evaluator, 'run_stage', stage)
+    monkeypatch.setattr(evaluator, 'execute_task_solver', lambda *a, **k:
+                        {'candidates': [[[4, 3]]], 'training_ok': True, 'error': None})
+    rows = evaluator.evaluate_code_only_task('abcdef12',
+        {'train': [{'input': [[1, 2]], 'output': [[2, 1]]}], 'test': [{'input': [[3, 4]]}]},
+        [{'test_index': 0, 'empty_slots': ['attempt_1', 'attempt_2']}], args=args)
+    assert seen == ['solver', 'no_write_rescue', 'first_candidate_thinking_repair']
+    assert rows[0]['settings']['rescue_capture_first_candidate'] is True
+
+
+def test_first_candidate_policy_can_be_disabled_independently_of_thinking(tmp_path):
+    args = rlm_args(tmp_path)
+    args.no_write_rescue_disable_thinking = True
+    args.rescue_capture_first_candidate = False
+    assert evaluator.rescue_captures_first_candidate(args) is False
 
 
 @pytest.mark.parametrize('policy', ['qwen27_nonthinking', 'qwen27_nonthinking_matched'])
@@ -94,6 +156,112 @@ def test_passive_capture_and_control_send_identical_solver_prompt(monkeypatch, t
     evaluator.evaluate_code_only_task('abcdef12', task, specs, args=args)
     assert len(prompts) == 2 and prompts[0] == prompts[1]
     assert 'host may independently apply saved candidates' in prompts[0]
+
+
+def test_rlm_inline_training_prompt_includes_complete_pairs_without_query_labels(monkeypatch, tmp_path):
+    task = {
+        'train': [{'input': [[4, 0]], 'output': [[4, 4]]}],
+        'test': [{'input': [[7, 0]]}],
+    }
+    args = rlm_args(tmp_path)
+    args.rlm_inline_training_prompt = True
+    prompts = []
+
+    def stage(scratch, *, name, prompt, **kwargs):
+        prompts.append(prompt)
+        (scratch / 'solver.py').write_text('def transform(grid): return [[4, 4]]\n')
+        return {'name': name, 'content': '', 'reasoning': '', 'tool_trace': [],
+                'model_result': {'usage': {'output_tokens': 1}}}
+
+    monkeypatch.setattr(evaluator, 'run_stage', stage)
+    monkeypatch.setattr(evaluator, 'execute_task_solver', lambda *a, **k:
+                        {'candidates': [[[4, 4]]], 'training_ok': True, 'error': None})
+    rows = evaluator.evaluate_code_only_task(
+        'abcdef12', task,
+        [{'test_index': 0, 'empty_slots': ['attempt_1', 'attempt_2']}], args=args,
+    )
+
+    assert len(prompts) == 1
+    assert 'Example 1 input (shape 1x2):\n40' in prompts[0]
+    assert 'Example 1 output (shape 1x2):\n44' in prompts[0]
+    assert 'Test input 0 (shape 1x2):\n70' in prompts[0]
+    assert 'do not spend an initial turn listing the workspace' in prompts[0]
+    assert rows[0]['settings']['rlm_inline_training_prompt'] is True
+
+
+def test_board_only_presentation_changes_only_training_boards(monkeypatch, tmp_path):
+    from scripts.rlvr_prompt_presentation import inline_prompt
+    task = {'train':[{'input':[[4,0]],'output':[[4,4]]}],
+            'test':[{'input':[[7,0]]}]}
+    prompts=[]
+    def stage(scratch, *, name, prompt, **kwargs):
+        prompts.append(prompt)
+        (scratch/'solver.py').write_text('def transform(grid): return [[4,4]]\n')
+        return {'name':name,'content':'','reasoning':'','tool_trace':[],
+                'model_result':{'usage':{'output_tokens':1}}}
+    monkeypatch.setattr(evaluator,'run_stage',stage)
+    monkeypatch.setattr(evaluator,'execute_task_solver',lambda *a,**k:
+        {'candidates':[[[4,4]]],'training_ok':True,'error':None})
+    for inline in (False,True):
+        args=rlm_args(tmp_path)
+        args.rlm_inline_training_boards_only=inline
+        rows=evaluator.evaluate_code_only_task('abcdef12',task,
+            [{'test_index':0,'empty_slots':['attempt_1','attempt_2']}],args=args)
+        assert rows[0]['settings']['rlm_inline_training_boards_only'] is inline
+        assert not rows[0]['settings'].get('rlm_inline_training_prompt', False)
+    assert inline_prompt(prompts[0],task)==prompts[1]
+    assert 'do not spend an initial turn listing the workspace' not in prompts[1]
+
+
+def test_optional_second_phase_short_budget_calls_real_evaluator_once(monkeypatch, tmp_path):
+    args=rlm_args(tmp_path)
+    args.second_answer_phase=True
+    args.task_budget_seconds=90
+    args.stop_at_unix=time.time()+90
+    calls=[]
+    def stage(scratch, *, name, **kwargs):
+        calls.append(name)
+        (scratch/'solver.py').write_text('def transform(grid): return [[1]]\n')
+        return {'name':name,'content':'','tool_trace':[],
+                'model_result':{'usage':{'output_tokens':1}}}
+    monkeypatch.setattr(evaluator,'run_stage',stage)
+    monkeypatch.setattr(evaluator,'execute_task_solver',lambda *a,**k:
+        {'candidates':[[[1]]],'training_ok':True,'error':None})
+    rows=evaluator.evaluate_code_only_task('abcdef12',
+        {'train':[{'input':[[0]],'output':[[1]]}],'test':[{'input':[[7]]}]},
+        [{'test_index':0,'empty_slots':['attempt_1','attempt_2']}],args=args)
+    assert calls==['solver']
+    assert rows[0]['second_answer']['skip_reason']=='insufficient_original_budget'
+    assert args.second_answer_phase is True
+    assert not (args.scratch_root/'two_answers').exists()
+
+
+def test_optional_second_phase_uses_fresh_workspace_and_preserves_first_program(monkeypatch, tmp_path):
+    args=rlm_args(tmp_path)
+    args.second_answer_phase=True
+    args.task_budget_seconds=600
+    args.stop_at_unix=time.time()+600
+    prompts=[]
+    def stage(scratch, *, name, prompt, **kwargs):
+        prompts.append((scratch,prompt))
+        value=2 if '/second/' in str(scratch) else 1
+        (scratch/'solver.py').write_text(f'def transform(grid): return [[{value}]]\n')
+        return {'name':name,'content':'','reasoning':'','tool_trace':[],
+                'model_result':{'usage':{'output_tokens':1}}}
+    def execute(scratch,**kwargs):
+        value=2 if '/second/' in str(scratch) else 1
+        return {'candidates':[[[value]]],'training_ok':True,'error':None}
+    monkeypatch.setattr(evaluator,'run_stage',stage)
+    monkeypatch.setattr(evaluator,'execute_task_solver',execute)
+    task={'train':[{'input':[[0]],'output':[[1]]}],'test':[{'input':[[7]]}]}
+    rows=evaluator.evaluate_code_only_task('abcdef12',task,
+        [{'test_index':0,'empty_slots':['attempt_1','attempt_2']}],args=args)
+    assert len(prompts)==2 and prompts[0][0]!=prompts[1][0]
+    assert rows[0]['attempt_1']==[[1]] and rows[0]['attempt_2']==[[2]]
+    assert 'OPTIONAL SECOND EXECUTABLE ANSWER' not in prompts[0][1]
+    assert 'OPTIONAL SECOND EXECUTABLE ANSWER' in prompts[1][1]
+    assert 'return [[1]]' in (prompts[0][0]/'solver.py').read_text()
+    assert rows[0]['second_answer_record']['solver_source_final'].endswith('return [[2]]\n')
 
 
 @pytest.mark.parametrize("capture_sources", [False, True])

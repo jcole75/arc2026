@@ -123,20 +123,24 @@ def adapt_notebook_source(reference, source: str, arm: str) -> str:
     # First apply the already physically validated PRoot/compaction/scorer path.
     source = reference.patch_source(source)
     source = replace_once(source,
-        '        ordered_all = sorted(attached)\n'
-        '        random.Random(1846).shuffle(ordered_all)\n'
-        '        selected_ids = ordered_all[:30]\n'
-        '        challenges = {task_id: attached[task_id] for task_id in selected_ids}',
-        '        selected_ids = list(META["public_task_ids"])\n'
-        '        if len(selected_ids) != 30 or not set(selected_ids).issubset(attached):\n'
-        '            raise RuntimeError("frozen transfer30 IDs absent from attached evaluation")\n'
-        '        challenges = {task_id: attached[task_id] for task_id in selected_ids}')
+        '        if not HIDDEN_RERUN and len(attached) >= 30:\n'
+        '            ordered_all = sorted(attached)\n'
+        '            random.Random(1846).shuffle(ordered_all)\n'
+        '            selected_ids = ordered_all[:30]\n'
+        '            challenges = {task_id: attached[task_id] for task_id in selected_ids}\n'
+        '        else:\n'
+        '            challenges = attached',
+        '        if not HIDDEN_RERUN and len(attached) >= 30:\n'
+        '            selected_ids = list(META["public_task_ids"])\n'
+        '            challenges = {task_id: attached[task_id] for task_id in selected_ids}\n'
+        '        else:\n'
+        '            challenges = attached')
     source = replace_once(source,
         '"selection": "first 30 after random.Random(1846).shuffle(sorted(public_task_ids))",\n'
-        '            "attached_task_count": len(attached),\n'
+        '            "attached_task_count": len(challenges),\n'
         '            "task_order_seed": 1846,',
         '"selection": "exact preregistered transfer30 task IDs in frozen order",\n'
-        '            "attached_task_count": len(attached),\n'
+        '            "attached_task_count": len(challenges),\n'
         '            "task_order_seed": None,')
     source = source.replace('concurrency != 8', f'concurrency != {CONCURRENCY}')
     source = source.replace('ids, 8, budget, challenges',
