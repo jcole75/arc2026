@@ -22,6 +22,7 @@ from create_direct_kgmon_fallback_20261003 import assignment_literal, replace_on
 
 BASE = ROOT / "notebooks/arc2026-nvarc-direct-kgmon-fallback-20261003.ipynb"
 OUTPUT = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-kgmon-20261003.ipynb"
+TRAIN_BATCH = 1  # set via --train-batch; 4 is the tested faster option
 MODEL_CANDIDATES = [
     "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
     "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
@@ -64,6 +65,9 @@ def build():
     text = source(solver_cell)
     text = replace_once(text, "        r=64,\n", "        r=256,\n")
     text = replace_once(text, "        lora_alpha=128,\n", "        lora_alpha=32,\n")
+    if TRAIN_BATCH != 1:  # holdout30 arms (93k): batch 4 = 11/50 and 10/50 vs 11/50 and 9/50, 9-13% less task time
+        text = replace_once(text, "        per_device_train_batch_size=1,\n",
+                            f"        per_device_train_batch_size={TRAIN_BATCH},\n")
     put(solver_cell, text)
 
     check_cell = next(c for c in nb["cells"] if "expected_runtime_hashes = {" in source(c))
@@ -101,7 +105,10 @@ def build():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--output", type=Path, default=OUTPUT)
+    ap.add_argument("--train-batch", type=int, default=1)
     args = ap.parse_args()
+    global TRAIN_BATCH
+    TRAIN_BATCH = args.train_batch
     nb = build()
     args.output.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps({"output": str(args.output), "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),
