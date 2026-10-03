@@ -106,3 +106,7 @@ under the same direct+KGMon fallback.
   clean model, against the existing r=64 α=128 arm (11/50); (2) 256 items r=64 α=128 — value of TTT beyond
   128. Rationale: on the 93k, 32 → 128 items moved holdout30 from 6/50 to 11/50, so NVARC time is worth more
   than direct time; the LB gap between 93k and original-4B lineages is confounded with r/α.
+- 09:25 CDT: local 3090 arm launched with the same frozen Kaggle component and runtime
+  (`/media/jcole75/8T/arc2026-runs/nvarc_ttt_local3090/launch_arm.sh`, bundle copied from the GH200, 93k
+  shards hash-identical): `nvarc93k_t16_r64a128_holdout30_3090` = replicate of the GH200 11/50 arm, to
+  measure NVARC's own draw-to-draw variance before reading the r=256 α=32 and 256-item arms.
