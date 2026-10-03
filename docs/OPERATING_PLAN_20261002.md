@@ -84,3 +84,9 @@ under the same direct+KGMon fallback.
   Cancelled the KGMon v1/v3 queue entries and re-pushed KGMon as v4 with a 50-min visible clock so both
   canaries fit the 2 h/day L4 budget. Submission preference for today: original-4B notebook if its canary
   passes, else KGMon v4 if its canary passes, else resubmit v13.
+- 06:20 CDT: target-selection analysis (audit doc) showed the lowest-30% KGMon band holds only 2 of the 7
+  outputs direct fixes on holdout30; smallest-first ordering beats KGMon ordering at every budget. Both direct
+  notebooks now admit every answered item and order targets holes-first, smallest-first. Re-pushed:
+  `nvarc-original-4b-direct-kgmon-fallback` v2 (started running immediately) and `nvarc-direct-kgmon-fallback`
+  v5 (queued). GH200: `high` run in progress, then a queue (`gh200_direct_queue.sh`) runs an xhigh seed
+  replicate and a `medium` run so the box no longer idles between decisions.
