@@ -66,6 +66,8 @@ def main():
                          "launches get a cap they can finish and launches that could not reach --min-useful-tokens are skipped")
     ap.add_argument("--stream-tokens-per-second", type=float, default=0.0, help="measured per-stream decode rate (L4x4 c8: ~30)")
     ap.add_argument("--seed-base", type=int, default=20260910, help="request seed = seed-base + attempt index")
+    ap.add_argument("--no-think", action="store_true",
+                    help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
@@ -102,7 +104,8 @@ def main():
                                              "affordable_tokens": max_tokens}) + "\n")
                 return
         body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
-                "max_tokens": max_tokens, "chat_template_kwargs": {"reasoning_effort": args.effort},
+                "max_tokens": max_tokens,
+                "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a}
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})

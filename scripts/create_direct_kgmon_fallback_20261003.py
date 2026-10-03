@@ -136,6 +136,9 @@ def run_direct_phase(panel, primary, jobs, hole_ids, budget, challenges):
         "--hard-deadline-seconds", str(max(1, int(deadline - started - 60))),
         "--stream-tokens-per-second", str(SETTINGS["direct_stream_tokens_per_second"]),
         "--min-useful-tokens", str(SETTINGS["direct_min_useful_tokens"] if HIDDEN_RERUN else 1024),
+        # Visible runs disable thinking: at any reasoning effort this model needs >24k tokens per answer, more
+        # than the public clock allows, and the integration check needs real parsed answers to exercise the merge.
+        *([] if HIDDEN_RERUN else ["--no-think"]),
     ]
     log = (phase_dir / "direct.log").open("w")
     RUNNER = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)

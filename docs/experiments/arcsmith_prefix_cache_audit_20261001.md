@@ -469,3 +469,13 @@ Decision (both direct notebooks): admit every answered item (`kgmon_target_fract
 replaceable only when direct returns a different grid), and order targets empty-slots-first, then smallest
 task first (`targets.json` carries a priority column; `direct_arm.py` sorts by attempt, priority, size).
 Sample is 50 outputs / 11 direct solves, so this is a direction, not a measurement.
+
+#### Original-4B canary v2 (2026-10-03 06:33 CDT)
+
+`nvarc-original-4b-direct-kgmon-fallback` v2 (r=256 α=32, 1,200 s cap; public mode 8 train items): NVARC
+training health and inference verified on the 4-task panel (4/4 queries with candidates), KGMon admission at
+fraction 1.0 selected all 4 eligible items, the direct phase ran 8 requests on 5 targets. Every request hit the
+24,576 visible cap **at reasoning_effort=low too** (154k tokens in 569 s, 8 streams ≈ 34 tok/s each), so no
+parsed answer and acceptance failed on the two answer checks. The Qwen3.8 chat template accepts only xhigh /
+medium / low (not "high") and supports `enable_thinking=false`; visible runs now send no-think requests so the
+integration check gets parsed answers and exercises the merge. Hidden runs unchanged (xhigh, 98,304).
