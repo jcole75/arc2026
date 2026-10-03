@@ -100,3 +100,9 @@ under the same direct+KGMon fallback.
   COMPLETE in ~43 min). **Submitted v3** (2026-10-03 14:17 UTC) as today's entry; expected hidden finish
   ~9:20 pm CDT. L4 visible use today: v2 46 min + v3 43 min = 89 min. The 93k KGMon direct notebook (v5
   code) keeps its canary for a later day. pre5000 local eval 0/30 (27B continuation stays parked).
+- 09:50 CDT: GH200 queue after the direct arms (seed-2 xhigh replicate at 88/100: top-1 14, top-2 18 so
+  far; `medium` next): NVARC-93k holdout30 recipe arms via `run_primary_lora.py`
+  (`nvarc_ttt_r11/nvarc_queue_20261003.sh`): (1) 128 items with r=256 α=32 — the public LoRA recipe on the
+  clean model, against the existing r=64 α=128 arm (11/50); (2) 256 items r=64 α=128 — value of TTT beyond
+  128. Rationale: on the 93k, 32 → 128 items moved holdout30 from 6/50 to 11/50, so NVARC time is worth more
+  than direct time; the LB gap between 93k and original-4B lineages is confounded with r/α.
