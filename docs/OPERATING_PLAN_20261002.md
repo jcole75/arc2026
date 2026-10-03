@@ -117,3 +117,9 @@ under the same direct+KGMon fallback.
   on vLLM is not a drop-in (turbo-DFS over logits + per-task LoRA; ~25–30% of task time). Training throughput
   is the lever: queued `nvarc93k_t16_r64a128_bs4_holdout30` (per-device batch 4) on the GH200 behind the
   recipe arms (`nvarc_queue2_20261003.sh`); the 3090 runs the same config for memory/speed after its replicate.
+- 15:20 CDT: NVARC recipe arms so far (93k, holdout30): r=64 α=128 128 items 11/50 (GH200) and 9/50 (3090
+  replicate); r=256 α=32 13/50; 256 items 9/50. LoRA settings within noise, more TTT data saturated.
+  Timing (3090): median task 352 s at 128 items, training ~106 s of it, so inference/rescoring dominate;
+  batch-4 training is only ~24% faster on training. Queued on the GH200: batch-4 accuracy arm, then
+  inference views 8 and 32 (`run_primary_relaxed.py` honors `NVARC_INFER_PERMUTE`). The 3090 runs the
+  batch-4 arm now and times the 8-view arm next. Submission watcher polls from 7:17 pm.
