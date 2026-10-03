@@ -530,3 +530,8 @@ views (8 and 32) to find the accuracy-per-hour trade-off on the part of the task
 7 top-1** vs 9/50 at batch 1 (same draw noise), total 3.09 h vs 3.39 h (−9%; training 54 vs 62 min), 9.8 GB.
 Batch 4 is a free ~9% of task time with no accuracy cost on this panel; the GH200 batch-4 arm gives the second
 accuracy draw. Next on the 3090: timing of the 8-view inference arm.
+
+GH200 batch-4 arm (`nvarc93k_t16_r64a128_bs4_holdout30`): **11/50 top-2, 7 top-1, 4 full tasks**, 7,147 s vs
+8,259 s at batch 1 (−13%). Batch-4 summary over two draws: 11 and 10 vs 11 and 9 at batch 1, time −13% / −9%.
+Caution: empty slots rose (11 vs 1 on the GH200, 9 vs 6 on the 3090), i.e. more test inputs with no decoded
+grid; the direct fallback fills those, but it is a sign that some tasks train worse with fewer steps.
