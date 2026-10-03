@@ -23,6 +23,7 @@ from create_direct_kgmon_fallback_20261003 import assignment_literal, replace_on
 BASE = ROOT / "notebooks/arc2026-nvarc-direct-kgmon-fallback-20261003.ipynb"
 OUTPUT = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-kgmon-20261003.ipynb"
 TRAIN_BATCH = 1  # set via --train-batch; 4 is the tested faster option
+INFER_PERMUTE = 2  # set via --inference-permute; 1 = 8 views (tested), 2 = 16 views (public recipe)
 MODEL_CANDIDATES = [
     "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/transformers/bfloat16/1",
     "/kaggle/input/models/sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
@@ -52,6 +53,12 @@ def build():
                         "MODEL_PATH = next((p for p in _MODEL_CANDIDATES if os.path.isdir(p)), _MODEL_CANDIDATES[0])\n")
     text = replace_once(text, "MAX_SECONDS_PER_KEY = 1320\n", "MAX_SECONDS_PER_KEY = 1200\n")
     text = replace_once(text, "TRAIN_AUG_PERMUTE_N = 4\n", "TRAIN_AUG_PERMUTE_N = 16\n")
+    if INFER_PERMUTE != 2:  # 8 views (permute 1): holdout30 9/50 vs 9/50 at 16 views, −35% task time (3090, 2026-10-03)
+        text = replace_once(text, "INFERENCE_AUG_PERMUTE_N = 2\n", f"INFERENCE_AUG_PERMUTE_N = {INFER_PERMUTE}\n")
+        text = replace_once(text, "# passes (16 prompts), and 1 rescore pass (8 prompts).",
+                            f"# passes ({8 * INFER_PERMUTE} prompts), and 1 rescore pass (8 prompts).")
+        text = text.replace("This notebook uses 16 training permutation passes (128 items), 2 inference\n",
+                            f"This notebook uses 16 training permutation passes (128 items), {INFER_PERMUTE} inference\n")
     text = replace_once(text, "# With the defaults: 8 * 4 = 32 training items per source puzzle.\n",
                         "# With the defaults: 8 * 16 = 128 training items per source puzzle (public 32-34 recipe).\n")
     text = replace_once(text, "This notebook uses 4 training permutation passes (32 items), 2 inference\n",
@@ -78,7 +85,8 @@ def build():
     text = replace_assignment(text, "expected_runtime_hashes", hashes)
     expected = assignment_literal(text, "expected_primary_settings")
     assert expected["MAX_SECONDS_PER_KEY"] == 1320 and expected["TRAIN_AUG_PERMUTE_N"] == 4 and expected["TRAIN_AUG_COUNT"] == 32
-    expected.update(MAX_SECONDS_PER_KEY=1200, TRAIN_AUG_PERMUTE_N=16, TRAIN_AUG_COUNT=128)
+    expected.update(MAX_SECONDS_PER_KEY=1200, TRAIN_AUG_PERMUTE_N=16, TRAIN_AUG_COUNT=128,
+                    INFERENCE_AUG_PERMUTE_N=INFER_PERMUTE, INFERENCE_AUG_COUNT=8 * INFER_PERMUTE)
     text = replace_assignment(text, "expected_primary_settings", expected)
     compile(text, "check_cell", "exec")
     put(check_cell, text)
@@ -106,9 +114,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--output", type=Path, default=OUTPUT)
     ap.add_argument("--train-batch", type=int, default=1)
+    ap.add_argument("--inference-permute", type=int, default=2)
     args = ap.parse_args()
-    global TRAIN_BATCH
+    global TRAIN_BATCH, INFER_PERMUTE
     TRAIN_BATCH = args.train_batch
+    INFER_PERMUTE = args.inference_permute
     nb = build()
     args.output.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps({"output": str(args.output), "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),
