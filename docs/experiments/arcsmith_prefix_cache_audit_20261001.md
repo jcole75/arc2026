@@ -451,3 +451,21 @@ nothing is solved, so a 32k agent-style cap is the worst possible setting for th
 fallback must keep the 98k cap. On L4x4 at ~30–34 tok/s per stream a 98k attempt is ~50 min, so a 4 h
 residual at 8 streams buys ~40 first attempts (~9 solved outputs at the holdout30 rate). The runner now sizes
 late launches to the remaining clock and skips launches that cannot reach 49k tokens.
+
+#### Target selection for a time-limited direct phase (holdout30, NVARC-93k t16 × GH200 direct xhigh)
+
+Per output: replace NVARC attempt 2 with direct attempt 1 → gain = [a1 or d1] − [a1 or a2]. Over all 50
+outputs: 7 gains, 2 losses (NVARC attempt 2 was right), net +5. Only 2 of the 7 gains lie in the lowest-30%
+KGMon band; direct solves are spread across NVARC's confidence range. Cumulative gain after the first K
+attempts (holes first in all orderings):
+
+| ordering | K5 | K10 | K15 | K20 | K30 | K50 |
+|---|---:|---:|---:|---:|---:|---:|
+| KGMon ascending | 0 | 0 | +2 | +3 | +3 | +5 |
+| smallest task first | 0 | +1 | +3 | +3 | +6 | +5 |
+| lowest-30% KGMon, then smallest | +1 | +2 | +2 | +2 | +4 | +5 |
+
+Decision (both direct notebooks): admit every answered item (`kgmon_target_fraction` 1.0; attempt 2 stays
+replaceable only when direct returns a different grid), and order targets empty-slots-first, then smallest
+task first (`targets.json` carries a priority column; `direct_arm.py` sorts by attempt, priority, size).
+Sample is 50 outputs / 11 direct solves, so this is a direction, not a measurement.

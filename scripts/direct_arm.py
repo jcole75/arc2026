@@ -65,19 +65,24 @@ def main():
                     help="wall clock at which the caller kills this process; with --stream-tokens-per-second, late "
                          "launches get a cap they can finish and launches that could not reach --min-useful-tokens are skipped")
     ap.add_argument("--stream-tokens-per-second", type=float, default=0.0, help="measured per-stream decode rate (L4x4 c8: ~30)")
+    ap.add_argument("--seed-base", type=int, default=20260910, help="request seed = seed-base + attempt index")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     template = Path(args.template).read_text() if args.template and Path(args.template).is_file() else FALLBACK_TEMPLATE
     (out / "TEMPLATE_USED.txt").write_text(template)
     ch = json.load(open(args.challenges))
-    if args.targets:
-        pairs = [(str(t), int(j)) for t, j in json.load(open(args.targets))]
-        pairs = [(t, j) for t, j in pairs if t in ch and 0 <= j < len(ch[t]["test"])]
+    if args.targets:  # entries are [task_id, test_index] or [task_id, test_index, priority] (lower runs first)
+        entries = [(str(e[0]), int(e[1]), int(e[2]) if len(e) > 2 else 0) for e in json.load(open(args.targets))]
+        pairs = [(t, j, p) for t, j, p in entries if t in ch and 0 <= j < len(ch[t]["test"])]
     else:
-        pairs = [(t, j) for t in ch for j in range(len(ch[t]["test"]))]
-    jobs = [(t, j, a) for t, j in pairs for a in range(args.attempts)]
-    jobs.sort(key=lambda x: (x[2], len(json.dumps(ch[x[0]]))))  # all first attempts before second attempts
+        pairs = [(t, j, 0) for t in ch for j in range(len(ch[t]["test"]))]
+    priority = {(t, j): p for t, j, p in pairs}
+    jobs = [(t, j, a) for t, j, _ in pairs for a in range(args.attempts)]
+    # All first attempts before second attempts; within an attempt, priority (empty slots first), then the
+    # smallest tasks first: on holdout30 direct solves are spread across NVARC confidence bands, and small
+    # tasks are the likeliest solves, so a time-limited phase gets the most out of smallest-first.
+    jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], len(json.dumps(ch[x[0]]))))
     sub = {t: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
     lock = threading.Lock()
     t0 = time.time()
@@ -98,7 +103,7 @@ def main():
                 return
         body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
                 "max_tokens": max_tokens, "chat_template_kwargs": {"reasoning_effort": args.effort},
-                "seed": 20260910 + a}
+                "seed": args.seed_base + a}
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         started = time.time()
