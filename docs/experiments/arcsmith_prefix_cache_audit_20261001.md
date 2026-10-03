@@ -432,3 +432,22 @@ no-op) and checksum simulation with newline-terminated bodies.
   residual at 8 streams ≈ 45 attempts (not the ~100 estimated from the 4090 box).
 - Fix: visible runs now use `reasoning_effort=low` and a 300 s launch reserve (hidden runs keep xhigh,
   98,304 cap, 1,800 s reserve); both direct builders updated; `nvarc-direct-kgmon-fallback` v2 pushed.
+
+#### Solves as a function of the completion cap (GH200 xhigh run, 100 requests, holdout30)
+
+Correct attempts counted only if their completion fit under the cap (truncation analysis of the 98,304 run;
+tokens spent = Σ min(tokens, cap) over the 100 requests).
+
+| cap | top-2 outputs | top-1 | tokens spent | correct attempts within cap |
+|---:|---:|---:|---:|---:|
+| 32,768 | 0 | 0 | 3.3M | 0 |
+| 49,152 | 6 | 4 | 4.8M | 7 |
+| 65,536 | 9 | 6 | 6.1M | 12 |
+| 81,920 | 13 | 8 | 7.1M | 18 |
+| 98,304 | 18 | 11 | 7.8M | 25 |
+
+Correct answers finish at a median of 65.7k tokens (wrong-but-finished at 73.8k; 32/100 capped). Under 32k
+nothing is solved, so a 32k agent-style cap is the worst possible setting for this model at xhigh, and the
+fallback must keep the 98k cap. On L4x4 at ~30–34 tok/s per stream a 98k attempt is ~50 min, so a 4 h
+residual at 8 streams buys ~40 first attempts (~9 solved outputs at the holdout30 rate). The runner now sizes
+late launches to the remaining clock and skips launches that cannot reach 49k tokens.
