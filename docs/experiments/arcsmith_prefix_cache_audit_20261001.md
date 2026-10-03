@@ -542,3 +542,14 @@ attention mask, and the frozen solver disables math SDPA). Same failure class as
 Re-queued as `nvarc93k_t16_v8_mathsdpa_holdout30` with the math fallback kept on (`NVARC_MATH_SDPA=1`); the
 32-view arm is running and will be re-run the same way if it fails. The 3090 copy of the 8-view arm runs
 without the error (Ampere has a fused kernel for that shape).
+
+#### Confidence-gated progressive TTT (simulation, 2026-10-03 evening; user suggestion)
+
+KGMon top-candidate score vs correctness, pooled over three 128-item runs (140 scored outputs): quintiles from
+high to low score are 15/28, 5/28, 5/28, 4/28, 1/28 correct. Simulated policy "stage 1 = 32 items/16 views
+(r3, 6/50); escalate to 128 items/16 views (t16, 11/50) unless the stage-1 score ≥ θ": θ=6.7 stops 10/50 at
+stage 1 with 11/50 (no loss); θ=4 → 13 stopped, 9/50; θ=1 → 17 stopped, 8/50. Because the 32-item stage
+costs ~74% of the 128-item stage (inference dominates), the time saved is ~5% (≤10% with an 8-view stage 1).
+"Escalate only on no candidates" never triggers (0 empty slots at 128 items). Conclusion: the gate is accurate
+but the cheap stage is not cheap enough; test progressive *inference* (8 views, then more views for
+low-confidence items) once the 8-view arms report, and keep using the low-score band for the fallback.
