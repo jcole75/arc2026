@@ -12,6 +12,8 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 | 2026-10-01 22:41 | 28.19 | Qwen93k + DRM W1280 ensemble (30.14 version, rerun) | rerun variance | ~12 h runtime |
 | 2026-10-02 10:52 | 28.47 | NVARC v13 + direct-prompt fallback (v2) | direct fill of NVARC holes | finished < 10 h: fallback likely ended early; canary v3 pending |
 
+| 2026-10-03 14:17 | pending | NVARC original 4B (sorokin sft139, r=256 α=32, 128 TTT items, 1,200 s/task) + direct-prompt fallback (xhigh, 98k, holes first then smallest first, admit all) — `nvarc-original-4b-direct-kgmon-fallback` v3 | primary swap to the public 32–34 recipe; residual-only direct phase | canary v3 passed all checks (direct 10/10 parsed no-think, 6 slots filled); watcher from T+10 h |
+
 ## Policy
 
 - Candidate for a day's slot = the configuration with the best expected public score given current

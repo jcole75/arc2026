@@ -96,3 +96,7 @@ under the same direct+KGMon fallback.
   used by v2; v3 ≈ 50 min; the 93k KGMon v5 canary is cancelled to stay inside 2 h). GH200: the NVFP4 chat
   template maps "high" to xhigh, so the `high` run was a same-seed xhigh replicate; stopped it after 31
   requests, queue moves on to the seed-20261003 xhigh replicate and the `medium` run.
+- 09:17 CDT: original-4B canary v3 passed (direct phase 10/10 parsed with no-think requests, 6 slots filled,
+  COMPLETE in ~43 min). **Submitted v3** (2026-10-03 14:17 UTC) as today's entry; expected hidden finish
+  ~9:20 pm CDT. L4 visible use today: v2 46 min + v3 43 min = 89 min. The 93k KGMon direct notebook (v5
+  code) keeps its canary for a later day. pre5000 local eval 0/30 (27B continuation stays parked).
