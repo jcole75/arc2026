@@ -90,3 +90,9 @@ under the same direct+KGMon fallback.
   `nvarc-original-4b-direct-kgmon-fallback` v2 (started running immediately) and `nvarc-direct-kgmon-fallback`
   v5 (queued). GH200: `high` run in progress, then a queue (`gh200_direct_queue.sh`) runs an xhigh seed
   replicate and a `medium` run so the box no longer idles between decisions.
+- 06:45 CDT: original-4B canary v2: NVARC side healthy (r=256, 1,200 s cap, admission at 1.0 selected all
+  eligible items); direct phase hit the 24k visible cap on all 8 requests even at effort=low. Visible runs now
+  send no-think requests (`--no-think`, template supports `enable_thinking=false`); v3 pushed (~46 min of L4
+  used by v2; v3 ≈ 50 min; the 93k KGMon v5 canary is cancelled to stay inside 2 h). GH200: the NVFP4 chat
+  template maps "high" to xhigh, so the `high` run was a same-seed xhigh replicate; stopped it after 31
+  requests, queue moves on to the seed-20261003 xhigh replicate and the `medium` run.
