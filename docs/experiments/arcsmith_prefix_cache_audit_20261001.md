@@ -525,3 +525,8 @@ author says.
 256 training items at one epoch gives no gain over 128 (9 vs 11/9), and the wall time grew only 17% because
 inference and rescoring dominate. TTT data volume is saturated at this recipe; the next arms vary the inference
 views (8 and 32) to find the accuracy-per-hour trade-off on the part of the task that costs the time.
+
+3090 batch-4 arm (`nvarc93k_t16_r64a128_bs4_holdout30_3090`, per-device batch 4, 32 steps/task): **10/50 top-2,
+7 top-1** vs 9/50 at batch 1 (same draw noise), total 3.09 h vs 3.39 h (−9%; training 54 vs 62 min), 9.8 GB.
+Batch 4 is a free ~9% of task time with no accuracy cost on this panel; the GH200 batch-4 arm gives the second
+accuracy draw. Next on the 3090: timing of the 8-view inference arm.
