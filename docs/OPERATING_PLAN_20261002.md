@@ -110,3 +110,10 @@ under the same direct+KGMon fallback.
   (`/media/jcole75/8T/arc2026-runs/nvarc_ttt_local3090/launch_arm.sh`, bundle copied from the GH200, 93k
   shards hash-identical): `nvarc93k_t16_r64a128_holdout30_3090` = replicate of the GH200 11/50 arm, to
   measure NVARC's own draw-to-draw variance before reading the r=256 α=32 and 256-item arms.
+- 10:45 CDT (user question on serving stacks): 27B serving speed is a minor lever while NVARC saturates the
+  clock; SGLang parked (Ada NVFP4 kernel support unknown, new Kaggle wheel pack needed). Free lever: the L4
+  server is latency-bound (34 tok/s per stream at 5 and at 8 streams), so the next direct canary runs
+  `max_num_seqs=16` / `direct_concurrency=16` and reads aggregate tok/s from DIRECT_FINISHED. NVARC inference
+  on vLLM is not a drop-in (turbo-DFS over logits + per-task LoRA; ~25–30% of task time). Training throughput
+  is the lever: queued `nvarc93k_t16_r64a128_bs4_holdout30` (per-device batch 4) on the GH200 behind the
+  recipe arms (`nvarc_queue2_20261003.sh`); the 3090 runs the same config for memory/speed after its replicate.

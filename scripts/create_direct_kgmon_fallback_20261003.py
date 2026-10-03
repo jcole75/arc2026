@@ -215,9 +215,9 @@ def build():
     assert settings["max_num_seqs"] == 16 and settings["kv_cache_bytes"] == 8589934592
     assert settings["arcsmith_job_order"] == "kgmon" and settings["kgmon_target_fraction"] == 0.25
     settings.update(
-        fallback_stage="direct", kv_cache_dtype="auto", kv_cache_bytes=11811160064, max_num_seqs=8,
+        fallback_stage="direct", kv_cache_dtype="auto", kv_cache_bytes=11811160064, max_num_seqs=16,
         kgmon_target_fraction=1.0, direct_max_tokens=98304, direct_visible_max_tokens=24576,
-        direct_attempts=2, direct_concurrency=8, direct_reasoning_effort="xhigh", direct_visible_reasoning_effort="low",
+        direct_attempts=2, direct_concurrency=16,  # per-stream rate was flat from 5 to 8 streams (latency-bound TP over PCIe); c16 should ~double aggregate throughput direct_reasoning_effort="xhigh", direct_visible_reasoning_effort="low",
         direct_launch_reserve_seconds=1500, visible_max_seconds=3000, direct_stream_tokens_per_second=30.0, direct_min_useful_tokens=49152, run_id=settings["run_id"] + "_direct_kgmon",
     )
     put(settings_cell, replace_assignment(source(settings_cell), "SETTINGS", settings))
