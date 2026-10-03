@@ -152,3 +152,8 @@ If the lean loop fails the Oct 6 gate, fall back to the ARCsmith agent on the
   **0/30 top-1 and top-2**, matching the GH200 bf16 protocol; no GPU drop-off at the cap (telemetry in
   `/media/jcole75/8T/arc2026-cache/gpu_watch/gpu_watch.log`). The local eval route works
   (`/media/jcole75/8T/arc2026-models/qwen38/local_eval_27b.sh`); the pre5000 follow-up failed at launch (rc=1).
+
+- 2026-10-03 06:52 CDT: local 4-bit eval of the pre5000 adapter (RTX 3090, 280 W cap, TTT10/AIRV10,
+  holdout30) finished cleanly in ~7.5 h: **0/30 top-1, 0/30 top-2**, matching the GH200 pre5000 and
+  segment-1 (0/50) results. The local route reproduces the GH200 protocol; the 27B NVARC-style continuation
+  stays parked at zero. No further 3090 crash under the 280 W cap.
