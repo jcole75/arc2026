@@ -535,3 +535,10 @@ GH200 batch-4 arm (`nvarc93k_t16_r64a128_bs4_holdout30`): **11/50 top-2, 7 top-1
 8,259 s at batch 1 (−13%). Batch-4 summary over two draws: 11 and 10 vs 11 and 9 at batch 1, time −13% / −9%.
 Caution: empty slots rose (11 vs 1 on the GH200, 9 vs 6 on the 3090), i.e. more test inputs with no decoded
 grid; the direct fallback fills those, but it is a sign that some tasks train worse with fewer steps.
+
+GH200 8-view arm (`nvarc93k_t16_v8_holdout30`) **failed**: 15 of 30 groups raised `No available kernel` in
+unsloth's Qwen3 decode SDPA (masked GQA, query length 1; the chunked non-16-view batch path carries an
+attention mask, and the frozen solver disables math SDPA). Same failure class as the r6 repair of 2026-09-28.
+Re-queued as `nvarc93k_t16_v8_mathsdpa_holdout30` with the math fallback kept on (`NVARC_MATH_SDPA=1`); the
+32-view arm is running and will be re-run the same way if it fails. The 3090 copy of the 8-view arm runs
+without the error (Ampere has a fused kernel for that shape).
