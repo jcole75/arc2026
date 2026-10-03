@@ -123,3 +123,8 @@ under the same direct+KGMon fallback.
   batch-4 training is only ~24% faster on training. Queued on the GH200: batch-4 accuracy arm, then
   inference views 8 and 32 (`run_primary_relaxed.py` honors `NVARC_INFER_PERMUTE`). The 3090 runs the
   batch-4 arm now and times the 8-view arm next. Submission watcher polls from 7:17 pm.
+- 18:50 CDT (user idea: start zero-shot, 0/1/1, escalate): queued GH200 zero-shot arms (no TTT, 8 and 16
+  views; `NVARC_ZERO_SHOT=1` no-op trainer in `run_primary_lora.py`) behind the 32-view arm and the 8-view
+  math-SDPA rerun, to measure the zero-shot solve rate and how many solves sit in the confident band. Sizing
+  note: a zero-shot stage only pays if its confident-correct fraction is large, because escalated tasks pay
+  the stage twice unless stage-1 candidates/adapters are reused; the 3090 will time the zero-shot stage next.
