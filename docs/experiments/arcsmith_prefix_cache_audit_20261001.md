@@ -512,3 +512,11 @@ xhigh/98,304; the "cheaper attempts" idea is closed.
 Same inference/rescoring settings and clock. The public LoRA settings are not worse on a clean panel (+2/50,
 inside the ±2–3 draw noise), with slightly more empty slots (two tasks produced no decoded grid). Next arms:
 256 items (r=64 α=128) and train batch 4; the 3090 is replicating the r=64 arm for variance.
+
+3090 replicate of the r=64 α=128 arm (`nvarc_ttt_local3090/nvarc93k_t16_r64a128_holdout30_3090`, same frozen
+component, hash-identical weights, 280 W cap): **9/50 top-2, 5 top-1, 2 full tasks, 6 empty slots**, 3.39 h.
+NVARC draw noise at this level is ≈ ±2/50 (11 vs 9), so r=256 α=32 at 13/50 is "not worse, possibly better".
+3090 timing at 128 items: median task 352 s (mean 406 s, max 1,079 s), training median 106 s; inference and
+rescoring are the larger share. An L4 is roughly 1.5–2× slower on this bandwidth-bound decode, which puts the
+hidden run near 60 tasks × 600–800 s per GPU ≈ 10–13 h: the public recipe is time-saturated on L4x4, as its
+author says.
