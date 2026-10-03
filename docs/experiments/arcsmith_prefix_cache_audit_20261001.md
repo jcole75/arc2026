@@ -483,3 +483,14 @@ integration check gets parsed answers and exercises the merge. Hidden runs uncha
 Same-seed replicate (the stopped "high" run, 33 overlapping requests): only 11/33 answers identical to the
 first xhigh run (batched decoding is not deterministic at a fixed seed); 10 vs 6 correct on the overlap. The
 18/50 ceiling therefore carries a wide interval; the seed-20261003 replicate running now gives the second draw.
+
+#### Seeded xhigh replicate (GH200, seed base 20261003, 2026-10-03 09:40 CDT)
+
+| run | top-1 | top-2 /50 | fully solved tasks /30 | capped /100 | median completion |
+|---|---:|---:|---:|---:|---:|
+| xhigh 98k ×2, seed 20260910 | 11 | 18 | 7 | 32 | 83.5k |
+| xhigh 98k ×2, seed 20261003 | 14 | 20 | 7 | 34 | 76.9k |
+
+Union of the two runs' solved outputs: 24/50 (intersection 14). Direct prompting at xhigh/98k sits at 18–20/50
+on holdout30 per two attempts; additional attempts keep finding new solves (4 attempts → 24), so attempt count
+is the lever when time allows. Wall time 10,804 s for 100 requests at c16 on the GH200.
