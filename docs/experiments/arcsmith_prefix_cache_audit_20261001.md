@@ -494,3 +494,10 @@ first xhigh run (batched decoding is not deterministic at a fixed seed); 10 vs 6
 Union of the two runs' solved outputs: 24/50 (intersection 14). Direct prompting at xhigh/98k sits at 18–20/50
 on holdout30 per two attempts; additional attempts keep finding new solves (4 attempts → 24), so attempt count
 is the lever when time allows. Wall time 10,804 s for 100 requests at c16 on the GH200.
+
+#### Medium effort (GH200, 2026-10-03 10:17 CDT)
+
+`reasoning_effort=medium`, 98k cap, 2 attempts: **1/50 top-2, 0 top-1**, no request capped, median completion
+29.7k tokens, 2.94M tokens total (xhigh: 7.8M tokens, 18–20/50). Medium is useless like low (vast arm G: 1/50);
+this model only solves ARC-AGI-2 tasks at xhigh, and xhigh needs the full cap. Hidden-run settings stay
+xhigh/98,304; the "cheaper attempts" idea is closed.
