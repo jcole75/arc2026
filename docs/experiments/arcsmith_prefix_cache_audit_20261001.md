@@ -479,3 +479,7 @@ fraction 1.0 selected all 4 eligible items, the direct phase ran 8 requests on 5
 parsed answer and acceptance failed on the two answer checks. The Qwen3.8 chat template accepts only xhigh /
 medium / low (not "high") and supports `enable_thinking=false`; visible runs now send no-think requests so the
 integration check gets parsed answers and exercises the merge. Hidden runs unchanged (xhigh, 98,304).
+
+Same-seed replicate (the stopped "high" run, 33 overlapping requests): only 11/33 answers identical to the
+first xhigh run (batched decoding is not deterministic at a fixed seed); 10 vs 6 correct on the overlap. The
+18/50 ceiling therefore carries a wide interval; the seed-20261003 replicate running now gives the second draw.
