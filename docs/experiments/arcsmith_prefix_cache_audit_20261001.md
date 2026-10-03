@@ -501,3 +501,14 @@ is the lever when time allows. Wall time 10,804 s for 100 requests at c16 on the
 29.7k tokens, 2.94M tokens total (xhigh: 7.8M tokens, 18–20/50). Medium is useless like low (vast arm G: 1/50);
 this model only solves ARC-AGI-2 tasks at xhigh, and xhigh needs the full cap. Hidden-run settings stay
 xhigh/98,304; the "cheaper attempts" idea is closed.
+
+#### NVARC recipe arms on the clean 93k model (holdout30, 128 training items, GH200)
+
+| arm | top-1 | top-2 /50 | fully solved /30 | empty slots | wall |
+|---|---:|---:|---:|---:|---:|
+| r=64 α=128 (v13/v18 lineage; `nvarc93k_t16_holdout30`, 2026-09-30) | 9 | 11 | – | 1 | 8,259 s |
+| r=256 α=32 (public recipe; `nvarc93k_t16_r256a32_holdout30`, 2026-10-03) | 7 | 13 | 5 | 3+1 | 7,993 s |
+
+Same inference/rescoring settings and clock. The public LoRA settings are not worse on a clean panel (+2/50,
+inside the ±2–3 draw noise), with slightly more empty slots (two tasks produced no decoded grid). Next arms:
+256 items (r=64 α=128) and train batch 4; the 3090 is replicating the r=64 arm for variance.
