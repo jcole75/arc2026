@@ -520,3 +520,8 @@ NVARC draw noise at this level is ≈ ±2/50 (11 vs 9), so r=256 α=32 at 13/50 
 rescoring are the larger share. An L4 is roughly 1.5–2× slower on this bandwidth-bound decode, which puts the
 hidden run near 60 tasks × 600–800 s per GPU ≈ 10–13 h: the public recipe is time-saturated on L4x4, as its
 author says.
+| 256 items, r=64 α=128 (`nvarc93k_t32_r64a128_holdout30`, 2026-10-03) | 5 | 9 | 3 | 3 | 9,689 s |
+
+256 training items at one epoch gives no gain over 128 (9 vs 11/9), and the wall time grew only 17% because
+inference and rescoring dominate. TTT data volume is saturated at this recipe; the next arms vary the inference
+views (8 and 32) to find the accuracy-per-hour trade-off on the part of the task that costs the time.
