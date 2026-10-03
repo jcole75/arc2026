@@ -55,8 +55,8 @@ def build():
     text = replace_once(text, "TRAIN_AUG_PERMUTE_N = 4\n", "TRAIN_AUG_PERMUTE_N = 16\n")
     if INFER_PERMUTE != 2:  # 8 views (permute 1): holdout30 9/50 vs 9/50 at 16 views, −35% task time (3090, 2026-10-03)
         text = replace_once(text, "INFERENCE_AUG_PERMUTE_N = 2\n", f"INFERENCE_AUG_PERMUTE_N = {INFER_PERMUTE}\n")
-        text = replace_once(text, "# passes (16 prompts), and 1 rescore pass (8 prompts).",
-                            f"# passes ({8 * INFER_PERMUTE} prompts), and 1 rescore pass (8 prompts).")
+        text = text.replace("passes (16 prompts), and 1 rescore pass (8 prompts).",
+                            f"passes ({8 * INFER_PERMUTE} prompts), and 1 rescore pass (8 prompts).")
         text = text.replace("This notebook uses 16 training permutation passes (128 items), 2 inference\n",
                             f"This notebook uses 16 training permutation passes (128 items), {INFER_PERMUTE} inference\n")
     text = replace_once(text, "# With the defaults: 8 * 4 = 32 training items per source puzzle.\n",
