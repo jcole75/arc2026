@@ -596,3 +596,9 @@ identical to the 3090 draw. Zero-shot first stage closed: it retires ~nothing an
 stage. The 16-view zero-shot arm runs for completeness only.
 GH200 zero-shot 16 views (`nvarc93k_zeroshot_v16_holdout30`): **5/50, 31 empty**, 3,521 s. TTT is worth
 ~6/50 over zero-shot at the same views; zero-shot stays closed as a first stage.
+
+Merged 8-prompt DFS batches (`NVARC_INFER_BATCH=8`, 16 views, r=256): the 3090 arm completed 29/30 tasks and
+then went **CUDA out-of-memory on the largest task** (16b78196, 24 GB card; an L4 has the same 24 GB), so the
+merge is unsafe on Kaggle without a per-task fallback to 4-prompt batches. The GH200 arm hit `No available
+kernel` (queued without the math fallback); re-queued as `..._v16_b8_mathsdpa_holdout30`. Timing of the 29
+completed tasks is compared with the unmerged baseline below.
