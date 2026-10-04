@@ -590,3 +590,7 @@ is the test of whether freed time plus direct beats saturated NVARC; its score i
 8 views costs ~3/50. The open question is only whether L4's cap pressure at 16 views (full-clock hidden run)
 plus the freed direct time offsets that; v4 is the test. Next 3090 arm: 16 views with merged 8-prompt DFS
 batches (`NVARC_INFER_BATCH=8`), the speed lever that keeps every view.
+
+GH200 zero-shot 8-view arm (`nvarc93k_zeroshot_v8_holdout30`): **3/50, 31 empty attempt-1 slots**, 2,122 s —
+identical to the 3090 draw. Zero-shot first stage closed: it retires ~nothing and costs a quarter of the full
+stage. The 16-view zero-shot arm runs for completeness only.
