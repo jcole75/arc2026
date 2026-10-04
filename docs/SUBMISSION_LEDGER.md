@@ -14,6 +14,8 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 
 | 2026-10-03 14:17 | 29.86 | NVARC original 4B (sorokin sft139, r=256 α=32, 128 TTT items, 1,200 s/task) + direct-prompt fallback (xhigh, 98k, holes first then smallest first, admit all) — `nvarc-original-4b-direct-kgmon-fallback` v3 | primary swap to the public 32–34 recipe; residual-only direct phase | canary v3 passed; runtime 11.6–11.75 h (NVARC used the clock, little direct residual); inside the 28–30 draw band, below the 32.36 draw of the same recipe |
 
+| 2026-10-04 16:37 | pending | NVARC-93k 32/16/8 (~8 h) + direct 27B xhigh 98k, 16 streams, all answered outputs admitted (attempt 2 replaced) + holes, smallest-first — `nvarc-direct-kgmon-fallback` v7 (public NVFP4 dataset) | the "fixed" 10-02 fallback entry: does ~3.5 h of direct time on real targets beat NVARC alone (28–30)? | submitted from the editor (visible run = canary, queued); v5/v6 canaries cancelled; watcher from T+10 h |
+
 ## Policy
 
 - Candidate for a day's slot = the configuration with the best expected public score given current

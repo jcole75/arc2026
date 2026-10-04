@@ -177,3 +177,9 @@ under the same direct+KGMon fallback.
   Serving study: single L4 closed TP=1 (NVFP4/W4A16 OOM at load; llama.cpp Q2 33 tok/s per GPU). 2×L4
   instance (54168542, $0.67/h) running NVFP4/FP8/W4A16 at TP=2, c4–c32. GH200: low×8 closed (1/50, 16%
   parse); uncapped xhigh running, then 4-seed xhigh, then W4A16 accuracy. 3090: 8-view + guarded merge.
+- 11:40 CDT: **submitted `nvarc-direct-kgmon-fallback` v7** (93k 32/16/8 + direct c16 admit-all, public
+  NVFP4 dataset) from the editor; its visible run is queued as the canary. Cancelled the queued v5 (orig4b
+  8-view) and v6 runs. The fast-pass direct-primary notebook
+  (`notebooks/arc2026-nvarc-orig4b-fastpass-direct-primary-20261004.ipynb`, 8 items/8 views/180 s cap, then
+  the 27B for ~9.5 h) is built but unused; tomorrow's choice depends on tonight's score and the 2×L4 TP=2
+  throughput numbers.
