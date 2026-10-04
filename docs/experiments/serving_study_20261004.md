@@ -155,3 +155,14 @@ steps + verify). At TP=4 that is ~1.9 GB per GPU per step versus ~2.6 GB for the
 Next: on the GH200, requantize lm_head to W8A16 / W4A16 (llm-compressor, RTN then GPTQ) on the W4A16 body,
 check vLLM 0.29 loads a quantized ParallelLMHead for compressed-tensors, and measure tok/s and holdout30 solves.
 Sources: vllm PR #59740 / issue #58578, HyperQwen (syv-ai), ARC-3 sibling notes (FR-Spec 64k map in use there).
+
+## int8 lm_head checkpoint (built 2026-10-04 18:45 CDT on the GH200 CPU)
+
+`scripts/quant/make_lmhead_quant.py` adds a compressed-tensors pack-quantized lm_head to RedHat's W4A16 27B:
+int8 symmetric per-channel (248,320 × 5,120 → int32 packed 248,320 × 1,280 + bf16 scales), removes "lm_head"
+from `ignore`, adds config group `group_lm_head`. Relative weight error 1.23%; top-1 agreement on random hidden
+states 98.0% (real hidden states give more peaked logits). Output: `/lambda/nfs/east-3/arc2026-drm/models/
+Qwen3.8-27B-W4A16-lmhead8` (17.3 GB + MTP shard copied). vLLM 0.29 and 0.30 both route a quantized
+ParallelLMHead through CompressedTensorsLinearMethod (source checked). Queued on the GH200 tonight (queue6):
+uncapped xhigh ×2 holdout30 → load check, GH200 tok/s vs the W4A16 arm, and solves vs W4A16 (same protocol).
+Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
