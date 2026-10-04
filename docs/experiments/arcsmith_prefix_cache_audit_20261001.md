@@ -564,3 +564,10 @@ phase several hours. GH200 rerun of 8 views (math SDPA) is the second accuracy d
 3090 8 views + batch 4 (`nvarc93k_t16_v8_bs4_holdout30_3090`): **8/50 top-2, 7 top-1, 15 empty**, 2.20 h —
 no time saving over 8 views alone (2.22 h) and accuracy in the same 8–10 band. Batch 4 is not worth carrying
 once views are reduced; the 8-view setting alone is the time lever (−35%).
+
+3090 zero-shot arm (`nvarc93k_zeroshot_v8_holdout30_3090`, no TTT, 8 views): **3/50 top-2**, 32/50 outputs
+with no decoded candidate, only 8 outputs scored and none of the 3 correct ones in a confident band
+(score ≥ 6.7: 0). Time 0.59 h (median 52 s/task) vs 2.22 h for 128 items/8 views. A zero-shot first stage
+costs ~26% of the full stage and can retire at most ~16% of outputs, so the staged scheme is net slower
+unless stage-1 candidates are reused; "no candidates" would escalate 64% of outputs anyway. Closed for the
+93k on this panel; GH200 zero-shot arms (8 and 16 views) give the second data point.
