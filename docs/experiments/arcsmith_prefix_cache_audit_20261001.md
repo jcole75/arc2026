@@ -618,3 +618,6 @@ GH200 12 views exact (`nvarc93k_t16_r256a32_v12_holdout30`, r=256): **7/50 top-2
 6,851 s. Views ladder on the 93k: 8 → 9/6/8, 12 → 7, 16 → 11/9/13/10/9, 32 → 10. Below 16 views costs
 ~3/50; above 16 adds nothing. For a NVARC-only clock, 16 views is right; views are cut only to buy time for
 the 27B, which is now the primary candidate (see `leaderboard_profile_20261004.md`).
+3090 size-guarded merge (`..._v16_b8guard700_holdout30_3090`, 8-prompt batches only below 700 grid cells):
+**all 30 tasks, no OOM, 10/50 top-2, 7 top-1, 5 full, 11 empty**, 3.10 h vs 3.31 h unmerged (−7%; the big
+tasks that dominate time are the ones left unmerged). Safe on 24 GB; worth ~7% of NVARC time.
