@@ -560,3 +560,7 @@ unchanged on this draw; empty slots rise (6 → 14), which the direct fallback f
 (−9%) this is roughly −40% of NVARC time: enough to lift the 1,200 s cap pressure on L4 or to hand the direct
 phase several hours. GH200 rerun of 8 views (math SDPA) is the second accuracy draw; the 3090 now runs
 8 views + batch 4 together.
+
+3090 8 views + batch 4 (`nvarc93k_t16_v8_bs4_holdout30_3090`): **8/50 top-2, 7 top-1, 15 empty**, 2.20 h —
+no time saving over 8 views alone (2.22 h) and accuracy in the same 8–10 band. Batch 4 is not worth carrying
+once views are reduced; the 8-view setting alone is the time lever (−35%).
