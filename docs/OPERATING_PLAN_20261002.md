@@ -158,3 +158,7 @@ under the same direct+KGMon fallback.
   `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2` with the local Kaggle CLI, rebuild with `--model-dataset`, re-push.
   Today's submission slips to whenever the dataset is attachable; fallback is v3 resubmission (its hidden run
   would also lose the direct phase but keeps the NVARC answers).
+- 06:45 CDT: snapshot pulled from the GH200 (8-stream ssh range download, 27 min; all checksums match) and
+  the upload of `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2` (22 GB) started from this machine. Both direct
+  notebooks rebuilt against the new slug (c16; original-4B at 8 views) and staged. Next: when the dataset is
+  processed, push the original-4B notebook (v5) and canary; submit today if the canary passes, else v3 resubmit.
