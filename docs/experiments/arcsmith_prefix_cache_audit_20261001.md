@@ -576,3 +576,11 @@ GH200 32-view arm (`nvarc93k_t16_v32_holdout30`, 128 items, r=64 α=128, 32 infe
 5 top-1, 4 full tasks, 4 empty**, 14,276 s (+73% vs 16 views). Views summary on this panel: 8 → 9/50 (3090),
 16 → 11/9 (GH200/3090), 32 → 10/50; accuracy is flat from 8 to 32 views while time scales with views, so
 8 views is the setting (tomorrow's candidate), pending the GH200 8-view rerun as its second draw.
+
+GH200 8-view rerun with the math fallback (`nvarc93k_t16_v8_mathsdpa_holdout30`): **6/50 top-2, 6 top-1,
+15 empty**, 5,242 s (−37% vs 16 views). Two-draw means on this panel: 16 views 10/50 (11, 9), 8 views 7.5/50
+(9, 6); empties 1–6 vs 14–15. So 8 views likely costs ~2–3 outputs of 50 on an unconstrained clock, inside
+the ±2 noise but in the wrong direction, while freeing ~35% of NVARC time and producing holes the direct
+phase fills first. On L4 the 1,200 s cap binds at 16 views (today's run used the full clock), so the hidden-set
+cost of 8 views should be smaller than the GH200 measurement. Tomorrow's v4 (8 views + 16 direct streams)
+is the test of whether freed time plus direct beats saturated NVARC; its score is one draw either way.
