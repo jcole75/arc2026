@@ -134,3 +134,15 @@ under the same direct+KGMon fallback.
   vs 9/50 at 16 views, −35% NVARC time; GH200 second draw pending tonight) and 16 direct streams, so the
   fallback gets several hours; batch 4 dropped (no extra saving at 8 views). Built now, pushed after midnight
   so the canary counts against 2026-10-04's L4 budget; submit by early afternoon if the canary passes.
+
+## 2026-10-04 (written 00:05 CDT)
+
+- Views evidence (93k, holdout30): 16 views 11/9/13 (mean 11), 8 views 9/6/8 (mean 7.7), 32 views 10; so
+  8 views costs ~3/50 off-clock while saving ~35% of NVARC time. Zero-shot 3/50 (closed). 256 items 9 (closed).
+  Batch 4 no gain at 8 views (closed). r=256 α=32 ≥ r=64 α=128 (13 vs 11, one draw each at 16 views).
+- Today's slot: v4 (orig 4B, 128 items, r=256 α=32, **8 views**, 16 direct streams) if its canary passes;
+  tests whether freed time + direct beats saturated 16-view NVARC (29.86 yesterday at full clock). If v4
+  scores below the 28–30 band, 2026-10-05 reverts to 16 views; if at or above, keep and iterate on the
+  direct side. Fallback for today: resubmit v3 (16 views) for a second draw.
+- 3090: 16 views with merged 8-prompt DFS batches (speed lever that keeps every view). GH200: zero-shot
+  arms (research), then idle → queue a 16-view + `NVARC_INFER_BATCH=8` accuracy arm there too.
