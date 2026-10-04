@@ -141,3 +141,17 @@ splits the weights 4 ways: the TP=4 pool (~1.65M tokens on 4 L4s) is ~2.2× the 
 (~0.75M). Two TP=2 servers win only for short requests; **for uncapped xhigh, TP=4 stays**. Levers that remain:
 W4A16 (smaller weights → more pool, +5–10% speed), vLLM 0.30 (+~17% per step), fp16 SSM state + prefix caching
 off (+~10% pool), and running as many streams as the pool holds (≈ pool / mean in-flight length ≈ 30+).
+
+## lm_head bandwidth (estimate, 2026-10-04 16:20 CDT) — new top sub-lever for limiter 1
+
+Qwen3.8's lm_head is 248k × 5,120 bf16 = 2.54 GB. With MTP-2, each decode step reads it three times (two draft
+steps + verify). At TP=4 that is ~1.9 GB per GPU per step versus ~2.6 GB for the 4-bit body + MTP layer:
+**~43% of per-step weight traffic** (rough; KV/state reads and compute not included). Options:
+- FR-Spec (drafts restricted to ~64k hot tokens; lossless): ~21% fewer step bytes. vLLM PR #59740 is open,
+  MRV2-only, measured +27% at c=1 and +5–10% at c=4 on Qwen3.5; SGLang ships it (`--speculative-token-map`).
+- int8/int4 lm_head (lossy, calibrated): ~16–32% fewer step bytes; HyperQwen (int4 GPTQ-calibrated lm_head,
+  int8 embeddings) reports IFBench −1.2. None of the public 27B quants (RedHat INT4, dbirks AutoRound,
+  cyankiwi AWQ, Inferact NVFP4) quantize lm_head — all list it in `ignore`.
+Next: on the GH200, requantize lm_head to W8A16 / W4A16 (llm-compressor, RTN then GPTQ) on the W4A16 body,
+check vLLM 0.29 loads a quantized ParallelLMHead for compressed-tensors, and measure tok/s and holdout30 solves.
+Sources: vllm PR #59740 / issue #58578, HyperQwen (syv-ai), ARC-3 sibling notes (FR-Spec 64k map in use there).

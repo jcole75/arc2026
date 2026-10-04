@@ -54,3 +54,8 @@ Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hi
 3. Selection (limiter 4): use 27B attempt agreement and NVARC KGMon score to order attempt 1/2.
 4. Code evolution (limiter 7): prototype on the GH200 for direct-failed holdout30 tasks; measure solves per
    million tokens against direct xhigh.
+
+### 2026-10-04 16:20 addendum — throughput sub-levers ranked
+1. lm_head traffic (~43% of per-step bytes at TP=4 with MTP-2): int8/int4 lm_head or FR-Spec drafts (16–32%).
+2. vLLM 0.30 (+~17%/step measured on 0.29), W4A16 (+5–10%, more pool), streams ≈ pool limit.
+3. Lossy spec acceptance (ARC-3 sibling: +8–11% live) — needs a rejection-sampler patch and a solves check.
