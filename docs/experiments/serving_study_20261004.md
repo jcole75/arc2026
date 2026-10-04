@@ -109,3 +109,17 @@ throughput falls (−13% to −35% at 8 running). MTP-3 is flat at 8 and worse a
 This settles the user's question on DFlash2: not an output-quality issue, a memory one — at multi-stream on L4
 the KV pool is the binding constraint and any drafter that costs KV loses. Capacity sweep (prefix-cache state,
 fp8/int8 KV, fp16 SSM state) runs next on the same box.
+
+## Research: memory on hybrid GDN models in vLLM (2026-10-04 15:00 CDT)
+- vllm#55196 (RFC): fp8 KV gives **1.84× capacity at 32k context, 1.00× at short context** on Mamba/GDN hybrids,
+  because the linear-attention state page stays bf16 (~1.59 MB) regardless of `--kv-cache-dtype`. Our earlier
+  "fp8 KV gives no capacity" was a short-context/pool-token reading; our attempts run ~85k tokens, so fp8 KV
+  should nearly double concurrent long attempts.
+- vllm#45238: with prefix caching on, `mamba_cache_mode=align` charges state bytes to every block; planned
+  blocks fell 3,162 → 1,585 in their test. Direct prompting has <1% prefix-cache hits → turn prefix caching off.
+- Default SSM state dtype is fp32 on some versions; `--mamba-ssm-cache-dtype float16` halves it (HyperQwen uses
+  fp16 DeltaNet state).
+- Expected combined effect: ~2× (no prefix-cache state copies) × ~1.8× (fp8 KV at long context) on concurrent
+  long attempts; the capacity sweep on vast #54176678 measures "Maximum concurrency for 98,304 tokens".
+- ARC Prize's public harness config has no Qwen3.8 entry (run via Baseten). Their cost implies ~174k output
+  tokens per task (≈87k per attempt), consistent with our uncapped mean of 85k: their 42.4% is uncapped xhigh ×2.
