@@ -571,3 +571,8 @@ with no decoded candidate, only 8 outputs scored and none of the 3 correct ones 
 costs ~26% of the full stage and can retire at most ~16% of outputs, so the staged scheme is net slower
 unless stage-1 candidates are reused; "no candidates" would escalate 64% of outputs anyway. Closed for the
 93k on this panel; GH200 zero-shot arms (8 and 16 views) give the second data point.
+
+GH200 32-view arm (`nvarc93k_t16_v32_holdout30`, 128 items, r=64 α=128, 32 inference views): **10/50 top-2,
+5 top-1, 4 full tasks, 4 empty**, 14,276 s (+73% vs 16 views). Views summary on this panel: 8 → 9/50 (3090),
+16 → 11/9 (GH200/3090), 32 → 10/50; accuracy is flat from 8 to 32 views while time scales with views, so
+8 views is the setting (tomorrow's candidate), pending the GH200 8-view rerun as its second draw.
