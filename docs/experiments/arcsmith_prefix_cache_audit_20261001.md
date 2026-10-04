@@ -614,3 +614,7 @@ GH200 merged 8-prompt batches, 16 views, r=256, math fallback (`..._v16_b8_maths
 top-2, 6 top-1, 4 full, 8 empty**, 7,299 s vs ~7,980 s unmerged (−9% on the GH200; −18% on the 3090 where
 decode is more bandwidth-bound, so L4 should be nearer the 3090 figure). Accuracy within the r=256 band
 (13/10/9). Merging keeps every view; with the size guard it is the time lever for the 10-05 build.
+GH200 12 views exact (`nvarc93k_t16_r256a32_v12_holdout30`, r=256): **7/50 top-2, 6 top-1, 11 empty**,
+6,851 s. Views ladder on the 93k: 8 → 9/6/8, 12 → 7, 16 → 11/9/13/10/9, 32 → 10. Below 16 views costs
+~3/50; above 16 adds nothing. For a NVARC-only clock, 16 views is right; views are cut only to buy time for
+the 27B, which is now the primary candidate (see `leaderboard_profile_20261004.md`).
