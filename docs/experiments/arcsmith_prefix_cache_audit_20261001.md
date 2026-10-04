@@ -584,3 +584,9 @@ the ±2 noise but in the wrong direction, while freeing ~35% of NVARC time and p
 phase fills first. On L4 the 1,200 s cap binds at 16 views (today's run used the full clock), so the hidden-set
 cost of 8 views should be smaller than the GH200 measurement. Tomorrow's v4 (8 views + 16 direct streams)
 is the test of whether freed time plus direct beats saturated NVARC; its score is one draw either way.
+
+3090 r=256 α=32 + 8 views (`nvarc93k_t16_r256a32_v8_holdout30_3090`): **8/50 top-2, 7 top-1, 15 empty**,
+2.43 h. 8-view draws: 9, 6, 8 (mean 7.7/50); 16-view draws: 11, 9, 13 (mean 11). On an unconstrained clock
+8 views costs ~3/50. The open question is only whether L4's cap pressure at 16 views (full-clock hidden run)
+plus the freed direct time offsets that; v4 is the test. Next 3090 arm: 16 views with merged 8-prompt DFS
+batches (`NVARC_INFER_BATCH=8`), the speed lever that keeps every view.
