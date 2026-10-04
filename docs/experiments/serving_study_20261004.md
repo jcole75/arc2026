@@ -23,3 +23,7 @@ c30 (Sep 29, lean loop). At 270 tok/s a 12 h run buys ~140 xhigh attempts for ~3
 2. **Accuracy (GH200, holdout30, direct xhigh 98k ×2):** W4A16 first (download running), then GGUF Q4/Q2 via
    llama.cpp if speed justifies. Reference: NVFP4 18–20/50.
 3. **Kaggle canary:** best speed×accuracy candidate at TP=4 c32 and at 4×TP=1 c6.
+
+4. **Layer dropping (deferred):** delete redundant blocks (importance scan, then holdout30 direct arm per
+   variant, ~3 h each on the GH200; 56- and 48-layer variants). Only if the serving study leaves us short of
+   ~1 attempt per output; long xhigh chains are the first thing pruning breaks.
