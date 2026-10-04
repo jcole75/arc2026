@@ -621,3 +621,11 @@ the 27B, which is now the primary candidate (see `leaderboard_profile_20261004.m
 3090 size-guarded merge (`..._v16_b8guard700_holdout30_3090`, 8-prompt batches only below 700 grid cells):
 **all 30 tasks, no OOM, 10/50 top-2, 7 top-1, 5 full, 11 empty**, 3.10 h vs 3.31 h unmerged (−7%; the big
 tasks that dominate time are the ones left unmerged). Safe on 24 GB; worth ~7% of NVARC time.
+
+#### Low effort × 8 attempts (GH200, 2026-10-04 10:30 CDT)
+
+`reasoning_effort=low`, 32k cap, 8 attempts, c16: 400 requests, 32 capped, **only 63 parsed answers**,
+median completion 23.3k tokens, 9.1M tokens, 6,558 s. Attempts 1–2: **1/50 top-2, 0 top-1**. ARC Prize's
+22.8% at low does not reproduce with this prompt/parser: most low-effort replies end without a parseable
+grid (open question: format, not truncation, since 337 finished with `stop`). Sampling at low effort is
+closed as a route; xhigh at the full cap remains the only working setting.
