@@ -27,6 +27,7 @@ BASE_SHA = "35dc7c4e793596b3"  # prefix of the sha256 of the v18 source file (ch
 BUNDLED = {"scripts/direct_arm.py": ROOT / "scripts/direct_arm.py",
            "scripts/arcprize_system_prompt.txt": ROOT / "scripts/arcprize_system_prompt.txt"}
 OUTPUT = ROOT / "notebooks/arc2026-nvarc-direct-kgmon-fallback-20261003.ipynb"
+MODEL_DATASET = ""  # set via --model-dataset
 DROP_IN_DIRECT = [
     "scripts/eval_opencode_precommit_reconcile_arc2.py", "src/modules/opencode_arc_runner.py",
     "scripts/run_nvarc_opencode_fallback.py", "scripts/probe_opencode_proot_native_tools.py",
@@ -214,6 +215,8 @@ def build():
     settings = assignment_literal(source(settings_cell), "SETTINGS")
     assert settings["max_num_seqs"] == 16 and settings["kv_cache_bytes"] == 8589934592
     assert settings["arcsmith_job_order"] == "kgmon" and settings["kgmon_target_fraction"] == 0.25
+    if MODEL_DATASET:  # the original snapshot dataset vanished from Kaggle on 2026-10-03; v2 is a re-upload of the same files
+        settings["model_dataset"] = MODEL_DATASET
     settings.update(
         fallback_stage="direct", kv_cache_dtype="auto", kv_cache_bytes=11811160064, max_num_seqs=16,
         kgmon_target_fraction=1.0, direct_max_tokens=98304, direct_visible_max_tokens=24576,
@@ -318,7 +321,10 @@ def build():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--output", type=Path, default=OUTPUT)
+    ap.add_argument("--model-dataset", default="")
     args = ap.parse_args()
+    global MODEL_DATASET
+    MODEL_DATASET = args.model_dataset
     nb = build()
     args.output.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps({"output": str(args.output), "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),

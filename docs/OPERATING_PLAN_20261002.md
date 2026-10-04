@@ -151,3 +151,10 @@ under the same direct+KGMon fallback.
   8 views (the chunked DFS path, which every public-mode canary already exercises at 2 views) and 16 direct
   streams (run on L4 by the agent notebooks); the direct-phase code is v3's. Merged DFS batches (−18% time,
   all views kept) are the 10-05 candidate once the size-guarded version passes on the 3090.
+- 06:05 CDT: **v4 canary failed at 400 s: the 27B dataset `jcole75/qwen38-27b-nvfp4-hf-snapshot` is gone
+  from Kaggle** (API 403; Kaggle silently dropped it from v4's inputs; v3's hidden run at 14:17 UTC yesterday
+  still had it). NVARC itself completed in 376 s. The exact snapshot (config sha 1b3c7186…) exists only on the
+  GH200 (22 GB); the local ThinkingCap NVFP4 copy is a different model. Recovery: rsync GH200 → local, create
+  `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2` with the local Kaggle CLI, rebuild with `--model-dataset`, re-push.
+  Today's submission slips to whenever the dataset is attachable; fallback is v3 resubmission (its hidden run
+  would also lose the direct phase but keeps the NVARC answers).
