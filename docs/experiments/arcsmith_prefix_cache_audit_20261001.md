@@ -605,3 +605,6 @@ completed tasks is compared with the unmerged baseline below.
 Timing (3090, 29 common tasks): merged-8 batches 2.67 h vs unmerged 3.23 h (**−18%**, median 264 vs 348 s)
 with all 16 views kept. Next: size-guarded merge (8-prompt batches only below a grid-cell threshold, 4 above)
 so the largest tasks cannot OOM on 24 GB; if it passes all 30 tasks on the 3090 it goes into the 10-05 build.
+GH200 r=256 α=32, 16 views, second draw (`..._v16_holdout30_rep2`): **10/50 top-2, 6 top-1, 5 full, 9 empty**,
+7,971 s. r=256 draws 13, 10 (mean 11.5) vs r=64 α=128 draws 11, 9 (mean 10): equal within noise; keep r=256
+(the public recipe) since it is not worse and matches the submitted notebook.
