@@ -167,3 +167,6 @@ under the same direct+KGMon fallback.
   run vs NVARC 22%); throughput on L4x4 is the constraint. GH200 direct queue reordered: low×8, uncapped
   xhigh×2, xhigh 98k×4 new seeds. Next notebook build: direct-primary (27B from minute 0, smallest-first,
   c16), NVARC in the remainder or on a 2+2 GPU split (timing canary needed).
+- 09:47 CDT: backup upload `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2` complete (22 GB, 3.3 h), Kaggle
+  processing. Today's notebooks use the public byte-identical `sayandeepbhowmick/qwen38-27b-nvfp4`; the v2
+  copy is the fallback if that one disappears. v5 canary still queued (pushed 08:15).
