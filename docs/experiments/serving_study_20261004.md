@@ -41,3 +41,37 @@ c30 (Sep 29, lean loop). At 270 tok/s a 12 h run buys ~140 xhigh attempts for ~3
 Conclusion: 4 × TP=1 quantized replicas ≈ 100–130 tok/s total, half of the current TP=4 NVFP4 vLLM server
 (254–277 at c15–16), and llama.cpp's GDN prefill is very slow. The TP=1 design is closed. Remaining
 candidates need ≥2 GPUs: FP8 (native on Ada, 7 GB/GPU at TP=4) and W4A16 Marlin at TP=2/TP=4, c16–c32.
+
+## Research synthesis (2026-10-04 13:00 CDT) — repo audit + outside sources, before more experiments
+
+**Already measured in this repo (do not repeat):** 2×TP2 vs TP4 on Kaggle L4×4 = 1.05× (Aug 29); FP8 TP2 on
+vast 2×L4 126–146 tok/s at c8/16k (Aug 28); DFlash2 rejected twice (changes trajectories; 93 vs 100 tok/s);
+MTP helps on vLLM 0.27.1 (+41–63%), hurt on 0.26.0; custom all-reduce fails on Kaggle L4 (`invalid argument`);
+FP8 KV gives no capacity on 0.27.1 (pool ~1.65M tokens, linear-attention state bound); Kaggle L4×4 NVFP4 TP4:
+254–358 tok/s at c16, **720 p50 / 800 p90 at c59–64** (lean loop, Sep 29); per stream ~34 tok/s.
+
+**Outside sources:**
+- Single-L4 ceiling (hanxiao/Qwen3.8-27B-UD-Q4_K_XL-L4): one forward reads 15.75 GiB at ~253 GB/s = 67 ms;
+  best case ~37–40 tok/s per stream with a trained drafter. **Our 34 tok/s per stream is already near the
+  physical ceiling**; no engine change makes a single xhigh attempt much faster.
+- HyperQwen (syv-ai, RTX 3090): W4A16 AutoRound + int8 embeddings + int4 lm_head + int8 MLP activations +
+  4-draft MTP, vLLM 0.28–0.30 + patches: ~1,035 tok/s at 64 concurrent on one 3090 with ≤64k contexts. Explains
+  our TP=1 OOM (bf16 embedding + lm_head ≈ 2.4 GiB each). Ada untested; the win there comes from many short
+  contexts per card, which our 85k-token xhigh outputs cannot use (KV/state per card).
+- vLLM recipe: MTP `num_speculative_tokens` 3 is the sweet spot (we use 2); Inferact NVFP4 MTP acceptance 0.897
+  vs unsloth NVFP4 0.788 at 262k (we run the unsloth checkpoint) — both cheap acceptance levers.
+- DGX Spark study: TP2+DP2 beats TP4 only at C32+ (16.8 vs 11.0 tok/s per stream); repo found 1.05× at c8.
+- SGLang: no L4/Ada evidence of a gain; its NVFP4 path is Blackwell-oriented. Public Qwen3.6-35B-A3B ARC-2
+  notebook: TP4, max-num-seqs 16, 131k ctx, thinking on — MoE decodes faster but its ARC-AGI-2 accuracy is
+  unverified.
+- vast 2×L4 today: NVFP4 TP2 47/82/117 tok/s at c4/8/16; W4A16 (Marlin int4) TP2 52 at c4 (+10% over NVFP4);
+  FP8 TP2 failed to start (OOM at 131k ctx; FP8 already covered in August).
+
+**Conclusions:**
+1. The lever is concurrency, not the engine: aggregate on L4×4 went from ~300 (c16) to ~720–800 (c60) with the
+   same stack. For direct xhigh the cap is the ~1.65M-token pool: at mixed lengths (median ~80k at finish, far
+   less mid-flight) c32 fits with little preemption risk; c48 needs preemption tolerance. Expected ~1.6–2× more
+   attempts per hour → next direct build uses c32, max_num_seqs 32.
+2. Cheap acceptance levers to stack: MTP 3 (one Kaggle canary), Inferact NVFP4 or W4A16 (GH200 accuracy arm
+   queued for W4A16; Inferact needs a Kaggle dataset).
+3. Closed without further work: TP=1 replicas, SGLang/TRT-LLM ports, DFlash2, FP8 KV, layer dropping for now.

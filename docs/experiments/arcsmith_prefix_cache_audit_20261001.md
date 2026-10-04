@@ -629,3 +629,5 @@ median completion 23.3k tokens, 9.1M tokens, 6,558 s. Attempts 1–2: **1/50 top
 22.8% at low does not reproduce with this prompt/parser: most low-effort replies end without a parseable
 grid (open question: format, not truncation, since 337 finished with `stop`). Sampling at low effort is
 closed as a route; xhigh at the full cap remains the only working setting.
+3090 8 views + guarded merge (`..._v8_b8guard700_holdout30_3090`): OOM on 16b78196 (900 cells) after 29/30
+tasks despite the guard — at r=256 the margin on 24 GB is too thin; guarded merge is not safe at r=256.
