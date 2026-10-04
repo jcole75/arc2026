@@ -594,3 +594,5 @@ batches (`NVARC_INFER_BATCH=8`), the speed lever that keeps every view.
 GH200 zero-shot 8-view arm (`nvarc93k_zeroshot_v8_holdout30`): **3/50, 31 empty attempt-1 slots**, 2,122 s —
 identical to the 3090 draw. Zero-shot first stage closed: it retires ~nothing and costs a quarter of the full
 stage. The 16-view zero-shot arm runs for completeness only.
+GH200 zero-shot 16 views (`nvarc93k_zeroshot_v16_holdout30`): **5/50, 31 empty**, 3,521 s. TTT is worth
+~6/50 over zero-shot at the same views; zero-shot stays closed as a first stage.
