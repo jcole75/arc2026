@@ -610,3 +610,7 @@ GH200 r=256 α=32, 16 views, second draw (`..._v16_holdout30_rep2`): **10/50 top
 (the public recipe) since it is not worse and matches the submitted notebook.
 3090 r=256 α=32, 16 views (`nvarc93k_t16_r256a32_v16_holdout30_3090`): **9/50 top-2, 5 top-1, 5 empty**,
 3.31 h. r=256 draws now 13, 10, 9 (mean 10.7) vs r=64 α=128 11, 9 (mean 10): no difference.
+GH200 merged 8-prompt batches, 16 views, r=256, math fallback (`..._v16_b8_mathsdpa_holdout30`): **9/50
+top-2, 6 top-1, 4 full, 8 empty**, 7,299 s vs ~7,980 s unmerged (−9% on the GH200; −18% on the 3090 where
+decode is more bandwidth-bound, so L4 should be nearer the 3090 figure). Accuracy within the r=256 band
+(13/10/9). Merging keeps every view; with the size guard it is the time lever for the 10-05 build.
