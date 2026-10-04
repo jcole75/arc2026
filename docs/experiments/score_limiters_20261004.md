@@ -1,0 +1,56 @@
+# Fundamental limiters to our score (first principles), 2026-10-04
+
+Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hidden tasks of P(solved within
+12 h on L4×4). Our best public is 32.36; recent draws 28–30. Top: 83.6; the 27B-only band: 42–60.
+
+## The budget equation
+
+- **Token budget** B = aggregate decode tok/s × 43,200 s (minus startup ~10 min, NVARC time).
+- **27B direct cost** ≈ 85k completion tokens per xhigh attempt (median 77–84k; 32% hit the 98k cap); ARC
+  Prize's 42.4% used 2 attempts per task ≈ 170k tokens per task ≈ **41M tokens for 240 tasks**.
+- **Our current B for the 27B** ≈ 300 tok/s × ~4 h residual ≈ 4M tokens → ~10% coverage of what 42.4% needs.
+  Even a full 12 h at 300 tok/s is 13M tokens (~32% coverage).
+- Measured server-side today: a TP=2 pair does 307–324 tok/s at 16 running (vast 2×L4, vLLM 0.27.1); vLLM 0.29
+  adds ~17% → two pairs ≈ 700–760 tok/s, ~2.4× the Kaggle TP=4 c16 figure, if KV capacity allows.
+- **So the 42–46 band = the 27B getting (almost) the whole clock at ~1,000 tok/s.** That is a throughput +
+  allocation problem, not a model problem.
+
+## Limiters, ranked by score at stake
+
+| # | limiter | where we are | first-principles target | points at stake |
+|---|---|---|---|---:|
+| 1 | Decode throughput × clock given to the 27B | ~300 tok/s × ~4 h (or ×0 when NVARC saturates) | ~900–1,000 tok/s × ~10 h | 10–20 |
+| 2 | Clock allocation NVARC vs 27B | NVARC 8–11.5 h first | union-optimal split; NVARC fast pass (~1.5 h) + 27B | 5–10 |
+| 3 | Per-attempt solve rate of the 27B | ~22–25% per attempt (holdout30) | prompt/representation tuning; second-attempt diversity | 3–8 |
+| 4 | Selection among candidates | first-come into attempt 2 | vote/judge across NVARC + 27B candidates (holistic judging: +7 of ~180 over majority vote) | 2–5 |
+| 5 | Wasted tokens | 32% of attempts capped (no answer); no correct answer under 32k | deadline-aware caps (done); early abort of looping traces | 2–4 |
+| 6 | Reliability | lost days: deleted dataset, untested variant threw (v7), queue jams | canary every new variant; never submit an un-run variant | days |
+| 7 | Method ceiling beyond direct prompting | none | code evolution with train-pair verification (Imbue: Kimi K2.5 12%→34%, Gemini Flash 34%→61%) | 10–30 (long) |
+
+## Research notes behind the table
+
+- **Serving** (`serving_study_20261004.md`): per-stream speed is at the L4 bandwidth ceiling (~34 tok/s);
+  aggregate scales with running requests until the KV/state pool fills; TP=2 pairs beat TP=4 at equal load;
+  W4A16 +5–10% speed and ~20% more KV; vLLM 0.29 +17%; capacity levers in 0.29 (no prefix-cache state copies,
+  fp8/int8 KV, fp16 SSM state) under test; DFlash2/MTP-3 under test.
+- **Selection** (arXiv 2606.31543, "Modality-Driven Search with Holistic Trace Judging"): with frontier
+  models, 86% of instances had ≥1 correct candidate among up to 29, but majority vote loses correct minority
+  answers; a judge reading full traces recovered +7 instances. Applicable idea for us: when NVARC and the 27B
+  disagree, decide attempt order by a cheap judge or by agreement across 27B attempts rather than by fixed
+  priority.
+- **Code evolution** (Imbue, Feb 2026): population of Python programs, fitness = train-pair cell accuracy
+  (90%) + transfer (7%) + simplicity (3%), ≤16 iterations, stop at two distinct passing programs. Open-weight
+  Kimi K2.5: 12.1% → 34.0% at $2.67/task. The jump from 55 → 77 by a solo entrant overnight (Yi-Chia Chen)
+  fits a method change of this kind on top of the 27B. Cost on our hardware is the obstacle (~250k+ tokens
+  per task); viable only for tasks the direct attempt fails, with short non-thinking code mutations.
+
+## Plan (big gains first)
+
+1. Throughput package (limiter 1): 2×TP=2 servers, W4A16 if accuracy holds (GH200 arm queued), vLLM 0.29
+   wheels on Kaggle, best capacity flags from today's sweep, 16+ running per pair. Measure on Kaggle with one
+   timing canary.
+2. Allocation (limiter 2): direct-primary notebook (NVARC fast pass, 27B for the rest) as a submission once the
+   throughput package lands; compare with NVARC-first by public score over ≥2 draws each.
+3. Selection (limiter 4): use 27B attempt agreement and NVARC KGMon score to order attempt 1/2.
+4. Code evolution (limiter 7): prototype on the GH200 for direct-failed holdout30 tasks; measure solves per
+   million tokens against direct xhigh.
