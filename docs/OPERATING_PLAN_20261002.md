@@ -162,3 +162,8 @@ under the same direct+KGMon fallback.
   the upload of `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2` (22 GB) started from this machine. Both direct
   notebooks rebuilt against the new slug (c16; original-4B at 8 views) and staged. Next: when the dataset is
   processed, push the original-4B notebook (v5) and canary; submit today if the canary passes, else v3 resubmit.
+- 08:55 CDT: leaderboard profile written (`docs/experiments/leaderboard_profile_20261004.md`). Pivot: the
+  27B direct solver becomes the primary candidate (ARC Prize: 42.4% at xhigh; our holdout30 36.7% macro per
+  run vs NVARC 22%); throughput on L4x4 is the constraint. GH200 direct queue reordered: low×8, uncapped
+  xhigh×2, xhigh 98k×4 new seeds. Next notebook build: direct-primary (27B from minute 0, smallest-first,
+  c16), NVARC in the remainder or on a 2+2 GPU split (timing canary needed).
