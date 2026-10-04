@@ -608,3 +608,5 @@ so the largest tasks cannot OOM on 24 GB; if it passes all 30 tasks on the 3090 
 GH200 r=256 α=32, 16 views, second draw (`..._v16_holdout30_rep2`): **10/50 top-2, 6 top-1, 5 full, 9 empty**,
 7,971 s. r=256 draws 13, 10 (mean 11.5) vs r=64 α=128 draws 11, 9 (mean 10): equal within noise; keep r=256
 (the public recipe) since it is not worse and matches the submitted notebook.
+3090 r=256 α=32, 16 views (`nvarc93k_t16_r256a32_v16_holdout30_3090`): **9/50 top-2, 5 top-1, 5 empty**,
+3.31 h. r=256 draws now 13, 10, 9 (mean 10.7) vs r=64 α=128 11, 9 (mean 10): no difference.
