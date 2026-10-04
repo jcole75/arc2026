@@ -254,9 +254,17 @@ def build():
     settings.update(
         fallback_stage="direct", kv_cache_dtype="auto", kv_cache_bytes=11811160064, max_num_seqs=32,
         kgmon_target_fraction=1.0, direct_max_tokens=245760, direct_visible_max_tokens=24576,
-        direct_attempts=2, direct_concurrency=32,  # per-stream rate was flat from 5 to 8 streams (latency-bound TP over PCIe); c16 should ~double aggregate throughput direct_reasoning_effort="xhigh", direct_visible_reasoning_effort="low",
+        # direct_concurrency: per-stream rate was flat from 5 to 8 streams; aggregate scales with streams until the
+        # KV pool fills (serving_study_20261004.md).
+        direct_attempts=2, direct_concurrency=32, direct_reasoning_effort="xhigh", direct_visible_reasoning_effort="low",
         direct_launch_reserve_seconds=1500, visible_max_seconds=3000, direct_stream_tokens_per_second=30.0, direct_min_useful_tokens=49152, run_id=settings["run_id"] + "_direct_kgmon",
     )
+    required = ("direct_reasoning_effort", "direct_visible_reasoning_effort", "direct_max_tokens", "direct_visible_max_tokens",
+                "direct_attempts", "direct_concurrency", "direct_launch_reserve_seconds", "direct_stream_tokens_per_second",
+                "direct_min_useful_tokens", "kgmon_target_fraction", "fallback_stage")
+    missing = [k for k in required if k not in settings]
+    if missing:
+        raise ValueError(f"SETTINGS missing required direct keys: {missing}")
     put(settings_cell, replace_assignment(source(settings_cell), "SETTINGS", settings))
 
     module_cell = next(c for c in nb["cells"] if source(c).startswith("%%writefile ")

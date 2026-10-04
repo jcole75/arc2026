@@ -202,3 +202,9 @@ under the same direct+KGMon fallback.
   (rules + log) and the shared lock `/home/ubuntu/gh200_gpu.lock`; proposed ARC-3 18:15→08:00 CT nightly,
   ARC-2 08:00→18:15 CT. Stopped ARC-2 queue4 after the running W4A16 arm (4-seed uncapped arm deferred).
   From now on every ARC-2 GPU job on the GH200 runs under `flock /home/ubuntu/gh200_gpu.lock`.
+- 18:45 CDT: v030 canary v2 reached the direct phase: NVARC completed (mount fix works for either path),
+  vLLM 0.30 wheels installed, server ready at 1,491 s with fp16 SSM + no prefix caching. It then died on
+  `KeyError: 'direct_visible_reasoning_effort'`: my c32 edit put a `#` comment mid-line in the builder's settings
+  update, commenting out both effort keys, the launch reserve and the deadline-sizing keys (v7 had the same bug
+  and would also have failed at the direct phase). Fixed; builder now refuses to build if a required key is
+  missing. Pushed v030 v3.
