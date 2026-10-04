@@ -128,3 +128,9 @@ under the same direct+KGMon fallback.
   math-SDPA rerun, to measure the zero-shot solve rate and how many solves sit in the confident band. Sizing
   note: a zero-shot stage only pays if its confident-correct fraction is large, because escalated tasks pay
   the stage twice unless stage-1 candidates/adapters are reused; the 3090 will time the zero-shot stage next.
+- 21:05 CDT: **2026-10-03 submission scored 29.86**, runtime 11.6–11.75 h. One draw of the public recipe,
+  inside the 28–30 band of our recent draws; confirms the user's read that 128/16 often lands ~29 on L4 and
+  that NVARC saturates the clock. Tomorrow's candidate: same notebook with 8 inference views (holdout30 9/50
+  vs 9/50 at 16 views, −35% NVARC time; GH200 second draw pending tonight) and 16 direct streams, so the
+  fallback gets several hours; batch 4 dropped (no extra saving at 8 views). Built now, pushed after midnight
+  so the canary counts against 2026-10-04's L4 budget; submit by early afternoon if the canary passes.
