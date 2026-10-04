@@ -282,9 +282,37 @@ def build():
         checksums.pop(name, None)
     put(checksum_cell, replace_assignment(source(checksum_cell), "INLINE_SOURCE_SHA256", checksums))
 
+    # 2026-10-04: Kaggle now mounts kernel sources at /kaggle/usr/lib/pip-install-unsloth-flash-patch (hyphens)
+    # instead of /kaggle/usr/lib/notebooks/sorokin/pip_install_unsloth_flash_patch. The runtime shim matched only
+    # the underscore form, so the utility's broken compiled packages shadowed the system ones and NVARC died in 44 s
+    # (v7 hidden run "Notebook Threw Exception"). Match either spelling everywhere.
+    fixed_hashes = {}
+    for fname, pairs in (
+        ("runtime_compat.py", [('"pip_install_unsloth_flash_patch" in p]', '"pip_install_unsloth_flash_patch" in p.replace("-", "_")]'),
+                               ('"pip_install_unsloth_flash_patch" not in p]', '"pip_install_unsloth_flash_patch" not in p.replace("-", "_")]')]),
+        ("starter.py", [('"pip_install_unsloth_flash_patch" in p]', '"pip_install_unsloth_flash_patch" in p.replace("-", "_")]')]),
+    ):
+        cell = next(c for c in nb["cells"] if source(c).startswith(f"%%writefile {fname}\n"))
+        text = source(cell)
+        for old_t, new_t in pairs:
+            if old_t not in text:
+                raise ValueError(f"{fname}: anchor missing {old_t}")
+            text = text.replace(old_t, new_t)
+        put(cell, text)
+        body = text.split("\n", 1)[1]
+        written = body if body.endswith("\n") else body + "\n"
+        fixed_hashes[fname] = sorted({hashlib.sha256(body.encode()).hexdigest(), hashlib.sha256(written.encode()).hexdigest()})
+    check_cell = next(c for c in nb["cells"] if "expected_runtime_hashes = {" in source(c))
+    ctext = source(check_cell)
+    hashes = assignment_literal(ctext, "expected_runtime_hashes")
+    hashes.update(fixed_hashes)
+    put(check_cell, replace_assignment(ctext, "expected_runtime_hashes", hashes))
+
     runtime_cell = next(c for c in nb["cells"] if "def runner_command(" in source(c)
                         and not source(c).startswith("%%writefile "))
     text = source(runtime_cell)
+    text = replace_once(text, "'pip_install_unsloth_flash_patch' not in str(m.__file__)",
+                        "'pip_install_unsloth_flash_patch' not in str(m.__file__).replace('-', '_')")
     text = replace_once(text, PACK_INSTALL_OLD, PACK_INSTALL_NEW)
     text = replace_once(text, PLAIN_WHEEL_OLD, PLAIN_WHEEL_NEW)
     text = replace_once(text, '"--language-model-only", "--enable-prefix-caching", "--no-enable-log-requests",\n    ]\n',

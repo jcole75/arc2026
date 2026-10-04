@@ -190,3 +190,11 @@ under the same direct+KGMon fallback.
   Pushed **`jcole75/nvarc-orig4b-direct-v030` v1** for its canary = 10-05 candidate: orig4b NVARC 32 items/8 views
   (~5 h), then 27B uncapped xhigh c32 for ~7 h on vLLM 0.30, fp16 SSM state, prefix caching off. Expected:
   ~60% of tasks get one uncapped 27B attempt on top of NVARC (holdout30: NVARC 11 → union ~19/50).
+- 16:50 CDT: **Root cause of v7's hidden failure found** from its visible run: Kaggle now mounts kernel sources
+  at `/kaggle/usr/lib/pip-install-unsloth-flash-patch` (was `/kaggle/usr/lib/notebooks/sorokin/
+  pip_install_unsloth_flash_patch` on 10-03). `runtime_compat.py`, `starter.py` and the server import probe
+  matched only the underscore form, so the utility's packages shadowed the system's compiled numpy/torch and
+  NVARC exited in 44 s. Every NVARC notebook of ours (v13/v18 lineage) would fail the same way today. Fixed in the
+  base builder (match both spellings; hash gate updated). `jcole75/nvarc-orig4b-direct-v030` v2 pushed with the
+  fix; v1 cancelled. Also: vLLM 0.30 loads quantized lm_head and embeddings for compressed-tensors (source
+  checked) → lm_head requant is a viable throughput lever (~43% of per-step bytes at TP=4 MTP-2).
