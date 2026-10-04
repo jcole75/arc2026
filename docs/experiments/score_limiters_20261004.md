@@ -59,3 +59,8 @@ Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hi
 1. lm_head traffic (~43% of per-step bytes at TP=4 with MTP-2): int8/int4 lm_head or FR-Spec drafts (16–32%).
 2. vLLM 0.30 (+~17%/step measured on 0.29), W4A16 (+5–10%, more pool), streams ≈ pool limit.
 3. Lossy spec acceptance (ARC-3 sibling: +8–11% live) — needs a rejection-sampler patch and a solves check.
+
+### 2026-10-04 19:10 addendum — speculative acceptance
+- Block verification (`rejection_sample_method: "block"`, lossless) — test in the next ARC-2 GH200 block.
+- Relaxed acceptance (ARC-3: +11% live at 0.7, ~+18% at 0.3 on replay) needs a vLLM rejection-sampler patch and
+  a holdout30 solves check; candidate after the lm_head result.
