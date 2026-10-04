@@ -27,3 +27,17 @@ c30 (Sep 29, lean loop). At 270 tok/s a 12 h run buys ~140 xhigh attempts for ~3
 4. **Layer dropping (deferred):** delete redundant blocks (importance scan, then holdout30 direct arm per
    variant, ~3 h each on the GH200; 56- and 48-layer variants). Only if the serving study leaves us short of
    ~1 attempt per output; long xhigh chains are the first thing pruning breaks.
+
+## Results, single L4 (vast.ai 49883396, vLLM 0.27.1 image, 2026-10-04 10:50 CDT)
+
+| config | result |
+|---|---|
+| vLLM NVFP4 TP=1 (MarlinNvFp4 weight-only kernel; no bf16 upcast) | **OOM at weight load** on 22 GB usable: weights + bf16 embeddings/MTP + Marlin workspace exceed the card; no TP=1 NVFP4 replica is possible |
+| vLLM W4A16 int4 g32 TP=1 (Marlin) | **OOM at weight load** (19 GB on disk incl. bf16 linear-attention layers) |
+| llama.cpp Q2_K_XL, 4 slots × 32k | 32.7 tok/s aggregate, 8.2 per stream, TTFT 118 s |
+| llama.cpp Q2_K_XL, 8 slots | server failed (memory) |
+| llama.cpp Q4_K_XL, 4 slots × 16k | 25.6 tok/s aggregate, 6.4 per stream, TTFT 31 s |
+
+Conclusion: 4 × TP=1 quantized replicas ≈ 100–130 tok/s total, half of the current TP=4 NVFP4 vLLM server
+(254–277 at c15–16), and llama.cpp's GDN prefill is very slow. The TP=1 design is closed. Remaining
+candidates need ≥2 GPUs: FP8 (native on Ada, 7 GB/GPU at TP=4) and W4A16 Marlin at TP=2/TP=4, c16–c32.
