@@ -146,3 +146,8 @@ under the same direct+KGMon fallback.
   direct side. Fallback for today: resubmit v3 (16 views) for a second draw.
 - 3090: 16 views with merged 8-prompt DFS batches (speed lever that keeps every view). GH200: zero-shot
   arms (research), then idle → queue a 16-view + `NVARC_INFER_BATCH=8` accuracy arm there too.
+- 03:00 CDT: v4 canary still queued after 5.7 h (L4x4 pool jammed). Decision rule for today: if the canary
+  has not run by 2 pm CDT, submit v4 without it. Its only untested-on-L4 changes vs the verified v3 are
+  8 views (the chunked DFS path, which every public-mode canary already exercises at 2 views) and 16 direct
+  streams (run on L4 by the agent notebooks); the direct-phase code is v3's. Merged DFS batches (−18% time,
+  all views kept) are the 10-05 candidate once the size-guarded version passes on the 3090.
