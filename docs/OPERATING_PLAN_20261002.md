@@ -198,3 +198,7 @@ under the same direct+KGMon fallback.
   base builder (match both spellings; hash gate updated). `jcole75/nvarc-orig4b-direct-v030` v2 pushed with the
   fix; v1 cancelled. Also: vLLM 0.30 loads quantized lm_head and embeddings for compressed-tensors (source
   checked) → lm_head requant is a viable throughput lever (~43% of per-step bytes at TP=4 MTP-2).
+- 17:10 CDT: user asked to share the GH200 with the ARC-3 session. Created `/home/ubuntu/GH200_SCHEDULE.md`
+  (rules + log) and the shared lock `/home/ubuntu/gh200_gpu.lock`; proposed ARC-3 18:15→08:00 CT nightly,
+  ARC-2 08:00→18:15 CT. Stopped ARC-2 queue4 after the running W4A16 arm (4-seed uncapped arm deferred).
+  From now on every ARC-2 GPU job on the GH200 runs under `flock /home/ubuntu/gh200_gpu.lock`.
