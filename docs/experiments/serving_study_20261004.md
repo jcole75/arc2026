@@ -75,3 +75,22 @@ FP8 KV gives no capacity on 0.27.1 (pool ~1.65M tokens, linear-attention state b
 2. Cheap acceptance levers to stack: MTP 3 (one Kaggle canary), Inferact NVFP4 or W4A16 (GH200 accuracy arm
    queued for W4A16; Inferact needs a Kaggle dataset).
 3. Closed without further work: TP=1 replicas, SGLang/TRT-LLM ports, DFlash2, FP8 KV, layer dropping for now.
+
+## Correction (14:10 CDT): the benchmark client undercounts MTP output ~2.6×
+
+`bench_decode.py` counts streamed chunks; with MTP each chunk carries ~2.3 tokens. Server-side generation
+throughput (vLLM "Avg generation throughput", bucketed by running requests) on vast 2×L4, vLLM 0.27.1, TP=2:
+
+| quant | 4 running | 8 running | 16 running | ~30 running | KV use at 16 | acceptance length |
+|---|---:|---:|---:|---:|---:|---:|
+| NVFP4 (unsloth) | 110 | 189 | 307 | 323 (KV 97%, queueing) | 90% | 2.34 |
+| W4A16 (RedHatAI) | 122 | 207 | 324 | – | 70% | 2.22 |
+
+- Client-side numbers above (47/82/117, 52/90/131) are ÷2.6; relative W4A16 vs NVFP4 (+5–10% speed, ~20% less
+  KV at equal load) stands. llama.cpp numbers had no MTP and are unaffected (TP=1 closure stands: 33 vs ~155
+  tok/s per L4).
+- TP=2 pool = 408,554 tokens at 131k max length; at 16 running × 16k tokens it is 90% full. **KV capacity is the
+  binding constraint** for long xhigh attempts: a TP=2 pair holds ~9 average-length attempts, TP=4 ~2× that.
+- c32 at TP=2 did not raise throughput because the pool filled and requests queued, not because the GPU saturated.
+- For Kaggle TP=4 (1.65M pool) c32 is at the edge (≈51k tokens per stream average); the canary's KV usage line
+  decides c24 vs c32. W4A16 would buy ~20% more streams per pool and ~5–10% speed.
