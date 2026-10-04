@@ -46,9 +46,9 @@ Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hi
 
 ## Plan (big gains first)
 
-1. Throughput package (limiter 1): 2×TP=2 servers, W4A16 if accuracy holds (GH200 arm queued), vLLM 0.29
-   wheels on Kaggle, best capacity flags from today's sweep, 16+ running per pair. Measure on Kaggle with one
-   timing canary.
+1. Throughput package (limiter 1): TP=4 (pool 2.2× two TP=2 pairs for long attempts), W4A16 if accuracy holds
+   (GH200 arm running), vLLM 0.30 wheels (own copy uploading), fp16 SSM state + prefix caching off, ~30 running.
+   Measure on Kaggle with one timing canary. (DFlash2, MTP-3, fp8 KV, 2×TP=2 closed on 10-04 by measurement.)
 2. Allocation (limiter 2): direct-primary notebook (NVARC fast pass, 27B for the rest) as a submission once the
    throughput package lands; compare with NVARC-first by public score over ≥2 draws each.
 3. Selection (limiter 4): use 27B attempt agreement and NVARC KGMon score to order attempt 1/2.

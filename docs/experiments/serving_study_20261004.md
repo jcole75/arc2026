@@ -123,3 +123,21 @@ fp8/int8 KV, fp16 SSM state) runs next on the same box.
   long attempts; the capacity sweep on vast #54176678 measures "Maximum concurrency for 98,304 tokens".
 - ARC Prize's public harness config has no Qwen3.8 entry (run via Baseten). Their cost implies ~174k output
   tokens per task (≈87k per attempt), consistent with our uncapped mean of 85k: their 42.4% is uncapped xhigh ×2.
+
+## Capacity sweep (vast 2×L4, vLLM 0.29, TP=2, NVFP4, max-model-len 98,304, gpu-mem 0.90)
+
+| variant | KV pool tokens | max concurrency at 98k |
+|---|---:|---:|
+| prefix caching on (current) | 371,961 | 3.78 |
+| prefix caching off | 384,908 | 3.92 |
+| off + fp8 KV | 387,677 | 3.94 |
+| off + fp8 KV + fp16 SSM state | 409,344 | 4.16 |
+| off + int8 KV + fp16 SSM state | 402,290 | 4.09 |
+| on, mamba-cache-mode none, fp8 KV, fp16 SSM | 399,969 | 4.07 |
+
+All capacity flags together buy ~10%; fp8 KV is inert here (the vllm#55196 gain does not appear on 0.29/L4).
+**Design consequence:** for ~85k-token attempts, memory per GPU after weights decides concurrency, and TP=4
+splits the weights 4 ways: the TP=4 pool (~1.65M tokens on 4 L4s) is ~2.2× the two TP=2 pools combined
+(~0.75M). Two TP=2 servers win only for short requests; **for uncapped xhigh, TP=4 stays**. Levers that remain:
+W4A16 (smaller weights → more pool, +5–10% speed), vLLM 0.30 (+~17% per step), fp16 SSM state + prefix caching
+off (+~10% pool), and running as many streams as the pool holds (≈ pool / mean in-flight length ≈ 30+).
