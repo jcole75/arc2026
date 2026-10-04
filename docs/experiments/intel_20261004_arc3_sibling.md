@@ -20,3 +20,14 @@ scores 65.8% ARC-AGI-2 but does not fit. **Qwen 4 27B announced 09-22, not relea
 
 Quota: Kaggle weekly ~60 GPU-h shared with ARC-3; ARC-3 self-limits to ~4 h/day and wants ≤30 h/week "unless ARC-2
 needs more"; 2 concurrent GPU sessions account-wide (their queued kernels blocked our pushes on 10-04).
+
+## Relaxed speculative acceptance (ARC-3 message, 2026-10-04 evening)
+SGLang `--speculative-accept-threshold-acc t`: accept a draft token with probability min(1, p_target/t) — lossy at
+T>0. ARC-3 (Flash-Next W4A16, MTP NEXTN 3/4 tokens, FR-Spec, RTX PRO 6000): acc 0.7 → replay +7.9% decode, live
++11% decode (849 vs 754–777 tok/s), accept length 2.94 vs 2.65, levels per action unchanged; acc 0.3 → another
++9.8% on replay (accept length 3.15), live test 10-05. Two draft steps at 0.7: −4%.
+**vLLM 0.30 equivalent:** none. `speculative_config.rejection_sample_method` ∈ {standard (exact), synthetic
+(fixed-rate acceptance for benchmarking — unusable for answers), block (block verification, Sun et al.,
+lossless and ≥ token-wise acceptance)}. Actions: (1) test `rejection_sample_method: "block"` (lossless, config
+only) on the next GH200 block; (2) a relaxed-threshold patch to the rejection sampler is possible (we install
+vLLM into a private site dir) but needs a holdout30 solves check since ARC-2 scores exact grids.
