@@ -170,3 +170,10 @@ under the same direct+KGMon fallback.
 - 09:47 CDT: backup upload `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2` complete (22 GB, 3.3 h), Kaggle
   processing. Today's notebooks use the public byte-identical `sayandeepbhowmick/qwen38-27b-nvfp4`; the v2
   copy is the fallback if that one disappears. v5 canary still queued (pushed 08:15).
+- 11:15 CDT: user judged v5 a wasted slot; today's submission is the **93k direct notebook**
+  (`nvarc-direct-kgmon-fallback`, 32/16/8 NVARC ≈ 8 h, then the 27B at c16 on all answered outputs + holes,
+  public NVFP4 dataset) — the "fixed version" of the 2026-10-02 fallback entry. Push blocked by Kaggle's
+  2-session limit (user's ARC-3 kernels); a retry loop pushes when a slot frees, then submit from the editor.
+  Serving study: single L4 closed TP=1 (NVFP4/W4A16 OOM at load; llama.cpp Q2 33 tok/s per GPU). 2×L4
+  instance (54168542, $0.67/h) running NVFP4/FP8/W4A16 at TP=2, c4–c32. GH200: low×8 closed (1/50, 16%
+  parse); uncapped xhigh running, then 4-seed xhigh, then W4A16 accuracy. 3090: 8-view + guarded merge.
