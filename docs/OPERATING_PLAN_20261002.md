@@ -183,3 +183,10 @@ under the same direct+KGMon fallback.
   (`notebooks/arc2026-nvarc-orig4b-fastpass-direct-primary-20261004.ipynb`, 8 items/8 views/180 s cap, then
   the 27B for ~9.5 h) is built but unused; tomorrow's choice depends on tonight's score and the 2×L4 TP=2
   throughput numbers.
+- 15:30 CDT: 10-04 submission (v7, 93k + direct) **threw in the hidden run within 1 h**; all inputs verified
+  present; v7's visible run (diagnostic) running. Uncapped xhigh measured 24/50 (vs 18–20 at 98k): builders now
+  245,760. Serving research + sweeps closed DFlash2, MTP-3, fp8 KV, 2×TP=2; TP=4 stays. Own copies on Kaggle:
+  `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2`, `jcole75/vllm0300-cu130-py312-wheelhouse` (vLLM 0.30, 196 wheels).
+  Pushed **`jcole75/nvarc-orig4b-direct-v030` v1** for its canary = 10-05 candidate: orig4b NVARC 32 items/8 views
+  (~5 h), then 27B uncapped xhigh c32 for ~7 h on vLLM 0.30, fp16 SSM state, prefix caching off. Expected:
+  ~60% of tasks get one uncapped 27B attempt on top of NVARC (holdout30: NVARC 11 → union ~19/50).

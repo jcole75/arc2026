@@ -28,6 +28,10 @@ BUNDLED = {"scripts/direct_arm.py": ROOT / "scripts/direct_arm.py",
            "scripts/arcprize_system_prompt.txt": ROOT / "scripts/arcprize_system_prompt.txt"}
 OUTPUT = ROOT / "notebooks/arc2026-nvarc-direct-kgmon-fallback-20261003.ipynb"
 MODEL_DATASET = ""  # set via --model-dataset
+WHEEL_DATASET = ""  # set via --wheel-dataset: a plain directory of .whl files plus requirements.lock
+WHEEL_LOCK_SHA256 = ""  # sha256 of that requirements.lock
+SERVER_EXTRA_ARGS = []  # set via --server-extra-arg (repeatable)
+PREFIX_CACHING = True  # --no-prefix-caching turns it off (direct prompting has <1% hits; frees state memory)
 DROP_IN_DIRECT = [
     "scripts/eval_opencode_precommit_reconcile_arc2.py", "src/modules/opencode_arc_runner.py",
     "scripts/run_nvarc_opencode_fallback.py", "scripts/probe_opencode_proot_native_tools.py",
@@ -204,6 +208,33 @@ RETAINED_DIRECT = '''    if changed and SETTINGS["fallback_stage"] == "direct":
 '''
 
 
+PACK_INSTALL_OLD = """    wheel_dataset = find_input(META["wheel_dataset"])
+    manifest = first_named(wheel_dataset, "wheelhouse_pack_manifest_v1.json")
+    if digest(manifest) != META["wheel_manifest_sha256"]:
+        raise RuntimeError("vLLM wheelhouse manifest hash mismatch")
+    manifest_data = json.loads(manifest.read_text())
+    packs = []
+    for name, entry in sorted(manifest_data.get("packs", {}).items()):"""
+PACK_INSTALL_NEW = """    wheel_dataset = find_input(META["wheel_dataset"])
+    if META.get("wheel_format") == "plain":
+        # Plain wheelhouse: every .whl in the dataset, verified by the hash of its requirements.lock.
+        manifest = first_named(wheel_dataset, "requirements.lock")
+        if digest(manifest) != META["wheel_lock_sha256"]:
+            raise RuntimeError("vLLM wheelhouse requirements.lock hash mismatch")
+        manifest_data = {"packs": {}}
+    else:
+        manifest = first_named(wheel_dataset, "wheelhouse_pack_manifest_v1.json")
+        if digest(manifest) != META["wheel_manifest_sha256"]:
+            raise RuntimeError("vLLM wheelhouse manifest hash mismatch")
+        manifest_data = json.loads(manifest.read_text())
+    packs = []
+    for name, entry in sorted(manifest_data.get("packs", {}).items()):"""
+PLAIN_WHEEL_OLD = """    wheel_files = sorted(wheel_dir.glob("*.whl"))"""
+PLAIN_WHEEL_NEW = """    wheel_files = sorted(wheel_dir.glob("*.whl"))
+    if META.get("wheel_format") == "plain":
+        wheel_files = sorted(wheel_dataset.rglob("*.whl"))"""
+
+
 def build():
     raw = BASE.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
@@ -217,6 +248,9 @@ def build():
     assert settings["arcsmith_job_order"] == "kgmon" and settings["kgmon_target_fraction"] == 0.25
     if MODEL_DATASET:  # the original snapshot dataset vanished from Kaggle on 2026-10-03; v2 is a re-upload of the same files
         settings["model_dataset"] = MODEL_DATASET
+    settings.update(wheel_format="pack", server_extra_args=list(SERVER_EXTRA_ARGS), prefix_caching=PREFIX_CACHING)
+    if WHEEL_DATASET:  # plain wheelhouse (e.g. vLLM 0.30.0 cu130 py312): verified by its requirements.lock hash
+        settings.update(wheel_dataset=WHEEL_DATASET, wheel_format="plain", wheel_lock_sha256=WHEEL_LOCK_SHA256)
     settings.update(
         fallback_stage="direct", kv_cache_dtype="auto", kv_cache_bytes=11811160064, max_num_seqs=32,
         kgmon_target_fraction=1.0, direct_max_tokens=245760, direct_visible_max_tokens=24576,
@@ -251,6 +285,12 @@ def build():
     runtime_cell = next(c for c in nb["cells"] if "def runner_command(" in source(c)
                         and not source(c).startswith("%%writefile "))
     text = source(runtime_cell)
+    text = replace_once(text, PACK_INSTALL_OLD, PACK_INSTALL_NEW)
+    text = replace_once(text, PLAIN_WHEEL_OLD, PLAIN_WHEEL_NEW)
+    text = replace_once(text, '"--language-model-only", "--enable-prefix-caching", "--no-enable-log-requests",\n    ]\n',
+                        '"--language-model-only", "--no-enable-log-requests",\n'
+                        '        ("--enable-prefix-caching" if SETTINGS.get("prefix_caching", True) else "--no-enable-prefix-caching"),\n'
+                        '        *SETTINGS.get("server_extra_args", []),\n    ]\n')
     text = replace_once(text, '"--kv-cache-memory-bytes", str(SETTINGS["kv_cache_bytes"]),',
                         '"--kv-cache-memory-bytes", str(SETTINGS["kv_cache_bytes"]),\n'
                         '        "--kv-cache-dtype", SETTINGS["kv_cache_dtype"],')
@@ -322,9 +362,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--output", type=Path, default=OUTPUT)
     ap.add_argument("--model-dataset", default="")
+    ap.add_argument("--wheel-dataset", default="")
+    ap.add_argument("--wheel-lock-sha256", default="")
+    ap.add_argument("--server-extra-arg", action="append", default=[])
+    ap.add_argument("--no-prefix-caching", action="store_true")
     args = ap.parse_args()
-    global MODEL_DATASET
+    global MODEL_DATASET, WHEEL_DATASET, WHEEL_LOCK_SHA256, SERVER_EXTRA_ARGS, PREFIX_CACHING
     MODEL_DATASET = args.model_dataset
+    WHEEL_DATASET, WHEEL_LOCK_SHA256 = args.wheel_dataset, args.wheel_lock_sha256
+    SERVER_EXTRA_ARGS, PREFIX_CACHING = args.server_extra_arg, not args.no_prefix_caching
     nb = build()
     args.output.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps({"output": str(args.output), "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),
