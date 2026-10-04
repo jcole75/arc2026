@@ -164,7 +164,7 @@ def build():
     assert settings["max_num_seqs"] == 16 and settings["kv_cache_bytes"] == 8589934592
     settings.update(
         fallback_stage="direct", kv_cache_dtype="auto", kv_cache_bytes=11811160064, max_num_seqs=8,
-        direct_max_tokens=98304, direct_attempts=1, direct_concurrency=8, direct_reasoning_effort="xhigh", direct_visible_reasoning_effort="low",
+        direct_max_tokens=245760, direct_attempts=1, direct_concurrency=8, direct_reasoning_effort="xhigh", direct_visible_reasoning_effort="low",
         direct_launch_reserve_seconds=1500, direct_stream_tokens_per_second=30.0, direct_min_useful_tokens=49152, direct_visible_max_tokens=24576, run_id=settings["run_id"] + "_direct_fallback",
     )
     put(settings_cell, replace_assignment(source(settings_cell), "SETTINGS", settings))

@@ -631,3 +631,11 @@ grid (open question: format, not truncation, since 337 finished with `stop`). Sa
 closed as a route; xhigh at the full cap remains the only working setting.
 3090 8 views + guarded merge (`..._v8_b8guard700_holdout30_3090`): OOM on 16b78196 (900 cells) after 29/30
 tasks despite the guard — at r=256 the margin on 24 GB is too thin; guarded merge is not safe at r=256.
+
+#### Uncapped xhigh (GH200, 245,760-token limit, 2 attempts, 2026-10-04 14:10 CDT)
+
+**24/50 top-2, 15 top-1, 10/30 fully solved tasks**, 0 capped, median completion 83.8k, mean 85.4k, 8.54M
+tokens, 13,560 s at c16. Versus the 98k cap (two seeds): 18 and 20/50, 7/30 full tasks, 7.8M tokens.
+**+20–33% solves for +9% tokens**; 6 of 33 correct answers needed >98k tokens. The 98k cap was costing about a
+quarter of the 27B's solves. Builders now use `direct_max_tokens=245760` (the server context is 262,144);
+late launches are still sized to the remaining clock.

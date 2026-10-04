@@ -23,7 +23,7 @@ Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hi
 | 2 | Clock allocation NVARC vs 27B | NVARC 8–11.5 h first | union-optimal split; NVARC fast pass (~1.5 h) + 27B | 5–10 |
 | 3 | Per-attempt solve rate of the 27B | ~22–25% per attempt (holdout30) | prompt/representation tuning; second-attempt diversity | 3–8 |
 | 4 | Selection among candidates | first-come into attempt 2 | vote/judge across NVARC + 27B candidates (holistic judging: +7 of ~180 over majority vote) | 2–5 |
-| 5 | Wasted tokens | 32% of attempts capped (no answer); no correct answer under 32k | deadline-aware caps (done); early abort of looping traces | 2–4 |
+| 5 | Wasted tokens / caps | 98k cap cost ~25% of 27B solves (uncapped 24/50 vs 18–20 for +9% tokens) — fixed in builders 10-04 | uncapped + deadline-aware caps; early abort of looping traces | 2–4 (cap part done) |
 | 6 | Reliability | lost days: deleted dataset, untested variant threw (v7), queue jams | canary every new variant; never submit an un-run variant | days |
 | 7 | Method ceiling beyond direct prompting | none | code evolution with train-pair verification (Imbue: Kimi K2.5 12%→34%, Gemini Flash 34%→61%) | 10–30 (long) |
 
