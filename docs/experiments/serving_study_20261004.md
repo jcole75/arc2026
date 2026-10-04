@@ -94,3 +94,18 @@ throughput (vLLM "Avg generation throughput", bucketed by running requests) on v
 - c32 at TP=2 did not raise throughput because the pool filled and requests queued, not because the GPU saturated.
 - For Kaggle TP=4 (1.65M pool) c32 is at the edge (≈51k tokens per stream average); the canary's KV usage line
   decides c24 vs c32. W4A16 would buy ~20% more streams per pool and ~5–10% speed.
+
+## Speculative decoding at our concurrency (vast 2×L4 #54176678, vLLM 0.29, TP=2, NVFP4, server-side tok/s)
+
+| drafter | 8 running | 16 running | ~32 requested | acceptance length | KV use at 8 |
+|---|---:|---:|---:|---:|---:|
+| MTP-2 (current) | 197 | 311 | KV 99%, thrash | 2.26 | 44% |
+| MTP-3 | 203 | 275 (KV 96%) | thrash | 2.56 | 54% |
+| DFlash2 K=4 | 172 | never reached | – | 2.72 | 92% |
+| DFlash2 K=7 | 128 | never reached | – | 2.99 | 89% |
+
+DFlash2 accepts more tokens per step but its drafter takes KV memory, so fewer streams fit and aggregate
+throughput falls (−13% to −35% at 8 running). MTP-3 is flat at 8 and worse at 16 (extra KV). **Keep MTP-2.**
+This settles the user's question on DFlash2: not an output-quality issue, a memory one — at multi-stream on L4
+the KV pool is the binding constraint and any drafter that costs KV loses. Capacity sweep (prefix-cache state,
+fp8/int8 KV, fp16 SSM state) runs next on the same box.
