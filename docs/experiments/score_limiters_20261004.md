@@ -64,3 +64,9 @@ Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hi
 - Block verification (`rejection_sample_method: "block"`, lossless) — test in the next ARC-2 GH200 block.
 - Relaxed acceptance (ARC-3: +11% live at 0.7, ~+18% at 0.3 on replay) needs a vLLM rejection-sampler patch and
   a holdout30 solves check; candidate after the lm_head result.
+
+### 2026-10-04 19:00 corrections
+- W4A16 rejected (17/50 vs NVFP4 24/50 on the same uncapped protocol). NVFP4 stays.
+- lm_head is already FP8 in our NVFP4 checkpoint; the lm_head sub-lever shrinks to int4/FR-Spec (smaller).
+- Throughput levers left: vLLM 0.30 (+~17%), streams ≈ pool limit, block verification (lossless), relaxed
+  acceptance (patch + solves check), fp16 SSM state / no prefix cache (+~10% pool).

@@ -166,3 +166,14 @@ Qwen3.8-27B-W4A16-lmhead8` (17.3 GB + MTP shard copied). vLLM 0.29 and 0.30 both
 ParallelLMHead through CompressedTensorsLinearMethod (source checked). Queued on the GH200 tonight (queue6):
 uncapped xhigh ×2 holdout30 → load check, GH200 tok/s vs the W4A16 arm, and solves vs W4A16 (same protocol).
 Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
+
+## Corrections (2026-10-04 19:00 CDT)
+- **W4A16 loses accuracy:** RedHat W4A16 uncapped xhigh ×2 on holdout30 = 17/50 top-2, 13 top-1, 6/30 full tasks,
+  median 98.3k tokens (longer traces), 9.44M tokens, 16,046 s — vs NVFP4 24/50, 15, 10/30, 83.8k, 8.54M,
+  13,560 s. Beyond single-run noise (~±3). **NVFP4 stays**; W4A16 is out despite its +5–10% speed.
+- **The lm_head estimate does not apply to our checkpoint:** the unsloth NVFP4 checkpoint we serve is
+  mixed-precision — `group_0` (FP8 W8A8 per-channel) covers attention q/k/v/o, linear-attention in/out
+  projections, the last 8 MLPs **and `lm_head`**; `group_1` (NVFP4) covers the other MLPs. So our lm_head is
+  already 8-bit (1.27 GB), not bf16. The 43% figure was for a bf16 lm_head (RedHat W4A16). Remaining lm_head
+  options for us: 4-bit lm_head or FR-Spec draft vocab; smaller gain than estimated. The int8-lm_head W4A16 arm
+  was stopped after the W4A16 result; checkpoint kept at `.../models/Qwen3.8-27B-W4A16-lmhead8`.
