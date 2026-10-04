@@ -59,3 +59,11 @@ direct xhigh at 98k on holdout30 = 18–20/50 outputs, task-macro 11.0/30 = 36.7
    acceptance, prompt trimming. Every 2× in throughput ≈ one more attempt per output.
 4. The agent (code + train-pair verification) is the route from the 40s to the 50s if it can be made cheap
    enough; revisit with the 27B's own answers as the first draft.
+
+## Datapoint 2026-10-04 (discussion 745787, user pointer)
+
+CPMP (nvbanana, now 4th): "We got 70+ before Qwen 3.8, and this model reshuffled everything. Next 4 weeks
+will be hot on LB." So the 70s were reached with trained systems before the 27B existed (NVIDIA's own
+NVARC-scale pipeline), and the 27B is what moved everyone else; the 42–60 band is 27B-driven, and the top
+teams presumably combine both. Darren Martin (466th) asks whether anyone gets >500 tok/s aggregate on L4x4
+with the 27B or Flash-Next: nobody has answered with a number; the ARC-3 crowd runs Flash-Next on RTX Pro 6000.
