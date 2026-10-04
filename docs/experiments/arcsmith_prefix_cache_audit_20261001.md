@@ -602,3 +602,6 @@ then went **CUDA out-of-memory on the largest task** (16b78196, 24 GB card; an L
 merge is unsafe on Kaggle without a per-task fallback to 4-prompt batches. The GH200 arm hit `No available
 kernel` (queued without the math fallback); re-queued as `..._v16_b8_mathsdpa_holdout30`. Timing of the 29
 completed tasks is compared with the unmerged baseline below.
+Timing (3090, 29 common tasks): merged-8 batches 2.67 h vs unmerged 3.23 h (**−18%**, median 264 vs 348 s)
+with all 16 views kept. Next: size-guarded merge (8-prompt batches only below a grid-cell threshold, 4 above)
+so the largest tasks cannot OOM on 24 GB; if it passes all 30 tasks on the 3090 it goes into the 10-05 build.
