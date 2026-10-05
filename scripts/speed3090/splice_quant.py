@@ -5,6 +5,8 @@ Which part of NVFP4's ARC accuracy edge over W4A16-AutoRound comes from its fine
 groups) and which from its FP8 attention/linear-attention projections? Build:
   C = MLPs from NVFP4 + attention/linear-attention projections from AutoRound (fits a 3090 with KV room)
   D = MLPs from AutoRound + attention/linear-attention projections from NVFP4 (FP8)
+  E = NVFP4 everywhere except the 48 linear-attention (Gated DeltaNet) projections, which come from AutoRound;
+      the 16 full-attention layers stay FP8 (~0.8 GB more than C)
 The config keeps the MLP source's groups for its tensors and adds the attention source's scheme with explicit
 regex targets, so no module matches two groups.
 usage: splice_quant.py C|D <out_dir>
@@ -36,9 +38,10 @@ def tensors_of(src):
 
 def main():
     mode, out = sys.argv[1], sys.argv[2]
-    body, attn = (NV, AR) if mode == "C" else (AR, NV)
+    body, attn = (NV, AR) if mode in ("C", "E") else (AR, NV)
+    swap = ATTN if mode != "E" else re.compile(r"^model\.language_model\.layers\.\d+\.linear_attn\.(in_proj_qkv|in_proj_z|out_proj)\.")
     os.makedirs(out, exist_ok=True)
-    plan = [(body, lambda k: not ATTN.match(k)), (attn, lambda k: bool(ATTN.match(k)))]
+    plan = [(body, lambda k: not swap.match(k)), (attn, lambda k: bool(swap.match(k)))]
     shard, size, n, wmap = {}, 0, 0, {}
 
     def flush():
@@ -76,6 +79,11 @@ def main():
         g0["targets"] = [t for t in g0["targets"] if "self_attn" not in t and "linear_attn" not in t]
         w4 = copy.deepcopy(aq["config_groups"]["group_0"]); w4["targets"] = ATTN_TARGETS; w4["format"] = "pack-quantized"
         q["config_groups"]["group_w4_attn"] = w4
+    elif mode == "E":  # NVFP4 body, FP8 group keeps self_attn + lm_head + last-8 MLPs; W4A16 for linear attention
+        g0 = q["config_groups"]["group_0"]
+        g0["targets"] = [t for t in g0["targets"] if "linear_attn" not in t]
+        w4 = copy.deepcopy(aq["config_groups"]["group_0"]); w4["targets"] = ATTN_TARGETS[1:]; w4["format"] = "pack-quantized"
+        q["config_groups"]["group_w4_linear_attn"] = w4
     else:             # AutoRound body: W4A16 group for MLPs only; NVFP4's FP8 scheme for attention
         g0 = q["config_groups"]["group_0"]
         g0["targets"] = [r"re:.*mlp\.(gate|up|down)_proj$"]

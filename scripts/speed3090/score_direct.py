@@ -29,4 +29,5 @@ for d in sys.argv[1:]:
         fins[r.get("finish")] = fins.get(r.get("finish"), 0) + 1
     print(f"{d.name}: outputs top-1 {top1}/{n_out}, any-attempt {anyk}/{n_out}, full tasks {tasks}/{len(sol)} | "
           f"records {len(recs)}, tokens mean {statistics.mean(ct) if ct else 0:.0f} median "
-          f"{statistics.median(ct) if ct else 0:.0f} total {sum(ct)} | finish {fins}")
+          f"{statistics.median(ct) if ct else 0:.0f} total {sum(ct)} | tokens per top-1 solve "
+          f"{(sum(ct) / top1 / 1e3) if top1 else float('inf'):.0f}k | finish {fins}")
