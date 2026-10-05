@@ -28,13 +28,16 @@ def main():
     with open(a.out, "w") as fo:
         for f in files:
             tr = json.load(gzip.open(f, "rt"))
-            if not tr.get("reasoning"):
+            if not tr.get("reasoning") and not tr.get("content"):
                 continue
             prompt = tok.apply_chat_template(tr["messages"], tokenize=False, add_generation_prompt=True,
                                              reasoning_effort=a.effort)
             p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
-            g_ids = tok(tr["reasoning"].strip("\n") + "\n</think>\n\n" + (tr.get("content") or "").strip() + "<|im_end|>\n",
-                        add_special_tokens=False)["input_ids"]
+            if tr.get("reasoning"):
+                text = tr["reasoning"].strip("\n") + "\n</think>\n\n" + (tr.get("content") or "").strip()
+            else:  # server without a reasoning parser: the content already holds "...</think>\n\nanswer"
+                text = tr["content"]
+            g_ids = tok(text + "<|im_end|>\n", add_special_tokens=False)["input_ids"]
             room = a.max_len - len(p_ids)
             if room < 1024:
                 continue
