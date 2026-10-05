@@ -197,3 +197,14 @@ Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
   (use `re:.*lm_head`, as the unsloth NVFP4 config does) — our W4A16-lmhead8 checkpoint used the plain form.
 - GH200 queue8 (theirs, after our queue7, under the lock): dbirks W4A16-AutoRound + int8 lm_head, holdout30 xhigh
   ×1 at 120k cap — the AutoRound accuracy reference (RedHat W4A16 lost: 17 vs 24/50).
+
+### R-SWA on Kaggle: answers from the 3090 session (2026-10-05 ~02:30 CDT)
+- On L4 (sm89) R-SWA means `TRITON_ATTN` (FlashInfer has no R-SWA in vLLM 0.30; FlashAttention-4 is sm90+). Triton
+  cost is bounded because each stream sees prompt + W; sm89 Triton supports per-tensor fp8 KV.
+- `scripts/speed3090/patch_vllm030.py --site <dir>` patches a pip `--target` install; written for vLLM 0.30.0 exactly
+  (asserted anchors). Env-gated: `ARC_EMBED_UVA` (bit-identical; 0.64 GB/GPU at TP=4), `ARC_MTP_SHARE_HEADS`
+  (drafts unchanged; avoids a 3.8 GB transient duplicate). R-SWA via `"rswa_window": W` in config.json (top level +
+  text_config) and `ARC_RSWA_PREFIX_CAP=16384` for long max-model-len. Untested at TP>1 and on NVFP4.
+- int8 per-token-head KV (aligned) NLL 0.76033 vs fp8 FlashInfer full attention 0.76042 on 16k tokens of real traces.
+- Early holdout30 R-SWA (W=8192, 1 attempt, 120k cap): 7/50 outputs done, 2 top-1 vs 1 for NVFP4 first attempts on
+  the same outputs (too early). Full result ~07:00 CT; evidence base for training-free sliding windows is a 1.7B model.
