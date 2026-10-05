@@ -10,7 +10,7 @@ with usage and finish_reason per request. Nothing here reads solutions.
 Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8042 --model ID
        [--effort xhigh] [--max-tokens 65536] [--attempts 1] [--concurrency 8] [--template system_prompt.txt]
 """
-import argparse
+import argparse, gzip
 import json
 import re
 import threading
@@ -91,6 +91,8 @@ def main():
                     help="vLLM thinking_token_budget (server needs --reasoning-config): force the end of thinking after N tokens")
     ap.add_argument("--top-logprobs", type=int, default=0,
                     help="request K top logprobs per token and store DeepConf confidence summaries (arXiv 2508.15260)")
+    ap.add_argument("--save-traces", action="store_true",
+                    help="write prompt, reasoning and answer per attempt to OUT/traces/*.json.gz (draft-head training data)")
     ap.add_argument("--no-think", action="store_true",
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
@@ -150,6 +152,12 @@ def main():
                        reasoning_chars=len(c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""))
             if args.top_logprobs:
                 rec["conf"] = deepconf_summary(c.get("logprobs"))
+            if args.save_traces:
+                (out / "traces").mkdir(exist_ok=True)
+                with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}.json.gz", "wt") as fh:
+                    json.dump({"task": t, "test_index": j, "attempt": a + 1, "messages": body["messages"],
+                               "reasoning": c["message"].get("reasoning") or c["message"].get("reasoning_content"),
+                               "content": c["message"].get("content"), "finish": c.get("finish_reason")}, fh)
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
