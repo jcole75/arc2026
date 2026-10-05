@@ -66,6 +66,8 @@ def main():
                          "launches get a cap they can finish and launches that could not reach --min-useful-tokens are skipped")
     ap.add_argument("--stream-tokens-per-second", type=float, default=0.0, help="measured per-stream decode rate (L4x4 c8: ~30)")
     ap.add_argument("--seed-base", type=int, default=20260910, help="request seed = seed-base + attempt index")
+    ap.add_argument("--thinking-budget", type=int, default=0,
+                    help="vLLM thinking_token_budget (server needs --reasoning-config): force the end of thinking after N tokens")
     ap.add_argument("--no-think", action="store_true",
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
@@ -107,6 +109,8 @@ def main():
                 "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a}
+        if args.thinking_budget:
+            body["thinking_token_budget"] = args.thinking_budget
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         started = time.time()
