@@ -10,7 +10,9 @@ Every patch is gated by an environment variable, so an unpatched launch behaves 
    checkpoint's copies; load_eagle_model() then points it at the target's modules. Stock vLLM builds and loads
    both copies (3.8 GB) and only frees them after sharing, so the peak OOMs a 24 GB card.
 
-usage: patch_vllm030.py [--venv /home/jcole75/vllm030-3090-env]
+usage: patch_vllm030.py [--venv /home/jcole75/vllm030-3090-env | --site <dir containing vllm/>]
+Written against vLLM 0.30.0 exactly; every anchor is asserted, so a different version fails loudly instead of
+patching the wrong place.
 """
 import argparse
 from pathlib import Path
@@ -31,8 +33,10 @@ def patch(path: Path, old: str, new: str, tag: str):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--venv", default="/home/jcole75/vllm030-3090-env")
+    ap.add_argument("--site", default=None, help="site-packages dir holding vllm/ (e.g. a pip --target dir); overrides --venv")
     args = ap.parse_args()
-    models = Path(args.venv) / "lib/python3.12/site-packages/vllm/model_executor/models"
+    site = Path(args.site) if args.site else Path(args.venv) / "lib/python3.12/site-packages"
+    models = site / "vllm/model_executor/models"
 
     patch(models / "qwen3_5.py",
           """        self.embed_tokens = VocabParallelEmbedding(
@@ -135,7 +139,7 @@ def main():
     # 4. R-SWA crash fix: after a preemption the Triton metadata builder's num_reqs can exceed the number of
     #    prompt lengths in the batch (5 vs 6 seen on 2026-10-04 22:38), and copy_() raised a size mismatch that
     #    killed the engine. Copy the lengths that exist and zero the padded tail.
-    tri = Path(args.venv) / "lib/python3.12/site-packages/vllm/v1/attention/backends/triton_attn.py"
+    tri = site / "vllm/v1/attention/backends/triton_attn.py"
     patch(tri,
           """            persistent_prefix_lens = self.persistent_rswa_prefix_lens[:num_reqs]
             persistent_prefix_lens.copy_(rswa_prefix_lens[:num_reqs])""",
@@ -152,7 +156,7 @@ def main():
     #    ~225 to ~150 tok/s by ~20k depth). Visit only [0, prefix tiles) and [first window tile, end) by remapping a
     #    virtual tile index; 3D segments partition the virtual range (empty segments store M=-inf, which the
     #    segment reduce weights to zero). Per-element masking is unchanged, so the result is identical.
-    uni = Path(args.venv) / "lib/python3.12/site-packages/vllm/v1/attention/ops/triton_unified_attention.py"
+    uni = site / "vllm/v1/attention/ops/triton_unified_attention.py"
     patch(uni,
           """        mm_prefix_range_ptr,
         seq_idx,
@@ -194,7 +198,7 @@ def main():
     #    including evicted gap blocks that now hold the null block's zeros: O(depth) work per draft step and a
     #    diluted draft (the target still verifies every token, so outputs stay exact). Hand the target batch's
     #    prompt lengths to the speculator and pass them through.
-    gpu = Path(args.venv) / "lib/python3.12/site-packages/vllm/v1/worker/gpu"
+    gpu = site / "vllm/v1/worker/gpu"
     patch(gpu / "model_runner.py",
           """            prompt_lens = self.req_states.prompt_len.gpu[idx_mapping]
 """,
@@ -294,7 +298,7 @@ def main():
     #     the env set, size an R-SWA request as min(max_model_len, N + window + max_in_flight_tokens) — enough for
     #     prompts up to N tokens — so uncapped ARC attempts (245,760 tokens) can run with --max-model-len 262144 on
     #     the 3090. Runtime admission is unchanged (it only reserves the prompt's blocks).
-    kvi = Path(args.venv) / "lib/python3.12/site-packages/vllm/v1/kv_cache_interface.py"
+    kvi = site / "vllm/v1/kv_cache_interface.py"
     patch(kvi,
           """            rswa_window=rswa_windows.pop(),
         )
