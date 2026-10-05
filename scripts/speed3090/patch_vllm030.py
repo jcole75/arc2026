@@ -189,6 +189,90 @@ def main():
         seq_offset = j * TILE_SIZE + offs_t""",
           "rswa-gap-skip")
 
+    # 6. R-SWA for the MTP drafter. The speculator builds its draft-step attention metadata without
+    #    rswa_prefix_lens, so the MTP layer's attention ran plain causal attention over every token up to seq_len,
+    #    including evicted gap blocks that now hold the null block's zeros: O(depth) work per draft step and a
+    #    diluted draft (the target still verifies every token, so outputs stay exact). Hand the target batch's
+    #    prompt lengths to the speculator and pass them through.
+    gpu = Path(args.venv) / "lib/python3.12/site-packages/vllm/v1/worker/gpu"
+    patch(gpu / "model_runner.py",
+          """            prompt_lens = self.req_states.prompt_len.gpu[idx_mapping]
+""",
+          f"""            prompt_lens = self.req_states.prompt_len.gpu[idx_mapping]
+            if self.speculator is not None:  {MARK}: rswa-draft-prefix-runner
+                self.speculator._arc_rswa_prompt_lens = prompt_lens
+""",
+          "rswa-draft-prefix-runner")
+    patch(gpu / "spec_decode/speculator.py",
+          """            seq_lens_cpu_upper_bound=draft_seq_lens_cpu_upper_bound,
+            is_prefilling=self.draft_is_prefilling[:num_reqs],
+        )
+        return attn_metadata""",
+          f"""            seq_lens_cpu_upper_bound=draft_seq_lens_cpu_upper_bound,
+            is_prefilling=self.draft_is_prefilling[:num_reqs],
+            rswa_prefix_lens=getattr(self, "_arc_rswa_prompt_lens", None),  {MARK}: rswa-draft-prefix-speculator
+        )
+        return attn_metadata""",
+          "rswa-draft-prefix-speculator")
+
+    # 7. ARC_TRITON_3D_MAXQ=N: let the split-KV ("3D") Triton kernel take decode batches whose queries are up to N
+    #    tokens (MTP verify = 1 + k), not only single-token decodes, when the per-token segment buffers have room
+    #    (rows = seq_threshold_3D). Upstream sends every q_len > 1 batch to the 2D kernel, which runs one program per
+    #    (q-block, kv head) over the whole visible KV — 84 programs for 7 streams on an 82-SM card (vLLM #59054).
+    #    The reduce kernel and the per-row causal/R-SWA masks already work per query token.
+    patch(uni,
+          """        or max_seqlen_q > 1
+        or num_seqs > seq_threshold_3D
+        or is_batch_invariant
+    )""",
+          f"""        or (max_seqlen_q > 1 and not (max_seqlen_q <= _ARC_3D_MAXQ  {MARK}: triton-3d-multiq
+                                      and q.shape[0] <= softmax_segm_output.shape[0]))
+        or num_seqs > seq_threshold_3D
+        or is_batch_invariant
+    )""",
+          "triton-3d-multiq")
+    patch(uni,
+          "def unified_attention(\n",
+          f"import os as _arc_os  {MARK}: triton-3d-multiq-env\n"
+          f"_ARC_3D_MAXQ = int(_arc_os.environ.get(\"ARC_TRITON_3D_MAXQ\", \"1\"))\n\n\n"
+          "def unified_attention(\n",
+          "triton-3d-multiq-env")
+
+    # 8. R-SWA through CUDA graphs. Graph capture runs on dummy batches whose prompt_lens is None, so the builder
+    #    returned rswa_prefix_lens=None and every captured attention launch was compiled with USE_R_SWA=False: at
+    #    replay the target layers ran plain causal attention over the whole sequence, including evicted gap blocks
+    #    (null block, zeros). Memory was bounded but the math was not R-SWA, and cost grew with depth (torch
+    #    profiler 2026-10-05: 2.1 ms/call shallow -> 4.0 ms deep, 65% of GPU time). Give dummy batches zero prefix
+    #    lengths so the captured kernels take the R-SWA path and read the persistent prefix-length buffer.
+    patch(tri,
+          """        rswa_prefix_lens = common_attn_metadata.rswa_prefix_lens
+""",
+          f"""        rswa_prefix_lens = common_attn_metadata.rswa_prefix_lens
+        if self.rswa_window is not None and rswa_prefix_lens is None:  {MARK}: rswa-cudagraph
+            rswa_prefix_lens = torch.zeros(num_reqs, dtype=torch.int32, device=self.device)
+""",
+          "rswa-cudagraph")
+
+    # 9. ARC_PTH_ALIGN16=1: 16-byte-aligned packing for int8/fp8 per-token-head KV. Upstream packs
+    #    [K(256 B) | k_scale(4 B) | V(256 B) | v_scale(4 B)], so V rows start at byte 260 and head rows are 520 B apart:
+    #    no 16-byte vector loads. Padding each half to 272 B makes the Triton attention 2.1x faster per call
+    #    (microbench_pth_layout.py: 1.43 -> 0.68 ms at 9k) for +4.6% KV bytes. Both the write and read kernels take
+    #    strides from the cache views, so only the content size and the scale-view offsets change.
+    patch(tri,
+          """        content = (hs_k + hs_v) * get_dtype_size(spec.dtype) + 2 * scale_bytes""",
+          f"""        if (__import__("os").environ.get("ARC_PTH_ALIGN16") == "1"  {MARK}: pth-align16-spec
+                and mode in (KVQuantMode.INT8_PER_TOKEN_HEAD, KVQuantMode.FP8_PER_TOKEN_HEAD)):
+            scale_bytes = 16
+        content = (hs_k + hs_v) * get_dtype_size(spec.dtype) + 2 * scale_bytes""",
+          "pth-align16-spec")
+    patch(tri,
+          """        scale_pad = get_dtype_size(torch.float32) // dtype_sz  # e.g. 4""",
+          f"""        scale_pad = get_dtype_size(torch.float32) // dtype_sz  # e.g. 4
+        if (__import__("os").environ.get("ARC_PTH_ALIGN16") == "1"  {MARK}: pth-align16-views
+                and self._kv_quant_mode in (KVQuantMode.INT8_PER_TOKEN_HEAD, KVQuantMode.FP8_PER_TOKEN_HEAD)):
+            scale_pad = 16 // dtype_sz""",
+          "pth-align16-views")
+
 
 if __name__ == "__main__":
     main()
