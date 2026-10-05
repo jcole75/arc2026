@@ -85,3 +85,20 @@ Selection now looks like a real limiter once throughput allows >2 attempts per t
 R-SWA (lengthens traces; solves/hour even), W4A16 RedHat and AutoRound (lose ~1/3 of solves), int8 lm_head
 (ours already FP8). Noise reference: one attempt on holdout30 has SD ≈ 4 solves per 50 — compare arms with ≥2
 attempts or replicates.
+
+### 2026-10-05 09:30 — selection measured: vote with a PoE tie-break
+NVARC-93k (clean on holdout30) scored every distinct 27B candidate under 16 augmented views (`scripts/poe_select.py`).
+Pure PoE ranking is worse than voting (top-2 23/50 vs vote 26). Votes first with PoE breaking ties is much better.
+It gives 31/50 at 6 attempts, against 26.6 expected for a random tie-break and an oracle of 33.
+Averaged over attempt subsets:
+
+| 27B attempts | first two | vote | vote + PoE tie-break | oracle |
+|---|---|---|---|---|
+| 2 | 22.4 | 22.4 | 22.4 | 22.4 |
+| 3 | 21.9 | 22.2 | 24.4 | 26.6 |
+| 4 | 21.9 | 23.2 | 26.3 | 29.3 |
+| 6 | 24.0 | 26.0 | 31.0 | 33.0 |
+
+Reading: the tie-break recovers most of the oracle gap once there are ≥3 candidates per output. On Kaggle the pool is
+NVARC's candidates plus 2 27B attempts, so the next test scores that mixed pool (3090, 10-05).
+Cost: about 5 min for 216 candidates × 16 views with a 4B model on one GPU.
