@@ -289,6 +289,30 @@ def main():
     # The kernel signature is the same for 2D and 3D — only the launch""",
           "triton-3d-oneblock")
 
+    # 11. ARC_RSWA_PREFIX_CAP=N: R-SWA inherits full-attention sizing, so the startup check demands a pool that holds
+    #     max_model_len tokens per request, although R-SWA keeps at most prompt + window (+ one in-flight chunk). With
+    #     the env set, size an R-SWA request as min(max_model_len, N + window + max_in_flight_tokens) — enough for
+    #     prompts up to N tokens — so uncapped ARC attempts (245,760 tokens) can run with --max-model-len 262144 on
+    #     the 3090. Runtime admission is unchanged (it only reserves the prompt's blocks).
+    kvi = Path(args.venv) / "lib/python3.12/site-packages/vllm/v1/kv_cache_interface.py"
+    patch(kvi,
+          """            rswa_window=rswa_windows.pop(),
+        )
+""",
+          f"""            rswa_window=rswa_windows.pop(),
+        )
+
+    def max_memory_usage_bytes(self, vllm_config: VllmConfig) -> int:  {MARK}: rswa-prefix-cap
+        import os
+        cap = os.environ.get("ARC_RSWA_PREFIX_CAP")
+        if not cap:
+            return super().max_memory_usage_bytes(vllm_config)
+        max_len = min(vllm_config.model_config.max_model_len,
+                      int(cap) + self.rswa_window + vllm_config.max_in_flight_tokens)
+        return cdiv(max_len, self.block_size) * self.page_size_bytes
+""",
+          "rswa-prefix-cap")
+
 
 if __name__ == "__main__":
     main()
