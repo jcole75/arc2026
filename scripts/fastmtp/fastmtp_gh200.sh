@@ -16,6 +16,7 @@ exec 9>/home/ubuntu/gh200_gpu.lock; flock -w 900 9
 echo "== convert $(date)"; $V/python $D/fastmtp/traces_to_jsonl.py --tokenizer $BF16 --traces $TRACES --out $W/rows.jsonl --max-len 16384 --window 8192
 echo "== prepare $(date)"; $V/speculators prepare-data --model $BF16 --data $W/rows.jsonl --output $W/prep --seq-length 16384 --overwrite
 echo "== hidden states $(date)"
+sudo -n rm -rf $W/hs_raw $W/hs
 sudo docker rm -f fastmtp-hs >/dev/null 2>&1 || true
 SPEC='{"method":"extract_hidden_states","num_speculative_tokens":1,"draft_model_config":{"hf_config":{"eagle_aux_hidden_state_layer_ids":[64]}}}'
 KVT="{\"kv_connector\":\"ExampleHiddenStatesConnector\",\"kv_role\":\"kv_producer\",\"kv_connector_extra_config\":{\"shared_storage_path\":\"$W/hs_raw\"}}"
@@ -24,9 +25,11 @@ sudo docker run -d --name fastmtp-hs --gpus all --ipc=host --network host -e HF_
   --max-model-len 17000 --quantization compressed-tensors --gpu-memory-utilization 0.85 --max-num-seqs 8 \
   --speculative-config "$SPEC" --kv-transfer-config "$KVT"
 T0=$(date +%s); until curl -sf http://127.0.0.1:18082/health >/dev/null; do sleep 10; [ $(( $(date +%s) - T0 )) -gt 1800 ] && { sudo docker logs fastmtp-hs 2>&1 | tail -30; exit 1; }; done
-$V/speculators generate-offline-data --preprocessed-data $W/prep --endpoint http://127.0.0.1:18082/v1 --output $W/hs \
+# vLLM runs as root inside docker and writes root-owned hidden-state and lock files; the client must open them RW.
+sudo -n $V/speculators generate-offline-data --preprocessed-data $W/prep --endpoint http://127.0.0.1:18082/v1 --output $W/hs \
   --concurrency 8 --request-timeout 900 --validate-outputs --max-consecutive-errors 5
 sudo docker rm -f fastmtp-hs >/dev/null
+sudo -n chown -R "$(id -u):$(id -g)" $W/hs $W/hs_raw
 echo "== train $(date)"
 $V/python -m speculators.train --verifier-name-or-path $BF16 --data-path $W/prep --hidden-states-path $W/hs \
   --save-path $W/ckpt --speculator-type mtp --num-speculative-steps 3 --target-layer-ids 64 --step-weight-beta 0.6 \
