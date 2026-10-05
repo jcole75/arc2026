@@ -102,3 +102,11 @@ Averaged over attempt subsets:
 Reading: the tie-break recovers most of the oracle gap once there are ≥3 candidates per output. On Kaggle the pool is
 NVARC's candidates plus 2 27B attempts, so the next test scores that mixed pool (3090, 10-05).
 Cost: about 5 min for 216 candidates × 16 views with a 4B model on one GPU.
+
+### 2026-10-05 10:05 — budget forcing closed
+vLLM `thinking_token_budget` = 49,152 (forced end of thinking, answer budget +12,288), xhigh, 2 attempts,
+holdout30, NVFP4 on the GH200: **10/50** (5 at attempt 1) with 4.92M tokens, 93/100 parsed. Uncapped is 24/50
+with 8.54M tokens. Tokens per solve rose from 356k to 492k, so forced commits mostly produce wrong answers.
+The 65,536 arm was stopped early: correct uncapped answers have a median of 66k tokens, so it cannot beat uncapped
+per token. Long thinking is where this model's solves come from; keep attempts uncapped and spend
+throughput work on making tokens cheaper rather than fewer.
