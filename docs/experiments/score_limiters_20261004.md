@@ -76,3 +76,7 @@ Bounded attention window on generated tokens (GDN keeps full history) makes KV p
 ~245 tok/s at 7 streams on one 3090 at any depth. If holdout30 solves hold (result ~07:00 CT), it removes the KV
 limit on concurrent xhigh attempts → likely the largest throughput lever (2×+ streams on L4×4). Also lossless
 memory patches (embed in host RAM, MTP head sharing) → more pool. Integrate both after quality check.
+
+### 2026-10-05 02:30 addendum — pass@k and selection (holdout30, uncapped xhigh)
+pass@1 18, pass@2 24 (replicated), pass@4 29, oracle over 6 attempts 33/50, majority vote of 6 → 26/50.
+Selection now looks like a real limiter once throughput allows >2 attempts per task: up to +7/50 above voting.

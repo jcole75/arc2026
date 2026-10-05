@@ -639,3 +639,13 @@ tokens, 13,560 s at c16. Versus the 98k cap (two seeds): 18 and 20/50, 7/30 full
 **+20–33% solves for +9% tokens**; 6 of 33 correct answers needed >98k tokens. The 98k cap was costing about a
 quarter of the 27B's solves. Builders now use `direct_max_tokens=245760` (the server context is 262,144);
 late launches are still sized to the remaining clock.
+
+#### Uncapped xhigh, 4 more seeds (GH200, seed base 20261004, finished 2026-10-05 02:13 CDT)
+
+200 requests, median 84.6k tokens, 17.1M tokens, 26,376 s at c16. pass@1 **18/50**, pass@2 **24/50** (identical to
+the first uncapped run — the 24/50 is now replicated), pass@3 24, pass@4 **29/50**. Union of all 6 uncapped
+attempts (2 runs): **33/50**. Majority vote over the 6 attempts as attempt 1/2: top-1 25, top-2 **26/50**.
+Reading: more attempts keep adding solves (24 → 29 → 33 oracle), but naive voting recovers only +2 of the +9 —
+selection is the gap (limiter 4). A selector that recognises correct minority answers (e.g. a check against the
+training pairs, or a judge pass) is worth up to +7 at 6 attempts; on the hidden set the attempt budget decides
+whether >2 attempts per task are affordable at all.
