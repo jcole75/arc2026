@@ -160,4 +160,5 @@ Code answers do add unique correct answers (oracle +3.5), but passing the train 
 ARC-AGI-2 eval tasks: stock-27B programs often fit the train pairs and miss the test rule. The commit gate the
 top teams use is not a selection signal for us without a better generator (their trained models). Keep
 direct-first; a code channel is worth Kaggle tokens only with a better precision signal (e.g. agreement between
+Checked: when the code answer equals a direct attempt it is right 80% of the time (12.75/16 per run) but direct already has those; when they disagree, code is right 3.25 vs direct 6.0 per run.
 code and direct answers).
