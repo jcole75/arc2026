@@ -60,6 +60,10 @@ Dates mark when each was given. Later guidance wins over earlier guidance where 
   other directions.
 - **Look for something significantly better in serving** (10-04): model quant, serving software, versions,
   tensor parallelism; smaller quants if memory is the bottleneck.
+- **Own patches to serving software are fine** (10-05): writing and applying our own source patches to vLLM (or
+  other libraries) to fix bugs or add speedups is approved, here and in other projects. Keep them env-gated,
+  idempotent and documented (example: `scripts/speed3090/patch_vllm030.py`). Installing a third party's patch
+  series is a separate question that the session's permission settings may block.
 - **Ideas the user raised to keep in view:** progressive TTT (cheap pass first, more effort where needed);
   dropping layers for speed; traces from ARC Prize, others or Claude for training the 27B (10-03/04).
 - **Keep everything documented** (10-02): `docs/SUBMISSION_LEDGER.md`, `docs/OPERATING_PLAN_20261002.md`,
