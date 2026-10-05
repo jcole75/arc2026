@@ -273,6 +273,22 @@ def main():
             scale_pad = 16 // dtype_sz""",
           "pth-align16-views")
 
+    # 10. With patch 7's multi-query 3D path, give each sequence's verify tokens one q-block
+    #     (BLOCK_M = next_pow2(q_len * GQA group), the vLLM #59054 / PR #59085 approach). Patch 7 alone kept
+    #     BLOCK_Q = 2, splitting a 3-token verify over two q-blocks, and was wrong for one R-SWA case.
+    patch(uni,
+          """    )
+
+    # The kernel signature is the same for 2D and 3D — only the launch""",
+          f"""    )
+    if use_3d and max_seqlen_q > 1:  {MARK}: triton-3d-oneblock
+        BLOCK_M = triton.next_power_of_2(max_seqlen_q * num_queries_per_kv)
+        BLOCK_Q = BLOCK_M // num_queries_per_kv
+        total_num_q_blocks = q.shape[0] // BLOCK_Q + num_seqs
+
+    # The kernel signature is the same for 2D and 3D — only the launch""",
+          "triton-3d-oneblock")
+
 
 if __name__ == "__main__":
     main()
