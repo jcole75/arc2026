@@ -177,3 +177,23 @@ Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
   already 8-bit (1.27 GB), not bf16. The 43% figure was for a bf16 lm_head (RedHat W4A16). Remaining lm_head
   options for us: 4-bit lm_head or FR-Spec draft vocab; smaller gain than estimated. The int8-lm_head W4A16 arm
   was stopped after the W4A16 result; checkpoint kept at `.../models/Qwen3.8-27B-W4A16-lmhead8`.
+
+## From the "Qwen 27B speed optimization on 3090" session (2026-10-04 night; its doc: speed3090_longctx_20261004.md)
+- 3090, 2 streams × 48k real xhigh traces: llama.cpp Q4_K_XL 38.9 tok/s; vLLM 0.30 + dbirks W4A16-AutoRound +
+  int8 lm_head + fp8 KV (FlashInfer) + fp16 GDN state 107.3; 3 × 44k 145.9. NVFP4 cannot load on 24 GB.
+- **Lossless memory patches (vLLM 0.30, env-gated, any TP):** embed_tokens in pinned host RAM via UVA
+  (`ARC_EMBED_UVA=1`); MTP drafter shares the target's embed/lm_head (`ARC_MTP_SHARE_HEADS=1`; stock vLLM loads a
+  3.8 GB duplicate and frees it only after sharing). `scripts/speed3090/patch_vllm030.py`. Candidate for our
+  Kaggle build: more KV pool per GPU at TP=4.
+- **R-SWA** (attention layers see prompt + last W generated tokens; GDN keeps full history): needed 4 vLLM fixes
+  (CUDA-graph capture had R-SWA silently off; preemption crash; MTP drafter metadata; int8 per-token-head
+  packing alignment). With fixes: 7 streams ~245 tok/s flat at any depth on one 3090. KV per stream becomes
+  bounded → would remove our KV-pool limit on concurrent long attempts. **Quality unknown**: holdout30 run
+  (W=8192, 1 attempt, 120k cap) finishes ~07:00 CT 10-05. If solves hold, this is the top throughput lever.
+- Other: int8_per_token_head holds no more tokens than fp8; Triton full attention 2.8× slower than FlashInfer at
+  48k (we already run FlashInfer on Kaggle L4: "attention backend FlashInferBackend ... cudagraph_mode=PIECEWISE");
+  vLLM's memory profiler is not reproducible → pin `--kv-cache-memory-bytes` (we do).
+- A plain "lm_head" target in a compressed-tensors config group is not matched under `--language-model-only`
+  (use `re:.*lm_head`, as the unsloth NVFP4 config does) — our W4A16-lmhead8 checkpoint used the plain form.
+- GH200 queue8 (theirs, after our queue7, under the lock): dbirks W4A16-AutoRound + int8 lm_head, holdout30 xhigh
+  ×1 at 120k cap — the AutoRound accuracy reference (RedHat W4A16 lost: 17 vs 24/50).

@@ -70,3 +70,9 @@ Living document: re-rank daily as measurements arrive. Score ≈ Σ over ~240 hi
 - lm_head is already FP8 in our NVFP4 checkpoint; the lm_head sub-lever shrinks to int4/FR-Spec (smaller).
 - Throughput levers left: vLLM 0.30 (+~17%), streams ≈ pool limit, block verification (lossless), relaxed
   acceptance (patch + solves check), fp16 SSM state / no prefix cache (+~10% pool).
+
+### 2026-10-05 00:00 addendum — R-SWA (from the 3090 session)
+Bounded attention window on generated tokens (GDN keeps full history) makes KV per stream constant: flat
+~245 tok/s at 7 streams on one 3090 at any depth. If holdout30 solves hold (result ~07:00 CT), it removes the KV
+limit on concurrent xhigh attempts → likely the largest throughput lever (2×+ streams on L4×4). Also lossless
+memory patches (embed in host RAM, MTP head sharing) → more pool. Integrate both after quality check.
