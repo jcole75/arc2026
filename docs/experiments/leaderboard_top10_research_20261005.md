@@ -671,3 +671,16 @@ added about 1 task, and CPMP found nothing better than TRM.
 - https://arcprize.org/results/alibaba-qwen3-8-27b , https://x.com/arcprize/status/2105751611570069908 ,
   https://x.com/arcprize/status/2105737436450201734
 - https://arcprize.org/competitions/2026
+
+## Addendum (main session, 2026-10-05 15:00 CDT): Flash-Next closed for ARC-2 on 4×L4
+The ARC-3 session gave the GH200 serve recipe for `primitive-ai/Qwen3.8-Flash-Next-NVFP4` and its numbers:
+- **Speed on one GH200:** ~290–320 aggregate tok/s at ≤8 sequences (MTP-3, 16 GiB of weights offloaded to host
+  RAM, n-gram table in CPU RAM). Our 27B NVFP4 does ~700 tok/s at 16 streams on the same machine.
+- **Fit on 4×L4:** ~79 GB of 4-bit non-n-gram weights at TP=4 leaves ~4 GB per GPU for KV, activations and
+  graphs. That is about one 85k-token context, against ~30 concurrent streams for the 27B. The ~100 GB BF16
+  n-gram table also needs host RAM.
+- **Kernels:** native NVFP4/MXFP8 paths are SM100/SM120 only; the ARC-3 competition stack is SM120-only.
+- **Accuracy:** no public ARC-AGI-2 number.
+
+Verdict: not a throughput lever on our hardware. No GH200 test spent. Its RTX PRO 6000 speed (750–900 tok/s
+at 10 streams) does not carry over to 4×L4.
