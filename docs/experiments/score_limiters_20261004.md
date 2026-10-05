@@ -132,3 +132,18 @@ NVARC-only scored 28–32 and pure 27B public entries score low 30s, so the two 
 slot order waits for tonight's score of the NVARC 5 h + 27B 7 h submission. If the 27B carried its share,
 tomorrow's candidate is "27B first where it answered, NVARC fills the rest".
 PoE tie-breaking only pays with ≥3 candidates from the same generator (27B-only: +2.5 at 3 attempts, +3.1 at 4).
+
+### 2026-10-05 14:30 — DeepConf measured (uncapped xhigh ×2, seed 5, top-20 logprobs, holdout30)
+- Run: pass@2 **21/50** (replicates 24 and 21 so far), 8.71M tokens in 14,217 s. Logprobs cost little throughput:
+  ~720 tok/s under load vs ~635 overall for the 10-04 run without logprobs.
+- Predicting a correct attempt (AUC over 100 attempts): shorter attempt 0.77, mean confidence 0.66,
+  lowest-window confidence 0.62, bottom-10% 0.61, tail 0.46. Length beats DeepConf's signals here.
+- Choosing one of the two 27B attempts: highest mean confidence gives pass@1 **18** vs 12 by attempt order
+  (pass@2 21).
+- Slot rules with NVARC-93k top-2 on this replicate: NVARC-first 19, **27B-first 23**, best-27B-by-confidence +
+  NVARC a1 23, oracle 26. That repeats the earlier 18.8 vs 23.1. Confidence adds nothing once both 27B answers
+  can take the slots.
+- Online abort on 4–8 block windows saves 3–5% of tokens with no correct attempt lost (10% saved costs 2–3
+  correct). Too small to justify notebook changes now.
+- Verdict: the direct-first merge is confirmed. DeepConf is parked. Its use would be choosing between more
+  than two 27B candidates, which the Kaggle clock does not allow.
