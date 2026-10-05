@@ -48,6 +48,27 @@ def parse_grid(text):
     return best
 
 
+def deepconf_summary(lp, window=2048, block=1024):
+    """DeepConf token confidence c_i = -mean(top-k logprobs); returns trace-level summaries and a block series."""
+    toks = (lp or {}).get("content") or []
+    conf = []
+    for e in toks:
+        top = [x.get("logprob", 0.0) for x in (e.get("top_logprobs") or [])]
+        conf.append(-sum(top) / len(top) if top else 0.0)
+    n = len(conf)
+    if not n:
+        return {"tokens": 0}
+    cs = [0.0]
+    for v in conf:
+        cs.append(cs[-1] + v)
+    w = min(window, n)
+    groups = sorted((cs[i + w] - cs[i]) / w for i in range(0, n - w + 1))
+    k = max(1, len(groups) // 10)
+    return {"tokens": n, "mean": round(cs[-1] / n, 4), "tail": round((cs[n] - cs[n - w]) / w, 4),
+            "lowest_group": round(groups[0], 4), "bottom10": round(sum(groups[:k]) / k, 4),
+            "blocks": [round((cs[min(i + block, n)] - cs[i]) / (min(i + block, n) - i), 3) for i in range(0, n, block)]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--challenges", required=True)
@@ -68,6 +89,8 @@ def main():
     ap.add_argument("--seed-base", type=int, default=20260910, help="request seed = seed-base + attempt index")
     ap.add_argument("--thinking-budget", type=int, default=0,
                     help="vLLM thinking_token_budget (server needs --reasoning-config): force the end of thinking after N tokens")
+    ap.add_argument("--top-logprobs", type=int, default=0,
+                    help="request K top logprobs per token and store DeepConf confidence summaries (arXiv 2508.15260)")
     ap.add_argument("--no-think", action="store_true",
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
@@ -111,6 +134,9 @@ def main():
                 "seed": args.seed_base + a}
         if args.thinking_budget:
             body["thinking_token_budget"] = args.thinking_budget
+        if args.top_logprobs:
+            body["logprobs"] = True
+            body["top_logprobs"] = args.top_logprobs
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         started = time.time()
@@ -122,6 +148,8 @@ def main():
             grid = parse_grid(c["message"].get("content") or "")
             rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
                        reasoning_chars=len(c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""))
+            if args.top_logprobs:
+                rec["conf"] = deepconf_summary(c.get("logprobs"))
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
