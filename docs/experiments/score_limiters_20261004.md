@@ -110,3 +110,25 @@ with 8.54M tokens. Tokens per solve rose from 356k to 492k, so forced commits mo
 The 65,536 arm was stopped early: correct uncapped answers have a median of 66k tokens, so it cannot beat uncapped
 per token. Long thinking is where this model's solves come from; keep attempts uncapped and spend
 throughput work on making tokens cheaper rather than fewer.
+
+### 2026-10-05 10:20 — mixed pool: NVARC candidates + 27B attempts (holdout30)
+Pool = NVARC-93k t16 top-2 (holdout30 TTT run) + 27B uncapped attempts. Scorer = NVARC-93k PoE, 16 views.
+- With all six 27B attempts plus NVARC's two: vote + PoE tie-break 27/50 (31 without NVARC), PoE top-2 14, vote
+  26, oracle 33 (NVARC adds no correct answer beyond the six 27B attempts). **The NVARC scorer favours its own
+  generations**, so PoE with an NVARC model is unusable once NVARC candidates are in the pool.
+- Realistic Kaggle pool (NVARC top-2 + two 27B attempts, mean over the 15 attempt pairs):
+
+| merge rule | solved / 50 |
+|---|---:|
+| NVARC first, 27B fills gaps (≈ our notebooks' rule) | 11.0 |
+| 27B first, NVARC fills gaps | 23.1 |
+| 27B a1, NVARC a1, then the rest | 18.8 |
+| vote, 27B breaks ties | 23.1 |
+| vote, PoE breaks ties | 17.9 |
+| oracle | 25.4 |
+
+Caveat: on holdout30 NVARC-93k is far weaker than the 27B (11 vs ~22 at two attempts). On the hidden set
+NVARC-only scored 28–32 and pure 27B public entries score low 30s, so the two are closer there. Decision on
+slot order waits for tonight's score of the NVARC 5 h + 27B 7 h submission. If the 27B carried its share,
+tomorrow's candidate is "27B first where it answered, NVARC fills the rest".
+PoE tie-breaking only pays with ≥3 candidates from the same generator (27B-only: +2.5 at 3 attempts, +3.1 at 4).
