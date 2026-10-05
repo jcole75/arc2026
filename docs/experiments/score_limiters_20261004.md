@@ -147,3 +147,17 @@ PoE tie-breaking only pays with ≥3 candidates from the same generator (27B-onl
   correct). Too small to justify notebook changes now.
 - Verdict: the direct-first merge is confirmed. DeepConf is parked. Its use would be choosing between more
   than two 27B candidates, which the Kaggle clock does not allow.
+
+### 2026-10-05 17:05 — train-pair commit gate measured on our ARCsmith run (holdout30, 27B, c15, 3 h)
+`arcsmith_q27_c15_3h_h30_v1`: 38 outputs had a program passing all train pairs and an answer, and **16 were correct
+(42% precision)**. Merges averaged over four 2-attempt direct replicates plus NVARC-93k top-2:
+- direct-first: 23.75
+- verified code first, then direct, then NVARC: 23.5
+- direct a1, then verified code, then the rest: 23.5
+- union oracle: 29.25
+
+Code answers do add unique correct answers (oracle +3.5), but passing the train pairs does not identify them on
+ARC-AGI-2 eval tasks: stock-27B programs often fit the train pairs and miss the test rule. The commit gate the
+top teams use is not a selection signal for us without a better generator (their trained models). Keep
+direct-first; a code channel is worth Kaggle tokens only with a better precision signal (e.g. agreement between
+code and direct answers).
