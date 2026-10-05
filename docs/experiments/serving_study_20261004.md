@@ -227,3 +227,7 @@ Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
   4-bit-attention quants keep landing low (~4/50, likely real). NVFP4 stays.
 - Splice E (NVFP4 except AutoRound linear-attention projections): 10/50, 4/30 full, 440k tokens/solve.
 - Holdout task 8f215267 prompt + 120k exceeds a 131,072 max-model-len; our 262,144 avoids it.
+
+### Block verification (GH200, vLLM 0.29, NVFP4, MTP-2, c16, real xhigh prompts; 2026-10-05 08:10 CDT)
+Server-side generation: standard 1,279 tok/s (acceptance length 2.19), block 1,233 tok/s (2.15). No gain
+(−4%, within noise) at temperature-1 sampling with 2 draft tokens. Closed.
