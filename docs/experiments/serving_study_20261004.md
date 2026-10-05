@@ -208,3 +208,12 @@ Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
 - int8 per-token-head KV (aligned) NLL 0.76033 vs fp8 FlashInfer full attention 0.76042 on 16k tokens of real traces.
 - Early holdout30 R-SWA (W=8192, 1 attempt, 120k cap): 7/50 outputs done, 2 top-1 vs 1 for NVFP4 first attempts on
   the same outputs (too early). Full result ~07:00 CT; evidence base for training-free sliding windows is a 1.7B model.
+
+### 2026-10-05 ~04:00 CDT (from the 3090 session)
+- **AutoRound W4A16 also loses ARC solves:** dbirks W4A16-AutoRound + int8 lm_head, full attention, GH200,
+  holdout30 xhigh ×1 at 120k cap = 9/50 top-1, 3/30 full tasks, 10/50 at the cap, mean 88.6k tokens; NVFP4 first
+  attempts under the same 120k emulated cap = 14/50. Both W4A16 builds lose ~1/3 of solves → NVFP4's FP8
+  attention/projections likely matter. They are testing splices (NVFP4 MLPs + AutoRound attention, and the reverse)
+  by teacher-forced NLL on NVFP4 traces.
+- **R-SWA interim (3090, W=8192, AutoRound):** 5/20 vs 6/20 for AutoRound full attention on the same outputs, but
+  12/20 attempts hit the 120k cap — the window lengthens traces. Full result ~09:00 CT. Not promising so far.
