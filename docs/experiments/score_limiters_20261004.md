@@ -86,7 +86,7 @@ R-SWA (lengthens traces; solves/hour even), W4A16 RedHat and AutoRound (lose ~1/
 (ours already FP8). Noise reference: one attempt on holdout30 has SD ≈ 4 solves per 50 — compare arms with ≥2
 attempts or replicates.
 
-### 2026-10-05 09:30 — selection measured: vote with a PoE tie-break
+### 2026-10-05 08:40 — selection measured: vote with a PoE tie-break
 NVARC-93k (clean on holdout30) scored every distinct 27B candidate under 16 augmented views (`scripts/poe_select.py`).
 Pure PoE ranking is worse than voting (top-2 23/50 vs vote 26). Votes first with PoE breaking ties is much better.
 It gives 31/50 at 6 attempts, against 26.6 expected for a random tie-break and an oracle of 33.
