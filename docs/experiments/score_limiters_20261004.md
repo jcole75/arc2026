@@ -80,3 +80,8 @@ memory patches (embed in host RAM, MTP head sharing) → more pool. Integrate bo
 ### 2026-10-05 02:30 addendum — pass@k and selection (holdout30, uncapped xhigh)
 pass@1 18, pass@2 24 (replicated), pass@4 29, oracle over 6 attempts 33/50, majority vote of 6 → 26/50.
 Selection now looks like a real limiter once throughput allows >2 attempts per task: up to +7/50 above voting.
+
+### 2026-10-05 07:30 — closed overnight
+R-SWA (lengthens traces; solves/hour even), W4A16 RedHat and AutoRound (lose ~1/3 of solves), int8 lm_head
+(ours already FP8). Noise reference: one attempt on holdout30 has SD ≈ 4 solves per 50 — compare arms with ≥2
+attempts or replicates.

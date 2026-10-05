@@ -217,3 +217,13 @@ Next if it holds: int4 g128 lm_head, int8 embeddings, then an L4 timing check.
   by teacher-forced NLL on NVFP4 traces.
 - **R-SWA interim (3090, W=8192, AutoRound):** 5/20 vs 6/20 for AutoRound full attention on the same outputs, but
   12/20 attempts hit the 120k cap — the window lengthens traces. Full result ~09:00 CT. Not promising so far.
+
+### 2026-10-05 07:30 CDT — R-SWA closed; quant noise (3090 session)
+- **R-SWA W=8192 does not pay on ARC:** 6/39 top-1 vs 8/39 full attention (same AutoRound weights, same outputs);
+  28/39 attempts hit the 120k cap vs 10/50; 708k vs 492k tokens per solve. With its ~1.7–2.3× throughput gain,
+  solves/hour ≈ even. Not pursued for Kaggle (W ≥ 16k would cost more KV).
+- **Single-attempt noise (NVFP4, 120k-cap emulation, 6 replicates from our runs):** 14, 18, 18, 14, 7, 16 → mean 14.5,
+  SD 4.1 per 50 outputs. AutoRound 9 and splice E 10 are ~1–1.4 SD low; with RedHat W4A16 (17 vs 24 at ×2) the
+  4-bit-attention quants keep landing low (~4/50, likely real). NVFP4 stays.
+- Splice E (NVFP4 except AutoRound linear-attention projections): 10/50, 4/30 full, 440k tokens/solve.
+- Holdout task 8f215267 prompt + 120k exceeds a 131,072 max-model-len; our 262,144 avoids it.
