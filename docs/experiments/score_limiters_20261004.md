@@ -227,3 +227,16 @@ The Kaggle notebook omits the flag, so it uses the model's `generation_config.js
 top-p 0.95**. All GH200 accuracy and length numbers so far were taken under untruncated sampling. A/B queued after
 the joint arm: `direct_xhigh_uncapped_a2_modelsampling_gh200_20261006` (per-output, same seeds, model sampling). The
 joint arm keeps the baseline sampling so it stays comparable to the three per-output runs.
+
+### 2026-10-06 13:00 — grid format: JSON costs 3 tokens per cell (user's point; ARCsmith used digit rows)
+Qwen3.8 tokenizer on holdout30 grids (68,789 cells): JSON with spaces **3.0 tokens/cell** (digit, ",", " " are separate
+tokens), compact JSON 2.0, **digit rows ("000\n010") 1.05**. Prompts would shrink ~65% (~5k → ~2k tokens per
+attempt, also ~90k tokens of KV freed at 30 streams). In the 27B's own reasoning, grid rows are only ~6% of tokens
+(25 traces, 2.04M tokens; it mostly writes compact `[1,0,0]` rows in prose), so decode savings are ~4% unless the
+format also changes how it reasons. `direct_arm.py --grid-format digits` added (prompt rendering plus a digit-row
+answer parser with JSON fallback). A/B queued after the sampling arm: `direct_xhigh_uncapped_a2_digits_modelsampling`,
+compared against the model-sampling JSON arm. Accuracy could move either way: ARC Prize's 42.4% used JSON, while NVARC
+and ARCsmith use digit rows.
+
+GH200 queue (2026-10-06): eval90 traces → joint prompts (baseline sampling) → model sampling (Kaggle's) → digit rows +
+model sampling.

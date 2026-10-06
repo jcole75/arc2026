@@ -29,18 +29,25 @@ FALLBACK_TEMPLATE = (
 )
 
 
+GRID_FORMAT = "json"  # set from --grid-format; "digits" renders rows of digits, one row per line (1 token per cell vs 3)
+
+
+def fmt(grid):
+    return "\n".join("".join(map(str, r)) for r in grid) if GRID_FORMAT == "digits" else json.dumps(grid)
+
+
 def build_prompt(template, task, test_index):
-    ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{json.dumps(p['input'])}\n\nOUTPUT: \n\n{json.dumps(p['output'])}\n\n"
+    ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{fmt(p['input'])}\n\nOUTPUT: \n\n{fmt(p['output'])}\n\n"
                  for i, p in enumerate(task["train"]))
-    return template.format(training_examples=ex, test_input=json.dumps(task["test"][test_index]["input"]))
+    return template.format(training_examples=ex, test_input=fmt(task["test"][test_index]["input"]))
 
 
 def build_joint_prompt(template, task, test_indices):
     """One prompt for several test inputs of the same task: the rule is derived once and applied to each input."""
     n = len(test_indices)
-    ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{json.dumps(p['input'])}\n\nOUTPUT: \n\n{json.dumps(p['output'])}\n\n"
+    ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{fmt(p['input'])}\n\nOUTPUT: \n\n{fmt(p['output'])}\n\n"
                  for i, p in enumerate(task["train"]))
-    tests = "\n\n".join(f"Test Input {k + 1}:\n{json.dumps(task['test'][j]['input'])}" for k, j in enumerate(test_indices))
+    tests = "\n\n".join(f"Test Input {k + 1}:\n{fmt(task['test'][j]['input'])}" for k, j in enumerate(test_indices))
     prompt = template.format(training_examples=ex, test_input=tests)
     instruction = (f"There are {n} test inputs. The same transformation applies to all of them. Give the output grid for "
                    f"each test input in order, each on its own after a line 'Test Output k:' (k = 1..{n}).\n\n")
@@ -67,7 +74,25 @@ def parse_joint(text, n):
     return grids[-n:] if len(grids) >= n else [None] * n
 
 
+def digit_blocks(text):
+    """Blocks of >=1 consecutive lines made only of digits, all the same length (digit-row grids)."""
+    out, cur = [], []
+    for line in (text or "").splitlines() + [""]:
+        t = line.strip().strip("`")
+        if t.isdigit() and (not cur or len(t) == len(cur[0])):
+            cur.append(t)
+            continue
+        if cur:
+            out.append([[int(c) for c in r] for r in cur])
+        cur = [t] if t.isdigit() else []
+    return out
+
+
 def all_grids(text):
+    if GRID_FORMAT == "digits":
+        blocks = digit_blocks(text)
+        if blocks:
+            return blocks
     out = []
     for m in re.finditer(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", text or ""):
         try:
@@ -85,7 +110,11 @@ def parse_first_grid(text):
 
 
 def parse_grid(text):
-    """Last well-formed 2D integer grid in the text (JSON list of lists), or None."""
+    """Last well-formed 2D integer grid in the text (JSON list of lists, or digit rows with --grid-format digits)."""
+    if GRID_FORMAT == "digits":
+        blocks = digit_blocks(text)
+        if blocks:
+            return blocks[-1]
     best = None
     for m in re.finditer(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", text or ""):
         try:
@@ -144,10 +173,14 @@ def main():
                     help="write prompt, reasoning and answer per attempt to OUT/traces/*.json.gz (draft-head training data)")
     ap.add_argument("--joint-tests", action="store_true",
                     help="one request per task for all its selected test inputs (rule derived once); single-test tasks unchanged")
+    ap.add_argument("--grid-format", choices=["json", "digits"], default="json",
+                    help="grid rendering in prompts and expected answers; digits = one row of digits per line")
     ap.add_argument("--no-think", action="store_true",
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
+    global GRID_FORMAT
+    GRID_FORMAT = args.grid_format
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     template = Path(args.template).read_text() if args.template and Path(args.template).is_file() else FALLBACK_TEMPLATE
     (out / "TEMPLATE_USED.txt").write_text(template)
