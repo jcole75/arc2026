@@ -170,3 +170,23 @@ sets `mamba_ssm_dtype: float32`, so every GH200 holdout30 result here used fp32 
 (33.61 on 10-05 and the 27B-first submission of 10-06) pass `--mamba-ssm-cache-dtype float16`, measured only for KV pool
 (+~10%). If fp16 lengthens 85k-token attempts, it costs more than it frees. A/B queued on the GH200 after the
 overnight trace run: `direct_xhigh_uncapped_a2_ssmfp16_gh200_20261006`, same seeds as the fp32 24/50 run.
+
+### 2026-10-06 06:10 — fp16 SSM state closed: switch Kaggle back to fp32
+`direct_xhigh_uncapped_a2_ssmfp16_gh200_20261006` (holdout30, same seeds as the fp32 10-04 run):
+
+| SSM state | pass@2 | tokens | mean / median per attempt |
+|---|---:|---:|---:|
+| fp16 | 20/50 | 9.33M | 93.3k / 88.4k |
+| fp32 (10-04, same seeds) | 24/50 | 8.54M | 85.4k / 83.8k |
+| fp32 (seed 5) | 21/50 | 8.71M | 87.1k / 89.7k |
+
+Paired by attempt: fp16/fp32 token ratio **1.092 (95% CI 1.033–1.152)**; fp32-vs-fp32 control 1.02 (0.96–1.08). fp16
+lengthens attempts ~9% (the Nemotron effect, smaller here) and costs ~20% tokens per solve, which outweighs its ~10% KV
+gain. Next submission: `nvarc-orig4b-direct-first-fp32ssm-v030` (default fp32 state); canary pushed 06:05 CT.
+
+### 2026-10-06 06:10 — on-policy traces collected (ARC-AGI-2 training, xhigh uncapped, 1 attempt)
+1,076 attempts in 30,678 s (29.2M tokens, ~950 tok/s on the GH200): **893 correct (83%)**. Correct traces mean 21.7k,
+median 15.4k tokens; wrong ones 53.9k / 47.1k. 687 correct under 32k tokens. Saved with top-5 logprob summaries at
+`runs/rft_traces_arc2train_xhigh_a1_gh200_20261005/traces`. Caveat for rejection-sampling fine-tuning: these tasks are
+much easier than the eval panel (83% vs ~44% per output), so the data is mostly short, easy solves; training on it
+alone risks teaching early stopping, the failure budget forcing showed.
