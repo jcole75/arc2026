@@ -15,7 +15,9 @@ Dates mark when each was given. Later guidance wins over earlier guidance where 
 
 ## 2. Submissions
 
-- **One submission per day**; each is data (10-02). The slot resets at 7 pm Central; submit by about 5 pm.
+- **One submission per day**; each is data (10-02). The slot is per UTC day and resets at 7 pm Central. A
+  submission made just after 7 pm uses the *next* day's slot (10-06: the 19:03 entry used 10-06's slot). Rhythm since
+  10-06: submit right after 7 pm, results by ~7 am.
 - **Each day's submission is the best bet for a higher score** (10-04), not a repeat of yesterday's config
   (10-04: re-running the previous day's notebook "seems like a waste").
 - **Submit when results clearly beat noise** (09-30, 10-01). Public scores swing about ±2; judge a
