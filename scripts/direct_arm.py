@@ -35,6 +35,55 @@ def build_prompt(template, task, test_index):
     return template.format(training_examples=ex, test_input=json.dumps(task["test"][test_index]["input"]))
 
 
+def build_joint_prompt(template, task, test_indices):
+    """One prompt for several test inputs of the same task: the rule is derived once and applied to each input."""
+    n = len(test_indices)
+    ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{json.dumps(p['input'])}\n\nOUTPUT: \n\n{json.dumps(p['output'])}\n\n"
+                 for i, p in enumerate(task["train"]))
+    tests = "\n\n".join(f"Test Input {k + 1}:\n{json.dumps(task['test'][j]['input'])}" for k, j in enumerate(test_indices))
+    prompt = template.format(training_examples=ex, test_input=tests)
+    instruction = (f"There are {n} test inputs. The same transformation applies to all of them. Give the output grid for "
+                   f"each test input in order, each on its own after a line 'Test Output k:' (k = 1..{n}).\n\n")
+    return prompt.replace("Your response:", instruction + "Your response:") if "Your response:" in prompt else prompt + "\n\n" + instruction
+
+
+def parse_joint(text, n):
+    """Grids for n test outputs: after 'Test Output k' labels when present, else the last n grids in order."""
+    text = text or ""
+    labelled = []
+    for k in range(1, n + 1):
+        m = list(re.finditer(rf"Test Output\s*{k}\b", text))
+        if not m:
+            labelled = None
+            break
+        start = m[-1].end()
+        nxt = re.search(rf"Test Output\s*{k + 1}\b", text[start:]) if k < n else None
+        labelled.append(parse_first_grid(text[start:start + nxt.start()] if nxt else text[start:]))
+    if labelled and all(g is not None for g in labelled):
+        return labelled
+    if labelled:  # some labels found but not all parsed: keep what parsed
+        return labelled
+    grids = all_grids(text)
+    return grids[-n:] if len(grids) >= n else [None] * n
+
+
+def all_grids(text):
+    out = []
+    for m in re.finditer(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", text or ""):
+        try:
+            g = json.loads(m.group(0))
+        except ValueError:
+            continue
+        if g and all(isinstance(r, list) and r and all(isinstance(x, int) for x in r) for r in g) and len({len(r) for r in g}) == 1:
+            out.append(g)
+    return out
+
+
+def parse_first_grid(text):
+    grids = all_grids(text)
+    return grids[0] if grids else None
+
+
 def parse_grid(text):
     """Last well-formed 2D integer grid in the text (JSON list of lists), or None."""
     best = None
@@ -93,6 +142,8 @@ def main():
                     help="request K top logprobs per token and store DeepConf confidence summaries (arXiv 2508.15260)")
     ap.add_argument("--save-traces", action="store_true",
                     help="write prompt, reasoning and answer per attempt to OUT/traces/*.json.gz (draft-head training data)")
+    ap.add_argument("--joint-tests", action="store_true",
+                    help="one request per task for all its selected test inputs (rule derived once); single-test tasks unchanged")
     ap.add_argument("--no-think", action="store_true",
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
@@ -107,7 +158,17 @@ def main():
     else:
         pairs = [(t, j, 0) for t in ch for j in range(len(ch[t]["test"]))]
     priority = {(t, j): p for t, j, p in pairs}
-    jobs = [(t, j, a) for t, j, _ in pairs for a in range(args.attempts)]
+    if args.joint_tests:  # group a task's selected test inputs into one job; priority = the group's best
+        groups = {}
+        for t, j, p in pairs:
+            groups.setdefault(t, []).append(j)
+        for t, js in groups.items():
+            if len(js) > 1:
+                priority[(t, tuple(sorted(js)))] = min(priority[(t, j)] for j in js)
+        units = [(t, tuple(sorted(js)) if len(js) > 1 else js[0]) for t, js in groups.items()]
+    else:
+        units = [(t, j) for t, j, _ in pairs]
+    jobs = [(t, j, a) for t, j in units for a in range(args.attempts)]
     # All first attempts before second attempts; within an attempt, priority (empty slots first), then the
     # smallest tasks first: on holdout30 direct solves are spread across NVARC confidence bands, and small
     # tasks are the likeliest solves, so a time-limited phase gets the most out of smallest-first.
@@ -127,10 +188,11 @@ def main():
             if max_tokens < args.min_useful_tokens:
                 with lock:
                     with open(out / "records.jsonl", "a") as fh:
-                        fh.write(json.dumps({"task": t, "test_index": j, "attempt": a + 1, "skipped": "insufficient_time",
+                        fh.write(json.dumps({"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "skipped": "insufficient_time",
                                              "affordable_tokens": max_tokens}) + "\n")
                 return
-        body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
+        body = {"model": args.model, "messages": [{"role": "user", "content": (build_joint_prompt(template, ch[t], j) if isinstance(j, tuple)
+                                                                else build_prompt(template, ch[t], j))}],
                 "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a}
@@ -142,19 +204,27 @@ def main():
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         started = time.time()
-        rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens}
+        rec = {"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "max_tokens": max_tokens}
         try:
             with urllib.request.urlopen(req, timeout=86400) as r:
                 resp = json.load(r)
             c = resp["choices"][0]
-            grid = parse_grid(c["message"].get("content") or "")
-            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+            content = c["message"].get("content") or ""
+            if isinstance(j, tuple):
+                grids = parse_joint(content, len(j))
+                grid = dict(zip(j, grids))
+                parsed = [g is not None for g in grids]
+            else:
+                grid = parse_grid(content)
+                parsed = grid is not None
+            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=parsed,
                        reasoning_chars=len(c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""))
             if args.top_logprobs:
                 rec["conf"] = deepconf_summary(c.get("logprobs"))
             if args.save_traces:
                 (out / "traces").mkdir(exist_ok=True)
-                with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}.json.gz", "wt") as fh:
+                tag = "-".join(map(str, j)) if isinstance(j, tuple) else j
+                with gzip.open(out / "traces" / f"{t}_{tag}_a{a + 1}.json.gz", "wt") as fh:
                     json.dump({"task": t, "test_index": j, "attempt": a + 1, "messages": body["messages"],
                                "reasoning": c["message"].get("reasoning") or c["message"].get("reasoning_content"),
                                "content": c["message"].get("content"), "finish": c.get("finish_reason")}, fh)
@@ -163,7 +233,11 @@ def main():
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)
         with lock:
-            if grid is not None:
+            if isinstance(grid, dict):
+                for jj, g in grid.items():
+                    if g is not None:
+                        sub[t][jj][f"attempt_{a + 1}"] = g
+            elif grid is not None:
                 sub[t][j][f"attempt_{a + 1}"] = grid
             (out / "submission.json").write_text(json.dumps(sub))
             with open(out / "records.jsonl", "a") as fh:
