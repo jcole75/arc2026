@@ -190,3 +190,18 @@ median 15.4k tokens; wrong ones 53.9k / 47.1k. 687 correct under 32k tokens. Sav
 `runs/rft_traces_arc2train_xhigh_a1_gh200_20261005/traces`. Caveat for rejection-sampling fine-tuning: these tasks are
 much easier than the eval panel (83% vs ~44% per output), so the data is mostly short, easy solves; training on it
 alone risks teaching early stopping, the failure budget forcing showed.
+
+### 2026-10-06 07:20 — 27B-first scored 33.19 (= rerun noise); why, and the allocation model
+- **Direct-first was a no-op on Kaggle.** ~7 h × ~700 tok/s ÷ ~88k tokens ≈ 170–200 27B attempts for ~330 outputs,
+  run first-attempts-first, so almost no output gets a second 27B attempt. With one 27B answer, the old rule
+  ({NVARC a1, 27B a1}) and the new rule ({27B a1, NVARC a1}) publish the same set. 33.19 vs 33.61 is rerun noise.
+  The holdout simulation (23 vs 19) assumed two 27B attempts per output; **always simulate at Kaggle's attempt
+  count**.
+- **Allocation model (holdout rates per output):** NVARC fast pass 0.22, 27B first attempt ≈0.30 (15/50 and 12/50 at
+  attempt 1), NVARC ∪ one 27B attempt 0.384. Current split (NVARC 5 h, 27B ~172 attempts):
+  172×0.384 + 158×0.22 ≈ 101/330 ≈ 30.5% (actual 33.4 avg). Pure 27B (~315 attempts): 315×0.30 ≈ 28.6%.
+  NVARC's fast pass is cheap coverage of every output, so the split is about right.
+  **The lever is 27B attempts per hour** (throughput, shorter attempts) **and per-attempt accuracy**, not slot order or
+  the split. Each extra 27B first attempt on an uncovered output adds ~0.164 solves.
+- Today's entry: `nvarc-orig4b-direct-first-fp32ssm-v030` (fp32 state, ~9% shorter attempts → ~+15 attempts ≈ +0.7
+  points expected; small but measured).
