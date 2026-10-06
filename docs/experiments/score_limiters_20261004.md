@@ -272,3 +272,9 @@ fine-tuning.
   default seeds), after the digits arm, so test-1 requests match the model-sampling arm. Kaggle caveat: prefix
   caching is off there, so each chained request re-prefills ~90k tokens of history (tens of seconds of L4 prefill);
   count that in any gain.
+- **Rule transfer (user's idea), queued after the chain arm:** `--rule-transfer`. Test 1's prompt also asks for a
+  short written rule (≤6 sentences, no grids) "for another solver". Each further test input gets a fresh request
+  (no reasoning history, so no 90k re-prefill on Kaggle) with the rule as a hint ("may contain mistakes; check it
+  against the training examples"). Arm `direct_xhigh_uncapped_a2_ruletransfer_modelsampling_gh200_20261006`, same
+  seeds and sampling as the model-sampling and chain arms. Tests whether a cheap hint shortens later passes and keeps
+  accuracy, and whether asking for a rule changes test-1 accuracy.

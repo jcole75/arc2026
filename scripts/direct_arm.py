@@ -54,6 +54,25 @@ def build_joint_prompt(template, task, test_indices):
     return prompt.replace("Your response:", instruction + "Your response:") if "Your response:" in prompt else prompt + "\n\n" + instruction
 
 
+RULE_REQUEST = ("After the output grid, write a line 'Rule:' followed by a short explanation (at most 6 sentences, no grids) "
+                "of the transformation, precise enough that another solver can apply it to a different test input of "
+                "this same puzzle.\n\n")
+RULE_HINT = ("A solver who studied this puzzle described the transformation as follows. It may contain mistakes, so check "
+             "it against the training examples before using it.\nRule: {rule}\n\n")
+
+
+def with_before_response(prompt, text):
+    return prompt.replace("Your response:", text + "Your response:") if "Your response:" in prompt else prompt + "\n\n" + text
+
+
+def extract_rule(content):
+    m = re.search(r"Rule:\s*(.+)", content or "", re.S)
+    if not m:
+        return None
+    rule = re.sub(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", "", m.group(1)).strip()
+    return rule[:2000] or None
+
+
 def parse_joint(text, n):
     """Grids for n test outputs: after 'Test Output k' labels when present, else the last n grids in order."""
     text = text or ""
@@ -176,6 +195,9 @@ def main():
     ap.add_argument("--chain-tests", action="store_true",
                     help="multi-input tasks: solve test 1 normally, then ask for each further test input in the same "
                          "conversation (earlier reasoning kept via the chat template), one request per output")
+    ap.add_argument("--rule-transfer", action="store_true",
+                    help="multi-input tasks: the first request also asks for a short written rule; each further test input "
+                         "gets a fresh request with that rule as a hint (no reasoning history)")
     ap.add_argument("--grid-format", choices=["json", "digits"], default="json",
                     help="grid rendering in prompts and expected answers; digits = one row of digits per line")
     ap.add_argument("--no-think", action="store_true",
@@ -194,7 +216,7 @@ def main():
     else:
         pairs = [(t, j, 0) for t in ch for j in range(len(ch[t]["test"]))]
     priority = {(t, j): p for t, j, p in pairs}
-    if args.joint_tests or args.chain_tests:  # group a task's selected test inputs into one job; priority = the group's best
+    if args.joint_tests or args.chain_tests or args.rule_transfer:  # group a task's selected test inputs into one job; priority = the group's best
         groups = {}
         for t, j, p in pairs:
             groups.setdefault(t, []).append(j)
@@ -221,7 +243,7 @@ def main():
 
     def run_chain(t, idxs, a):
         """One output per request; requests after the first carry the earlier turns (reasoning + answer) as history."""
-        messages = []
+        messages, rule = [], None
         for k, j in enumerate(idxs):
             if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
                 return
@@ -231,12 +253,20 @@ def main():
                 max_tokens = min(args.max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
                 if max_tokens < args.min_useful_tokens:
                     return
-            if messages:
-                user = ("Now apply the same transformation to this new test input.\n\n--Test Input--\n"
-                        f"{fmt(ch[t]['test'][j]['input'])}\n--End of Test Input--\n\nYour response:")
+            if args.rule_transfer:
+                base = build_prompt(template, ch[t], j)
+                if k == 0:
+                    user = with_before_response(base, RULE_REQUEST)
+                else:
+                    user = with_before_response(base, RULE_HINT.format(rule=rule)) if rule else base
+                msgs = [{"role": "user", "content": user}]
             else:
-                user = build_prompt(template, ch[t], j)
-            msgs = messages + [{"role": "user", "content": user}]
+                if messages:
+                    user = ("Now apply the same transformation to this new test input.\n\n--Test Input--\n"
+                            f"{fmt(ch[t]['test'][j]['input'])}\n--End of Test Input--\n\nYour response:")
+                else:
+                    user = build_prompt(template, ch[t], j)
+                msgs = messages + [{"role": "user", "content": user}]
             body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                     "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed_base + a}
             if args.top_logprobs:
@@ -248,7 +278,11 @@ def main():
                 resp = post(body); c = resp["choices"][0]
                 content = c["message"].get("content") or ""
                 reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
-                grid = parse_grid(content)
+                answer_part = content.split("Rule:")[0] if args.rule_transfer and k == 0 else content
+                grid = parse_grid(answer_part) or parse_grid(content)
+                if args.rule_transfer and k == 0:
+                    rule = extract_rule(content)
+                    rec["rule_chars"] = len(rule or "")
                 rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
                            reasoning_chars=len(reasoning))
                 if args.top_logprobs:
@@ -274,7 +308,7 @@ def main():
 
     def run(job):
         t, j, a = job
-        if args.chain_tests and isinstance(j, tuple):
+        if (args.chain_tests or args.rule_transfer) and isinstance(j, tuple):
             return run_chain(t, j, a)
         if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
             return
