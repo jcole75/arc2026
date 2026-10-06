@@ -162,3 +162,11 @@ top teams use is not a selection signal for us without a better generator (their
 direct-first; a code channel is worth Kaggle tokens only with a better precision signal (e.g. agreement between
 Checked: when the code answer equals a direct attempt it is right 80% of the time (12.75/16 per run) but direct already has those; when they disagree, code is right 3.25 vs direct 6.0 per run.
 code and direct answers).
+
+### 2026-10-06 00:15 — gap found: fp16 SSM state never validated for solves/length
+Lead from the ARC-3 session. The Nemotron 3 Super paper (arXiv 2604.12374 §4.3) found that an FP16 Mamba-2 state with
+round-to-nearest kept accuracy but produced 37% more tokens; stochastic rounding fixed it. The Qwen3.8-27B config
+sets `mamba_ssm_dtype: float32`, so every GH200 holdout30 result here used fp32 state. The Kaggle notebooks
+(33.61 on 10-05 and the 27B-first submission of 10-06) pass `--mamba-ssm-cache-dtype float16`, measured only for KV pool
+(+~10%). If fp16 lengthens 85k-token attempts, it costs more than it frees. A/B queued on the GH200 after the
+overnight trace run: `direct_xhigh_uncapped_a2_ssmfp16_gh200_20261006`, same seeds as the fp32 24/50 run.
