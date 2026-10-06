@@ -278,3 +278,10 @@ fine-tuning.
   against the training examples"). Arm `direct_xhigh_uncapped_a2_ruletransfer_modelsampling_gh200_20261006`, same
   seeds and sampling as the model-sampling and chain arms. Tests whether a cheap hint shortens later passes and keeps
   accuracy, and whether asking for a rule changes test-1 accuracy.
+- **Chain-effect check on the joint arm (user question):** P(2nd right | 1st right) / P(2nd right | 1st wrong): joint 1/6
+  (0.17) / 2/30 (0.07); separate per-output requests 14/29 (0.48) / 22/79 (0.28). A propagated wrong rule would make
+  the joint outcomes move together; instead the 2nd output is usually wrong even when the 1st is right, and the 1st
+  also drops (17% vs 27%). Reading: under-executed second grids (fixed thinking per request), not a wrong rule
+  carried over (small sample: 6 joint requests with the 1st right). For the chain and rule-transfer arms, compute
+  the same table. If P(2nd | 1st wrong) falls well below the independent 0.28, the transferred rule is poisoning
+  later outputs; then transfer only when the 1st answer looks reliable (e.g. agrees with NVARC).
