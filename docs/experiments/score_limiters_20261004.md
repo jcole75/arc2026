@@ -205,3 +205,18 @@ alone risks teaching early stopping, the failure budget forcing showed.
   the split. Each extra 27B first attempt on an uncovered output adds ~0.164 solves.
 - Today's entry: `nvarc-orig4b-direct-first-fp32ssm-v030` (fp32 state, ~9% shorter attempts → ~+15 attempts ≈ +0.7
   points expected; small but measured).
+
+### 2026-10-06 12:00 — 27B attempt order simulated at Kaggle-like budgets (holdout30): no change
+`scripts/order_policy_sim.py`: six 27B first-attempt samples per output (3 runs × 2 attempts), NVARC-93k top-2 +
+KGMon score, the notebook's merge (27B replaces NVARC attempt 2, fills holes). Mean solved / 50:
+
+| order | 30% budget | 42% | 55% |
+|---|---:|---:|---:|
+| current: NVARC holes first, then smallest task | 16.7 | 17.8 | 18.2 |
+| smallest task only | 16.5 | 18.0 | 18.2 |
+| defer NVARC-confident (top 30% KGMon) | 17.0 | 17.5 | 18.0 |
+| expected solves per token (leave-one-task-out) | 14.7 | 16.7 | 17.5 |
+
+NVARC alone 11. All within scenario noise (±1–3); the learned expected-value order is worse (estimates too noisy on
+30 tasks). Keep the current order. Remaining levers: tokens per output (joint multi-output prompts, arm queued on the
+GH200) and throughput.
