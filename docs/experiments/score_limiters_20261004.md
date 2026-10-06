@@ -285,3 +285,16 @@ fine-tuning.
   carried over (small sample: 6 joint requests with the 1st right). For the chain and rule-transfer arms, compute
   the same table. If P(2nd | 1st wrong) falls well below the independent 0.28, the transferred rule is poisoning
   later outputs; then transfer only when the 1st answer looks reliable (e.g. agrees with NVARC).
+
+### 2026-10-06 20:00 — ARCsmith vs direct token cost; prefix-caching correction
+- holdout30 multi-input tasks (18 tasks, 38 outputs): ARCsmith 3 h run generated **272k tokens per task** (4.90M) plus
+  17.9M input tokens, solved 12 → **2.4 solves per 1M generated**. Direct, one attempt per output (mean of 6): 182k
+  per task (3.28M), 11.7 solved → **3.6**. Single-input tasks: 2.4 vs 2.5. ARCsmith is not cheaper on multi-input
+  tasks despite one run per task. Per-output accuracy is similar (pooled interaction −0.01, 95% CI −0.19…+0.18; 12
+  single-input tasks are too few to detect less than ~0.2).
+- **Correction:** ARCsmith ran with prefix caching on (52–55% hits on GH200 and L4; misses come from OpenCode compaction,
+  37% of its generation; see `arcsmith_prefix_cache_audit_20261001.md`). Only the direct notebooks turn caching off
+  (<1% hits for single-turn requests; it costs ~3.5% of the KV pool on 2×L4). Kaggle was never measured as worse with
+  caching. Any multi-turn mode (chain, agent) must turn prefix caching on.
+- Implication: if code helps, it is a lean "reason to the rule, then one program for all test inputs" mode, not the
+  ARCsmith agent loop.
