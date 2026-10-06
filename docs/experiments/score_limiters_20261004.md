@@ -220,3 +220,10 @@ KGMon score, the notebook's merge (27B replaces NVARC attempt 2, fills holes). M
 NVARC alone 11. All within scenario noise (±1–3); the learned expected-value order is worse (estimates too noisy on
 30 tasks). Keep the current order. Remaining levers: tokens per output (joint multi-output prompts, arm queued on the
 GH200) and throughput.
+
+### 2026-10-06 12:30 — gap found: sampling differs between GH200 tests and Kaggle
+GH200 holdout runs start vLLM with `--generation-config vllm`, so they sample at temperature 1.0 with **no top-k/top-p**.
+The Kaggle notebook omits the flag, so it uses the model's `generation_config.json`: **temperature 1.0, top-k 20,
+top-p 0.95**. All GH200 accuracy and length numbers so far were taken under untruncated sampling. A/B queued after
+the joint arm: `direct_xhigh_uncapped_a2_modelsampling_gh200_20261006` (per-output, same seeds, model sampling). The
+joint arm keeps the baseline sampling so it stays comparable to the three per-output runs.
