@@ -240,3 +240,17 @@ and ARCsmith use digit rows.
 
 GH200 queue (2026-10-06): eval90 traces → joint prompts (baseline sampling) → model sampling (Kaggle's) → digit rows +
 model sampling.
+
+### 2026-10-06 17:30 — joint multi-output prompts closed; eval90 baseline
+**Joint prompts** (`direct_xhigh_uncapped_a2_joint_gh200_20261006`, holdout30, baseline sampling, default seeds): pass@2
+**15/50**, 5.81M tokens (388k per solve). On the 18 multi-input tasks (38 outputs): **9/38 solved with 3.60M tokens**,
+against 20, 18, 16 /38 with 6.44, 6.33, 6.92M for the three per-output runs. That is 44% fewer tokens but half the
+solves; tokens per solve on those tasks 400k vs 322–432k. Consistency did not improve: all outputs correct in 1 of 10
+tasks with any correct (per-output: 4/21, 5/15, 4/18). 34/36 joint requests parsed fully. Single-input tasks, an
+identical protocol, scored 6/12 vs 3–4/12 (noise). Verdict: per-output reasoning is worth its tokens; closed.
+
+**eval90 baseline** (`direct_xhigh_uncapped_a2_eval90_traces_gh200_20261006`, the 90 ARC-AGI-2 eval tasks outside
+holdout30, xhigh uncapped ×2, baseline sampling): **52/122 outputs (42.6%) at pass@2**, pass@1 32/122, 37/90 tasks fully
+solved, 18.76M tokens (361k per solve), 30,159 s on the GH200. This matches ARC Prize's 42.4% and holdout30's 42–48%.
+With holdout30 we now have a 120-task / 172-output panel (all 120 public eval tasks) for decisions; traces saved for
+fine-tuning.
