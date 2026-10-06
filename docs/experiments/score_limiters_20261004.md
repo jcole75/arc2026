@@ -254,3 +254,21 @@ holdout30, xhigh uncapped ×2, baseline sampling): **52/122 outputs (42.6%) at p
 solved, 18.76M tokens (361k per solve), 30,159 s on the GH200. This matches ARC Prize's 42.4% and holdout30's 42–48%.
 With holdout30 we now have a 120-task / 172-output panel (all 120 public eval tasks) for decisions; traces saved for
 fine-tuning.
+
+### 2026-10-06 18:30 — joint prompts investigated (user asked): legit, no bug; chained variant queued
+- **No parse or slot bug.** All 36 joint replies had the "Test Output k" labels. A correct grid never appeared in a
+  reply without being parsed into its slot (0 cases), none in reasoning only, and no answers were swapped between
+  test inputs. Of 63 wrong parsed answers: 46 right shape / wrong cells, 13 other wrong shape, 4 the shape of another
+  test output.
+- **Both positions drop, the second more:** joint first input 6/36 (17%), second 3/36 (8%). Per-output runs on the same
+  outputs: first input 29/108 (27%), second 36/108 (33%). Attempt level on the 38 outputs: joint 11/76 vs 21–26/76.
+- **Mechanism:** a joint request averaged 99.9k tokens (median 101k), only 18% more than one per-output attempt
+  (84.8k), for ~2.1 outputs. The 27B thinks for roughly a fixed amount per request, so each output gets about half the
+  reasoning. Much of an xhigh trace executes the rule cell by cell on the test grid, and that does not share.
+- **Better design, queued:** `direct_arm.py --chain-tests` solves test 1 normally, then asks for each further test input
+  in the same conversation. The Qwen3.8 template keeps earlier reasoning (`preserve_thinking` unset = true), so the
+  model sees how it found the rule. One full reasoning pass per output, with the rule available; whether later passes
+  get shorter is the question. Arm `direct_xhigh_uncapped_a2_chain_modelsampling_gh200_20261006` (model sampling, JSON,
+  default seeds), after the digits arm, so test-1 requests match the model-sampling arm. Kaggle caveat: prefix
+  caching is off there, so each chained request re-prefills ~90k tokens of history (tens of seconds of L4 prefill);
+  count that in any gain.

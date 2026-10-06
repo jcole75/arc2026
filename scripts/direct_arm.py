@@ -173,6 +173,9 @@ def main():
                     help="write prompt, reasoning and answer per attempt to OUT/traces/*.json.gz (draft-head training data)")
     ap.add_argument("--joint-tests", action="store_true",
                     help="one request per task for all its selected test inputs (rule derived once); single-test tasks unchanged")
+    ap.add_argument("--chain-tests", action="store_true",
+                    help="multi-input tasks: solve test 1 normally, then ask for each further test input in the same "
+                         "conversation (earlier reasoning kept via the chat template), one request per output")
     ap.add_argument("--grid-format", choices=["json", "digits"], default="json",
                     help="grid rendering in prompts and expected answers; digits = one row of digits per line")
     ap.add_argument("--no-think", action="store_true",
@@ -191,7 +194,7 @@ def main():
     else:
         pairs = [(t, j, 0) for t in ch for j in range(len(ch[t]["test"]))]
     priority = {(t, j): p for t, j, p in pairs}
-    if args.joint_tests:  # group a task's selected test inputs into one job; priority = the group's best
+    if args.joint_tests or args.chain_tests:  # group a task's selected test inputs into one job; priority = the group's best
         groups = {}
         for t, j, p in pairs:
             groups.setdefault(t, []).append(j)
@@ -210,8 +213,69 @@ def main():
     lock = threading.Lock()
     t0 = time.time()
 
+    def post(body):
+        req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=86400) as r:
+            return json.load(r)
+
+    def run_chain(t, idxs, a):
+        """One output per request; requests after the first carry the earlier turns (reasoning + answer) as history."""
+        messages = []
+        for k, j in enumerate(idxs):
+            if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+                return
+            max_tokens = args.max_tokens
+            if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
+                remaining = args.hard_deadline_seconds - (time.time() - t0)
+                max_tokens = min(args.max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
+                if max_tokens < args.min_useful_tokens:
+                    return
+            if messages:
+                user = ("Now apply the same transformation to this new test input.\n\n--Test Input--\n"
+                        f"{fmt(ch[t]['test'][j]['input'])}\n--End of Test Input--\n\nYour response:")
+            else:
+                user = build_prompt(template, ch[t], j)
+            msgs = messages + [{"role": "user", "content": user}]
+            body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
+                    "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed_base + a}
+            if args.top_logprobs:
+                body["logprobs"] = True
+                body["top_logprobs"] = args.top_logprobs
+            rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens, "chain_step": k}
+            started = time.time(); grid = None
+            try:
+                resp = post(body); c = resp["choices"][0]
+                content = c["message"].get("content") or ""
+                reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+                grid = parse_grid(content)
+                rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                           reasoning_chars=len(reasoning))
+                if args.top_logprobs:
+                    rec["conf"] = deepconf_summary(c.get("logprobs"))
+                if args.save_traces:
+                    (out / "traces").mkdir(exist_ok=True)
+                    with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}.json.gz", "wt") as fh:
+                        json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
+                                   "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
+                # keep the turn as history only when it ended normally with an answer
+                messages = (msgs + [{"role": "assistant", "content": content, "reasoning_content": reasoning}]
+                            if grid is not None and c.get("finish_reason") == "stop" else [])
+            except Exception as e:  # noqa: BLE001
+                rec.update(error=repr(e)[:300]); messages = []
+            rec["seconds"] = round(time.time() - started, 1)
+            with lock:
+                if grid is not None:
+                    sub[t][j][f"attempt_{a + 1}"] = grid
+                (out / "submission.json").write_text(json.dumps(sub))
+                with open(out / "records.jsonl", "a") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+                print(json.dumps(rec), flush=True)
+
     def run(job):
         t, j, a = job
+        if args.chain_tests and isinstance(j, tuple):
+            return run_chain(t, j, a)
         if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
             return
         max_tokens = args.max_tokens
