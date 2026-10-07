@@ -308,3 +308,23 @@ this sampling, so no change is needed there. GH200 baselines overstated Kaggle a
 Kaggle attempt estimate from ~140 to ~160 per submission. **All further GH200 arms use model sampling** (the digits,
 chain and rule-transfer arms already do). The fp16-vs-fp32 result was measured under untruncated sampling; the fp32
 choice stands.
+
+### 2026-10-07 06:15 — overnight arms (holdout30, model sampling, default seeds; baseline 21/50, 7.34M)
+| arm | pass@2 | tokens | paired token ratio | parsed |
+|---|---:|---:|---:|---:|
+| digit-row grids | 14/50 | 9.58M | 1.306 | 100/100 |
+| chained conversation | 12/50 (invalid) | 4.74M | 0.646 | 63/100 |
+| rule transfer | 20/50 | 6.81M | 0.928 | 98/100 |
+
+- **Digit rows: closed.** The model reasons longer (+31% tokens) and solves fewer with digit rows. JSON stays.
+- **Chain arm invalid (client bug):** 36 of 40 follow-ups returned HTTP 400, because history (~90k) + max_tokens 245,760 >
+  the 262,144 context. Fixed (`--chain-max-tokens`, default 131,072, applied to follow-ups); rerun
+  `direct_xhigh_uncapped_a2_chain2_modelsampling_gh200_20261007` queued after the eval90 baseline.
+- **Rule transfer: no win.** Later test inputs took 59k tokens (base 73k) but solved 9/40 (base 16/40); first inputs 8/36
+  (base 12/36, with the rule request in the prompt). Chain-effect table: 2nd right given 1st right 4/8 (base 8/12),
+  given 1st wrong 4/28 (base 4/24). Not adopted.
+- **Noise caveat:** first-input solve rates for identical prompts and seeds range 5–12/36 across arms, so single
+  holdout30 arms cannot resolve effects below ~±5/50. Decisions from now on use the 120-task panel (eval90 Kaggle-sampling
+  baseline running 05:45–~12:45).
+- **Process failure:** no waiters were set for these arms and nothing was queued after rule transfer, so the GH200 sat
+  idle 03:54–05:45. Fixed by a standing "queue empty" watcher, re-armed after every queue change.

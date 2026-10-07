@@ -195,6 +195,8 @@ def main():
     ap.add_argument("--chain-tests", action="store_true",
                     help="multi-input tasks: solve test 1 normally, then ask for each further test input in the same "
                          "conversation (earlier reasoning kept via the chat template), one request per output")
+    ap.add_argument("--chain-max-tokens", type=int, default=131072,
+                    help="cap for chained follow-up requests, whose ~90k-token history counts against the server context")
     ap.add_argument("--rule-transfer", action="store_true",
                     help="multi-input tasks: the first request also asks for a short written rule; each further test input "
                          "gets a fresh request with that rule as a hint (no reasoning history)")
@@ -267,6 +269,8 @@ def main():
                 else:
                     user = build_prompt(template, ch[t], j)
                 msgs = messages + [{"role": "user", "content": user}]
+            if len(msgs) > 1:  # history (prompt + earlier reasoning/answers) + max_tokens must fit the server context
+                max_tokens = min(max_tokens, args.chain_max_tokens)
             body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                     "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed_base + a}
             if args.top_logprobs:
