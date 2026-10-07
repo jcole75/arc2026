@@ -365,3 +365,15 @@ which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: 
   fit beside the 54 GB of BF16 weights → saved activations offloaded to host RAM (`--offload-activations`,
   `torch.autograd.graph.save_on_cpu`). Peak 72.5 GB, ~100 s per step (8 rows), 165 steps ≈ 4.6 h. Loss 0.54/0.52/0.69/0.53
   for steps 1–4; held-out loss at step 0 was 0.644.
+
+### 2026-10-07 17:00 — token length across test inputs, deferral, caps (user question; Kaggle-sampling arms, 120 tasks)
+- Within multi-input tasks, tokens on input 1 vs input 2 correlate (Spearman **0.69**, 98 pairs). Later inputs after a
+  long first input (>67k median): 22% correct, 88k tokens (~2.5 solves per 1M); after a short one: 51%, 51k (~10).
+  After a correct first: 73% / 49k; after a wrong one: 19% / 81k.
+- P(correct) by attempt length: <42k 0.59, 42–67k 0.48, 67–93k 0.29, **>93k 0.01 (1/86)**. Max correct attempt 99k.
+- Simulated at 30/42/55% token budgets (attempt 1 and 2 as scenarios): **deferring later inputs after a long first
+  input never helps** (42%: 37.5 vs 40.5/172), because size-ordering already captures it. Caps (516 attempts): 112k
+  saves 2.1% of tokens and loses 0 solves; 96k saves 5.1% and loses 1/172; 80k saves 11.6% and loses 13. Add a ~100k cap
+  to the next notebook. (The old "98k cap costs 25%" was measured under untruncated sampling, where traces ran longer.)
+- The waste sits in 67–93k wrong attempts (29% correct). Next simulation: online abort from length and confidence
+  signals (length AUC 0.77) using the logprob-summary runs.
