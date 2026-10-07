@@ -377,3 +377,9 @@ which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: 
   to the next notebook. (The old "98k cap costs 25%" was measured under untruncated sampling, where traces ran longer.)
 - The waste sits in 67–93k wrong attempts (29% correct). Next simulation: online abort from length and confidence
   signals (length AUC 0.77) using the logprob-summary runs.
+- 17:20 — **online-abort simulation done** (334 attempts with per-1k-token confidence series: the holdout30 DeepConf run
+  and the eval90 traces run, untruncated sampling; 98 correct, 27.5M tokens, base 3.57 solves per 1M). Caps: 96k
+  3.71 (−9.8% tokens, −6 correct), 112k 3.62, 88k 3.62, 80k 3.24, 72k 3.28. Confidence-gated aborts (last 8 blocks
+  below a quantile): best 3.75–3.76 (after 48k, q10: −16.5% tokens, −12 correct; after 64k, q20: −15.9%, −11);
+  cap 96k + conf after 48k q10: 3.77. **About +5% solves per token at best, the same as a plain 96k cap**; low
+  confidence also occurs in attempts that succeed. Decision: a ~100k cap in the next notebook; no confidence abort.
