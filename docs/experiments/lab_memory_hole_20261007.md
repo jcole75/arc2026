@@ -25,3 +25,13 @@ Runner `scripts/lab/run_lab_batch.py`, orchestrator `scripts/lab/run_experiments
 `scripts/lab/analyze_batch.py` (accuracy, cap hits, tokens per solve, truth seen in reasoning, repetition score =
 share of repeated 200-char shingles), failure excerpts for Haiku inspection.
 Records: `/media/jcole75/8T/arc2026-runs/lab_single_item/batch/<arm>/` (notebook-compatible).
+
+## Run log
+- 14:34 v1 orchestrator (6 concurrent per window arm). The first arm's server failed to start (previous server's GPU
+  memory not yet released). The W16k/K8k arm then ran at 140–300 tok/s until ~15:50 and then **thrashed** (KV usage
+  cycling 75–99%, 1–3 waiting, ~5 tok/s). Long attempts over-subscribe the pool. Likely cause: the MTP drafter's KV group
+  is not windowed (its blocks cost as much as the main group's on this hybrid page layout), so per-request memory still
+  grows with length; the 12k-token verification was too short to show it. Not fixed (speed only; accuracy unaffected).
+- 16:05 v2 orchestrator: 3 concurrent per window arm, pause + retry around server starts, finished items skipped.
+  Order: W16k/K8k (7/24 done in v1), W16k/K0, full attention, W32k/K8k, W64k/K8k. Healthy at ~158 tok/s, KV ~35%.
+- Early W16k/K8k: 5 of the first 7 items solved, 0 cap hits, ~66k tokens per attempt.
