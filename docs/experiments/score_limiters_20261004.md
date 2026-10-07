@@ -343,3 +343,9 @@ choice stands.
 - Queue `scripts/rft/rft_lora_queue_20261007.sh` (after the conciseness arm): probe NVFP4 + null adapter with MTP,
   else without; train r32/α64, lr 1e-5, 2 epochs; rename; evaluate NVFP4+LoRA on all 120 eval tasks (attempt 1, model
   sampling) against the existing NVFP4 baselines. Kaggle deployment would be NVFP4 + `--enable-lora`.
+
+### 2026-10-07 11:50 — eval90 under Kaggle sampling (the 120-task reference)
+`direct_xhigh_uncapped_a2_eval90_modelsampling_gh200_20261007`: **57/122 (46.7%) pass@2**, 16.27M tokens, 66.7k per
+attempt, 285k per solve, vs untruncated 52/122, 18.76M, 76.9k, 361k. Paired token ratio 0.867 (95% CI 0.831–0.904),
+which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: holdout30 21/50 + eval90 57/122 =
+78/172 (45.3%) pass@2.** The conciseness and LoRA arms compare attempt 1 against these two arms.
