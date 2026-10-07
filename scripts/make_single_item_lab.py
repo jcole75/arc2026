@@ -43,6 +43,8 @@ REASONING_EFFORT = "xhigh"            # Kaggle: xhigh (template also accepts "me
 SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20}   # the model's generation_config = Kaggle's sampling
 MAX_TOKENS = 245760                   # Kaggle cap; clipped to the server's context minus the prompt
 SEED = 20260910                       # Kaggle seed base (attempt 1); None for a fresh random draw
+PROMPT = "kaggle"                     # a template file in PROMPTS_DIR (without .txt): "kaggle", "human_visual", or your own
+PROMPTS_DIR = "/home/jcole75/arc2026/notebooks/lab_prompts"   # edit/add .txt templates here; regenerating never touches them
 EXTRA_INSTRUCTION = ""                # text inserted before "Your response:" (empty = exact Kaggle prompt)
 GRID_FORMAT = "json"                  # "json" (Kaggle: [[0, 1], [2, 3]]), "json_compact" ([[0,1],[2,3]]),
                                       # "digits" (rows like 01 / 23), "letters" (a-j for colors 0-9, rows like ab / cd)
@@ -92,29 +94,25 @@ def list_tasks(source="holdout30", n=40):
 """)
 
 md(r"""
-## The Kaggle prompt
+## Prompts
 
-ARC Prize's `system_prompt.txt` (the template used for their published 42.4% and by our Kaggle notebook), rendered as
-JSON grids. The chat template adds the reasoning-effort system line. The answer is the last well-formed grid in the
+Templates live as text files in `PROMPTS_DIR` (`kaggle.txt` is ARC Prize's `system_prompt.txt`, the one behind their
+published 42.4% and our Kaggle notebook; `human_visual.txt` is Jack's variant). Edit or add files there, then call
+`reload_prompts()`; pick one with the `PROMPT` setting or `run(..., prompt_name="...")`. Grids are rendered in
+`GRID_FORMAT`. The chat template adds the reasoning-effort system line. The answer is the last well-formed grid in the
 reply content.
 """)
 
 code(r'''
-TEMPLATE = """You are participating in a puzzle solving competition. You are an expert at solving puzzles.
+def reload_prompts():
+    # Load every template in PROMPTS_DIR; a template needs {training_examples} and {test_input}.
+    global PROMPTS, TEMPLATE
+    PROMPTS = {f.stem: f.read_text() for f in sorted(Path(PROMPTS_DIR).glob("*.txt"))}
+    TEMPLATE = PROMPTS[PROMPT]
+    print("prompts:", ", ".join(PROMPTS), "| active:", PROMPT)
 
-Below is a list of input and output pairs with a pattern. Your goal is to identify the pattern or transformation in the training examples that maps the input to the output, then apply that pattern to the test input to give a final output.
 
-Respond in the format of the training output examples
-
---Training Examples--
-{training_examples}
---End of Training Examples--
-
---Test Input--
-{test_input}
---End of Test Input--
-
-Your response:"""
+reload_prompts()
 
 
 LETTERS = "abcdefghij"
@@ -305,7 +303,8 @@ md(r"""
 `run(task_id, test_index=0, **overrides)` streams the reasoning live (tail plus a token estimate against the cap; press
 the stop button to cut it short and keep the partial result). The result starts with a one-line verdict, then the
 token/time stats, truth vs prediction with wrong cells marked, and the reply text. Overrides: `effort`, `max_tokens`,
-`seed`, `sampling`, `extra_instruction`, `template`, `prompt` (a fully custom user message), `grid_format`
+`seed`, `sampling`, `extra_instruction`, `prompt_name` (a template file), `template` (a template string), `prompt` (a
+fully custom user message), `grid_format`
 (`json` = Kaggle, `json_compact`, `digits`, `letters`).
 
 If a run ends without an answer: `force_answer(rec)` closes the thinking and makes the model answer from the reasoning
@@ -450,12 +449,15 @@ def _finish(task_id, test_index, user, R, C, s, model, effort, cap, seed, sampli
 
 
 def run(task_id, test_index=0, effort=None, max_tokens=None, seed="default", sampling=None, extra_instruction=None,
-        template=None, prompt=None, note="", grid_format=None):
+        template=None, prompt=None, note="", grid_format=None, prompt_name=None):
     # Send the Kaggle prompt for one test input and show the result.
     model, ctx = server_info(); model = MODEL or model
     effort = effort or REASONING_EFFORT
     gf = grid_format or GRID_FORMAT
+    pname = "custom" if (prompt or template) else (prompt_name or PROMPT)
+    template = template or (PROMPTS[prompt_name] if prompt_name else None)
     user = prompt or build_prompt(CH[task_id], test_index, template, extra_instruction, gf)
+    note = f"[{pname}] {note}".strip()
     messages = [{"role": "user", "content": user}]
     n_prompt = count_prompt_tokens(model, messages, effort)
     cap = max_tokens or MAX_TOKENS
@@ -566,6 +568,7 @@ code(r"""
 # rec = run(TASK, 0, extra_instruction="Solve concisely, avoid unnecessary steps.", note="concise")
 # rec = run(TASK, 0, effort="medium", note="medium effort")
 # rec = run(TASK, 0, grid_format="digits", note="digit rows")      # also "json_compact", "letters"
+# rec = run(TASK, 0, prompt_name="human_visual")                    # any template file in PROMPTS_DIR
 # rec = run(TASK, 0, seed=None, note="fresh sample")
 # rec = force_answer(rec)     # a run hit the cap or you stopped it: answer from the reasoning so far
 # rec = continue_run(rec)     # or let it keep thinking
@@ -575,6 +578,14 @@ history()
 
 nb = nbf.v4.new_notebook(); nb["cells"] = cells
 nb["metadata"]["kernelspec"] = {"name": "arc2026-venv", "display_name": "arc2026 (.venv)", "language": "python"}
+import hashlib, sys
 out = ROOT / "notebooks/arc2_single_item_lab.ipynb"
+stamp = ROOT / "notebooks/.arc2_single_item_lab.generated.sha256"
+if out.exists() and stamp.exists() and hashlib.sha256(out.read_bytes()).hexdigest() != stamp.read_text().strip() \
+        and "--force" not in sys.argv:
+    out = out.with_name("arc2_single_item_lab.generated.ipynb")
+    print("notebook was edited since it was generated: NOT overwriting it; wrote", out)
 nbf.write(nb, out)
+if out.name == "arc2_single_item_lab.ipynb":
+    stamp.write_text(hashlib.sha256(out.read_bytes()).hexdigest())
 print(out)

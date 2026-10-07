@@ -302,3 +302,4 @@ drm/drm_feature_reranker_starter.zip
 !dashboard/
 dashboard/*
 !dashboard/opencode-score-timelines.js
+notebooks/arc2_single_item_lab.generated.ipynb
