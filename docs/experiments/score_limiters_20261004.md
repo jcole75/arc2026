@@ -359,3 +359,9 @@ which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: 
 - RFT queue probe: NVFP4 base + null LoRA adapter **serves with MTP-2** (`probe mode=mtp`), so a trained adapter can
   deploy on Kaggle as NVFP4 + `--enable-lora` + MTP. Training started 15:49: 217.6M trainable parameters (r32, 0.8%),
   660 train / 24 eval rows, 165 steps.
+- 16:30 — RFT LoRA training runs after three OOM fixes: (1) the chunked CE kept every chunk's logits for backward →
+  each chunk now under activation checkpointing; (2) transformers fell back to the pure-PyTorch gated delta rule →
+  installed `flash-linear-attention` 0.5.2 + `causal-conv1d` in the training venv; (3) 32k-token rows still did not
+  fit beside the 54 GB of BF16 weights → saved activations offloaded to host RAM (`--offload-activations`,
+  `torch.autograd.graph.save_on_cpu`). Peak 72.5 GB, ~100 s per step (8 rows), 165 steps ≈ 4.6 h. Loss 0.54/0.52/0.69/0.53
+  for steps 1–4; held-out loss at step 0 was 0.644.
