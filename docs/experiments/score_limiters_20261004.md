@@ -298,3 +298,13 @@ fine-tuning.
   caching. Any multi-turn mode (chain, agent) must turn prefix caching on.
 - Implication: if code helps, it is a lean "reason to the rule, then one program for all test inputs" mode, not the
   ARCsmith agent loop.
+
+### 2026-10-06 20:00 — sampling A/B: Kaggle's sampling is shorter, accuracy equal
+`direct_xhigh_uncapped_a2_modelsampling_gh200_20261006` (model generation_config: temp 1.0, top-k 20, top-p 0.95, as on
+Kaggle; holdout30, default seeds, fp32 state): **21/50, 7.34M tokens, mean 73.4k per attempt, 349k per solve**.
+Untruncated (`--generation-config vllm`) runs: 24/50 (8.54M, 85.4k, 356k) and 21/50 (8.71M, 87.1k, 415k). Paired
+token ratio model/untruncated **0.859 (95% CI 0.816–0.903)**; solves within noise. The Kaggle notebook already uses
+this sampling, so no change is needed there. GH200 baselines overstated Kaggle attempt length ~14%: revise the
+Kaggle attempt estimate from ~140 to ~160 per submission. **All further GH200 arms use model sampling** (the digits,
+chain and rule-transfer arms already do). The fp16-vs-fp32 result was measured under untruncated sampling; the fp32
+choice stands.
