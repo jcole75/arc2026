@@ -5,7 +5,7 @@ set -u
 cd /home/jcole75/arc2026
 OUT=/media/jcole75/8T/arc2026-runs/lab_single_item/batch
 until grep -q "ALL_DONE" $OUT/experiments.log 2>/dev/null; do sleep 60; done
-source <(sed -n '/^L=/,/^}$/p' scripts/lab/run_experiments_20261007.sh | sed '/^arm() {/,$d')   # L, OUT, stop_server, start_server
+source <(sed -n "/^L=/,/^arm() {/p" scripts/lab/run_experiments_20261007.sh | sed "\$d")   # L, OUT, stop_server, start_server
 start_retry() { for t in 1 2; do sleep 20; start_server "$@" && return 0; stop_server; done; return 1; }
 arm() {
   NAME=$1 S=$2 C=$3; shift 3
