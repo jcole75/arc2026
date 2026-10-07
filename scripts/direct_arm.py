@@ -36,7 +36,17 @@ def fmt(grid):
     return "\n".join("".join(map(str, r)) for r in grid) if GRID_FORMAT == "digits" else json.dumps(grid)
 
 
+EXTRA_INSTRUCTION = ""  # set from --extra-instruction
+
+
 def build_prompt(template, task, test_index):
+    if EXTRA_INSTRUCTION:
+        p = _build_prompt(template, task, test_index)
+        return p.replace("Your response:", EXTRA_INSTRUCTION.strip() + "\n\nYour response:") if "Your response:" in p else p + "\n\n" + EXTRA_INSTRUCTION
+    return _build_prompt(template, task, test_index)
+
+
+def _build_prompt(template, task, test_index):
     ex = "".join(f"--Example {i}-- \n\n INPUT: \n\n{fmt(p['input'])}\n\nOUTPUT: \n\n{fmt(p['output'])}\n\n"
                  for i, p in enumerate(task["train"]))
     return template.format(training_examples=ex, test_input=fmt(task["test"][test_index]["input"]))
@@ -195,6 +205,8 @@ def main():
     ap.add_argument("--chain-tests", action="store_true",
                     help="multi-input tasks: solve test 1 normally, then ask for each further test input in the same "
                          "conversation (earlier reasoning kept via the chat template), one request per output")
+    ap.add_argument("--extra-instruction", default="",
+                    help="text inserted before 'Your response:' in every prompt (e.g. a conciseness instruction, OPSDC's teacher prompt)")
     ap.add_argument("--chain-max-tokens", type=int, default=131072,
                     help="cap for chained follow-up requests, whose ~90k-token history counts against the server context")
     ap.add_argument("--rule-transfer", action="store_true",
@@ -206,8 +218,9 @@ def main():
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
-    global GRID_FORMAT
+    global GRID_FORMAT, EXTRA_INSTRUCTION
     GRID_FORMAT = args.grid_format
+    EXTRA_INSTRUCTION = args.extra_instruction
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     template = Path(args.template).read_text() if args.template and Path(args.template).is_file() else FALLBACK_TEMPLATE
     (out / "TEMPLATE_USED.txt").write_text(template)
