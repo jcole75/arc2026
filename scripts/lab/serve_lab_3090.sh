@@ -17,7 +17,7 @@ cd /home/jcole75/arc2026
 export ARC_EMBED_UVA=1 ARC_MTP_SHARE_HEADS=1
 M=/home/jcole75/models/Qwen3.8-27B-W4A16-AR-lmh8
 COMMON=(--quantization compressed-tensors --max-num-batched-tokens 1024 --no-enable-prefix-caching
-        --speculative-config '{"method":"mtp","num_speculative_tokens":2}' --mamba-ssm-cache-dtype float16 --max-num-seqs 1)
+        --speculative-config '{"method":"mtp","num_speculative_tokens":2}' --mamba-ssm-cache-dtype float16 --max-num-seqs ${SEQS:-1})   # SEQS=6 for batch experiments in rswa mode
 if [ "$MODE" = full ]; then
   LEN=${2:-140000}; KV=${3:-5261334937}   # ~5.25 GiB free after weights when other processes hold ~1.5 GB
   exec scripts/speed3090/serve.sh lab_single $M "${COMMON[@]}" --max-model-len $LEN --kv-cache-dtype fp8 \
