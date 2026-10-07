@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--r", type=int, default=32); ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--grad-accum", type=int, default=8); ap.add_argument("--max-len", type=int, default=32768)
     ap.add_argument("--eval-rows", type=int, default=24); ap.add_argument("--save-every", type=int, default=0)
+    ap.add_argument("--offload-activations", action="store_true", help="keep saved activations in host RAM")
     ap.add_argument("--device", default="cuda"); ap.add_argument("--ce-chunk", type=int, default=2048)
     ap.add_argument("--max-steps", type=int, default=0); ap.add_argument("--seed", type=int, default=20261007)
     a = ap.parse_args()
@@ -81,7 +82,11 @@ def main():
         mask = torch.tensor(r["loss_mask"][1:] + [0], device=a.device).bool()
         labels = labels.masked_fill(~mask, -100)
         with torch.set_grad_enabled(train):
-            h = decoder(input_ids=ids).last_hidden_state[0]
+            if train and a.offload_activations:  # checkpointed layer inputs go to host RAM (GH200: fast C2C link)
+                with torch.autograd.graph.save_on_cpu(pin_memory=True):
+                    h = decoder(input_ids=ids).last_hidden_state[0]
+            else:
+                h = decoder(input_ids=ids).last_hidden_state[0]
             return chunked_ce(h, lm_head, labels, a.ce_chunk)
 
     def evaluate():
