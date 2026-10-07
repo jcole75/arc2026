@@ -12,19 +12,28 @@ import argparse, json, math, random, time
 from pathlib import Path
 
 import torch
+import torch.utils.checkpoint
 import torch.nn.functional as F
 from peft import LoraConfig, get_peft_model
 from transformers import AutoConfig, AutoModelForCausalLM
 
 
 def chunked_ce(hidden, lm_head, labels, chunk=2048):
-    """Mean CE over positions with label != -100, LM head applied chunk by chunk."""
+    """Mean CE over positions with label != -100. Each chunk's LM head + CE runs under activation checkpointing, so
+    only the hidden slice is kept for backward and the full-vocabulary logits are recomputed chunk by chunk (without
+    this, autograd keeps every chunk's logits alive until backward: ~3 GB per 2k positions at a 248k vocabulary)."""
     idx = (labels != -100).nonzero(as_tuple=True)[0]
     total = hidden.new_zeros((), dtype=torch.float32); n = idx.numel()
+
+    def ce(h, y):
+        return F.cross_entropy(lm_head(h).float(), y, reduction="sum")
+
     for s in range(0, n, chunk):
         sel = idx[s:s + chunk]
-        logits = lm_head(hidden[sel]).float()
-        total = total + F.cross_entropy(logits, labels[sel], reduction="sum")
+        if torch.is_grad_enabled():
+            total = total + torch.utils.checkpoint.checkpoint(ce, hidden[sel], labels[sel], use_reentrant=False)
+        else:
+            total = total + ce(hidden[sel], labels[sel])
     return total / max(n, 1), n
 
 
