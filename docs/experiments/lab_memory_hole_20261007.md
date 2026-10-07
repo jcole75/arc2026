@@ -1,0 +1,27 @@
+# Rolling reasoning window with primacy ("memory hole") — 3090 lab experiments, 2026-10-07
+
+User idea: keep the full prompt, the start of the reasoning (primacy) and its end (recency), drop the middle.
+
+## Mechanism
+- R-SWA (from the 3090 speed study): the 16 full-attention layers of Qwen3.8-27B see the prompt plus the last W generated
+  tokens; the 48 Gated-DeltaNet layers keep their full-history state. Window variants:
+  `scripts/lab/make_rswa_variant.py W` (config `rswa_window`).
+- **Primacy head:** `scripts/lab/patch_rswa_head.py` (env `ARC_RSWA_HEAD=K`, default 0 = unchanged) extends the protected
+  prefix to prompt + first K generated tokens in KV eviction, the Triton attention mask (dummy CUDA-graph batches stay
+  0) and R-SWA memory sizing. Serve with `scripts/lab/serve_lab_3090.sh rswa<W> <K>` (262k context).
+- **Verification (KV usage over a 12k-token xhigh generation, W=4096):** with K=2048 usage keeps growing until ~6.1k
+  generated tokens (≈ K + W) and then plateaus; the K=0 control plateaus at ~3.4–4.2k (≈ W), about 3 attention blocks
+  (1,600 tokens each) lower. Both generated cleanly. The kernel mask is `in_prefix | in_window`, so the head is visible.
+
+## Prior evidence
+3090 study, holdout30, 1 attempt, 120k cap, W4A16: R-SWA W=8192 solved 6/39 vs 8/39 full attention on the same outputs,
+with 28/39 attempts at the cap (708k vs 492k tokens per solve). The 27B seemed to lose track and re-derive.
+
+## Experiment (running from 14:34 CDT)
+Panel: the 16 smallest public-eval tasks (24 outputs, 4 from holdout30), xhigh, 1 attempt, seed 20260910, temp 1.0 /
+top-k 20 / top-p 0.95, 120k cap for every arm, W4A16-AutoRound + int8 lm_head on the RTX 3090 (vLLM 0.30, MTP-2).
+Arms: W16k/K0, W16k/K8k, W32k/K8k, W64k/K8k (6 concurrent each), full attention (1 stream, 140k context).
+Runner `scripts/lab/run_lab_batch.py`, orchestrator `scripts/lab/run_experiments_20261007.sh`, analysis
+`scripts/lab/analyze_batch.py` (accuracy, cap hits, tokens per solve, truth seen in reasoning, repetition score =
+share of repeated 200-char shingles), failure excerpts for Haiku inspection.
+Records: `/media/jcole75/8T/arc2026-runs/lab_single_item/batch/<arm>/` (notebook-compatible).
