@@ -408,7 +408,7 @@ history()
 """)
 
 nb = nbf.v4.new_notebook(); nb["cells"] = cells
-nb["metadata"]["kernelspec"] = {"name": "python3", "display_name": "Python 3 (arc2026 .venv)", "language": "python"}
+nb["metadata"]["kernelspec"] = {"name": "arc2026-venv", "display_name": "arc2026 (.venv)", "language": "python"}
 out = ROOT / "notebooks/arc2_single_item_lab.ipynb"
 nbf.write(nb, out)
 print(out)
