@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""LoRA SFT of a Qwen3.5/3.8 hybrid model on its own reasoning traces (rejection-sampling fine-tuning).
+
+Rows come from scripts/fastmtp/traces_to_jsonl.py: {"input_ids": [...], "loss_mask": [...]} with loss on generated
+tokens only. Memory: gradient checkpointing on the decoder, and the LM-head cross-entropy computed in chunks over
+the masked positions only, so full-vocabulary logits for a 32k-token row are never materialized at once.
+
+usage: train_trace_lora.py --model DIR --rows rows.jsonl --out DIR [--lr 1e-5] [--epochs 2] [--r 32] [--alpha 64]
+       [--grad-accum 8] [--max-len 32768] [--eval-rows N] [--save-every STEPS]
+"""
+import argparse, json, math, random, time
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+from peft import LoraConfig, get_peft_model
+from transformers import AutoConfig, AutoModelForCausalLM
+
+
+def chunked_ce(hidden, lm_head, labels, chunk=2048):
+    """Mean CE over positions with label != -100, LM head applied chunk by chunk."""
+    idx = (labels != -100).nonzero(as_tuple=True)[0]
+    total = hidden.new_zeros((), dtype=torch.float32); n = idx.numel()
+    for s in range(0, n, chunk):
+        sel = idx[s:s + chunk]
+        logits = lm_head(hidden[sel]).float()
+        total = total + F.cross_entropy(logits, labels[sel], reduction="sum")
+    return total / max(n, 1), n
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True); ap.add_argument("--rows", required=True); ap.add_argument("--out", required=True)
+    ap.add_argument("--lr", type=float, default=1e-5); ap.add_argument("--epochs", type=float, default=2.0)
+    ap.add_argument("--r", type=int, default=32); ap.add_argument("--alpha", type=int, default=64)
+    ap.add_argument("--grad-accum", type=int, default=8); ap.add_argument("--max-len", type=int, default=32768)
+    ap.add_argument("--eval-rows", type=int, default=24); ap.add_argument("--save-every", type=int, default=0)
+    ap.add_argument("--device", default="cuda"); ap.add_argument("--ce-chunk", type=int, default=2048)
+    ap.add_argument("--max-steps", type=int, default=0); ap.add_argument("--seed", type=int, default=20261007)
+    a = ap.parse_args()
+    torch.manual_seed(a.seed); random.seed(a.seed)
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    rows = [json.loads(l) for l in open(a.rows)]
+    for r in rows:
+        r["input_ids"] = r["input_ids"][:a.max_len]; r["loss_mask"] = r["loss_mask"][:a.max_len]
+    rows = [r for r in rows if sum(r["loss_mask"][1:]) > 0]  # need at least one trained position after the shift
+    random.shuffle(rows)
+    ev, tr = rows[:a.eval_rows], rows[a.eval_rows:]
+    model = AutoModelForCausalLM.from_pretrained(a.model, dtype=torch.bfloat16, device_map={"": 0} if a.device == "cuda" else {"": "cpu"},
+                                                 attn_implementation="sdpa")
+    model.config.use_cache = False
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.enable_input_require_grads()
+    targets = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj",
+               "in_proj_qkvz", "in_proj_ba", "in_proj_qkv", "in_proj_z", "out_proj"]
+    present = {n.split(".")[-1] for n, _ in model.named_modules()}
+    cfg = LoraConfig(r=a.r, lora_alpha=a.alpha, lora_dropout=0.0, target_modules=[t for t in targets if t in present],
+                     exclude_modules=r".*mtp.*|.*visual.*", task_type="CAUSAL_LM")
+    model = get_peft_model(model, cfg); model.print_trainable_parameters()
+    base = model.get_base_model()
+    lm_head = base.get_output_embeddings()
+    decoder = base.model if hasattr(base, "model") else base
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=a.lr, weight_decay=0.0)
+    total_steps = a.max_steps or math.ceil(len(tr) * a.epochs / a.grad_accum)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / max(1, int(0.05 * total_steps))) *
+                                              max(0.0, 1 - s / max(1, total_steps)))
+    log = open(out / "train_log.jsonl", "a")
+
+    def row_loss(r, train=True):
+        ids = torch.tensor([r["input_ids"]], device=a.device)
+        labels = torch.tensor(r["input_ids"][1:] + [-100], device=a.device)
+        mask = torch.tensor(r["loss_mask"][1:] + [0], device=a.device).bool()
+        labels = labels.masked_fill(~mask, -100)
+        with torch.set_grad_enabled(train):
+            h = decoder(input_ids=ids).last_hidden_state[0]
+            return chunked_ce(h, lm_head, labels, a.ce_chunk)
+
+    def evaluate():
+        model.eval(); tot = n = 0
+        for r in ev:
+            l, k = row_loss(r, train=False); tot += l.item() * k; n += k
+        model.train(); return tot / max(n, 1)
+
+    print(json.dumps({"train_rows": len(tr), "eval_rows": len(ev), "steps": total_steps}), flush=True)
+    log.write(json.dumps({"step": 0, "eval_loss": evaluate()}) + "\n"); log.flush()
+    step = micro = 0; t0 = time.time(); order = []
+    while step < total_steps:
+        if not order:
+            order = list(range(len(tr))); random.shuffle(order)
+        r = tr[order.pop()]
+        loss, k = row_loss(r)
+        if k == 0:
+            continue
+        (loss / a.grad_accum).backward(); micro += 1
+        if micro % a.grad_accum == 0:
+            torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], 1.0)
+            opt.step(); sched.step(); opt.zero_grad(set_to_none=True); step += 1
+            rec = {"step": step, "loss": round(loss.item(), 4), "lr": sched.get_last_lr()[0], "s": round(time.time() - t0),
+                   "mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1) if a.device == "cuda" else None}
+            if a.save_every and step % a.save_every == 0:
+                rec["eval_loss"] = evaluate(); model.save_pretrained(out / f"step_{step}")
+            log.write(json.dumps(rec) + "\n"); log.flush(); print(json.dumps(rec), flush=True)
+    log.write(json.dumps({"step": step, "eval_loss": evaluate(), "final": True}) + "\n"); log.flush()
+    model.save_pretrained(out / "final")
+    print("DONE", flush=True)
+
+
+if __name__ == "__main__":
+    main()
