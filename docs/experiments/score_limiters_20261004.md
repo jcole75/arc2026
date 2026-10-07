@@ -328,3 +328,18 @@ choice stands.
   baseline running 05:45–~12:45).
 - **Process failure:** no waiters were set for these arms and nothing was queued after rule transfer, so the GH200 sat
   idle 03:54–05:45. Fixed by a standing "queue empty" watcher, re-armed after every queue change.
+
+### 2026-10-07 14:30 — LoRA path for the 27B: serve dynamically, never merge
+- RFT data: 662 correct xhigh traces (≤30k tokens) on 627 ARC-AGI-2 *training* tasks → 684 rows ≤32k tokens, 7.8M
+  trained tokens (`runs/rft_sft_data_20261007/rows_32k.jsonl`). The 120 public eval tasks stay clean for evaluation.
+- Trainer `scripts/rft/train_trace_lora.py` (PEFT LoRA on all attention/linear-attention/MLP projections, gradient
+  checkpointing, LM-head CE chunked over trained positions). Smoke-tested on the GH200 with Qwen3.5-0.8B (3.7 GB, 7 s/step).
+- **Merging is not viable:** the 08-29 audit found BF16 merging rounds ~93% of a small LoRA delta to zero (here the
+  merged-vs-PEFT argmax agreement was 98.6%), and NVFP4 quantization is coarser still.
+- **vLLM dynamic LoRA works on this architecture, but only with checkpoint naming:** with PEFT's
+  `model.layers.*` keys, vLLM loads the adapter and applies nothing (identical prompt logprobs). Renamed to
+  `model.language_model.layers.*`, it applies (0.8B probe: summed logprob −679.7 → −459.1 on a trained row).
+  `scripts/rft/rename_adapter_for_vllm.py`.
+- Queue `scripts/rft/rft_lora_queue_20261007.sh` (after the conciseness arm): probe NVFP4 + null adapter with MTP,
+  else without; train r32/α64, lr 1e-5, 2 epochs; rename; evaluate NVFP4+LoRA on all 120 eval tasks (attempt 1, model
+  sampling) against the existing NVFP4 baselines. Kaggle deployment would be NVFP4 + `--enable-lora`.
