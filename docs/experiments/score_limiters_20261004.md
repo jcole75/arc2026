@@ -349,3 +349,13 @@ choice stands.
 attempt, 285k per solve, vs untruncated 52/122, 18.76M, 76.9k, 361k. Paired token ratio 0.867 (95% CI 0.831–0.904),
 which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: holdout30 21/50 + eval90 57/122 =
 78/172 (45.3%) pass@2.** The conciseness and LoRA arms compare attempt 1 against these two arms.
+
+### 2026-10-07 16:00 — conciseness instruction closed; NVFP4 + LoRA + MTP serves
+- `direct_xhigh_uncapped_a2_concise_eval120_modelsampling_gh200_20261007` ("Solve concisely, avoid unnecessary steps."),
+  all 120 eval tasks, attempt 1, vs the Kaggle-sampling arms: **54 vs 61 /172** (paired −7, 95% CI −19…+5); tokens
+  11.47M vs 11.86M, **ratio 0.967 (CI 0.926–1.010)**; tokens per solve 212k vs 194k. At xhigh the 27B barely shortens on
+  request, so the prompt is closed. The OPSDC teacher would hardly be more concise than the student; that route is
+  closed too.
+- RFT queue probe: NVFP4 base + null LoRA adapter **serves with MTP-2** (`probe mode=mtp`), so a trained adapter can
+  deploy on Kaggle as NVFP4 + `--enable-lora` + MTP. Training started 15:49: 217.6M trainable parameters (r32, 0.8%),
+  660 train / 24 eval rows, 165 steps.
