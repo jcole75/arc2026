@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Summarize lab batch arms: accuracy, cap hits, tokens, truth-seen-in-reasoning, and a repetition score (share of
-200-character shingles in the reasoning that already appeared earlier in it: re-deriving / looping). Also writes
+substantial reasoning lines that repeat an earlier line: re-deriving / looping). Also writes
 per-attempt excerpt files for LLM inspection of failures.
 
 usage: analyze_batch.py [ARM ...] [--excerpts DIR]
@@ -14,13 +14,17 @@ for _split in ("evaluation", "training"):
     SOL.update(json.load(open(f"/home/jcole75/arc2026/data/arc-agi-2_{_split}_solutions.json")))
 
 
-def repetition(text, k=200, step=100):
+def repetition(text, min_len=40):
+    """Share of substantial reasoning lines (>= min_len chars, whitespace-normalized) that repeat an earlier line."""
     seen, rep, n = set(), 0, 0
-    for i in range(0, max(0, len(text) - k), step):
-        s = text[i:i + k]; n += 1
-        if s in seen:
+    for line in text.split("\n"):
+        t = " ".join(line.split())
+        if len(t) < min_len:
+            continue
+        n += 1
+        if t in seen:
             rep += 1
-        seen.add(s)
+        seen.add(t)
     return rep / n if n else 0.0
 
 
