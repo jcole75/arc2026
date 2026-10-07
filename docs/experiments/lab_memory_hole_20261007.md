@@ -35,3 +35,18 @@ Records: `/media/jcole75/8T/arc2026-runs/lab_single_item/batch/<arm>/` (notebook
 - 16:05 v2 orchestrator: 3 concurrent per window arm, pause + retry around server starts, finished items skipped.
   Order: W16k/K8k (7/24 done in v1), W16k/K0, full attention, W32k/K8k, W64k/K8k. Healthy at ~158 tok/s, KV ~35%.
 - Early W16k/K8k: 5 of the first 7 items solved, 0 cap hits, ~66k tokens per attempt.
+
+## Result 1: W16k + K8k (3090 W4A16, finished 18:57)
+| measure | value |
+|---|---:|
+| solved | **11/24** (46%) |
+| parsed | 23/24 |
+| hit the 120k cap | 1 |
+| mean tokens per attempt | 63.6k (139k per solve) |
+| correct grid seen in the reasoning | 10 |
+| repetition (repeated reasoning lines) | 0.8% |
+
+Reference on the same 24 items, **NVFP4 full attention** (GH200, Kaggle sampling): attempt 1 **13/24**, attempt 2 10/24,
+pass@2 16. Agreement with NVFP4 attempt 1: 9 both, 2 lab-only, 4 NVFP4-only. Given that 3090 W4A16 with full attention
+scored ~4–5/50 below NVFP4 on holdout30, the memory hole looks cheap on these small tasks. Like-for-like controls (W16k/K0,
+3090 full attention) are running. Haiku classification of the 13 failures: in progress.
