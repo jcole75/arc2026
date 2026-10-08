@@ -113,3 +113,11 @@ mid-reasoning reconsiderations, not forgotten conclusions. Classifications in `e
   attempts run concurrently, which is the main limiter (27B attempts per hour). Porting needs the R-SWA patches, the head
   patch and a fix for the drafter's KV growth in the notebook's vLLM 0.30 install, plus a GH200 accuracy check on harder
   tasks.
+
+## Correction: head vs no head was not apples to apples (user, Oct 8)
+W16k + K8k lets attention see 24,576 reasoning tokens; W16k + K0 only 16,384. Its edge over the no-head arm may come
+from seeing 50% more reasoning, not from keeping the start. **Matched-budget controls (v3 orchestrator):** W24k + K0 vs
+W16k + K8k (both 24,576 visible), and W40k + K0 vs W32k + K8k (both 40,960 visible); then W64k + K8k. Only where the
+visible tokens come from (start vs most recent) differs. Forgetting starts once generation passes head + window: 24,576
+tokens for W16k + K8k; on this panel 23/24 attempts passed it, and at the end of a median 60k attempt ~59% of the reasoning
+was hidden from the attention layers.
