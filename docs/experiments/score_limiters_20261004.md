@@ -450,3 +450,6 @@ Single request (446ef5d2_0, 65,536 tokens generated, prompt 4,253) with CUDA gra
 including the MTP drafter. Per-request KV is bounded at about prompt + head + window, so on Kaggle's ~1.26M-token pool many
 more concurrent long attempts fit than with full attention. Accuracy runs (eval120 attempt 1) follow: W16k/K8k, W24k/K0,
 full attention on the same build, W32k/K8k.
+- 12:30 — 3090 lab matched-budget control (24 small outputs, W4A16): W16k+K8k 11/24 and W24k+K0 11/24 (discordant 3 vs 3);
+  full attention 13/24; W32k+K8k 10/24; W16k+K0 8/24. Visible budget (~24k) matters, not the head. If GH200 arm (b) W24k/K0
+  matches arm (a) on 172 outputs, drop the head: stock R-SWA + patches 3–11 is simpler to port to Kaggle.
