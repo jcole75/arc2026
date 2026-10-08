@@ -462,3 +462,9 @@ R-SWA runs also lengthened traces). With the middle of its reasoning hidden, the
 binding at 16 streams, so this run shows only the costs. Kaggle verdict = solves per token (accuracy pending) × the
 concurrency gain on L4. That gain needs a measurement: long attempts at 16 vs ~48 streams with the window, aggregate tok/s.
 Run it if solves per token is within ~30% of full attention.
+- 18:30 — **The lengthening is uniform across attempt lengths:** memory-hole/full ratio 1.50 (<30k, n=13), 1.40 (30–60k, 53), 1.48
+  (60–90k, 53), 1.40 (>90k, 45). It is just as large on items that finish within the 24,576 visible budget, where nothing is
+  hidden. Likely cause: the build (vLLM 0.30 vs the 0.29 baseline, TRITON_ATTN, or the patched Triton kernels), a numeric effect
+  like fp16 SSM. **This matters for Kaggle too (our notebook runs vLLM 0.30, default backend).** GH200 queue v2 runs controls
+  first: (d) full attention 0.30 + TRITON_ATTN, (e) full attention 0.30 + default backend (the Kaggle build), then W24k/K0 and
+  W32k/K8k.
