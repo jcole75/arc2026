@@ -66,3 +66,14 @@ Haiku flagged **no failure as caused by the memory hole** (no contradicted or fo
 excerpts). Weak evidence: it saw five ~3k-character slices per trace (start, 25%, 50%, 75%, end), not the whole trace.
 The correct grid never appeared in any failed attempt's reasoning. Classifications:
 `/media/jcole75/8T/arc2026-runs/lab_single_item/excerpts/rswa16k_head8k_haiku.jsonl`.
+
+## Result 2: W16k + K0 (no head), finished 22:13 — head vs no head
+| arm | solved | parsed | cap hits | mean tokens | tokens per solve | correct grid seen in reasoning |
+|---|---:|---:|---:|---:|---:|---:|
+| W16k + K8k | **11/24** | 23 | 1 | 63.6k | 139k | 10 |
+| W16k + K0 | 8/24 | 21 | 3 | 59.6k | 179k | 7 |
+
+Discordant items: head-only solves 6 (20270e3b_1, 28a6681f_0, 4c3d4a41_0, 7b5033c1_0, dd6b8c4b_0, f931b4a8_1),
+no-head-only 3 (b0039139_0, bf45cf4b_0, d35bdbdc_0): sign test p ≈ 0.5, not significant on one attempt per item. The
+secondary signals all favour the head: fewer cap hits, fewer tokens per solve, the answer reached more often.
+Next: 3090 full attention (overnight, 1 stream), then W32k/K8k and W64k/K8k.
