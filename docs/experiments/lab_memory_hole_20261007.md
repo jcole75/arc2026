@@ -50,3 +50,19 @@ Reference on the same 24 items, **NVFP4 full attention** (GH200, Kaggle sampling
 pass@2 16. Agreement with NVFP4 attempt 1: 9 both, 2 lab-only, 4 NVFP4-only. Given that 3090 W4A16 with full attention
 scored ~4–5/50 below NVFP4 on holdout30, the memory hole looks cheap on these small tasks. Like-for-like controls (W16k/K0,
 3090 full attention) are running. Haiku classification of the 13 failures: in progress.
+
+### Failure inspection (Haiku agent over excerpts, cross-checked against recorded answers)
+13 failures of W16k/K8k. Haiku's "format_or_parse" label was wrong for 4: those are well-formed answers of the wrong size.
+
+| failure | n | items (wrong cells / total) |
+|---|---:|---|
+| right rule, small slip (≤5% of cells) | 2 | 3dc255db (6/156), 4c3d4a41_1 (3/160) |
+| right shape, partly wrong (7–18% of cells) | 5 | 97d7923e (15/200), bf45cf4b (50/625), d35bdbdc_0 (15/100), d35bdbdc_1 (18/100), dbff022c (18/169) |
+| wrong output size (layout rule wrong) | 4 | 78332cb0_0/1 (transposed 23×5 vs 5×23), b0039139_0/1 (15 vs 19 rows; 24 vs 29 cols) |
+| wrong rule | 1 | eee78d87 (96/256) |
+| hit the 120k cap, no answer | 1 | dd6b8c4b_1 (still cycling hypotheses) |
+
+Haiku flagged **no failure as caused by the memory hole** (no contradicted or forgotten earlier conclusions in the
+excerpts). Weak evidence: it saw five ~3k-character slices per trace (start, 25%, 50%, 75%, end), not the whole trace.
+The correct grid never appeared in any failed attempt's reasoning. Classifications:
+`/media/jcole75/8T/arc2026-runs/lab_single_item/excerpts/rswa16k_head8k_haiku.jsonl`.
