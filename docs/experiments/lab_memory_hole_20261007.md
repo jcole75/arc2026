@@ -153,3 +153,15 @@ W16k+K8k vs W24k+K0: both 8, 3 vs 3 discordant, identical. The earlier head-vs-n
 reasoning, not from keeping the start (the user's objection was right). Both 24,576-token arms vs full attention: 3 vs 5
 discordant (p ≈ 0.7). So a ~24k visible budget matched full attention within noise here, wherever the tokens come from.
 W40k + K0 runs next (control for W32k + K8k). The GH200 W24k/K0 arm gives the 172-output version.
+
+## GH200 arm (a) interim (164/172 outputs, Oct 8 afternoon, ARC-2 main session)
+NVFP4 W16k/K8k, 16 streams: decode 697 tok/s (vs ~760–780 for full-attention v0.29 arms, ~10% lower, likely
+TRITON_ATTN); MTP acceptance 2.37; **mean attempt 100.6k vs 70.3k tokens for full attention on the same outputs (1.43×)**.
+On the 3090's small panel the same arm was only ~6% longer per attempt, so the lengthening grows with attempt length.
+
+**Kaggle break-even:** 1.43× tokens × ~1.1 for slower decode means ~1.6× more concurrent attempts just to keep attempts
+per hour flat. The available gain is smaller. A full-attention attempt ending at 70–100k holds ~35–50k tokens of KV on
+average while running; W16k/K8k plateaus at ~29k (4k prompt). That is ~1.3–1.6× more streams, and L4 aggregate tok/s
+rises sublinearly with streams. A larger window cuts the lengthening but also the gain (W32k/K8k plateaus at ~45k).
+Unless accuracy per attempt is clearly better with the window (due tonight), close the memory hole for Kaggle after
+arms (b) W24k/K0 and (d) matched full attention.
