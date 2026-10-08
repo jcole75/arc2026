@@ -396,3 +396,7 @@ Same notebook as the 33.19/33.61 entries except the model's default fp32 SSM sta
 +3.3 to +3.8, far above the ~+0.7 expected from 9% shorter attempts alone. Either fp16 state also cost accuracy (holdout30
 hint: 20 vs 24/21) or part is rerun noise (±2). The hedge copy (10-08 01:03 UTC, same notebook) is a direct replicate.
 **Lesson: settings validated only on capacity can cost accuracy; validate every serving change for solves and length.**
+- 21:55 — ARC-3 (Arcturus): its Flash-Next QLoRA run 1 (2×H100, Axolotl, fla 0.5.2) lowered held-out loss 0.729 → 0.604,
+  so fla's gradient error does not stop learning. Our flat held-out loss (0.6445 → 0.6435) is more likely the data:
+  on-policy, easy training-task traces near the model's own distribution. That matches the user's call to train on
+  eval90 correct traces and NVARC puzzles instead. Parity result promised to ARC-3 when it runs (after ~23:35).
