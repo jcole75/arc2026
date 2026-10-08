@@ -77,3 +77,19 @@ Discordant items: head-only solves 6 (20270e3b_1, 28a6681f_0, 4c3d4a41_0, 7b5033
 no-head-only 3 (b0039139_0, bf45cf4b_0, d35bdbdc_0): sign test p ≈ 0.5, not significant on one attempt per item. The
 secondary signals all favour the head: fewer cap hits, fewer tokens per solve, the answer reached more often.
 Next: 3090 full attention (overnight, 1 stream), then W32k/K8k and W64k/K8k.
+
+### Failure types, head vs no head (Haiku over excerpts; labels cross-checked against recorded answers)
+| failure | W16k+K8k (13 failures) | W16k+K0 (16 failures) |
+|---|---:|---:|
+| near miss, right shape, 2–6 cells wrong | 2 | **6** |
+| right shape, 11–50 cells wrong | 6 | 3 |
+| wrong output size | 4 | 4 |
+| hit the 120k cap | 1 | 3 |
+| wrong rule | 1 | 0 |
+
+The 6 head-only solves failed without the head as: 4 near misses (4c3d4a41_0 2 cells, dd6b8c4b_0 2, f931b4a8_1 4,
+7b5033c1_0 6), 1 cap hit (28a6681f_0), 1 wrong size (20270e3b_1). The 3 no-head-only solves failed with the head as wrong
+size (b0039139_0), 15 and 50 cells wrong. Without the head the model more often had the right rule and slipped executing
+it. A hypothesis, not established (single attempts): the protected start keeps its early, careful reading of the examples
+in view during execution. Haiku flagged 2 no-head failures as possible lost track (4c3d4a41_0, dbff022c_0); both are
+mid-reasoning reconsiderations, not forgotten conclusions. Classifications in `excerpts/rswa16k_head0_haiku.jsonl`.
