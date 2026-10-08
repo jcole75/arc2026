@@ -207,6 +207,7 @@ def main():
                          "conversation (earlier reasoning kept via the chat template), one request per output")
     ap.add_argument("--extra-instruction", default="",
                     help="text inserted before 'Your response:' in every prompt (e.g. a conciseness instruction, OPSDC's teacher prompt)")
+    ap.add_argument("--context-tokens", type=int, default=262144, help="server max-model-len (chained requests must fit)")
     ap.add_argument("--chain-max-tokens", type=int, default=131072,
                     help="cap for chained follow-up requests, whose ~90k-token history counts against the server context")
     ap.add_argument("--rule-transfer", action="store_true",
@@ -258,7 +259,7 @@ def main():
 
     def run_chain(t, idxs, a):
         """One output per request; requests after the first carry the earlier turns (reasoning + answer) as history."""
-        messages, rule = [], None
+        messages, rule, hist_tokens = [], None, 0
         for k, j in enumerate(idxs):
             if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
                 return
@@ -283,7 +284,12 @@ def main():
                     user = build_prompt(template, ch[t], j)
                 msgs = messages + [{"role": "user", "content": user}]
             if len(msgs) > 1:  # history (prompt + earlier reasoning/answers) + max_tokens must fit the server context
-                max_tokens = min(max_tokens, args.chain_max_tokens)
+                room = args.context_tokens - hist_tokens - len(user) // 2 - 2048  # chars/2 overestimates JSON grid tokens
+                if min(args.chain_max_tokens, room) < args.min_useful_tokens // 2:  # no room: ask this input fresh
+                    msgs = [{"role": "user", "content": build_prompt(template, ch[t], j)}]
+                else:
+                    max_tokens = min(max_tokens, args.chain_max_tokens, room)
+
             body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                     "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed_base + a}
             if args.top_logprobs:
@@ -309,6 +315,8 @@ def main():
                     with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}.json.gz", "wt") as fh:
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
+                u = resp.get("usage") or {}
+                hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
                 # keep the turn as history only when it ended normally with an answer
                 messages = (msgs + [{"role": "assistant", "content": content, "reasoning_content": reasoning}]
                             if grid is not None and c.get("finish_reason") == "stop" else [])
