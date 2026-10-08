@@ -3,14 +3,19 @@
 prefix becomes prompt + the first K generated tokens, so the 16 full-attention layers see
     prompt | first K reasoning tokens | ...hole... | last W tokens (rswa_window).
 Unset or 0 = unchanged R-SWA (and no effect at all without an rswa_window model), so other users of the venv are
-unaffected. Idempotent; patches the patched vLLM 0.30 in /home/jcole75/vllm030-3090-env.
+unaffected. Idempotent. Needs vLLM 0.30.0 with scripts/speed3090/patch_vllm030.py already applied (R-SWA patches 3–11);
+usage: patch_rswa_head.py [--site <dir containing vllm/>]
 
 Patched: KV eviction (RSWAManager.remove_skipped_blocks), the Triton backend's per-request prefix lengths (dummy
 CUDA-graph batches keep 0), and the R-SWA memory sizing (ARC_RSWA_PREFIX_CAP).
 """
+import argparse
 from pathlib import Path
 
-V = Path("/home/jcole75/vllm030-3090-env/lib/python3.12/site-packages/vllm")
+_ap = argparse.ArgumentParser()
+_ap.add_argument("--site", default="/home/jcole75/vllm030-3090-env/lib/python3.12/site-packages",
+                 help="directory containing vllm/ (e.g. /usr/local/lib/python3.12/dist-packages inside the vLLM image)")
+V = Path(_ap.parse_args().site) / "vllm"
 MARK = "# ARC-LAB patch: rswa-head"
 
 
