@@ -40,8 +40,25 @@ sudo -n docker run -d --name rft-serve --gpus all --ipc=host --network host -e H
   -v /var/cache/arc-qwen38-vllm:/root/.cache/vllm vllm/vllm-openai:v0.29.0 --model /models/current --served-model-name qwen38-nvfp4 \
   --host 127.0.0.1 --port 18081 --max-model-len 262144 --kv-cache-memory-bytes 38654705664 --max-num-batched-tokens 32768 \
   --max-num-seqs 16 --reasoning-parser qwen3 --quantization compressed-tensors --enable-lora --max-lora-rank 32 \
-  --lora-modules rft=$W/final_vllm --speculative-config '{"method":"mtp","num_speculative_tokens":2}' > $W/serve.start 2>&1
+  --lora-modules rft=$W/final_vllm rft1e4=$A/runs/rft_lora_r32_lr1e4_20261007/final_vllm --speculative-config '{"method":"mtp","num_speculative_tokens":2}' > $W/serve.start 2>&1
 T0=$(date +%s); until curl -sf http://127.0.0.1:18081/health >/dev/null; do sleep 10; [ $(( $(date +%s) - T0 )) -gt 1800 ] && { echo "serve failed" >> $LOG; exit 1; }; done
+# LoRA must actually change the model: compare prompt logprobs on a training row (base vs each adapter); abort if not.
+python3 - > $W/lora_applied_check.json <<PY || { echo "LoRA NOT APPLIED; eval aborted" >> $LOG; echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: ABORT rft2 eval (LoRA not applied)" >> $SCHED; sudo -n docker rm -f rft-serve >/dev/null 2>&1; exit 1; }
+import json, sys, urllib.request
+ids = json.loads(open("$W/rows_32k.jsonl").readline())["input_ids"][:3000]
+def lp(m):
+    b = {"model": m, "prompt": ids, "max_tokens": 1, "prompt_logprobs": 0, "temperature": 0}
+    r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:18081/v1/completions",
+        data=json.dumps(b).encode(), headers={"Content-Type": "application/json"}), timeout=600))
+    return [list(x.values())[0]["logprob"] if x else 0.0 for x in r["choices"][0]["prompt_logprobs"]]
+base = lp("qwen38-nvfp4"); out = {"tokens": len(base), "sum_logprob_base": sum(base)}
+for m in ("rft", "rft1e4"):
+    v = lp(m); d = [abs(a - b) for a, b in zip(v, base)]
+    out[m] = {"sum_logprob": sum(v), "mean_abs_diff": sum(d) / len(d), "max_abs_diff": max(d)}
+print(json.dumps(out))
+sys.exit(0 if out["rft"]["mean_abs_diff"] > 1e-3 else 1)
+PY
+cat $W/lora_applied_check.json >> $LOG
 python3 $D/direct_arm.py --challenges $D/eval75_challenges.json --out $OUT --base-url http://127.0.0.1:18081 --model rft \
   --effort xhigh --max-tokens 245760 --attempts 1 --concurrency 16 --template $D/arcprize_system_prompt.txt \
   --deadline-seconds 46800 --save-traces > $OUT/direct.log 2>&1
