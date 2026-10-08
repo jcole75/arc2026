@@ -291,7 +291,8 @@ def main():
                     max_tokens = min(max_tokens, args.chain_max_tokens, room)
 
             body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
-                    "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed_base + a}
+                    "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
+                    "seed": args.seed_base + a}
             if args.top_logprobs:
                 body["logprobs"] = True
                 body["top_logprobs"] = args.top_logprobs
