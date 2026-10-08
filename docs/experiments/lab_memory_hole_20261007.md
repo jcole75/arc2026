@@ -165,3 +165,12 @@ average while running; W16k/K8k plateaus at ~29k (4k prompt). That is ~1.3–1.6
 rises sublinearly with streams. A larger window cuts the lengthening but also the gain (W32k/K8k plateaus at ~45k).
 Unless accuracy per attempt is clearly better with the window (due tonight), close the memory hole for Kaggle after
 arms (b) W24k/K0 and (d) matched full attention.
+
+### Correction: the 1.43× lengthening is probably the build, not the window (ARC-2 main session bucket check)
+Lengthening vs full-attention attempt length on 164 paired outputs is uniform: <30k 1.50×, 30–60k 1.40×, 60–90k 1.48×,
+>90k 1.40×. That includes items under the 24,576 visible budget, where nothing is ever hidden. The 3090 arms, all
+vLLM 0.30 (windowed on TRITON_ATTN, full attention on FlashInfer), differed by only ~6%, so TRITON_ATTN is an unlikely
+cause. Prime suspect: the GH200 full-attention baseline ran on **vLLM 0.29**. GH200 controls reordered: (d) full attention,
+0.30 + patches + TRITON_ATTN; (e) full attention, 0.30 + patches + default backend (the Kaggle build). If (e) is also ~1.4×
+longer than 0.29, the Kaggle notebooks (vLLM 0.30 since v030) pay ~40% more tokens per attempt than planned: a major lever.
+The break-even analysis above is on hold until (d)/(e).
