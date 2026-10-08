@@ -6,7 +6,7 @@ set -u
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm
 W=$A/runs/rft2_lora_r32_20261008; mkdir -p $W/sel; PY=$A/qwen35_27b_train/venv/bin/python; LOG=$W/queue.log
 BASE=$A/models/Qwen3.8-27B-1d4bf0f2-20260829; NV=$A/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4
-until grep -q "FINISH direct_xhigh_uncapped_a2_chain2_modelsampling\|STOPPED direct_xhigh_uncapped_a2_chain2_modelsampling" $SCHED; do sleep 60; done
+until grep -q "FINISH direct_xhigh_uncapped_a1_chain3_eval120\|STOPPED direct_xhigh_uncapped_a1_chain3_eval120" $SCHED; do sleep 60; done
 if grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; then exit 0; fi
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START rft2_lora_r32_20261008 (exact-gradient LoRA on hard traces ~10 h, eval ~3 h)" >> $SCHED
 exec 9>/home/ubuntu/gh200_gpu.lock; flock -w 900 9 || { echo "lock busy" >> $LOG; exit 1; }
