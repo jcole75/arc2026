@@ -443,3 +443,10 @@ attempt-1 baseline on the same 172 outputs: **64 vs 61 solves with 9.29M vs 11.8
 15 vs 20 at 26k vs 71k tokens** (~2× solves per token; some poisoning from wrong first answers). 5 errors were prompt +
 245,760 > context overflows on large tasks (same cap as the baseline; the Kaggle notebook caps at 100k). Submitted
 `nvarc-orig4b-direct-chain-v030` v1 at 11:43 CT (the errored hedge did not use the slot).
+
+### 2026-10-08 12:05 — memory hole on the GH200: KV plateau confirmed (arm a, W16k/K8k, vLLM 0.30 + lab patches)
+Single request (446ef5d2_0, 65,536 tokens generated, prompt 4,253) with CUDA graphs, MTP-2 and Triton attention:
+`kv_cache_usage_perc` 2.21% → 2.60 → 3.12 → 3.38 → **3.64% at minute 5, then flat through minute 14**. Eviction works,
+including the MTP drafter. Per-request KV is bounded at about prompt + head + window, so on Kaggle's ~1.26M-token pool many
+more concurrent long attempts fit than with full attention. Accuracy runs (eval120 attempt 1) follow: W16k/K8k, W24k/K0,
+full attention on the same build, W32k/K8k.
