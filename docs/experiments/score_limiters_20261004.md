@@ -424,3 +424,14 @@ so evaluation stays clean.
   Application was verified only on the BF16 0.8B. The rft2 queue now serves both adapters next to the base and
   compares prompt logprobs on a training row before evaluating; it aborts if the new adapter matches the base. The
   same check reports whether the lr 1e-4 adapter was applied at all.
+
+### 2026-10-08 07:30 — chain rerun (holdout30, Kaggle sampling, same seeds as the baseline)
+`direct_xhigh_uncapped_a2_chain2_modelsampling_gh200_20261007`: **pass@2 20/50 with 5.18M tokens (259k per solve)** vs baseline
+21/50 with 7.34M (350k). First inputs 13/36 at 74k (baseline 12/36, 76k); **later inputs 12/40 at 21k tokens** (baseline 16/40
+at 73k). Chain effect: 2nd right | 1st right 8/13 (base 8/12); 2nd right | 1st wrong 2/23 (base 4/24), so a wrong first
+answer does poison follow-ups somewhat. Attempt level: always chain 29/100 solves at 5.60 per 1M tokens; chain only if
+the first input ≤85k 32 at 5.09; ≤67k 32 at 4.99; never 36 at 4.91. About +14% solves per token, fewer absolute solves.
+4 follow-ups still hit HTTP 400 (3-input tasks: two turns of history + the 131k cap > context), which understates the
+chain; fixed: follow-up caps track the actual history (`--context-tokens`), with a fresh request when there is no room.
+Decision run: chain on all 120 eval tasks (×2) after rft2, vs the 78/172 Kaggle-sampling baseline. On Kaggle, chaining needs
+prefix caching ON.
