@@ -121,3 +121,11 @@ W16k + K8k (both 24,576 visible), and W40k + K0 vs W32k + K8k (both 40,960 visib
 visible tokens come from (start vs most recent) differs. Forgetting starts once generation passes head + window: 24,576
 tokens for W16k + K8k; on this panel 23/24 attempts passed it, and at the end of a median 60k attempt ~59% of the reasoning
 was hidden from the attention layers.
+
+## GH200 scale-up (queued by the ARC-2 main session, from ~10:30 CDT Oct 8)
+Kaggle NVFP4 weights, `vllm/vllm-openai:v0.30.0` (arm64) with patch_vllm030.py R-SWA patches + patch_rswa_head.py, fp32 SSM
+state, TRITON_ATTN, prefix caching off, MTP-2, 262k context, 40 GiB KV, 16 seqs. All 120 public eval tasks (172 outputs),
+attempt 1, Kaggle sampling, c16. Arms in order:
+(a) W16k/K8k, preceded by a single long request (446ef5d2_0) logging KV usage every 60 s to check that memory plateaus;
+(b) W24k/K0, the matched control; (d) full attention on the same patched 0.30 + Triton (matched baseline); (c) W32k/K8k.
+Outputs: `/lambda/nfs/east-3/arc2026-drm/runs/direct_xhigh_a1_eval120_{memhole_w16k_k8k,memhole_w24k_k0,vllm030_triton_full,memhole_w32k_k8k}_gh200_20261008/`.
