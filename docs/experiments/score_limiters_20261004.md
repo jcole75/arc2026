@@ -383,3 +383,10 @@ which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: 
   below a quantile): best 3.75–3.76 (after 48k, q10: −16.5% tokens, −12 correct; after 64k, q20: −15.9%, −11);
   cap 96k + conf after 48k q10: 3.77. **About +5% solves per token at best, the same as a plain 96k cap**; low
   confidence also occurs in attempts that succeed. Decision: a ~100k cap in the next notebook; no confidence abort.
+- 20:05 — **RFT LoRA lr 1e-5 learned almost nothing:** held-out loss 0.6445 → 0.6436 (step 40) → 0.6435 (80/120/165). On-policy
+  traces start near the loss floor, and 1e-5 is a full-fine-tune rate (LoRA usually needs ~1e-4). Its NVFP4+LoRA eval
+  was stopped after 11 min to save ~5 GPU hours. Retraining at **lr 1e-4** (`rft_lora_r32_lr1e4_20261007`, same
+  data/rank/epochs; probe result reused), then the same eval; chain2 after it.
+- Submissions: the 10-07 00:02 UTC entry has been pending in Kaggle's queue for 20 h (Kaggle staff, discussion 746520:
+  queue delays; queue time does not count toward the 12 h runtime, separate queue limit). A hedge copy of the same
+  fp32 notebook went in at 10-08 01:03 UTC (20:03 CT) on the new daily slot.
