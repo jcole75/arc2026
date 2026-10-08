@@ -400,3 +400,7 @@ hint: 20 vs 24/21) or part is rerun noise (±2). The hedge copy (10-08 01:03 UTC
   so fla's gradient error does not stop learning. Our flat held-out loss (0.6445 → 0.6435) is more likely the data:
   on-policy, easy training-task traces near the model's own distribution. That matches the user's call to train on
   eval90 correct traces and NVARC puzzles instead. Parity result promised to ARC-3 when it runs (after ~23:35).
+  Caveat from ARC-3 (Arcturus): their loss drop came almost entirely in the first 40 of 207 steps and was uniform across
+  the 10 held-out games (−15 to −20%), which suggests learning the harness's conventions rather than better play. Their
+  targets are also off-policy-selected segments (median-or-better actions per level) with multi-turn context. Treat it as
+  weak evidence until their 4×25 result (~01:15 CT).
