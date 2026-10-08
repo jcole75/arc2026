@@ -453,3 +453,12 @@ full attention on the same build, W32k/K8k.
 - 12:30 — 3090 lab matched-budget control (24 small outputs, W4A16): W16k+K8k 11/24 and W24k+K0 11/24 (discordant 3 vs 3);
   full attention 13/24; W32k+K8k 10/24; W16k+K0 8/24. Visible budget (~24k) matters, not the head. If GH200 arm (b) W24k/K0
   matches arm (a) on 172 outputs, drop the head: stock R-SWA + patches 3–11 is simpler to port to Kaggle.
+
+### 2026-10-08 18:10 — why the memory-hole arm runs slower (user question)
+Arm (a) W16k/K8k on the GH200 (vLLM 0.30, TRITON_ATTN, MTP-2, 16 streams): generation throughput 697 tok/s (server-log mean,
+2,424 samples) vs ~760–780 for full-attention arms (tokens ÷ wall); MTP acceptance 2.37 (higher). **Attempts are 43%
+longer: 100.6k vs 70.3k mean tokens on the same 164 finished outputs** (the 3090 lab saw +26% tokens per solve; the earlier
+R-SWA runs also lengthened traces). With the middle of its reasoning hidden, the model re-derives. On the GH200 KV is not
+binding at 16 streams, so this run shows only the costs. Kaggle verdict = solves per token (accuracy pending) × the
+concurrency gain on L4. That gain needs a measurement: long attempts at 16 vs ~48 streams with the window, aggregate tok/s.
+Run it if solves per token is within ~30% of full attention.
