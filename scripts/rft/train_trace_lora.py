@@ -8,14 +8,53 @@ the masked positions only, so full-vocabulary logits for a 32k-token row are nev
 usage: train_trace_lora.py --model DIR --rows rows.jsonl --out DIR [--lr 1e-5] [--epochs 2] [--r 32] [--alpha 64]
        [--grad-accum 8] [--max-len 32768] [--eval-rows N] [--save-every STEPS]
 """
-import argparse, json, math, random, time
+import argparse, json, math, os, random, time
 from pathlib import Path
 
 import torch
 import torch.utils.checkpoint
 import torch.nn.functional as F
-from peft import LoraConfig, get_peft_model
-from transformers import AutoConfig, AutoModelForCausalLM
+KERNEL_INFO = {}
+
+
+def setup_kernels(profile):
+    """'native' = whatever transformers dispatches to (fla 0.5.2 if installed: failed gradient parity, cosine 0.72–0.97).
+    'torch_segmented' = block fla/causal-conv1d so transformers' hub wrapper falls back to its PyTorch gated-delta rule,
+    then replace the module-level function with one that checkpoints the recurrence in 2,048-token segments (bounded
+    backward memory, state carried across segments, nothing detached). Must run before transformers is imported."""
+    global KERNEL_INFO
+    if profile == "native":
+        KERNEL_INFO = {"profile": "native"}; return
+    import builtins, sys
+    real = builtins.__import__
+
+    def guarded(name, *args, **kw):
+        if name == "fla" or name.startswith("fla.") or name.startswith("causal_conv1d"):
+            raise ImportError("blocked for exact PyTorch training kernels")
+        return real(name, *args, **kw)
+    builtins.__import__ = guarded
+    import transformers.models.qwen3_5.modeling_qwen3_5 as q
+    from torch.utils.checkpoint import checkpoint
+    orig = q.torch_chunk_gated_delta_rule
+
+    def segmented(query, key, value, g, beta, chunk_size=64, initial_state=None, output_final_state=False,
+                  use_qk_l2norm_in_kernel=False, **kw):
+        seg = (int(os.environ.get("ARC_GDN_SEGMENT_TOKENS", "2048")) // chunk_size) * chunk_size
+
+        def block(qq, kk, vv, gg, bb, st):
+            return orig(qq, kk, vv, gg, bb, chunk_size=chunk_size, initial_state=st, output_final_state=True,
+                        use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel)
+        outs, st = [], initial_state
+        for s0 in range(0, query.shape[1], seg):
+            sl = slice(s0, s0 + seg)
+            args = (query[:, sl], key[:, sl], value[:, sl], g[:, sl], beta[:, sl], st)
+            o, st = (checkpoint(block, *args, use_reentrant=False, preserve_rng_state=False)
+                     if torch.is_grad_enabled() else block(*args))
+            outs.append(o)
+        return torch.cat(outs, dim=1), (st if output_final_state else None)
+    if profile == "torch_segmented":
+        q.torch_chunk_gated_delta_rule = segmented
+    KERNEL_INFO = {"profile": profile, "fla_blocked": True, "segment_tokens": 2048 if profile == "torch_segmented" else None}
 
 
 def chunked_ce(hidden, lm_head, labels, chunk=2048):
@@ -44,10 +83,15 @@ def main():
     ap.add_argument("--r", type=int, default=32); ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--grad-accum", type=int, default=8); ap.add_argument("--max-len", type=int, default=32768)
     ap.add_argument("--eval-rows", type=int, default=24); ap.add_argument("--save-every", type=int, default=0)
+    ap.add_argument("--kernel-profile", default="native", choices=["native", "torch_full", "torch_segmented"],
+                    help="gated-delta kernels for training (fla 0.5.2 failed gradient parity on GH200: cosine 0.72)")
     ap.add_argument("--offload-activations", action="store_true", help="keep saved activations in host RAM")
     ap.add_argument("--device", default="cuda"); ap.add_argument("--ce-chunk", type=int, default=2048)
     ap.add_argument("--max-steps", type=int, default=0); ap.add_argument("--seed", type=int, default=20261007)
     a = ap.parse_args()
+    setup_kernels(a.kernel_profile)
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForCausalLM
     torch.manual_seed(a.seed); random.seed(a.seed)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(l) for l in open(a.rows)]
@@ -59,6 +103,7 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(a.model, dtype=torch.bfloat16, device_map={"": 0} if a.device == "cuda" else {"": "cpu"},
                                                  attn_implementation="sdpa")
     model.config.use_cache = False
+    print(json.dumps({"kernels": KERNEL_INFO}), flush=True)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.enable_input_require_grads()
     targets = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj",

@@ -404,3 +404,11 @@ hint: 20 vs 24/21) or part is rerun noise (±2). The hedge copy (10-08 01:03 UTC
   the 10 held-out games (−15 to −20%), which suggests learning the harness's conventions rather than better play. Their
   targets are also off-policy-selected segments (median-or-better actions per level) with multi-turn context. Treat it as
   weak evidence until their 4×25 result (~01:15 CT).
+
+### 2026-10-07 23:45 — gradient parity settled; lr 1e-4 LoRA also null on held-out loss
+Qwen3.5-0.8B, LoRA r8, 1,536 tokens, 512-token segments, BF16, transformers 5.16.0.dev0 / torch 2.7, GH200. Linear-attention
+LoRA gradients vs the exact PyTorch reference (fla + causal_conv1d blocked, unsegmented; repeat cosine 1.00):
+segmented torch (`train_trace_lora.py --kernel-profile torch_segmented`) **cosine 1.001, rel diff 0.024**, 6.6 GB;
+native fla 0.5.2 **cosine 0.973, rel diff 0.241**, 6.3 GB; reference 12.0 GB. Use torch_segmented for all future training.
+lr 1e-4 run (on fla): held-out loss 0.6445 → 0.6443 (40) → 0.6437 (80) → 0.6447 (120) → 0.6445 (final). No generalizable
+change on held-out own traces; its NVFP4+LoRA eval runs overnight per the user (also measures LoRA serving overhead).
