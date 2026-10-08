@@ -412,3 +412,10 @@ segmented torch (`train_trace_lora.py --kernel-profile torch_segmented`) **cosin
 native fla 0.5.2 **cosine 0.973, rel diff 0.241**, 6.3 GB; reference 12.0 GB. Use torch_segmented for all future training.
 lr 1e-4 run (on fla): held-out loss 0.6445 → 0.6443 (40) → 0.6437 (80) → 0.6447 (120) → 0.6445 (final). No generalizable
 change on held-out own traces; its NVFP4+LoRA eval runs overnight per the user (also measures LoRA serving overhead).
+
+### 2026-10-08 05:00 — RFT LoRA (lr 1e-4, fla gradients, easy training-task traces): closed
+`direct_xhigh_a1_eval120_nvfp4_rftr32lr1e4_mtp_gh200_20261007` (NVFP4 + LoRA served dynamically with MTP, 120 eval tasks,
+attempt 1, Kaggle sampling): **55 vs 61 /172** (paired −6, 95% CI −19…+7); tokens ratio 1.012 (0.965–1.057); 218k vs 194k per
+solve; server ~645 tok/s with LoRA. No gain. Next attempt changes both known faults: exact gradients
+(`--kernel-profile torch_segmented`) and harder data (eval-task traces, per the user), with a task-level split of eval90
+so evaluation stays clean.
