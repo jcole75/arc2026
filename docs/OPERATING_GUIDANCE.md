@@ -55,6 +55,9 @@ Dates mark when each was given. Later guidance wins over earlier guidance where 
   Message it by session id (`local_fba57d2b-0940-49ed-87f7-919bf0e682ff`); the user is happy to approve
   cross-session messages if a prompt appears.
 - **Collect intelligence** from Kaggle discussions, public code, papers and x.com when appropriate (10-02).
+- **The metric that counts is solves per hour (≈ solves per token)** (10-08): the 27B cannot get through the whole test
+  set on Kaggle, so every change is ranked by solves per token/hour, not by accuracy per attempt alone.
+- **Priorities (10-08): chaining and the memory-hole windowing first; fine-tuning is a long shot** (user).
 - **Judge changes by solves per hour, not by identical outputs** (10-04, on DFlash2): "I don't care if it is
   changed but still has increased solves per hour."
 - **Don't assume default NVARC settings are best** (10-03): the user's own experiments found reduced settings
