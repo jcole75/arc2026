@@ -129,3 +129,13 @@ attempt 1, Kaggle sampling, c16. Arms in order:
 (a) W16k/K8k, preceded by a single long request (446ef5d2_0) logging KV usage every 60 s to check that memory plateaus;
 (b) W24k/K0, the matched control; (d) full attention on the same patched 0.30 + Triton (matched baseline); (c) W32k/K8k.
 Outputs: `/lambda/nfs/east-3/arc2026-drm/runs/direct_xhigh_a1_eval120_{memhole_w16k_k8k,memhole_w24k_k0,vllm030_triton_full,memhole_w32k_k8k}_gh200_20261008/`.
+
+### GH200 plateau check passed (Oct 8, ARC-2 main session)
+NVFP4 W16k/K8k, vLLM 0.30 + patches, TRITON_ATTN, MTP-2, CUDA graphs on, one request (446ef5d2_0, prompt 4,253, 65,536
+generated): `vllm:kv_cache_usage_perc` 2.21 → 2.60 → 3.12 → 3.38 → 3.64% over minutes 1–5, then flat at 3.64% to 65.5k.
+Memory per request is bounded at prompt + K + W, drafter included.
+**Correction:** the 3090 thrash at 6 streams was not unbounded drafter KV (that hypothesis was wrong). It was capacity:
+each request plateaus at ~prompt + 24.6k tokens of attention KV plus its SSM state, and the 3090's ~4.9 GiB pool holds about
+five of those, so six over-subscribed it and preemption/recompute followed. On Kaggle, the per-request plateau (~29k
+tokens with a 4k prompt) compares with full-attention attempts that grow to ~60–120k, so a head + window should fit
+roughly 2–3× as many long attempts in the same pool; whether that pays depends on the GH200 accuracy arms.
