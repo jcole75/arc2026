@@ -93,3 +93,23 @@ size (b0039139_0), 15 and 50 cells wrong. Without the head the model more often 
 it. A hypothesis, not established (single attempts): the protected start keeps its early, careful reading of the examples
 in view during execution. Haiku flagged 2 no-head failures as possible lost track (4c3d4a41_0, dbff022c_0); both are
 mid-reasoning reconsiderations, not forgotten conclusions. Classifications in `excerpts/rswa16k_head0_haiku.jsonl`.
+
+## Result 3: full attention (same 3090 W4A16, 1 stream, 140k context), finished 04:19 Oct 8
+| arm | solved | cap hits | mean tokens | tokens per solve | wall time for 24 items |
+|---|---:|---:|---:|---:|---|
+| full attention | **13/24** | 0 | 59.8k | 110k | 6.1 h (1 stream) |
+| W16k + K8k | 11/24 | 1 | 63.6k | 139k | ~4.1 h (6 then 3 streams) |
+| W16k + K0 | 8/24 | 3 | 59.6k | 179k | ~3.3 h (3 streams) |
+
+- **Head vs full attention:** discordant 3 head-only (4c3d4a41_0, 7b5033c1_0, dd6b8c4b_0) vs 5 full-only (3dc255db_0,
+  b0039139_0, bf45cf4b_0, d35bdbdc_1, dd6b8c4b_1): p ≈ 0.7, **no detectable loss**.
+- **No head vs full attention:** 1 vs 6 discordant, p ≈ 0.13: probably a real loss.
+- **Throughput:** the windowed arm fits ~3× the concurrent requests on the 3090 (KV-bound), ~2.7 vs ~2.1 solves per hour
+  (+~30%) despite +26% tokens per solve.
+- Caveats: one attempt per item; the 16 smallest tasks (attempts ~60k tokens), where a 24k head+window covers a
+  large share of the reasoning; long attempts on big tasks may suffer more. The MTP drafter's KV still grows with length,
+  which limits concurrency gains.
+- **Kaggle relevance:** L4×4 is also KV-bound (~1.3M-token pool, ~85k-token attempts). A head+window would let more
+  attempts run concurrently, which is the main limiter (27B attempts per hour). Porting needs the R-SWA patches, the head
+  patch and a fix for the drafter's KV growth in the notebook's vLLM 0.30 install, plus a GH200 accuracy check on harder
+  tasks.
