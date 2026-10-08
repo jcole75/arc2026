@@ -435,3 +435,11 @@ the first input ≤85k 32 at 5.09; ≤67k 32 at 4.99; never 36 at 4.91. About +1
 chain; fixed: follow-up caps track the actual history (`--context-tokens`), with a fresh request when there is no room.
 Decision run: chain on all 120 eval tasks (×2) after rft2, vs the 78/172 Kaggle-sampling baseline. On Kaggle, chaining needs
 prefix caching ON.
+
+### 2026-10-08 11:45 — chaining confirmed on 120 tasks; submitted
+`direct_xhigh_uncapped_a1_chain3_eval120_modelsampling_gh200_20261008` (attempt 1, Kaggle sampling) vs the Kaggle-sampling
+attempt-1 baseline on the same 172 outputs: **64 vs 61 solves with 9.29M vs 11.86M tokens: 6.89 vs 5.14 solves per 1M
+(×1.339, task-bootstrap 95% CI 1.066–1.679)**. First inputs 49 vs 41 at 66k vs 68k (same protocol: run noise); **later inputs
+15 vs 20 at 26k vs 71k tokens** (~2× solves per token; some poisoning from wrong first answers). 5 errors were prompt +
+245,760 > context overflows on large tasks (same cap as the baseline; the Kaggle notebook caps at 100k). Submitted
+`nvarc-orig4b-direct-chain-v030` v1 at 11:43 CT (the errored hedge did not use the slot).
