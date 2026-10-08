@@ -46,6 +46,7 @@ arm() {  # $1 model dir, $2 K, $3 NAME, $4 plateau-check (1/0)
   echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: FINISH $NAME" >> $SCHED
 }
 ATTN_FLAG="--attention-backend TRITON_ATTN"
+# v3 order: (e) the Kaggle build first (lab: Triton barely lengthened on the 3090; suspect vLLM 0.29 -> 0.30)
 # wait for arm (a) (started by the v1 queue) to finish, then finalize it
 O=$A/runs/direct_xhigh_a1_eval120_memhole_w16k_k8k_gh200_20261008
 while pgrep -f "direct_arm.py --challenges $D/eval120_challenges.json --out $O " >/dev/null; do sleep 60; done
@@ -53,10 +54,10 @@ pkill -f "memhole_queue_20261008.sh$" ; sleep 2
 sudo -n docker logs memhole > $O/server.log 2>&1; sudo -n docker rm -f memhole >/dev/null 2>&1
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: FINISH direct_xhigh_a1_eval120_memhole_w16k_k8k_gh200_20261008" >> $SCHED
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
-arm $NV 0 direct_xhigh_a1_eval120_vllm030_triton_full_gh200_20261008 0
 ATTN_FLAG=""
 arm $NV 0 direct_xhigh_a1_eval120_vllm030_default_full_gh200_20261008 0
 ATTN_FLAG="--attention-backend TRITON_ATTN"
+arm $NV 0 direct_xhigh_a1_eval120_vllm030_triton_full_gh200_20261008 0
 arm $V/nvfp4-rswa24576 0 direct_xhigh_a1_eval120_memhole_w24k_k0_gh200_20261008 0
 arm $V/nvfp4-rswa32768 8192 direct_xhigh_a1_eval120_memhole_w32k_k8k_gh200_20261008 0
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: FINISH memhole queue" >> $SCHED
