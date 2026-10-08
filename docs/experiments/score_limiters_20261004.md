@@ -419,3 +419,8 @@ attempt 1, Kaggle sampling): **55 vs 61 /172** (paired −6, 95% CI −19…+7);
 solve; server ~645 tok/s with LoRA. No gain. Next attempt changes both known faults: exact gradients
 (`--kernel-profile torch_segmented`) and harder data (eval-task traces, per the user), with a task-level split of eval90
 so evaluation stays clean.
+- 06:40 — **Caveat (user): the lr 1e-4 eval above is unverified.** The serving probe used a null adapter (B = 0), so it showed
+  only that NVFP4 + `--enable-lora` + MTP loads and answers, not that a trained adapter changes the quantized model.
+  Application was verified only on the BF16 0.8B. The rft2 queue now serves both adapters next to the base and
+  compares prompt logprobs on a training row before evaluating; it aborts if the new adapter matches the base. The
+  same check reports whether the lr 1e-4 adapter was applied at all.
