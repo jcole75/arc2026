@@ -390,3 +390,9 @@ which replicates holdout30's 0.859. **120-task reference under Kaggle sampling: 
 - Submissions: the 10-07 00:02 UTC entry has been pending in Kaggle's queue for 20 h (Kaggle staff, discussion 746520:
   queue delays; queue time does not count toward the 12 h runtime, separate queue limit). A hedge copy of the same
   fp32 notebook went in at 10-08 01:03 UTC (20:03 CT) on the new daily slot.
+
+### 2026-10-07 21:45 — fp32 SSM state scored 36.94 (best; rank 17/2,556)
+Same notebook as the 33.19/33.61 entries except the model's default fp32 SSM state (no `--mamba-ssm-cache-dtype float16`).
++3.3 to +3.8, far above the ~+0.7 expected from 9% shorter attempts alone. Either fp16 state also cost accuracy (holdout30
+hint: 20 vs 24/21) or part is rerun noise (±2). The hedge copy (10-08 01:03 UTC, same notebook) is a direct replicate.
+**Lesson: settings validated only on capacity can cost accuracy; validate every serving change for solves and length.**
