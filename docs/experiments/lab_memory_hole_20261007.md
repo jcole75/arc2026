@@ -139,3 +139,17 @@ each request plateaus at ~prompt + 24.6k tokens of attention KV plus its SSM sta
 five of those, so six over-subscribed it and preemption/recompute followed. On Kaggle, the per-request plateau (~29k
 tokens with a 4k prompt) compares with full-attention attempts that grow to ~60–120k, so a head + window should fit
 roughly 2–3× as many long attempts in the same pool; whether that pays depends on the GH200 accuracy arms.
+
+## Result 4: matched-budget control (3090), finished 12:54 Oct 8 — the head adds nothing at equal budget
+| arm | reasoning visible | solved | cap hits | tokens per solve |
+|---|---:|---:|---:|---:|
+| full attention | all | 13/24 | 0 | 110k |
+| W16k + K8k | 24,576 | 11/24 | 1 | 139k |
+| **W24k + K0** | 24,576 | **11/24** | 2 | 129k |
+| W32k + K8k | 40,960 | 10/24 | 0 | 128k |
+| W16k + K0 | 16,384 | 8/24 | 3 | 179k |
+
+W16k+K8k vs W24k+K0: both 8, 3 vs 3 discordant, identical. The earlier head-vs-no-head edge came from 50% more visible
+reasoning, not from keeping the start (the user's objection was right). Both 24,576-token arms vs full attention: 3 vs 5
+discordant (p ≈ 0.7). So a ~24k visible budget matched full attention within noise here, wherever the tokens come from.
+W40k + K0 runs next (control for W32k + K8k). The GH200 W24k/K0 arm gives the 172-output version.
