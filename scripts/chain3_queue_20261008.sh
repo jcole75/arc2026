@@ -3,7 +3,7 @@
 # holdout30, xhigh uncapped x2, default seeds, model sampling, JSON grids. Baseline: the modelsampling arm (same seeds).
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; SCHED=/home/ubuntu/GH200_SCHEDULE.md
 NAME=direct_xhigh_uncapped_a2_chain3_eval120_modelsampling_gh200_20261008; OUT=/lambda/nfs/east-3/arc2026-drm/runs/$NAME
-until grep -q "FINISH rft2_lora_r32_20261008\|ABORT rft2" $SCHED || grep -q "failed\|NOT APPLIED" /lambda/nfs/east-3/arc2026-drm/runs/rft2_lora_r32_20261008/queue.log 2>/dev/null; do sleep 60; done
+until grep -q "FINISH rft2_lora_r32_20261008\|ABORT rft2" $SCHED || grep -q "^train failed\|NOT APPLIED\|^serve failed\|^lock busy" /lambda/nfs/east-3/arc2026-drm/runs/rft2_lora_r32_20261008/queue.log 2>/dev/null; do sleep 60; done
 if grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; then exit 0; fi
 sed -e "s#direct_xhigh_96k_a2_gh200_20261002#$NAME#" \
     -e "s#--challenges \$D/challenges.json#--challenges $D/eval120_challenges.json#" \
