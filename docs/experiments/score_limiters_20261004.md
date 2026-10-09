@@ -578,3 +578,7 @@ Run it if solves per token is within ~30% of full attention.
   running; the rest wait or are preempted. This is the regime the memory hole targets.
 - Full bench after the 00:00 UTC quota reset, rebuilt: 90 min full vs 90 min W16k/K8k at 32 in flight, plus full
   attention at 20 in flight (less preemption) for 75 min.
+- 14:50 CT, lab (3090, int8 per-token-head KV, ALIGN16, SM86): R-SWA also self-consistent past eviction (sampled
+  decode, clamped re-score: W16k/K8k 0.0115 / 0.0114 mean |d| at 24–32k / 32–40k vs full 0.0135 / 0.0209; greedy
+  looped there too). Kernel and eviction cleared on both machines; the W16k/K8k length gap (3090 ~1.0x on 24 items,
+  GH200 1.43x on 167) is model/quantization/noise.
