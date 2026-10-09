@@ -75,6 +75,30 @@ SECOND_GUESS = ("Suppose your answer above is wrong. Re-examine the training exa
                 "you considered and rejected). Apply that alternative to the test input and give a second output "
                 "grid that differs from your first answer. Be brief. End with only the grid.")
 
+TWO_ANSWERS = ("Before answering, find two different hypotheses for the transformation that are consistent with all "
+               "training examples, and check each against every example. Then give two output grids for the test input: "
+               "'Answer 1:' followed by the grid for the most likely hypothesis, and 'Answer 2:' followed by the grid for "
+               "the best alternative, which must differ from Answer 1.")
+
+
+def parse_two(text):
+    """(Answer 1 grid, Answer 2 grid) from a --two-answers response; falls back to the last two distinct grids."""
+    text = text or ""
+    m1 = [m.end() for m in re.finditer(r"answer\s*1\s*[:\-]", text, re.I)]
+    m2 = [m.end() for m in re.finditer(r"answer\s*2\s*[:\-]", text, re.I)]
+    if m1 and m2 and m2[-1] > m1[-1]:
+        g1, g2 = parse_first_grid(text[m1[-1]:m2[-1]]), parse_first_grid(text[m2[-1]:])
+        if g1 is not None:
+            return g1, g2
+    grids = []
+    for g in all_grids(text):
+        if g in grids:
+            grids.remove(g)
+        grids.append(g)
+    if len(grids) >= 2:
+        return grids[-2], grids[-1]
+    return (grids[-1] if grids else None), None
+
 
 def with_before_response(prompt, text):
     return prompt.replace("Your response:", text + "Your response:") if "Your response:" in prompt else prompt + "\n\n" + text
@@ -220,6 +244,9 @@ def main():
                          "interpretation and put that grid in attempt_2 (eval120 replay: 10 new solves of 97 wrong, "
                          "~130k follow-up tokens per new solve); requires --attempts 1")
     ap.add_argument("--second-guess-max-tokens", type=int, default=16384)
+    ap.add_argument("--two-answers", action="store_true",
+                    help="ask for two hypotheses and two labelled grids (Answer 1 / Answer 2) in the first response; "
+                         "Answer 2 fills attempt_2; requires --attempts 1")
     ap.add_argument("--rule-transfer", action="store_true",
                     help="multi-input tasks: the first request also asks for a short written rule; each further test input "
                          "gets a fresh request with that rule as a hint (no reasoning history)")
@@ -229,11 +256,13 @@ def main():
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
-    if args.second_guess and args.attempts != 1:
-        ap.error("--second-guess fills attempt_2 and needs --attempts 1")
+    if (args.second_guess or args.two_answers) and args.attempts != 1:
+        ap.error("--second-guess/--two-answers fill attempt_2 and need --attempts 1")
+    if args.second_guess and args.two_answers:
+        ap.error("--second-guess and --two-answers both fill attempt_2")
     global GRID_FORMAT, EXTRA_INSTRUCTION
     GRID_FORMAT = args.grid_format
-    EXTRA_INSTRUCTION = args.extra_instruction
+    EXTRA_INSTRUCTION = (args.extra_instruction + "\n\n" + TWO_ANSWERS).strip() if args.two_answers else args.extra_instruction
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     template = Path(args.template).read_text() if args.template and Path(args.template).is_file() else FALLBACK_TEMPLATE
     (out / "TEMPLATE_USED.txt").write_text(template)
@@ -332,7 +361,9 @@ def main():
             else:
                 if messages:
                     user = ("Now apply the same transformation to this new test input.\n\n--Test Input--\n"
-                            f"{fmt(ch[t]['test'][j]['input'])}\n--End of Test Input--\n\nYour response:")
+                            f"{fmt(ch[t]['test'][j]['input'])}\n--End of Test Input--\n\n"
+                            + ("Again give 'Answer 1:' and 'Answer 2:' grids (two different hypotheses).\n\n" if args.two_answers else "")
+                            + "Your response:")
                 else:
                     user = build_prompt(template, ch[t], j)
                 msgs = messages + [{"role": "user", "content": user}]
@@ -357,6 +388,9 @@ def main():
                 reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
                 answer_part = content.split("Rule:")[0] if args.rule_transfer and k == 0 else content
                 grid = parse_grid(answer_part) or parse_grid(content)
+                grid2 = None
+                if args.two_answers:
+                    grid, grid2 = parse_two(content)
                 if args.rule_transfer and k == 0:
                     rule = extract_rule(content)
                     rec["rule_chars"] = len(rule or "")
@@ -380,6 +414,8 @@ def main():
             with lock:
                 if grid is not None:
                     sub[t][j][f"attempt_{a + 1}"] = grid
+                if args.two_answers and grid2 is not None and grid2 != grid:
+                    sub[t][j][f"attempt_{a + 2}"] = grid2
                 (out / "submission.json").write_text(json.dumps(sub))
                 with open(out / "records.jsonl", "a") as fh:
                     fh.write(json.dumps(rec) + "\n")
@@ -415,7 +451,7 @@ def main():
             body["top_logprobs"] = args.top_logprobs
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-        started = time.time()
+        started = time.time(); grid2 = None
         rec = {"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "max_tokens": max_tokens}
         try:
             with urllib.request.urlopen(req, timeout=86400) as r:
@@ -428,6 +464,9 @@ def main():
                 parsed = [g is not None for g in grids]
             else:
                 grid = parse_grid(content)
+                if args.two_answers:
+                    grid, grid2 = parse_two(content)
+                    rec["two_answers"] = grid2 is not None
                 parsed = grid is not None
             reasoning_text = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
             rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=parsed,
@@ -452,6 +491,8 @@ def main():
                         sub[t][jj][f"attempt_{a + 1}"] = g
             elif grid is not None:
                 sub[t][j][f"attempt_{a + 1}"] = grid
+                if args.two_answers and grid2 is not None and grid2 != grid:
+                    sub[t][j][f"attempt_{a + 2}"] = grid2
             (out / "submission.json").write_text(json.dumps(sub))
             with open(out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
