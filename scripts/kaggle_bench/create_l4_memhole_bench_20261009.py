@@ -40,20 +40,19 @@ BENCH = {
     ],
 }
 '''
-SETTINGS = '''# Benchmark settings. Configs run in this order until the budget is used.
+SETTINGS = '''# Full run after the quota reset. The short run (10-09) showed the production config fills the real KV pool (~0.95M
+# tokens, not the reported 1.26M) by ~24k generated per stream at 32 in flight, with up to 27 waiting; custom
+# all-reduce gained nothing (P2P is available). So: longer runs at depth, where eviction (memory hole) and KV pressure
+# (full attention) diverge, plus a lower-concurrency full-attention control.
 BENCH = {
     "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
     "wheel_dataset": "jcole75/vllm0300-cu130-py312-wheelhouse",
     "budget_hours": 5.6,
     "max_tokens": 102400,
     "configs": [
-        # name, attention backend (None = vLLM default, as in the submission), rswa window, head K, in-flight N, minutes
-        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 60},
-        {"name": "memhole_w16k_k8k_n32", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 32, "minutes": 60},
-        {"name": "memhole_w16k_k8k_n48", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 48, "minutes": 60},
-        {"name": "full_triton_n32", "backend": "TRITON_ATTN", "window": None, "head": 0, "n": 32, "minutes": 45},
-        {"name": "full_default_n32_custom_allreduce", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 30,
-         "custom_allreduce": True, "only_if_p2p": True},
+        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 90},
+        {"name": "memhole_w16k_k8k_n32", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 32, "minutes": 90},
+        {"name": "full_default_n20", "backend": None, "window": None, "head": 0, "n": 20, "minutes": 75},
     ],
 }
 '''
@@ -240,7 +239,7 @@ def run_config(cfg):
         if len(w) < 2:
             return None
         return round((w[-1]["generation_tokens_total"] - w[0]["generation_tokens_total"]) / (w[-1]["t"] - w[0]["t"]), 1)
-    wins = [(0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60)]
+    wins = [(a, a + 10) for a in range(0, 90, 10)]
     rec.update(load_minutes=cfg["minutes"], completed=len(done), started=nxt[0],
                tok_per_s={f"{a}-{b}min": window(a, b) for a, b in wins if b <= cfg["minutes"] + 1},
                mean_running={f"{a}-{b}min": round(sum(s.get("num_requests_running", 0) for s in good if 60*a <= s["t"] <= 60*b) /
