@@ -25,19 +25,20 @@ serve() {  # $1 model dir, $2 head K, $3 spec config ("" = none)
 while pgrep -f "memhole_queue3_20261009.sh" >/dev/null; do sleep 60; done
 (
   flock 9
-  echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START rswa gate 2 (decode/prefill self-consistency past eviction, 3 servers, single-stream + loaded passes, ~1.5 h)" >> $SCHED
+  echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START rswa gate 2 (decode/prefill self-consistency past eviction, 2 servers, single-stream + loaded passes, MTP-2 throughout, ~1.2 h)" >> $SCHED
   MTP='{"method":"mtp","num_speculative_tokens":2}'
-  for spec in "SA|$NV|0|$MTP" "SD|$V/nvfp4-rswa16384|8192|$MTP" "SDn|$V/nvfp4-rswa16384|8192|"; do
+  # every pass keeps MTP-2, as in arm (a), the baselines and the Kaggle build (user: same speculative settings as compared)
+  for spec in "SA|$NV|0|$MTP" "SD|$V/nvfp4-rswa16384|8192|$MTP"; do
     IFS='|' read -r tag dir k sp <<< "$spec"
     if serve $dir $k "$sp"; then
       timeout 3600 python3 $M/rswa_exactness.py --trace $TR --out $G --tag $tag --selfcheck-tokens 40000 >> $G/gate2.log 2>&1
       # loaded pass (lab: block reuse/batch mixing only happen under concurrency): probe beside 15 filler streams (server max-num-seqs 16)
-      [ "$tag" != SDn ] && timeout 5400 python3 $M/rswa_exactness.py --trace $TR --out $G --tag ${tag}L --selfcheck-tokens 40000 --fillers 15 >> $G/gate2.log 2>&1
+      timeout 5400 python3 $M/rswa_exactness.py --trace $TR --out $G --tag ${tag}L --selfcheck-tokens 40000 --fillers 15 >> $G/gate2.log 2>&1
       sudo -n docker logs memhole > $G/server_$tag.log 2>&1
     else echo "serve failed $tag" >> $G/gate2.log; sudo -n docker logs memhole > $G/server_$tag.log 2>&1; fi
     sudo -n docker rm -f memhole >/dev/null 2>&1
   done
-  python3 $M/rswa_exactness.py --out $G --selfcheck-compare SA SAL SD SDL SDn > $G/compare_self.txt 2>&1
+  python3 $M/rswa_exactness.py --out $G --selfcheck-compare SA SAL SD SDL > $G/compare_self.txt 2>&1
   echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: FINISH rswa gate 2 ($G/compare_self.txt)" >> $SCHED
   echo GATE2_DONE >> $G/gate2.log
 ) 9>/home/ubuntu/gh200_gpu.lock
