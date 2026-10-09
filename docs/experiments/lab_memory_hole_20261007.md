@@ -197,3 +197,11 @@ Paired −5 solves (task-bootstrap 95% CI −20…+9). 5 requests failed on prom
 context) and 4 hit the cap. KV max 69.2%, mean 51.8% at a mean of 14 running. The +44% tokens is not attributable to the
 window yet (lengthening is uniform even below the visible budget). Arm (e), full attention on 0.30 default backend (Kaggle
 build), started 19:13, decides between the window and the 0.29 → 0.30 build.
+
+## GH200 arm (e): vLLM 0.30 full attention, default backend (the Kaggle build) — the build is not the cause (Oct 9)
+61/172 solved (same as 0.29), 11.98M vs 11.86M tokens, paired token ratio **1.010 (95% CI 0.966–1.060)**. So the ~1.44×
+lengthening of the W16k/K8k arm comes from the memory-hole setup, and since it is uniform even below the visible budget,
+from **numerics of the R-SWA/Triton path, not from hiding tokens**. The 3090 R-SWA arms (Triton, int8 KV) did not lengthen,
+so the suspect is the GH200 combination (bf16 KV, SM90 tiles, MTP-2 verify q-blocks), most likely the R-SWA gap-skip
+tile logic (patch 5). Arm (d) (0.30 + TRITON_ATTN, no window) running; proposed a teacher-forced logprob A/B (window
+covering everything vs no window) to confirm in minutes. Kaggle's own vLLM 0.30 build is fine (61/172, same tokens).
