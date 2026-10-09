@@ -510,3 +510,18 @@ Run it if solves per token is within ~30% of full attention.
   n=7), 1.16 (24-48k), 1.45 (48-80k), 1.47 (>80k). The lengthening sits where eviction happens.
 - Next (queued after the second-guess replicate): gate 2, decode/prefill self-consistency past eviction (40k greedy,
   SA full / SD W16k-K8k MTP / SDn no MTP), then the two-answers eval120 arm. Window arms (W24k/W40k) stay held.
+
+## 2026-10-09 08:45 CT — R-SWA gate 2: decode and prefill disagree after eviction
+
+- Self-consistency (trace 0934a4d8 prompt → greedy 40k tokens → teacher-forced prompt_logprobs of the same ids),
+  MTP-2 throughout (user: keep the speculative setting of every compared run), single stream:
+  - SA (full attention): mean |decode − prefill| 0.007–0.021 in every 8k bucket, 2–4 tokens > 0.5.
+  - SD (W16k/K8k): identical to SA through 24k (same tokens; nothing hidden before head 8k + window 16k). Then
+    24–32k 0.019 (28 tokens > 0.5), 32–40k **0.070, p99 0.97, 165 tokens > 0.5, sum −888 decode vs −1192 prefill**.
+- The divergence starts exactly where eviction starts and grows: after eviction, decode sees a different context than
+  the prefill mask defines (definitional block rounding or a real misread). Consistent with arm (a)'s lengthening
+  sitting where eviction happens and with the 3090 (int8 KV, ALIGN16) not lengthening.
+- Loaded passes (15 filler streams) inconclusive: the batched greedy path fell into a repetition loop by ~16k.
+- Sent to the lab session with candidates (block rounding vs exact-W mask; block reuse after eviction; chunked
+  prefill eviction) and a request for the same selfcheck on the 3090 config. W24k/W40k arms stay held.
+- GH200 now: two-answers eval120 arm (started 08:36 CT).
