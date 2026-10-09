@@ -495,3 +495,18 @@ Run it if solves per token is within ~30% of full attention.
   (A full / B W262k K0 / C eager / A12 vs D W16k-K8k) started 05:55 CT; window arms held until it is reviewed.
 - **Submitted** the second-guess notebook 2026-10-09 08:57 UTC (03:58 CT) in the unused 10-09 UTC slot; canary
   03:16–03:56 CT passed all 8 checks (5 + 5 follow-ups, all distinct, all in the final submission; prefix cache 42.7%).
+
+## 2026-10-09 06:45 CT — R-SWA exactness gate 1
+
+- Trace 0934a4d8_0_a1; prefill = prompt + 30k reasoning (43,992 tokens); greedy 4096 tokens x2 per server. Greedy
+  run-to-run identical on every server (4096/4096).
+- **A (full) vs B (rswa_window 262144, K0): bit-identical** (prefill mean |d| 0.0000, max 0.000; greedy 4096/4096).
+  **A12 vs D (W16k/K8k, prompt + 12k, nothing hidden): bit-identical.** The R-SWA kernel path (incl. MTP-2 decode)
+  is exact when nothing is evicted.
+- C (B + --enforce-eager): prompt-region logprobs badly off (mean |d| 0.35, max 26; reasoning part 0.015), greedy
+  diverges at token 166: eager-only bug (rswa-cudagraph prefix-lens path); production uses CUDA graphs.
+- **Correction:** the earlier "1.4x even on <24k outputs" was regression to the mean (arm e shows 1.34 in the same
+  baseline-<30k bucket with no window). Against the mean of both full-attention runs, arm (a)/arm (e) = 1.21 (<24k,
+  n=7), 1.16 (24-48k), 1.45 (48-80k), 1.47 (>80k). The lengthening sits where eviction happens.
+- Next (queued after the second-guess replicate): gate 2, decode/prefill self-consistency past eviction (40k greedy,
+  SA full / SD W16k-K8k MTP / SDn no MTP), then the two-answers eval120 arm. Window arms (W24k/W40k) stay held.

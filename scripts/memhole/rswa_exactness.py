@@ -15,6 +15,10 @@ ap.add_argument("--trace"); ap.add_argument("--out", required=True); ap.add_argu
 ap.add_argument("--base-url", default="http://127.0.0.1:18081"); ap.add_argument("--model", default="qwen38-nvfp4")
 ap.add_argument("--prefill-tokens", type=int, default=30000); ap.add_argument("--greedy-tokens", type=int, default=4096)
 ap.add_argument("--compare", nargs="+")
+ap.add_argument("--selfcheck-tokens", type=int, default=0,
+                help="decode/prefill self-consistency past the eviction point: greedy N tokens (token ids + logprobs), then "
+                     "teacher-force prompt+those ids with prompt_logprobs and compare per position")
+ap.add_argument("--selfcheck-compare", nargs="+")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 
@@ -24,6 +28,19 @@ def post(path, body):
     with urllib.request.urlopen(req, timeout=7200) as r:
         return json.loads(r.read())
 
+
+if a.selfcheck_compare:
+    for t in a.selfcheck_compare:
+        r = json.load(open(os.path.join(a.out, t + "_self.json")))
+        dec, pre = r["decode_lp"], r["prefill_lp"]
+        n = min(len(dec), len(pre))
+        print(f"{t}: {n} generated tokens, finish {r.get('finish')}, first-run decode vs prefill:")
+        for lo, hi in ((0, 8192), (8192, 16384), (16384, 24576), (24576, 32768), (32768, 49152), (49152, 10**9)):
+            d = [abs(x - y) for x, y in zip(dec[lo:min(hi, n)], pre[lo:min(hi, n)]) if x is not None and y is not None]
+            if d:
+                print(f"   gen tokens {lo:6d}-{min(hi, n):6d}: mean|d| {st.mean(d):.4f}  p99 {sorted(d)[int(.99 * (len(d) - 1))]:.4f}  "
+                      f">0.5: {sum(x > 0.5 for x in d)}  sum decode {sum(dec[lo:min(hi, n)]):.1f} vs prefill {sum(pre[lo:min(hi, n)]):.1f}")
+    raise SystemExit
 
 if a.compare:
     R = {t: json.load(open(os.path.join(a.out, t + ".json"))) for t in a.compare}
@@ -61,6 +78,22 @@ res = {"tag": a.tag, "trace": a.trace}
 # prompt ids with the generation prompt, then the trace's reasoning text
 p_ids = post("/tokenize", {"model": a.model, "messages": msgs, "add_generation_prompt": True,
                            "chat_template_kwargs": {"reasoning_effort": "xhigh"}})["tokens"]
+if a.selfcheck_tokens:
+    out = post("/v1/completions", {"model": a.model, "prompt": p_ids, "max_tokens": a.selfcheck_tokens, "temperature": 0,
+                                   "logprobs": 0, "return_tokens_as_token_ids": True, "ignore_eos": False})
+    c = out["choices"][0]; L = c.get("logprobs") or {}
+    gen = [int(x.split(":", 1)[1]) for x in L.get("tokens") or []]
+    dec = L.get("token_logprobs") or []
+    out2 = post("/v1/completions", {"model": a.model, "prompt": p_ids + gen, "max_tokens": 1, "temperature": 0, "prompt_logprobs": 1})
+    pl = out2["choices"][0].get("prompt_logprobs") or []
+    pre = []
+    for tok, ent in zip(p_ids + gen, pl):
+        e = (ent or {}).get(str(tok)) if ent else None
+        pre.append(e["logprob"] if e else None)
+    json.dump({"tag": a.tag, "finish": c.get("finish_reason"), "n_prompt": len(p_ids), "decode_lp": dec,
+               "prefill_lp": pre[len(p_ids):]}, open(os.path.join(a.out, a.tag + "_self.json"), "w"))
+    print(a.tag, "selfcheck", len(gen), "tokens", c.get("finish_reason"))
+    raise SystemExit
 r_ids = post("/tokenize", {"model": a.model, "prompt": d["reasoning"], "add_special_tokens": False})["tokens"]
 ids = (p_ids + r_ids)[:len(p_ids) + a.prefill_tokens]
 res["prefill"] = {"n_prompt": len(p_ids), "n": len(ids)}
