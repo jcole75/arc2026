@@ -174,3 +174,15 @@ cause. Prime suspect: the GH200 full-attention baseline ran on **vLLM 0.29**. GH
 0.30 + patches + TRITON_ATTN; (e) full attention, 0.30 + patches + default backend (the Kaggle build). If (e) is also ~1.4×
 longer than 0.29, the Kaggle notebooks (vLLM 0.30 since v030) pay ~40% more tokens per attempt than planned: a major lever.
 The break-even analysis above is on hold until (d)/(e).
+
+## Result 5: W40k + K0 (matched control for W32k + K8k), finished 17:15 Oct 8
+| arm | visible | solved | tokens per solve |
+|---|---:|---:|---:|
+| W40k + K0 | 40,960 | **14/24** | 89k |
+| full attention | all | 13/24 | 110k |
+| W32k + K8k | 40,960 | 10/24 | 128k |
+
+W32k+K8k vs W40k+K0: both 9, 1 vs 5 discordant (p ≈ 0.2). At both budgets the head adds nothing. Its only effect is the
+extra visible budget. W40k+K0 vs full: 5 vs 4. **Conclusion on the 3090 panel: accuracy depends on the visible budget
+(16k < 24k ≈ 40k ≈ full), not on keeping the start of the reasoning.** The W64k/K8k arm was stopped at 3/24: three streams
+over-subscribe the 3090 pool (~prompt + 74k per request) and it is near-full-attention on this panel.
