@@ -19,6 +19,10 @@ ap.add_argument("--selfcheck-tokens", type=int, default=0,
                 help="decode/prefill self-consistency past the eviction point: greedy N tokens (token ids + logprobs), then "
                      "teacher-force prompt+those ids with prompt_logprobs and compare per position")
 ap.add_argument("--selfcheck-compare", nargs="+")
+ap.add_argument("--fillers", type=int, default=0,
+                help="selfcheck under load: start N filler chat requests (other traces' prompts, xhigh, model sampling) and "
+                     "wait --filler-ramp seconds before the probe, so evicted blocks get reused and batches mix")
+ap.add_argument("--filler-ramp", type=int, default=150)
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 
@@ -78,6 +82,21 @@ res = {"tag": a.tag, "trace": a.trace}
 # prompt ids with the generation prompt, then the trace's reasoning text
 p_ids = post("/tokenize", {"model": a.model, "messages": msgs, "add_generation_prompt": True,
                            "chat_template_kwargs": {"reasoning_effort": "xhigh"}})["tokens"]
+if a.selfcheck_tokens and a.fillers:
+    import glob, threading
+    others = [p for p in sorted(glob.glob(os.path.join(os.path.dirname(a.trace), "*_a1.json.gz"))) if p != a.trace][:a.fillers]
+
+    def filler(p):
+        try:
+            m = json.load(gzip.open(p, "rt"))["messages"]
+            post("/v1/chat/completions", {"model": a.model, "messages": m, "max_tokens": 60000,
+                                          "chat_template_kwargs": {"reasoning_effort": "xhigh"}})
+        except Exception:  # noqa: BLE001
+            pass
+    for p in others:
+        threading.Thread(target=filler, args=(p,), daemon=True).start()
+    import time
+    time.sleep(a.filler_ramp)
 if a.selfcheck_tokens:
     out = post("/v1/completions", {"model": a.model, "prompt": p_ids, "max_tokens": a.selfcheck_tokens, "temperature": 0,
                                    "logprobs": 0, "return_tokens_as_token_ids": True, "ignore_eos": False})

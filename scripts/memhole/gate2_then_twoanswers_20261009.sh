@@ -3,7 +3,8 @@
 # (a)'s lengthening grows with length (A/E 1.16 at 24-48k, 1.45-1.47 above 48k), i.e. it sits where eviction happens.
 # Decode/prefill self-consistency past the eviction point: greedy 40k tokens then teacher-forced prompt_logprobs of the
 # same ids, per position bucket. Servers: A full attention MTP-2 (baseline mismatch level), D W16k/K8k MTP-2, Dn W16k/K8k
-# without MTP. Then the two-answers eval120 arm (replaces twoanswers_queue_20261009.sh's wait).
+# without MTP (q=1 single stream takes the 3D kernel; MTP verify q=3 takes 2D, so SD vs SDn also changes the kernel).
+# SA and SD also run a loaded pass (15 filler streams + probe = max-num-seqs 16) for block reuse / mixed batches. Then the two-answers eval120 arm (replaces twoanswers_queue_20261009.sh's wait).
 set -u
 D0=/home/ubuntu/arc2026-staged/direct_gh200_20261002; M=/home/ubuntu/arc2026-staged/memhole; SCHED=/home/ubuntu/GH200_SCHEDULE.md
 A=/lambda/nfs/east-3/arc2026-drm; V=$A/models/memhole; NV=$A/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4
@@ -24,17 +25,19 @@ serve() {  # $1 model dir, $2 head K, $3 spec config ("" = none)
 while pgrep -f "memhole_queue3_20261009.sh" >/dev/null; do sleep 60; done
 (
   flock 9
-  echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START rswa gate 2 (decode/prefill self-consistency past eviction, 3 servers, ~45 min)" >> $SCHED
+  echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START rswa gate 2 (decode/prefill self-consistency past eviction, 3 servers, single-stream + loaded passes, ~1.5 h)" >> $SCHED
   MTP='{"method":"mtp","num_speculative_tokens":2}'
   for spec in "SA|$NV|0|$MTP" "SD|$V/nvfp4-rswa16384|8192|$MTP" "SDn|$V/nvfp4-rswa16384|8192|"; do
     IFS='|' read -r tag dir k sp <<< "$spec"
     if serve $dir $k "$sp"; then
       timeout 3600 python3 $M/rswa_exactness.py --trace $TR --out $G --tag $tag --selfcheck-tokens 40000 >> $G/gate2.log 2>&1
+      # loaded pass (lab: block reuse/batch mixing only happen under concurrency): probe beside 15 filler streams (server max-num-seqs 16)
+      [ "$tag" != SDn ] && timeout 5400 python3 $M/rswa_exactness.py --trace $TR --out $G --tag ${tag}L --selfcheck-tokens 40000 --fillers 15 >> $G/gate2.log 2>&1
       sudo -n docker logs memhole > $G/server_$tag.log 2>&1
     else echo "serve failed $tag" >> $G/gate2.log; sudo -n docker logs memhole > $G/server_$tag.log 2>&1; fi
     sudo -n docker rm -f memhole >/dev/null 2>&1
   done
-  python3 $M/rswa_exactness.py --out $G --selfcheck-compare SA SD SDn > $G/compare_self.txt 2>&1
+  python3 $M/rswa_exactness.py --out $G --selfcheck-compare SA SAL SD SDL SDn > $G/compare_self.txt 2>&1
   echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: FINISH rswa gate 2 ($G/compare_self.txt)" >> $SCHED
   echo GATE2_DONE >> $G/gate2.log
 ) 9>/home/ubuntu/gh200_gpu.lock
