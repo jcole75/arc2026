@@ -47,13 +47,17 @@ SETTINGS = '''# Full run after the quota reset (configs revised 18:15 CT after t
 BENCH = {
     "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
     "wheel_dataset": "jcole75/vllm0300-cu130-py312-wheelhouse",
-    "budget_hours": 6.0,
+    "budget_hours": 8.8,
     "max_tokens": 102400,
     "configs": [
         # GH200 10-09: W40k/K0 does not lengthen attempts (paired 0.983 vs full attention, 159/172 outputs; W16k/K8k 1.43x),
         # so W40k is the L4 candidate. Its benefit appears only once full-attention streams are deep: 150 min each.
-        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 150},
+        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 150, "prefix_caching": True},
         {"name": "memhole_w40k_k0_n32", "backend": "TRITON_ATTN", "window": 40960, "head": 0, "n": 32, "minutes": 150},
+        # ARC-3's hierarchical KV cache idea: vLLM 0.30 native CPU tier (hybrid models need prefix caching). It cannot
+        # raise running streams (decode needs KV on GPU) but turns preemption recompute (prompt + 60k generated) into reloads.
+        {"name": "full_default_n32_offload32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 150,
+         "prefix_caching": True, "offload_gb": 32, "only_if_ram_gb": 80},
     ],
 }
 '''
@@ -100,8 +104,10 @@ p2p = subprocess.run([sys.executable, "-c", "import torch, json; n=torch.cuda.de
 P2P = json.loads(p2p.stdout.strip().splitlines()[-1]) if p2p.returncode == 0 else None
 ALL_P2P = bool(P2P) and all(all(row) for row in P2P)
 gpus = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True).stdout
+MEMINFO = {l.split(":")[0]: int(l.split()[1]) // (1024 * 1024) for l in Path("/proc/meminfo").read_text().splitlines()
+           if l.split(":")[0] in ("MemTotal", "MemAvailable")}  # GiB
 (WORK / "environment.json").write_text(json.dumps({"model_root": str(model_root), "wheels": len(wheels), "p2p": P2P,
-                                                   "p2p_error": p2p.stderr[-1500:], "gpus": gpus}, indent=1))
+                                                   "p2p_error": p2p.stderr[-1500:], "gpus": gpus, "meminfo_gib": MEMINFO}, indent=1))
 print("model", model_root, "| wheels", len(wheels), "| P2P", P2P, "| setup s", round(time.time() - T0))
 '''
 
@@ -166,8 +172,10 @@ def start(cfg, log):
            "--max-num-seqs", str(cfg["n"]), "--max-num-batched-tokens", "8192", "--kv-cache-memory-bytes", "11811160064",
            "--kv-cache-dtype", "auto", "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests",
            "--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": 2}),
-           "--no-enable-prefix-caching",  # R-SWA arms run without prefix caching; single-turn load shares no prefixes anyway
+           ("--enable-prefix-caching" if cfg.get("prefix_caching") else "--no-enable-prefix-caching"),  # R-SWA arms run without it
            "--attention-config", json.dumps({"use_trtllm_attention": False})]
+    if cfg.get("offload_gb"):
+        cmd += ["--kv-offloading-size", str(cfg["offload_gb"]), "--kv-offloading-backend", "native"]
     if not cfg.get("custom_allreduce"):
         cmd.append("--disable-custom-all-reduce")
     if cfg["backend"]:
@@ -247,7 +255,9 @@ def run_config(cfg):
                                                   max(1, sum(1 for s in good if 60*a <= s["t"] <= 60*b)), 1) for a, b in wins if b <= cfg["minutes"] + 1},
                max_waiting=max((s.get("num_requests_waiting", 0) for s in good), default=None),
                max_kv=max((s.get("kv_cache_usage_perc", 0) for s in good), default=None),
-               preemptions=final.get("num_preemptions_total"), generated_total=final.get("generation_tokens_total"))
+               preemptions=final.get("num_preemptions_total"), generated_total=final.get("generation_tokens_total"),
+               prompt_tokens_total=final.get("prompt_tokens_total"),  # includes recompute after preemption
+               prompt_tokens_of_started=sum(len(build_prompt(CH[t], j)) // 2 for t, j in ITEMS[:nxt[0]]) if False else None)
     (out / "samples.jsonl").write_text("\n".join(json.dumps(s) for s in samples))
     (out / "completed.jsonl").write_text("\n".join(json.dumps(d) for d in done))
     (out / "result.json").write_text(json.dumps(rec, indent=1))
@@ -255,6 +265,8 @@ def run_config(cfg):
 
 RESULTS = []
 for cfg in BENCH["configs"]:
+    if cfg.get("only_if_ram_gb") and MEMINFO.get("MemAvailable", 0) < cfg["only_if_ram_gb"]:
+        print("skip", cfg["name"], "(host RAM", MEMINFO, ")"); continue
     if cfg.get("only_if_p2p") and not ALL_P2P:
         print("skip", cfg["name"], "(no full P2P)"); continue
     spent = (time.time() - T0) / 3600
