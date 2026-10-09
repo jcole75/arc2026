@@ -70,6 +70,11 @@ RULE_REQUEST = ("After the output grid, write a line 'Rule:' followed by a short
 RULE_HINT = ("A solver who studied this puzzle described the transformation as follows. It may contain mistakes, so check "
              "it against the training examples before using it.\nRule: {rule}\n\n")
 
+SECOND_GUESS = ("Suppose your answer above is wrong. Re-examine the training examples and find a different "
+                "interpretation of the transformation that is also consistent with all of them (for example one "
+                "you considered and rejected). Apply that alternative to the test input and give a second output "
+                "grid that differs from your first answer. Be brief. End with only the grid.")
+
 
 def with_before_response(prompt, text):
     return prompt.replace("Your response:", text + "Your response:") if "Your response:" in prompt else prompt + "\n\n" + text
@@ -210,6 +215,11 @@ def main():
     ap.add_argument("--context-tokens", type=int, default=262144, help="server max-model-len (chained requests must fit)")
     ap.add_argument("--chain-max-tokens", type=int, default=131072,
                     help="cap for chained follow-up requests, whose ~90k-token history counts against the server context")
+    ap.add_argument("--second-guess", action="store_true",
+                    help="after each answered output (finish=stop), ask in the same conversation for a different "
+                         "interpretation and put that grid in attempt_2 (eval120 replay: 10 new solves of 97 wrong, "
+                         "~130k follow-up tokens per new solve); requires --attempts 1")
+    ap.add_argument("--second-guess-max-tokens", type=int, default=16384)
     ap.add_argument("--rule-transfer", action="store_true",
                     help="multi-input tasks: the first request also asks for a short written rule; each further test input "
                          "gets a fresh request with that rule as a hint (no reasoning history)")
@@ -219,6 +229,8 @@ def main():
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
+    if args.second_guess and args.attempts != 1:
+        ap.error("--second-guess fills attempt_2 and needs --attempts 1")
     global GRID_FORMAT, EXTRA_INSTRUCTION
     GRID_FORMAT = args.grid_format
     EXTRA_INSTRUCTION = args.extra_instruction
@@ -256,6 +268,47 @@ def main():
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=86400) as r:
             return json.load(r)
+
+    def second_guess(t, j, a, history, first, hist_tokens):
+        """Same-conversation follow-up asking for a different interpretation; its grid fills attempt_{a + 2}."""
+        if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+            return
+        max_tokens = args.second_guess_max_tokens
+        if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
+            remaining = args.hard_deadline_seconds - (time.time() - t0)
+            max_tokens = min(max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
+        max_tokens = min(max_tokens, args.context_tokens - hist_tokens - len(SECOND_GUESS) // 2 - 2048)
+        if max_tokens < 2048:
+            return
+        msgs = history + [{"role": "user", "content": SECOND_GUESS}]
+        body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
+                "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
+                "seed": args.seed_base + a + 500}
+        rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens}
+        started = time.time(); grid = None
+        try:
+            resp = post(body); c = resp["choices"][0]
+            content = c["message"].get("content") or ""
+            reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+            grid = parse_grid(content)
+            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                       same_as_first=(grid == first), reasoning_chars=len(reasoning))
+            if args.save_traces:
+                (out / "traces").mkdir(exist_ok=True)
+                with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}_sg.json.gz", "wt") as fh:
+                    json.dump({"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "messages": msgs,
+                               "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
+        except Exception as e:  # noqa: BLE001
+            rec.update(error=repr(e)[:300])
+        rec["seconds"] = round(time.time() - started, 1)
+        with lock:
+            key = f"attempt_{a + 2}"
+            if grid is not None and grid != first and sub[t][j].get(key) in (None, [[0]]):  # [[0]] = placeholder
+                sub[t][j][key] = grid
+            (out / "submission.json").write_text(json.dumps(sub))
+            with open(out / "records.jsonl", "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+            print(json.dumps(rec), flush=True)
 
     def run_chain(t, idxs, a):
         """One output per request; requests after the first carry the earlier turns (reasoning + answer) as history."""
@@ -331,6 +384,8 @@ def main():
                 with open(out / "records.jsonl", "a") as fh:
                     fh.write(json.dumps(rec) + "\n")
                 print(json.dumps(rec), flush=True)
+            if args.second_guess and messages:  # history is kept only for a stopped turn with a grid
+                second_guess(t, j, a, messages, grid, hist_tokens)
 
     def run(job):
         t, j, a = job
@@ -374,8 +429,9 @@ def main():
             else:
                 grid = parse_grid(content)
                 parsed = grid is not None
+            reasoning_text = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
             rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=parsed,
-                       reasoning_chars=len(c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""))
+                       reasoning_chars=len(reasoning_text))
             if args.top_logprobs:
                 rec["conf"] = deepconf_summary(c.get("logprobs"))
             if args.save_traces:
@@ -400,6 +456,10 @@ def main():
             with open(out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
             print(json.dumps(rec), flush=True)
+        if args.second_guess and not isinstance(j, tuple) and grid is not None and rec.get("finish") == "stop":
+            u = rec.get("usage") or {}
+            history = body["messages"] + [{"role": "assistant", "content": content, "reasoning_content": reasoning_text}]
+            second_guess(t, j, a, history, grid, (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0))
 
     with ThreadPoolExecutor(args.concurrency) as ex:
         list(ex.map(run, jobs))
