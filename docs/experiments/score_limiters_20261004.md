@@ -534,3 +534,16 @@ Run it if solves per token is within ~30% of full attention.
 - Two-seed mean: **8 new solves per ~1.31M follow-up tokens ≈ 164k per new solve**: about equal to first attempts on
   the middle third of tasks (159k) and better than the largest third (264k, the ones Kaggle does not reach). Smaller
   than the first run suggested; still positive for the 10-09 submission. 6 outputs are fixed reliably, 4 were luck.
+
+## 2026-10-09 09:05 CT — CORRECTION to gates 1 and 2 (lab)
+
+- R-SWA protects each request's whole prompt (prefix lens = prompt_len). Every teacher-forced re-score in
+  rswa_exactness.py sends prompt + reasoning/generated ids as the *prompt*, so it is **full attention by construction**.
+  - Gate 1 "A vs B / A12 vs D prefill bit-identical": full attention vs full attention. Only gate 1's greedy-decode
+    probe tested the R-SWA path, and with nothing hidden (4096 tokens < head+window): that part stands.
+  - Gate 2 "SD decode/prefill disagree after 24k": R-SWA decode vs full-attention scoring of the same tokens, which
+    must diverge once tokens are hidden. **Not evidence of a bug.** Withdrawn.
+- Fix (lab's `scripts/lab/patch_rswa_prefix_max.py`, test-only): ARC_RSWA_PREFIX_MAX=N clamps the protected prefix to
+  min(prompt_len, N) in both the KV manager and the Triton mask. Gate 2b (SDc: W16k/K8k, MTP-2, N=13,992 = this
+  trace's prompt) queued after the two-answers arm; the lab runs the same check on the 3090 (int8/ALIGN16).
+- Open question unchanged: is arm (a)'s 1.45x lengthening an eviction bug or the model's response to the hidden middle.
