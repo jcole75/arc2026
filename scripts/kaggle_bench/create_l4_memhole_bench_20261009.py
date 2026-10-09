@@ -10,7 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC_NB = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-v030-20261009.ipynb"
-OUT = ROOT / "notebooks/arc2026-l4-memhole-concurrency-bench-20261009.ipynb"
+import sys
+SHORT = "--short" in sys.argv
+OUT = ROOT / ("notebooks/arc2026-l4-memhole-concurrency-bench-short-20261009.ipynb" if SHORT else "notebooks/arc2026-l4-memhole-concurrency-bench-20261009.ipynb")
 src_nb = json.loads(SRC_NB.read_text())
 template = next("".join(c["source"]).split("\n", 1)[1] for c in src_nb["cells"]
                 if "".join(c["source"]).startswith("%%writefile") and "arcprize_system_prompt.txt" in "".join(c["source"]).split("\n", 1)[0])
@@ -23,6 +25,21 @@ def code(s):
 def md(s):
     return {"cell_type": "markdown", "metadata": {}, "source": s.splitlines(keepends=True)}
 
+SETTINGS_SHORT = '''# Short run on the week's leftover quota (~2 h, shared with ARC-3): P2P / custom all-reduce, and whether the
+# memory hole starts under TP4. The full concurrency bench runs after the 00:00 UTC quota reset.
+BENCH = {
+    "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
+    "wheel_dataset": "jcole75/vllm0300-cu130-py312-wheelhouse",
+    "budget_hours": 2.0,
+    "max_tokens": 102400,
+    "configs": [
+        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 30},
+        {"name": "full_default_n32_custom_allreduce", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 30,
+         "custom_allreduce": True, "only_if_p2p": True},
+        {"name": "memhole_w16k_k8k_n32", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 32, "minutes": 25},
+    ],
+}
+'''
 SETTINGS = '''# Benchmark settings. Configs run in this order until the budget is used.
 BENCH = {
     "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
@@ -255,7 +272,7 @@ cells = [
        "notebook, plus the memory-hole patches (env-gated, inline below). Each config keeps N xhigh requests in flight on "
        "ARC-AGI-2 public eval prompts and samples vLLM /metrics every 30 s. Output: generated tokens/s per 10-minute window, "
        "running/waiting requests, KV use, preemptions. No answers are scored.\n"),
-    code(SETTINGS),
+    code(SETTINGS_SHORT if SHORT else SETTINGS),
     code("%%writefile arcprize_system_prompt.txt\n" + template),
     code("%%writefile patch_vllm030.py\n" + patch1),
     code("%%writefile patch_rswa_head.py\n" + patch2),
