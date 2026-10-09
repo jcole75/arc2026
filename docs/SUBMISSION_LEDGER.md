@@ -21,6 +21,7 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 | 2026-10-07 00:02:12 UTC (19:02 CT) | **36.94** (best; queued ~14 h before running) | `nvarc-orig4b-direct-first-fp32ssm-v030` v1: 10-06 direct-first notebook with the model's default fp32 SSM state (drop `--mamba-ssm-cache-dtype float16`) | holdout30: fp16 made paired attempts 9% longer (CI 3–15%) and solved 20 vs 24/21 | canary 2026-10-06 13:26 CT: all 8 checks passed; KV pool 1,284,960 tokens vs 1,314,752 with fp16 (−2.3%) |
 | 2026-10-08 01:03 UTC (20:03 CT) | error (Kaggle queue; did not count against the daily slot) | same `nvarc-orig4b-direct-first-fp32ssm-v030` v1 (hedge while the 10-07 entry sat in Kaggle's queue) | replicate of 36.94: measures rerun noise | submitted in the new daily slot after 19:00 CT |
 | 2026-10-08 16:43 UTC (11:43 CT) | 36.94 (= the fp32-SSM notebook) | `nvarc-orig4b-direct-chain-v030` v1: fp32-SSM notebook (36.94) + chained multi-input prompts (`--chain-tests`), prefix caching on, 100k completion cap | holdout30 chain: 20 vs 21 with 29% fewer tokens; eval120 chain: 64 vs 61 solves with 9.29M vs 11.86M tokens, +34% solves per token (95% CI 1.07–1.68) | canary 10-08 ~09:40–10:04 CT: all 8 checks passed; 2 chained follow-ups, 0 errors; prefix caching on; KV pool 1,263,057 (−1.7%) |
+| 2026-10-09 08:57 UTC (03:58 CT) | pending | `nvarc-orig4b-direct-chain-sg-v030` v1: chain notebook (36.94) + `--second-guess`: after each answered output one same-conversation follow-up (16k cap) asks for a different interpretation and grid, which fills attempt 2 ahead of NVARC; direct_attempts 1 | eval120 replay of the chain conversations on the vLLM 0.30 build: 10 new solves of 97 wrong first answers, 1.30M follow-up tokens = 130k per new solve (95% CI 80-275k) vs 264k per solve for first attempts on the largest third of tasks | canary 10-09 03:16-03:56 CT: all 8 checks passed; 5 first answers + 5 follow-ups parsed, all distinct; final submission carries all 5 second answers; prefix cache hit 42.7% |
 
 ## Policy
 
@@ -29,3 +30,4 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - Visible L4x4 runs: at most 2 hours per day; canaries use trimmed visible phases.
 - Record for every submission: notebook/version, settings diff vs previous, holdout30 evidence, runtime
   (watcher), public score, and what was learned.
+
