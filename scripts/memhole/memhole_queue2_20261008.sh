@@ -59,5 +59,5 @@ arm $NV 0 direct_xhigh_a1_eval120_vllm030_default_full_gh200_20261008 0
 ATTN_FLAG="--attention-backend TRITON_ATTN"
 arm $NV 0 direct_xhigh_a1_eval120_vllm030_triton_full_gh200_20261008 0
 arm $V/nvfp4-rswa24576 0 direct_xhigh_a1_eval120_memhole_w24k_k0_gh200_20261008 0
-arm $V/nvfp4-rswa32768 8192 direct_xhigh_a1_eval120_memhole_w32k_k8k_gh200_20261008 0
+arm $V/nvfp4-rswa40960 0 direct_xhigh_a1_eval120_memhole_w40k_k0_gh200_20261008 0
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: FINISH memhole queue" >> $SCHED
