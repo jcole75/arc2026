@@ -547,3 +547,19 @@ Run it if solves per token is within ~30% of full attention.
   min(prompt_len, N) in both the KV manager and the Triton mask. Gate 2b (SDc: W16k/K8k, MTP-2, N=13,992 = this
   trace's prompt) queued after the two-answers arm; the lab runs the same check on the 3090 (int8/ALIGN16).
 - Open question unchanged: is arm (a)'s 1.45x lengthening an eviction bug or the model's response to the hidden middle.
+
+## 2026-10-09 12:30 CT — gate 2b: R-SWA is self-consistent; two-answers closed
+
+- **Gate 2b** (SDc: W16k/K8k, MTP-2, ARC_RSWA_PREFIX_MAX=13,992 so the re-score masks as the decode did): decode vs
+  clamped prefill past eviction = full-attention noise: 24–32k mean |d| 0.0122 (SA 0.0107), 2 tokens > 0.5 (SA 2);
+  32–40k 0.0174 (SA 0.0206), 3 (SA 4). Same generated tokens as SD; the clamp was active (SD's unclamped re-score sum
+  −789.7 vs SDc −764.8). **The R-SWA decode path is consistent with an independently masked prefill: no eviction bug
+  on the GH200.** Arm (a)'s 1.43x is the model's response to the hidden middle (bf16, NVFP4). The 3090 selfcheck
+  (int8, ALIGN16) is running in the lab; its W16k/K8k length ratio was 1.07 [0.89, 1.29] on 24 items.
+- Consequence: the memory hole pays only if concurrency gains exceed the lengthening at equal accuracy. W16k/K8k:
+  1.43x tokens, 56 vs 61 solves. Larger windows (lab: W40k/K0 best on the 3090) should lengthen less; the held
+  W40k arm is now a fair measurement.
+- **Two hypotheses up front (`--two-answers`), eval120, chain, 0.29 build:** attempt 1 **47**/172 (chain3 64), Answer 2
+  adds 3 → 50 pass@2 at 9.22M tokens (184k per solve) vs chain3 + second-guess 74 (64 + 10) at 10.59M (143k per solve).
+  Parsing checked: 166/167 responses labelled both answers; the gold grid appears anywhere in only 50 responses.
+  Asking for two hypotheses before committing hurts the first answer. **Closed**; the post-hoc follow-up stays.
