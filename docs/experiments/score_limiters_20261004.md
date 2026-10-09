@@ -468,3 +468,6 @@ Run it if solves per token is within ~30% of full attention.
   like fp16 SSM. **This matters for Kaggle too (our notebook runs vLLM 0.30, default backend).** GH200 queue v2 runs controls
   first: (d) full attention 0.30 + TRITON_ATTN, (e) full attention 0.30 + default backend (the Kaggle build), then W24k/K0 and
   W32k/K8k.
+- 19:20 — **Arm (a) W16k/K8k final:** 56/172 vs 61 (paired −5, task-bootstrap 95% CI −20…+9); **17.12M vs 11.86M tokens, 306k vs 194k
+  per solve**; 5 prompt-overflow errors, 4 capped; KV max 69.2% / mean 51.8% at 14 mean running. Whether the +44% tokens is the
+  window or vLLM 0.30 is decided by arm (e) (0.30 default backend, full attention; started 19:13).
