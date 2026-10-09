@@ -563,3 +563,18 @@ Run it if solves per token is within ~30% of full attention.
   adds 3 → 50 pass@2 at 9.22M tokens (184k per solve) vs chain3 + second-guess 74 (64 + 10) at 10.59M (143k per solve).
   Parsing checked: 166/167 responses labelled both answers; the gold grid appears anywhere in only 50 responses.
   Asking for two hypotheses before committing hurts the first answer. **Closed**; the post-hoc follow-up stays.
+
+## 2026-10-09 14:45 CT — Kaggle L4x4 short bench (production server flags, 32 xhigh requests in flight)
+
+- `jcole75/l4-memhole-concurrency-bench` v1 (12:50–14:40 CT, 1.81 h). **P2P is available** on Kaggle's 4x L4 (all
+  pairs). tok/s per 10-min window, mean running:
+  - full attention, default backend (= submission): 391 / 520 / 464; running 27 / 32 / 30; max KV 99.8%, up to 27
+    waiting, 5 preemptions.
+  - same with custom all-reduce on: 413 / 511 / 467 — **no gain; closed.**
+  - memory hole W16k/K8k (Triton), 25 min: 362 / 476; KV 99.4% — too short to evict (eviction starts after 24k
+    generated), so it behaves like full attention here.
+- **The submission's server config fills the real KV pool by ~24k generated per stream at 32 in flight** (~0.9–1.0M
+  live tokens vs the reported 1,263,057). Late in a hidden run (attempts 60–100k deep) only ~10–15 streams can be
+  running; the rest wait or are preempted. This is the regime the memory hole targets.
+- Full bench after the 00:00 UTC quota reset, rebuilt: 90 min full vs 90 min W16k/K8k at 32 in flight, plus full
+  attention at 20 in flight (less preemption) for 75 min.
