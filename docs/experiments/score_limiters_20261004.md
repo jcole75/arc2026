@@ -485,3 +485,13 @@ Run it if solves per token is within ~30% of full attention.
 - Implemented `--second-guess` / `--second-guess-max-tokens` (default 16384) in `scripts/direct_arm.py` (chain and single paths; fills attempt_2 only when it differs and the slot is empty or [[0]]; chain history excludes the follow-up). Mock-server test passed.
 - **Arm (e), vLLM 0.30 default backend, full attention (the Kaggle build):** 61/172 vs 61/172 on 0.29, 11.98M vs 11.86M tokens, paired token ratio 1.010 (95% CI 0.966–1.060). **The 0.30 build is not slower.** The 1.44× longer attempts in the W16k/K8k memory-hole arm come from the memory-hole configuration (Triton backend or the window); arm (d), Triton full attention, separates the two. No version sweep needed for attempt length.
 - Chain notebook (10-08 16:43 UTC) scored 36.94, equal to the fp32-SSM notebook.
+
+## 2026-10-09 06:00 CT — arm (d): Triton full attention is normal length; submission
+
+- **Arm (d)** (vLLM 0.30 + patches, TRITON_ATTN, no rswa_window, full attention), stopped by hand at 89/172 outputs:
+  paired token ratio vs 0.29 **1.036 (95% CI 0.962–1.110)**; arm (e) on the same 89 outputs 1.038. (Its "−23 solves"
+  counts the 83 unfinished outputs as unsolved; ignore.) <30k bucket 1.48 on n=12 (arm e: 1.34 on n=13): small-n.
+  **The 1.4–1.5x lengthening of the memory-hole arm is in the R-SWA path**, not vLLM 0.30 or Triton. Exactness gate
+  (A full / B W262k K0 / C eager / A12 vs D W16k-K8k) started 05:55 CT; window arms held until it is reviewed.
+- **Submitted** the second-guess notebook 2026-10-09 08:57 UTC (03:58 CT) in the unused 10-09 UTC slot; canary
+  03:16–03:56 CT passed all 8 checks (5 + 5 follow-ups, all distinct, all in the final submission; prefix cache 42.7%).
