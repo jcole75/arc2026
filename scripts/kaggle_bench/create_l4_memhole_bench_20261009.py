@@ -256,8 +256,7 @@ def run_config(cfg):
                max_waiting=max((s.get("num_requests_waiting", 0) for s in good), default=None),
                max_kv=max((s.get("kv_cache_usage_perc", 0) for s in good), default=None),
                preemptions=final.get("num_preemptions_total"), generated_total=final.get("generation_tokens_total"),
-               prompt_tokens_total=final.get("prompt_tokens_total"),  # includes recompute after preemption
-               prompt_tokens_of_started=sum(len(build_prompt(CH[t], j)) // 2 for t, j in ITEMS[:nxt[0]]) if False else None)
+               prompt_tokens_total=final.get("prompt_tokens_total"))  # includes recompute after preemption
     (out / "samples.jsonl").write_text("\n".join(json.dumps(s) for s in samples))
     (out / "completed.jsonl").write_text("\n".join(json.dumps(d) for d in done))
     (out / "result.json").write_text(json.dumps(rec, indent=1))
