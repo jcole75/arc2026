@@ -525,3 +525,12 @@ Run it if solves per token is within ~30% of full attention.
 - Sent to the lab session with candidates (block rounding vs exact-W mask; block reuse after eviction; chunked
   prefill eviction) and a request for the same selfcheck on the 3090 config. W24k/W40k arms stay held.
 - GH200 now: two-answers eval120 arm (started 08:36 CT).
+
+## 2026-10-09 08:50 CT — second-guess replicate (seed 2000)
+
+- Same 167 chain conversations, same prompt and 16k cap, Kaggle build (0.30 default backend): 161 asked, 133 parsed,
+  0 equal to the first answer, 27 at the cap; **6 new solves** (136b0064/0, 247ef758/1, 291dc1e1/0, 53fb4810/0,
+  9385bd28/0, dd6b8c4b/0), all among seed 1000's 10; 1.32M tokens = 220k per new solve.
+- Two-seed mean: **8 new solves per ~1.31M follow-up tokens ≈ 164k per new solve**: about equal to first attempts on
+  the middle third of tasks (159k) and better than the largest third (264k, the ones Kaggle does not reach). Smaller
+  than the first run suggested; still positive for the 10-09 submission. 6 outputs are fixed reliably, 4 were luck.
