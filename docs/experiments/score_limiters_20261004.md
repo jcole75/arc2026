@@ -582,3 +582,12 @@ Run it if solves per token is within ~30% of full attention.
   decode, clamped re-score: W16k/K8k 0.0115 / 0.0114 mean |d| at 24–32k / 32–40k vs full 0.0135 / 0.0209; greedy
   looped there too). Kernel and eviction cleared on both machines; the W16k/K8k length gap (3090 ~1.0x on 24 items,
   GH200 1.43x on 167) is model/quantization/noise.
+
+## 2026-10-09 18:15 CT — W40k/K0 arm (GH200): no lengthening
+
+- W40k/K0 (0.30 + patches, Triton, MTP-2, c16, eval120 attempt 1), stopped at 18:10 CT for ARC-3 with 159/172 outputs
+  done (13 unfinished). Paired token ratio vs arm (e) **0.983** (vs base 0.996). By full-attention reference length:
+  <48k 1.17 (n=40; W16k/K8k 1.16), 48–80k **0.99** (W16k/K8k 1.45), >80k **0.94** (W16k/K8k 1.46). Solves on the
+  same outputs 57 vs 60 (noise). No KV waiting or preemption at 16 streams.
+- Matches the 3090 (W40k/K0 median 0.87). **W40k/K0 is the L4 candidate**: ~45k KV per request vs 60–100k with full
+  attention at depth, no length penalty. The full L4 bench tonight is now full vs W40k/K0 at 32 in flight, 150 min each.

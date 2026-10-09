@@ -40,19 +40,20 @@ BENCH = {
     ],
 }
 '''
-SETTINGS = '''# Full run after the quota reset. The short run (10-09) showed the production config fills the real KV pool (~0.95M
+SETTINGS = '''# Full run after the quota reset (configs revised 18:15 CT after the GH200 W40k arm). The short run (10-09) showed the production config fills the real KV pool (~0.95M
 # tokens, not the reported 1.26M) by ~24k generated per stream at 32 in flight, with up to 27 waiting; custom
 # all-reduce gained nothing (P2P is available). So: longer runs at depth, where eviction (memory hole) and KV pressure
 # (full attention) diverge, plus a lower-concurrency full-attention control.
 BENCH = {
     "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
     "wheel_dataset": "jcole75/vllm0300-cu130-py312-wheelhouse",
-    "budget_hours": 5.6,
+    "budget_hours": 6.0,
     "max_tokens": 102400,
     "configs": [
-        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 90},
-        {"name": "memhole_w16k_k8k_n32", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 32, "minutes": 90},
-        {"name": "full_default_n20", "backend": None, "window": None, "head": 0, "n": 20, "minutes": 75},
+        # GH200 10-09: W40k/K0 does not lengthen attempts (paired 0.983 vs full attention, 159/172 outputs; W16k/K8k 1.43x),
+        # so W40k is the L4 candidate. Its benefit appears only once full-attention streams are deep: 150 min each.
+        {"name": "full_default_n32", "backend": None, "window": None, "head": 0, "n": 32, "minutes": 150},
+        {"name": "memhole_w40k_k0_n32", "backend": "TRITON_ATTN", "window": 40960, "head": 0, "n": 32, "minutes": 150},
     ],
 }
 '''
@@ -239,7 +240,7 @@ def run_config(cfg):
         if len(w) < 2:
             return None
         return round((w[-1]["generation_tokens_total"] - w[0]["generation_tokens_total"]) / (w[-1]["t"] - w[0]["t"]), 1)
-    wins = [(a, a + 10) for a in range(0, 90, 10)]
+    wins = [(a, a + 10) for a in range(0, 150, 10)]
     rec.update(load_minutes=cfg["minutes"], completed=len(done), started=nxt[0],
                tok_per_s={f"{a}-{b}min": window(a, b) for a, b in wins if b <= cfg["minutes"] + 1},
                mean_running={f"{a}-{b}min": round(sum(s.get("num_requests_running", 0) for s in good if 60*a <= s["t"] <= 60*b) /
