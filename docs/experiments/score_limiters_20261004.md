@@ -471,3 +471,9 @@ Run it if solves per token is within ~30% of full attention.
 - 19:20 — **Arm (a) W16k/K8k final:** 56/172 vs 61 (paired −5, task-bootstrap 95% CI −20…+9); **17.12M vs 11.86M tokens, 306k vs 194k
   per solve**; 5 prompt-overflow errors, 4 capped; KV max 69.2% / mean 51.8% at 14 mean running. Whether the +44% tokens is the
   window or vLLM 0.30 is decided by arm (e) (0.30 default backend, full attention; started 19:13).
+
+## 2026-10-08 19:50 CT — second answer per output (user: not 2 separate draws)
+
+- **Mining the trace for free candidates fails.** In wrong attempt-1 traces, the gold grid appears among the reasoning's drafted grids in 1/76 (eval90, 0.29 model sampling) and 0/103 (chain eval120). Parser check: gold is found drafted in 19/41 and 23/64 correct traces (~40% recall), so the true rate is still ~2/76. When the 27B is wrong it had the wrong rule throughout; the alternative grids in its thinking are drafts of the same rule. Tagging candidates in the trace would not help unless the model is made to compute a different rule.
+- **Bar to beat:** an independent 2nd draw adds 16/122 (eval90) + 1/50 (holdout30) new solves for 11.75M tokens = ~690k tokens per new solve (first attempts on unreached outputs: ~145k per solve with chaining).
+- **Running:** `scripts/second_guess/replay_second_guess.py` replays the 167 chain eval120 attempt-1 conversations (reasoning kept) with a follow-up asking for a different interpretation and a different grid, capped at 16k, on the 0.30 Kaggle-build server (sharing arm (e)'s server, 4 requests). Scored by `score_second_guess.py`. Run dir `runs/second_guess_alt16k_chain3_eval120_vllm030_gh200_20261008`.
