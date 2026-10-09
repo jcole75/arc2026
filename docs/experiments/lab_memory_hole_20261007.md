@@ -186,3 +186,14 @@ W32k+K8k vs W40k+K0: both 9, 1 vs 5 discordant (p ≈ 0.2). At both budgets the 
 extra visible budget. W40k+K0 vs full: 5 vs 4. **Conclusion on the 3090 panel: accuracy depends on the visible budget
 (16k < 24k ≈ 40k ≈ full), not on keeping the start of the reasoning.** The W64k/K8k arm was stopped at 3/24: three streams
 over-subscribe the 3090 pool (~prompt + 74k per request) and it is near-full-attention on this panel.
+
+## GH200 arm (a) final: W16k/K8k on all 120 eval tasks (ARC-2 main session, Oct 8 evening)
+| arm | solved | tokens | tokens per solve |
+|---|---:|---:|---:|
+| W16k/K8k, vLLM 0.30 + patches, TRITON_ATTN | 56/172 | 17.12M | 306k |
+| full attention, vLLM 0.29 (earlier baseline) | 61/172 | 11.86M | 194k |
+
+Paired −5 solves (task-bootstrap 95% CI −20…+9). 5 requests failed on prompt overflow (245,760 cap + long prompt > 262,144
+context) and 4 hit the cap. KV max 69.2%, mean 51.8% at a mean of 14 running. The +44% tokens is not attributable to the
+window yet (lengthening is uniform even below the visible budget). Arm (e), full attention on 0.30 default backend (Kaggle
+build), started 19:13, decides between the window and the 0.29 → 0.30 build.
