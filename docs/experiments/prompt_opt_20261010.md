@@ -173,3 +173,15 @@ Haiku runs as background subagents with default thinking. Tokens are generated t
 - **Early exit:** the final grid appears in the reasoning in only 37 of 161 answered traces, at a median of 92–94% of the way through. Stopping at its first appearance would save about 2% of reasoning.
 - **On the 27B, every lever that removes more than ~10% of tokens loses solves.** Its solves are spread over all reasoning lengths, its thinking ignores wording at xhigh, and it rarely settles on a grid early.
 - The only 27B change past −20% so far is the other thread's chain: 9.29M vs 11.86M tokens with 64 vs 61 solves (−21.7%), already submitted 10-08. This work confirms keeping the chain over a joint multi-input prompt. On the 27B, the second guess stays: it is the cheapest source of extra solves (130k tokens per solve vs 264k for first attempts on the largest third of tasks).
+- **Every known 27B token lever has now been measured:**
+
+  | Lever | Result |
+  |---|---|
+  | Budget forcing (vLLM `thinking_token_budget` 49k; 10-05) | 10/50 vs 24/50; more tokens per solve |
+  | DeepConf confidence abort (10-05) | No better than reasoning length at separating right from wrong; aborts cut successful runs too. Parked. |
+  | Concise prompt (10-04) | Token ratio 0.967 (CI 0.926–1.010) |
+  | `efficient` prompt (today) | Neutral |
+  | Attempt-1 caps; second-guess caps and gates (today, simulated) | Lose solves past about −10% |
+  | Memory-hole windows (10-07) | W32k loses solves; 40k is the floor |
+
+  The chain is the only one past −20%. Further 27B savings would have to change the model (training for shorter correct reasoning), not the prompt or the decoding loop.
