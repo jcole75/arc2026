@@ -156,3 +156,20 @@ Haiku runs as background subagents with default thinking. Tokens are generated t
   - On Codex and Haiku 5.5, dropping the second guess worked because `efficient` improved first answers. That doesn't happen on the 27B, so dropping its second guess would save about 12% of tokens and lose its +10 solves on 97 wrong outputs.
   - The >20% cut is met on Codex (−58%) and Haiku 5.5 (−26%), but **not on the 27B by prompt wording.** The 27B's largest token cut so far is still the chain itself (−22% vs no chain, already in production).
 - Not changing any notebook.
+
+### 27B: other token levers, simulated offline (17:30 CT)
+`scripts/promptopt/sim_27b_caps.py` uses chain3 (eval120, attempt 1, 167 outputs with records, 64 solves, 9.29M tokens) and the two second-guess replays of its conversations (seeds 1000 and 2000, 16k cap). A cap on a turn is exact for that turn: a turn that generated more than the cap is cut there and gets no answer.
+
+| Configuration | Solves (SG seed 1000 / 2000) | Tokens vs production |
+|---|---|---|
+| Production: attempt 1 uncapped, second guess 16k | 74 / 70 | — |
+| No second guess | 64 / 64 | −12.4% |
+| Second guess capped at 4k | 68 / 68 | −6.9% |
+| Attempt-1 cap 96k (≈ Kaggle's 100k) + second guess 8k | 69 / 68 | −8.8% |
+| Attempt-1 cap 80k + second guess 8k | 65 / 64 | −14.3% |
+| Attempt-1 cap 64k + second guess 8k | 59 / 59 | −22.6% |
+| Second guess only when the first turn ≤ 32k | 68 / 65 | −8.7% |
+
+- **Early exit:** the final grid appears in the reasoning in only 37 of 161 answered traces, at a median of 92–94% of the way through. Stopping at its first appearance would save about 2% of reasoning.
+- **On the 27B, every lever that removes more than ~10% of tokens loses solves.** Its solves are spread over all reasoning lengths, its thinking ignores wording at xhigh, and it rarely settles on a grid early.
+- The only 27B change past −20% so far is the other thread's chain: 9.29M vs 11.86M tokens with 64 vs 61 solves (−21.7%), already submitted 10-08. This work confirms keeping the chain over a joint multi-input prompt. On the 27B, the second guess stays: it is the cheapest source of extra solves (130k tokens per solve vs 264k for first attempts on the largest third of tasks).
