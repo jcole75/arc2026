@@ -687,3 +687,14 @@ per config, same prompt order. Per-10-min generated tok/s (mean running; preempt
   n / (0.0256 + 0.0011 n) → n=16 ~370 (+20%, KV ~85%), n=18 ~395 (+28%, KV ~96%), n=20 ~420 (KV ~107%, tier-dependent).
   Decision: n=16 + tier for 10-11 (safe, above the c32 tier/W40k averages); n=18 + tier is the next step if 10-11 runs
   clean (0 preemptions in the hidden run would show in the receipts).
+
+## 2026-10-10 09:30 CT — OPSD feedback screen, 3090 pass 1 (lab)
+
+- Replay of the 97 wrong first answers from the chain3 eval120 run with privileged feedback (which cells are wrong),
+  16k cap, W4A16 on the 3090: 21 histories did not fit 140k; of 76 answered, **19 fixed (25%)**; 49 hit the cap, and
+  19 of the 27 that finished were fixed (70%). 13.4k tokens per follow-up, 54k per new solve. 7 of the 19 overlap the
+  unguided second guess's 10 (seed 1000), so feedback adds ~12 at this cap.
+- Pass 2 at 65,536 on the 70 capped/errored items runs on the 3090 (~10 h); the GH200 replay (65k cap, queued after the
+  temperature arm) covers the 21 long histories.
+- Reading (Tufa's predictive law, arXiv 2605.30070): a large plain-vs-privileged gap predicts a self-distillation/RL
+  gain. This is a large gap. Fine-tuning stays deprioritized (user, 10-08) pending the full-cap numbers.
