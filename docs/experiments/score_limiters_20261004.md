@@ -611,3 +611,7 @@ spent. Rescored on the 159 outputs all three arms share (tokens = min(len, cap);
   W16k-K8k n26) decides.
 - Differs from the 3090 (where W16k/K8k at 102.4k lost ~1–2 extra cap-outs on 24 items): on the GH200 the
   lengthening is concentrated in 48–100k attempts, which is where the cap bites.
+- 23:35 CT, panel subset (lab's 24 smallest-task outputs, cap 102,400): full 49.9k mean / 15 solved / 0 cap-outs;
+  W16k/K8k 60.2k (1.075×) / 8 / 3; W40k 48.6k (0.965×) / 11 / 1. The GH200's 1.43× (uncapped) and 1.135× (capped)
+  on all 120 tasks come from the larger tasks (48–100k attempts); on small tasks the lengthening matches the 3090.
+  Item mix, not hardware. Panel solves are single-attempt n=24 noise beyond "W16k/K8k loses some".
