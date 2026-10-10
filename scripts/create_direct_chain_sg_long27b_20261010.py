@@ -34,6 +34,12 @@ sub(one(lambda s: s.startswith("%%writefile settings.py")),
 sub(one(lambda s: "SETTINGS = {'model_dataset'" in s),
     [("'run_id': 'nvarc_opencode_l4_readable_20260922_orig4b_direct_chain_sg'",
       "'run_id': 'nvarc_opencode_l4_readable_20260922_orig4b_direct_chain_sg_long27b'")])
+# the primary cell compares the resolved NVARC settings with a "repair specification" dict: update it to the fast-pass
+# values (the 10-04 fast-pass notebook's expected dict: 180 s per key, permute 1, TRAIN_AUG_COUNT 8 = 8 * permute)
+sub(one(lambda s: "expected_primary_settings = {" in s),
+    [("'MAX_SECONDS_PER_KEY': 1200, 'MAX_SECONDS_PER_GROUP': None", "'MAX_SECONDS_PER_KEY': 180, 'MAX_SECONDS_PER_GROUP': None"),
+     ("'TRAIN_AUG_PERMUTE_N': 4, 'TRAIN_AUG_EXACT_COUNT': None, 'TRAIN_AUG_COUNT': 32",
+      "'TRAIN_AUG_PERMUTE_N': 1, 'TRAIN_AUG_EXACT_COUNT': None, 'TRAIN_AUG_COUNT': 8")])
 # settings.py is checked against expected_runtime_hashes: swap in the hash of the edited body
 st_body = src(one(lambda s: s.startswith("%%writefile settings.py"))).split("\n", 1)[1]
 new_hash = hashlib.sha256(st_body.encode()).hexdigest()
