@@ -7,7 +7,7 @@ Only the follow-up is generated, so the cost measured here is the extra cost of 
 in the same conversation (on Kaggle the history would also be prefix-cached).
 usage: replay_second_guess.py TRACES_DIR OUT_DIR --base-url URL --model NAME [--max-tokens 16384]
 """
-import argparse, concurrent.futures as cf, glob, gzip, json, os, sys, threading, time, urllib.request
+import argparse, concurrent.futures as cf, glob, gzip, json, os, re, sys, threading, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.environ.get("DIRECT_ARM_DIR", os.path.dirname(os.path.abspath(__file__)) + "/.."))
 from direct_arm import parse_grid  # noqa: E402
@@ -22,6 +22,18 @@ PROMPTS = {
     "feedback": ("Your answer above is wrong. It has the {shape} and differs from the correct output at these cells "
                  "(row, column), 0-indexed: {cells}. Re-examine the training examples with this in mind, find the rule "
                  "you missed, and give a corrected output grid. Be brief. End with only the grid."),
+    # Self-verification against the training pairs (the feedback we do have on hidden data; the privileged-feedback
+    # screen fixed 44/96 on the GH200). "verify" may repeat the first answer; "verify_alt" must give a different grid.
+    "verify": ("Before finalizing, check your answer. Apply the transformation you used to each training input, one "
+               "example at a time, and compare your result with the given training output cell by cell. If any example "
+               "does not match, your rule is wrong: find the rule that reproduces every training pair, apply it to the "
+               "test input, and give the corrected output grid. If every example matches, give your answer again. "
+               "End with only the grid."),
+    "verify_alt": ("Check your answer. Apply the transformation you used to each training input, one example at a time, "
+                   "and compare your result with the given training output cell by cell. If any example does not match, "
+                   "your rule is wrong: find the rule that reproduces every training pair, apply it to the test input, "
+                   "and give the corrected output grid. If every example matches, give instead the output grid of your "
+                   "best alternative interpretation, which must differ from your first answer. End with only the grid."),
 }
 SOL = None
 
@@ -33,6 +45,8 @@ ap.add_argument("--effort", default="xhigh")
 ap.add_argument("--prompt", default="alt", choices=sorted(PROMPTS))
 ap.add_argument("--concurrency", type=int, default=4)
 ap.add_argument("--seed", type=int, default=1000)
+ap.add_argument("--context-tokens", type=int, default=0,
+                help="server max-model-len: clamp each follow-up's max_tokens to what the history leaves (0 = no clamp)")
 ap.add_argument("--sampling", default=None,
                 help="explicit temperature,top_k,top_p sent per request (e.g. 1.0,20,0.95) for servers that ignore the model's "
                      "generation config (3090: --generation-config vllm); default: none sent, the server's defaults apply")
@@ -83,12 +97,53 @@ def one(path):
                                 {"role": "user", "content": text}]
         body = {"model": args.model, "messages": msgs, "max_tokens": args.max_tokens,
                 "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed}
+        if args.context_tokens:
+            _tq = urllib.request.Request(args.base_url + "/tokenize", data=json.dumps(
+                {"model": args.model, "messages": msgs, "add_generation_prompt": True,
+                 "chat_template_kwargs": {"reasoning_effort": args.effort}}).encode(), headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(_tq, timeout=600) as _r:
+                    _n = len(json.loads(_r.read())["tokens"])
+                # /tokenize renders the chat template without the earlier turn's reasoning_content (chat completions
+                # keeps it), so count that reasoning separately
+                _tr = urllib.request.Request(args.base_url + "/tokenize", data=json.dumps(
+                    {"model": args.model, "prompt": "\n".join(m.get("reasoning_content") or m.get("reasoning") or "" for m in msgs),
+                     "add_special_tokens": False}).encode(),
+                    headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(_tr, timeout=600) as _r:
+                    _n += len(json.loads(_r.read())["tokens"]) + 16 * len(msgs)
+                rec["history_tokens"] = _n
+                _room = args.context_tokens - _n - 1024
+                if _room < 4096:
+                    rec["skipped"] = f"no room in context ({_n} history tokens)"
+                    with lock, open(rec_path, "a") as fh:
+                        fh.write(json.dumps(rec) + "\n")
+                    return
+                body["max_tokens"] = min(args.max_tokens, _room)
+            except Exception as e:  # noqa: BLE001  (tokenize failed: send unclamped, the server reports the error)
+                rec["tokenize_error"] = repr(e)[:200]
         if args.sampling:
             _t, _k, _p = args.sampling.split(",")
             body.update(temperature=float(_t), top_k=int(_k), top_p=float(_p))
         t = time.time()
         try:
-            resp = post(body); c = resp["choices"][0]
+            try:
+                resp = post(body)
+            except urllib.error.HTTPError as e:  # context overflow: /tokenize drops earlier turns' reasoning_content,
+                _msg = e.read().decode(errors="replace")  # so trust the server's own input count and retry once
+                _m = re.search(r"value=(\d+)", _msg)
+                if not (args.context_tokens and e.code == 400 and _m and "maximum context length" in _msg):
+                    raise RuntimeError(f"HTTP {e.code}: {_msg[:400]}") from None
+                _room = args.context_tokens - int(_m.group(1)) - 512  # value is a lower bound, so this can still fail
+                rec["history_tokens_server_min"] = int(_m.group(1))
+                if _room < 4096:
+                    rec["skipped"] = f"no room in context ({_m.group(1)} prompt tokens)"
+                    with lock, open(rec_path, "a") as fh:
+                        fh.write(json.dumps(rec) + "\n")
+                    return
+                body["max_tokens"] = min(args.max_tokens, _room)
+                resp = post(body)
+            c = resp["choices"][0]
             content = c["message"].get("content") or ""
             reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
             g = parse_grid(content)
@@ -96,6 +151,12 @@ def one(path):
                        same_as_first=(g == first), reasoning_chars=len(reasoning), content_tail=content[-300:])
         except Exception as e:  # noqa: BLE001
             rec["error"] = repr(e)[:300]
+            if hasattr(e, "read"):  # HTTPError: keep the server's reason
+                try:
+                    rec["error_body"] = e.read().decode(errors="replace")[:600]
+                except Exception:  # noqa: BLE001
+                    pass
+            rec["sent_max_tokens"] = body.get("max_tokens")
         rec["seconds"] = round(time.time() - t, 1)
     with lock, open(rec_path, "a") as fh:
         fh.write(json.dumps(rec) + "\n")
