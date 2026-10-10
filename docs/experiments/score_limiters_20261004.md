@@ -718,3 +718,7 @@ the ±13 one-run band). At the 102,400 cap on the 159 outputs shared by all four
   ~420 tok/s, unverified) × 5.42 ≈ 8.2/h. **At most ~+10%, within the accuracy noise, and it needs the patch stack inlined
   in the notebook plus a Kaggle throughput check we have no quota for.** Decision: park the memory hole for Kaggle;
   n16 + tier is the production path. Re-open only if quota allows a W40k n20 Kaggle check and a second W40k seed.
+- Lab (10:00 CT): no config artifact in the W32k arm (same script and variant maker as W40k). Nuance: 47 vs 57 (W32k vs
+  W40k) is inside the ±13 one-run band; the robust reading is the monotone trend 44 / 47 / 57 / 60 with the visible
+  budget, W16k/K8k clearly worse, W40k ≈ full within noise. Only a W40k second seed would say whether 57 was lucky.
+  Both sides closed the memory hole for Kaggle this week.
