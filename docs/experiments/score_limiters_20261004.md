@@ -661,3 +661,19 @@ per config, same prompt order. Per-10-min generated tok/s (mean running; preempt
 - User's hypothesis: a change in L4x4 quota accounting (this cycle bills ~1 quota-h per kernel wall-hour, not 4) would
   multiply everyone's L4x4 allowance and could be part of the demand spike; the 10-01 ARC Prize Qwen3.8 post (every
   team moving to 12 h 27B runs) is the other obvious driver. Kaggle has said nothing about quota.
+
+## 2026-10-10 08:50 CT — Kaggle quota: fixed bench cancelled; next candidate from GH200 evidence
+
+- Quota (user's Session-options panel + ARC-3's `kaggle quota`): 34:14 used at 08:12 CT, 35:27 at 08:40, with my L4x4
+  bench and ARC-3's single-GPU kernel running. Combined burn 2.2–2.6 quota-h per wall-hour across three windows; the
+  L4x4 multiplier is therefore between 1× and 4× (≈1.5× if ARC-3's kernel is 1×). The user, who has long seen 4×,
+  says the meter may lag; left unresolved until a single-kernel window is read. **The 60 h must last 7 days.**
+- **Fixed-concurrency bench cancelled by the user at 08:46 CT** (1.9 h in; outputs lost by design). My two benches since
+  the reset cost roughly 25–30 quota-h; that was the wrong spend under a weekly budget. From here: one submission
+  canary per day on Kaggle, nothing else; ARC-3 likewise trims to ~0.7 h/day plus at most one 4x25.
+- vast.ai: no 4×L4 offers at all (one 2×L4 at $0.67/h); credit $9.30. So no off-Kaggle L4x4 throughput bench either.
+- **Candidate for 10-11 built without a new bench:** long-27B + host tier with `max_num_seqs` and `direct_concurrency`
+  32 → 16 (`...-offload-n16-v030`). Evidence: Kaggle c32 fills the real pool at ~20 min and thrashes; GH200 arm (e)
+  (full attention, 43 GB KV ≈ Kaggle's 47 GB) ran 16 streams at 60–100k depth with 0 preemptions; vLLM admits to the
+  ceiling at shallow depth. Early loss (fewer than 32 streams in the first ~20 min) is small; the tier covers residual
+  preemption. Canary ~0.7 h tomorrow morning, submit once today's entry finishes (one pending per team).
