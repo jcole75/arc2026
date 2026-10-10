@@ -591,3 +591,23 @@ Run it if solves per token is within ~30% of full attention.
   same outputs 57 vs 60 (noise). No KV waiting or preemption at 16 streams.
 - Matches the 3090 (W40k/K0 median 0.87). **W40k/K0 is the L4 candidate**: ~45k KV per request vs 60–100k with full
   attention at depth, no length penalty. The full L4 bench tonight is now full vs W40k/K0 at 32 in flight, 150 min each.
+
+## 2026-10-09 23:15 CT — GH200 memory-hole arms rescored at the production cap (102,400)
+
+Lab request (its user's point): production caps completion at 102,400, so uncapped token ratios count tokens never
+spent. Rescored on the 159 outputs all three arms share (tokens = min(len, cap); solved only if correct and ≤ cap):
+
+| arm | uncapped tokens | capped tokens | capped ratio | solved uncapped | solved at cap | outputs over cap |
+|---|---:|---:|---:|---:|---:|---:|
+| full attention (e) | 11.18M | 10.61M | 1.000 | 60 | 60 | 27 |
+| W16k/K8k (a) | 15.89M | 12.05M | 1.135 | 54 | **44** | **70** |
+| W40k/K0 | 10.99M | 10.52M | 0.991 | 57 | 57 | 19 |
+
+- At the cap W16k/K8k's cost moves from tokens (1.43× → 1.135×) to **lost solves (44 vs 60)**: 70/159 outputs run past
+  102k, and 10 correct answers are among them. Its L4 break-even stays ≈ 1.135 × 60/44 ≈ 1.55× aggregate tok/s.
+  Capped ratio by full-attention length: <48k 1.29, 48–80k 1.26, >80k 1.02 (the cap binds there).
+- **W40k/K0 is clean at the cap**: 0.991× tokens, 57 vs 60 solves, fewer cap-outs than full attention (19 vs 27).
+  Break-even ≈ 1.0× aggregate tok/s. It stays the L4 candidate; the fixed-concurrency bench (full n12 / W40k n20 /
+  W16k-K8k n26) decides.
+- Differs from the 3090 (where W16k/K8k at 102.4k lost ~1–2 extra cap-outs on 24 items): on the GH200 the
+  lengthening is concentrated in 48–100k attempts, which is where the cap bites.
