@@ -649,3 +649,15 @@ per config, same prompt order. Per-10-min generated tok/s (mean running; preempt
 - Action: tonight's submission candidate is the long-27B notebook + the host tier (`server_extra_args`), canary chained
   after the long-27B canary v2 (v1 failed on the NVARC repair-specification dict; fixed). W40k needs the patch scripts
   inline in the notebook; built next if the fixed bench confirms it.
+
+## 2026-10-10 08:40 CT — Kaggle queue: official cause and new rules (discussion 747515)
+
+- Staff: "very high submission volume using L4s"; capacity added, demand still exceeds it. Submissions now run in a
+  separate larger pool from save/interactive runs (why canaries start at once while submissions queue 15–30 h).
+- Runs that queued >15 h were wrongly marked "Kaggle Error" and have been re-scored automatically (our 10-08 01:03 UTC
+  entry: ERROR → 38.61). **Never resubmit on error.** Watchers made observe-only.
+- **One pending submission per team at a time.** A >24 h queue can cost a day's slot by itself. Our 10-09 08:57 UTC
+  entry (second guess) is at 27 h pending; the 10-10 11:56 UTC entry (long 27B + host tier) was accepted behind it.
+- User's hypothesis: a change in L4x4 quota accounting (this cycle bills ~1 quota-h per kernel wall-hour, not 4) would
+  multiply everyone's L4x4 allowance and could be part of the demand spike; the 10-01 ARC Prize Qwen3.8 post (every
+  team moving to 12 h 27B runs) is the other obvious driver. Kaggle has said nothing about quota.
