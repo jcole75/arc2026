@@ -698,3 +698,23 @@ per config, same prompt order. Per-10-min generated tok/s (mean running; preempt
   temperature arm) covers the 21 long histories.
 - Reading (Tufa's predictive law, arXiv 2605.30070): a large plain-vs-privileged gap predicts a self-distillation/RL
   gain. This is a large gap. Fine-tuning stays deprioritized (user, 10-08) pending the full-cap numbers.
+
+## 2026-10-10 09:50 CT — W32k/K0 arm: no lengthening, but accuracy drops. Memory hole: 40k is the floor
+
+W32k/K0 (0.30 + patches, Triton, MTP-2, c16, eval120 attempt 1, 167/172 outputs in 5.5 h). Paired with arm (e):
+token ratio **1.015** (by full-attention length: <48k 1.20, 48–80k 1.02, >80k 0.98); **solves 47 vs 61** (−14, outside
+the ±13 one-run band). At the 102,400 cap on the 159 outputs shared by all four arms:
+
+| arm | capped tokens | ratio | solved | over cap | solves per M tokens |
+|---|---:|---:|---:|---:|---:|
+| full attention (e) | 10.61M | 1.000 | 60 | 27 | 5.65 |
+| W40k/K0 | 10.52M | 0.991 | 57 | 19 | 5.42 |
+| W32k/K0 | 10.77M | 1.015 | **47** | 26 | 4.36 |
+| W16k/K8k | 12.05M | 1.135 | 44 | 70 | 3.65 |
+
+- Accuracy falls with the visible budget (24k: 44, 32k: 47, 40k: 57, full: 60); W16k/K8k additionally lengthens. 40k is
+  the smallest window that holds accuracy, and even it is −3 (noise, but not a gain).
+- Solves/hour on Kaggle (lab's throughput model): full n16 + tier ≈ 370 tok/s × 5.65 ≈ 7.5/h; W40k at its fit (n≈20,
+  ~420 tok/s, unverified) × 5.42 ≈ 8.2/h. **At most ~+10%, within the accuracy noise, and it needs the patch stack inlined
+  in the notebook plus a Kaggle throughput check we have no quota for.** Decision: park the memory hole for Kaggle;
+  n16 + tier is the production path. Re-open only if quota allows a W40k n20 Kaggle check and a second W40k seed.
