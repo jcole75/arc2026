@@ -618,3 +618,34 @@ spent. Rescored on the 159 outputs all three arms share (tokens = min(len, cap);
 - 2026-10-10 00:10 CT, lab 3090 second seed (24 items × 2 seeds, W16k/K8k vs full): paired token ratio 1.04
   [0.91, 1.18]; at the 102,400 cap 20/48 vs 23/48 solved, 7 vs 3 cap-outs. Matches the GH200 panel subset
   (1.075×, 3 vs 0 cap-outs). **Closed: the memory-hole lengthening grows with task size; both machines agree.**
+
+## 2026-10-10 05:00 CT — Kaggle L4x4 full bench: the production config thrashes from ~20 min
+
+`jcole75/l4-memhole-concurrency-bench` v2 (19:05–03:47 CT), production flags, 32 xhigh requests in flight, 150 min
+per config, same prompt order. Per-10-min generated tok/s (mean running; preemptions in the window):
+
+| window | full attention (= submission) | W40k/K0 (Triton) | full + 32 GB host KV tier |
+|---|---|---|---|
+| 10–20 | 524 (32; 0) | 484 (32; 0) | 521 (32; 0) |
+| 20–30 | 363 (30; 7) | 444 (31; 4) | 420 (30; 7) |
+| 40–50 | 231 (24; 42) | 277 (23; 4) | 318 (22; 4) |
+| 60–70 | 158 (19; 10) | 235 (21; 3) | 262 (18; 6) |
+| 90–100 | 167 (17; 123) | 344 (24; 4) | 275 (18; 15) |
+| 120–130 | 244 (20; 66) | 365 (29; 12) | 365 (25; 25) |
+| 140–150 | 316 (26; 133) | 419 (32; 3) | 371 (26; 17) |
+| **total 150 min** | **2.38M tokens, 575 preemptions, 28 done** | **2.99M (+26%), 102, 36 done** | **2.95M (+24%), 156, 34 done** |
+
+- Full attention at c32 reaches 100% KV at ~20 min (real pool ~0.95M tokens) and spends the remaining 130 min
+  preempting and recomputing; mean running falls to 15–19 and tok/s to 160–240. **This is what every submission since
+  v030 has been doing for most of its 27B phase.** Median finished attempt 64.8k tokens.
+- W40k/K0 bounds per-request KV at ~45k, so after the dip (40–60 min, before the window binds) it recovers to 300–420
+  tok/s with ~5–12 preemptions per window. W16k/K8k was not run (cap-out cost; see 10-09).
+- The native host-RAM KV tier (vLLM 0.30 `--kv-offloading-size 32 --kv-offloading-backend native`; Kaggle has 188 GB
+  RAM) turns recompute into reloads: +24% tokens, 156 vs 575 preemptions. Two server flags, no model change.
+- Clean windows (0 preemptions, no recompute): only 10–20 min, where nothing binds yet: 524 / 484 / 521 (Triton ~8%
+  slower at shallow depth). The lab's fixed-concurrency bench (full n12 / W40k n20 / W16k-K8k n26) runs after today's
+  canaries and will show whether simply running fewer streams beats both.
+- Custom all-reduce: no gain (10-09 short bench). P2P available. Kaggle RAM 188 GB.
+- Action: tonight's submission candidate is the long-27B notebook + the host tier (`server_extra_args`), canary chained
+  after the long-27B canary v2 (v1 failed on the NVARC repair-specification dict; fixed). W40k needs the patch scripts
+  inline in the notebook; built next if the fixed bench confirms it.
