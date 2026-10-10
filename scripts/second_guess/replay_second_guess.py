@@ -33,6 +33,9 @@ ap.add_argument("--effort", default="xhigh")
 ap.add_argument("--prompt", default="alt", choices=sorted(PROMPTS))
 ap.add_argument("--concurrency", type=int, default=4)
 ap.add_argument("--seed", type=int, default=1000)
+ap.add_argument("--sampling", default=None,
+                help="explicit temperature,top_k,top_p sent per request (e.g. 1.0,20,0.95) for servers that ignore the model's "
+                     "generation config (3090: --generation-config vllm); default: none sent, the server's defaults apply")
 ap.add_argument("--solutions", default=None, help="evaluation solutions JSON (needed by --prompt feedback)")
 args = ap.parse_args()
 os.makedirs(args.out, exist_ok=True)
@@ -80,6 +83,9 @@ def one(path):
                                 {"role": "user", "content": text}]
         body = {"model": args.model, "messages": msgs, "max_tokens": args.max_tokens,
                 "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed}
+        if args.sampling:
+            _t, _k, _p = args.sampling.split(",")
+            body.update(temperature=float(_t), top_k=int(_k), top_p=float(_p))
         t = time.time()
         try:
             resp = post(body); c = resp["choices"][0]
