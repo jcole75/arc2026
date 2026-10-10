@@ -126,3 +126,16 @@ Haiku runs as background subagents with default thinking. Tokens are generated t
 
   - efficient's 6 base-only misses: 5 were 1–3-cell near-misses. Its "compact grids / check key cells" wording costs output accuracy, which efficient2 replaces with careful row-by-row construction.
   - A Haiku base rerun (base_r2) is measuring run-to-run noise.
+
+## 27B check (GH200, queued 15:45 CT; user-approved)
+- **Run:** `direct_xhigh_uncapped_a1_chain3_efficient_eval36_gh200_20261010`, queued by `scripts/efficient27b_queue_20261010.sh`.
+  - Same build and settings as chain3: vLLM 0.29, NVFP4, xhigh, 245,760 cap, attempt 1, `--chain-tests`, Kaggle sampling, c16.
+  - Template: `arcprize_system_prompt_efficient.txt`, which is `notebooks/lab_prompts/kaggle_efficient.txt` (the Kaggle prompt plus the `efficient` paragraph).
+- **Tasks:** 36, the first 36 of the promptopt dev split (52 outputs), sized to finish before ARC-3's 18:15 CT GPU slot.
+  - Starts after the other fork's feedback replay frees the GPU lock.
+  - No new requests after 60 min; hard stop 17:55 CT; preemptible by an ARC-3 claim.
+- **Baselines on the same 36 tasks:**
+  - chain3: 24/52 at 2.79M tokens.
+  - temperature-0.6 chain rerun: 20/52 at 2.52M.
+  - Each is a single sample, so first-answer noise is several solves either way.
+- **Scorer:** `scripts/promptopt/score_27b.py`, paired on the outputs the run finished.
