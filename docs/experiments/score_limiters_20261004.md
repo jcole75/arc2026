@@ -722,3 +722,17 @@ the ±13 one-run band). At the 102,400 cap on the 159 outputs shared by all four
   W40k) is inside the ±13 one-run band; the robust reading is the monotone trend 44 / 47 / 57 / 60 with the visible
   budget, W16k/K8k clearly worse, W40k ≈ full within noise. Only a W40k second seed would say whether 57 was lucky.
   Both sides closed the memory hole for Kaggle this week.
+
+## 2026-10-10 16:25 CT — temperature 0.6 closed; feedback screen (GH200, full read)
+
+- **Temperature 0.6** (chain eval120 attempt 1, 0.29 build, otherwise chain3's settings): 52/172 at 9.38M tokens
+  (180k per solve) vs chain3's 64/172 at 9.29M (145k). Worse at equal tokens; the model's default (1.0, top-k 20,
+  top-p 0.95) stays. Closed.
+- **OPSD feedback screen, GH200** (Kaggle build, 65k cap, 16 streams, all 161 histories): 97 asked (1 error), 90 parsed;
+  **44 of 96 wrong first answers fixed (46%)**; 2.06M follow-up tokens, 21.5k per follow-up, **47k per new solve**; 6 hit
+  the 65k cap. With the first attempts that is 64 → 108/172 when told which cells are wrong. The 3090's 16k pass found
+  19/76 (70% of those that finished); the gap is large and robust across machines.
+- Next experiment (queued for the GH200 after ARC-3's reservation): self-verification follow-ups that use the feedback
+  we do have on hidden data, the training pairs: apply the rule to each training input, compare with the given output,
+  fix the rule if any differ, else give the best alternative. Replayed on the saved conversations at a 32k cap, against
+  the current second guess (8/97 two-seed mean at 16k).
