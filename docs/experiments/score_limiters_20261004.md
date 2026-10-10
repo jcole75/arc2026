@@ -683,3 +683,7 @@ per config, same prompt order. Per-10-min generated tok/s (mean running; preempt
   full + tier 328 / 13.6; W40k 332 / 14.4. So n=12 removes the thrash but under-uses the pool (KV 64%); the optimum is
   above 12, which supports the n=16 + tier candidate. Results saved under
   `/media/jcole75/8T/arc2026-runs/kernels/l4_memhole_bench_20261009/out_fixed_cancelled/`.
+- 09:05 CT, lab's L4x4 throughput model from the two clean points (n=12 deep 308 tok/s; c32 shallow 524): aggregate ≈
+  n / (0.0256 + 0.0011 n) → n=16 ~370 (+20%, KV ~85%), n=18 ~395 (+28%, KV ~96%), n=20 ~420 (KV ~107%, tier-dependent).
+  Decision: n=16 + tier for 10-11 (safe, above the c32 tier/W40k averages); n=18 + tier is the next step if 10-11 runs
+  clean (0 preemptions in the hidden run would show in the receipts).
