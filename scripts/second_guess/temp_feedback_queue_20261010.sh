@@ -44,7 +44,7 @@ if ! claimed; then
     if [ $(( $(date +%s) - T0 )) -gt 2400 ] || ! sudo -n docker ps -q -f name=memhole | grep -q .; then ok=0; break; fi; done
   if [ $ok = 1 ]; then
     DIRECT_ARM_DIR=$D python3 $D/replay_second_guess.py $A/runs/direct_xhigh_uncapped_a1_chain3_eval120_modelsampling_gh200_20261008/traces $FB \
-      --base-url http://127.0.0.1:18081 --model qwen38-nvfp4 --max-tokens 16384 --concurrency 16 --prompt feedback \
+      --base-url http://127.0.0.1:18081 --model qwen38-nvfp4 --max-tokens 65536 --concurrency 16 --prompt feedback \
       --solutions $D/arc-agi-2_evaluation_solutions.json > $FB/run.log 2>&1
   else echo "serve failed" >> $FB/run.log; fi
   sudo -n docker rm -f memhole >/dev/null 2>&1
