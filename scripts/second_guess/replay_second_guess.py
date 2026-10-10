@@ -17,7 +17,13 @@ PROMPTS = {
             "interpretation of the transformation that is also consistent with all of them (for example one "
             "you considered and rejected). Apply that alternative to the test input and give a second output "
             "grid that differs from your first answer. Be brief. End with only the grid."),
+    # OPSD-style privileged feedback (Tufa's self-distillation law, arXiv 2605.30070): the gap between plain accuracy
+    # and accuracy with privileged context predicts the RL/self-distillation gain. Research screen only: uses labels.
+    "feedback": ("Your answer above is wrong. It has the {shape} and differs from the correct output at these cells "
+                 "(row, column), 0-indexed: {cells}. Re-examine the training examples with this in mind, find the rule "
+                 "you missed, and give a corrected output grid. Be brief. End with only the grid."),
 }
+SOL = None
 
 ap = argparse.ArgumentParser()
 ap.add_argument("traces"); ap.add_argument("out")
@@ -27,8 +33,11 @@ ap.add_argument("--effort", default="xhigh")
 ap.add_argument("--prompt", default="alt", choices=sorted(PROMPTS))
 ap.add_argument("--concurrency", type=int, default=4)
 ap.add_argument("--seed", type=int, default=1000)
+ap.add_argument("--solutions", default=None, help="evaluation solutions JSON (needed by --prompt feedback)")
 args = ap.parse_args()
 os.makedirs(args.out, exist_ok=True)
+if args.prompt == "feedback":
+    SOL = json.load(open(args.solutions))
 lock = threading.Lock()
 done = set()
 rec_path = os.path.join(args.out, "records.jsonl")
@@ -51,8 +60,24 @@ def one(path):
     if first is None or d.get("finish") != "stop":
         rec["skipped"] = "no first answer"
     else:
+        text = PROMPTS[args.prompt]
+        if args.prompt == "feedback":
+            gold = SOL[d["task"]][d["test_index"]]
+            if first == gold:
+                rec["skipped"] = "first answer correct"
+                with lock, open(rec_path, "a") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+                return
+            if len(first) != len(gold) or len(first[0]) != len(gold[0]):
+                shape = f"wrong shape ({len(first)}x{len(first[0])}; the correct output is {len(gold)}x{len(gold[0])})"
+                cells = "n/a"
+            else:
+                diff = [(r, c) for r in range(len(gold)) for c in range(len(gold[0])) if first[r][c] != gold[r][c]]
+                shape = "right shape"
+                cells = ", ".join(f"({r},{c})" for r, c in diff[:60]) + (f" and {len(diff) - 60} more" if len(diff) > 60 else "")
+            text = text.format(shape=shape, cells=cells)
         msgs = d["messages"] + [{"role": "assistant", "content": d["content"], "reasoning_content": d["reasoning"]},
-                                {"role": "user", "content": PROMPTS[args.prompt]}]
+                                {"role": "user", "content": text}]
         body = {"model": args.model, "messages": msgs, "max_tokens": args.max_tokens,
                 "chat_template_kwargs": {"reasoning_effort": args.effort}, "seed": args.seed}
         t = time.time()

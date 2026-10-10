@@ -216,6 +216,8 @@ def main():
     ap.add_argument("--attempts", type=int, default=1)
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--template", default=None)
+    ap.add_argument("--temperature", type=float, default=None,
+                    help="override the model's generation-config temperature (Tufa's Duck harness uses 0.6)")
     ap.add_argument("--deadline-seconds", type=int, default=0, help="stop launching new requests after this")
     ap.add_argument("--targets", default=None, help="JSON list of [task_id, test_index]; default = every test input")
     ap.add_argument("--hard-deadline-seconds", type=int, default=0,
@@ -312,7 +314,7 @@ def main():
         msgs = history + [{"role": "user", "content": SECOND_GUESS}]
         body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                "seed": args.seed_base + a + 500}
+                "seed": args.seed_base + a + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
         rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens}
         started = time.time(); grid = None
         try:
@@ -376,7 +378,7 @@ def main():
 
             body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                     "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                    "seed": args.seed_base + a}
+                    "seed": args.seed_base + a, **({"temperature": args.temperature} if args.temperature is not None else {})}
             if args.top_logprobs:
                 body["logprobs"] = True
                 body["top_logprobs"] = args.top_logprobs
@@ -443,7 +445,7 @@ def main():
                                                                 else build_prompt(template, ch[t], j))}],
                 "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                "seed": args.seed_base + a}
+                "seed": args.seed_base + a, **({"temperature": args.temperature} if args.temperature is not None else {})}
         if args.thinking_budget:
             body["thinking_token_budget"] = args.thinking_budget
         if args.top_logprobs:
