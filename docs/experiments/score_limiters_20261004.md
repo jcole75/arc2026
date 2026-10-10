@@ -677,3 +677,9 @@ per config, same prompt order. Per-10-min generated tok/s (mean running; preempt
   (full attention, 43 GB KV ≈ Kaggle's 47 GB) ran 16 streams at 60–100k depth with 0 preemptions; vLLM admits to the
   ceiling at shallow depth. Early loss (fewer than 32 streams in the first ~20 min) is small; the tier covers residual
   preemption. Canary ~0.7 h tomorrow morning, submit once today's entry finishes (one pending per team).
+- 08:55 CT: the cancelled fixed bench's first config survived in the kernel log. **Full attention, n=12 (in-flight =
+  max-num-seqs), 90 min:** 300–328 tok/s in every 10-min window, 12 running throughout, 0 preemptions, max KV 64%,
+  17 attempts finished (11.3/h). Versus the c32 shared-ceiling arms (150 min): full 264 tok/s avg / 11.2 finished per h;
+  full + tier 328 / 13.6; W40k 332 / 14.4. So n=12 removes the thrash but under-uses the pool (KV 64%); the optimum is
+  above 12, which supports the n=16 + tier candidate. Results saved under
+  `/media/jcole75/8T/arc2026-runs/kernels/l4_memhole_bench_20261009/out_fixed_cancelled/`.
