@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC_NB = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-v030-20261009.ipynb"
 import sys
 SHORT = "--short" in sys.argv
-OUT = ROOT / ("notebooks/arc2026-l4-memhole-concurrency-bench-short-20261009.ipynb" if SHORT else "notebooks/arc2026-l4-memhole-concurrency-bench-20261009.ipynb")
+FIXED = "--fixed" in sys.argv
+OUT = ROOT / ("notebooks/arc2026-l4-memhole-concurrency-bench-short-20261009.ipynb" if SHORT else
+              "notebooks/arc2026-l4-memhole-fixed-concurrency-bench-20261010.ipynb" if FIXED else
+              "notebooks/arc2026-l4-memhole-concurrency-bench-20261009.ipynb")
 src_nb = json.loads(SRC_NB.read_text())
 template = next("".join(c["source"]).split("\n", 1)[1] for c in src_nb["cells"]
                 if "".join(c["source"]).startswith("%%writefile") and "arcprize_system_prompt.txt" in "".join(c["source"]).split("\n", 1)[0])
@@ -40,6 +43,23 @@ BENCH = {
     ],
 }
 '''
+SETTINGS_FIXED = '''# Fixed-concurrency bench (lab, 10-09 night): the v1 scheduler admits to max-num-seqs at shallow depth and then
+# preempts/recomputes in a loop once streams deepen (3090: ~100 -> ~1.5 tok/s), so a shared ceiling penalises the
+# config that overflows most. Here each config runs at its own real fit against the ~0.95M-token real pool, with
+# in-flight N = max-num-seqs so nothing queues: full attention 12, W40k/K0 20, W16k/K8k 26. 100 min each.
+BENCH = {
+    "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
+    "wheel_dataset": "jcole75/vllm0300-cu130-py312-wheelhouse",
+    "budget_hours": 6.2,
+    "max_tokens": 102400,
+    "configs": [
+        {"name": "full_default_n12", "backend": None, "window": None, "head": 0, "n": 12, "minutes": 100, "prefix_caching": True},
+        {"name": "memhole_w40k_k0_n20", "backend": "TRITON_ATTN", "window": 40960, "head": 0, "n": 20, "minutes": 100},
+        {"name": "memhole_w16k_k8k_n26", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 26, "minutes": 100},
+    ],
+}
+'''
+
 SETTINGS = '''# Full run after the quota reset (configs revised 18:15 CT after the GH200 W40k arm). The short run (10-09) showed the production config fills the real KV pool (~0.95M
 # tokens, not the reported 1.26M) by ~24k generated per stream at 32 in flight, with up to 27 waiting; custom
 # all-reduce gained nothing (P2P is available). So: longer runs at depth, where eviction (memory hole) and KV pressure
@@ -283,7 +303,7 @@ cells = [
        "notebook, plus the memory-hole patches (env-gated, inline below). Each config keeps N xhigh requests in flight on "
        "ARC-AGI-2 public eval prompts and samples vLLM /metrics every 30 s. Output: generated tokens/s per 10-minute window, "
        "running/waiting requests, KV use, preemptions. No answers are scored.\n"),
-    code(SETTINGS_SHORT if SHORT else SETTINGS),
+    code(SETTINGS_SHORT if SHORT else SETTINGS_FIXED if FIXED else SETTINGS),
     code("%%writefile arcprize_system_prompt.txt\n" + template),
     code("%%writefile patch_vllm030.py\n" + patch1),
     code("%%writefile patch_rswa_head.py\n" + patch2),
