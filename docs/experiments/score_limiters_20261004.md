@@ -615,3 +615,6 @@ spent. Rescored on the 159 outputs all three arms share (tokens = min(len, cap);
   W16k/K8k 60.2k (1.075×) / 8 / 3; W40k 48.6k (0.965×) / 11 / 1. The GH200's 1.43× (uncapped) and 1.135× (capped)
   on all 120 tasks come from the larger tasks (48–100k attempts); on small tasks the lengthening matches the 3090.
   Item mix, not hardware. Panel solves are single-attempt n=24 noise beyond "W16k/K8k loses some".
+- 2026-10-10 00:10 CT, lab 3090 second seed (24 items × 2 seeds, W16k/K8k vs full): paired token ratio 1.04
+  [0.91, 1.18]; at the 102,400 cap 20/48 vs 23/48 solved, 7 vs 3 cap-outs. Matches the GH200 panel subset
+  (1.075×, 3 vs 0 cap-outs). **Closed: the memory-hole lengthening grows with task size; both machines agree.**
