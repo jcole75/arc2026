@@ -1,0 +1,54 @@
+{
+ "base": {},
+ "stop": {
+  "extra": "Once a candidate rule exactly explains every training pair and determines the test output, apply it and finish. Check each training pair once; reopen the rule only on a concrete contradiction, never just to gain confidence."
+ },
+ "compact": {
+  "extra": "While reasoning, describe grids by objects, coordinates, sizes and changed regions instead of copying whole grids or narrating cells one by one. Build the full output grid once, check its size and the rule-critical cells, then give it."
+ },
+ "discrim": {
+  "extra": "When several rules seem plausible, find the training feature on which their predictions differ and check that first. Do not go back to a rule you already rejected unless new evidence overturns the rejection."
+ },
+ "efficient": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction."
+ },
+ "efficient_pre": {
+  "preamble": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction."
+ },
+ "chain_reuse": {
+  "chain": "Apply the same transformation to this new test input. Reuse the rule and checks you already did; reason only about this input's objects and the output construction, and re-examine the training examples only if this input exposes a case the rule does not cover.\n\n--Test Input--\n{test_input}\n--End of Test Input--\n\nYour response:"
+ },
+ "sg_target": {
+  "second": "Treat your answer above as a candidate to challenge. Find a materially different interpretation that also fits every training pair and gives a different test output; focus on what the training examples leave ambiguous, and reuse your earlier observations instead of repeating the full analysis. End with only the grid."
+ },
+ "sg_short": {
+  "second": "Give a second output grid for the test input, from the most plausible different interpretation that is still consistent with all training examples. Think briefly. End with only the grid."
+ },
+ "conf_gate": {
+  "extra": "After the output grid, add a final line 'Confidence: high' if your rule explains every training pair with no ambiguity about the test output, otherwise 'Confidence: low'.",
+  "sg_gate": "confidence:\\s*high"
+ },
+ "eff_gate": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction.\n\nAfter the output grid, add a final line 'Confidence: high' if your rule explains every training pair with no ambiguity about the test output, otherwise 'Confidence: low'.",
+  "sg_gate": "confidence:\\s*high"
+ },
+ "efficient2": {
+  "extra": "Be efficient with the search and careful with the output. When several rules seem plausible, test the training feature that separates them, and do not return to a rule you rejected unless new evidence overturns the rejection. Once one rule explains every training pair, stop looking for alternatives and apply it, building the output grid carefully row by row."
+ },
+ "joint": {
+  "joint": true
+ },
+ "joint_eff2": {
+  "joint": true,
+  "extra": "Be efficient with the search and careful with the output. When several rules seem plausible, test the training feature that separates them, and do not return to a rule you rejected unless new evidence overturns the rejection. Once one rule explains every training pair, stop looking for alternatives and apply it, building the output grid carefully row by row."
+ },
+ "budget": {
+  "extra": "Reasoning budget: aim to find, verify and write your answer within about 4,000 words of thinking. Check each training pair once, and do not re-derive or re-check steps you have already confirmed."
+ },
+ "budget8k": {
+  "extra": "Reasoning budget: aim to find, verify and write your answer within about 8,000 words of thinking. Check each training pair once, and do not re-derive or re-check steps you have already confirmed."
+ },
+ "eff_budget": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Reasoning budget: aim to find, verify and write your answer within about 8,000 words of thinking. Check each training pair once, and do not re-derive or re-check steps you have already confirmed."
+ }
+}

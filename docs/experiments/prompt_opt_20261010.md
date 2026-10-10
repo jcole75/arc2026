@@ -1,0 +1,128 @@
+# Prompt optimization: fewer tokens at equal accuracy (started 2026-10-10)
+
+User goal (10-10): optimize the direct prompt with Codex CLI threads (gpt-6.1-sol, low effort) as the solver, check
+that winners generalize to Haiku, and cover the other ARC-2 thread's follow-ups (chain turns for further test inputs,
+second-guess turn for attempt 2). Target: best accuracy with fewest tokens; cut total tokens by >20% vs baseline.
+
+## Setup
+- Harness: `scripts/promptopt/codex_arm.py`.
+  - Model and isolation: `codex exec` on gpt-6.1-sol at low effort, with `--ignore-user-config` and the shell, browser, code-mode and apps tools disabled. Each run gets an empty working dir and a separate `CODEX_HOME` on the 8T volume, linked to the user's login.
+  - A probe confirmed no tool can read files. Any tool event in a run is recorded and flagged.
+- Production protocol, mirrored from `scripts/direct_arm.py`:
+  - Kaggle prompt (`notebooks/lab_prompts/kaggle.txt`), with JSON grids.
+  - Each further test input is a resumed turn in the same thread (`--chain-tests`).
+  - After each answered output, a snapshot fork (prompt-less fork, no tokens) is recorded. The second guess (`SECOND_GUESS`) runs in a fork of that snapshot, so it never enters the chain history (as in production).
+- Tokens: Codex `output_tokens`, which include reasoning. "Total" = first plus chain plus second-guess turns.
+- Splits: the 120 ARC-AGI-2 evaluation tasks, shuffled with seed 20261010. dev60 (88 outputs) is for iterating; test60 (84 outputs) confirms the winners.
+- Second-guess prompts are compared in pairs by forking the base run's snapshots (`sg_replay.py`), so all variants see identical first answers.
+- Haiku: background Haiku subagents, each reading one prompt file from a directory without solutions. Accuracy comes from the written reply. Generated tokens are paired differences of `subagent_tokens` (the fixed overhead cancels).
+
+## Variants (round 1, `scripts/promptopt/variants.json`)
+- `stop`: stop once a rule fits every training pair; check each pair once; reopen only on a concrete contradiction.
+- `compact`: describe grids by objects and regions, not cell by cell; build the output once.
+- `discrim`: test the training feature that separates competing rules; never revisit rejected rules without new evidence.
+- `efficient`: `stop` + `compact` + `discrim` in one paragraph before "Your response:". `efficient_pre` places the same text before the examples.
+- `chain_reuse`: the follow-up turn reuses the established rule and re-examines training examples only for uncovered cases.
+- `sg_target`: targeted alternative search reusing earlier observations. `sg_short`: a brief second grid.
+- `conf_gate`: the first turn ends with "Confidence: high/low"; the second guess runs only on low.
+- Sources: my own drafts plus six suggestions from one Codex thread (sol, low).
+
+## Results (final, Oct 10, 12:15 CT)
+
+### Codex (gpt-6.1-sol, low effort), ARC-AGI-2 eval, 120 tasks / 172 outputs, production protocol
+All runs are complete. Each block compares only the outputs every listed variant has.
+
+| Outputs | Pipeline | First answer right | Within 2 answers | Generated tokens |
+|---|---|---|---|---|
+| **all 172** | base + chain + second guess (production) | 124 | **140** | 1,143k |
+| **all 172** | **`efficient` + chain, no second guess** | **140** | **140** | **480k (−58%)** |
+| dev 88 | base + chain + second guess | 61 | 70 | 576k |
+| dev 88 | `efficient`, no second guess | 73 | 73 | 228k (−60%) |
+| dev 88 | `efficient` + second guess | 73 | 77 | 600k |
+| dev 88 | `efficient` + `sg_short` | 73 | 76 | 588k |
+| dev 88 | `efficient2`, no second guess | 63 | 63 | 229k |
+| dev 88 | `stop`, no second guess | 59 | 59 | 225k |
+| test 84 | base + chain + second guess | 63 | 70 | 568k |
+| test 84 | `efficient`, no second guess | 67 | 67 | 252k (−56%) |
+| multi-input dev 53 | base chain + second guess | 33 | 39 | 382k |
+| multi-input dev 53 | `efficient` chain | 43 | 43 | 159k |
+| multi-input dev 53 | `joint` (one prompt for all inputs) | 37 | 37 | 99k |
+| multi-input dev 53 | `chain_reuse` follow-up wording | 37 | 37 | 150k |
+
+- **`efficient` matches production pass@2 (140 = 140) with 58% fewer generated tokens.** Its first answers are right 16 more times (140 vs 124), and the second guess is gone.
+- On test, `efficient` with no second guess is 67 vs 70 within 2 answers. On dev it is 73 vs 70. The pooled result is equal.
+- **Second guess:** about 62% of Codex tokens, because each one rewrites a whole grid.
+  - On base it adds +16 of 172.
+  - After `efficient` it adds +4 of 88 (dev), at about 93k tokens per extra solve. That is the knob to turn back on if pass@2 matters more than tokens.
+- **`joint`** is the cheapest way to cover further test inputs (−38% vs the `efficient` chain), but it loses 6 of 53 solves. Keep the chain.
+- **Gates and stop rules:**
+  - Self-reported confidence is useless as a gate (20/20 "high").
+  - Reasoning length at low effort doesn't predict correctness.
+  - `stop` alone does nothing.
+
+### Haiku generalization
+Haiku runs as background subagents with default thinking. Tokens are generated tokens including thinking, from the subagent transcripts (`scripts/promptopt/haiku_tokens.py`; per-turn split in `tokens_turns.json`).
+
+**Token-count correction (~11:55 CT).** In 38 of 428 transcripts, the message that writes the reply kept only a mid-stream usage snapshot (`output_tokens` 2–3, no stop reason) instead of its final count. The counter now takes that message's output from the next request's `cache_creation_input_tokens` minus the ~100-token Write result; where both are known they agree (22,784 vs 22,686 + 98). Claude Code's automatic "Output token limit hit" continuations after the 32k cap are counted in the same turn. All Haiku numbers below are recomputed. The earlier interim figures were wrong: `budget` −16%, `efficient` −10% on ARC-1, and −17.4% for the pipeline.
+
+**Haiku 4.5** (`claude-haiku-4-5-20251001`):
+- ARC-AGI-1 eval, 40 tasks: base 30 (rerun 27 at −2% tokens; 9/39 discordant, so noise is about ±3). `efficient` 26 at +5% tokens. `efficient2` 30 at +18% tokens.
+- ARC-AGI-2, 30 small tasks: 1/30 solved, at the accuracy floor.
+
+**Haiku 5.5** (`claude-haiku-5-5`, via `ANTHROPIC_DEFAULT_HAIKU_MODEL`), ARC-AGI-2, the 30 smallest eval tasks, first turn on test input 0:
+
+| Variant | Solved (base 13/30) | First-turn tokens vs base |
+|---|---|---|
+| `efficient` | **16** | −6% |
+| `efficient2` | 13 | +31% |
+| `budget` (≈4,000 words) | 7 | −5% |
+| `budget8k` (≈8,000 words) | 10 | +9% |
+| `efficient` + `budget8k` | 14 | +0% |
+
+- Thinking-budget wording doesn't save tokens on Haiku 5.5, and it loses solves. Haiku 5.5 runs that think to the 32k cap are mostly failures, but a stated budget doesn't stop them.
+- **Second guess** (production `SECOND_GUESS` in the same conversation): +1 solve (13 → 14). It costs 4,719 tokens per output, about 20% of the first turn.
+- **Further test inputs** (14 multi-input tasks, 32 outputs):
+  - Production chain (base, then "apply the same transformation to this new input" turns): 12 of 30 outputs right. Each follow-up costs only 4.3k tokens.
+  - One joint `efficient` prompt for all inputs: 12 right, but **+45%** tokens before second guesses (578k vs 398k).
+    - One joint run (247ef758) hit the 32k output cap three times and failed: 96k tokens, no answer.
+  - On Haiku the chain is the cheaper way to cover further inputs. Codex showed the opposite (joint −23%), so `joint` isn't a reliable win.
+- **Pipeline, all 30 tasks / 46 outputs:**
+
+  | Pipeline | Test-0 solves | Generated tokens | vs production |
+  |---|---|---|---|
+  | Production: base + chain + second guess on every output | 13, or 14 within 2 answers | 978,621 | — |
+  | Base + chain, no second guess | 13 | 761,545 | −22.2% |
+  | **`efficient` + chain, no second guess** | **16** | **720,567** | **−26.4%** |
+
+  Chain follow-up tokens come from the base-chain run and are assumed equal for `efficient`.
+
+### Conclusions
+1. **No first-turn wording on its own cuts tokens without losing solves.**
+   - Thinking-budget wording doesn't shorten Haiku 5.5's thinking, and it loses solves.
+   - "Build carefully row by row" (`efficient2`) adds 18–31% tokens on Haiku.
+2. **The `efficient` wording improves first answers at about the same first-turn tokens, on every model tried:**
+   - Codex dev: 35 vs 29.
+   - Codex test: 40 vs 36.
+   - Haiku 5.5: 16 vs 13.
+   - Haiku 4.5 ARC-1 (26 vs 30) is within noise, on an easier set.
+   - With better first answers, the second-guess turn adds nothing on Codex (+0 after `efficient`), and it is the most expensive turn per solve.
+3. **Recommended pipeline: `efficient` first prompt, production chain for further inputs, no second-guess turn.**
+   - Codex: −58% tokens, at equal pass@2 (140 vs 140 of 172).
+   - Haiku 5.5: −26% tokens, at +2–3 solves.
+   - Both clear the >20% target.
+4. **For the 27B,** the second guess is about 12% of total tokens (other thread's ledger), so dropping it gives about −12% on its own. The rest has to come from `efficient` itself. Its first-turn token effect on the 27B is unknown: −6% on Haiku 5.5, +10% on Codex (480k vs 435k first-turn). A 27B eval120 run (`efficient` prompt, chain on, second guess off, vs the 64/9.29M chain baseline) is needed before any notebook change.
+
+## Interim notes (Oct 10, ~11:05 CT; superseded by the results above)
+- **Self-reported confidence is useless as a gate on Codex:** 20/20 first answers said "Confidence: high", including 7 wrong ones. `conf_gate` and `eff_gate` were stopped. Gating needs an external signal; reasoning length is next, checked on the base run.
+- **The second guess dominates Codex tokens:** base dev, 37 shared outputs, had first 97k and second guess 151k generated tokens (61% of the total). The second guess added +5 solves (29 → 34).
+- **`efficient` on Codex dev:** 35 vs base 29 first-answer solves (7 vs 1 discordant), first-turn tokens +5%.
+- **Haiku (40 ARC-AGI-1 eval tasks, single sample):**
+
+  | Variant | Solved | Generated tokens per task | vs base |
+  |---|---|---|---|
+  | base | 30 | 9,173 | — |
+  | efficient | 26 | 8,292 | −10% |
+  | efficient2 | 29 (of 38 at that point) | 7,999 | −13% |
+
+  - efficient's 6 base-only misses: 5 were 1–3-cell near-misses. Its "compact grids / check key cells" wording costs output accuracy, which efficient2 replaces with careful row-by-row construction.
+  - A Haiku base rerun (base_r2) is measuring run-to-run noise.
