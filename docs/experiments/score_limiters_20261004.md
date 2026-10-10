@@ -736,3 +736,8 @@ the ±13 one-run band). At the 102,400 cap on the 159 outputs shared by all four
   we do have on hidden data, the training pairs: apply the rule to each training input, compare with the given output,
   fix the rule if any differ, else give the best alternative. Replayed on the saved conversations at a 32k cap, against
   the current second guess (8/97 two-seed mean at 16k).
+- 17:30 CT, lab 3090 final (W4A16, cell-level feedback, all passes): **37/97 fixed (38%; 58% of the 64 that finished)**,
+  ~24k tokens per follow-up; 33 could not finish on the 3090 (65k cap or 140k context). Consistent with the GH200's
+  44/96 at full context. Lab fixed a token-counting bug in replay_second_guess.py (/tokenize drops assistant
+  reasoning_content); new optional --context-tokens flag. Verification variants (verify / verify_alt / alt at 32k) run
+  on the GH200 after ARC-3's reservation.
