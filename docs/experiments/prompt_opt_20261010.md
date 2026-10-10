@@ -139,3 +139,20 @@ Haiku runs as background subagents with default thinking. Tokens are generated t
   - temperature-0.6 chain rerun: 20/52 at 2.52M.
   - Each is a single sample, so first-answer noise is several solves either way.
 - **Scorer:** `scripts/promptopt/score_27b.py`, paired on the outputs the run finished.
+
+### 27B result (finished 17:15 CT, 63 min; GPU freed an hour before ARC-3's slot)
+51 of 52 outputs finished. 269e22fb test 1 was not run: its chain follow-up had no room after a 151k-token first turn, and chain3 got it wrong. All three runs are compared on the same 51 outputs, attempt 1, chain on, no second guess:
+
+| Run | Solved | First inputs (36) | Later inputs (15) | Generated tokens |
+|---|---|---|---|---|
+| `efficient` prompt | 20 | 13 (2.29M) | 7 (0.37M) | 2.66M |
+| chain3 (production prompt) | 24 | 17 (2.31M) | 7 (0.45M) | 2.76M (`efficient` ×0.96) |
+| temperature-0.6 rerun, production prompt | 20 | 16 (2.12M) | 4 (0.31M) | 2.43M (`efficient` ×1.09) |
+
+- Against chain3, `efficient` has 6 outputs right that chain3 got wrong, and chain3 has 10 the other way. The temperature-0.6 rerun shows a similar spread against chain3 (5 vs 9), so these differences are within run-to-run noise.
+- **The `efficient` paragraph does not carry over to the 27B.** First-turn tokens are unchanged (2.29M vs 2.31M and 2.12M). It brings no first-answer gain (13 vs 17 and 16 on first inputs). Later inputs are cheaper (0.37M vs 0.45M), but that is too small to matter.
+- At xhigh, the 27B's thinking length doesn't respond to this kind of wording. This matches the earlier concise-prompt screen (`score_limiters_20261004.md`: ratio 0.967, CI 0.926–1.010).
+- **Consequence for the 27B pipeline:**
+  - On Codex and Haiku 5.5, dropping the second guess worked because `efficient` improved first answers. That doesn't happen on the 27B, so dropping its second guess would save about 12% of tokens and lose its +10 solves on 97 wrong outputs.
+  - The >20% cut is met on Codex (−58%) and Haiku 5.5 (−26%), but **not on the 27B by prompt wording.** The 27B's largest token cut so far is still the chain itself (−22% vs no chain, already in production).
+- Not changing any notebook.
