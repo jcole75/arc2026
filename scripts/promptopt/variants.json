@@ -50,5 +50,29 @@
  },
  "eff_budget": {
   "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Reasoning budget: aim to find, verify and write your answer within about 8,000 words of thinking. Check each training pair once, and do not re-derive or re-check steps you have already confirmed."
+ },
+ "eff_only": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Your reply must contain only the final output grid, with no explanation and no other grids.",
+  "chain": "Now apply the same transformation to this new test input.\n\n--Test Input--\n{test_input}\n--End of Test Input--\n\nReply with only the output grid.\n\nYour response:"
+ },
+ "eff_digits": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction.",
+  "grid_format": "digits"
+ },
+ "eff_digits_only": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Your reply must contain only the final output grid, with no explanation and no other grids.",
+  "chain": "Now apply the same transformation to this new test input.\n\n--Test Input--\n{test_input}\n--End of Test Input--\n\nReply with only the output grid.\n\nYour response:",
+  "grid_format": "digits"
+ },
+ "effdig55": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction.",
+  "grid_format": "digits"
+ },
+ "effonly55": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Your reply must contain only the final output grid, with no explanation and no other grids."
+ },
+ "effdigonly55": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Your reply must contain only the final output grid, with no explanation and no other grids.",
+  "grid_format": "digits"
  }
 }

@@ -26,6 +26,9 @@ if a.cmd == "make":
     for name in a.names.split(","):
         v = V[name]
         (D / "prompts" / name).mkdir(parents=True, exist_ok=True)
+        DA.GRID_FORMAT = v.get("grid_format", "json")
+        if DA.GRID_FORMAT != "json":  # the scorer reads it back (kept outside the prompt files Haiku reads)
+            (D / "formats").mkdir(exist_ok=True); (D / "formats" / name).write_text(DA.GRID_FORMAT)
         for t in json.load(open(a.tasks)):
             p = DA._build_prompt(v.get("template", tmpl), CH[t], 0)
             if v.get("preamble"):
@@ -39,6 +42,8 @@ else:
     tok = json.load(open(a.tokens)) if a.tokens else {}
     for vdir in sorted((D / "replies").iterdir()):
         n = ok = chars = 0; toks = []
+        ff = D / "formats" / vdir.name
+        DA.GRID_FORMAT = ff.read_text().strip() if ff.exists() else "json"
         for f in sorted(vdir.glob("*.txt")):
             n += 1; text = f.read_text(); chars += len(text)
             ok += DA.parse_grid(text) == SOL[f.stem][0]

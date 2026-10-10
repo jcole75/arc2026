@@ -185,3 +185,22 @@ Haiku runs as background subagents with default thinking. Tokens are generated t
   | Memory-hole windows (10-07) | W32k loses solves; 40k is the floor |
 
   The chain is the only one past −20%. Further 27B savings would have to change the model (training for shorter correct reasoning), not the prompt or the decoding loop.
+
+## Round 2: another 20% on top of `efficient` + no second guess (user, 10-10 evening)
+- **Where Codex's tokens go now:** 64% of its generated tokens are the visible answer, not reasoning: 306k of 480k on eval120. That is about 4.3 visible tokens per output cell, while a JSON grid alone costs about 2.
+- **Variants** (`variants.json`):
+  - `eff_only`: `efficient` plus "your reply must contain only the final output grid"; chain follow-ups ask for the grid only.
+  - `eff_digits`: grids as digit rows, in the prompt and the answer.
+  - `eff_digits_only`: both.
+- **Codex, dev, first 8 shared outputs (before the stop):**
+
+  | Variant | Right | Tokens vs `efficient` (8 of 8 right) |
+  |---|---|---|
+  | `eff_only` | 7 | −24% |
+  | `eff_digits` | 6 | −33% |
+  | `eff_digits_only` | 5 | −35% |
+
+  Too few outputs to judge.
+- **The runs stopped at 17:30 CT.** The Codex login's refresh token expired ("refresh token has expired. Please log out and sign in again"), and later calls failed with 401. The 14 failed turns are recorded as errors; rerun after `codex login`. `codex_arm.py` skips tasks that already have records, so delete the errored tasks' records first.
+- **Haiku 5.5, digit rows (`effdig55`), 24 tasks:** 9 solved vs 12 for `efficient` (JSON) on the same tasks, at **1.40×** tokens. The losses are genuine wrong answers with the right shapes, not parse failures. As on the 27B (+31% tokens, fewer solves, 10-06), digit rows make reasoning models think longer and solve less. Closed for Haiku and the 27B.
+- **Haiku answer-only:** not run. Haiku's visible answer is about 2% of its tokens (thinking dominates), so it can't save 20%.
