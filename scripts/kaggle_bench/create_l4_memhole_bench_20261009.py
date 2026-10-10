@@ -50,12 +50,16 @@ SETTINGS_FIXED = '''# Fixed-concurrency bench (lab, 10-09 night): the v1 schedul
 BENCH = {
     "model_dataset": "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
     "wheel_dataset": "jcole75/vllm0300-cu130-py312-wheelhouse",
-    "budget_hours": 6.2,
+    "budget_hours": 7.2,
     "max_tokens": 102400,
     "configs": [
-        {"name": "full_default_n12", "backend": None, "window": None, "head": 0, "n": 12, "minutes": 100, "prefix_caching": True},
-        {"name": "memhole_w40k_k0_n20", "backend": "TRITON_ATTN", "window": 40960, "head": 0, "n": 20, "minutes": 100},
-        {"name": "memhole_w16k_k8k_n26", "backend": "TRITON_ATTN", "window": 16384, "head": 8192, "n": 26, "minutes": 100},
+        # (lab, 10-10): at a fixed fit with no preemption the host tier may add nothing over plain full n12, which would make
+        # "lower max-num-seqs" the one-flag fix; W40k + tier absorbs W40k's 40-60 min dip and is the upper bound on the table.
+        # W16k/K8k dropped (cap-out cost, 10-09). The tier needs prefix caching (hybrid KV groups).
+        {"name": "full_default_n12", "backend": None, "window": None, "head": 0, "n": 12, "minutes": 90, "prefix_caching": True},
+        {"name": "full_default_n12_offload32", "backend": None, "window": None, "head": 0, "n": 12, "minutes": 90, "prefix_caching": True, "offload_gb": 32, "only_if_ram_gb": 80},
+        {"name": "memhole_w40k_k0_n20", "backend": "TRITON_ATTN", "window": 40960, "head": 0, "n": 20, "minutes": 90},
+        {"name": "memhole_w40k_k0_n20_offload32", "backend": "TRITON_ATTN", "window": 40960, "head": 0, "n": 20, "minutes": 90, "prefix_caching": True, "offload_gb": 32, "only_if_ram_gb": 80},
     ],
 }
 '''
