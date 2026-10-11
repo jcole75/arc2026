@@ -758,3 +758,12 @@ task-level CV: 72.5/172 solves vs 74/172 for the current direct-first rule, −0
 NVARC evidence covers only 30/120 tasks. Report: docs/experiments/task_c2_selector_20261010.md (commits 02278b9f,
 8525ca36). Closed: with two slots and two 27B candidates there is nothing to reorder; a selector only matters when a
 third candidate exists, and the data does not show it beating direct-first.
+
+## 2026-10-10 23:15 CT — teacher pilot (Codex task C5): 44/50 verified targets
+
+Codex (gpt-6.1-sol) solved 50 ARC-AGI-2 training tasks the 27B had failed: standalone explanation + Python program +
+predicted grid, host-graded (program reproduces every training pair; grid matches the training-split solution).
+**44/50 verified (88%)** at ~2,550 generated tokens per target, ~40 minutes. Report
+docs/experiments/teacher_pilot_20261010.md; targets under /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/
+(not in git). Expansion to the remaining 112 eligible tasks launched (C5b). These are the SFT/OPSD targets for C1:
+hard tasks (the 27B failed them) with verified solutions, which the 10-05/10-07 LoRA attempts never had.

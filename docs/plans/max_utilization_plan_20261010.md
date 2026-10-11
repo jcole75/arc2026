@@ -115,3 +115,10 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - Decision: keep tomorrow's notebook as built (fast pass ≈ 2–2.5 h); read the first hidden-run receipts (NVARC seconds,
   outputs reached) before cutting NVARC further; the 10-12 candidate = 24 streams + fp8 KV + tier + 1 h NVARC if the
   fp8 arm holds.
+
+## Update 23:15 CT — C2 no-go, C5 strong, C1 running
+- C2 selector: NO-GO (72.5 vs 74, CI straddles 0). Closed.
+- C5 teacher pilot: 44/50 verified targets at ~2.5k tokens each in 40 min; C5b expands to the remaining 112 tasks.
+  Codex as teacher is the cheapest source of hard, verified training targets we have had; C1 consumes them.
+- C1 (OPSD pipeline) running since ~23:00 CT; first commits add the gated training-only pipeline and the adapter
+  proof-of-effect checks.
