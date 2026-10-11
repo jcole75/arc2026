@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.opsd.common import file_hash, now, output_path, read_json, write_json
 from scripts.opsd.compare import paired, score_run
+from scripts.opsd.check_adapter import difference_stats
 from scripts.opsd.hinted_dataset import lengths
 
 ROOT = Path("/home/ubuntu/runs/opsd_c1c_hinted147_20261011")
@@ -59,6 +60,22 @@ def main():
         path = ROOT / name / "run/server_readiness.json"
         if path.exists():
             result["readiness"][name] = read_json(path)
+    trainer_vectors = ROOT / "gate1/lora/raw_eval_logprobs_10.json"
+    served_vectors = ROOT / "gate1_proof/run/raw_logprob_vectors.json"
+    if trainer_vectors.exists() and served_vectors.exists():
+        trained = {r["candidate_sha256"]: r for r in read_json(trainer_vectors)}
+        parity = []
+        for served in read_json(served_vectors):
+            row = trained[served["candidate_sha256"]]
+            assert served["positions"] == row["positions"], "Training/serving parity positions differ"
+            assert len(served["adapter"]) == len(row["logprobs"]), "Training/serving parity targets differ"
+            parity.append({"candidate_sha256": served["candidate_sha256"],
+                           "nvfp4_adapter_minus_bf16_trained": difference_stats([
+                               x - y for x, y in zip(served["adapter"], row["logprobs"])])})
+        result["trained_policy_parity"] = {
+            "distribution": "Raw normalized target logprobs; identical ten-step checkpoint and target positions",
+            "trainer_vectors_sha256": file_hash(trainer_vectors),
+            "served_vectors_sha256": file_hash(served_vectors), "rows": parity}
     for name in ("generation", "gate4"):
         path = ROOT / name / "run"
         receipt = path / "server_receipt.json"
