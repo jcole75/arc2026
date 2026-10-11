@@ -827,3 +827,8 @@ Chain3 eval120 conversations, Kaggle build on the H100, 32k cap, seed 3000, 97 w
 - verify (check and repeat if consistent; 61 traces before it was cut): 0 new, repeated the first answer 44/44 times.
 Same picture as the 3090. **Closed:** the second guess stays as the hole-filler at 16k; no verification wording helps.
 C1b's gate 1 (two-row overfit + adapter proof) completed on the H100 at 13:09 CT; training follows.
+- 2026-10-11 16:00 CT — **C1b LoRA gate 4: 0/172 solves, diagnosed as a target-format artifact, not a model failure.**
+  Rows were `<think>{teacher's explanation paragraph}</think>{grid}`; the served adapter produced 72–140 completion
+  tokens per output and a parseable grid on 141/172, all wrong. Lesson: conclusion-only think blocks teach the 27B to
+  skip reasoning. C1c now builds hint-distilled targets (own reasoning written with the explanation as a hint, hint
+  removed from the training prompt) and reruns the gates with a completion-length pre-check. H100, launched 15:58 CT.
