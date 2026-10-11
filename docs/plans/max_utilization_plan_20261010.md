@@ -180,3 +180,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   NOGO; the receipts are clean). Submission queued for when no entry is pending (the 10-10 entry is still in Kaggle's
   queue; one pending per team). Slot order verified in the receipts: NVARC top answer in slot 2 where NVARC answered,
   the follow-up only on the unanswered task.
+- 05:45 CT: **submitted** arc2-n16-tier-nvslot2-v030 v2 at 10:43 UTC while the 10-10 entry was still queued: the
+  one-pending rule does not block while the previous entry is merely queued. Today's slot used. The fp8 auto-submit now
+  fires on the next UTC day (after 19:00 CT) when its canary is clean, instead of waiting for an empty queue.
