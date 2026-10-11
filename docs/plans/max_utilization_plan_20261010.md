@@ -176,3 +176,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   itself succeeded (4 tasks, 515 s) and the slot order behaved as designed (NVARC in slot 2 on 4/5 outputs, the
   follow-up only on the task NVARC had not answered). Timing variance, not a code issue; v2 pushed with a fresh
   watch + auto-submit loop. If v2 fails the same way, raise MAX_SECONDS_PER_KEY to 240 (+~0.5 h NVARC on hidden data).
+- 03:45 CT: n16 nvslot2 canary **v2 passed all 8 checks** (my v2 auto-submit script had a path bug and printed a false
+  NOGO; the receipts are clean). Submission queued for when no entry is pending (the 10-10 entry is still in Kaggle's
+  queue; one pending per team). Slot order verified in the receipts: NVARC top answer in slot 2 where NVARC answered,
+  the follow-up only on the unanswered task.
