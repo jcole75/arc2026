@@ -8,8 +8,9 @@ the masked positions only, so full-vocabulary logits for a 32k-token row are nev
 usage: train_trace_lora.py --model DIR --rows rows.jsonl --out DIR [--lr 1e-5] [--epochs 2] [--r 32] [--alpha 64]
        [--grad-accum 8] [--max-len 32768] [--eval-rows N] [--save-every STEPS]
 """
-import argparse, json, math, os, random, time
+import argparse, hashlib, json, math, os, random, time
 from pathlib import Path
+from trace_rows import check_disjoint, no_eval_gain, read_rows
 
 import torch
 import torch.utils.checkpoint
@@ -88,18 +89,43 @@ def main():
     ap.add_argument("--offload-activations", action="store_true", help="keep saved activations in host RAM")
     ap.add_argument("--device", default="cuda"); ap.add_argument("--ce-chunk", type=int, default=2048)
     ap.add_argument("--max-steps", type=int, default=0); ap.add_argument("--seed", type=int, default=20261007)
+    ap.add_argument("--eval-data", help="Explicit held-out JSONL, instead of randomly withholding rows")
+    ap.add_argument("--task-disjoint", action="store_true", help="Require disjoint task/parent_task metadata")
+    ap.add_argument("--reject-truncation", action="store_true", help="Reject, rather than shorten, oversized rows")
+    ap.add_argument("--overfit-two", action="store_true", help="Diagnostic only: train/evaluate exactly two rows for ten steps")
+    ap.add_argument("--eval-every", type=int, default=0)
+    ap.add_argument("--stop-if-no-eval-gain-by", type=int, default=0)
+    ap.add_argument("--min-eval-improvement", type=float, default=1e-4)
     a = ap.parse_args()
+    if a.grad_accum < 1 or a.max_len < 2 or a.max_steps < 0 or a.epochs <= 0:
+        ap.error("Invalid training size/step arguments")
+    if a.task_disjoint and not a.eval_data:
+        ap.error("--task-disjoint requires --eval-data (freeze the task split before training)")
+    if a.stop_if_no_eval_gain_by and (not a.eval_data or not a.task_disjoint or not a.eval_every):
+        ap.error("Loss stop requires explicit task-disjoint --eval-data and --eval-every")
+    if a.overfit_two and (a.eval_data or a.task_disjoint or a.max_steps != 10):
+        ap.error("--overfit-two requires --max-steps 10 and uses those two training rows for evaluation")
+    rows = read_rows(a.rows, a.max_len, a.reject_truncation)
+    random.seed(a.seed); random.shuffle(rows)
+    if a.overfit_two:
+        if len(rows) != 2:
+            ap.error("--overfit-two requires exactly two rows")
+        tr, ev = rows, rows
+    elif a.eval_data:
+        tr, ev = rows, read_rows(a.eval_data, a.max_len, a.reject_truncation)
+        if a.task_disjoint:
+            check_disjoint(tr, ev)
+    else:
+        ev, tr = rows[:a.eval_rows], rows[a.eval_rows:]
+    if not tr or not ev:
+        ap.error("Training and validation must both contain supervised rows")
     setup_kernels(a.kernel_profile)
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM
     torch.manual_seed(a.seed); random.seed(a.seed)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    rows = [json.loads(l) for l in open(a.rows)]
-    for r in rows:
-        r["input_ids"] = r["input_ids"][:a.max_len]; r["loss_mask"] = r["loss_mask"][:a.max_len]
-    rows = [r for r in rows if sum(r["loss_mask"][1:]) > 0]  # need at least one trained position after the shift
-    random.shuffle(rows)
-    ev, tr = rows[:a.eval_rows], rows[a.eval_rows:]
+    if (out / "train_log.jsonl").exists():
+        raise ValueError("Refusing to mix a new loss curve with an existing run")
     model = AutoModelForCausalLM.from_pretrained(a.model, dtype=torch.bfloat16, device_map={"": 0} if a.device == "cuda" else {"": "cpu"},
                                                  attn_implementation="sdpa")
     model.config.use_cache = False
@@ -135,32 +161,65 @@ def main():
             return chunked_ce(h, lm_head, labels, a.ce_chunk)
 
     def evaluate():
-        model.eval(); tot = n = 0
+        model.eval(); tot = n = 0; per_row = []
         for r in ev:
-            l, k = row_loss(r, train=False); tot += l.item() * k; n += k
-        model.train(); return tot / max(n, 1)
+            l, k = row_loss(r, train=False); value = l.item()
+            if not math.isfinite(value):
+                raise FloatingPointError("Non-finite validation loss")
+            tot += value * k; n += k
+            per_row.append({"task": r.get("task"), "test_index": r.get("test_index"), "loss": value, "tokens": k})
+        model.train(); return tot / max(n, 1), per_row
 
     print(json.dumps({"train_rows": len(tr), "eval_rows": len(ev), "steps": total_steps}), flush=True)
-    log.write(json.dumps({"step": 0, "eval_loss": evaluate()}) + "\n"); log.flush()
+    baseline, per_row = evaluate(); best = baseline
+    log.write(json.dumps({"step": 0, "eval_loss": baseline, "eval_per_row": per_row,
+                          "overfit_two": a.overfit_two, "task_disjoint": a.task_disjoint}) + "\n"); log.flush()
     step = micro = 0; t0 = time.time(); order = []
+    accumulated_loss = 0.0; stopped = False
     while step < total_steps:
         if not order:
             order = list(range(len(tr))); random.shuffle(order)
         r = tr[order.pop()]
         loss, k = row_loss(r)
+        if not torch.isfinite(loss).item():
+            raise FloatingPointError("Non-finite training loss")
         if k == 0:
             continue
-        (loss / a.grad_accum).backward(); micro += 1
+        (loss / a.grad_accum).backward(); micro += 1; accumulated_loss += loss.item()
         if micro % a.grad_accum == 0:
             torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], 1.0)
             opt.step(); sched.step(); opt.zero_grad(set_to_none=True); step += 1
-            rec = {"step": step, "loss": round(loss.item(), 4), "lr": sched.get_last_lr()[0], "s": round(time.time() - t0),
+            rec = {"step": step, "loss": accumulated_loss / a.grad_accum, "lr": sched.get_last_lr()[0], "s": round(time.time() - t0),
                    "mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1) if a.device == "cuda" else None}
+            accumulated_loss = 0.0
+            at_gate = bool(a.stop_if_no_eval_gain_by and step == a.stop_if_no_eval_gain_by)
+            if at_gate or (a.eval_every and step % a.eval_every == 0) or (a.save_every and step % a.save_every == 0):
+                rec["eval_loss"], rec["eval_per_row"] = evaluate()
+                if rec["eval_loss"] < best:
+                    best = rec["eval_loss"]; model.save_pretrained(out / "best")
             if a.save_every and step % a.save_every == 0:
-                rec["eval_loss"] = evaluate(); model.save_pretrained(out / f"step_{step}")
+                model.save_pretrained(out / f"step_{step}")
+            if at_gate and no_eval_gain(baseline, best, a.min_eval_improvement):
+                stopped = True; rec["stop_reason"] = "no task-disjoint eval loss improvement by gate"
             log.write(json.dumps(rec) + "\n"); log.flush(); print(json.dumps(rec), flush=True)
-    log.write(json.dumps({"step": step, "eval_loss": evaluate(), "final": True}) + "\n"); log.flush()
+            if stopped:
+                break
+    final_loss, per_row = evaluate()
+    if final_loss < best:
+        best = final_loss; model.save_pretrained(out / "best")
+    passed = not stopped and not no_eval_gain(baseline, best, a.min_eval_improvement)
+    rec = {"step": step, "eval_loss": final_loss, "eval_per_row": per_row, "final": True,
+           "baseline_eval_loss": baseline, "best_eval_loss": best, "passed_loss_gate": passed,
+           "overfit_two": a.overfit_two, "task_disjoint": a.task_disjoint, "kernel_profile": a.kernel_profile,
+           "rows_file_sha256": hashlib.sha256(Path(a.rows).read_bytes()).hexdigest(),
+           "rows_file": str(Path(a.rows).resolve()),
+           "eval_data_file_sha256": hashlib.sha256(Path(a.eval_data).read_bytes()).hexdigest() if a.eval_data else None,
+           "rank": a.r, "alpha": a.alpha, "model": a.model}
+    log.write(json.dumps(rec) + "\n"); log.flush(); log.close()
+    (out / "training_receipt.json").write_text(json.dumps(rec, indent=2) + "\n")
     model.save_pretrained(out / "final")
+    if stopped or (a.stop_if_no_eval_gain_by and not passed):
+        raise SystemExit(2)
     print("DONE", flush=True)
 
 

@@ -7,7 +7,7 @@ Only the follow-up is generated, so the cost measured here is the extra cost of 
 in the same conversation (on Kaggle the history would also be prefix-cached).
 usage: replay_second_guess.py TRACES_DIR OUT_DIR --base-url URL --model NAME [--max-tokens 16384]
 """
-import argparse, concurrent.futures as cf, glob, gzip, json, os, re, sys, threading, time, urllib.error, urllib.request
+import argparse, concurrent.futures as cf, glob, gzip, hashlib, json, os, re, sys, threading, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.environ.get("DIRECT_ARM_DIR", os.path.dirname(os.path.abspath(__file__)) + "/.."))
 from direct_arm import parse_grid  # noqa: E402
@@ -51,7 +51,10 @@ ap.add_argument("--sampling", default=None,
                 help="explicit temperature,top_k,top_p sent per request (e.g. 1.0,20,0.95) for servers that ignore the model's "
                      "generation config (3090: --generation-config vllm); default: none sent, the server's defaults apply")
 ap.add_argument("--solutions", default=None, help="evaluation solutions JSON (needed by --prompt feedback)")
+ap.add_argument("--save-traces", action="store_true", help="Save complete follow-up reasoning/content for standalone-target audit")
 args = ap.parse_args()
+if args.prompt == "feedback" and not args.solutions:
+    ap.error("--prompt feedback requires --solutions")
 os.makedirs(args.out, exist_ok=True)
 if args.prompt == "feedback":
     SOL = json.load(open(args.solutions))
@@ -149,6 +152,19 @@ def one(path):
             g = parse_grid(content)
             rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), second=g,
                        same_as_first=(g == first), reasoning_chars=len(reasoning), content_tail=content[-300:])
+            rec["sent_max_tokens"] = body["max_tokens"]
+            if args.save_traces:
+                trace_dir = os.path.join(args.out, "traces"); os.makedirs(trace_dir, exist_ok=True)
+                name = f'{d["task"]}_{d["test_index"]}_{args.prompt}.json.gz'
+                destination = os.path.join(trace_dir, name)
+                with gzip.open(destination + ".tmp", "wt") as fh:
+                    json.dump({"task": d["task"], "test_index": d["test_index"], "prompt_mode": args.prompt,
+                               "messages": msgs, "original_messages": d["messages"],
+                               "source_trace_sha256": hashlib.sha256(open(path, "rb").read()).hexdigest(),
+                               "reasoning": reasoning, "content": content, "finish": c.get("finish_reason"),
+                               "usage": resp.get("usage"), "max_tokens": body["max_tokens"]}, fh)
+                os.replace(destination + ".tmp", destination)
+                rec["trace_file"] = name
         except Exception as e:  # noqa: BLE001
             rec["error"] = repr(e)[:300]
             if hasattr(e, "read"):  # HTTPError: keep the server's reason

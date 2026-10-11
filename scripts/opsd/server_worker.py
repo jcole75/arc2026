@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""One explicit C1 serving stage under gpu_guard.py; no queue or automatic progression."""
+import argparse
+import gzip
+import json
+import os
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.opsd.common import SCHEMA, SOURCE_HASHES, file_hash, load_panel, now, output_path, read_json, write_json
+from scripts.opsd.gpu_guard import OWNER, OWNER_LABEL, cleanup_container
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+IMAGE = "vllm/vllm-openai:v0.30.0"
+NV = "/lambda/nfs/east-3/arc2026-drm/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4"
+
+
+def early_gates(manifest, audit_path, proof_path):
+    audit, proof = read_json(audit_path), read_json(proof_path)
+    if (audit.get("passed") is not True or audit.get("targets_audited") != 20
+            or proof.get("passed") is not True or proof.get("purpose") != "overfit"
+            or len(proof.get("rows", [])) != 2
+            or any(x.get("panel_task_ids_sha256") != manifest["task_ids_sha256"] for x in (audit, proof))):
+        raise ValueError("The 20-target audit and overfit-two NVFP4+MTP proof must pass before corpus work")
+
+
+def server_args(port, adapter=None):
+    args = ["vllm", "serve", NV, "--served-model-name", "qwen38-nvfp4", "--host", "127.0.0.1",
+            "--port", str(port), "--max-model-len", "262144", "--kv-cache-memory-bytes", "42949672960",
+            "--max-num-batched-tokens", "32768", "--max-num-seqs", "16", "--reasoning-parser", "qwen3",
+            "--quantization", "compressed-tensors", "--no-enable-prefix-caching", "--mamba-ssm-cache-dtype", "float32",
+            "--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": 2})]
+    if adapter:
+        args += ["--enable-lora", "--max-lora-rank", "32", "--lora-modules", "opsd=" + str(adapter)]
+    return args
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--phase", choices=["first", "feedback", "proof", "pilot-base", "pilot-adapter", "eval"], required=True)
+    for arg in ("panel", "out", "container", "template"):
+        ap.add_argument("--" + arg, required=True)
+    ap.add_argument("--port", type=int, default=18083)
+    ap.add_argument("--patch-root", default="/home/ubuntu/arc2026-staged/memhole")
+    ap.add_argument("--bootstrap", action="store_true")
+    ap.add_argument("--targets", help="First-attempt shard JSON; at most 16 official [task,index] pairs")
+    for arg in ("audit", "proof", "first-traces", "adapter", "training-dir", "rows", "source-adapter",
+                "deployment-proof", "pilot-result", "eval-challenges"):
+        ap.add_argument("--" + arg)
+    ap.add_argument("--purpose", choices=["overfit", "deployment"], default="overfit")
+    a = ap.parse_args()
+    if os.environ.get("OPSD_GPU_GUARD_PID") != str(os.getppid()):
+        ap.error("Invoke through gpu_guard.py for the shared lock and claim watchdog")
+    if a.container != os.environ.get("OPSD_GPU_GUARD_CONTAINER"):
+        ap.error("Worker container must match the lock-owning parent's cleanup target")
+    if not re.fullmatch(r"opsd-c1-[a-z0-9-]+", a.container):
+        ap.error("Require a fresh opsd-c1-* container name")
+    if a.bootstrap and a.phase not in ("first", "feedback"):
+        ap.error("--bootstrap only applies to first attempts and feedback")
+    out = output_path(a.out)
+    if out.exists():
+        raise ValueError("Use a fresh stage output directory")
+    manifest, tasks, solutions = load_panel(a.panel)
+    if a.phase == "first":
+        if not a.targets:
+            ap.error("--targets required: explicitly bound each first-attempt shard")
+        targets = read_json(a.targets)
+        allowed = set(manifest["bootstrap_ids"] if a.bootstrap else manifest["roles"]["train"] + manifest["roles"]["validation"])
+        if (not 0 < len(targets) <= 16 or len({tuple(x) for x in targets}) != len(targets)
+                or any(len(x) != 2 or x[0] not in allowed or type(x[1]) is not int
+                       or not 0 <= x[1] < len(tasks[x[0]]["test"]) for x in targets)):
+            raise ValueError("First-attempt shard is invalid or crosses the pilot boundary")
+    if a.phase in ("first", "feedback") and not a.bootstrap:
+        early_gates(manifest, a.audit, a.proof)
+    adapter = Path(a.adapter).resolve() if a.adapter else None
+    if a.phase in ("proof", "pilot-adapter", "eval") and adapter is None:
+        ap.error("This phase requires a renamed adapter")
+    if a.phase in ("pilot-adapter", "eval") or (a.phase == "pilot-base" and adapter):
+        proof = read_json(a.deployment_proof)
+        if (proof.get("passed") is not True or proof.get("purpose") != "deployment"
+                or proof["adapter_sha256"] != file_hash(adapter / "adapter_model.safetensors")
+                or proof["panel_task_ids_sha256"] != manifest["task_ids_sha256"]):
+            raise ValueError("Current corpus adapter lacks its own application/likelihood check")
+    if a.phase == "eval":
+        pilot = read_json(a.pilot_result)
+        if (pilot.get("scope") != "pilot" or pilot.get("passed_pilot_gate") is not True
+                or pilot.get("panel_task_ids_sha256") != manifest["task_ids_sha256"]
+                or pilot.get("adapter_sha256") != file_hash(adapter / "adapter_model.safetensors")):
+            raise ValueError("Task-disjoint capped exact-solve pilot has not passed")
+        if file_hash(a.eval_challenges) != SOURCE_HASHES["eval_challenges"]:
+            raise ValueError("Eval120 scoring challenge hash mismatch")
+    if file_hash(a.template) != "065e42f724bcfe3a735ded38d92b34a6a942604e653a0584cc08b1de9bdf70cc":
+        raise ValueError("Student template mismatch")
+    with socket.socket() as sock:
+        if sock.connect_ex(("127.0.0.1", a.port)) == 0:
+            raise ValueError("C1 port already occupied")
+    out.mkdir(parents=True)
+    if a.phase == "feedback":
+        from scripts.direct_arm import parse_grid
+        selected = set(manifest["bootstrap_ids"] if a.bootstrap else manifest["roles"]["train"] + manifest["roles"]["validation"])
+        selected_dir = out / "first_traces"; selected_dir.mkdir()
+        for p in sorted(Path(a.first_traces).glob("*_a1.json.gz")):
+            if p.name.split("_")[0] not in selected:
+                continue
+            trace = json.loads(gzip.open(p, "rt").read()); t, j = trace["task"], trace["test_index"]
+            if t not in selected or type(j) is not int or not 0 <= j < len(solutions[t]):
+                raise ValueError("Trace identity mismatch")
+            if trace.get("finish") == "stop" and parse_grid(trace.get("content") or "") != solutions[t][j]:
+                shutil.copyfile(p, selected_dir / p.name)
+        if not any(selected_dir.iterdir()):
+            raise ValueError("No replayable wrong training first attempts")
+        if len(list(selected_dir.iterdir())) > 16:
+            raise ValueError("Feedback shard exceeds 16 outputs; select one first-attempt shard")
+    serve = server_args(a.port, adapter)
+    patchers = ["scripts/speed3090/patch_vllm030.py", "scripts/lab/patch_rswa_head.py"]
+    entry = " && ".join(shlex.join(["python3", "/arc/" + p, "--site", "/usr/local/lib/python3.12/dist-packages"]) for p in patchers)
+    entry += " && exec " + shlex.join(serve)
+    docker = ["sudo", "-n", "docker", "create", "--name", a.container, "--label", OWNER_LABEL + "=" + OWNER,
+              "--gpus", "all", "--ipc=host", "--network", "host", "-e", "HF_HUB_OFFLINE=1",
+              "-e", "ARC_RSWA_HEAD=0", "-e", "ARC_RSWA_PREFIX_CAP=16384", "-v", a.patch_root + ":/arc:ro",
+              "-v", NV + ":" + NV + ":ro", "-v", "/var/cache/arc-qwen38-vllm030:/root/.cache/vllm"]
+    if adapter:
+        docker += ["-v", str(adapter) + ":" + str(adapter) + ":ro"]
+    docker += ["--entrypoint", "bash", IMAGE, "-c", entry]
+    url = f"http://127.0.0.1:{a.port}"
+    receipt = {"schema": SCHEMA, "created_ct": now(), "image": IMAGE, "base_url": url, "model": NV,
+               "adapter": str(adapter) if adapter else None, "enable_lora": bool(adapter),
+               "quantization": "compressed-tensors", "mtp_tokens": 2, "attention_backend": "default",
+               "kv_cache_dtype": "auto", "server_argv": serve, "docker_argv": docker,
+               "patch_sha256": {p: file_hash(Path(a.patch_root) / p) for p in patchers}}
+    write_json(out / "server_receipt.json", receipt)
+    with open(out / "worker.log", "w") as log:
+        try:
+            subprocess.run(docker, check=True, stdout=log, stderr=subprocess.STDOUT)
+            subprocess.run(["sudo", "-n", "docker", "start", a.container], check=True, stdout=log, stderr=subprocess.STDOUT)
+            started = time.monotonic()
+            while True:
+                try:
+                    with urllib.request.urlopen(url + "/health", timeout=5):
+                        break
+                except OSError:
+                    if time.monotonic() - started > 1200:
+                        raise RuntimeError("Server readiness timeout")
+                    time.sleep(5)
+            if a.phase == "proof":
+                command = [sys.executable, str(Path(__file__).with_name("check_adapter.py")), "--panel", a.panel,
+                           "--base-url", url, "--adapter", str(adapter), "--rows", a.rows,
+                           "--training-dir", a.training_dir, "--server-receipt", str(out / "server_receipt.json"),
+                           "--purpose", a.purpose, "--out", str(out / "adapter_check.json")]
+                if a.source_adapter:
+                    command += ["--source-adapter", a.source_adapter]
+            elif a.phase == "feedback":
+                command = [sys.executable, str(SCRIPTS / "second_guess/replay_second_guess.py"), str(selected_dir),
+                           str(out / "replay"), "--base-url", url, "--model", "qwen38-nvfp4", "--prompt", "feedback",
+                           "--solutions", str(Path(a.panel) / "host/solutions.json"), "--max-tokens", "65536",
+                           "--context-tokens", "262144", "--concurrency", "16", "--save-traces"]
+            else:
+                if a.phase == "first":
+                    challenge = Path(a.panel) / ("bootstrap_challenges.json" if a.bootstrap else "corpus_challenges.json")
+                elif a.phase.startswith("pilot"):
+                    challenge = Path(a.panel) / "pilot_challenges.json"
+                else:
+                    challenge = Path(a.eval_challenges)
+                command = [sys.executable, str(SCRIPTS / "direct_arm.py"), "--challenges", str(challenge),
+                           "--out", str(out / "direct"), "--base-url", url, "--model",
+                           "opsd" if a.phase in ("pilot-adapter", "eval") else "qwen38-nvfp4", "--effort", "xhigh",
+                           "--max-tokens", "102400" if a.phase.startswith("pilot") else "245760", "--attempts", "1",
+                           "--concurrency", "16", "--seed-base", "20260910", "--template", a.template,
+                           "--deadline-seconds", "30000", "--save-traces"]
+                if a.phase == "first":
+                    command += ["--targets", a.targets]
+            write_json(out / "client_command.json", command)
+            subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
+        finally:
+            subprocess.run(["sudo", "-n", "docker", "logs", a.container], stdout=log, stderr=subprocess.STDOUT, timeout=20)
+            cleanup_container(a.container)
+
+
+if __name__ == "__main__":
+    main()
