@@ -1,6 +1,6 @@
 # C5b teacher expansion — 2026-10-10
 
-Status: prepared; generation and host grading pending. All times are US Central.
+Status: generation running; host grading pending. All times are US Central.
 The existing C5 pilot remains frozen at **44 / 50 verified targets**. C5b selects
 the remaining **112 / 162 eligible completed-response training failures**, in the
 same seed-20261010 SHA-256 order: **346 demonstration pairs / 134 test inputs**.
@@ -63,5 +63,22 @@ dataset hashes were checked with `verified_pilot`, `file_hash`, and `select` fro
 No eligibility changes were made. Ten focused contract tests passed, including
 the full complement selection and the shared retry budget without test labels.
 
-Preparation, generation, audit, merge, and final delivery commands/results will be
-recorded here as they complete. No question requiring more than one GPU-hour arose.
+Selection froze at **22:17:40 CT** and generation started at **22:17:42 CT**.
+The frozen panel file SHA-256 is
+`bfa0d97e5655858d07a5c9070b036d36cbbebaddae7a134293bd5b4fc469beda`.
+Executed preparation and generation commands:
+
+```bash
+python3 scripts/teacher/prepare.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/expand112 --snapshot /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/pilot50/host/source_snapshot.json --pilot /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/pilot50 --count 112
+python3 scripts/teacher/generate.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/expand112 --concurrency 6 --max-repairs 2 > /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/expand112/generation.log 2>&1
+python3 scripts/teacher/test_merge.py
+```
+
+Four additional merge contract tests passed. A read-only rehearsal of
+`merge.audit_cohort(pilot50)` independently accepted the original 44 targets again;
+`merge.audit_cost_ledger([pilot50])` matched all 54 final session receipts to the
+65-turn ledger, reproducing 112,194 generated tokens including preparation. The
+remaining operational commands/results will be recorded as they complete.
+No question requiring more than one GPU-hour arose.
+
+Scoped implementation commit: `62e478db` (selection gate / label-free retries).
