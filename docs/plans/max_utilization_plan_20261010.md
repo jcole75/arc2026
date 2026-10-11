@@ -164,3 +164,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 02:15 CT, C7b: --fp8-kv now writes {"method":"mtp","num_speculative_tokens":2,"attention_backend":"TRITON_ATTN"}
   (vLLM 0.30's SpeculativeConfig.attention_backend; the VLLM_FORCE_ATTN_BACKEND env var does not exist in 0.30); 84
   tests; fp8 candidate regenerated and restaged with the drafter pinned; stale merge comments fixed.
+- 02:15 CT: H100 fp8 arm at 91/172 after 5 h (reported KV pool 1,050,091 tokens with fp8): about half the GH200's
+  pace, so the verdict lands ~06:45 CT, the H100 replays ~06:45–11:00, C1b's gates after that. Waiters are
+  marker-based; no re-timing needed. (H100 + Triton + fp8 KV decode is slower than the GH200's default backend.)
