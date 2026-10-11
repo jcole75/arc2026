@@ -66,7 +66,7 @@ question before each GPU command. Use a fresh output directory and receipt/conta
 
 ```bash
 C1_RUN=/lambda/nfs/east-3/arc2026-drm/runs/opsd_c1_20261010
-C1_CODE=$C1_RUN/source/scripts
+C1_CODE=$C1_RUN/source_latest/scripts
 C1_PANEL=$C1_RUN/phase_a
 C1_PY=/lambda/nfs/east-3/arc2026-drm/qwen35_27b_train/venv/bin/python
 C1_BASE=/lambda/nfs/east-3/arc2026-drm/models/Qwen3.8-27B-1d4bf0f2-20260829

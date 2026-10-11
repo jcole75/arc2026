@@ -214,8 +214,18 @@ def test_matched_serving_flags_have_no_fp8_or_triton_override():
 def test_claim_parser_distinguishes_real_claims_from_rules_and_quotes():
     assert gpu_guard.claimed("- 2026-10-10 23:20 ARC-3: CLAIMS GPU\n")
     assert gpu_guard.claimed("- 2026-10-10T23:20:00-05:00 ARC-3: CLAIMS GPU\n")
+    assert gpu_guard.claimed("ARC-3: CLAIMS GPU\n")
+    assert gpu_guard.claimed("- 2026-10-10 23:20 CDT ARC-3: CLAIMS GPU\n")
     assert not gpu_guard.claimed("rule: append ARC-3: CLAIMS GPU\n")
     assert not gpu_guard.claimed("- 2026-10-10 23:20 ARC-2: note '- <date> <time> ARC-3: CLAIMS GPU'\n")
+
+
+def test_any_new_claim_line_preempts_even_with_an_unfamiliar_prefix():
+    before = "rule: ARC-3: CLAIMS GPU is how to preempt a job\n"
+    assert not gpu_guard.claimed(before, before)
+    after = before + "owner update [now]: ARC-3: CLAIMS GPU\n"
+    assert gpu_guard.claimed(after, before)
+    assert gpu_guard.claimed(before + before, before)
 
 
 def test_standing_arc3_reservation_bounds_gpu_time():
@@ -248,7 +258,7 @@ def test_guard_preempts_and_appends_without_editing_existing_lines(tmp_path, mon
     child = Child()
     def popen(cmd, **kw):
         assert kw["start_new_session"] and "OPSD_GPU_GUARD_PID" in kw["env"]
-        with schedule.open("a") as f: f.write("- 2026-10-10 23:20 ARC-3: CLAIMS GPU\n")
+        with schedule.open("a") as f: f.write("owner update [now]: ARC-3: CLAIMS GPU\n")
         return child
     monkeypatch.setattr(gpu_guard, "output_path", lambda p: Path(p))
     monkeypatch.setattr(gpu_guard.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout="", returncode=0))

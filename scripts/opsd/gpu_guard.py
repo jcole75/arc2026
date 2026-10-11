@@ -20,14 +20,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.opsd.common import now, output_path, write_json
 
-CLAIM = re.compile(r"^-\s+\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?|"
-                   r"T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z))\s+ARC-3: CLAIMS GPU\b", re.M)
+CLAIM = re.compile(r"^\s*(?:-\s*)?(?:\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?"
+                   r"(?:\s+(?:CT|CDT|CST|UTC))?|T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}|Z))\s+)?"
+                   r"ARC-3: CLAIMS GPU\b", re.M)
 OWNER_LABEL = "arc2026.owner"
 OWNER = "opsd-c1"
 
 
-def claimed(text):
-    return bool(CLAIM.search(text))
+def claimed(text, baseline=None):
+    if CLAIM.search(text):
+        return True
+    # Existing schedule rules quote the claim text. During the job, ANY newly added matching
+    # line preempts us, including an owner's unfamiliar timestamp/prefix format.
+    if baseline is not None:
+        if text.startswith(baseline):
+            return "ARC-3: CLAIMS GPU" in text[len(baseline):]
+        added = set(text.splitlines()) - set(baseline.splitlines())
+        return any("ARC-3: CLAIMS GPU" in line for line in added)
+    return False
 
 
 def allowed_duration(requested, current):
@@ -95,7 +105,8 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             reason = "shared_lock_busy"; raise SystemExit(1)
-        if claimed(schedule.read_text()):
+        baseline_schedule = schedule.read_text()
+        if claimed(baseline_schedule):
             reason = "ARC-3_claim_present"; raise SystemExit(1)
         gpu = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader"],
                              check=True, capture_output=True, text=True, timeout=15)
@@ -113,7 +124,7 @@ def main():
         env = dict(os.environ, OPSD_GPU_GUARD_PID=str(os.getpid()), OPSD_GPU_GUARD_CONTAINER=a.owned_container or "")
         child = subprocess.Popen(command, start_new_session=True, env=env)
         while child.poll() is None:
-            if claimed(schedule.read_text()):
+            if claimed(schedule.read_text(), baseline_schedule):
                 reason = "ARC-3_claim"; break
             if interrupted:
                 reason = "signal"; break
