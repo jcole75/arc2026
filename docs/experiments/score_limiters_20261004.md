@@ -771,3 +771,17 @@ hard tasks (the 27B failed them) with verified solutions, which the 10-05/10-07 
   hashes under /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/), 236k generated tokens, 15 failures listed in
   docs/experiments/teacher_expand_C5b_20261010.md. Next: C1 trains on these (teacher distillation) alongside the
   OPSD self-corrections; the adapter proof-of-effect check gates everything.
+
+## 2026-10-11 01:10 CT — second-guess entry scored 34.03: the follow-up displaced NVARC from slot 2
+
+- 10-09 08:57 UTC entry (chain + second guess, direct_attempts 1): **34.03**, vs 36.94 and 38.61 for the fp32/chain
+  notebooks (same 27B settings, NVARC's top answer in slot 2). Rerun noise is ~±2; this is a 3–4.6 point drop.
+- Cause (most likely): the direct-first merge orders [27B answers..., NVARC answers...] and keeps the first two
+  distinct grids. With `--second-guess`, the 27B's attempt_2 is the follow-up grid, so slot 2 = follow-up and NVARC's
+  top answer is dropped on every output the 27B answered. The eval120 replay measured the follow-up (+8/97 of wrong
+  first answers) against *nothing*, never against NVARC's answer, which is right on more of those outputs (NVARC alone
+  scores ~28–30 on the hidden set). Secondary: direct_attempts 2 → 1 removed late second draws, if any ran.
+- Fix: slot order [27B first answer, NVARC top answer (if distinct), 27B follow-up, NVARC second]; the follow-up fills
+  only holes and duplicates. Applied to the 10-11 candidate (rebuilt, canary re-queued). The pending 10-10 entry
+  (long 27B + tier) still carries the displacement, so its score will read low by the same amount.
+- Lesson: every slot-2 change must be measured against what it displaces (NVARC's answer), not against an empty slot.
