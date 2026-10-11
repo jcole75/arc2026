@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import threading
 import time
@@ -14,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from common import (EFFICIENT, ROOT, digest, file_hash, grid_ok, load_panel, now, parse_reply,
-                    read_jsonl, verify_training, write_json)
+                    verify_training, write_json)
 
 DISABLED = ("shell_tool", "browser_use", "browser_use_external", "in_app_browser", "image_generation",
             "apps", "skill_search", "sleep_tool", "code_mode_host", "computer_use")
@@ -186,6 +187,7 @@ def main():
     ap.add_argument("--max-repairs", type=int, choices=(0, 1, 2), default=1)
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--auth", default=str(Path.home() / ".codex/auth.json"))
+    ap.add_argument("--reuse-from", help="Reuse hash-sealed, ungraded candidates for identical task/prompt premises")
     args = ap.parse_args()
     out = Path(args.out).resolve()
     if (out / "summary.json").exists():
@@ -205,6 +207,28 @@ def main():
     env["CODEX_HOME"] = str(home)
     for directory in ("candidates", "turns", "cwd"):
         (out / directory).mkdir(exist_ok=True)
+    reuse = {}
+    if args.reuse_from:
+        source = Path(args.reuse_from).resolve()
+        if (source / "summary.json").exists():
+            raise SystemExit("Cannot reuse candidates after host label grading")
+        receipt = json.loads((source / "GENERATION_COMPLETE.json").read_text())
+        if not receipt["complete"]:
+            raise SystemExit("Reuse source must be complete and hash-sealed")
+        for tid in panel["task_ids"]:
+            candidate = source / "candidates" / f"{tid}.json"
+            if not candidate.exists():
+                continue
+            if file_hash(candidate) != receipt["candidate_file_sha256"].get(tid):
+                raise SystemExit("Reuse candidate hash mismatch: " + tid)
+            record = json.loads(candidate.read_text())
+            if (record["challenge_sha256"] != digest(panel["tasks"][tid]) or record["model"] != args.model
+                    or record["effort"] != args.effort or record["turns"][0]["prompt_sha256"] != digest(first_prompt(panel["tasks"][tid]))):
+                raise SystemExit("Reuse candidate premises/settings mismatch: " + tid)
+            shutil.copyfile(candidate, out / "candidates" / candidate.name)
+            for artifact in (source / "turns").glob(tid + ".*"):
+                shutil.copyfile(artifact, out / "turns" / artifact.name)
+            reuse[tid] = file_hash(candidate)
     settings = {"model": args.model, "effort": args.effort, "max_training_repairs": args.max_repairs,
                 "concurrency": args.concurrency, "timeout_seconds": args.timeout, "disabled_tools": DISABLED,
                 "authentication": "ChatGPT OAuth; API-key variables removed; user config ignored",
@@ -213,6 +237,7 @@ def main():
                 "script_sha256": {p.name: file_hash(p) for p in Path(__file__).parent.glob("*.py")},
                 "prompt_variant": "efficient; standalone explanation + transform + grid; chain; no second guess",
                 "started_ct": now(), "task_ids_sha256": panel["task_ids_sha256"]}
+    settings["reused_ungraded_candidates"] = {"source": str(Path(args.reuse_from).resolve()), "sha256": reuse} if args.reuse_from else {}
     settings_file = out / "generation_settings.json"
     if settings_file.exists():
         previous = json.loads(settings_file.read_text())

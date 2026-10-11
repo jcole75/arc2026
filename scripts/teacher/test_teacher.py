@@ -14,9 +14,9 @@ class TeacherContracts(unittest.TestCase):
         challenges = {"train-a": {"test": [{"input": [[1]]}, {"input": [[2]]}]},
                       "train-b": {"test": [{"input": [[3]]}]}}
         solutions = {"train-a": [[[1]], [[2]]], "train-b": [[[3]]]}
-        snapshot = {"records": [{"task": "train-a", "test_index": 0, "attempt": 1},
-                                 {"task": "train-a", "test_index": 1, "attempt": 1},
-                                 {"task": "train-b", "test_index": 0, "attempt": 1}],
+        snapshot = {"records": [{"task": "train-a", "test_index": 0, "attempt": 1, "finish": "stop"},
+                                 {"task": "train-a", "test_index": 1, "attempt": 1, "finish": "stop"},
+                                 {"task": "train-b", "test_index": 0, "attempt": 1, "finish": "stop"}],
                     "submission": {"train-a": [{"attempt_1": [[0]]}, {"attempt_1": [[2]]}],
                                    "train-b": [{"attempt_1": [[3]]}]}}
         first = select(snapshot, challenges, solutions, {"eval-only"}, count=1)
@@ -27,6 +27,11 @@ class TeacherContracts(unittest.TestCase):
         self.assertEqual(first, select(snapshot, challenges, solutions, {"eval-only"}, count=1))
         with self.assertRaisesRegex(ValueError, "overlap"):
             select(snapshot, challenges, solutions, {"train-a"}, count=1)
+        snapshot["records"][0].update({"finish": None, "error": "HTTP 400"})
+        corrected = select(snapshot, challenges, solutions, {"eval-only"}, count=1)
+        self.assertEqual(corrected[0], ["train-a"])
+        self.assertEqual(corrected[2]["completed_outputs"], 2)
+        self.assertEqual(len(corrected[2]["source_errors_excluded"]), 1)
         snapshot["records"].append(snapshot["records"][0])
         with self.assertRaisesRegex(ValueError, "unique first attempts"):
             select(snapshot, challenges, solutions, {"eval-only"}, count=1)

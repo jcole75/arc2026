@@ -34,6 +34,7 @@ def grade_candidate(candidate, task, solutions):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--preparatory-out", help="Include all preparatory calls in end-to-end cost, deduplicating reused turns")
     args = ap.parse_args()
     out = Path(args.out)
     panel = load_panel(out)
@@ -75,14 +76,15 @@ def main():
                       "explanation_sha256": digest(candidate["explanation"]),
                       "turn_count": len(candidate["turns"]),
                       "teacher_seconds": sum(t["seconds"] for t in candidate["turns"])})
-        first_train_pass += len(candidate["turns"]) == len(panel["tasks"][tid]["test"]) and check["training_pairs_exact"]
+        first_train_pass += not any(t["kind"] == "training_repair" for t in candidate["turns"]) and check["training_pairs_exact"]
         row = {"schema": "arc2-c5-audited-target-v1", "task_id": tid, "source_task_id": tid,
                "split": "training", "explanation": candidate["explanation"], "program": candidate["program"],
                "predicted_test_outputs": candidate["predicted_test_outputs"], "checks": check,
                "token_cost": usage, "challenge_sha256": candidate["challenge_sha256"],
                "teacher": {"model": candidate["model"], "effort": candidate["effort"]},
                "provenance": {k: entry[k] for k in ("candidate_file_sha256", "failed_student_test_indices",
-                                                    "failed_trace_sha256", "solution_sha256")}}
+                                                    "failed_trace_sha256", "failed_source_record_sha256",
+                                                    "failed_student_prediction_sha256", "solution_sha256")}}
         # C1 can consume this row using only its original demonstrations + test input(s).
         row["messages"] = [{"role": "user", "content": json.dumps(panel["tasks"][tid], ensure_ascii=False)},
                            {"role": "assistant", "content": json.dumps({"explanation": row["explanation"],
@@ -95,6 +97,25 @@ def main():
     write_jsonl(out / "host/grades.jsonl", checks)
     count = len(verified)
     totals["uncached_input_tokens"] = totals["input_tokens"] - totals["cached_input_tokens"]
+    cost_turns = {}
+    cost_tasks = set()
+    for directory in [out] + ([Path(args.preparatory_out)] if args.preparatory_out else []):
+        sealed = json.loads((directory / "GENERATION_COMPLETE.json").read_text())
+        for tid, expected_hash in sealed["candidate_file_sha256"].items():
+            path = directory / "candidates" / f"{tid}.json"
+            if file_hash(path) != expected_hash:
+                raise SystemExit("Cost-ledger candidate hash mismatch: " + tid)
+            candidate = json.loads(path.read_text())
+            cost_tasks.add(tid)
+            for turn in candidate["turns"]:
+                key = digest({k: turn[k] for k in ("thread", "prompt_sha256", "started_ct")})
+                if key in cost_turns and cost_turns[key]["usage"] != turn["usage"]:
+                    raise SystemExit("Inconsistent reused-turn token cost")
+                cost_turns[key] = turn
+    end_to_end = {key: sum(t["usage"].get(key, 0) for t in cost_turns.values())
+                  for key in ("input_tokens", "cached_input_tokens", "output_tokens")}
+    end_to_end["uncached_input_tokens"] = end_to_end["input_tokens"] - end_to_end["cached_input_tokens"]
+    write_jsonl(out / "host/cost_ledger.jsonl", [{k: v for k, v in t.items() if k != "text"} for t in cost_turns.values()])
     summary = {"schema": "arc2-c5-summary-v1", "graded_ct": now(), "tasks": len(rows), "verified_targets": count,
                "yield": count / len(rows), "training_pass_tasks": sum(c["training_pairs_exact"] for c in checks),
                "test_grid_exact_tasks": sum(c["predicted_test_grids_exact"] for c in checks),
@@ -102,10 +123,12 @@ def main():
                "training_pass_without_repair": first_train_pass,
                "test_outputs": sum(len(t["test"]) for t in panel["tasks"].values()),
                "predicted_test_outputs_exact": sum(p["predicted_grid_exact"] for c in checks for p in c["tests"]),
-               "tokens": totals, "output_tokens_per_verified_target": totals["output_tokens"] / count if count else None,
-               "total_tokens_per_verified_target": (totals["input_tokens"] + totals["output_tokens"]) / count if count else None,
-               "usage_complete": all(t.get("usage") for tid in panel["task_ids"]
-                                      for t in json.loads((out / "candidates" / f"{tid}.json").read_text())["turns"]),
+               "tokens": totals, "end_to_end_tokens_including_preparation": end_to_end,
+               "teacher_tasks_including_preparation": len(cost_tasks), "teacher_turns_including_preparation": len(cost_turns),
+               "output_tokens_per_verified_target": end_to_end["output_tokens"] / count if count else None,
+               "pilot_output_tokens_per_verified_target": totals["output_tokens"] / count if count else None,
+               "total_tokens_per_verified_target": (end_to_end["input_tokens"] + end_to_end["output_tokens"]) / count if count else None,
+               "usage_complete": all(t.get("usage") for t in cost_turns.values()),
                "incremental_paid_api_spend_usd": 0, "gpu_seconds": 0,
                "authentication": "existing ChatGPT subscription; included usage is not a new API charge",
                "full_failed_set_expansion_gate_passed": count >= 20,

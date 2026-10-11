@@ -1,6 +1,7 @@
 # C5 Codex teacher pilot — 2026-10-10
 
-Status: selected; generation and host grading pending. All timestamps are US Central.
+Status: final source cohort frozen; teacher generation running; host grading pending.
+All timestamps are US Central.
 
 The pilot uses the existing ChatGPT Codex login, no paid APIs, no GPU jobs, no cloud
 instances, and no Kaggle operations. Work is on `dev`; unrelated edits are preserved.
@@ -11,13 +12,16 @@ reservation, service, container, or ARC-3 path is modified.
 
 Source: `ubuntu@192.222.56.189:/lambda/nfs/east-3/arc2026-drm/runs/rft_traces_arc2train_xhigh_a1_gh200_20261005`.
 Host comparison reproduced **893 correct / 1,076 first-output attempts**, leaving
-**183 wrong outputs in 173 tasks**. Rank failed tasks by ascending SHA256 of canonical
-`{"seed":20261010,"task":task_id}` and select the first **50 tasks / 56 test outputs**.
+**183 unsuccessful outputs in 173 tasks**. Of these, **12 outputs in 11 tasks** are
+HTTP 400 transport errors. The final cohort uses only completed model responses:
+**893 correct / 1,064 completed outputs**, **171 wrong outputs in 162 tasks**.
+Rank eligible failed tasks by ascending SHA256 of canonical
+`{"seed":20261010,"task":task_id}` and select the first **50 tasks / 55 test outputs**.
 No teacher-result or difficulty filtering occurs. Evaluation task IDs are excluded;
 evaluation solutions are never opened.
 
-Frozen panel file SHA256: `64a63bf6aea6a5c341cf8157fde97201f82de9746246e47b71fbd39dac85a2b9`.
-Full failed-ID-list SHA256: `a05d5003cec5d54b4cec87c57af8fd050bd266377aa6d6dac39583e594dfe3a7`.
+Final frozen panel file SHA256: `c30da7798d63f0ab59f7dfd90d43b5f272157fed89aa99f4f9c472412ad622c9`.
+Completed-failure ID-list SHA256: `3f4118c96e625c8e53ba739bddb00de388b067f304159a7553c124a2c8dea08b`.
 Task IDs and individual dataset, task, solution, source-record, prediction, and trace
 hashes are recorded in the external manifest, not stored as training outputs in git.
 
@@ -60,9 +64,22 @@ failure. Codex CLI is **0.162.1**, authenticated using ChatGPT. The Bubblewrap s
 check printed `sandbox_ok`; the isolated identity-program training check passed.
 
 The first preparation halted because `b9630600` has an absent failed-output trace
-file. Selection was retained and retried from the same saved snapshot; missing trace
-hashes are now explicitly null, with exact source-record and prediction hashes as
-failure evidence. No remote trace was changed or recreated.
+file. A saved-snapshot retry retained the initial **50-task / 56-output** cohort and
+explicitly marked **5 missing trace files in 4 selected tasks**. Inspection showed all
+5 were HTTP 400 errors with zero model execution time. Before any gold host grading,
+the selection rule was corrected to exclude transport errors. The final cohort
+reuses **46 identical, ungraded candidates** and adds **4 replacements** in the same
+seeded hash order. All preparatory calls are preserved and included in cost accounting.
+The original panel SHA256 remains
+`64a63bf6aea6a5c341cf8157fde97201f82de9746246e47b71fbd39dac85a2b9`;
+its all-failure ID-list SHA256 is
+`a05d5003cec5d54b4cec87c57af8fd050bd266377aa6d6dac39583e594dfe3a7`.
+No teacher result or gold score influenced replacement selection. No remote trace was
+changed or recreated. Final artifacts are under the requested root's `pilot50/` directory.
+
+The initial staged C5 files were captured by a concurrent shared-checkout commit,
+`b706550e` (the C2 documentation commit), before the C5 commit command ran. No unrelated
+change was reverted. Follow-up C5 commits use explicit paths with `git commit --only`.
 
 ## Results and recommendation
 

@@ -10,11 +10,12 @@ python3 scripts/teacher/generate.py --out /media/jcole75/8T/arc2026-runs/teacher
 python3 scripts/teacher/grade.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010
 ```
 
-`prepare.py` reads only the specified GH200 run over SSH. It compares first-output
-predictions with **training** solutions, ranks failed tasks by a fixed seeded hash,
+`prepare.py` reads only the specified GH200 run over SSH. It compares completed first-output
+predictions with **training** solutions, excludes transport errors, ranks failed tasks by a fixed seeded hash,
 and freezes 50 tasks. It opens evaluation challenges only to exclude their task IDs;
 it never opens evaluation solutions. Record, prediction, and available trace hashes
 document each source failure; absent trace files are recorded explicitly.
+`--snapshot` reuses the read-only source snapshot.
 
 `generate.py` reads only `panel.json`: demonstrations plus unlabeled test inputs.
 It uses gpt-6.1-sol/low, the promptopt `efficient` paragraph, spaced JSON grids,
@@ -23,6 +24,9 @@ inputs. Tools, apps, and user configuration are disabled. A local isolated Codex
 links to the user's local login, with no credential transfer to SSH. At most one
 training-only repair turn is permitted by default; no gold test feedback is returned.
 Raw prompts, events, final replies, and usage are preserved for every turn.
+`--reuse-from` can carry hash-sealed ungraded candidates into a corrected source
+cohort when task and prompt premises match exactly. `grade.py --preparatory-out`
+includes all earlier calls in end-to-end cost and deduplicates reused turns.
 
 `grade.py` runs only after all 50 candidates are frozen, verifies their hashes, and
 executes candidate programs in a network-isolated Bubblewrap sandbox. The sandbox
@@ -45,5 +49,5 @@ Artifacts:
 The generated `messages` contain only task premises and the final standalone target,
 not repair exchanges or student traces. C1 must still audit its chosen 20-row sample
 against the original student prompt and choose its training representation. No SFT
-or full failed-set expansion is launched by these pilot scripts. Expansion eligibility
-is necessary, not an automatic authorization to replace this frozen pilot.
+or full failed-set expansion is launched by these pilot scripts. They report
+expansion eligibility and preserve the frozen 50-task artifacts.

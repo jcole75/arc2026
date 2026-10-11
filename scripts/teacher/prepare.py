@@ -37,7 +37,7 @@ print(json.dumps({"run":str(p),"records":records,"submission":json.loads(raw["su
 def select(snapshot, challenges, solutions, eval_ids, count=50, seed=20261010):
     if set(challenges) & set(eval_ids):
         raise ValueError("Training/evaluation task-ID overlap")
-    seen, wrong, correct = set(), {}, 0
+    seen, wrong, correct, source_errors = set(), {}, 0, []
     for rec in snapshot["records"]:
         tid, index = rec["task"], rec["test_index"]
         if rec["attempt"] != 1 or (tid, index) in seen:
@@ -47,6 +47,10 @@ def select(snapshot, challenges, solutions, eval_ids, count=50, seed=20261010):
             raise ValueError("Non-training source task: " + tid)
         if not (0 <= index < len(challenges[tid]["test"]) == len(solutions[tid])):
             raise ValueError("Source test-index/solution mismatch")
+        if rec.get("error") or rec.get("finish") != "stop":
+            source_errors.append({"task": tid, "test_index": index, "error": rec.get("error"),
+                                  "finish": rec.get("finish")})
+            continue  # Only completed model responses are eligible failures.
         predicted = snapshot["submission"][tid][index]["attempt_1"]
         if predicted == solutions[tid][index]:
             correct += 1
@@ -57,7 +61,9 @@ def select(snapshot, challenges, solutions, eval_ids, count=50, seed=20261010):
     if len(ranked) < count:
         raise ValueError("Not enough failed training tasks")
     return ranked[:count], wrong, {"first_attempt_outputs": len(seen), "correct_outputs": correct,
-                                   "wrong_outputs": len(seen) - correct, "failed_tasks": len(wrong),
+                                   "source_errors_excluded": source_errors,
+                                   "completed_outputs": len(seen) - len(source_errors),
+                                   "wrong_outputs": len(seen) - len(source_errors) - correct, "failed_tasks": len(wrong),
                                    "failed_ids_sha256": digest(sorted(wrong))}
 
 
