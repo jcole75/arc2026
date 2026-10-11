@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""Build and statically check a self-contained ARC-2 chain notebook, without a GPU.
+
+The frozen 10-09 second-guess notebook supplies every solver source. Defaults
+reproduce that base; --streams 16 --tier 32 --nvarc-seconds-per-key 180 reproduces
+the 10-11 candidate. Every build checks syntax, file hashes and primary settings.
+--dry-run prints the same check and SETTINGS diff without writing a notebook.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import copy
+from dataclasses import asdict, dataclass
+import difflib
+import hashlib
+import json
+import math
+from pathlib import Path
+import shlex
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-v030-20261009.ipynb"
+BASE_SHA256 = "eace403ec843d4a448c8d40931de5c4897472da38a23429e383b5dc9a9da04fb"
+DEFAULT_OUTPUT = ROOT / "notebooks/arc2026-direct-built.ipynb"
+VERIFY_ALT_PROMPT = (
+    "Check your answer. Apply the transformation you used to each training input, one example at a time, "
+    "and compare your result with the given training output cell by cell. If any example does not match, "
+    "your rule is wrong: find the rule that reproduces every training pair, apply it to the test input, "
+    "and give the corrected output grid. If every example matches, give instead the output grid of your "
+    "best alternative interpretation, which must differ from your first answer. End with only the grid."
+)
+PRELOAD_SOURCE = '''def preload_weight_files(model_root, phase_deadline):
+    """Read the validated weight shards into the OS page cache before vLLM starts."""
+    started = now()
+    total_bytes = completed_files = 0
+    names = sorted(STATE["model"]["weights"])
+    buffer = bytearray(8 * 1024 * 1024)
+    try:
+        for name in names:
+            with (model_root / name).open("rb") as handle:
+                while True:
+                    if now() >= phase_deadline or remaining() <= ARCHIVE_RESERVE + 30:
+                        raise TimeoutError("weight preload exhausted the server startup budget")
+                    count = handle.readinto(buffer)
+                    if not count:
+                        break
+                    total_bytes += count
+            completed_files += 1
+    finally:
+        STATE["weight_preload"] = {
+            "bytes": total_bytes, "completed_files": completed_files,
+            "total_files": len(names), "seconds": now() - started,
+            "complete": completed_files == len(names),
+        }
+        write_json("WEIGHT_PRELOAD.json", STATE["weight_preload"])
+
+
+'''
+
+
+@dataclass(frozen=True)
+class Options:
+    streams: int = 32
+    tier: float = 0
+    fp8_kv: bool = False
+    follow_up: str = "second_guess"
+    nvarc_seconds_per_key: int = 1200
+    preload_weights: bool = False
+    batched_tokens: int = 8192
+
+    def validate(self) -> None:
+        for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        if not isinstance(self.tier, (int, float)) or not math.isfinite(self.tier) or self.tier < 0:
+            raise ValueError("tier must be finite and nonnegative (0 disables host KV offload)")
+        if self.follow_up not in {"second_guess", "verify_alt", "low"}:
+            raise ValueError("follow_up must be second_guess, verify_alt or low")
+
+
+def source(cell: dict) -> str:
+    value = cell["source"]
+    return value if isinstance(value, str) else "".join(value)
+
+
+def set_source(cell: dict, value: str) -> None:
+    cell["source"] = value.splitlines(keepends=True)
+
+
+def sha256(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
+def notebook_bytes(notebook: dict) -> bytes:
+    return (json.dumps(notebook, indent=1) + "\n").encode()
+
+
+def load_base() -> dict:
+    payload = BASE.read_bytes()
+    if sha256(payload) != BASE_SHA256:
+        raise ValueError("frozen base notebook SHA-256 changed; review the template before rebuilding")
+    return json.loads(payload)
+
+
+def _one_cell(notebook: dict, predicate) -> dict:
+    cells = [cell for cell in notebook["cells"] if predicate(source(cell))]
+    if len(cells) != 1:
+        raise ValueError(f"expected one matching cell, found {len(cells)}")
+    return cells[0]
+
+
+def _assignment(notebook: dict, name: str) -> tuple[dict, ast.expr]:
+    matches = []
+    for cell in notebook["cells"]:
+        text = source(cell)
+        if cell["cell_type"] != "code" or text.startswith("%%"):
+            continue
+        for node in ast.parse(text).body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == name for target in node.targets
+            ):
+                matches.append((cell, node.value))
+    if len(matches) != 1:
+        raise ValueError(f"expected one {name} assignment, found {len(matches)}")
+    return matches[0]
+
+
+def literal(notebook: dict, name: str):
+    return ast.literal_eval(_assignment(notebook, name)[1])
+
+
+def _offset(text: str, line: int, column: int) -> int:
+    lines = text.splitlines(keepends=True)
+    # AST column offsets count UTF-8 bytes, rather than Python characters.
+    return sum(map(len, lines[:line - 1])) + len(lines[line - 1].encode()[:column].decode())
+
+
+def _replace_node(text: str, node: ast.AST, replacement: str) -> str:
+    start = _offset(text, node.lineno, node.col_offset)
+    end = _offset(text, node.end_lineno, node.end_col_offset)
+    return text[:start] + replacement + text[end:]
+
+
+def _set_literal(notebook: dict, name: str, value) -> None:
+    cell, node = _assignment(notebook, name)
+    set_source(cell, _replace_node(source(cell), node, repr(value)))
+
+
+def _replace_once(text: str, old: str, new: str) -> str:
+    if text.count(old) != 1:
+        raise ValueError(f"template anchor must occur once: {old!r}")
+    return text.replace(old, new)
+
+
+def _writefile(text: str) -> tuple[str, bytes] | None:
+    if not text.startswith("%%writefile "):
+        return None
+    header, separator, body = text.partition("\n")
+    words = shlex.split(header)
+    if not separator or len(words) != 2 or words[0] != "%%writefile":
+        raise ValueError(f"unsupported writefile header: {header}")
+    return words[1], body.encode()
+
+
+def inline_files(notebook: dict) -> tuple[dict[str, bytes], dict[str, bytes]]:
+    """Inventory explicit source cells, including the empty package initializer."""
+    runtime, inline = {}, {}
+    for cell in notebook["cells"]:
+        if cell["cell_type"] != "code":
+            continue
+        text = source(cell)
+        written = _writefile(text)
+        if written:
+            path, body = written
+            is_inline = "/bundle/" in path
+            name = path.split("/bundle/", 1)[1] if is_inline else path
+            inventory = inline if is_inline else runtime
+            if name in inventory:
+                raise ValueError(f"duplicate inline source: {name}")
+            inventory[name] = body
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            target = node.func.value
+            if not (isinstance(target, ast.BinOp) and isinstance(target.op, ast.Div)
+                    and isinstance(target.left, ast.Name) and target.left.id == "INLINE_ROOT"):
+                continue
+            if node.func.attr != "touch" or node.args or node.keywords:
+                raise ValueError("unsupported inline source materialization")
+            name = ast.literal_eval(target.right)
+            if name in inline:
+                raise ValueError(f"duplicate inline source: {name}")
+            inline[name] = b""
+    return runtime, inline
+
+
+def _runtime_hashes(payload: bytes) -> list[str]:
+    written = payload if payload.endswith(b"\n") else payload + b"\n"
+    return list(dict.fromkeys((sha256(payload), sha256(written))))
+
+
+def _static_value(node: ast.expr, values: dict):
+    """Resolve primary knobs without importing or executing any notebook code."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        return values[node.id]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mult, ast.Add, ast.Sub)):
+        left, right = _static_value(node.left, values), _static_value(node.right, values)
+        if isinstance(node.op, ast.Mult):
+            return left * right
+        return left + right if isinstance(node.op, ast.Add) else left - right
+    if isinstance(node, ast.Dict):
+        return {_static_value(k, values): _static_value(v, values) for k, v in zip(node.keys, node.values)}
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "CFG":
+        return values[node.attr]
+    if isinstance(node, ast.Call) and len(node.args) == 1 and not node.keywords:
+        if isinstance(node.func, ast.Name) and node.func.id in {"int", "str"}:
+            value = _static_value(node.args[0], values)
+            return int(value) if node.func.id == "int" else str(value)
+    if (isinstance(node, ast.Call) and not node.args and not node.keywords
+            and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "CFG"
+            and node.func.attr in {"train_aug_count", "inference_aug_count", "rescore_aug_count"}):
+        prefix = node.func.attr.removesuffix("_aug_count").upper()
+        exact = values[prefix + "_AUG_EXACT_COUNT"]
+        return int(exact) if exact is not None else (
+            int(values["AUG_GEOMETRY_MULTIPLIER"]) * max(0, int(values[prefix + "_AUG_PERMUTE_N"]))
+        )
+    raise ValueError(f"unsupported static settings expression: {ast.dump(node)}")
+
+
+def resolved_primary_settings(notebook: dict) -> dict:
+    cell = _one_cell(notebook, lambda s: s.startswith("%%writefile settings.py\n"))
+    values = {}
+    for node in ast.parse(source(cell).split("\n", 1)[1]).body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            try:
+                value = _static_value(node.value, values)
+            except (ValueError, KeyError):
+                continue
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    values[target.id] = value
+    return _static_value(_assignment(notebook, "resolved_primary_settings")[1], values)
+
+
+def regenerate_guards(notebook: dict) -> None:
+    runtime, inline = inline_files(notebook)
+    previous = literal(notebook, "INLINE_SOURCE_SHA256")
+    if set(previous) != set(inline):
+        raise ValueError("inline source file list differs from the base manifest")
+    _set_literal(notebook, "INLINE_SOURCE_SHA256", {name: sha256(inline[name]) for name in previous})
+    previous = literal(notebook, "expected_runtime_hashes")
+    if set(previous) != set(runtime):
+        raise ValueError("runtime source file list differs from the base hash guard")
+    updated = {}
+    for name, old_hashes in previous.items():
+        computed = _runtime_hashes(runtime[name])
+        # Preserve the historic order of the two IPython newline variants.
+        updated[name] = old_hashes if set(old_hashes) == set(computed) else computed
+    _set_literal(notebook, "expected_runtime_hashes", updated)
+    _set_literal(notebook, "expected_primary_settings", resolved_primary_settings(notebook))
+
+
+def check_notebook(notebook: dict, base: dict | None = None) -> dict:
+    """Parse every code cell and verify all source guards, without executing cells."""
+    checked, python_parsed, non_python = [], [], []
+    for index, cell in enumerate(notebook["cells"]):
+        if cell["cell_type"] != "code":
+            continue
+        text = source(cell)
+        written = _writefile(text)
+        if written:
+            path, payload = written
+            wrapper = f"get_ipython().run_cell_magic('writefile', {path!r}, {payload.decode()!r})"
+            compile(ast.parse(wrapper), f"cell {index} writefile", "exec")
+            if Path(path).suffix == ".py":
+                compile(ast.parse(payload.decode()), f"cell {index}: {path}", "exec")
+                python_parsed.append(index)
+            else:
+                non_python.append({"index": index, "path": path})
+        else:
+            compile(ast.parse(text), f"cell {index}", "exec")
+            python_parsed.append(index)
+        checked.append(index)
+    runtime, inline = inline_files(notebook)
+    manifest = literal(notebook, "INLINE_SOURCE_SHA256")
+    if manifest != {name: sha256(payload) for name, payload in inline.items()}:
+        raise ValueError("inline source hashes or file inventory differ from INLINE_SOURCE_SHA256")
+    accepted = literal(notebook, "expected_runtime_hashes")
+    if set(accepted) != set(runtime):
+        raise ValueError("runtime hash guard has missing or extra writefile cells")
+    for name, payload in runtime.items():
+        if set(accepted[name]) != set(_runtime_hashes(payload)) or len(accepted[name]) != len(set(accepted[name])):
+            raise ValueError(f"runtime source hash mismatch: {name}")
+    primary = resolved_primary_settings(notebook)
+    if literal(notebook, "expected_primary_settings") != primary:
+        raise ValueError("expected_primary_settings differs from inline settings.py")
+    report = {
+        "sha256": sha256(notebook_bytes(notebook)), "bytes": len(notebook_bytes(notebook)),
+        "code_cells_checked": checked, "python_cells_parsed": python_parsed,
+        "non_python_payloads": non_python, "runtime_files_verified": len(runtime),
+        "inline_files_verified": len(inline), "primary_settings_verified": primary,
+    }
+    if base is not None:
+        before, after = literal(base, "SETTINGS"), literal(notebook, "SETTINGS")
+        report["settings_diff"] = {
+            key: {"before": before.get(key), "after": after.get(key)}
+            for key in sorted(before.keys() | after.keys())
+            if key not in before or key not in after or before[key] != after[key]
+        }
+        report["settings_unified_diff"] = "".join(difflib.unified_diff(
+            (json.dumps(before, indent=2, sort_keys=True) + "\n").splitlines(keepends=True),
+            (json.dumps(after, indent=2, sort_keys=True) + "\n").splitlines(keepends=True),
+            fromfile="base/SETTINGS", tofile="built/SETTINGS",
+        ))
+        if len(base["cells"]) != len(notebook["cells"]):
+            raise ValueError("builder changed the notebook cell count")
+        report["changed_cells"] = [
+            {"index": index, "type": cell["cell_type"], "first_line": source(cell).splitlines()[0]}
+            for index, cell in enumerate(notebook["cells"]) if cell != base["cells"][index]
+        ]
+    return report
+
+
+def _follow_up_source(notebook: dict) -> None:
+    cell = _one_cell(notebook, lambda s: s.startswith("%%writefile ")
+                     and s.split("\n", 1)[0].endswith("/scripts/direct_arm.py"))
+    header, body = source(cell).split("\n", 1)
+    body = _replace_once(body, "def with_before_response(prompt, text):",
+                         f"VERIFY_ALT = {VERIFY_ALT_PROMPT!r}\n\n\ndef with_before_response(prompt, text):")
+    anchor = '    ap.add_argument("--second-guess-max-tokens", type=int, default=16384)'
+    body = _replace_once(body, anchor, anchor + '\n    ap.add_argument("--follow-up", choices=["second_guess", "verify_alt", "low"], default="second_guess")')
+    main = next(n for n in ast.parse(body).body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    function = next(n for n in main.body if isinstance(n, ast.FunctionDef) and n.name == "second_guess")
+    old = ast.get_source_segment(body, function)
+    new = _replace_once(old, "        max_tokens = args.second_guess_max_tokens",
+                        '        prompt = VERIFY_ALT if args.follow_up == "verify_alt" else SECOND_GUESS\n'
+                        '        effort = "low" if args.follow_up == "low" else args.effort\n'
+                        "        max_tokens = args.second_guess_max_tokens")
+    new = _replace_once(new, "len(SECOND_GUESS)", "len(prompt)")
+    new = _replace_once(new, '"content": SECOND_GUESS', '"content": prompt')
+    new = _replace_once(new, '"reasoning_effort": args.effort', '"reasoning_effort": effort')
+    new = new.replace('"second_guess": True,', '"second_guess": True, "follow_up": args.follow_up,')
+    set_source(cell, header + "\n" + _replace_node(body, function, new))
+
+
+def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
+    options.validate()
+    base = load_base()
+    notebook = copy.deepcopy(base)
+    settings = literal(notebook, "SETTINGS")
+    settings.update(max_num_seqs=options.streams, direct_concurrency=options.streams,
+                    max_batched_tokens=options.batched_tokens)
+    run_id = settings["run_id"]
+    primary_cell = _one_cell(notebook, lambda s: s.startswith("%%writefile settings.py\n"))
+    primary_text = source(primary_cell)
+    if options.nvarc_seconds_per_key != 1200:
+        annotation = ("  # long-27B: NVARC fast pass (10-04 fast-pass knobs)"
+                      if options.nvarc_seconds_per_key == 180 else "  # notebook builder: per-key time cap")
+        primary_text = _replace_once(primary_text, "MAX_SECONDS_PER_KEY = 1200",
+                                     f"MAX_SECONDS_PER_KEY = {options.nvarc_seconds_per_key}{annotation}")
+        if options.nvarc_seconds_per_key < 1200:
+            primary_text = _replace_once(primary_text, "TRAIN_AUG_PERMUTE_N = 4",
+                                         "TRAIN_AUG_PERMUTE_N = 1  # long-27B: NVARC fast pass")
+            run_id += "_long27b"
+        if options.nvarc_seconds_per_key != 180:
+            run_id += f"_nvarc{options.nvarc_seconds_per_key}"
+    set_source(primary_cell, primary_text)
+    if options.tier:
+        size = str(int(options.tier)) if options.tier == int(options.tier) else str(options.tier)
+        settings["server_extra_args"] += ["--kv-offloading-size", size, "--kv-offloading-backend", "native"]
+        run_id += "_offload" + ("" if options.tier == 32 else "_tier" + size.replace(".", "p"))
+    if options.streams != 32:
+        run_id += f"_n{options.streams}"
+    runtime_cell = _one_cell(notebook, lambda s: s.startswith("# Run the configured ARC solver"))
+    runtime = source(runtime_cell)
+    if options.fp8_kv:
+        settings["kv_cache_dtype"] = "fp8"
+        settings["server_extra_args"] += ["--attention-backend", "TRITON_ATTN"]
+        settings["server_env"] = {"VLLM_FORCE_ATTN_BACKEND": "TRITON_ATTN"}
+        runtime = _replace_once(runtime, '    # NVARC\'s utility path contains compiled packages for a different Python.',
+                                '    env.update(SETTINGS.get("server_env", {}))\n'
+                                '    # NVARC\'s utility path contains compiled packages for a different Python.')
+        run_id += "_fp8kv"
+    if options.follow_up != "second_guess":
+        settings["direct_follow_up"] = options.follow_up
+        _follow_up_source(notebook)
+        anchor = '        *(["--second-guess"] if SETTINGS.get("direct_second_guess") else []),\n'
+        runtime = _replace_once(runtime, anchor, anchor +
+                                '        *(["--follow-up", SETTINGS["direct_follow_up"]] if SETTINGS.get("direct_follow_up") else []),\n')
+        run_id += "_" + options.follow_up
+    if options.preload_weights:
+        settings["preload_weights"] = True
+        anchor = "def start_server(model_root, site, runtime, phase_deadline):\n    global SERVER\n"
+        runtime = _replace_once(runtime, anchor, PRELOAD_SOURCE + anchor +
+                                '    if SETTINGS.get("preload_weights"):\n'
+                                '        preload_weight_files(model_root, phase_deadline)\n')
+        run_id += "_preload"
+    if options.batched_tokens != 8192:
+        run_id += f"_bt{options.batched_tokens}"
+    settings["run_id"] = run_id
+    _set_literal(notebook, "SETTINGS", settings)
+    set_source(runtime_cell, runtime)
+    regenerate_guards(notebook)
+    report = check_notebook(notebook, base)
+    report.update(base=str(BASE.relative_to(ROOT)), base_sha256=BASE_SHA256, options=asdict(options))
+    return notebook, report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--streams", type=int, default=32, metavar="N")
+    parser.add_argument("--tier", type=float, default=0, metavar="GB", help="host KV offload in GB; 0 disables it")
+    parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with Triton attention for main model and MTP drafter")
+    parser.add_argument("--follow-up", choices=["second_guess", "verify_alt", "low"], default="second_guess",
+                        help="low lowers only the follow-up effort; first answers retain xhigh")
+    parser.add_argument("--nvarc-seconds-per-key", type=int, default=1200,
+                        help="caps below 1200 also use the historic fast pass: 1 training permutation, 8 augmentations")
+    parser.add_argument("--preload-weights", action="store_true")
+    parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--dry-run", action="store_true", help="check and diff only; do not write any files")
+    args = parser.parse_args(argv)
+    try:
+        options = Options(**{name: getattr(args, name) for name in Options.__dataclass_fields__})
+        notebook, report = build_notebook(options)
+        report.update(dry_run=args.dry_run, output=str(args.output))
+        if not args.dry_run:
+            if args.output.resolve() == BASE.resolve():
+                raise ValueError("output cannot overwrite the frozen base notebook")
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_bytes(notebook_bytes(notebook))
+        print(json.dumps(report, indent=2))
+    except (ValueError, SyntaxError, OSError) as exc:
+        parser.exit(1, f"build_notebook: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
