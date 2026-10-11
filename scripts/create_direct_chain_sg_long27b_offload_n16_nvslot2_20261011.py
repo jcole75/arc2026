@@ -4,12 +4,15 @@ follow-up grid displaced NVARC's top answer from slot 2 on every output the 27B 
 [27B first answer, NVARC top answer (if distinct), 27B follow-up, NVARC second answer], first two distinct grids.
 The follow-up now fills only holes and duplicates. The provenance guard (every grid is NVARC's or the 27B's) is unchanged.
 """
-import hashlib, json
+import argparse, hashlib, json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-v030-20261010.ipynb"
-OUT = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-nvslot2-v030-20261011.ipynb"
+ap = argparse.ArgumentParser()
+ap.add_argument("--base", default=str(ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-v030-20261010.ipynb"))
+ap.add_argument("--out", default=str(ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-nvslot2-v030-20261011.ipynb"))
+ap.add_argument("--run-id-from", default="nvarc_opencode_l4_readable_20260922_orig4b_direct_chain_sg_long27b_offload_n16")
+a = ap.parse_args(); BASE = Path(a.base); OUT = Path(a.out)
 src = lambda c: "".join(c["source"])
 nb = json.loads(BASE.read_text())
 
@@ -37,7 +40,6 @@ sub(one(lambda s: "def _merge_direct(" in s),
                 if grid not in order:
                     order.append(grid)''')])
 sub(one(lambda s: "SETTINGS = {'model_dataset'" in s),
-    [("'run_id': 'nvarc_opencode_l4_readable_20260922_orig4b_direct_chain_sg_long27b_offload_n16'",
-      "'run_id': 'nvarc_opencode_l4_readable_20260922_orig4b_direct_chain_sg_long27b_offload_n16_nvslot2'")])
+    [(f"'run_id': '{a.run_id_from}'", f"'run_id': '{a.run_id_from}_nvslot2'")])
 OUT.write_text(json.dumps(nb, indent=1) + "\n")
 print(json.dumps({"output": str(OUT), "sha256": hashlib.sha256(OUT.read_bytes()).hexdigest()}))
