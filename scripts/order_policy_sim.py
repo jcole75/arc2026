@@ -75,6 +75,7 @@ class OutputSample:
     second_tokens: int | None = None
     second_grid: object = None
     imputed: bool = False
+    second_finish: str = "stop"
 
     def __post_init__(self):
         for field in ("first_grid", "second_grid"):
@@ -125,7 +126,8 @@ def load_samples(challenges, records, followup_records=None, answers=None, missi
                 raise ValueError(f"invalid followup completion_tokens: {key}")
             second_grid = sg.get("second", sg.get("grid"))
             values.append(OutputSample(tokens, first_grid, r.get("finish", r.get("finish_reason", "error")),
-                                       second_tokens, second_grid if valid_grid(second_grid) else None, imputed))
+                                       second_tokens, second_grid if valid_grid(second_grid) else None, imputed,
+                                       sg.get("finish", sg.get("finish_reason", "stop"))))
             diagnostics["outputs"] += 1
             diagnostics["observed_tokens"] += 0 if imputed else tokens
         samples[task] = values
@@ -178,7 +180,7 @@ def simulate_schedule(task_ids, samples, sizes, streams, tok_s, seconds, first_c
             started.add(key)
         event = (now + cost / speed, serial, job, index, second, cost, grid,
                  not second and natural <= cap and sample.first_finish == "stop" and grid is not None,
-                 natural > cap or (not second and sample.first_finish == "length"))
+                 natural > cap or (sample.second_finish if second else sample.first_finish) == "length")
         serial += 1
         active[job] = (now, cost)
         heapq.heappush(events, event)

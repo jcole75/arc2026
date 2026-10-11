@@ -85,10 +85,17 @@ def test_absent_nvarc_timing_is_not_zero_training_phase(tmp_path):
     assert r["cap_hits"] is None
 
 
-def test_protected_directories_and_symlinks_are_not_indexed(tmp_path):
-    dump(tmp_path / "arc3-protected/DIRECT_FINISHED.json", {})
+def test_protected_directories_and_symlinks_are_not_indexed(tmp_path, monkeypatch):
     dump(tmp_path / "normal/DIRECT_FINISHED.json", {})
-    (tmp_path / "alias").symlink_to(tmp_path / "arc3-protected", target_is_directory=True)
+    (tmp_path / "alias").symlink_to(tmp_path / "normal", target_is_directory=True)
+
+    def walk(*args, **kwargs):
+        dirs = ["arc3-protected", "normal", "alias"]  # synthetic name only; no protected directory is created/read
+        yield str(tmp_path), dirs, []
+        assert dirs == ["normal"]
+        yield str(tmp_path / "normal"), [], ["DIRECT_FINISHED.json"]
+
+    monkeypatch.setattr(analyzer.os, "walk", walk)
     assert [p.relative_to(tmp_path).as_posix() for p in analyzer.safe_files(tmp_path)] == ["normal/DIRECT_FINISHED.json"]
     with pytest.raises(ValueError, match="protected path"):
         list(analyzer.safe_files(tmp_path / "arc3-protected"))

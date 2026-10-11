@@ -64,6 +64,24 @@ def test_native_capped_record_counts_as_cap_hit():
     assert r["outputs_answered"] == 0
 
 
+def test_native_followup_cap_is_counted_even_at_exact_token_limit():
+    sample = sim.OutputSample(100, [[1]], second_tokens=2048, second_finish="length")
+    r = schedule(["t"], {"t": [sample]}, second_cap=2048, seconds=1000)
+    assert r["cap_hits"] == 1
+    assert r["followups_returned"] == 1
+
+
+def test_deadline_cap_cannot_credit_a_late_answer_from_a_long_saved_turn():
+    sample = sim.OutputSample(200, [[1]])
+    r = sim.simulate_schedule(["t"], {"t": [sample]}, {"t": 1}, 1, 100, 10,
+                             first_cap=1000, launch_reserve=0, hard_reserve=0,
+                             deadline_cap_tok_s=10, min_useful_tokens=1)
+    assert r["outputs_reached"] == 1
+    assert r["bank"] == {}
+    assert r["cap_hits"] == 1
+    assert r["completion_tokens"] == 95
+
+
 def test_direct_first_merge_is_not_oracle_and_duplicate_leaves_nv_slot():
     truth = {"t": [[[3]]]}
     nv = {"t": [{"attempt_1": [[3]], "attempt_2": [[4]]}]}
