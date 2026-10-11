@@ -17,13 +17,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for name in ("data", "direct", "tokenizer", "out"):
         ap.add_argument("--" + name, required=True)
+    ap.add_argument("--serving-tokenizer", help="Optional token-ID comparison against the pinned deployment tokenizer")
     a = ap.parse_args()
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
     from transformers import AutoTokenizer
     tok = AutoTokenizer.from_pretrained(a.tokenizer, local_files_only=True)
+    serving = AutoTokenizer.from_pretrained(a.serving_tokenizer, local_files_only=True) if a.serving_tokenizer else None
     data = Path(a.data)
     receipt = read_json(data / "dataset_receipt.json")
-    details, role_stats = [], {}
+    details, role_stats, tokenizer_mismatches = [], {}, []
     for role in ("train", "validation"):
         path = data / (role + ".jsonl")
         assert file_hash(path) == receipt["sets"][role]["sha256"]
@@ -36,6 +38,14 @@ def main():
             content = content_through_grid(trace["content"])
             expected = target_text({"reasoning": trace["reasoning"], "content": content})
             assert tok.decode(row["input_ids"][row["prompt_tokens"]:], skip_special_tokens=False) == expected
+            if serving:
+                n = row["prompt_tokens"]
+                for side, text, ids in (("prompt", tok.decode(row["input_ids"][:n], skip_special_tokens=False), row["input_ids"][:n]),
+                                        ("target", expected, row["input_ids"][n:])):
+                    served_ids = serving(text, add_special_tokens=False)["input_ids"]
+                    if served_ids != ids:
+                        tokenizer_mismatches.append({"task": row["task"], "test_index": row["test_index"],
+                            "attempt": row["attempt"], "side": side, "training_tokens": len(ids), "serving_tokens": len(served_ids)})
             reason = trace["reasoning"].strip("\n")
             value = {"task": row["task"], "test_index": row["test_index"], "attempt": row["attempt"],
                      "role": role, "candidate_sha256": row["candidate_sha256"],
@@ -54,6 +64,7 @@ def main():
               "dataset_receipt_sha256": file_hash(data / "dataset_receipt.json"), "roles": role_stats,
               "reasoning_lengths": lengths([r["reasoning_tokens"] for r in details]),
               "content_lengths": lengths([r["content_tokens"] for r in details]),
+              "serving_tokenizer_checked": a.serving_tokenizer, "tokenizer_mismatches": tokenizer_mismatches,
               "examples": examples, "rows": [{k: v for k, v in r.items() if not k.startswith("reasoning_")
                                                or k == "reasoning_tokens"} for r in details]}
     write_json(output_path(a.out), result)
