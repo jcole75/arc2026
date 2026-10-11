@@ -13,10 +13,14 @@ are excluded. It freezes 132 training tasks / 151 rows and 15 held-out tasks / 1
 rows, with no target truncation. Two complete training rows are saved for the
 ten-step adapter proof. The panel is compatible with C1's proof worker.
 
-Current C1b status: **data prepared; stopped at gate 1 because both GPU locks are
-busy**. See [the C1b report](../../docs/experiments/task_c1b_20261010.md) for artifact
-paths, hashes, commands, validation, and the scheduling question. No adapter was
-trained. C1b's requested order is overfit/application proof → disjoint loss →
+Current C1b status: **gate 1 passed on the H100; corpus gate 2 is running in a
+detached one-hour restart**. See [the current C1b report](../../docs/experiments/task_c1b_20261011.md)
+for artifact paths, hashes, commands and validation. The interrupted corpus run
+saved five steps of logs and no checkpoint. The restart freezes its first loss
+decision after all 151 training rows have been used (step 19), preserving the
+original 200-step learning-rate schedule. The explicit gate-2 and gate-3 H100
+launchers in this directory are separate jobs; run each with `nohup setsid`
+and poll its terminal receipt. C1b's requested order is overfit/application proof → disjoint loss →
 deployment application check → eval120; do not substitute a C1 pilot receipt or
 run the old RFT2 queue, which includes evaluation tasks in its training selection.
 
