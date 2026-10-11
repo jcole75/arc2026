@@ -13,8 +13,10 @@ are excluded. It freezes 132 training tasks / 151 rows and 15 held-out tasks / 1
 rows, with no target truncation. Two complete training rows are saved for the
 ten-step adapter proof. The panel is compatible with C1's proof worker.
 
-Current C1b status: **gate 1 passed on the H100; corpus gate 2 is running in a
-detached one-hour restart**. See [the current C1b report](../../docs/experiments/task_c1b_20261011.md)
+Current C1b status: **gates 1--3 passed on the H100; detached eval120 gate 4
+is running**. Corpus held-out loss fell from 0.250652897 to 0.179276151;
+both deployment check rows improved their NVFP4/MTP target likelihoods.
+See [the current C1b report](../../docs/experiments/task_c1b_20261011.md)
 for artifact paths, hashes, commands and validation. The interrupted corpus run
 saved five steps of logs and no checkpoint. The restart freezes its first loss
 decision after all 151 training rows have been used (step 19), preserving the
