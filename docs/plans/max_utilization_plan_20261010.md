@@ -85,3 +85,21 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   the GH200 low arm measures) would need a new mode if that arm wins.
 - H100: bootstrap 2 min; fp8-KV arm started 21:13 CT (~5 h), then W40k seed 2. GH200 capacity poller running.
 - C3 (receipts + simulator) and C2 (selector) running in Codex; second opinion still running.
+
+## Update 22:15 CT — Codex second opinion applied (scratchpad codex/second_opinion.md)
+- Priorities kept (throughput → second answer → selection → bounded OPSD pilot), with stricter promotion gates:
+  identical notebooks scored 36.94 and 38.61, so a candidate is promoted on receipts (coverage, preemptions), not on
+  one LB draw. ~3 submission cycles fit in 6 days at a 33 h queue.
+- **10-12 candidate corrected:** a doubled pool is ~59k tokens per stream at 32 streams, below 60–100k deep attempts,
+  so the fp8-KV candidate is **24 streams + fp8 KV + tier**, not 32; the canary cannot show depth, so the hidden run's
+  receipts decide. Hopper accuracy does not certify L4 fp8 attention/MTP numerics: the canary's parsed-answer and
+  provenance checks stand in until receipts land. FP8 KV scales default to 1.0 (uncalibrated): noted.
+- **W40k seed 2 dropped** from the H100; the H100 runs the verify replays after the fp8 arm (moved off the GH200), and
+  the GH200 runs the low-effort arm right after ARC-3, then OPSD data generation.
+- **C2's objective corrected** for the next run: pass@2 ignores slot order; value comes only from excluding the right
+  candidate when three exist (first, follow-up, NVARC); promote only with a positive 95% CI lower bound.
+- **C1 gets two mandatory early checks** (audit 20 corrected targets for leaked feedback; overfit-2-rows adapter proof
+  of effect before corpus training) and the data wording is fixed (eval120 = eval90 + holdout30, never in training).
+- **C5 teacher pilot added and launched:** Codex's pipeline (140/172 eval outputs at 480k tokens) solves 50 training
+  tasks the 27B failed; host-graded programs + grids; expand only if ≥20/50 verified. Feeds C1.
+- Budget: H100 stops at ~48 h (~$206); Kaggle quota planned at 2×/h (Codex suggests 4× until verified).
