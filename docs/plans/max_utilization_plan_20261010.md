@@ -76,3 +76,12 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   copied over ssh. H100 = same Hopper numerics as the GH200 for NVFP4.
 - Decision for the user: keep both machines to the deadline (needs a top-up or stopping the GH200 near the end) or
   keep the H100 to bursts.
+
+## Update 21:35 CT — C4 accepted; H100 running
+- C4 (Codex): scripts/build_notebook.py + 54 tests, byte-for-byte reproduction of the 10-11 n16 notebook; options
+  --streams/--tier/--fp8-kv/--follow-up {second_guess,verify_alt,low}/--nvarc-seconds-per-key/--preload-weights/
+  --batched-tokens, all with hash guards and a dry-run check (docs/experiments/c4_20261010.md). Caveat: its "low"
+  mode lowers only the follow-up's effort inside the same conversation; a fresh independent low-effort attempt (what
+  the GH200 low arm measures) would need a new mode if that arm wins.
+- H100: bootstrap 2 min; fp8-KV arm started 21:13 CT (~5 h), then W40k seed 2. GH200 capacity poller running.
+- C3 (receipts + simulator) and C2 (selector) running in Codex; second opinion still running.
