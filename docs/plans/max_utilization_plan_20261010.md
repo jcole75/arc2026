@@ -1,0 +1,58 @@
+# Max-utilization plan, 2026-10-10 evening → Kaggle quota reset (Fri 2026-10-17 19:00 CT)
+
+Goal: best public LB score with every resource busy. Metric: expected pass@2 solves within the 11.5 h Kaggle clock
+(= L4x4 tokens/s × solves per capped token, at the hidden task mix), judged by paired GH200 arms and Kaggle receipts.
+
+## State (10-10, 20:30 CT)
+- Best LB 38.61 (#17). Pending: 10-09 second-guess entry (36 h in queue), 10-10 long-27B + host tier. Kaggle queue ~33 h,
+  one pending submission per team → ~1 submission per 1.5–2 days. Kaggle GPU pool: ~19 h left this week (L4x4 ≈ 2×/h);
+  canaries only.
+- Measured: at 32 streams full attention thrashes after ~20 min (575 preemptions/150 min, 264 tok/s avg); host tier
+  +24%; 12 streams clean at 308 tok/s with KV 64%; model: 16 ≈ 370, 18 ≈ 395. Memory hole closed (accuracy loss
+  below 40k; 40k gain inside noise). Prompt changes closed (prompt-opt fork). Second guess +8/97 (two seeds).
+  Privileged-feedback ceiling: 44/96 wrong answers fixed (46%) → the model's ability to use feedback is large.
+- GH200 queue (10-11): verify-followup replays (3 variants) → direct low-effort eval120 → fp8-KV eval120.
+
+## Priorities (expected LB gain, cost)
+1. **Throughput/coverage on Kaggle** (largest, cheap): 10-11 entry = long 27B + tier + 16 streams. 10-12: if the fp8-KV
+   arm holds accuracy, 32 streams + fp8 KV (Triton, drafter pinned) + tier. Then NVARC share re-tuned from receipts;
+   page-cache weight preload and prefill chunking as free minutes.
+2. **Second answer** (medium): verify_alt / low-effort pass results 10-11; the winner replaces or precedes the second
+   guess in the 10-12/10-13 notebook. Order policy re-simulated with measured rates (scripts/order_policy_sim.py).
+3. **Self-distillation fine-tune (OPSD-style)** (long shot, largest upside; multi-day; Codex-owned): targets are the
+   model's own feedback-corrected reasoning, trained without the feedback. Data from GH200 replays on ARC-AGI-2 training
+   tasks + eval tasks outside holdout30; exact-gradient LoRA (scripts/rft/train_trace_lora.py, torch_segmented); serve
+   with --enable-lora + rename_adapter_for_vllm.py; the logprob-applied check is mandatory; eval on eval120 vs arm (e).
+4. **Learned selector** (medium, cheap): classifier over labelled traces (~600 with gold) to order slot 1 / slot 2 when
+   three candidates exist (first answer, follow-up, NVARC). Train on CPU/3090; validate on held-out eval tasks.
+5. **Tooling**: hidden-run receipt analyzer (NVARC time, 27B coverage, preemptions, follow-ups); coverage simulator with
+   measured tok/s; parametrized notebook builder (streams, tier, fp8 KV, follow-up mode) with the canary checks.
+
+## Resource → owner
+- Claude (this session): GH200 scheduling and analysis, notebook builds, canaries and submissions, integration of Codex
+  outputs, coordination with the lab / ARC-3 / prompt-opt sessions. Decisions and integration only; no long builds.
+- Codex (gpt-6.1-sol, max; daily tank): the long autonomous builds C1–C4 below, run via `codex exec` from this repo with
+  workspace-write + network (GH200 over ssh), one task per run, each writing a docs/experiments report and committing.
+  Rule for Codex: never spend money (no cloud instances), never touch arc3-* containers/kernels, never push to Kaggle,
+  respect /home/ubuntu/GH200_SCHEDULE.md and the flock; stop and write a question into the report if blocked.
+- GH200: never idle; eval arms by day, OPSD data generation by night (preemptible by ARC-3 claims).
+- Lambda credits: a second GH200 (or H100 80 GB) for OPSD training and parallel eval arms, if the balance allows
+  (≥ ~$80 for 2 days). Balance unknown (API key is 403 here): user to supply.
+- Kaggle: one canary per candidate, one submission when the previous finishes. 3090: lab session. vast: $9, unused.
+
+## Codex tasks (run with: codex exec -C /home/jcole75/arc2026 --full-auto "$(cat docs/plans/codex_task_C1.md)")
+- **C1 OPSD data pipeline + LoRA** (multi-day): build scripts/opsd/: (a) select ~300 ARC-AGI-2 training tasks + eval tasks
+  outside holdout30 (never holdout30, never the 120 public eval tasks used for scoring); (b) GH200 first attempts at
+  xhigh (direct_arm.py, c16, traces saved) in night windows; (c) feedback replay (replay_second_guess.py --prompt
+  feedback) on the wrong ones; (d) dataset = prompt → corrected reasoning + answer (feedback removed) plus correct first
+  attempts; (e) LoRA r32 with train_trace_lora.py (torch_segmented), held-out loss curve; (f) serve with --enable-lora,
+  logprob-applied check, eval120 attempt 1 vs arm (e). Report at each stage; stop if held-out loss does not move.
+- **C2 learned selector**: features from traces (length, cap hit, self-consistency between first answer and follow-up,
+  DeepConf summaries, NVARC KGMon score); train/validate on the labelled GH200 runs; report precision at choosing the
+  correct candidate for slot 1 vs the current direct-first rule.
+- **C3 receipts + simulator**: scripts/analyze_hidden_receipts.py for the Kaggle output bundle (NVARC seconds, 27B
+  outputs reached, follow-ups, preemptions from vllm_server.log, tokens/s by window); extend order_policy_sim.py with
+  measured rates (308/370/395 tok/s; capped token distributions) to choose NVARC share and stream count.
+- **C4 notebook builder**: one parametrized builder (streams, tier, fp8 KV + Triton + drafter env, follow-up mode,
+  NVARC share) producing self-contained notebooks with the existing hash guards, plus a page-cache preload cell and
+  `--max-num-batched-tokens` option; dry-run checks only (no Kaggle pushes).
