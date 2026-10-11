@@ -11,7 +11,8 @@ SOURCE_HASHES = {
     "training_solutions": "9f07a38bd25af5e83aa5bf85c5cb1a1fefdb30f6a755256fa65429e697ca97f9",
     "eval_challenges": "e7c62a4bd211867c6b538f66b8013b81f299663c82ca062f49a52bf439d6e4e8",
 }
-OUTPUT_ROOTS = (Path("/lambda/nfs/east-3/arc2026-drm/runs"), Path("/media/jcole75/8T/arc2026-runs"))
+OUTPUT_ROOTS = (Path("/lambda/nfs/east-3/arc2026-drm/runs"), Path("/media/jcole75/8T/arc2026-runs"),
+                Path("/home/ubuntu/runs"))  # H100 has host-local storage, without the GH200 NFS mount.
 
 
 def now():

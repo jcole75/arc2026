@@ -40,14 +40,21 @@ def claimed(text, baseline=None):
     return False
 
 
-def allowed_duration(requested, current):
+def allowed_duration(requested, current, host_policy="gh200", stop_at=None):
     # Preserve the standing 18:15 ARC-3 reservation even if its owner has not appended a claim yet.
     current = current.astimezone(ZoneInfo("America/Chicago"))
     minute = current.hour * 60 + current.minute
-    if 8 * 60 <= minute < 18 * 60 + 15:
+    if host_policy == "h100":
+        limit = requested
+    elif 8 * 60 <= minute < 18 * 60 + 15:
         end = current.replace(hour=18, minute=10, second=0, microsecond=0)
-        return max(0, min(requested, int((end - current).total_seconds())))
-    return min(requested, 3600)  # Any use of an idle borrowed night block is one bounded shard.
+        limit = max(0, min(requested, int((end - current).total_seconds())))
+    else:
+        limit = min(requested, 3600)  # Any use of an idle borrowed night block is one bounded shard.
+    if stop_at is not None:
+        # Leave time for SIGTERM/SIGKILL and owned-container cleanup before the user's release time.
+        limit = max(0, min(limit, int((stop_at - current).total_seconds()) - 75))
+    return limit
 
 
 def stop_child(child):
@@ -82,6 +89,8 @@ def main():
     ap.add_argument("--lock", default="/home/ubuntu/gh200_gpu.lock")
     ap.add_argument("--owned-container")
     ap.add_argument("--deadline-seconds", type=int, default=3600)
+    ap.add_argument("--host-policy", choices=["gh200", "h100"], default="gh200")
+    ap.add_argument("--stop-at", help="Timezone-aware ISO release time; reserve 75 seconds for cleanup")
     ap.add_argument("--cost-basis", help="Required above one hour: point to measured timing or the known paired baseline")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     a = ap.parse_args(); receipt = output_path(a.receipt)
@@ -92,9 +101,15 @@ def main():
         ap.error("Write the question into the report and stop if a >1 GPU-hour decision lacks a measured cost basis")
     if a.owned_container and not re.fullmatch(r"opsd-c1-[a-z0-9-]+", a.owned_container):
         ap.error("Only opsd-c1-* containers are in scope")
+    if a.host_policy == "h100" and (a.schedule != "/home/ubuntu/H100_SCHEDULE.md"
+                                    or a.lock != "/home/ubuntu/h100_gpu.lock"):
+        ap.error("The H100 policy requires its own schedule and GPU lock")
+    stop_at = datetime.fromisoformat(a.stop_at) if a.stop_at else None
+    if stop_at is not None and stop_at.tzinfo is None:
+        ap.error("--stop-at must include a timezone")
     schedule = Path(a.schedule); child = None; started = False; reason = "preflight_failed"; rc = 1
     start = time.monotonic(); interrupted = []
-    limit = allowed_duration(a.deadline_seconds, datetime.now(ZoneInfo("America/Chicago")))
+    limit = allowed_duration(a.deadline_seconds, datetime.now(ZoneInfo("America/Chicago")), a.host_policy, stop_at)
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda signum, frame: interrupted.append(signum))
     lock = open(a.lock, "a+")
@@ -145,6 +160,7 @@ def main():
         write_json(receipt, {"created_ct": now(), "started_gpu_job": started, "reason": reason,
                             "returncode": rc, "elapsed_seconds": round(time.monotonic() - start, 2),
                             "deadline_seconds": limit, "cost_basis": a.cost_basis,
+                            "host_policy": a.host_policy, "stop_at": a.stop_at,
                             "command": command, "owned_container": a.owned_container})
         lock.close()
     raise SystemExit(rc)

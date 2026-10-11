@@ -32,8 +32,8 @@ def early_gates(manifest, audit_path, proof_path):
         raise ValueError("The 20-target audit and overfit-two NVFP4+MTP proof must pass before corpus work")
 
 
-def server_args(port, adapter=None):
-    args = ["vllm", "serve", NV, "--served-model-name", "qwen38-nvfp4", "--host", "127.0.0.1",
+def server_args(port, adapter=None, model=NV):
+    args = ["vllm", "serve", model, "--served-model-name", "qwen38-nvfp4", "--host", "127.0.0.1",
             "--port", str(port), "--max-model-len", "262144", "--kv-cache-memory-bytes", "42949672960",
             "--max-num-batched-tokens", "32768", "--max-num-seqs", "16", "--reasoning-parser", "qwen3",
             "--quantization", "compressed-tensors", "--no-enable-prefix-caching", "--mamba-ssm-cache-dtype", "float32",
@@ -43,13 +43,23 @@ def server_args(port, adapter=None):
     return args
 
 
+def deployment_gate(manifest, proof_path, adapter):
+    proof = read_json(proof_path)
+    if (proof.get("passed") is not True or proof.get("purpose") != "deployment"
+            or proof["adapter_sha256"] != file_hash(adapter / "adapter_model.safetensors")
+            or proof["panel_task_ids_sha256"] != manifest["task_ids_sha256"]):
+        raise ValueError("Current corpus adapter lacks its own application/likelihood check")
+    return proof
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--phase", choices=["first", "feedback", "proof", "pilot-base", "pilot-adapter", "eval"], required=True)
+    ap.add_argument("--phase", choices=["first", "feedback", "proof", "pilot-base", "pilot-adapter", "eval", "c1b-eval"], required=True)
     for arg in ("panel", "out", "container", "template"):
         ap.add_argument("--" + arg, required=True)
     ap.add_argument("--port", type=int, default=18083)
     ap.add_argument("--patch-root", default="/home/ubuntu/arc2026-staged/memhole")
+    ap.add_argument("--model-path", default=NV, help="Existing offline NVFP4 checkpoint on this host")
     ap.add_argument("--bootstrap", action="store_true")
     ap.add_argument("--targets", help="First-attempt shard JSON; at most 16 official [task,index] pairs")
     for arg in ("audit", "proof", "first-traces", "adapter", "training-dir", "rows", "source-adapter",
@@ -81,20 +91,19 @@ def main():
     if a.phase in ("first", "feedback") and not a.bootstrap:
         early_gates(manifest, a.audit, a.proof)
     adapter = Path(a.adapter).resolve() if a.adapter else None
-    if a.phase in ("proof", "pilot-adapter", "eval") and adapter is None:
+    if a.phase in ("proof", "pilot-adapter", "eval", "c1b-eval") and adapter is None:
         ap.error("This phase requires a renamed adapter")
-    if a.phase in ("pilot-adapter", "eval") or (a.phase == "pilot-base" and adapter):
-        proof = read_json(a.deployment_proof)
-        if (proof.get("passed") is not True or proof.get("purpose") != "deployment"
-                or proof["adapter_sha256"] != file_hash(adapter / "adapter_model.safetensors")
-                or proof["panel_task_ids_sha256"] != manifest["task_ids_sha256"]):
-            raise ValueError("Current corpus adapter lacks its own application/likelihood check")
+    if a.phase in ("pilot-adapter", "eval", "c1b-eval") or (a.phase == "pilot-base" and adapter):
+        deployment_gate(manifest, a.deployment_proof, adapter)
     if a.phase == "eval":
         pilot = read_json(a.pilot_result)
         if (pilot.get("scope") != "pilot" or pilot.get("passed_pilot_gate") is not True
                 or pilot.get("panel_task_ids_sha256") != manifest["task_ids_sha256"]
                 or pilot.get("adapter_sha256") != file_hash(adapter / "adapter_model.safetensors")):
             raise ValueError("Task-disjoint capped exact-solve pilot has not passed")
+    if a.phase in ("eval", "c1b-eval"):
+        if a.phase == "c1b-eval" and manifest["roles"]["pilot"]:
+            raise ValueError("C1b eval requires the frozen teacher panel with no C1 pilot role")
         if file_hash(a.eval_challenges) != SOURCE_HASHES["eval_challenges"]:
             raise ValueError("Eval120 scoring challenge hash mismatch")
     if file_hash(a.template) != "065e42f724bcfe3a735ded38d92b34a6a942604e653a0584cc08b1de9bdf70cc":
@@ -119,19 +128,19 @@ def main():
             raise ValueError("No replayable wrong training first attempts")
         if len(list(selected_dir.iterdir())) > 16:
             raise ValueError("Feedback shard exceeds 16 outputs; select one first-attempt shard")
-    serve = server_args(a.port, adapter)
+    serve = server_args(a.port, adapter, a.model_path)
     patchers = ["scripts/speed3090/patch_vllm030.py", "scripts/lab/patch_rswa_head.py"]
     entry = " && ".join(shlex.join(["python3", "/arc/" + p, "--site", "/usr/local/lib/python3.12/dist-packages"]) for p in patchers)
     entry += " && exec " + shlex.join(serve)
     docker = ["sudo", "-n", "docker", "create", "--name", a.container, "--label", OWNER_LABEL + "=" + OWNER,
               "--gpus", "all", "--ipc=host", "--network", "host", "-e", "HF_HUB_OFFLINE=1",
               "-e", "ARC_RSWA_HEAD=0", "-e", "ARC_RSWA_PREFIX_CAP=16384", "-v", a.patch_root + ":/arc:ro",
-              "-v", NV + ":" + NV + ":ro", "-v", "/var/cache/arc-qwen38-vllm030:/root/.cache/vllm"]
+              "-v", a.model_path + ":" + a.model_path + ":ro", "-v", "/var/cache/arc-qwen38-vllm030:/root/.cache/vllm"]
     if adapter:
         docker += ["-v", str(adapter) + ":" + str(adapter) + ":ro"]
     docker += ["--entrypoint", "bash", IMAGE, "-c", entry]
     url = f"http://127.0.0.1:{a.port}"
-    receipt = {"schema": SCHEMA, "created_ct": now(), "image": IMAGE, "base_url": url, "model": NV,
+    receipt = {"schema": SCHEMA, "created_ct": now(), "phase": a.phase, "image": IMAGE, "base_url": url, "model": a.model_path,
                "adapter": str(adapter) if adapter else None, "enable_lora": bool(adapter),
                "quantization": "compressed-tensors", "mtp_tokens": 2, "attention_backend": "default",
                "kv_cache_dtype": "auto", "server_argv": serve, "docker_argv": docker,
@@ -171,7 +180,7 @@ def main():
                     challenge = Path(a.eval_challenges)
                 command = [sys.executable, str(SCRIPTS / "direct_arm.py"), "--challenges", str(challenge),
                            "--out", str(out / "direct"), "--base-url", url, "--model",
-                           "opsd" if a.phase in ("pilot-adapter", "eval") else "qwen38-nvfp4", "--effort", "xhigh",
+                           "opsd" if a.phase in ("pilot-adapter", "eval", "c1b-eval") else "qwen38-nvfp4", "--effort", "xhigh",
                            "--max-tokens", "102400" if a.phase.startswith("pilot") else "245760", "--attempts", "1",
                            "--concurrency", "16", "--seed-base", "20260910", "--template", a.template,
                            "--deadline-seconds", "30000", "--save-traces"]

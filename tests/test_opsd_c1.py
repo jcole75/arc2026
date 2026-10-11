@@ -20,7 +20,7 @@ from scripts.opsd.common import digest, fingerprint, output_path, validate_sourc
 from scripts.opsd.compare import paired, score_run
 from scripts.opsd.dataset import CHECKS, audit_packet, balanced, full_row, require_audit, review_packet, screen, trace_files
 from scripts.opsd.prepare import select
-from scripts.opsd.server_worker import server_args
+from scripts.opsd.server_worker import deployment_gate, server_args
 from scripts.rft.trace_rows import check_disjoint, no_eval_gain, read_rows
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -234,6 +234,39 @@ def test_standing_arc3_reservation_bounds_gpu_time():
     assert gpu_guard.allowed_duration(3600, dt(18, 11)) == 0
     assert gpu_guard.allowed_duration(30000, dt(21, 0)) == 3600
     assert gpu_guard.allowed_duration(30000, dt(8, 0)) == 30000
+
+
+def test_user_release_time_reserves_cleanup_and_h100_has_no_gh200_cutoff():
+    dt = lambda h, m: datetime(2026, 10, 11, h, m, tzinfo=ZoneInfo("America/Chicago"))
+    assert gpu_guard.allowed_duration(3600, dt(17, 55), stop_at=dt(18, 0)) == 225
+    assert gpu_guard.allowed_duration(3600, dt(18, 0), stop_at=dt(18, 0)) == 0
+    assert gpu_guard.allowed_duration(30000, dt(21, 0), host_policy="h100") == 30000
+
+
+def test_h100_policy_cannot_disable_the_gh200_lock_reservation(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["guard", "--job", "c1_h100", "--host-policy", "h100",
+        "--receipt", "/home/ubuntu/runs/fixture.json", "--", "fake-cpu-command"])
+    with pytest.raises(SystemExit) as result:
+        gpu_guard.main()
+    assert result.value.code == 2
+
+
+def test_c1b_deployment_gate_binds_panel_purpose_and_current_adapter(tmp_path):
+    adapter = tmp_path / "adapter"; adapter.mkdir()
+    weights = adapter / "adapter_model.safetensors"; weights.write_bytes(b"fixture")
+    proof = tmp_path / "proof.json"
+    value = {"passed": True, "purpose": "deployment", "panel_task_ids_sha256": "frozen",
+             "adapter_sha256": hashlib.sha256(weights.read_bytes()).hexdigest()}
+    proof.write_text(json.dumps(value))
+    deployment_gate({"task_ids_sha256": "frozen"}, proof, adapter)
+    with pytest.raises(ValueError, match="application"):
+        deployment_gate({"task_ids_sha256": "other"}, proof, adapter)
+    value["purpose"] = "overfit"; proof.write_text(json.dumps(value))
+    with pytest.raises(ValueError, match="application"):
+        deployment_gate({"task_ids_sha256": "frozen"}, proof, adapter)
+    value["purpose"] = "deployment"; proof.write_text(json.dumps(value)); weights.write_bytes(b"different")
+    with pytest.raises(ValueError, match="application"):
+        deployment_gate({"task_ids_sha256": "frozen"}, proof, adapter)
 
 
 def test_cleanup_cannot_touch_arc3_or_another_owner(monkeypatch):
