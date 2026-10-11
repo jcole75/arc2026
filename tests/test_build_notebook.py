@@ -21,6 +21,8 @@ import build_notebook as builder
 
 GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-v030-20261010.ipynb"
 GOLDEN_SHA256 = "d5d2599c39b2af2e38588bcfee43ee75bb3107e059a7dbccc29ee80263244335"
+NVSLOT2_GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-nvslot2-v030-20261011.ipynb"
+NVSLOT2_SHA256 = "6e17b9b80c5882e269e34404cb6aea98a9064cd9b9cdf25a1f81cfcfb9821056"
 
 
 @pytest.fixture
@@ -43,12 +45,13 @@ def functions(text, names):
 
 
 @pytest.mark.parametrize("options,filename", [
-    (builder.Options(), builder.BASE.name),
-    (builder.Options(nvarc_seconds_per_key=180),
+    (builder.Options(slot2="follow_up_first"), builder.BASE.name),
+    (builder.Options(nvarc_seconds_per_key=180, slot2="follow_up_first"),
      "arc2026-nvarc-orig4b-direct-chain-sg-long27b-v030-20261010.ipynb"),
-    (builder.Options(nvarc_seconds_per_key=180, tier=32),
+    (builder.Options(nvarc_seconds_per_key=180, tier=32, slot2="follow_up_first"),
      "arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-v030-20261010.ipynb"),
-    (builder.Options(nvarc_seconds_per_key=180, tier=32, streams=16), GOLDEN.name),
+    (builder.Options(nvarc_seconds_per_key=180, tier=32, streams=16, slot2="follow_up_first"), GOLDEN.name),
+    (builder.Options(nvarc_seconds_per_key=180, tier=32, streams=16, slot2="nvarc_first"), NVSLOT2_GOLDEN.name),
 ])
 def test_historical_notebooks_reproduced_byte_for_byte(options, filename):
     notebook, report = builder.build_notebook(options)
@@ -63,7 +66,8 @@ def test_historical_notebooks_reproduced_byte_for_byte(options, filename):
 
 
 def test_n16_golden_hash_and_exact_settings_diff():
-    notebook, report = builder.build_notebook(builder.Options(streams=16, tier=32, nvarc_seconds_per_key=180))
+    notebook, report = builder.build_notebook(builder.Options(streams=16, tier=32, nvarc_seconds_per_key=180,
+                                                              slot2="follow_up_first"))
     assert len(builder.notebook_bytes(notebook)) == 503471
     assert report["sha256"] == GOLDEN_SHA256
     assert changed(report) == [5, 7, 16]
@@ -75,17 +79,75 @@ def test_n16_golden_hash_and_exact_settings_diff():
     assert "+++ built/SETTINGS" in report["settings_unified_diff"]
 
 
+def test_n16_nvslot2_changes_only_merge_order_and_run_id_from_historical():
+    notebook, report = builder.build_notebook(builder.Options(streams=16, tier=32, nvarc_seconds_per_key=180,
+                                                              slot2="nvarc_first"))
+    historical = json.loads(GOLDEN.read_bytes())
+    assert report["bytes"] == 503752
+    assert report["sha256"] == NVSLOT2_SHA256
+    assert changed(report) == [5, 7, 16, 35]
+    assert [i for i, cell in enumerate(notebook["cells"]) if cell != historical["cells"][i]] == [7, 35]
+    before, after = builder.literal(historical, "SETTINGS"), builder.literal(notebook, "SETTINGS")
+    assert after == {**before, "run_id": before["run_id"] + "_nvslot2"}
+    for name in ("INLINE_SOURCE_SHA256", "expected_runtime_hashes", "expected_primary_settings"):
+        assert builder.literal(notebook, name) == builder.literal(historical, name)
+
+
+def test_nvarc_first_is_the_default():
+    notebook, report = builder.build_notebook()
+    explicit, _ = builder.build_notebook(builder.Options(slot2="nvarc_first"))
+    assert builder.Options().slot2 == report["options"]["slot2"] == "nvarc_first"
+    assert builder.notebook_bytes(notebook) == builder.notebook_bytes(explicit)
+    assert changed(report) == [7, 35]
+    assert builder.literal(notebook, "SETTINGS")["run_id"] == (
+        builder.literal(builder.load_base(), "SETTINGS")["run_id"] + "_nvslot2"
+    )
+
+
+@pytest.mark.parametrize("slot2", ["nvarc_first", "follow_up_first"])
+@pytest.mark.parametrize("primary_colors,direct_colors,nvarc_first_colors,historical_colors,counts", [
+    ((0, 0), (1, 2), (1, 2), (1, 2), (2, 0)),
+    ((1, 4), (1, 2), (1, 2), (1, 2), (0, 1)),
+    ((3, 4), (1, 2), (1, 3), (1, 2), (0, 2)),
+    ((3, 0), (1, 2), (1, 3), (1, 2), (1, 1)),
+    ((3, 4), (1, 0), (1, 3), (1, 3), (0, 2)),
+    ((1, 4), (1, 0), (1, 4), (1, 4), (0, 0)),
+    ((3, 4), (0, 0), (3, 4), (3, 4), (0, 0)),
+], ids=["hole", "duplicate", "both_present", "partial_hole", "no_follow_up", "nvarc_second_fallback", "no_direct"])
+def test_actual_notebook_slot2_merge_order(slot2, primary_colors, direct_colors, nvarc_first_colors,
+                                           historical_colors, counts):
+    notebook, _ = builder.build_notebook(builder.Options(slot2=slot2))
+    scope = {"json": json, "SETTINGS": builder.literal(notebook, "SETTINGS")}
+    exec(functions(runtime_source(notebook), {"_valid_grid", "_valid_submission", "_direct_answers", "_merge_direct"}), scope)
+
+    def row(colors):
+        return {"attempt_1": [[colors[0]]], "attempt_2": [[colors[1]]]}
+
+    primary, direct = {"synthetic": [row(primary_colors)]}, {"synthetic": [row(direct_colors)]}
+    challenges = {"synthetic": {"test": [{"input": [[5]]}]}}
+    targets = [{"task_id": "synthetic", "test_index": 0, "empty_slots": [], "replaceable_slots": []}]
+    merged, filled, replaced = scope["_merge_direct"](primary, direct, targets, challenges)
+    expected = nvarc_first_colors if slot2 == "nvarc_first" else historical_colors
+    assert merged == {"synthetic": [row(expected)]}
+    assert (filled, replaced) == counts
+    assert primary == {"synthetic": [row(primary_colors)]}
+    assert direct == {"synthetic": [row(direct_colors)]}
+    assert scope["_valid_submission"](merged, challenges)
+    assert all(color in primary_colors + direct_colors for color in expected)
+
+
 @pytest.mark.parametrize("options,indices", [
-    (builder.Options(), []),
-    (builder.Options(streams=16), [7]),
-    (builder.Options(tier=32), [7]),
-    (builder.Options(fp8_kv=True), [7, 35]),
-    (builder.Options(follow_up="verify_alt"), [7, 8, 25, 35]),
-    (builder.Options(follow_up="low"), [7, 8, 25, 35]),
-    (builder.Options(nvarc_seconds_per_key=180), [5, 7, 16]),
-    (builder.Options(preload_weights=True), [7, 35]),
-    (builder.Options(batched_tokens=2048), [7]),
-    (builder.Options(batched_tokens=4096), [7]),
+    (builder.Options(slot2="follow_up_first"), []),
+    (builder.Options(streams=16, slot2="follow_up_first"), [7]),
+    (builder.Options(tier=32, slot2="follow_up_first"), [7]),
+    (builder.Options(fp8_kv=True, slot2="follow_up_first"), [7, 35]),
+    (builder.Options(follow_up="verify_alt", slot2="follow_up_first"), [7, 8, 25, 35]),
+    (builder.Options(follow_up="low", slot2="follow_up_first"), [7, 8, 25, 35]),
+    (builder.Options(nvarc_seconds_per_key=180, slot2="follow_up_first"), [5, 7, 16]),
+    (builder.Options(preload_weights=True, slot2="follow_up_first"), [7, 35]),
+    (builder.Options(batched_tokens=2048, slot2="follow_up_first"), [7]),
+    (builder.Options(batched_tokens=4096, slot2="follow_up_first"), [7]),
+    (builder.Options(slot2="nvarc_first"), [7, 35]),
 ])
 def test_exact_cells_changed_per_option(options, indices, base):
     notebook, report = builder.build_notebook(options)
@@ -298,9 +360,10 @@ def test_preload_stops_at_deadline_before_engine_launch(budget, tmp_path, monkey
     assert receipts["WEIGHT_PRELOAD.json"]["bytes"] == 0
 
 
-def test_combined_options_are_deterministic_and_inline():
+@pytest.mark.parametrize("slot2,suffix", [("nvarc_first", "_nvslot2"), ("follow_up_first", "")])
+def test_combined_options_are_deterministic_and_inline(slot2, suffix):
     options = builder.Options(streams=16, tier=24.5, fp8_kv=True, follow_up="verify_alt",
-                              nvarc_seconds_per_key=180, preload_weights=True, batched_tokens=2048)
+                              nvarc_seconds_per_key=180, preload_weights=True, batched_tokens=2048, slot2=slot2)
     notebook, report = builder.build_notebook(options)
     second, _ = builder.build_notebook(options)
     assert builder.notebook_bytes(notebook) == builder.notebook_bytes(second)
@@ -310,12 +373,17 @@ def test_combined_options_are_deterministic_and_inline():
     assert builder.literal(notebook, "SETTINGS")["server_extra_args"] == [
         "--kv-offloading-size", "24.5", "--kv-offloading-backend", "native", "--attention-backend", "TRITON_ATTN"
     ]
+    assert builder.literal(notebook, "SETTINGS")["run_id"] == (
+        "nvarc_opencode_l4_readable_20260922_orig4b_direct_chain_sg_long27b_offload_tier24p5_n16"
+        "_fp8kv_verify_alt_preload_bt2048" + suffix
+    )
 
 
 @pytest.mark.parametrize("options", [builder.Options(streams=0), builder.Options(streams=-1),
                                      builder.Options(tier=-1), builder.Options(tier=float("inf")),
                                      builder.Options(tier=float("nan")), builder.Options(batched_tokens=0),
-                                     builder.Options(nvarc_seconds_per_key=0), builder.Options(follow_up="invalid")])
+                                     builder.Options(nvarc_seconds_per_key=0), builder.Options(follow_up="invalid"),
+                                     builder.Options(slot2="invalid")])
 def test_invalid_options_fail_before_building(options):
     with pytest.raises(ValueError):
         builder.build_notebook(options)
@@ -350,28 +418,37 @@ def test_tier_decimal_is_preserved_without_rounding():
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
-def test_cli_reproduces_n16_and_dry_run_writes_nothing(dry_run, tmp_path):
+@pytest.mark.parametrize("slot2", ["follow_up_first", "nvarc_first", None])
+def test_cli_reproduces_n16_and_dry_run_writes_nothing(dry_run, slot2, tmp_path):
     output = tmp_path / "new_directory/n16.ipynb"
     command = [sys.executable, str(ROOT / "scripts/build_notebook.py"), "--streams", "16", "--tier", "32",
                "--follow-up", "second_guess", "--nvarc-seconds-per-key", "180", "--output", str(output)]
+    if slot2 is not None:
+        command += ["--slot2", slot2]
     if dry_run:
         command.append("--dry-run")
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     report = json.loads(result.stdout)
-    assert report["sha256"] == GOLDEN_SHA256
+    expected = GOLDEN if slot2 == "follow_up_first" else NVSLOT2_GOLDEN
+    assert report["sha256"] == (GOLDEN_SHA256 if slot2 == "follow_up_first" else NVSLOT2_SHA256)
+    assert report["options"]["slot2"] == (slot2 or "nvarc_first")
     assert report["dry_run"] is dry_run
     if dry_run:
         assert not output.parent.exists()
     else:
-        assert output.read_bytes() == GOLDEN.read_bytes()
+        assert output.read_bytes() == expected.read_bytes()
 
 
-def test_cli_invalid_options_do_not_write_output(tmp_path):
+@pytest.mark.parametrize("args,error,code", [
+    (["--streams", "0"], "streams must be a positive integer", 1),
+    (["--slot2", "invalid"], "invalid choice", 2),
+])
+def test_cli_invalid_options_do_not_write_output(tmp_path, args, error, code):
     output = tmp_path / "invalid.ipynb"
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/build_notebook.py"), "--streams", "0",
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/build_notebook.py"), *args,
                              "--output", str(output)], capture_output=True, text=True)
-    assert result.returncode == 1
-    assert "streams must be a positive integer" in result.stderr
+    assert result.returncode == code
+    assert error in result.stderr
     assert not output.exists()
 
 

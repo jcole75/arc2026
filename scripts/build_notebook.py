@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build and statically check a self-contained ARC-2 chain notebook, without a GPU.
 
-The frozen 10-09 second-guess notebook supplies every solver source. Defaults
-reproduce that base; --streams 16 --tier 32 --nvarc-seconds-per-key 180 reproduces
-the 10-11 candidate. Every build checks syntax, file hashes and primary settings.
+The frozen 10-09 second-guess notebook supplies every solver source. Slot 2 now
+defaults to NVARC first; --slot2 follow_up_first reproduces the historical base.
+--streams 16 --tier 32 --nvarc-seconds-per-key 180 --slot2 nvarc_first reproduces
+the 10-11 nvslot2 candidate. Every build checks syntax, file hashes and primary settings.
 --dry-run prints the same check and SETTINGS diff without writing a notebook.
 """
 
@@ -70,6 +71,7 @@ class Options:
     nvarc_seconds_per_key: int = 1200
     preload_weights: bool = False
     batched_tokens: int = 8192
+    slot2: str = "nvarc_first"
 
     def validate(self) -> None:
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
@@ -80,6 +82,8 @@ class Options:
             raise ValueError("tier must be finite and nonnegative (0 disables host KV offload)")
         if self.follow_up not in {"second_guess", "verify_alt", "low"}:
             raise ValueError("follow_up must be second_guess, verify_alt or low")
+        if self.slot2 not in {"follow_up_first", "nvarc_first"}:
+            raise ValueError("slot2 must be follow_up_first or nvarc_first")
 
 
 def source(cell: dict) -> str:
@@ -406,6 +410,15 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         run_id += "_preload"
     if options.batched_tokens != 8192:
         run_id += f"_bt{options.batched_tokens}"
+    if options.slot2 == "nvarc_first":
+        runtime = _replace_once(runtime, "            order = []\n            for grid in answers + nvarc:\n",
+                                "            # 2026-10-11: NVARC's top answer keeps slot 2; "
+                                "the 27B follow-up (answers[1:]) fills only holes and\n"
+                                "            # duplicates (the 10-09 entry let the follow-up displace NVARC "
+                                "and scored 34.03 vs 36.94/38.61).\n"
+                                "            order = []\n"
+                                "            for grid in answers[:1] + nvarc[:1] + answers[1:] + nvarc[1:]:\n")
+        run_id += "_nvslot2"
     settings["run_id"] = run_id
     _set_literal(notebook, "SETTINGS", settings)
     set_source(runtime_cell, runtime)
@@ -422,6 +435,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with Triton attention for main model and MTP drafter")
     parser.add_argument("--follow-up", choices=["second_guess", "verify_alt", "low"], default="second_guess",
                         help="low lowers only the follow-up effort; first answers retain xhigh")
+    parser.add_argument("--slot2", choices=["follow_up_first", "nvarc_first"], default="nvarc_first",
+                        help="prefer NVARC's top answer in slot 2 (default), or reproduce the historical follow-up priority")
     parser.add_argument("--nvarc-seconds-per-key", type=int, default=1200,
                         help="caps below 1200 also use the historic fast pass: 1 training permutation, 8 augmentations")
     parser.add_argument("--preload-weights", action="store_true")
