@@ -188,3 +188,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 07:30 CT: **n24 fp8 canary passed all 8 checks** on Kaggle L4x4 (fp8 KV, Triton, drafter pinned; 5 + 5 follow-ups,
   0 errors). Auto-submit scheduled for the 10-12 UTC day (after 19:00 CT). Kaggle quota: ~1 quota-h per session-hour
   (clean measurement), 18.27 h left for the week.
+- 08:20 CT: lab's 3090 verify_alt: 8/97 new at 242k tokens per solve, no better than the plain second guess. H100 queue
+  trimmed to verify_alt + alt at 32k (full-context confirmation), then C1b's LoRA gates. Second-answer prompt variants
+  are effectively closed against the NVARC slot-2 bar; the remaining second-answer question is the low-effort pass
+  (GH200 arm after ARC-3; lab panel arm started 08:03 CT).
