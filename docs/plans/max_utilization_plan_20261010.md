@@ -152,3 +152,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 02:00 CT, C7: builder has --slot2 {nvarc_first (default), follow_up_first}; 79 tests; n16 nvslot2 and all historical
   notebooks reproduce byte-for-byte; the 10-12 candidate (n24 + fp8 KV + tier + slot-2 fix) is built and staged at
   kernels/direct_chain_sg_long27b_offload_n24_fp8kv_nvslot2_20261011/push, pending the H100 fp8 arm's verdict.
+- 02:10 CT: automation for the morning: the n16 nvslot2 canary pushes once the pending 10-10 entry scores; if all 8
+  checks pass with 0 direct errors it is submitted automatically when no entry is pending. The n24 fp8 canary waits
+  for that canary plus a GO line in scratchpad/fp8_verdict.txt (written after reading the H100 fp8 arm). Codex C8 is
+  reviewing the fp8 notebook's server plumbing read-only.
