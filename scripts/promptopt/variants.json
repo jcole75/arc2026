@@ -74,5 +74,13 @@
  "effdigonly55": {
   "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction. Your reply must contain only the final output grid, with no explanation and no other grids.",
   "grid_format": "digits"
+ },
+ "eff_compact": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction.",
+  "grid_format": "compact"
+ },
+ "effcompact55": {
+  "extra": "Work efficiently. Describe grids by objects, positions and changed regions rather than copying them cell by cell. When rules compete, test the training feature that separates them. Once a rule explains every training pair, build the output grid once, check its size and key cells, and answer; reopen the rule only on a concrete contradiction.",
+  "grid_format": "compact"
  }
 }

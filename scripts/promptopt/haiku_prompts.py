@@ -27,6 +27,8 @@ if a.cmd == "make":
         v = V[name]
         (D / "prompts" / name).mkdir(parents=True, exist_ok=True)
         DA.GRID_FORMAT = v.get("grid_format", "json")
+        DA.fmt = ((lambda g: json.dumps(g, separators=(",", ":"))) if DA.GRID_FORMAT == "compact"
+                  else (lambda g: "\n".join("".join(map(str, r)) for r in g)) if DA.GRID_FORMAT == "digits" else json.dumps)
         if DA.GRID_FORMAT != "json":  # the scorer reads it back (kept outside the prompt files Haiku reads)
             (D / "formats").mkdir(exist_ok=True); (D / "formats" / name).write_text(DA.GRID_FORMAT)
         for t in json.load(open(a.tasks)):

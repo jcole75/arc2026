@@ -36,6 +36,9 @@ SG_GATE = V.get("sg_gate", "")  # regex: when the first answer matches it, skip 
 CHAIN = V.get("chain", "Now apply the same transformation to this new test input.\n\n--Test Input--\n{test_input}\n--End of Test Input--\n\nYour response:")
 SECOND = V.get("second", DA.SECOND_GUESS)
 DA.GRID_FORMAT = V.get("grid_format", "json")
+if DA.GRID_FORMAT == "compact":  # JSON without spaces: 2 o200k tokens per cell instead of 3, one token per cell digit
+    DA.GRID_FORMAT = "json"
+    DA.fmt = lambda grid: json.dumps(grid, separators=(",", ":"))
 CH = json.load(open(ROOT / f"data/arc-agi-2_{args.split}_challenges.json"))
 SOL = json.load(open(ROOT / f"data/arc-agi-2_{args.split}_solutions.json"))
 OUT = Path(args.out); OUT.mkdir(parents=True, exist_ok=True)

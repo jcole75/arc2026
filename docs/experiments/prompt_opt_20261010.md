@@ -204,3 +204,29 @@ Haiku runs as background subagents with default thinking. Tokens are generated t
 - **The runs stopped at 17:30 CT.** The Codex login's refresh token expired ("refresh token has expired. Please log out and sign in again"), and later calls failed with 401. The 14 failed turns are recorded as errors; rerun after `codex login`. `codex_arm.py` skips tasks that already have records, so delete the errored tasks' records first.
 - **Haiku 5.5, digit rows (`effdig55`), 24 tasks:** 9 solved vs 12 for `efficient` (JSON) on the same tasks, at **1.40×** tokens. The losses are genuine wrong answers with the right shapes, not parse failures. As on the 27B (+31% tokens, fewer solves, 10-06), digit rows make reasoning models think longer and solve less. Closed for Haiku and the 27B.
 - **Haiku answer-only:** not run. Haiku's visible answer is about 2% of its tokens (thinking dominates), so it can't save 20%.
+
+### Round 2 final (after the Codex re-login; Codex CLI 0.159.3 → 0.162.1, so `efficient` was rerun as a same-version control)
+Codex, dev split, the 80 outputs every variant finished, no second guess:
+
+| Variant | Right | Generated tokens | vs control |
+|---|---|---|---|
+| `efficient` (original run, CLI 0.159.3) | 65 | 193k | — |
+| `efficient` control (CLI 0.162.1) | 62 | 196k | — |
+| `eff_compact`: grids as compact JSON (`[[0,0,1],...]`) | 57 | 159k | −19% |
+| `eff_only`: reply with the grid only | 54 | 192k | −2% |
+| `eff_digits`: digit rows | 49 | 164k | −17% |
+| `eff_digits_only`: both | 46 | 152k | −22% |
+
+Haiku 5.5, first turn, paired with `efficient` on the same tasks:
+
+| Variant | Tasks | Solved (`efficient`) | Tokens vs `efficient` |
+|---|---|---|---|
+| `effcompact55` | 30 | 12 (16) | ×1.25 |
+| `effdig55` | 26 | 9 (13) | ×1.37 |
+
+- **Tokens per cell (o200k):** spaced JSON 3.0, compact JSON 2.0, digit rows 0.39 (digits merge into multi-digit tokens).
+- **Codex's visible answer is mostly the grid itself.** "Grid only" removed little text and lost 8 solves. Digit rows moved the work into hidden reasoning (75k → 143k reasoning tokens) and lost 13 solves.
+- **No answer-format change gives a free cut.** Every change that saves tokens on Codex loses 5–16 of 80 solves. On Haiku, compact JSON and digit rows both cost more tokens and lose solves.
+- **Grid format is part of how these models reason, not just output cost:** JSON with a delimiter per cell reads best, which matches the 27B's 10-06 digit-row result.
+- **Compact JSON on Codex** is a trade, not a win: −19% tokens for −5 to −8 solves (tokens per solve −13%). Not recommended where solves are the score.
+- **Conclusion for "another 20%":** not achieved at equal accuracy on any model. The best configuration stays `efficient` + chain + no second guess (Codex −58%, Haiku 5.5 −26% vs production).
