@@ -45,6 +45,14 @@ def content_through_grid(content):
     return content[:end].strip()
 
 
+def candidate_token_lengths(candidate, tokenizer):
+    """Count token IDs explicitly; chat-template tokenization may return a mapping."""
+    prompt = tokenizer.apply_chat_template(candidate["messages"], tokenize=False, add_generation_prompt=True,
+                                           reasoning_effort="xhigh")
+    return {"prompt_tokens": len(tokenizer(prompt, add_special_tokens=False)["input_ids"]),
+            "target_tokens": len(tokenizer(target_text(candidate), add_special_tokens=False)["input_ids"])}
+
+
 def trace_candidate(trace, task, solution, template, rule, source_hash):
     tid, index, attempt = trace["task"], trace["test_index"], trace["attempt"]
     messages = [{"role": "user", "content": build_prompt(template, task, index)}]
@@ -169,9 +177,10 @@ def build(a):
         candidates.append(c)
         row = full_row(c, tokenizer, a.max_len)
         if row is None:
-            p = tokenizer.apply_chat_template(c["messages"], tokenize=True, add_generation_prompt=True, reasoning_effort="xhigh")
-            n = len(p) + len(tokenizer(target_text(c), add_special_tokens=False)["input_ids"])
+            measured = candidate_token_lengths(c, tokenizer)
+            n = measured["prompt_tokens"] + measured["target_tokens"]
             dropped.append({"task": t, "test_index": j, "attempt": attempt, "total_tokens": n,
+                            **measured,
                             "completion_tokens": c["completion_tokens"], "reason": "over_max_len"})
             continue
         row.update({k: c[k] for k in ("attempt", "source_sha256", "hint_sha256", "completion_tokens")})
