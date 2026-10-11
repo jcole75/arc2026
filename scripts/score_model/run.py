@@ -136,9 +136,9 @@ def analyze(curves):
     fit_n = expected(no_sg, params, 5)["score"]
     fit_f = expected(sg, params, 5, "followup")["score"]
     anchors = [{"anchor": "NVARC only", "observed": 0.29, "fitted": params.n_top2},
-               {"anchor": "fp32 replicate 2026-10-07", "observed": 0.3694, "fitted": fit_n},
-               {"anchor": "fp32 replicate 2026-10-08", "observed": 0.3861, "fitted": fit_n},
-               {"anchor": "chain SG 2026-10-09", "observed": 0.3403, "fitted": fit_f}]
+               {"anchor": "fp32 replicate 1", "observed": 0.3694, "fitted": fit_n},
+               {"anchor": "fp32 replicate 2", "observed": 0.3861, "fitted": fit_n},
+               {"anchor": "chain + second guess", "observed": 0.3403, "fitted": fit_f}]
     for anchor in anchors:
         anchor["residual_points"] = 100 * (anchor["fitted"] - anchor["observed"])
         if abs(anchor["residual_points"]) > 2 + 1e-10:
@@ -163,11 +163,22 @@ def analyze(curves):
     required_coverage = (fast - one_without) / (one_complete - one_without)
     duplicate = expected(exposure(row_for(curves, 80, 16, 370, 2.3)), params, 2.3,
                          duplicate_wrong_rate=0.1)["score"]
+    fast_exposure = exposure(row_for(curves, 80, 16, 370, 2.3))
+    fast_direct = fast_exposure.first * params.p_direct
+    fast_n_mass = ((1 - fast_exposure.first) * params.n_top2
+                   + fast_exposure.first * (1 - params.p_direct) * params.q_n)
+    sg_with_n = expected(sg, params, 5)["score"]
     return {"schema": "task-c6-score-model-v1", "parameters": asdict(params),
             "dose": asdict(Dose()), "correlation": params.correlation(),
             "anchors": anchors, "historical_exposure": {"no_sg": asdict(no_sg), "sg": asdict(sg)},
             "predictions": pred, "stream_table": streams, "runtime_sensitivity": runtime_sensitivity,
             "one_hour_break_even_coverage": required_coverage,
+            "historical_sg_with_n_score": sg_with_n,
+            "historical_coverage_cost_points": 100 * (fit_n - sg_with_n),
+            "historical_displacement_cost_points": 100 * (sg_with_n - fit_f),
+            "fast_quality_break_even_full": (pred["n16_full_nvarc"]["macro"]["score"] - fast_direct) / fast_n_mass,
+            "fast_quality_break_even_zero": (pred["n16_zero_followup"]["macro"]["score"] - fast_direct) / fast_n_mass,
+            "fast_followup_policy_score": expected(fast_exposure, params, 2.3, "followup")["score"],
             "fast_duplicate_10pct_score": duplicate, "profile": profile(curves)}
 
 

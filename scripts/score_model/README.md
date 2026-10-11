@@ -16,6 +16,8 @@ conditional on a wrong first answer, given the NVARC-only rate, follow-up
 rate and two historical coverage curves. It fits one expectation for the
 36.94/38.61 replicates. The 34.03 entry includes displacement only when a
 distinct follow-up is available; missing follow-ups retain NVARC.
+An early bank may have better answers within the covered subset; its total
+NVARC correctness mass is capped at the complete fast bank's mass.
 
 `run.py` produces the central calibration, forecasts, stream/share table and
 a finite parameter sensitivity grid. Grid ranges have no probability
@@ -44,3 +46,5 @@ python3 -m unittest discover -s scripts/score_model -p 'test_*.py' -v
 The dated report `docs/experiments/task_c6_20261011.md` records assumptions,
 equations, exact commands, numeric tables, uncertainties and the notebook
 recommendation. No weights, raw generations or analysis outputs are tracked.
+`bash scripts/score_model/reproduce.sh` rebuilds the artifacts, runs tests,
+checks the shared C3 scheduler points, and writes the provenance manifest.

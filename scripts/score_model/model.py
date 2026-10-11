@@ -91,8 +91,13 @@ class Dose:
             weight = (hours - self.fast_hours) / (self.full_hours - self.fast_hours)
             return 1.0, self.fast_quality + weight * (1 - self.fast_quality)
         fraction = hours / self.fast_hours
-        return (fraction ** self.early_exponent,
-                self.fast_quality * (1 + (self.early_quality_boost - 1) * (1 - fraction)))
+        coverage = fraction ** self.early_exponent
+        quality = self.fast_quality * (1 + (self.early_quality_boost - 1) * (1 - fraction))
+        # Easy outputs may be better within an early bank, but the partial
+        # bank cannot contain more total correct N answers than the fast bank.
+        if coverage:
+            quality = min(quality, self.fast_quality / coverage)
+        return coverage, quality
 
 
 def coverage_joint(a: float, c: float, overlap: float = 0) -> float:

@@ -107,6 +107,13 @@ class ModelTests(unittest.TestCase):
             self.assertAlmostEqual(coverage_joint(a, c, -1), max(0, a + c - 1))
             self.assertAlmostEqual(coverage_joint(a, c, 1), min(a, c))
 
+    def test_early_bank_cannot_exceed_fast_bank_total_correct_mass(self):
+        for exponent, boost in itertools.product([0.25, 1, 1.5], [1, 1.5, 2]):
+            dose = Dose(early_exponent=exponent, early_quality_boost=boost)
+            for step in range(101):
+                coverage, quality = dose.at(2.3 * step / 100)
+                self.assertLessEqual(coverage * quality, dose.fast_quality + 1e-12)
+
 
 class CurveTests(unittest.TestCase):
     def test_task_weighting_and_deduplicated_followup_opportunities(self):
