@@ -143,3 +143,9 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   hole; the verify/low replays must be read against that bar. Codex task C6 (running) builds the expected-score model
   (NVARC share × stream count × slot policy) calibrated on 34.03 / 36.94 / 38.61 / NVARC-only ~29.
 - Rule added: every slot change is measured against what it displaces.
+- 01:50 CT, C6 (expected-score model calibrated on 34.03/36.94/38.61/~29; docs/experiments/task_c6_20261011.md): central
+  parameters 27B first-answer accuracy 34.6% at the hidden mix, NVARC right on 25% of the outputs the 27B gets wrong,
+  follow-up rescue 10%. n16 + 2.3 h fast-pass NVARC + NVARC in slot 2 ≈ **42.1** (range 30–46); zero NVARC with the
+  follow-up in slot 2 ≈ 29.6; 1 h NVARC ≈ 35.0 (partial coverage hurts); KGMon-based per-output choice +0.4, unidentified.
+  Decision: the 10-11 candidate as rebuilt (fast pass, NVARC slot 2) stands; do not cut NVARC below the fast pass;
+  the same for 10-12 with fp8 KV if the arm holds. Rankings can flip within the uncertainty.
