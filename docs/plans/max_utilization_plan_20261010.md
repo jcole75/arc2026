@@ -161,3 +161,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   Cosmetic FAIL: stale "27B answers first" comments/labels. Real caveat: stock vLLM 0.30 has no VLLM_FORCE_ATTN_BACKEND
   and the drafter picks its own backend; on L4 a FlashInfer fp8 drafter would crash. The canary (MTP decode on L4)
   is the gate; checking 0.30's speculative config for a drafter-backend key.
+- 02:15 CT, C7b: --fp8-kv now writes {"method":"mtp","num_speculative_tokens":2,"attention_backend":"TRITON_ATTN"}
+  (vLLM 0.30's SpeculativeConfig.attention_backend; the VLLM_FORCE_ATTN_BACKEND env var does not exist in 0.30); 84
+  tests; fp8 candidate regenerated and restaged with the drafter pinned; stale merge comments fixed.
