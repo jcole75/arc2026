@@ -222,3 +222,14 @@ One poster's unsupported "~25%" vs a measured 8.61 in the same thread; ARC-3 mea
 cpu offload (vs ~700 for our 27B); ~81 GB GPU-resident NVFP4 weights + 105 GB bf16 PLE in host RAM; no L4 path
 exists. Details and the corrected fit math in docs/experiments/flash_next_reassessment_20261011.md. No GPU time
 spent; an eval120 measurement on the GH200 is opt-in only.
+
+### 2026-10-11 15:58 CT — C1b gate 4 NO-GO was a target-format artifact; C1c rewritten (hint distillation)
+C1b4 (rc=0): gates 1–3 passed (two-row proof, held-out loss 0.179, served logprob gain +0.5–0.7 nats/token on the
+check rows); gate 4 gave 0/172 exact solves vs arm (e)'s 61. Cause: every training row was
+`<think>{teacher's one-paragraph explanation}</think>{grid}`, so the adapter emitted 72–140 completion tokens per
+output (reasoning 59–116 tokens, stop on 167/172, parseable grid on 141/172) and never reasoned. The LR pilot in the
+old C1c brief would not have touched that. New C1c (docs/plans/codex_task_C1c.md; old brief kept as
+codex_task_C1c_v1_superseded.md): generate 27B traces on the 147 teacher tasks with the explanation injected as a
+hint (direct_arm.py RULE_HINT path), keep traces that end at the verified grid, train on (unhinted prompt → own
+reasoning + grid), rerun the four gates with a completion-length pre-check in gate 4. Launched 15:58 CT on the H100
+(idle since 15:18; $80 spent of the ~$206 budget).
