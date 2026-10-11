@@ -817,3 +817,13 @@ ARC-3 at 10:09 with no idle gap.
   understates low, but the union (+2 over xhigh) and the closure stand. Low effort on this model/serving stack is
   partly broken (EOS mid-think), not just weak; keep xhigh everywhere. The lab's low-draft + xhigh verify_alt idea gave
   0 new solves: closed.
+
+## 2026-10-11 13:15 CT — H100 follow-up replays at 32k (full context): all follow-up variants closed
+
+Chain3 eval120 conversations, Kaggle build on the H100, 32k cap, seed 3000, 97 wrong first answers:
+- plain second guess ("alt") at 32k: **7 new**, 9.2k tokens per follow-up, 211k per new solve (16k: 10 / 6 at
+  ~130–220k). The cap does not matter for the plain follow-up (3 cap hits at 32k).
+- verify_alt (training-pair check, else alternative): **7 new**, 22.3k per follow-up, 513k per new solve, 45 cap hits.
+- verify (check and repeat if consistent; 61 traces before it was cut): 0 new, repeated the first answer 44/44 times.
+Same picture as the 3090. **Closed:** the second guess stays as the hole-filler at 16k; no verification wording helps.
+C1b's gate 1 (two-row overfit + adapter proof) completed on the H100 at 13:09 CT; training follows.
