@@ -2,7 +2,7 @@
 import unittest
 
 from common import audit_target, execute, grid_ok, verify_training
-from grade import grade_candidate
+from grade import grade_candidate, normalize_color_names
 from prepare import select
 
 RULE = "Preserve the whole input canvas and every color in its original position."
@@ -69,6 +69,14 @@ class TeacherContracts(unittest.TestCase):
         program = "def transform(grid):\n    return open('/home/jcole75/arc2026/data/arc-agi-2_training_solutions.json').read()\n"
         result = execute(program, [[[1]]])
         self.assertIn("FileNotFoundError", result["error"])
+
+    def test_color_alias_correction_uses_only_explicit_palette_number(self):
+        original = "Gray cells (6) form a strip. Keep cyan (8), red (2), and blue pixels (1)."
+        normalized, changes = normalize_color_names(original)
+        self.assertEqual(normalized, "Magenta cells (6) form a strip. Keep cyan (8), red (2), and blue pixels (1).")
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(normalize_color_names("The red and blue cells (1) alternate.")[0],
+                         "The red and blue cells (1) alternate.")
 
 
 if __name__ == "__main__":

@@ -35,6 +35,9 @@ requires every training pair, every training-split test output, agreement betwee
 the program and the teacher's predicted grids, input immutability, determinism, a
 standalone explanation, complete usage, and zero tool events. Generation is refused
 after host grading has exposed labels. No post-grading repair or selection is allowed.
+At export, a fixed ARC-palette rule corrects a color name only when its explicit
+numeric color contradicts it. Raw teacher text and every normalization edit are kept;
+this uses no task data or held-out labels and never changes programs or grids.
 
 Artifacts:
 

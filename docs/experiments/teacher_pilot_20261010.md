@@ -56,6 +56,9 @@ python3 scripts/teacher/prepare.py --out /media/jcole75/8T/arc2026-runs/teacher_
 python3 scripts/teacher/prepare.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010 --snapshot /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/host/source_snapshot.json
 python3 -m py_compile scripts/teacher/*.py
 python3 scripts/teacher/test_teacher.py
+python3 scripts/teacher/generate.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010 --concurrency 6 --max-repairs 1 > /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/generation.log 2>&1
+python3 scripts/teacher/prepare.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/pilot50 --snapshot /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/host/source_snapshot.json
+python3 scripts/teacher/generate.py --out /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/pilot50 --reuse-from /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010 --concurrency 6 --max-repairs 1 > /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/pilot50/generation.log 2>&1
 ```
 
 At 21:27:58 CT, the authorized external write probe succeeded and the actual 8T
@@ -80,6 +83,16 @@ changed or recreated. Final artifacts are under the requested root's `pilot50/` 
 The initial staged C5 files were captured by a concurrent shared-checkout commit,
 `b706550e` (the C2 documentation commit), before the C5 commit command ran. No unrelated
 change was reverted. Follow-up C5 commits use explicit paths with `git commit --only`.
+
+The first 20 final-cohort explanation/program pairs were reviewed before gold
+grading for prior-attempt references, missing task premises, truncation, and full-grid
+lookup tables. The remaining available explanations were also read, and an AST scan
+found no literal grids in those programs. One explanation, `6d1d5c90`, calls color 6
+gray. Export applies the fixed ARC palette to replace `gray cells (6)` with `magenta
+cells (6)`, recording both strings and preserving the raw teacher candidate. This
+does not depend on training or test labels and changes neither code nor predicted
+grids. The palette-normalization regression brings the focused suite to **6 passing
+tests**; syntax compilation and whitespace checks also passed.
 
 ## Results and recommendation
 

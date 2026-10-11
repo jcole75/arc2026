@@ -2,10 +2,35 @@
 """Host-only grading of frozen teacher candidates; never supplies label feedback."""
 import argparse
 import json
+import re
 from pathlib import Path
 
 from common import (audit_target, digest, execute, file_hash, grid_ok, load_panel, now,
                     verify_training, write_json, write_jsonl)
+
+
+def normalize_color_names(explanation):
+    """Correct a color word only when its explicit numeric ARC color contradicts it.
+
+    This fixed palette rule uses no examples, test labels, or prior attempts.
+    Original teacher text and every change remain in the provenance record.
+    """
+    colors = ("black", "blue", "red", "green", "yellow", "gray", "magenta", "orange", "azure", "maroon")
+    aliases = {"grey": 5, "purple": 6, "cyan": 8, "brown": 9}
+    aliases.update({name: i for i, name in enumerate(colors)})
+    changes = []
+    pattern = r"\b(" + "|".join(aliases) + r")\b((?:\s+(?:cells?|pixels?|objects?|markers?|background|lines?|squares?|rectangles?|walls?|regions?))*\s*)\(([0-9])\)"
+    def replace(match):
+        name, tail, digit = match.groups()
+        if aliases[name.lower()] == int(digit):
+            return match.group(0)
+        replacement = colors[int(digit)]
+        if name[0].isupper():
+            replacement = replacement.capitalize()
+        result = replacement + tail + "(" + digit + ")"
+        changes.append({"original": match.group(0), "normalized": result})
+        return result
+    return re.sub(pattern, replace, explanation, flags=re.I), changes
 
 
 def grade_candidate(candidate, task, solutions):
@@ -51,6 +76,7 @@ def main():
     if digest(eval_ids) != manifest["eval120_exclusion"]["ids_sha256"] or set(panel["task_ids"]) & set(eval_ids):
         raise SystemExit("Eval120 exclusion integrity failure")
     manifest["generation"] = json.loads((out / "generation_settings.json").read_text())
+    manifest["host_grader_script_sha256"] = file_hash(__file__)
     totals = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}
     rows, verified, checks = [], [], []
     first_train_pass = 0
@@ -63,6 +89,7 @@ def main():
         if candidate["challenge_sha256"] != digest(panel["tasks"][tid]) or candidate["task_id"] != tid or candidate["split"] != "training":
             raise SystemExit("Candidate identity/hash mismatch: " + tid)
         check = grade_candidate(candidate, panel["tasks"][tid], solutions[tid])
+        explanation, color_edits = normalize_color_names(candidate["explanation"])
         usage = {key: sum(t["usage"].get(key, 0) for t in candidate["turns"]) for key in totals}
         for key in totals:
             totals[key] += usage[key]
@@ -73,12 +100,14 @@ def main():
                       "token_cost": usage, "candidate_file_sha256": file_hash(path),
                       "program_sha256": digest(candidate["program"]),
                       "prediction_sha256": digest(candidate["predicted_test_outputs"]),
-                      "explanation_sha256": digest(candidate["explanation"]),
+                      "raw_explanation_sha256": digest(candidate["explanation"]),
+                      "explanation_sha256": digest(explanation), "explanation_color_name_normalization": color_edits,
                       "turn_count": len(candidate["turns"]),
                       "teacher_seconds": sum(t["seconds"] for t in candidate["turns"])})
         first_train_pass += not any(t["kind"] == "training_repair" for t in candidate["turns"]) and check["training_pairs_exact"]
         row = {"schema": "arc2-c5-audited-target-v1", "task_id": tid, "source_task_id": tid,
-               "split": "training", "explanation": candidate["explanation"], "program": candidate["program"],
+               "split": "training", "explanation": explanation, "program": candidate["program"],
+               "explanation_color_name_normalization": color_edits,
                "predicted_test_outputs": candidate["predicted_test_outputs"], "checks": check,
                "token_cost": usage, "challenge_sha256": candidate["challenge_sha256"],
                "teacher": {"model": candidate["model"], "effort": candidate["effort"]},
