@@ -192,3 +192,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   trimmed to verify_alt + alt at 32k (full-context confirmation), then C1b's LoRA gates. Second-answer prompt variants
   are effectively closed against the NVARC slot-2 bar; the remaining second-answer question is the low-effort pass
   (GH200 arm after ARC-3; lab panel arm started 08:03 CT).
+- 09:10 CT: **GH200 idle 02:56–09:05 CT** (my low-effort queue waited on an ARC-3 line that never appeared; lesson in
+  memory). Low-effort eval120 arm started 09:03 (uncapped; the lab finds "low" is not short on this model). ARC-3's next
+  reservation starts 18:15 CT. C1b relaunched at 09:08 with both GPU windows described (GH200 after the low arm until
+  18:00; H100 after its replays), so the LoRA gates start on whichever frees first.
