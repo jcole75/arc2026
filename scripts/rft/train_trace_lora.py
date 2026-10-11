@@ -58,7 +58,7 @@ def setup_kernels(profile):
     KERNEL_INFO = {"profile": profile, "fla_blocked": True, "segment_tokens": 2048 if profile == "torch_segmented" else None}
 
 
-def chunked_ce(hidden, lm_head, labels, chunk=2048):
+def chunked_ce(hidden, lm_head, labels, chunk=2048, logprobs=None):
     """Mean CE over positions with label != -100. Each chunk's LM head + CE runs under activation checkpointing, so
     only the hidden slice is kept for backward and the full-vocabulary logits are recomputed chunk by chunk (without
     this, autograd keeps every chunk's logits alive until backward: ~3 GB per 2k positions at a 248k vocabulary)."""
@@ -71,9 +71,16 @@ def chunked_ce(hidden, lm_head, labels, chunk=2048):
     for s in range(0, n, chunk):
         sel = idx[s:s + chunk]
         if torch.is_grad_enabled():
+            if logprobs is not None:
+                raise ValueError("Logprob export is evaluation-only")
             total = total + torch.utils.checkpoint.checkpoint(ce, hidden[sel], labels[sel], use_reentrant=False)
         else:
-            total = total + ce(hidden[sel], labels[sel])
+            if logprobs is None:
+                total = total + ce(hidden[sel], labels[sel])
+            else:
+                values = F.cross_entropy(lm_head(hidden[sel]).float(), labels[sel], reduction="none")
+                total = total + values.sum()
+                logprobs.extend((-values).cpu().tolist())
     return total / max(n, 1), n
 
 
@@ -98,6 +105,8 @@ def main():
     ap.add_argument("--stop-on-eval-gain", action="store_true",
                     help="Finish after the held-out loss gate passes and every training row has been used")
     ap.add_argument("--min-eval-improvement", type=float, default=1e-4)
+    ap.add_argument("--export-eval-logprobs", action="store_true", help="Save raw target logprobs from existing eval forwards for serving parity")
+    ap.add_argument("--profile-rows", action="store_true", help="Record synchronized forward/backward row timing for a bounded cost estimate")
     a = ap.parse_args()
     if a.grad_accum < 1 or a.max_len < 2 or a.max_steps < 0 or a.epochs <= 0:
         ap.error("Invalid training size/step arguments")
@@ -151,7 +160,7 @@ def main():
                                               max(0.0, 1 - s / max(1, total_steps)))
     log = open(out / "train_log.jsonl", "a")
 
-    def row_loss(r, train=True):
+    def row_loss(r, train=True, logprobs=None):
         ids = torch.tensor([r["input_ids"]], device=a.device)
         labels = torch.tensor(r["input_ids"][1:] + [-100], device=a.device)
         mask = torch.tensor(r["loss_mask"][1:] + [0], device=a.device).bool()
@@ -162,19 +171,38 @@ def main():
                     h = decoder(input_ids=ids).last_hidden_state[0]
             else:
                 h = decoder(input_ids=ids).last_hidden_state[0]
-            return chunked_ce(h, lm_head, labels, a.ce_chunk)
+            return chunked_ce(h, lm_head, labels, a.ce_chunk, logprobs=logprobs)
 
     def evaluate():
         model.eval(); tot = n = 0; per_row = []
+        vectors = []
         for r in ev:
-            l, k = row_loss(r, train=False); value = l.item()
+            if a.profile_rows and a.device == "cuda":
+                torch.cuda.synchronize()
+            began = time.monotonic()
+            values = [] if a.export_eval_logprobs else None
+            l, k = row_loss(r, train=False, logprobs=values); value = l.item()
+            if a.profile_rows:
+                if a.device == "cuda":
+                    torch.cuda.synchronize()
+                with open(out / "row_timing.jsonl", "a") as timing:
+                    timing.write(json.dumps({"phase": "eval", "task": r["task"], "input_tokens": len(r["input_ids"]),
+                        "target_tokens": k, "seconds": time.monotonic() - began}) + "\n")
             if not math.isfinite(value):
                 raise FloatingPointError("Non-finite validation loss")
             tot += value * k; n += k
             per_row.append({"task": r.get("task"), "test_index": r.get("test_index"), "loss": value, "tokens": k})
+            if values is not None:
+                vectors.append({"candidate_sha256": r["candidate_sha256"], "task": r["task"],
+                                "test_index": r["test_index"], "positions": [i for i, m in enumerate(r["loss_mask"]) if m and i > 0],
+                                "logprobs": values})
+        if a.export_eval_logprobs:
+            (out / f"raw_eval_logprobs_{eval_index[0]}.json").write_text(json.dumps(vectors) + "\n")
+            eval_index[0] += 1
         model.train(); return tot / max(n, 1), per_row
 
     print(json.dumps({"train_rows": len(tr), "eval_rows": len(ev), "steps": total_steps}), flush=True)
+    eval_index = [0]
     baseline, per_row = evaluate(); best = baseline
     log.write(json.dumps({"step": 0, "eval_loss": baseline, "eval_per_row": per_row,
                           "overfit_two": a.overfit_two, "task_disjoint": a.task_disjoint}) + "\n"); log.flush()
@@ -186,12 +214,21 @@ def main():
         if not order:
             order = list(range(len(tr))); random.shuffle(order)
         row_index = order.pop(); r = tr[row_index]
+        if a.profile_rows and a.device == "cuda":
+            torch.cuda.synchronize()
+        began = time.monotonic()
         loss, k = row_loss(r)
         if not torch.isfinite(loss).item():
             raise FloatingPointError("Non-finite training loss")
         if k == 0:
             continue
         (loss / a.grad_accum).backward(); micro += 1; accumulated_loss += loss.item()
+        if a.profile_rows:
+            if a.device == "cuda":
+                torch.cuda.synchronize()
+            with open(out / "row_timing.jsonl", "a") as timing:
+                timing.write(json.dumps({"phase": "train", "task": r["task"], "input_tokens": len(r["input_ids"]),
+                    "target_tokens": k, "seconds": time.monotonic() - began}) + "\n")
         seen_train_rows.add(row_index)
         if micro % a.grad_accum == 0:
             torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], 1.0)

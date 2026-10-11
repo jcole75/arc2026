@@ -7,9 +7,22 @@ import urllib.request
 from pathlib import Path
 import sys
 import os
+import statistics
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.opsd.common import SCHEMA, file_hash, load_panel, now, output_path, read_json, write_json
+
+
+def difference_stats(differences):
+    values = sorted(differences)
+    quantile = lambda p: values[max(0, math.ceil(p * len(values)) - 1)]
+    absolute = sorted(abs(x) for x in values)
+    return {"count": len(values), "signed_mean": statistics.mean(values),
+            "signed_min": values[0], "signed_p01": quantile(.01), "signed_median": statistics.median(values),
+            "signed_p90": quantile(.9), "signed_p99": quantile(.99), "signed_max": values[-1],
+            "absolute_mean": statistics.mean(absolute), "absolute_median": statistics.median(absolute),
+            "absolute_p90": absolute[max(0, math.ceil(.9 * len(absolute)) - 1)],
+            "absolute_p99": absolute[max(0, math.ceil(.99 * len(absolute)) - 1)], "absolute_max": absolute[-1]}
 
 
 def actual_logprobs(response, ids):
@@ -43,6 +56,8 @@ def compare_row(row, base, repeated_base, adapter):
             "target_tokens": len(positions), "base_target_sum_logprob": sum(base[i] for i in positions),
             "adapter_target_sum_logprob": sum(adapter[i] for i in positions),
             "target_mean_logprob_gain": gain, "mean_abs_diff": delta, "base_repeat_mean_abs_diff": noise,
+            "adapter_minus_base": difference_stats([adapter[i] - base[i] for i in positions]),
+            "repeat_minus_base": difference_stats([repeated_base[i] - base[i] for i in positions]),
             "passed": delta > max(1e-3, 5 * noise) and gain > 0}
 
 
@@ -55,6 +70,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--purpose", choices=["overfit", "deployment"], default="overfit")
     ap.add_argument("--source-adapter", help="Unrenamed checkpoint; default TRAINING_DIR/final")
+    ap.add_argument("--trainer-logprobs", help="Optional raw BF16 base target vectors for same-token numerical parity")
     a = ap.parse_args(); out = output_path(a.out)
     rows = [json.loads(l) for l in Path(a.rows).read_text().splitlines() if l.strip()]
     if len(rows) != 2 or len({r["task"] for r in rows}) != 2:
@@ -116,12 +132,32 @@ def main():
         with urllib.request.urlopen(request, timeout=600) as response:
             return actual_logprobs(json.load(response), row["input_ids"])
 
-    values = [compare_row(row, lp(a.base_model, row), lp(a.base_model, row), lp(a.adapter_model, row)) for row in rows]
+    vectors, values = [], []
+    trainer = {r["candidate_sha256"]: r for r in read_json(a.trainer_logprobs)} if a.trainer_logprobs else {}
+    for row in rows:
+        base, repeated, adapted = lp(a.base_model, row), lp(a.base_model, row), lp(a.adapter_model, row)
+        value = compare_row(row, base, repeated, adapted)
+        positions = [i for i, m in enumerate(row["loss_mask"]) if m and i > 0]
+        if trainer:
+            trained = trainer[row["candidate_sha256"]]
+            if trained["positions"] != positions or len(trained["logprobs"]) != len(positions):
+                raise ValueError("Trainer and server logprob positions differ")
+            value["nvfp4_server_minus_bf16_trainer_base"] = difference_stats([
+                base[i] - v for i, v in zip(positions, trained["logprobs"])])
+        vectors.append({"candidate_sha256": row["candidate_sha256"], "positions": positions,
+                        "base": [base[i] for i in positions], "repeated_base": [repeated[i] for i in positions],
+                        "adapter": [adapted[i] for i in positions]})
+        values.append(value)
+    vector_path = out.with_name("raw_logprob_vectors.json")
+    write_json(vector_path, vectors)
     result = {"schema": SCHEMA, "created_ct": now(), "purpose": a.purpose, "passed": all(r["passed"] for r in values),
               "rows_file_sha256": file_hash(a.rows), "adapter_sha256": file_hash(Path(a.adapter) / "adapter_model.safetensors"),
               "server_receipt_sha256": file_hash(a.server_receipt), "training_receipt_sha256": file_hash(
                   Path(a.training_dir) / "training_receipt.json"), "nonzero_b_elements": nonzero_b,
               "panel_task_ids_sha256": manifest["task_ids_sha256"], "rows": values}
+    result.update(logprob_distribution="raw normalized prompt logprobs; no temperature/top-k/top-p transformation",
+                  raw_vectors_sha256=file_hash(vector_path),
+                  trainer_logprobs_sha256=file_hash(a.trainer_logprobs) if a.trainer_logprobs else None)
     write_json(out, result); print(json.dumps(result))
     if not result["passed"]:
         raise SystemExit("STOP: adapter unchanged or at least one trained target likelihood failed to improve")

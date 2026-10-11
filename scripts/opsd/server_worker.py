@@ -63,6 +63,8 @@ def main():
     ap.add_argument("--bootstrap", action="store_true")
     ap.add_argument("--targets", help="First-attempt shard JSON; at most 16 official [task,index] pairs")
     ap.add_argument("--hint-file", help="Frozen verified teacher task->rule JSON for hinted-traces")
+    ap.add_argument("--trainer-logprobs", help="BF16 base target vectors for the served raw-logprob parity check")
+    ap.add_argument("--length-precheck-reference", help="C1c first-24-output length screen: frozen arm (e) records.jsonl")
     for arg in ("audit", "proof", "first-traces", "adapter", "training-dir", "rows", "source-adapter",
                 "deployment-proof", "pilot-result", "eval-challenges"):
         ap.add_argument("--" + arg)
@@ -174,6 +176,8 @@ def main():
                            "--purpose", a.purpose, "--out", str(out / "adapter_check.json")]
                 if a.source_adapter:
                     command += ["--source-adapter", a.source_adapter]
+                if a.trainer_logprobs:
+                    command += ["--trainer-logprobs", a.trainer_logprobs]
             elif a.phase == "feedback":
                 command = [sys.executable, str(SCRIPTS / "second_guess/replay_second_guess.py"), str(selected_dir),
                            str(out / "replay"), "--base-url", url, "--model", "qwen38-nvfp4", "--prompt", "feedback",
@@ -204,7 +208,43 @@ def main():
                         command[command.index(flag) + 1] = value
                     command += ["--hint-file", a.hint_file]
             write_json(out / "client_command.json", command)
-            subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
+            write_json(out / "server_readiness.json", {"created_ct": now(), "startup_seconds": round(time.monotonic() - started, 3)})
+            if a.length_precheck_reference:
+                if a.phase != "c1b-eval":
+                    raise ValueError("Length screen is only for the requested C1c eval120 gate")
+                from scripts.opsd.length_precheck import check_lengths
+                reference = [json.loads(l) for l in Path(a.length_precheck_reference).read_text().splitlines() if l.strip()]
+                client = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+                checked = False
+                try:
+                    while client.poll() is None:
+                        path = out / "direct/records.jsonl"
+                        records = []
+                        if path.exists():
+                            # A writer may be midway through its last line; use complete lines only.
+                            for line in path.read_text().splitlines(keepends=True):
+                                if line.endswith("\n") and line.strip():
+                                    records.append(json.loads(line))
+                        if not checked:
+                            value = check_lengths(records, reference)
+                            if value is not None:
+                                value.update(created_ct=now(), reference_sha256=file_hash(a.length_precheck_reference))
+                                write_json(out / "length_precheck.json", value)
+                                checked = True
+                                if not value["passed"]:
+                                    raise RuntimeError("C1c gate 4 format failure: " + value["reason"])
+                        time.sleep(1)
+                    if client.returncode:
+                        raise subprocess.CalledProcessError(client.returncode, command)
+                finally:
+                    if client.poll() is None:
+                        client.terminate()
+                        try:
+                            client.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            client.kill(); client.wait()
+            else:
+                subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
         finally:
             subprocess.run(["sudo", "-n", "docker", "logs", a.container], stdout=log, stderr=subprocess.STDOUT, timeout=20)
             cleanup_container(a.container)
