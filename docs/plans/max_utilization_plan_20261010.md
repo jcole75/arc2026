@@ -103,3 +103,15 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - **C5 teacher pilot added and launched:** Codex's pipeline (140/172 eval outputs at 480k tokens) solves 50 training
   tasks the 27B failed; host-graded programs + grids; expand only if ≥20/50 verified. Feeds C1.
 - Budget: H100 stops at ~48 h (~$206); Kaggle quota planned at 2×/h (Codex suggests 4× until verified).
+
+## Update 22:40 CT — C3 accepted; NVARC share
+- C3 (Codex): scripts/analyze_hidden_receipts.py + extended simulator, 18 tests, report docs/experiments/task_c3_20261010.md.
+  Canary receipts: the fast-pass NVARC took 374–391 s on the 4-task canary vs 825 s for the 1200 s/key notebook
+  (~2.2× faster per task), so the 10-10/10-11 hidden runs should spend ~2–2.5 h on NVARC instead of ~5 h.
+- Simulator (smaller-task proxy, 16 streams at 370 tok/s): NVARC 0 h → ~270 outputs reached, direct pass@2 ~41%;
+  1 h → ~253, ~39.5%; 2 h → ~236, ~37%; 5 h → ~171, ~31% (direct only; NVARC adds its own solves on unreached
+  outputs and empty slots). At the old c32 thrash rate (160–200 tok/s) with 5 h NVARC: ~75–120 outputs, 14–24%.
+  Every NVARC hour costs ~1.8 points of direct pass@2; C3 recommends 1 h NVARC + 16 streams + tier.
+- Decision: keep tomorrow's notebook as built (fast pass ≈ 2–2.5 h); read the first hidden-run receipts (NVARC seconds,
+  outputs reached) before cutting NVARC further; the 10-12 candidate = 24 streams + fp8 KV + tier + 1 h NVARC if the
+  fp8 arm holds.
