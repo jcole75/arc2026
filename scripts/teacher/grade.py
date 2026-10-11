@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from common import (audit_target, digest, execute, file_hash, grid_ok, load_panel, now,
-                    verify_training, write_json, write_jsonl)
+                    turn_costs, verify_training, write_json, write_jsonl)
 
 
 def normalize_color_names(explanation):
@@ -41,10 +41,13 @@ def grade_candidate(candidate, task, solutions):
                  and predictions[i] == solution} for i, solution in enumerate(solutions)]
     execution = execute(candidate["program"], [p["input"] for p in task["test"]]) if training["passed"] else {}
     outputs = execution.get("results", [])
+    program_exact = (len(outputs) == len(solutions) and all(r["output"] == s and r["immutable"]
+                     and r["deterministic"] for r, s in zip(outputs, solutions)))
     consistent = (len(outputs) == len(predictions) == len(solutions) and all(
         r["output"] == g and r["immutable"] and r["deterministic"] for r, g in zip(outputs, predictions)))
     for index, pair in enumerate(per_test):
         pair["program_prediction_consistent"] = index < len(outputs) and index < len(predictions) and outputs[index]["output"] == predictions[index]
+        pair["program_grid_exact"] = index < len(outputs) and outputs[index]["output"] == solutions[index]
     # Schema, isolation, completion, explanation, and program/grid agreement are required as well.
     audits = audit_target(candidate)
     turns = candidate.get("turns", [])
@@ -52,6 +55,7 @@ def grade_candidate(candidate, task, solutions):
     passed = training["passed"] and exact and consistent and clean and not audits and not candidate.get("generation_error")
     return {"training_pairs_exact": training["passed"], "predicted_test_grids_exact": exact,
             "program_prediction_consistent": consistent, "teacher_isolation_and_completion": clean,
+            "program_test_grids_exact": program_exact,
             "audit_errors": audits, "training": training, "tests": per_test, "verified": passed,
             "program_test_execution_error": execution.get("error")}
 
@@ -77,7 +81,8 @@ def main():
         raise SystemExit("Eval120 exclusion integrity failure")
     manifest["generation"] = json.loads((out / "generation_settings.json").read_text())
     manifest["host_grader_script_sha256"] = file_hash(__file__)
-    totals = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}
+    totals = {"input_tokens": 0, "cached_input_tokens": 0, "cache_write_input_tokens": 0,
+              "output_tokens": 0, "reasoning_output_tokens": 0}
     rows, verified, checks = [], [], []
     first_train_pass = 0
     for entry in manifest["per_task"]:
@@ -90,7 +95,8 @@ def main():
             raise SystemExit("Candidate identity/hash mismatch: " + tid)
         check = grade_candidate(candidate, panel["tasks"][tid], solutions[tid])
         explanation, color_edits = normalize_color_names(candidate["explanation"])
-        usage = {key: sum(t["usage"].get(key, 0) for t in candidate["turns"]) for key in totals}
+        incremental = turn_costs(candidate["turns"])
+        usage = {key: sum(t["usage"].get(key, 0) for t in incremental) for key in totals}
         for key in totals:
             totals[key] += usage[key]
         usage["uncached_input_tokens"] = usage["input_tokens"] - usage["cached_input_tokens"]
@@ -141,18 +147,23 @@ def main():
                 if key in cost_turns and cost_turns[key]["usage"] != turn["usage"]:
                     raise SystemExit("Inconsistent reused-turn token cost")
                 cost_turns[key] = turn
-    end_to_end = {key: sum(t["usage"].get(key, 0) for t in cost_turns.values())
-                  for key in ("input_tokens", "cached_input_tokens", "output_tokens")}
+    incremental_cost_turns = turn_costs(cost_turns.values())
+    end_to_end = {key: sum(t["usage"].get(key, 0) for t in incremental_cost_turns)
+                  for key in ("input_tokens", "cached_input_tokens", "cache_write_input_tokens",
+                              "output_tokens", "reasoning_output_tokens")}
     end_to_end["uncached_input_tokens"] = end_to_end["input_tokens"] - end_to_end["cached_input_tokens"]
-    write_jsonl(out / "host/cost_ledger.jsonl", [{k: v for k, v in t.items() if k != "text"} for t in cost_turns.values()])
+    write_jsonl(out / "host/cost_ledger.jsonl", [{k: v for k, v in t.items() if k != "text"} for t in incremental_cost_turns])
     summary = {"schema": "arc2-c5-summary-v1", "graded_ct": now(), "tasks": len(rows), "verified_targets": count,
                "yield": count / len(rows), "training_pass_tasks": sum(c["training_pairs_exact"] for c in checks),
                "test_grid_exact_tasks": sum(c["predicted_test_grids_exact"] for c in checks),
                "program_grid_consistent_tasks": sum(c["program_prediction_consistent"] for c in checks),
+               "program_test_exact_tasks": sum(c["program_test_grids_exact"] for c in checks),
                "training_pass_without_repair": first_train_pass,
                "test_outputs": sum(len(t["test"]) for t in panel["tasks"].values()),
                "predicted_test_outputs_exact": sum(p["predicted_grid_exact"] for c in checks for p in c["tests"]),
+               "program_test_outputs_exact": sum(p["program_grid_exact"] for c in checks for p in c["tests"]),
                "tokens": totals, "end_to_end_tokens_including_preparation": end_to_end,
+               "token_accounting": "Differences of raw thread-cumulative CLI counters; reused turns deduplicated",
                "teacher_tasks_including_preparation": len(cost_tasks), "teacher_turns_including_preparation": len(cost_turns),
                "output_tokens_per_verified_target": end_to_end["output_tokens"] / count if count else None,
                "pilot_output_tokens_per_verified_target": totals["output_tokens"] / count if count else None,

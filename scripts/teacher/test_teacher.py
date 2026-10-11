@@ -1,7 +1,7 @@
 """Contract regressions for leakage exclusion and verification acceptance."""
 import unittest
 
-from common import audit_target, execute, grid_ok, verify_training
+from common import audit_target, execute, grid_ok, turn_costs, verify_training
 from grade import grade_candidate, normalize_color_names
 from prepare import select
 
@@ -44,9 +44,14 @@ class TeacherContracts(unittest.TestCase):
         self.assertTrue(grade["training_pairs_exact"])
         self.assertTrue(grade["predicted_test_grids_exact"])
         self.assertFalse(grade["program_prediction_consistent"])
+        self.assertFalse(grade["program_test_grids_exact"])
         self.assertFalse(grade["verified"])
         candidate["predicted_test_outputs"] = [[[2]]]
         self.assertTrue(grade_candidate(candidate, task, [[[2]]])["verified"])
+        candidate["predicted_test_outputs"] = [[[3]]]
+        alternative = grade_candidate(candidate, task, [[[2]]])
+        self.assertTrue(alternative["program_test_grids_exact"])
+        self.assertFalse(alternative["verified"])
 
     def test_immutable_and_deterministic_contracts(self):
         task = {"train": [{"input": [[1]], "output": [[2]]}]}
@@ -77,6 +82,18 @@ class TeacherContracts(unittest.TestCase):
         self.assertEqual(len(changes), 1)
         self.assertEqual(normalize_color_names("The red and blue cells (1) alternate.")[0],
                          "The red and blue cells (1) alternate.")
+
+    def test_cumulative_counters_do_not_double_count_resume_or_internal_requests(self):
+        turns = [{"thread": "a", "usage": {"input_tokens": 100, "output_tokens": 30}},
+                 {"thread": "b", "usage": {"input_tokens": 90, "output_tokens": 12}},
+                 {"thread": "a", "usage": {"input_tokens": 180, "output_tokens": 47}}]
+        costs = turn_costs(turns)
+        self.assertEqual(costs[-1]["usage"], {"input_tokens": 80, "output_tokens": 17})
+        self.assertEqual(sum(t["usage"]["output_tokens"] for t in costs), 59)
+        self.assertEqual(costs[0]["usage"]["output_tokens"], 30)
+        self.assertEqual(costs[-1]["raw_cumulative_cli_usage"]["output_tokens"], 47)
+        with self.assertRaisesRegex(ValueError, "regressed"):
+            turn_costs([turns[0], {"thread": "a", "usage": {"output_tokens": 29}}])
 
 
 if __name__ == "__main__":

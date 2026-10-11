@@ -175,7 +175,8 @@ def run_task(tid, task, args, out, env, stop):
               "effort": args.effort, "turns": turns, "created_ct": now()}
     write_json(target_file, target)
     print(json.dumps({"task": tid, "train_pass": bool(check and check["passed"]), "turns": len(turns),
-                      "output_tokens": sum(t["usage"].get("output_tokens", 0) for t in turns), "error": error}), flush=True)
+                      "output_tokens_thread_cumulative": turns[-1]["usage"].get("output_tokens", 0) if turns else 0,
+                      "error": error}), flush=True)
 
 
 def main():
@@ -232,6 +233,7 @@ def main():
     settings = {"model": args.model, "effort": args.effort, "max_training_repairs": args.max_repairs,
                 "concurrency": args.concurrency, "timeout_seconds": args.timeout, "disabled_tools": DISABLED,
                 "authentication": "ChatGPT OAuth; API-key variables removed; user config ignored",
+                "cli_usage_semantics": "thread cumulative; host grading calculates per-turn differences",
                 "codex_version": subprocess.run(["codex", "--version"], env=env, capture_output=True,
                                                 text=True, check=True).stdout.strip(),
                 "script_sha256": {p.name: file_hash(p) for p in Path(__file__).parent.glob("*.py")},

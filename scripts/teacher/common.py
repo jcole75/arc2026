@@ -52,6 +52,27 @@ def read_jsonl(path):
     return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
 
 
+def turn_costs(turns):
+    """Codex 0.162 turn.completed reports THREAD-cumulative counters, including resumes.
+
+    Preserve raw receipts and take differences within each thread. A first turn may
+    include multiple internal model requests, so using last_token_usage alone loses cost.
+    """
+    previous, result = {}, []
+    for turn in turns:
+        raw = turn.get("usage") or {}
+        thread = turn.get("thread")
+        before = previous.get(thread, {})
+        usage = {key: value - before.get(key, 0) for key, value in raw.items()}
+        if any(value < 0 for value in usage.values()):
+            raise ValueError("Cumulative CLI usage regressed within a teacher thread")
+        if raw:
+            previous[thread] = raw
+        result.append({**turn, "usage": usage, "raw_cumulative_cli_usage": raw,
+                       "usage_accounting": "thread-cumulative difference"})
+    return result
+
+
 def grid_ok(grid):
     return (isinstance(grid, list) and 0 < len(grid) <= 30 and all(isinstance(row, list) for row in grid)
             and 0 < len(grid[0]) <= 30 and all(len(row) == len(grid[0]) for row in grid)
