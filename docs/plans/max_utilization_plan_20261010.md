@@ -171,3 +171,8 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   and `arc2-n24-fp8kv-tier-nvslot2-v030` (short titles) and pushed the n16 canary immediately: a canary needs no free
   submission slot, only the submission does (one pending per team). Receipts ~03:15 CT; the submission goes
   automatically once no entry is pending (the 10-10 entry is in a ~33 h queue plus a 12 h run).
+- 03:15 CT: n16 nvslot2 canary v1 ERROR: acceptance check `nvarc_primary_inference_completed` false because one NVARC
+  inference batch (36a08778 test 2) hit its public-mode deadline (120 s, partial) on a slow machine; the primary pass
+  itself succeeded (4 tasks, 515 s) and the slot order behaved as designed (NVARC in slot 2 on 4/5 outputs, the
+  follow-up only on the task NVARC had not answered). Timing variance, not a code issue; v2 pushed with a fresh
+  watch + auto-submit loop. If v2 fails the same way, raise MAX_SECONDS_PER_KEY to 240 (+~0.5 h NVARC on hidden data).
