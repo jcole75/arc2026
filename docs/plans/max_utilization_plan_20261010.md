@@ -149,3 +149,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   follow-up in slot 2 ≈ 29.6; 1 h NVARC ≈ 35.0 (partial coverage hurts); KGMon-based per-output choice +0.4, unidentified.
   Decision: the 10-11 candidate as rebuilt (fast pass, NVARC slot 2) stands; do not cut NVARC below the fast pass;
   the same for 10-12 with fp8 KV if the arm holds. Rankings can flip within the uncertainty.
+- 02:00 CT, C7: builder has --slot2 {nvarc_first (default), follow_up_first}; 79 tests; n16 nvslot2 and all historical
+  notebooks reproduce byte-for-byte; the 10-12 candidate (n24 + fp8 KV + tier + slot-2 fix) is built and staged at
+  kernels/direct_chain_sg_long27b_offload_n24_fp8kv_nvslot2_20261011/push, pending the H100 fp8 arm's verdict.
