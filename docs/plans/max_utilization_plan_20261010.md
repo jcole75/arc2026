@@ -64,3 +64,15 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   W40k seed 2, follow-up variants) and OPSD data generation by day instead of by night.
 - Codex: this `codex exec` has no --full-auto; `--approve-for-me` (workspace-write, automatic review of approvals) plus
   network access is the autonomous mode. C3 and C4 launched 20:55 CT; the read-only second opinion has run since 20:35.
+
+## Update 21:25 CT — Lambda API works; H100 launched
+- The 403 was Lambda rejecting Python's default User-Agent; with a browser/curl User-Agent and HTTP Basic auth the key
+  works. Real prices: our GH200 (us-east-3, 192.222.56.189) bills **$2.29/h** (~$55/day, ~$1,265 to the deadline, most
+  of the ~$1,500); GH200 capacity elsewhere is zero. 1x H100 SXM $4.29/h (us-south-2/us-southeast-1), 1x H100 PCIe
+  $3.29/h (us-west-3).
+- **Launched** gpu_1x_h100_sxm5 in us-south-2 (instance 691904c41e2b4af6956eed7d3fa62d3c, name arc2026-h100-eval-20261010)
+  as a burst machine: ~2–2.5 days (~$235) for the eval backlog (fp8 KV, low effort, W40k seed 2, follow-up variants)
+  and OPSD data generation, then terminate. No NFS in that region: model from Hugging Face (public NVFP4), scripts
+  copied over ssh. H100 = same Hopper numerics as the GH200 for NVFP4.
+- Decision for the user: keep both machines to the deadline (needs a top-up or stopping the GH200 near the end) or
+  keep the H100 to bursts.
