@@ -210,3 +210,9 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   C1b (continue from gate 2, remote jobs nohup'd on the H100), the Kaggle watchers, the fp8 auto-submit (10-12 UTC),
   the GH200 capacity poller, the idle watchdog, and the H100 40-hour reminder. Waiters that print results are
   re-attached to the detached scripts' logs.
+- 14:35 CT: Jack's Qwen3.8-27B tuning synthesis copied to docs/reference/ (from arc3-agent-research f3f0d4e). Its
+  checks that bear on C1b: LoRA must include MLP targets (DeltaNet projections only as an ablation); adapter names must
+  map to vLLM's packed names (partial-adapter guard is in 0.29+); unpacked samples and inspected masks; like-with-like
+  logprob parity with tails; a 2e-5 vs 5e-5 LR pilot; verified-repair SFT as the cheap comparator (what C1b does);
+  group-size arithmetic for any later RL (p=0.01, G=4 → 3.9% informative groups). Task C1c (chained after C1b4)
+  applies them.
