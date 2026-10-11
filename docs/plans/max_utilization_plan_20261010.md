@@ -156,3 +156,8 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   checks pass with 0 direct errors it is submitted automatically when no entry is pending. The n24 fp8 canary waits
   for that canary plus a GO line in scratchpad/fp8_verdict.txt (written after reading the H100 fp8 arm). Codex C8 is
   reviewing the fp8 notebook's server plumbing read-only.
+- 02:25 CT, C8 (read-only review of the n24 fp8 notebook): all six wiring checks PASS (fp8 KV flag, Triton flag,
+  server_env reaches the vLLM subprocess, offload + prefix caching, 24 streams on server and client, merge order).
+  Cosmetic FAIL: stale "27B answers first" comments/labels. Real caveat: stock vLLM 0.30 has no VLLM_FORCE_ATTN_BACKEND
+  and the drafter picks its own backend; on L4 a FlashInfer fp8 drafter would crash. The canary (MTP decode on L4)
+  is the gate; checking 0.30's speculative config for a drafter-backend key.
