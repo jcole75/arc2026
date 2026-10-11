@@ -205,3 +205,8 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 13:20 CT: H100 32k replays (verify_alt 7/97 at 513k per solve; plain second guess 7/97 at 211k; verify 0): all
   follow-up variants closed on both machines. C1b passed gate 1 (two-row overfit + adapter proof) on the H100 at
   13:09; training on the 147 teacher targets is next, then the served logprob check and the paired eval120.
+- 14:05 CT: **the desktop app crashed (~13:41 CT)** and took every local background task with it, including the Codex
+  C1b run (its H100 gate-2 training died with it; H100 idle ~25 min). Relaunched everything detached (`setsid nohup`):
+  C1b (continue from gate 2, remote jobs nohup'd on the H100), the Kaggle watchers, the fp8 auto-submit (10-12 UTC),
+  the GH200 capacity poller, the idle watchdog, and the H100 40-hour reminder. Waiters that print results are
+  re-attached to the detached scripts' logs.
