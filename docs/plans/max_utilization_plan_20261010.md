@@ -202,3 +202,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 10:15 CT: low-effort pass closed (13/167 alone, union +2 over xhigh, 29.5k tokens per output). Second-answer work is
   done: NVARC in slot 2, follow-up as hole-filler. Remaining levers: fp8 KV (10-12 entry), NVARC share re-tune from
   receipts, C1b LoRA on the teacher targets, and 18 streams if the n16 receipts show no preemption.
+- 13:20 CT: H100 32k replays (verify_alt 7/97 at 513k per solve; plain second guess 7/97 at 211k; verify 0): all
+  follow-up variants closed on both machines. C1b passed gate 1 (two-row overfit + adapter proof) on the H100 at
+  13:09; training on the 147 teacher targets is next, then the served logprob check and the paired eval120.
