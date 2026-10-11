@@ -181,6 +181,7 @@ def main():
     step = micro = 0; t0 = time.time(); order = []
     accumulated_loss = 0.0; stopped = False
     seen_train_rows = set(); stopped_on_gain = False
+    last_eval_step, last_eval_result = 0, (baseline, per_row)
     while step < total_steps:
         if not order:
             order = list(range(len(tr))); random.shuffle(order)
@@ -202,6 +203,7 @@ def main():
             at_gate = bool(a.stop_if_no_eval_gain_by and step == a.stop_if_no_eval_gain_by)
             if at_gate or (a.eval_every and step % a.eval_every == 0) or (a.save_every and step % a.save_every == 0):
                 rec["eval_loss"], rec["eval_per_row"] = evaluate()
+                last_eval_step, last_eval_result = step, (rec["eval_loss"], rec["eval_per_row"])
                 if rec["eval_loss"] < best:
                     best = rec["eval_loss"]; model.save_pretrained(out / "best")
             if a.save_every and step % a.save_every == 0:
@@ -215,7 +217,9 @@ def main():
             log.write(json.dumps(rec) + "\n"); log.flush(); print(json.dumps(rec), flush=True)
             if stopped or stopped_on_gain:
                 break
-    final_loss, per_row = evaluate()
+    # No optimizer update follows a terminal evaluation. Reuse that exact measurement
+    # rather than repeating a costly full held-out forward pass on unchanged weights.
+    final_loss, per_row = last_eval_result if last_eval_step == step else evaluate()
     if final_loss < best:
         best = final_loss; model.save_pretrained(out / "best")
     passed = not stopped and not no_eval_gain(baseline, best, a.min_eval_improvement)
