@@ -122,3 +122,10 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   Codex as teacher is the cheapest source of hard, verified training targets we have had; C1 consumes them.
 - C1 (OPSD pipeline) running since ~23:00 CT; first commits add the gated training-only pipeline and the adapter
   proof-of-effect checks.
+
+## Update 23:50 CT — C1 stopped at the GPU gate (correctly); C1b launched
+- C1: gated training-only OPSD pipeline + hashed 300-task panel, 30 CPU tests; stopped before the GPU stages because
+  both GPUs were busy (docs/experiments/task_c1_20261010.md). C5/C5b delivered 147 verified teacher targets meanwhile.
+- C1b (launched 23:45 CT): LoRA on the 147 teacher targets through four gates (two-row adapter proof → held-out loss →
+  served logprob check → paired eval120). GPU windows: H100 after its replays (~07:00 CT), GH200 after the low arm
+  (~09:00 CT). If C1b stops for lack of a GPU, relaunch it when one frees.
