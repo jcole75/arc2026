@@ -794,3 +794,11 @@ at about half the GH200's pace). Paired with arm (e) on the 147 outputs: **token
 57, cap-outs 23 vs 24.** No accuracy or length cost. Reported KV pool with fp8: 1,050,091 tokens on 36 GB (vs ~580k
 bf16-equivalent), i.e. about 2× capacity. **GO** for the 10-12 candidate: 24 streams + fp8 KV (drafter pinned via the
 speculative config) + host tier + slot-2 fix; canary pushes now, submission on the 10-12 UTC day if clean.
+
+## 2026-10-11 08:10 CT — verify_alt on the 3090 (lab): no better than the plain second guess, far costlier
+
+W4A16, 32k cap, seed 3000, the 97 wrong-first conversations (83 fit the 140k context): **8 new solves**, 46 hit the 32k
+cap, 37 finished (8 right, 1 repeat). 23.3k tokens per follow-up, **242k per new solve**, vs the plain second guess's
+10 / 6 at 16k (~130–220k per new solve). Training-pair verification does not help the 27B at xhigh: the cap binds
+before the check completes. With NVARC's top answer as the slot-2 bar, no follow-up variant earns tokens; the H100's
+32k replays (verify / verify_alt / alt) will confirm with full context. Lab's low-effort panel arm started 08:03 CT.
