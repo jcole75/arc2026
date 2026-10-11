@@ -233,3 +233,9 @@ codex_task_C1c_v1_superseded.md): generate 27B traces on the 147 teacher tasks w
 hint (direct_arm.py RULE_HINT path), keep traces that end at the verified grid, train on (unhinted prompt → own
 reasoning + grid), rerun the four gates with a completion-length pre-check in gate 4. Launched 15:58 CT on the H100
 (idle since 15:18; $80 spent of the ~$206 budget).
+
+### 2026-10-11 18:40 CT — C1c: hinted generation worked (209 train / 26 val rows, median 16k tokens); gate 2 OOMed
+Yield from the hint-distillation run was good and gate 1 passed; gate 2 died after one optimizer step (CUDA OOM in
+backward recompute, 76 GiB in use, 2.67 GiB alloc) and Codex wrote a NO-GO under the first-failure rule. That is an
+infrastructure stop, not a gate result. C1d (docs/plans/codex_task_C1d.md) reruns gate 2 with
+expandable_segments and a 32k row cap (24k fallback), then gates 3–4; chained to start when C1c exits.
