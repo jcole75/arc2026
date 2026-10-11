@@ -11,6 +11,7 @@ from pathlib import Path
 from common import (audit_target, digest, file_hash, grid_ok, load_panel, now,
                     read_jsonl, turn_costs, write_json, write_jsonl)
 from grade import grade_candidate, normalize_color_names
+from generate import first_prompt
 from prepare import expansion_ids, verified_pilot
 
 TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens",
@@ -130,6 +131,7 @@ def audit_cohort(directory):
         path = directory / "candidates" / (tid + ".json")
         require(file_hash(path) == receipt["candidate_file_sha256"][tid] == entry["candidate_file_sha256"], "Candidate drift")
         candidate = json.loads(path.read_text())
+        require(candidate["turns"][0]["prompt_sha256"] == digest(first_prompt(panel["tasks"][tid])), "Initial prompt premises/settings drift")
         require(candidate["model"] == settings["model"] and candidate["effort"] == settings["effort"], "Teacher settings mismatch")
         require(all(datetime.fromisoformat(t["finished_ct"]) <= grading_time for t in candidate["turns"]), "Teacher call after host grading")
         require(candidate["challenge_sha256"] == row["challenge_sha256"] == digest(panel["tasks"][tid]), "Challenge drift")
@@ -217,6 +219,7 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     pilot, expansion, out = [Path(v).resolve() for v in (args.pilot, args.expansion, args.out)]
+    require(pilot.parent == expansion.parent == out and pilot != expansion, "Merged delivery must use the shared parent directory")
     verified_pilot(pilot)
     cohorts = [audit_cohort(d) for d in (pilot, expansion)]
     p, e = cohorts
@@ -290,12 +293,17 @@ def main():
                      "standalone prompt/target alignment", "full fixture literal scan", "raw tool-free event receipts",
                      "independent accepted-program host execution", "cumulative CLI and final session token accounting"]}
     write_json(out / "merged_delivery_qa.json", qa)
+    write_json(out / "DELIVERY.json", {"canonical_directory": str(out),
+               "completion_receipt": "MERGE_COMPLETE.json", "manifest": "all_verified_manifest.json",
+               "verified_targets": "all_verified_targets.jsonl", "verified_targets_count": len(receipts),
+               "tasks": 162, "pilot_directory": str(pilot), "expansion_directory": str(expansion),
+               "note": "C1 consumes the audited merged export; pilot50 is frozen and root-level earlier run artifacts preserve preparation."})
     write_json(out / "MERGE_COMPLETE.json", {"status": "complete", "completed_ct": now(),
                "verified_targets": len(receipts), "report_path": str(Path(__file__).resolve().parents[2] /
                 "docs/experiments/teacher_expand_C5b_20261010.md"),
                "artifacts_sha256": {name: file_hash(out / name) for name in
                 ("all_verified_targets.jsonl", "all_verified_manifest.json", "all_verified_summary.json",
-                 "all_task_results.jsonl", "merged_cost_ledger.jsonl", "merged_delivery_qa.json")}})
+                 "all_task_results.jsonl", "merged_cost_ledger.jsonl", "merged_delivery_qa.json", "DELIVERY.json")}})
     write_json(expansion / "COMPLETE.json", {"status": "complete", "completed_ct": now(),
                "verified_targets": len(e[4]), "tasks": 112,
                "artifacts_sha256": {name: file_hash(expansion / name) for name in
