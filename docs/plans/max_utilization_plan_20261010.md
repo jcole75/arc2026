@@ -58,7 +58,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   `--max-num-batched-tokens` option; dry-run checks only (no Kaggle pushes).
 
 ## Update 20:55 CT
-- Lambda credits: $1,956 (user). A second GH200 (~$1.50/h) for the week ≈ $250; a training box for C1 fits. The
+- Lambda credits: $1,956 nominal, plan against ~$1,500 (unbilled usage; user 10-10 21:05). Planned: second GH200 ~$220/week + training box ~$120; existing GH200 continues. A second GH200 (~$1.50/h) for the week ≈ $250; a training box for C1 fits. The
   LAMBDA_API_KEY in .env returns 403 on cloud.lambda.ai and cloud.lambdalabs.com (Bearer and Basic): a fresh key is
   needed to launch via API, or launch from the console. With a second GH200: eval arms in parallel (fp8 KV, low effort,
   W40k seed 2, follow-up variants) and OPSD data generation by day instead of by night.
