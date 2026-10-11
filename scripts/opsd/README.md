@@ -4,6 +4,22 @@ Current empirical status: **stopped before GPU checks**; see
 [the dated report](../../docs/experiments/task_c1_20261010.md). Preparation is complete;
 the twenty-target audit, ten-step overfit, NVFP4+MTP proof, corpus training, and new solves are unrun.
 
+## C1b: verified teacher continuation
+
+`teacher_dataset.py` consumes the hash-verified C5/C5b delivery, reconstructs the
+original single-query `direct_arm.py` prompt, and puts the standalone explanation
+inside the 27B's xhigh reasoning block followed by its JSON grid and EOS. Programs
+are excluded. It freezes 132 training tasks / 151 rows and 15 held-out tasks / 19
+rows, with no target truncation. Two complete training rows are saved for the
+ten-step adapter proof. The panel is compatible with C1's proof worker.
+
+Current C1b status: **data prepared; stopped at gate 1 because both GPU locks are
+busy**. See [the C1b report](../../docs/experiments/task_c1b_20261010.md) for artifact
+paths, hashes, commands, validation, and the scheduling question. No adapter was
+trained. C1b's requested order is overfit/application proof → disjoint loss →
+deployment application check → eval120; do not substitute a C1 pilot receipt or
+run the old RFT2 queue, which includes evaluation tasks in its training selection.
+
 ## Contracts and order
 
 1. `prepare.py` pins the official training/evaluation challenge hashes, rejects ID and renamed-puzzle
