@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Host-only grading of frozen teacher candidates; never supplies label feedback."""
+import argparse
+import json
+from pathlib import Path
+
+from common import (audit_target, digest, execute, file_hash, grid_ok, load_panel, now,
+                    verify_training, write_json, write_jsonl)
+
+
+def grade_candidate(candidate, task, solutions):
+    training = verify_training(candidate, task)
+    predictions = candidate.get("predicted_test_outputs", [])
+    exact = len(predictions) == len(solutions) and all(grid_ok(g) and g == s for g, s in zip(predictions, solutions))
+    per_test = [{"index": i, "predicted_grid_exact": i < len(predictions) and grid_ok(predictions[i])
+                 and predictions[i] == solution} for i, solution in enumerate(solutions)]
+    execution = execute(candidate["program"], [p["input"] for p in task["test"]]) if training["passed"] else {}
+    outputs = execution.get("results", [])
+    consistent = (len(outputs) == len(predictions) == len(solutions) and all(
+        r["output"] == g and r["immutable"] and r["deterministic"] for r, g in zip(outputs, predictions)))
+    for index, pair in enumerate(per_test):
+        pair["program_prediction_consistent"] = index < len(outputs) and index < len(predictions) and outputs[index]["output"] == predictions[index]
+    # Schema, isolation, completion, explanation, and program/grid agreement are required as well.
+    audits = audit_target(candidate)
+    turns = candidate.get("turns", [])
+    clean = bool(turns) and all(not t.get("error") and not t.get("tools") and t.get("usage") for t in turns)
+    passed = training["passed"] and exact and consistent and clean and not audits and not candidate.get("generation_error")
+    return {"training_pairs_exact": training["passed"], "predicted_test_grids_exact": exact,
+            "program_prediction_consistent": consistent, "teacher_isolation_and_completion": clean,
+            "audit_errors": audits, "training": training, "tests": per_test, "verified": passed,
+            "program_test_execution_error": execution.get("error")}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    out = Path(args.out)
+    panel = load_panel(out)
+    manifest = json.loads((out / "manifest.json").read_text())
+    receipt = json.loads((out / "GENERATION_COMPLETE.json").read_text())
+    if not receipt["complete"] or receipt["expected_tasks"] != 50 or len(panel["task_ids"]) != 50:
+        raise SystemExit("All 50 frozen candidates are required before host grading")
+    if file_hash(out / "panel.json") != manifest["panel_file_sha256"]:
+        raise SystemExit("Frozen panel file hash mismatch")
+    if file_hash(out / "host/solutions.json") != manifest["selected_solutions_file_sha256"]:
+        raise SystemExit("Frozen host solution file hash mismatch")
+    solutions = json.loads((out / "host/solutions.json").read_text())
+    eval_ids = json.loads((out / "host/excluded_eval_ids.json").read_text())
+    if digest(eval_ids) != manifest["eval120_exclusion"]["ids_sha256"] or set(panel["task_ids"]) & set(eval_ids):
+        raise SystemExit("Eval120 exclusion integrity failure")
+    manifest["generation"] = json.loads((out / "generation_settings.json").read_text())
+    totals = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}
+    rows, verified, checks = [], [], []
+    first_train_pass = 0
+    for entry in manifest["per_task"]:
+        tid = entry["task_id"]
+        path = out / "candidates" / f"{tid}.json"
+        if file_hash(path) != receipt["candidate_file_sha256"][tid]:
+            raise SystemExit("Candidate changed after generation: " + tid)
+        candidate = json.loads(path.read_text())
+        if candidate["challenge_sha256"] != digest(panel["tasks"][tid]) or candidate["task_id"] != tid or candidate["split"] != "training":
+            raise SystemExit("Candidate identity/hash mismatch: " + tid)
+        check = grade_candidate(candidate, panel["tasks"][tid], solutions[tid])
+        usage = {key: sum(t["usage"].get(key, 0) for t in candidate["turns"]) for key in totals}
+        for key in totals:
+            totals[key] += usage[key]
+        usage["uncached_input_tokens"] = usage["input_tokens"] - usage["cached_input_tokens"]
+        check["task_id"] = tid
+        checks.append(check)
+        entry.update({"status": "verified" if check["verified"] else "rejected", "checks": check,
+                      "token_cost": usage, "candidate_file_sha256": file_hash(path),
+                      "program_sha256": digest(candidate["program"]),
+                      "prediction_sha256": digest(candidate["predicted_test_outputs"]),
+                      "explanation_sha256": digest(candidate["explanation"]),
+                      "turn_count": len(candidate["turns"]),
+                      "teacher_seconds": sum(t["seconds"] for t in candidate["turns"])})
+        first_train_pass += len(candidate["turns"]) == len(panel["tasks"][tid]["test"]) and check["training_pairs_exact"]
+        row = {"schema": "arc2-c5-audited-target-v1", "task_id": tid, "source_task_id": tid,
+               "split": "training", "explanation": candidate["explanation"], "program": candidate["program"],
+               "predicted_test_outputs": candidate["predicted_test_outputs"], "checks": check,
+               "token_cost": usage, "challenge_sha256": candidate["challenge_sha256"],
+               "teacher": {"model": candidate["model"], "effort": candidate["effort"]},
+               "provenance": {k: entry[k] for k in ("candidate_file_sha256", "failed_student_test_indices",
+                                                    "failed_trace_sha256", "solution_sha256")}}
+        # C1 can consume this row using only its original demonstrations + test input(s).
+        row["messages"] = [{"role": "user", "content": json.dumps(panel["tasks"][tid], ensure_ascii=False)},
+                           {"role": "assistant", "content": json.dumps({"explanation": row["explanation"],
+                            "program": row["program"], "predicted_test_outputs": row["predicted_test_outputs"]}, ensure_ascii=False)}]
+        rows.append(row)
+        if check["verified"]:
+            verified.append(row)
+    write_jsonl(out / "audited_targets.jsonl", rows)
+    write_jsonl(out / "verified_targets.jsonl", verified)
+    write_jsonl(out / "host/grades.jsonl", checks)
+    count = len(verified)
+    totals["uncached_input_tokens"] = totals["input_tokens"] - totals["cached_input_tokens"]
+    summary = {"schema": "arc2-c5-summary-v1", "graded_ct": now(), "tasks": len(rows), "verified_targets": count,
+               "yield": count / len(rows), "training_pass_tasks": sum(c["training_pairs_exact"] for c in checks),
+               "test_grid_exact_tasks": sum(c["predicted_test_grids_exact"] for c in checks),
+               "program_grid_consistent_tasks": sum(c["program_prediction_consistent"] for c in checks),
+               "training_pass_without_repair": first_train_pass,
+               "test_outputs": sum(len(t["test"]) for t in panel["tasks"].values()),
+               "predicted_test_outputs_exact": sum(p["predicted_grid_exact"] for c in checks for p in c["tests"]),
+               "tokens": totals, "output_tokens_per_verified_target": totals["output_tokens"] / count if count else None,
+               "total_tokens_per_verified_target": (totals["input_tokens"] + totals["output_tokens"]) / count if count else None,
+               "usage_complete": all(t.get("usage") for tid in panel["task_ids"]
+                                      for t in json.loads((out / "candidates" / f"{tid}.json").read_text())["turns"]),
+               "incremental_paid_api_spend_usd": 0, "gpu_seconds": 0,
+               "authentication": "existing ChatGPT subscription; included usage is not a new API charge",
+               "full_failed_set_expansion_gate_passed": count >= 20,
+               "recommendation": "Proceed to a C1 standalone-target audit and task-disjoint pilot; expansion is eligible."
+                                 if count >= 20 else "Do not expand; repair the teacher/program protocol and rerun a new frozen pilot.",
+               "artifacts_sha256": {name: file_hash(out / name) for name in
+                                    ("audited_targets.jsonl", "verified_targets.jsonl", "host/grades.jsonl")}}
+    manifest["summary"] = summary
+    manifest["graded_ct"] = summary["graded_ct"]
+    write_json(out / "manifest.json", manifest)
+    write_json(out / "summary.json", summary)
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

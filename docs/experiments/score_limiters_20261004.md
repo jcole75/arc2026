@@ -750,3 +750,11 @@ solves at 2.66M vs chain3 24 at 2.76M (the 16:11 GH200 run). Offline simulation 
 replays: every cap or gate saving >10% loses solves (96k + SG 8k: 69 vs 74 at −8.8%; 64k: 59 at −22.6%); early exit
 at the first final grid saves ~2%. Formats: digit rows, compact JSON and grid-only answers all lose on proxies; spaced
 JSON stays. Chaining (−21.7%) remains the only 27B token cut past 20%. **Keep chain + second guess; no prompt change.**
+
+## 2026-10-10 23:00 CT — learned selector (Codex task C2): NO-GO
+
+Label-free slot scorer trained on the GH200 runs (features from records/traces; NVARC KGMon where present), nested
+task-level CV: 72.5/172 solves vs 74/172 for the current direct-first rule, −0.87 pp, 95% CI [−3.49, +1.72].
+NVARC evidence covers only 30/120 tasks. Report: docs/experiments/task_c2_selector_20261010.md (commits 02278b9f,
+8525ca36). Closed: with two slots and two 27B candidates there is nothing to reorder; a selector only matters when a
+third candidate exists, and the data does not show it beating direct-first.

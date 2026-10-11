@@ -1,0 +1,70 @@
+"""Contract regressions for leakage exclusion and verification acceptance."""
+import unittest
+
+from common import audit_target, execute, grid_ok, verify_training
+from grade import grade_candidate
+from prepare import select
+
+RULE = "Preserve the whole input canvas and every color in its original position."
+IDENTITY = "def transform(grid):\n    return [row[:] for row in grid]\n"
+
+
+class TeacherContracts(unittest.TestCase):
+    def test_selection_is_failed_task_level_and_deterministic(self):
+        challenges = {"train-a": {"test": [{"input": [[1]]}, {"input": [[2]]}]},
+                      "train-b": {"test": [{"input": [[3]]}]}}
+        solutions = {"train-a": [[[1]], [[2]]], "train-b": [[[3]]]}
+        snapshot = {"records": [{"task": "train-a", "test_index": 0, "attempt": 1},
+                                 {"task": "train-a", "test_index": 1, "attempt": 1},
+                                 {"task": "train-b", "test_index": 0, "attempt": 1}],
+                    "submission": {"train-a": [{"attempt_1": [[0]]}, {"attempt_1": [[2]]}],
+                                   "train-b": [{"attempt_1": [[3]]}]}}
+        first = select(snapshot, challenges, solutions, {"eval-only"}, count=1)
+        self.assertEqual(first[0], ["train-a"])
+        self.assertEqual(first[1], {"train-a": [0]})
+        self.assertEqual(first[2]["correct_outputs"], 2)
+        snapshot["records"].reverse()
+        self.assertEqual(first, select(snapshot, challenges, solutions, {"eval-only"}, count=1))
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            select(snapshot, challenges, solutions, {"train-a"}, count=1)
+        snapshot["records"].append(snapshot["records"][0])
+        with self.assertRaisesRegex(ValueError, "unique first attempts"):
+            select(snapshot, challenges, solutions, {"eval-only"}, count=1)
+
+    def test_program_cannot_substitute_direct_grid_for_rule(self):
+        task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+        candidate = {"explanation": RULE, "program": IDENTITY, "predicted_test_outputs": [[[3]]],
+                     "generation_error": None, "turns": [{"usage": {"output_tokens": 1}, "tools": [], "error": None}]}
+        grade = grade_candidate(candidate, task, [[[3]]])
+        self.assertTrue(grade["training_pairs_exact"])
+        self.assertTrue(grade["predicted_test_grids_exact"])
+        self.assertFalse(grade["program_prediction_consistent"])
+        self.assertFalse(grade["verified"])
+        candidate["predicted_test_outputs"] = [[[2]]]
+        self.assertTrue(grade_candidate(candidate, task, [[[2]]])["verified"])
+
+    def test_immutable_and_deterministic_contracts(self):
+        task = {"train": [{"input": [[1]], "output": [[2]]}]}
+        mutation = "def transform(grid):\n    grid[0][0] = 2\n    return grid\n"
+        self.assertFalse(verify_training({"explanation": RULE, "program": mutation}, task)["passed"])
+        varying = "counter = 0\ndef transform(grid):\n    global counter\n    counter += 1\n    return [[counter]]\n"
+        self.assertFalse(verify_training({"explanation": RULE, "program": varying}, task)["passed"])
+
+    def test_feedback_dependencies_and_io_are_rejected(self):
+        for program in ("import os\n" + IDENTITY, "def transform(grid):\n    return eval('[]')\n"):
+            self.assertTrue(audit_target({"explanation": RULE, "program": program}))
+        self.assertTrue(audit_target({"explanation": "The previous attempt missed a colored cell; this corrects that feedback.",
+                                      "program": IDENTITY}))
+        self.assertFalse(grid_ok([[True]]))
+        self.assertFalse(grid_ok([[10]]))
+        self.assertFalse(grid_ok([[1], [1, 2]]))
+
+    def test_runtime_has_no_repository_or_home_access(self):
+        # Exercise actual isolation as well as the static I/O denylist.
+        program = "def transform(grid):\n    return open('/home/jcole75/arc2026/data/arc-agi-2_training_solutions.json').read()\n"
+        result = execute(program, [[[1]]])
+        self.assertIn("FileNotFoundError", result["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()
