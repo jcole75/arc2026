@@ -167,3 +167,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 02:15 CT: H100 fp8 arm at 91/172 after 5 h (reported KV pool 1,050,091 tokens with fp8): about half the GH200's
   pace, so the verdict lands ~06:45 CT, the H100 replays ~06:45–11:00, C1b's gates after that. Waiters are
   marker-based; no re-timing needed. (H100 + Triton + fp8 KV decode is slower than the GH200's default backend.)
+- 02:30 CT: Kaggle returned HTTP 400 on the push with a 61-character title; renamed to `arc2-n16-tier-nvslot2-v030`
+  and `arc2-n24-fp8kv-tier-nvslot2-v030` (short titles) and pushed the n16 canary immediately: a canary needs no free
+  submission slot, only the submission does (one pending per team). Receipts ~03:15 CT; the submission goes
+  automatically once no entry is pending (the 10-10 entry is in a ~33 h queue plus a 12 h run).
