@@ -40,7 +40,7 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   (≥ ~$80 for 2 days). Balance unknown (API key is 403 here): user to supply.
 - Kaggle: one canary per candidate, one submission when the previous finishes. 3090: lab session. vast: $9, unused.
 
-## Codex tasks (run with: codex exec -C /home/jcole75/arc2026 --full-auto "$(cat docs/plans/codex_task_C1.md)")
+## Codex tasks (run with: codex exec -C /home/jcole75/arc2026 --approve-for-me -c sandbox_workspace_write.network_access=true -m gpt-6.1-sol -c model_reasoning_effort=max -o <report.md> "$(cat docs/plans/codex_task_C1.md)"; --approve-for-me implies workspace-write and cannot be combined with -s)
 - **C1 OPSD data pipeline + LoRA** (multi-day): build scripts/opsd/: (a) select ~300 ARC-AGI-2 training tasks + eval tasks
   outside holdout30 (never holdout30, never the 120 public eval tasks used for scoring); (b) GH200 first attempts at
   xhigh (direct_arm.py, c16, traces saved) in night windows; (c) feedback replay (replay_second_guess.py --prompt
@@ -56,3 +56,11 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - **C4 notebook builder**: one parametrized builder (streams, tier, fp8 KV + Triton + drafter env, follow-up mode,
   NVARC share) producing self-contained notebooks with the existing hash guards, plus a page-cache preload cell and
   `--max-num-batched-tokens` option; dry-run checks only (no Kaggle pushes).
+
+## Update 20:55 CT
+- Lambda credits: $1,956 (user). A second GH200 (~$1.50/h) for the week ≈ $250; a training box for C1 fits. The
+  LAMBDA_API_KEY in .env returns 403 on cloud.lambda.ai and cloud.lambdalabs.com (Bearer and Basic): a fresh key is
+  needed to launch via API, or launch from the console. With a second GH200: eval arms in parallel (fp8 KV, low effort,
+  W40k seed 2, follow-up variants) and OPSD data generation by day instead of by night.
+- Codex: this `codex exec` has no --full-auto; `--approve-for-me` (workspace-write, automatic review of approvals) plus
+  network access is the autonomous mode. C3 and C4 launched 20:55 CT; the read-only second opinion has run since 20:35.
