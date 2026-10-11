@@ -129,3 +129,5 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - C1b (launched 23:45 CT): LoRA on the 147 teacher targets through four gates (two-row adapter proof → held-out loss →
   served logprob check → paired eval120). GPU windows: H100 after its replays (~07:00 CT), GH200 after the low arm
   (~09:00 CT). If C1b stops for lack of a GPU, relaunch it when one frees.
+- 23:05 CT: C1b stopped at gate 1 (both GPUs busy); 170 SFT rows prepared (132 train / 15 held-out tasks, no eval120
+  overlap, 36 tests). Relaunch is scheduled for when the H100's replays finish (~07:00 CT): gates on the H100, ~8 h.
