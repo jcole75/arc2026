@@ -20,7 +20,7 @@ See [the current C1b report](../../docs/experiments/task_c1b_20261011.md)
 for artifact paths, hashes, commands and validation. The interrupted corpus run
 saved five steps of logs and no checkpoint. The restart freezes its first loss
 decision after all 151 training rows have been used (step 19), preserving the
-original 200-step learning-rate schedule. The explicit gate-2 and gate-3 H100
+original 200-step learning-rate schedule. The explicit gate-2, gate-3 and gate-4 H100
 launchers in this directory are separate jobs; run each with `nohup setsid`
 and poll its terminal receipt. C1b's requested order is overfit/application proof → disjoint loss →
 deployment application check → eval120; do not substitute a C1 pilot receipt or
