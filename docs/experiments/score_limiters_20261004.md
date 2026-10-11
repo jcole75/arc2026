@@ -785,3 +785,12 @@ hard tasks (the 27B failed them) with verified solutions, which the 10-05/10-07 
   only holes and duplicates. Applied to the 10-11 candidate (rebuilt, canary re-queued). The pending 10-10 entry
   (long 27B + tier) still carries the displacement, so its score will read low by the same amount.
 - Lesson: every slot-2 change must be measured against what it displaces (NVARC's answer), not against an empty slot.
+
+## 2026-10-11 06:50 CT — fp8 KV cache holds accuracy (H100 arm)
+
+Kaggle build (vLLM 0.30 + patches), `--kv-cache-dtype fp8 --attention-backend TRITON_ATTN`, MTP-2, fp32 SSM state, c16,
+eval120 attempt 1 on the 1x H100 SXM (147/172 outputs within the 30,000 s deadline; the H100 + Triton + fp8 decode ran
+at about half the GH200's pace). Paired with arm (e) on the 147 outputs: **tokens 1.004× (capped 1.003×), solves 55 vs
+57, cap-outs 23 vs 24.** No accuracy or length cost. Reported KV pool with fp8: 1,050,091 tokens on 36 GB (vs ~580k
+bf16-equivalent), i.e. about 2× capacity. **GO** for the 10-12 candidate: 24 streams + fp8 KV (drafter pinned via the
+speculative config) + host tier + slot-2 fix; canary pushes now, submission on the 10-12 UTC day if clean.

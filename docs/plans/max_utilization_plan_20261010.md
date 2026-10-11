@@ -183,3 +183,5 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 05:45 CT: **submitted** arc2-n16-tier-nvslot2-v030 v2 at 10:43 UTC while the 10-10 entry was still queued: the
   one-pending rule does not block while the previous entry is merely queued. Today's slot used. The fp8 auto-submit now
   fires on the next UTC day (after 19:00 CT) when its canary is clean, instead of waiting for an empty queue.
+- 06:50 CT: **fp8 KV GO** (H100 arm: tokens 1.004×, solves 55 vs 57 on 147 paired outputs). Verdict file written; the
+  n24 fp8 canary pushes now; auto-submit on the 10-12 UTC day if clean. H100 moves on to the verify replays.
