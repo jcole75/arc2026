@@ -741,3 +741,12 @@ the ±13 one-run band). At the 102,400 cap on the 159 outputs shared by all four
   44/96 at full context. Lab fixed a token-counting bug in replay_second_guess.py (/tokenize drops assistant
   reasoning_content); new optional --context-tokens flag. Verification variants (verify / verify_alt / alt at 32k) run
   on the GH200 after ARC-3's reservation.
+
+## 2026-10-10 20:10 CT — prompt-optimization fork ("prompt opt" session): no 27B change
+
+See docs/experiments/prompt_opt_20261010.md. An "efficient" prompt paragraph cut proxy-model tokens 26–58% at equal
+solves (Codex gpt-6.1-sol low, Haiku 5.5), but the 27B at xhigh ignores it: on 36 eval tasks / 51 outputs, efficient 20
+solves at 2.66M vs chain3 24 at 2.76M (the 16:11 GH200 run). Offline simulation over chain3 + both second-guess
+replays: every cap or gate saving >10% loses solves (96k + SG 8k: 69 vs 74 at −8.8%; 64k: 59 at −22.6%); early exit
+at the first final grid saves ~2%. Formats: digit rows, compact JSON and grid-only answers all lose on proxies; spaced
+JSON stays. Chaining (−21.7%) remains the only 27B token cut past 20%. **Keep chain + second guess; no prompt change.**
