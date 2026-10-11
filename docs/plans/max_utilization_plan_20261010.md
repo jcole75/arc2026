@@ -196,3 +196,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   memory). Low-effort eval120 arm started 09:03 (uncapped; the lab finds "low" is not short on this model). ARC-3's next
   reservation starts 18:15 CT. C1b relaunched at 09:08 with both GPU windows described (GH200 after the low arm until
   18:00; H100 after its replays), so the LoRA gates start on whichever frees first.
+- 09:30 CT: idle watchdog running (alerts after 20 idle minutes on either GPU). ARC-3 takes the GH200 as soon as the
+  low-effort arm frees it (through 18:10 CT, then its own block), so no filler is needed today; C1b will use the H100
+  if the GH200 lock is taken.
