@@ -216,3 +216,9 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   logprob parity with tails; a 2e-5 vs 5e-5 LR pilot; verified-repair SFT as the cheap comparator (what C1b does);
   group-size arithmetic for any later RL (p=0.01, G=4 → 3.9% informative groups). Task C1c (chained after C1b4)
   applies them.
+
+### 2026-10-11 14:50 CT — Flash-Next claim (discussion 748082) re-assessed, still closed
+One poster's unsupported "~25%" vs a measured 8.61 in the same thread; ARC-3 measures ~186 tok/s on the GH200 with
+cpu offload (vs ~700 for our 27B); ~81 GB GPU-resident NVFP4 weights + 105 GB bf16 PLE in host RAM; no L4 path
+exists. Details and the corrected fit math in docs/experiments/flash_next_reassessment_20261011.md. No GPU time
+spent; an eval120 measurement on the GH200 is opt-in only.
