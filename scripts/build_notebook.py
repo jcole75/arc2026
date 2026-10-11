@@ -389,7 +389,12 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     if options.fp8_kv:
         settings["kv_cache_dtype"] = "fp8"
         settings["server_extra_args"] += ["--attention-backend", "TRITON_ATTN"]
+        # vLLM 0.30 selects draft attention separately; the legacy env var is not a pin.
         settings["server_env"] = {"VLLM_FORCE_ATTN_BACKEND": "TRITON_ATTN"}
+        runtime = _replace_once(runtime,
+                                'json.dumps({"method": "mtp", "num_speculative_tokens": SETTINGS["mtp_tokens"]})',
+                                'json.dumps({"method": "mtp", "num_speculative_tokens": SETTINGS["mtp_tokens"], '
+                                '"attention_backend": "TRITON_ATTN"})')
         runtime = _replace_once(runtime, '    # NVARC\'s utility path contains compiled packages for a different Python.',
                                 '    env.update(SETTINGS.get("server_env", {}))\n'
                                 '    # NVARC\'s utility path contains compiled packages for a different Python.')
@@ -411,6 +416,15 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     if options.batched_tokens != 8192:
         run_id += f"_bt{options.batched_tokens}"
     if options.slot2 == "nvarc_first":
+        runtime = _replace_once(runtime,
+                                '    """Fill plan-empty slots, replace admitted attempt-2 slots; every other NVARC slot stays identical."""',
+                                '    """Take two distinct valid grids in [27B first, NVARC top, 27B follow-up, NVARC second] order.\n'
+                                '\n'
+                                '    Other slot policies fill plan-empty slots and replace admitted attempt-2 slots.\n'
+                                '    """')
+        runtime = _replace_once(runtime,
+                                "            # 27B answers first, then NVARC's: holdout30 23.1/50 vs 18.8 for NVARC-first (2026-10-05).",
+                                "            # 27B first answer, NVARC top, 27B follow-up, then NVARC second; keep two distinct valid grids.")
         runtime = _replace_once(runtime, "            order = []\n            for grid in answers + nvarc:\n",
                                 "            # 2026-10-11: NVARC's top answer keeps slot 2; "
                                 "the 27B follow-up (answers[1:]) fills only holes and\n"

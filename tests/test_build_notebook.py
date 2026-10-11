@@ -22,7 +22,8 @@ import build_notebook as builder
 GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-v030-20261010.ipynb"
 GOLDEN_SHA256 = "d5d2599c39b2af2e38588bcfee43ee75bb3107e059a7dbccc29ee80263244335"
 NVSLOT2_GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-nvslot2-v030-20261011.ipynb"
-NVSLOT2_SHA256 = "6e17b9b80c5882e269e34404cb6aea98a9064cd9b9cdf25a1f81cfcfb9821056"
+NVSLOT2_SHA256 = "2b6873d9715fa02a10c2e257dcc3f327b1a1e0fe90dea3325485d8d143fca3bd"
+FP8_GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n24-fp8kv-nvslot2-v030-20261011.ipynb"
 
 
 @pytest.fixture
@@ -52,6 +53,8 @@ def functions(text, names):
      "arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-v030-20261010.ipynb"),
     (builder.Options(nvarc_seconds_per_key=180, tier=32, streams=16, slot2="follow_up_first"), GOLDEN.name),
     (builder.Options(nvarc_seconds_per_key=180, tier=32, streams=16, slot2="nvarc_first"), NVSLOT2_GOLDEN.name),
+    (builder.Options(nvarc_seconds_per_key=180, tier=32, streams=24, fp8_kv=True, slot2="nvarc_first"),
+     FP8_GOLDEN.name),
 ])
 def test_historical_notebooks_reproduced_byte_for_byte(options, filename):
     notebook, report = builder.build_notebook(options)
@@ -83,7 +86,7 @@ def test_n16_nvslot2_changes_only_merge_order_and_run_id_from_historical():
     notebook, report = builder.build_notebook(builder.Options(streams=16, tier=32, nvarc_seconds_per_key=180,
                                                               slot2="nvarc_first"))
     historical = json.loads(GOLDEN.read_bytes())
-    assert report["bytes"] == 503752
+    assert report["bytes"] == 503869
     assert report["sha256"] == NVSLOT2_SHA256
     assert changed(report) == [5, 7, 16, 35]
     assert [i for i, cell in enumerate(notebook["cells"]) if cell != historical["cells"][i]] == [7, 35]
@@ -334,6 +337,28 @@ def test_actual_fp8_server_command_and_mtp_environment(batched_tokens, tmp_path,
         assert argv.count(flag) == 1
         assert argv[argv.index(flag) + 1] == value
     assert kwargs["env"]["VLLM_FORCE_ATTN_BACKEND"] == "TRITON_ATTN"
+    assert argv.count("--speculative-config") == 1
+    assert json.loads(argv[argv.index("--speculative-config") + 1]) == {
+        "method": "mtp", "num_speculative_tokens": scope["SETTINGS"]["mtp_tokens"],
+        "attention_backend": "TRITON_ATTN",
+    }
+
+
+@pytest.mark.parametrize("fp8_kv", [True, False])
+@pytest.mark.parametrize("slot2", ["nvarc_first", "follow_up_first"])
+def test_mtp_drafter_backend_does_not_depend_on_legacy_environment(fp8_kv, slot2, tmp_path, monkeypatch):
+    notebook, _ = builder.build_notebook(builder.Options(fp8_kv=fp8_kv, slot2=slot2))
+    scope, model, _, _, launches = server_scope(notebook, tmp_path, monkeypatch)
+    scope["SETTINGS"].pop("server_env", None)
+    scope["SETTINGS"]["mtp_tokens"] = 6
+    scope["start_server"](model, tmp_path / "site", {}, 1000)
+    argv, kwargs = launches[0]
+    assert "VLLM_FORCE_ATTN_BACKEND" not in kwargs["env"]
+    assert argv.count("--speculative-config") == 1
+    expected = {"method": "mtp", "num_speculative_tokens": 6}
+    if fp8_kv:
+        expected["attention_backend"] = "TRITON_ATTN"
+    assert json.loads(argv[argv.index("--speculative-config") + 1]) == expected
 
 
 def test_preload_reads_only_validated_shards_before_engine_start(tmp_path, monkeypatch):
