@@ -10,7 +10,7 @@ with usage and finish_reason per request. Nothing here reads solutions.
 Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8042 --model ID
        [--effort xhigh] [--max-tokens 65536] [--attempts 1] [--concurrency 8] [--template system_prompt.txt]
 """
-import argparse, gzip
+import argparse, gzip, hashlib
 import json
 import re
 import threading
@@ -102,6 +102,14 @@ def parse_two(text):
 
 def with_before_response(prompt, text):
     return prompt.replace("Your response:", text + "Your response:") if "Your response:" in prompt else prompt + "\n\n" + text
+
+
+def hinted_prompt(prompt, rule):
+    """Use the existing rule-transfer wording for an external task-level hint."""
+    if not isinstance(rule, str) or len(rule.strip()) < 40 or any(
+            token in rule for token in ("```", "def transform(", "<think>", "</think>", "<|im_start|>", "<|im_end|>")):
+        raise ValueError("Hint must be a standalone explanation without code/chat markup")
+    return with_before_response(prompt, RULE_HINT.format(rule=rule.strip()))
 
 
 def extract_rule(content):
@@ -252,6 +260,7 @@ def main():
     ap.add_argument("--rule-transfer", action="store_true",
                     help="multi-input tasks: the first request also asks for a short written rule; each further test input "
                          "gets a fresh request with that rule as a hint (no reasoning history)")
+    ap.add_argument("--hint-file", help="JSON task->rule explanations, injected via RULE_HINT in every independent request")
     ap.add_argument("--grid-format", choices=["json", "digits"], default="json",
                     help="grid rendering in prompts and expected answers; digits = one row of digits per line")
     ap.add_argument("--no-think", action="store_true",
@@ -262,6 +271,8 @@ def main():
         ap.error("--second-guess/--two-answers fill attempt_2 and need --attempts 1")
     if args.second_guess and args.two_answers:
         ap.error("--second-guess and --two-answers both fill attempt_2")
+    if args.hint_file and any((args.joint_tests, args.chain_tests, args.rule_transfer, args.second_guess, args.two_answers)):
+        ap.error("--hint-file requires independent single-output requests")
     global GRID_FORMAT, EXTRA_INSTRUCTION
     GRID_FORMAT = args.grid_format
     EXTRA_INSTRUCTION = (args.extra_instruction + "\n\n" + TWO_ANSWERS).strip() if args.two_answers else args.extra_instruction
@@ -274,6 +285,12 @@ def main():
         pairs = [(t, j, p) for t, j, p in entries if t in ch and 0 <= j < len(ch[t]["test"])]
     else:
         pairs = [(t, j, 0) for t in ch for j in range(len(ch[t]["test"]))]
+    hints = json.load(open(args.hint_file)) if args.hint_file else {}
+    if args.hint_file:
+        if not isinstance(hints, dict) or set(hints) != {t for t, _, _ in pairs}:
+            ap.error("Hint membership must exactly match selected tasks")
+        for rule in hints.values():
+            hinted_prompt("Your response:", rule)
     priority = {(t, j): p for t, j, p in pairs}
     if args.joint_tests or args.chain_tests or args.rule_transfer:  # group a task's selected test inputs into one job; priority = the group's best
         groups = {}
@@ -446,6 +463,8 @@ def main():
                 "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a, **({"temperature": args.temperature} if args.temperature is not None else {})}
+        if args.hint_file:
+            body["messages"][0]["content"] = hinted_prompt(body["messages"][0]["content"], hints[t])
         if args.thinking_budget:
             body["thinking_token_budget"] = args.thinking_budget
         if args.top_logprobs:
@@ -455,6 +474,11 @@ def main():
                                      headers={"Content-Type": "application/json"})
         started = time.time(); grid2 = None
         rec = {"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "max_tokens": max_tokens}
+        if args.hint_file:
+            rec.update(seed=body["seed"], hint_sha256=hashlib.sha256(hints[t].encode()).hexdigest())
+            with lock:
+                with open(out / "requests.jsonl", "a") as fh:
+                    fh.write(json.dumps({**rec, "launched_seconds": round(started - t0, 3)}) + "\n")
         try:
             with urllib.request.urlopen(req, timeout=86400) as r:
                 resp = json.load(r)
@@ -481,7 +505,9 @@ def main():
                 with gzip.open(out / "traces" / f"{t}_{tag}_a{a + 1}.json.gz", "wt") as fh:
                     json.dump({"task": t, "test_index": j, "attempt": a + 1, "messages": body["messages"],
                                "reasoning": c["message"].get("reasoning") or c["message"].get("reasoning_content"),
-                               "content": c["message"].get("content"), "finish": c.get("finish_reason")}, fh)
+                               "content": c["message"].get("content"), "finish": c.get("finish_reason"),
+                               **({"seed": body["seed"], "hint_sha256": rec["hint_sha256"],
+                                   "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])

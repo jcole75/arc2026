@@ -54,7 +54,7 @@ def deployment_gate(manifest, proof_path, adapter):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--phase", choices=["first", "feedback", "proof", "pilot-base", "pilot-adapter", "eval", "c1b-eval"], required=True)
+    ap.add_argument("--phase", choices=["first", "feedback", "proof", "pilot-base", "pilot-adapter", "eval", "c1b-eval", "hinted-traces"], required=True)
     for arg in ("panel", "out", "container", "template"):
         ap.add_argument("--" + arg, required=True)
     ap.add_argument("--port", type=int, default=18083)
@@ -62,6 +62,7 @@ def main():
     ap.add_argument("--model-path", default=NV, help="Existing offline NVFP4 checkpoint on this host")
     ap.add_argument("--bootstrap", action="store_true")
     ap.add_argument("--targets", help="First-attempt shard JSON; at most 16 official [task,index] pairs")
+    ap.add_argument("--hint-file", help="Frozen verified teacher task->rule JSON for hinted-traces")
     for arg in ("audit", "proof", "first-traces", "adapter", "training-dir", "rows", "source-adapter",
                 "deployment-proof", "pilot-result", "eval-challenges"):
         ap.add_argument("--" + arg)
@@ -79,6 +80,9 @@ def main():
     if out.exists():
         raise ValueError("Use a fresh stage output directory")
     manifest, tasks, solutions = load_panel(a.panel)
+    if a.phase == "hinted-traces":
+        if not a.hint_file or a.adapter or set(read_json(a.hint_file)) != set(tasks) or manifest["roles"]["pilot"]:
+            ap.error("Hinted generation requires exactly the frozen teacher panel, external rules, and no adapter/pilot")
     if a.phase == "first":
         if not a.targets:
             ap.error("--targets required: explicitly bound each first-attempt shard")
@@ -180,6 +184,8 @@ def main():
                     challenge = Path(a.panel) / ("bootstrap_challenges.json" if a.bootstrap else "corpus_challenges.json")
                 elif a.phase.startswith("pilot"):
                     challenge = Path(a.panel) / "pilot_challenges.json"
+                elif a.phase == "hinted-traces":
+                    challenge = Path(a.panel) / "challenges.json"
                 else:
                     challenge = Path(a.eval_challenges)
                 command = [sys.executable, str(SCRIPTS / "direct_arm.py"), "--challenges", str(challenge),
@@ -190,6 +196,13 @@ def main():
                            "--deadline-seconds", "30000", "--save-traces"]
                 if a.phase == "first":
                     command += ["--targets", a.targets]
+                if a.phase == "hinted-traces":
+                    # The guard's four-hour budget includes server startup. Stop launches at 3.5 hours.
+                    launch_left = max(1, 12600 - int(time.monotonic() - started))
+                    for flag, value in (("--max-tokens", "65536"), ("--attempts", "2"),
+                                        ("--deadline-seconds", str(launch_left))):
+                        command[command.index(flag) + 1] = value
+                    command += ["--hint-file", a.hint_file]
             write_json(out / "client_command.json", command)
             subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
         finally:
