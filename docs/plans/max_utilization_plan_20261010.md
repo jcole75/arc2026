@@ -185,3 +185,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   fires on the next UTC day (after 19:00 CT) when its canary is clean, instead of waiting for an empty queue.
 - 06:50 CT: **fp8 KV GO** (H100 arm: tokens 1.004×, solves 55 vs 57 on 147 paired outputs). Verdict file written; the
   n24 fp8 canary pushes now; auto-submit on the 10-12 UTC day if clean. H100 moves on to the verify replays.
+- 07:30 CT: **n24 fp8 canary passed all 8 checks** on Kaggle L4x4 (fp8 KV, Triton, drafter pinned; 5 + 5 follow-ups,
+  0 errors). Auto-submit scheduled for the 10-12 UTC day (after 19:00 CT). Kaggle quota: ~1 quota-h per session-hour
+  (clean measurement), 18.27 h left for the week.
