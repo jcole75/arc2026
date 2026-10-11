@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from common import (EFFICIENT, ROOT, digest, file_hash, grid_ok, load_panel, now, parse_reply,
-                    verify_training, write_json)
+                    verify_predictions, verify_training, write_json)
 
 DISABLED = ("shell_tool", "browser_use", "browser_use_external", "in_app_browser", "image_generation",
             "apps", "skill_search", "sleep_tool", "code_mode_host", "computer_use")
@@ -52,6 +52,14 @@ def repair_prompt(check, task):
             + "\nUse only the supplied demonstrations to repair the rule/program. Reconsider the rule if errors "
             "are widespread. Return the complete standalone explanation, program, and prediction for test input 0 "
             "again, as the same JSON object. The explanation must contain no discussion of these checks or changes.")
+
+
+def agreement_repair_prompt(check):
+    return ("The label-free host check found disagreement between your program and your predicted grids:\n"
+            + json.dumps(check) + "\nNo test answer labels were used. Keep a rule that reproduces all supplied "
+            "demonstrations, check its behavior on the visible inputs, and recompute your grids consistently "
+            "with that program. Return the complete standalone explanation, program, and prediction for test "
+            "input 0 again as the same JSON object. Do not mention these checks in the explanation.")
 
 
 def parse_first(text):
@@ -125,10 +133,11 @@ def run_task(tid, task, args, out, env, stop):
     cwd = out / "cwd" / tid
     cwd.mkdir(parents=True, exist_ok=True)
     turns, obj, check, predictions, error, thread = [], None, None, [], None, None
+    attempts, prediction_check, retry_kind = [], None, "training_repair"
     prompt = first_prompt(task)
     for repair in range(args.max_repairs + 1):
         turn = cli_turn(prompt, thread, args, cwd, env, out / "turns" / f"{tid}.first.r{repair}")
-        turn["kind"] = "first" if repair == 0 else "training_repair"
+        turn["kind"] = "first" if repair == 0 else retry_kind
         turns.append(turn)
         thread = turn["thread"]
         if turn["error"]:
@@ -142,39 +151,48 @@ def run_task(tid, task, args, out, env, stop):
         except (ValueError, KeyError, TypeError) as exc:
             obj = None
             check = {"passed": False, "format_error": str(exc), "pairs": []}
-        if check["passed"] or repair == args.max_repairs or thread is None:
+        predictions, prediction_check = [], None
+        if obj is not None and check["passed"]:
+            predictions.append(obj["predicted_grid"])
+            for index, pair in enumerate(task["test"][1:], 1):
+                chain_prompt = ("Now apply the same transformation to this new test input. Reuse the established rule.\n\n"
+                                "--Test Input--\n" + json.dumps(pair["input"]) + "\n--End of Test Input--\n\n"
+                                'Return exactly {"predicted_grid": <JSON array of arrays>}.\n\nYour response:')
+                turn = cli_turn(chain_prompt, thread, args, cwd, env, out / "turns" / f"{tid}.chain.r{repair}.{index}")
+                turn["kind"] = "chain"
+                turn["test_index"] = index
+                turns.append(turn)
+                if turn["error"]:
+                    error = turn["error"]
+                    if any(s in error.lower() for s in ("refresh token", "401", "usage limit", "quota")):
+                        stop.set()
+                    break
+                try:
+                    reply = parse_reply(turn["text"])
+                    if set(reply) != {"predicted_grid"} or not grid_ok(reply["predicted_grid"]):
+                        raise ValueError("Invalid chain grid")
+                    predictions.append(reply["predicted_grid"])
+                except (ValueError, KeyError, TypeError):
+                    predictions.append(None)
+                    break
+            if error is None:
+                prediction_check = verify_predictions({**obj, "predicted_test_outputs": predictions}, task)
+        attempts.append({"attempt": repair, "training_check": check,
+                         "label_free_prediction_check": prediction_check})
+        if (error is not None or (check["passed"] and prediction_check and prediction_check["passed"])
+                or repair == args.max_repairs or thread is None):
             break
-        prompt = repair_prompt(check, task)
-    if obj is not None and error is None:
-        predictions.append(obj["predicted_grid"])
-        for index, pair in enumerate(task["test"][1:], 1):
-            prompt = ("Now apply the same transformation to this new test input. Reuse the established rule.\n\n"
-                      "--Test Input--\n" + json.dumps(pair["input"]) + "\n--End of Test Input--\n\n"
-                      'Return exactly {"predicted_grid": <JSON array of arrays>}.\n\nYour response:')
-            turn = cli_turn(prompt, thread, args, cwd, env, out / "turns" / f"{tid}.chain.{index}")
-            turn["kind"] = "chain"
-            turn["test_index"] = index
-            turns.append(turn)
-            if turn["error"]:
-                error = turn["error"]
-                predictions.append(None)
-                break
-            try:
-                reply = parse_reply(turn["text"])
-                if set(reply) != {"predicted_grid"} or not grid_ok(reply["predicted_grid"]):
-                    raise ValueError("Invalid chain grid")
-                predictions.append(reply["predicted_grid"])
-            except (ValueError, KeyError, TypeError) as exc:
-                predictions.append(None)
-                error = str(exc)
-                break
+        retry_kind = "training_repair" if not check["passed"] else "prediction_agreement_repair"
+        prompt = repair_prompt(check, task) if not check["passed"] else agreement_repair_prompt(prediction_check)
     target = {"schema": "arc2-c5-candidate-v1", "task_id": tid, "split": "training",
               "challenge_sha256": digest(task), "explanation": (obj or {}).get("explanation", ""),
               "program": (obj or {}).get("program", ""), "predicted_test_outputs": predictions,
-              "training_only_check": check, "generation_error": error, "model": args.model,
+              "training_only_check": check, "label_free_prediction_check": prediction_check,
+              "generation_checks": attempts, "generation_error": error, "model": args.model,
               "effort": args.effort, "turns": turns, "created_ct": now()}
     write_json(target_file, target)
     print(json.dumps({"task": tid, "train_pass": bool(check and check["passed"]), "turns": len(turns),
+                      "program_grid_agree": bool(prediction_check and prediction_check["passed"]),
                       "output_tokens_thread_cumulative": turns[-1]["usage"].get("output_tokens", 0) if turns else 0,
                       "error": error}), flush=True)
 
@@ -191,7 +209,7 @@ def main():
     ap.add_argument("--reuse-from", help="Reuse hash-sealed, ungraded candidates for identical task/prompt premises")
     args = ap.parse_args()
     out = Path(args.out).resolve()
-    if (out / "summary.json").exists():
+    if any((out / name).exists() for name in ("summary.json", "HOST_GRADING_STARTED.json")):
         raise SystemExit("Host grading already occurred; do not generate after label exposure")
     panel = load_panel(out)
     auth = Path(args.auth).resolve()
@@ -211,7 +229,7 @@ def main():
     reuse = {}
     if args.reuse_from:
         source = Path(args.reuse_from).resolve()
-        if (source / "summary.json").exists():
+        if any((source / name).exists() for name in ("summary.json", "HOST_GRADING_STARTED.json")):
             raise SystemExit("Cannot reuse candidates after host label grading")
         receipt = json.loads((source / "GENERATION_COMPLETE.json").read_text())
         if not receipt["complete"]:
@@ -231,6 +249,9 @@ def main():
                 shutil.copyfile(artifact, out / "turns" / artifact.name)
             reuse[tid] = file_hash(candidate)
     settings = {"model": args.model, "effort": args.effort, "max_training_repairs": args.max_repairs,
+                "max_retries_per_task": args.max_repairs,
+                "retry_checks": ["demonstrations", "label-free program/prediction agreement"],
+                "gold_test_feedback": False,
                 "concurrency": args.concurrency, "timeout_seconds": args.timeout, "disabled_tools": DISABLED,
                 "authentication": "ChatGPT OAuth; API-key variables removed; user config ignored",
                 "cli_usage_semantics": "thread cumulative; host grading calculates per-turn differences",

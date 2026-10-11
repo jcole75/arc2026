@@ -162,6 +162,20 @@ def verify_training(target, task):
     return {"passed": len(pairs) == len(task["train"]) and all(p["passed"] for p in pairs), "pairs": pairs}
 
 
+def verify_predictions(target, task):
+    """Label-free host execution: compare the program with the teacher's own grids."""
+    run = execute(target["program"], [p["input"] for p in task["test"]])
+    if run.get("error"):
+        return {"passed": False, "execution_error": run["error"], "tests": []}
+    predictions = target.get("predicted_test_outputs", [])
+    tests = [{"index": i, "passed": i < len(predictions) and grid_ok(r.get("output"))
+              and grid_ok(predictions[i]) and r["output"] == predictions[i]
+              and r["immutable"] and r["deterministic"]}
+             for i, r in enumerate(run.get("results", []))]
+    return {"passed": len(tests) == len(predictions) == len(task["test"])
+            and all(t["passed"] for t in tests), "tests": tests}
+
+
 def load_panel(out):
     """Generation loads only this label-free file, never host/solutions.json."""
     panel = json.loads((Path(out) / "panel.json").read_text())
@@ -169,4 +183,10 @@ def load_panel(out):
         raise ValueError("Requires C5 training-only panel")
     if digest(panel["tasks"]) != panel["tasks_sha256"]:
         raise ValueError("Panel task hash mismatch")
+    if (len(set(panel["task_ids"])) != len(panel["task_ids"])
+            or set(panel["task_ids"]) != set(panel["tasks"])
+            or digest(panel["task_ids"]) != panel["task_ids_sha256"]):
+        raise ValueError("Panel task-ID hash mismatch")
+    if any("output" in pair for task in panel["tasks"].values() for pair in task["test"]):
+        raise ValueError("Test labels must not occur in the generation panel")
     return panel

@@ -69,12 +69,20 @@ def main():
     panel = load_panel(out)
     manifest = json.loads((out / "manifest.json").read_text())
     receipt = json.loads((out / "GENERATION_COMPLETE.json").read_text())
-    if not receipt["complete"] or receipt["expected_tasks"] != 50 or len(panel["task_ids"]) != 50:
-        raise SystemExit("All 50 frozen candidates are required before host grading")
+    expected_count = manifest["selection_count"]
+    if (not receipt["complete"] or receipt["expected_tasks"] != expected_count
+            or len(panel["task_ids"]) != expected_count or receipt["saved_tasks"] != expected_count
+            or set(receipt["candidate_file_sha256"]) != set(panel["task_ids"])):
+        raise SystemExit("All selected frozen candidates are required before host grading")
     if file_hash(out / "panel.json") != manifest["panel_file_sha256"]:
         raise SystemExit("Frozen panel file hash mismatch")
     if file_hash(out / "host/solutions.json") != manifest["selected_solutions_file_sha256"]:
         raise SystemExit("Frozen host solution file hash mismatch")
+    # Even a failed grading command permanently blocks further teacher generation.
+    if not (out / "HOST_GRADING_STARTED.json").exists():
+        write_json(out / "HOST_GRADING_STARTED.json", {"started_ct": now(),
+                   "generation_receipt_sha256": file_hash(out / "GENERATION_COMPLETE.json"),
+                   "teacher_calls_after_this_receipt": "forbidden"})
     solutions = json.loads((out / "host/solutions.json").read_text())
     eval_ids = json.loads((out / "host/excluded_eval_ids.json").read_text())
     if digest(eval_ids) != manifest["eval120_exclusion"]["ids_sha256"] or set(panel["task_ids"]) & set(eval_ids):
@@ -110,7 +118,9 @@ def main():
                       "explanation_sha256": digest(explanation), "explanation_color_name_normalization": color_edits,
                       "turn_count": len(candidate["turns"]),
                       "teacher_seconds": sum(t["seconds"] for t in candidate["turns"])})
-        first_train_pass += not any(t["kind"] == "training_repair" for t in candidate["turns"]) and check["training_pairs_exact"]
+        attempts = candidate.get("generation_checks", [])
+        first_train_pass += (attempts[0]["training_check"]["passed"] if attempts else
+                            not any(t["kind"] == "training_repair" for t in candidate["turns"]) and check["training_pairs_exact"])
         row = {"schema": "arc2-c5-audited-target-v1", "task_id": tid, "source_task_id": tid,
                "split": "training", "explanation": explanation, "program": candidate["program"],
                "explanation_color_name_normalization": color_edits,

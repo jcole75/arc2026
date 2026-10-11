@@ -6,7 +6,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-from common import ROOT, SCHEMA, canonical, digest, file_hash, now, write_json
+from common import ROOT, SCHEMA, digest, file_hash, now, write_json
 
 RUN = "/lambda/nfs/east-3/arc2026-drm/runs/rft_traces_arc2train_xhigh_a1_gh200_20261005"
 
@@ -67,17 +67,45 @@ def select(snapshot, challenges, solutions, eval_ids, count=50, seed=20261010):
                                    "failed_ids_sha256": digest(sorted(wrong))}
 
 
+def expansion_ids(ranked, pilot_ids, count):
+    """Take every remaining eligible task, preserving the pilot's frozen ranking."""
+    if len(pilot_ids) != 50 or ranked[:50] != pilot_ids or len(set(ranked)) != len(ranked):
+        raise ValueError("Pilot must be the original 50-task prefix of the eligible ranking")
+    remaining = ranked[50:]
+    if count != len(remaining) or count != 112:
+        raise ValueError("C5b must select all 112 remaining eligible tasks")
+    return remaining
+
+
+def verified_pilot(path):
+    path = Path(path).resolve()
+    complete = json.loads((path / "COMPLETE.json").read_text())
+    if complete["status"] != "complete":
+        raise ValueError("Expansion requires a completed verified pilot")
+    for name, expected in complete["artifacts_sha256"].items():
+        if file_hash(path / name) != expected:
+            raise ValueError("Pilot completion hash mismatch: " + name)
+    manifest = json.loads((path / "manifest.json").read_text())
+    if manifest["summary"]["verified_targets"] < 20:
+        raise ValueError("Pilot expansion gate did not pass")
+    if not json.loads((path / "host/standalone_audit20.json").read_text())["passed"]:
+        raise ValueError("Pilot standalone audit did not pass")
+    return manifest
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", required=True)
     ap.add_argument("--ssh-host", default="ubuntu@192.222.56.189")
     ap.add_argument("--source-run", default=RUN)
     ap.add_argument("--snapshot", help="Use an already saved read-only snapshot")
+    ap.add_argument("--pilot", help="Completed pilot50 directory; selects its entire 112-task complement")
     ap.add_argument("--count", type=int, default=50)
     ap.add_argument("--seed", type=int, default=20261010)
     args = ap.parse_args()
-    if args.count != 50:
+    if not args.pilot and args.count != 50:
         raise SystemExit("C5 pilot selection is fixed at 50; expansion requires a verified pilot gate")
+    pilot = verified_pilot(args.pilot) if args.pilot else None
     out = Path(args.out)
     if (out / "manifest.json").exists() or (out / "GENERATION_COMPLETE.json").exists():
         raise SystemExit("Refusing to replace a frozen panel")
@@ -92,6 +120,13 @@ def main():
     challenges, solutions = [json.loads(paths[k].read_text()) for k in ("challenges", "solutions")]
     eval_ids = set(json.loads(paths["eval_challenges"].read_text()))  # No eval solution file is opened.
     ids, wrong, stats = select(snapshot, challenges, solutions, eval_ids, args.count, args.seed)
+    if pilot:
+        if (pilot["selection"]["seed"] != args.seed or pilot["source_snapshot_sha256"] != file_hash(host / "source_snapshot.json")
+                or pilot["dataset_sha256"] != {k: file_hash(v) for k, v in paths.items()}
+                or pilot["source_stats"] != stats):
+            raise SystemExit("Expansion source, dataset, seed, or eligibility differs from the frozen pilot")
+        ranked, _, _ = select(snapshot, challenges, solutions, eval_ids, len(wrong), args.seed)
+        ids = expansion_ids(ranked, pilot["task_ids"], args.count)
     tasks = {tid: challenges[tid] for tid in ids}
     if (out / "panel.json").exists():
         partial = json.loads((out / "panel.json").read_text())
@@ -108,6 +143,8 @@ def main():
     per_task = []
     for tid in ids:
         traces = {str(i): snapshot["trace_sha256"][f"{tid}_{i}_a1.json.gz"] for i in wrong[tid]}
+        if any(h is None for h in traces.values()):
+            raise SystemExit("Completed-response failure is missing its source trace: " + tid)
         record_hashes = {str(i): digest(next(r for r in snapshot["records"]
                                            if r["task"] == tid and r["test_index"] == i)) for i in wrong[tid]}
         prediction_hashes = {str(i): digest(snapshot["submission"][tid][i]["attempt_1"]) for i in wrong[tid]}
@@ -129,6 +166,13 @@ def main():
                 "source_snapshot_sha256": file_hash(host / "source_snapshot.json"),
                 "selected_solutions_file_sha256": file_hash(host / "solutions.json"),
                 "per_task": per_task}
+    if pilot:
+        manifest["expansion"] = {"pilot_directory": str(Path(args.pilot).resolve()),
+                                 "pilot_manifest_sha256": file_hash(Path(args.pilot) / "manifest.json"),
+                                 "pilot_verified_targets_sha256": file_hash(Path(args.pilot) / "verified_targets.jsonl"),
+                                 "pilot_task_ids_sha256": pilot["task_ids_sha256"],
+                                 "pilot_verified_targets": pilot["summary"]["verified_targets"],
+                                 "remaining_count": len(ids), "pilot_intersection": []}
     write_json(out / "manifest.json", manifest)
     print(json.dumps({"selected": len(ids), **stats, "panel_sha256": manifest["panel_file_sha256"],
                       "test_outputs": sum(t["test_outputs"] for t in per_task)}), flush=True)

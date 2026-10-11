@@ -1,9 +1,16 @@
 """Contract regressions for leakage exclusion and verification acceptance."""
 import unittest
+import json
+import tempfile
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from common import audit_target, execute, grid_ok, turn_costs, verify_training
+from common import audit_target, digest, execute, grid_ok, turn_costs, verify_predictions, verify_training
 from grade import grade_candidate, normalize_color_names
-from prepare import select
+from generate import run_task
+from prepare import expansion_ids, select
 
 RULE = "Preserve the whole input canvas and every color in its original position."
 IDENTITY = "def transform(grid):\n    return [row[:] for row in grid]\n"
@@ -94,6 +101,40 @@ class TeacherContracts(unittest.TestCase):
         self.assertEqual(costs[-1]["raw_cumulative_cli_usage"]["output_tokens"], 47)
         with self.assertRaisesRegex(ValueError, "regressed"):
             turn_costs([turns[0], {"thread": "a", "usage": {"output_tokens": 29}}])
+
+    def test_expansion_is_entire_frozen_complement(self):
+        ranked = [f"task-{i}" for i in range(162)]
+        self.assertEqual(expansion_ids(ranked, ranked[:50], 112), ranked[50:])
+        for pilot, count in ((ranked[1:51], 112), (ranked[:50], 111)):
+            with self.assertRaises(ValueError):
+                expansion_ids(ranked, pilot, count)
+
+    def test_prediction_agreement_requires_no_gold_answers(self):
+        task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+        self.assertFalse(verify_predictions({"program": IDENTITY, "predicted_test_outputs": [[[3]]]}, task)["passed"])
+        self.assertTrue(verify_predictions({"program": IDENTITY, "predicted_test_outputs": [[[2]]]}, task)["passed"])
+
+    def test_retry_budget_is_shared_and_never_uses_gold_feedback(self):
+        task = {"train": [{"input": [[1]], "output": [[1]]}], "test": [{"input": [[2]]}]}
+        args = SimpleNamespace(max_repairs=2, model="test", effort="low")
+        for recover in (True, False):
+            prompts = []
+            def turn(prompt, thread, args, cwd, env, prefix):
+                prompts.append(prompt)
+                grid = [[2]] if recover and len(prompts) == 2 else [[3]]
+                return {"thread": "fake", "text": json.dumps({"explanation": RULE, "program": IDENTITY,
+                        "predicted_grid": grid}), "usage": {"output_tokens": len(prompts)}, "tools": [],
+                        "error": None, "seconds": 0, "prompt_sha256": digest(prompt)}
+            with tempfile.TemporaryDirectory() as name:
+                out = Path(name)
+                (out / "candidates").mkdir()
+                with patch("generate.cli_turn", side_effect=turn):
+                    run_task("fixture", task, args, out, {}, threading.Event())
+                candidate = json.loads((out / "candidates/fixture.json").read_text())
+            self.assertEqual(len(prompts), 2 if recover else 3)
+            self.assertEqual(candidate["label_free_prediction_check"]["passed"], recover)
+            self.assertTrue(all("No test answer labels were used" in p for p in prompts[1:]))
+            self.assertTrue(all("supplied_output" not in p for p in prompts[1:]))
 
 
 if __name__ == "__main__":
