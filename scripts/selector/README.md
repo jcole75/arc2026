@@ -51,6 +51,8 @@ Offline workflow:
    Additional fold seeds test sensitivity; ablations use the first split.
 4. `python3 -m unittest discover -s scripts/selector -p 'test_selector.py' -v`
    verifies leakage boundaries, deduplication and scorer parity.
+5. `audit.py --dataset DATASET --cv CV_DIR` independently checks saved fold
+   membership, ranking counts, pair conservation and stdlib/NumPy parity.
 
 Precision is correct selected candidate slots divided by occupied slots;
 recall is correct selected candidates divided by all available correct distinct

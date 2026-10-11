@@ -36,6 +36,9 @@ def capture(root):
                   or name in ("direct_xhigh_uncapped_a2_gh200_20261004", "direct_xhigh_uncapped_a2_modelsampling_gh200_20261006"))
         if not wanted or name.startswith("arc3-") or not p.is_dir():
             continue
+        if "feedback" in name:
+            snapshot["excluded"][name] = "privileged feedback is unavailable at inference"
+            continue
         if "rft" in name:
             snapshot["excluded"][name] = "generator LoRA trained on evaluation traces; cannot undo task leakage with selector CV"
             continue
