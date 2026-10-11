@@ -239,3 +239,5 @@ Yield from the hint-distillation run was good and gate 1 passed; gate 2 died aft
 backward recompute, 76 GiB in use, 2.67 GiB alloc) and Codex wrote a NO-GO under the first-failure rule. That is an
 infrastructure stop, not a gate result. C1d (docs/plans/codex_task_C1d.md) reruns gate 2 with
 expandable_segments and a 32k row cap (24k fallback), then gates 3–4; chained to start when C1c exits.
+- 18:51 CT: gate-2 retry launched directly on the H100 (cap 24,576 tokens: 144 train / 15 validation rows; C1c had
+  already used expandable_segments, so the cap is the fix). C1d relaunched 18:56 CT to monitor it and run gates 3–4.
