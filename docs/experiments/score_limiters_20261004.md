@@ -811,3 +811,9 @@ low), **union with xhigh 63 vs 61** (low-only 2), 4.93M tokens = 29.5k per outpu
 ARC Prize's per-task data was run-to-run variance. Closed. The 27B's second-answer options are now all measured
 against NVARC's slot-2 bar: none earns tokens; slot 2 stays NVARC's with the follow-up as hole-filler. GH200 handed to
 ARC-3 at 10:09 with no idle gap.
+- 10:40 CT caveat (lab's check): in the low-effort arm **109/167 outputs ended with finish=stop and empty content** (EOS
+  inside the think block, no answer); only 56 produced a grid (13 right, 23% of answered, in line with ARC Prize's
+  22.8% at low). Recovering the last grid from the truncated reasoning adds 0 correct. So "low alone = 13/167"
+  understates low, but the union (+2 over xhigh) and the closure stand. Low effort on this model/serving stack is
+  partly broken (EOS mid-think), not just weak; keep xhigh everywhere. The lab's low-draft + xhigh verify_alt idea gave
+  0 new solves: closed.
