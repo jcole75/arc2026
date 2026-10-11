@@ -131,3 +131,15 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
   (~09:00 CT). If C1b stops for lack of a GPU, relaunch it when one frees.
 - 23:05 CT: C1b stopped at gate 1 (both GPUs busy); 170 SFT rows prepared (132 train / 15 held-out tasks, no eval120
   overlap, 36 tests). Relaunch is scheduled for when the H100's replays finish (~07:00 CT): gates on the H100, ~8 h.
+
+## Update 2026-10-11 01:40 CT — slot-2 regression found; 10-11 candidate rebuilt
+- The 10-09 second-guess entry scored **34.03** (36.94/38.61 without it): the follow-up grid displaced NVARC's top answer
+  from slot 2 on every output the 27B answered, and the replay never measured it against NVARC's answer. The pending
+  10-10 entry carries the same policy and will read low by a similar amount.
+- 10-11 candidate rebuilt as `...-n16-nvslot2-v030`: order [27B first, NVARC top, 27B follow-up, NVARC second], so the
+  follow-up fills only holes and duplicates; canary re-queued behind the pending entry. The fp8 candidate for 10-12
+  gets the same fix (script now takes --base/--out).
+- Consequence for the second-answer work: a 27B second answer only matters where it beats NVARC's top answer or fills a
+  hole; the verify/low replays must be read against that bar. Codex task C6 (running) builds the expected-score model
+  (NVARC share × stream count × slot policy) calibrated on 34.03 / 36.94 / 38.61 / NVARC-only ~29.
+- Rule added: every slot change is measured against what it displaces.
