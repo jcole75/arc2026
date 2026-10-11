@@ -156,6 +156,10 @@ def main():
                     with urllib.request.urlopen(url + "/health", timeout=5):
                         break
                 except OSError:
+                    state = subprocess.run(["sudo", "-n", "docker", "inspect", "--format", "{{.State.Running}}", a.container],
+                                           capture_output=True, text=True, timeout=15)
+                    if state.returncode or state.stdout.strip() != "true":
+                        raise RuntimeError("Serving container exited before readiness")
                     if time.monotonic() - started > 1200:
                         raise RuntimeError("Server readiness timeout")
                     time.sleep(5)
