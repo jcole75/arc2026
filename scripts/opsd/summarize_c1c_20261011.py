@@ -51,8 +51,10 @@ def main():
             result[name] = value
     for name in ("gate1", "gate2"):
         path = ROOT / name / "lora/training_receipt.json"
-        if path.exists():
-            result["training"][name] = {"receipt": read_json(path), "loss_curve": lines(path.with_name("train_log.jsonl"))}
+        log = path.with_name("train_log.jsonl")
+        if path.exists() or log.exists():
+            result["training"][name] = {"receipt": read_json(path) if path.exists() else None,
+                "loss_curve": lines(log) if log.exists() else [], "partial_without_training_receipt": not path.exists()}
     for name in ("gate1_proof", "gate3", "gate4"):
         path = ROOT / name / "run/adapter_check.json"
         if path.exists():
@@ -81,9 +83,11 @@ def main():
         receipt = path / "server_receipt.json"
         if receipt.exists():
             result.setdefault("server_receipts", {})[name] = read_json(receipt)
-    for path in sorted((ROOT / "gate2/lora").glob("best*/*")):
-        if path.name in ("adapter_model.safetensors", "adapter_config.json"):
-            result["adapter_files"][str(path.relative_to(ROOT))] = {"bytes": path.stat().st_size, "sha256": file_hash(path)}
+    for stage, checkpoints in (("gate1", ("final", "final_vllm")), ("gate2", ("best", "best_vllm", "final"))):
+        for checkpoint in checkpoints:
+            for path in sorted((ROOT / stage / "lora" / checkpoint).glob("*")):
+                if path.name in ("adapter_model.safetensors", "adapter_config.json"):
+                    result["adapter_files"][str(path.relative_to(ROOT))] = {"bytes": path.stat().st_size, "sha256": file_hash(path)}
     path = ROOT / "gate4/run/length_precheck.json"
     if path.exists():
         result["length_precheck"] = read_json(path)

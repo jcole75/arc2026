@@ -120,6 +120,8 @@ class Pipeline:
         receipt = read_json(self.data / "dataset_receipt.json")
         replay = [json.loads(l) for l in (self.data / "train.jsonl").read_text().splitlines()]
         import random
+        # The trainer first shuffles the row list, then resets its RNG before shuffling indices.
+        random.Random(20261007).shuffle(replay)
         rng = random.Random(20261007)
         order = list(range(len(replay))); rng.shuffle(order)
         exposed = [replay[i] for i in reversed(order)]
