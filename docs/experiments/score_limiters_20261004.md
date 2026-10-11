@@ -767,3 +767,7 @@ predicted grid, host-graded (program reproduces every training pair; grid matche
 docs/experiments/teacher_pilot_20261010.md; targets under /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/
 (not in git). Expansion to the remaining 112 eligible tasks launched (C5b). These are the SFT/OPSD targets for C1:
 hard tasks (the 27B failed them) with verified solutions, which the 10-05/10-07 LoRA attempts never had.
+- 23:40 CT, C5b: **103/112** more verified targets → **147 merged** (all_verified_targets.jsonl + manifest with row
+  hashes under /media/jcole75/8T/arc2026-runs/teacher_pilot_20261010/), 236k generated tokens, 15 failures listed in
+  docs/experiments/teacher_expand_C5b_20261010.md. Next: C1 trains on these (teacher distillation) alongside the
+  OPSD self-corrections; the adapter proof-of-effect check gates everything.
