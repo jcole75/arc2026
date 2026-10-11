@@ -199,3 +199,6 @@ Goal: best public LB score with every resource busy. Metric: expected pass@2 sol
 - 09:30 CT: idle watchdog running (alerts after 20 idle minutes on either GPU). ARC-3 takes the GH200 as soon as the
   low-effort arm frees it (through 18:10 CT, then its own block), so no filler is needed today; C1b will use the H100
   if the GH200 lock is taken.
+- 10:15 CT: low-effort pass closed (13/167 alone, union +2 over xhigh, 29.5k tokens per output). Second-answer work is
+  done: NVARC in slot 2, follow-up as hole-filler. Remaining levers: fp8 KV (10-12 entry), NVARC share re-tune from
+  receipts, C1b LoRA on the teacher targets, and 18 streams if the n16 receipts show no preemption.

@@ -802,3 +802,12 @@ cap, 37 finished (8 right, 1 repeat). 23.3k tokens per follow-up, **242k per new
 10 / 6 at 16k (~130–220k per new solve). Training-pair verification does not help the 27B at xhigh: the cap binds
 before the check completes. With NVARC's top answer as the slot-2 bar, no follow-up variant earns tokens; the H100's
 32k replays (verify / verify_alt / alt) will confirm with full context. Lab's low-effort panel arm started 08:03 CT.
+
+## 2026-10-11 10:15 CT — direct low effort, eval120 (GH200): closed
+
+Kaggle build, --effort low, uncapped, c16, 167 outputs in 3,839 s: **13/167 solved alone** (ARC Prize: 19/120 tasks at
+low), **union with xhigh 63 vs 61** (low-only 2), 4.93M tokens = 29.5k per output ("low" is not short on this model),
+**2.47M tokens per low-only solve**. A fresh low-effort pass adds almost nothing on top of xhigh; the 8-task gap in
+ARC Prize's per-task data was run-to-run variance. Closed. The 27B's second-answer options are now all measured
+against NVARC's slot-2 bar: none earns tokens; slot 2 stays NVARC's with the follow-up as hole-filler. GH200 handed to
+ARC-3 at 10:09 with no idle gap.
