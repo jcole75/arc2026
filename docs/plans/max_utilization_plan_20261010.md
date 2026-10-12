@@ -243,3 +243,6 @@ expandable_segments and a 32k row cap (24k fallback), then gates 3–4; chained 
   already used expandable_segments, so the cap is the fix). C1d relaunched 18:56 CT to monitor it and run gates 3–4.
 - 19:06 CT (00:06 UTC 10-12): fp8-KV n24 notebook auto-submitted as the 10-12 UTC-day entry (three entries now
   pending: 10-10, 10-11, 10-12). Ledger row added.
+- 19:15 CT, user direction: if the hinted adapter helps on eval120 and in a submission, scale the hint set with
+  puzzles from the NVARC v2 rebuilt dataset (pool `/lambda/nfs/east-3/arc2026-drm/data/nvarc_v2_rft_pool_v1`,
+  540 puzzles across 9 sources), not the original NVARC set (augmentation bug).
