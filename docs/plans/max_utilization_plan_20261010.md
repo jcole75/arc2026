@@ -285,3 +285,7 @@ Half-panel result by ~12:30 CT, before the 13:00 H100 review. Brief: docs/plans/
   arc2-h100term-*): waits for C1f to exit and the GPU to stay free 10 min, rsyncs /home/ubuntu/runs (~15 GB) and
   H100_SCHEDULE.md to /media/jcole75/8T/arc2026-runs/h100_final_archive_20261012, verifies file counts, then
   terminates instance 691904c4… via the API. No new H100/B200 rentals without a specific, user-visible case.
+- 09:45 CT: NVARC v2 pool first pass finished 09:23 CT: **295/540 correct** (137 hit the 65k cap). GH200 idle
+  09:23–09:45. Queued and running: second unhinted attempt (new seed, 100k cap) on the 245 missed outputs
+  (scripts/memhole/nvarc_v2_pool_attempt2_gh200_20261012.sh, same 17:15/17:55 CT stops). Correct second attempts on
+  hard puzzles are on-policy RFT rows, the next fine-tune test if C1f's anchor control is clean.
