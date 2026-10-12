@@ -272,3 +272,4 @@ with a half-panel early stop at −5. H100: $128 spent by 02:50 CT.
   scripts/memhole/nvarc_v2_pool_unhinted_gh200_20261012.sh; stops launching 17:15, hard stop 17:55 CT. Output serves
   either C1e outcome: own correct traces = anchor/replay rows; failures = puzzles to hint. Eval120 overlap check of
   the pool runs before any of it is used for training.
+  03:25 CT: eval120 overlap check done: 0 of 540 pool tasks share an exact input grid with eval120 (receipt next to the pool).
