@@ -313,3 +313,4 @@ archived and terminated (job waits for the GPU to be free 10 min).
   Retry pass result to be scored. Started: null-LoRA serving test (C1f adapter with every lora_B zeroed, served via
   NVFP4 + --enable-lora + MTP-2 on the 86 half-panel outputs; scripts/memhole/null_lora_halfpanel_gh200_20261012.sh),
   hard stop 18:08 CT before ARC-3's 18:15 block, resumed with the remaining targets after it.
+- 17:25 CT: ARC-3's overnight GH200 jobs end by 07:30 CT 10-13. Armed scripts/memhole/null_lora_resume_gh200_20261013.sh: waits for 07:30 CT (or ARC-3's round-5 FINISH), then runs the remaining half-panel outputs (hard stop 17:30 CT).
