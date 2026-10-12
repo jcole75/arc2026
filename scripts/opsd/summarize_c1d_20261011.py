@@ -132,6 +132,20 @@ def main():
     for event in events:
         if event.get("state") == "launch":
             text += ["", event["stage"] + " at " + event["created_ct"] + ":", "", "```bash", shlex.join(event["command"]), "```"]
+    summary["schedule_lines"] = [l for l in Path("/home/ubuntu/H100_SCHEDULE.md").read_text().splitlines()
+                                 if "c1d_" in l]
+    text += ["", "C1d START/FINISH entries (US Central):", "", "```text", *summary["schedule_lines"], "```"]
+    paths = [ROOT / "c1d_terminal.json", ROOT / "c1d_events.jsonl", Path(__file__),
+             ROOT / "gate3/run/adapter_check.json", ROOT / "gate4/run/length_precheck.json",
+             ROOT / "c1d_eval120_comparison.json"]
+    paths += list((ROOT / "c1d").glob("*_intake.json"))
+    for stage in ("gate2_retry", "gate2_retry2", "gate3", "gate4"):
+        paths += [ROOT / stage / name for name in ("guard.json", "lora/train_log.jsonl", "lora/training_receipt.json",
+                                                  "run/server_receipt.json", "run/direct/records.jsonl",
+                                                  "run/direct/submission.json")]
+    summary["artifact_sha256"] = {str(p): file_hash(p) for p in paths if p.is_file()}
+    text += ["", "Artifact receipts:", "", "| Artifact | SHA256 |", "|---|---|"]
+    text += [f'| `{p}` | `{h}` |' for p, h in summary["artifact_sha256"].items()]
     write_json(ROOT / "c1d/final_summary.json", summary)
     text += ["", "Evidence: `c1d_terminal.json`, `c1d/final_summary.json`, `c1d_events.jsonl`, capped-row intake receipts, stage guards and logs. Weights, datasets and run outputs remain outside Git. This is a local held-out/host-scored experiment; no Kaggle upload or submission was performed.", ""]
     (ROOT / "c1d/report_append.md").write_text("\n".join(text))
