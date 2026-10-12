@@ -305,3 +305,6 @@ archived and terminated (job waits for the GPU to be free 10 min).
   /media/jcole75/8T/arc2026-runs/opsd_c1{d,e,f}_*, and the small eval runs are in h100_final_archive_20261012. Not
   archived: C1b/C1c raw training dirs (C1b's NO-GO adapter and the C1c data build, both reproducible). H100 total ≈ 35 h,
   ≈ $150. Only the GH200 remains on Lambda.
+- 14:45 CT: the 10-11 entry (n16 + host tier + slot fix) scored **37.08** vs 35.83 for the 10-10 entry without the
+  slot fix (32 streams). The fix recovered the follow-up's damage, but long-27B/tier/16 streams are not yet a visible
+  gain over chain-only (36.94/38.61; rerun noise ~±2). 10-12 entry (n24 fp8 KV) still pending.
