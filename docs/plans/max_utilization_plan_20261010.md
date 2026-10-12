@@ -266,3 +266,9 @@ gate 4 eval120 **44 vs 61** exact solves (paired −17, 95% CI [−30, −4]; 14
 Kaggle candidate. Retrain launched 02:49 CT at the synthesis's SFT range (LR 2e-5, rank 16) with the 22 rows whose
 reasoning cites "the hint" removed (124 train / 13 val rows); C1e (docs/plans/codex_task_C1e.md) runs gates 3–4
 with a half-panel early stop at −5. H100: $128 spent by 02:50 CT.
+- 03:15 CT: GH200 was idle 02:50–03:15 after ARC-3's serve ended (next ARC-3 block 18:15 CT). Queued and running:
+  unhinted xhigh pass (65k cap, c16, traces saved) over a rebuilt 540-puzzle NVARC v2 pool (60 each from 9 sources;
+  `/media/jcole75/8T/arc2026-data/nvarc_v2_rft_pool_v1_20261012`, copy on the GH200 share), script
+  scripts/memhole/nvarc_v2_pool_unhinted_gh200_20261012.sh; stops launching 17:15, hard stop 17:55 CT. Output serves
+  either C1e outcome: own correct traces = anchor/replay rows; failures = puzzles to hint. Eval120 overlap check of
+  the pool runs before any of it is used for training.
