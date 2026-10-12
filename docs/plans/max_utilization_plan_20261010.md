@@ -280,3 +280,8 @@ C1e (hinted, no hint-mention rows, LR 2e-5, r16) stopped at the half panel: 32 v
 C1e −13). Control launched 07:42: identical recipe on 122 of the 27B's OWN correct unhinted traces from the NVARC v2
 pool pass. Within noise ⇒ the hinted data hurt; also negative ⇒ the bf16-train / NVFP4+LoRA-serve path is suspect.
 Half-panel result by ~12:30 CT, before the 13:00 H100 review. Brief: docs/plans/codex_task_C1f.md.
+- 08:25 CT, user: Lambda credit is down to ~$1,380 (ARC-3 ran 8×A100 overnight); terminate the H100 when convenient
+  but let running work finish. Queued `work/submission_watch/h100_archive_terminate_20261012.sh` (systemd unit
+  arc2-h100term-*): waits for C1f to exit and the GPU to stay free 10 min, rsyncs /home/ubuntu/runs (~15 GB) and
+  H100_SCHEDULE.md to /media/jcole75/8T/arc2026-runs/h100_final_archive_20261012, verifies file counts, then
+  terminates instance 691904c4… via the API. No new H100/B200 rentals without a specific, user-visible case.
