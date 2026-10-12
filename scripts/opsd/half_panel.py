@@ -21,7 +21,7 @@ def damage_again(prior_lost, candidate):
 
 
 def checkpoint(records, submission_path, base_run, challenges_path, solutions_path, snapshot_dir,
-               adapter_sha256):
+               adapter_sha256, *, stop_at_half=False, candidate_label="C1e"):
     """Freeze exactly the first 86 terminal records; retry a submission mid-write."""
     if len(records) < HALF_OUTPUTS:
         return None
@@ -50,8 +50,9 @@ def checkpoint(records, submission_path, base_run, challenges_path, solutions_pa
             "api_errors_or_unknown_tokens": len(candidate_status["errors_or_unknown_tokens"]),
             "completion_lengths": lengths(known), "paired": result,
             "paired_completion_lengths": {"arm_e": lengths([base[k]["raw_tokens"] for k in shared]),
-                                          "C1e": lengths([candidate[k]["raw_tokens"] for k in shared])},
-            "stop_delta": STOP_DELTA, "stop_requested": result["paired_new_solves"] <= STOP_DELTA,
+                                          candidate_label: lengths([candidate[k]["raw_tokens"] for k in shared])},
+            "stop_delta": STOP_DELTA, "stop_at_half": stop_at_half,
+            "stop_requested": stop_at_half or result["paired_new_solves"] <= STOP_DELTA,
             "base_completeness": base_status, "candidate_completeness": candidate_status,
             "adapter_sha256": adapter_sha256,
             "snapshot_files_sha256": {name: file_hash(snapshot / name) for name in ("records.jsonl", "submission.json")},

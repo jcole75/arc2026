@@ -81,7 +81,11 @@ def main():
     ap.add_argument("--purpose", choices=["overfit", "deployment"], default="overfit")
     ap.add_argument("--source-adapter", help="Unrenamed checkpoint; default TRAINING_DIR/final")
     ap.add_argument("--trainer-logprobs", help="Optional raw BF16 base target vectors for same-token numerical parity")
+    ap.add_argument("--control-allow-no-loss-gain", action="store_true",
+                    help="C1f control only: retain all application checks without requiring held-out loss gain")
     a = ap.parse_args(); out = output_path(a.out)
+    if a.control_allow_no_loss_gain and a.purpose != "deployment":
+        ap.error("The control loss-gain waiver is only for deployment")
     rows = [json.loads(l) for l in Path(a.rows).read_text().splitlines() if l.strip()]
     if len(rows) != 2 or len({r["task"] for r in rows}) != 2:
         raise ValueError("Proof requires the two complete audited rows from different training tasks")
@@ -94,7 +98,8 @@ def main():
                 or training.get("rows_file_sha256") != file_hash(a.rows)):
             raise ValueError("Not the required ten-step overfit-two checkpoint")
     else:
-        if training.get("task_disjoint") is not True or training.get("passed_loss_gate") is not True:
+        if training.get("task_disjoint") is not True or (training.get("passed_loss_gate") is not True
+                and not a.control_allow_no_loss_gain):
             raise ValueError("Deployment requires the task-disjoint loss gate")
         if file_hash(training["rows_file"]) != training["rows_file_sha256"]:
             raise ValueError("Training rows changed")
@@ -123,7 +128,10 @@ def main():
     source = Path(a.source_adapter) if a.source_adapter else Path(a.training_dir) / "final"
     if a.purpose == "overfit" and source.resolve() != Path(a.training_dir).resolve() / "final":
         raise ValueError("The ten-step proof must serve the final ten-step checkpoint")
-    if source.resolve() not in {Path(a.training_dir).resolve() / "final", Path(a.training_dir).resolve() / "best"}:
+    allowed_sources = {Path(a.training_dir).resolve() / "final", Path(a.training_dir).resolve() / "best"}
+    if a.control_allow_no_loss_gain and training.get("step") == 27:
+        allowed_sources.add(Path(a.training_dir).resolve() / "step_27")
+    if source.resolve() not in allowed_sources:
         raise ValueError("Source checkpoint must belong to this training run")
     original = load_file(str(source / "adapter_model.safetensors"), device="cpu")
     renamed = {k.replace("base_model.model.model.layers.", "base_model.model.model.language_model.layers.", 1): v
@@ -166,7 +174,9 @@ def main():
               "panel_task_ids_sha256": manifest["task_ids_sha256"], "rows": values}
     result.update(logprob_distribution="raw normalized prompt logprobs; no temperature/top-k/top-p transformation",
                   raw_vectors_sha256=file_hash(vector_path),
-                  trainer_logprobs_sha256=file_hash(a.trainer_logprobs) if a.trainer_logprobs else None)
+                  trainer_logprobs_sha256=file_hash(a.trainer_logprobs) if a.trainer_logprobs else None,
+                  control_allow_no_loss_gain=a.control_allow_no_loss_gain,
+                  training_passed_loss_gate=training.get("passed_loss_gate"), source_adapter=str(source))
     write_json(out, result); print(json.dumps(result))
     if not result["passed"]:
         raise SystemExit("STOP: adapter unchanged or at least one trained target likelihood failed to improve")

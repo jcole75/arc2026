@@ -68,6 +68,9 @@ def main():
     ap.add_argument("--max-lora-rank", type=int, choices=[16, 32], default=32)
     ap.add_argument("--half-panel-reference-run", help="C1e CPU host scoring only: frozen arm (e) run")
     ap.add_argument("--half-panel-solutions", help="C1e CPU host scoring only: eval120 solutions; never sent to the server")
+    ap.add_argument("--stop-at-half-panel", action="store_true", help="C1f: stop at 86 terminal records regardless of score")
+    ap.add_argument("--half-panel-label", default="C1e", choices=["C1e", "C1f"])
+    ap.add_argument("--control-allow-no-loss-gain", action="store_true", help="C1f deployment proof: waive only held-out gain")
     for arg in ("audit", "proof", "first-traces", "adapter", "training-dir", "rows", "source-adapter",
                 "deployment-proof", "pilot-result", "eval-challenges"):
         ap.add_argument("--" + arg)
@@ -77,6 +80,10 @@ def main():
         ap.error("The half-panel check requires both reference run and host solutions")
     if a.half_panel_reference_run and (a.phase != "c1b-eval" or not a.length_precheck_reference):
         ap.error("The half-panel check is only for the C1e eval120 gate with its first-24 length screen")
+    if a.stop_at_half_panel and not a.half_panel_reference_run:
+        ap.error("Stopping at the half panel requires its frozen reference and host solutions")
+    if a.control_allow_no_loss_gain and (a.phase != "proof" or a.purpose != "deployment"):
+        ap.error("The control loss-gain waiver is only for the deployment proof")
     if os.environ.get("OPSD_GPU_GUARD_PID") != str(os.getppid()):
         ap.error("Invoke through gpu_guard.py for the shared lock and claim watchdog")
     if a.container != os.environ.get("OPSD_GPU_GUARD_CONTAINER"):
@@ -185,6 +192,8 @@ def main():
                     command += ["--source-adapter", a.source_adapter]
                 if a.trainer_logprobs:
                     command += ["--trainer-logprobs", a.trainer_logprobs]
+                if a.control_allow_no_loss_gain:
+                    command += ["--control-allow-no-loss-gain"]
             elif a.phase == "feedback":
                 command = [sys.executable, str(SCRIPTS / "second_guess/replay_second_guess.py"), str(selected_dir),
                            str(out / "replay"), "--base-url", url, "--model", "qwen38-nvfp4", "--prompt", "feedback",
@@ -246,7 +255,8 @@ def main():
                             from scripts.opsd.half_panel import checkpoint
                             value = checkpoint(records, out / "direct/submission.json", a.half_panel_reference_run,
                                                a.eval_challenges, a.half_panel_solutions, out / "half_panel",
-                                               adapter_sha256=file_hash(adapter / "adapter_model.safetensors"))
+                                               adapter_sha256=file_hash(adapter / "adapter_model.safetensors"),
+                                               stop_at_half=a.stop_at_half_panel, candidate_label=a.half_panel_label)
                             if value is not None:
                                 write_json(out / "checkpoint_half_panel.json", value)
                                 half_checked = True
