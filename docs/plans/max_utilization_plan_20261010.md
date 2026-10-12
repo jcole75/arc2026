@@ -273,3 +273,10 @@ with a half-panel early stop at −5. H100: $128 spent by 02:50 CT.
   either C1e outcome: own correct traces = anchor/replay rows; failures = puzzles to hint. Eval120 overlap check of
   the pool runs before any of it is used for training.
   03:25 CT: eval120 overlap check done: 0 of 540 pool tasks share an exact input grid with eval120 (receipt next to the pool).
+
+### 2026-10-12 07:50 CT — C1e regressed too (half panel 32 vs 45, −13); C1f null-content control running
+C1e (hinted, no hint-mention rows, LR 2e-5, r16) stopped at the half panel: 32 vs 45 on 86 shared outputs (paired
+−13, CI [−23, −3]), H100 idle 07:18–07:42. Three LoRAs are now negative (10-07 on-policy −6 within noise; C1d −17;
+C1e −13). Control launched 07:42: identical recipe on 122 of the 27B's OWN correct unhinted traces from the NVARC v2
+pool pass. Within noise ⇒ the hinted data hurt; also negative ⇒ the bf16-train / NVFP4+LoRA-serve path is suspect.
+Half-panel result by ~12:30 CT, before the 13:00 H100 review. Brief: docs/plans/codex_task_C1f.md.
