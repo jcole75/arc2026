@@ -246,3 +246,8 @@ expandable_segments and a 32k row cap (24k fallback), then gates 3–4; chained 
 - 19:15 CT, user direction: if the hinted adapter helps on eval120 and in a submission, scale the hint set with
   puzzles from the NVARC v2 rebuilt dataset (pool `/lambda/nfs/east-3/arc2026-drm/data/nvarc_v2_rft_pool_v1`,
   540 puzzles across 9 sources), not the original NVARC set (augmentation bug).
+- 19:25 CT, user: a second scaling source is the ARC Concept Forge corpus (`/home/jcole75/Documents/ARC 2026 Data`,
+  payload `/media/jcole75/8T/arc2026-data/arc-concept-forge/train_safe`): 671,744 synthetic tasks from 1,312
+  families, each with a rule description and an executable solver, so hints are free. Plan if the adapter helps:
+  difficulty screen (one task per family, unhinted) → hint the failed families with their descriptions → traces →
+  rows. The `quarantine_eval_derived` partition is public-eval-derived and stays out.
