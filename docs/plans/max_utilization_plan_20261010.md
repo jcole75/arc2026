@@ -308,3 +308,8 @@ archived and terminated (job waits for the GPU to be free 10 min).
 - 14:45 CT: the 10-11 entry (n16 + host tier + slot fix) scored **37.08** vs 35.83 for the 10-10 entry without the
   slot fix (32 streams). The fix recovered the follow-up's damage, but long-27B/tier/16 streams are not yet a visible
   gain over chain-only (36.94/38.61; rerun noise ~±2). 10-12 entry (n24 fp8 KV) still pending.
+- 17:30 CT: GH200 was idle 16:04–17:3x (retry pass finished at 16:04; the watchdog had exited at 13:02 on an H100
+  alert just before termination and my waiter only matched GH200 alerts). Watchdog now GH200-only, relaunched.
+  Retry pass result to be scored. Started: null-LoRA serving test (C1f adapter with every lora_B zeroed, served via
+  NVFP4 + --enable-lora + MTP-2 on the 86 half-panel outputs; scripts/memhole/null_lora_halfpanel_gh200_20261012.sh),
+  hard stop 18:08 CT before ARC-3's 18:15 block, resumed with the remaining targets after it.
