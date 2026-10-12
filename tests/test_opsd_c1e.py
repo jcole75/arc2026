@@ -6,6 +6,7 @@ import json
 import pytest
 
 from scripts.opsd.common import file_hash
+from scripts.opsd.check_adapter import validate_rank
 from scripts.opsd import continue_c1e_h100_20261012 as c1e
 from scripts.opsd.half_panel import checkpoint, damage_again
 from scripts.opsd.server_worker import server_args
@@ -106,6 +107,20 @@ def test_c1e_rank_only_changes_requested_lora_flag():
     index = original.index("--max-lora-rank") + 1
     original[index] = "16"
     assert original == gentler
+
+
+@pytest.mark.parametrize("rank", [16, 32])
+def test_served_check_binds_supported_rank_to_training_config_and_server(rank):
+    training = {"rank": rank, "kernel_profile": "torch_segmented"}
+    server = {"server_argv": server_args(18083, "adapter", max_lora_rank=rank)}
+    validate_rank(training, {"r": rank}, server)
+    with pytest.raises(ValueError, match="rank/kernel"):
+        validate_rank(training, {"r": 8}, server)
+    mismatched = copy.deepcopy(server)
+    argv = mismatched["server_argv"]
+    argv[argv.index("--max-lora-rank") + 1] = str(48 - rank)
+    with pytest.raises(ValueError, match="Server max LoRA rank"):
+        validate_rank(training, {"r": rank}, mismatched)
 
 
 def test_budget_counts_only_c1e_owned_phases(tmp_path, monkeypatch):

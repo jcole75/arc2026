@@ -13,6 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.opsd.common import SCHEMA, file_hash, load_panel, now, output_path, read_json, write_json
 
 
+def validate_rank(training, config, server):
+    """C1d r32 and C1e r16 must bind training, adapter and serving rank exactly."""
+    rank = config.get("r")
+    if rank not in (16, 32) or training.get("rank") != rank or training.get("kernel_profile") != "torch_segmented":
+        raise ValueError("Checkpoint rank/kernel does not match its adapter config")
+    argv = server.get("server_argv") or []
+    if "--max-lora-rank" not in argv or argv[argv.index("--max-lora-rank") + 1] != str(rank):
+        raise ValueError("Server max LoRA rank does not match the checked checkpoint")
+
+
 def difference_stats(differences):
     values = sorted(differences)
     quantile = lambda p: values[max(0, math.ceil(p * len(values)) - 1)]
@@ -79,8 +89,6 @@ def main():
     if not {r["task"] for r in rows} <= set(manifest["roles"]["train"]):
         raise ValueError("Proof rows must be in the training role")
     training = read_json(Path(a.training_dir) / "training_receipt.json")
-    if training.get("kernel_profile") != "torch_segmented" or training.get("rank") != 32:
-        raise ValueError("Not an r32 exact-gradient checkpoint")
     if a.purpose == "overfit":
         if (training.get("step") != 10 or training.get("overfit_two") is not True
                 or training.get("rows_file_sha256") != file_hash(a.rows)):
@@ -96,6 +104,7 @@ def main():
                for r in rows):
             raise ValueError("Deployment check rows were not used in training")
     server = read_json(a.server_receipt)
+    validate_rank(training, read_json(Path(a.adapter) / "adapter_config.json"), server)
     if (server.get("base_url") != a.base_url or server.get("image") != "vllm/vllm-openai:v0.30.0"
             or server.get("quantization") != "compressed-tensors" or server.get("mtp_tokens") != 2
             or server.get("enable_lora") is not True or server.get("kv_cache_dtype") != "auto"
