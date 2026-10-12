@@ -32,14 +32,14 @@ def early_gates(manifest, audit_path, proof_path):
         raise ValueError("The 20-target audit and overfit-two NVFP4+MTP proof must pass before corpus work")
 
 
-def server_args(port, adapter=None, model=NV):
+def server_args(port, adapter=None, model=NV, max_lora_rank=32):
     args = ["vllm", "serve", model, "--served-model-name", "qwen38-nvfp4", "--host", "127.0.0.1",
             "--port", str(port), "--max-model-len", "262144", "--kv-cache-memory-bytes", "42949672960",
             "--max-num-batched-tokens", "32768", "--max-num-seqs", "16", "--reasoning-parser", "qwen3",
             "--quantization", "compressed-tensors", "--no-enable-prefix-caching", "--mamba-ssm-cache-dtype", "float32",
             "--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": 2})]
     if adapter:
-        args += ["--enable-lora", "--max-lora-rank", "32", "--lora-modules", "opsd=" + str(adapter)]
+        args += ["--enable-lora", "--max-lora-rank", str(max_lora_rank), "--lora-modules", "opsd=" + str(adapter)]
     return args
 
 
@@ -65,11 +65,18 @@ def main():
     ap.add_argument("--hint-file", help="Frozen verified teacher task->rule JSON for hinted-traces")
     ap.add_argument("--trainer-logprobs", help="BF16 base target vectors for the served raw-logprob parity check")
     ap.add_argument("--length-precheck-reference", help="C1c first-24-output length screen: frozen arm (e) records.jsonl")
+    ap.add_argument("--max-lora-rank", type=int, choices=[16, 32], default=32)
+    ap.add_argument("--half-panel-reference-run", help="C1e CPU host scoring only: frozen arm (e) run")
+    ap.add_argument("--half-panel-solutions", help="C1e CPU host scoring only: eval120 solutions; never sent to the server")
     for arg in ("audit", "proof", "first-traces", "adapter", "training-dir", "rows", "source-adapter",
                 "deployment-proof", "pilot-result", "eval-challenges"):
         ap.add_argument("--" + arg)
     ap.add_argument("--purpose", choices=["overfit", "deployment"], default="overfit")
     a = ap.parse_args()
+    if bool(a.half_panel_reference_run) != bool(a.half_panel_solutions):
+        ap.error("The half-panel check requires both reference run and host solutions")
+    if a.half_panel_reference_run and (a.phase != "c1b-eval" or not a.length_precheck_reference):
+        ap.error("The half-panel check is only for the C1e eval120 gate with its first-24 length screen")
     if os.environ.get("OPSD_GPU_GUARD_PID") != str(os.getppid()):
         ap.error("Invoke through gpu_guard.py for the shared lock and claim watchdog")
     if a.container != os.environ.get("OPSD_GPU_GUARD_CONTAINER"):
@@ -134,7 +141,7 @@ def main():
             raise ValueError("No replayable wrong training first attempts")
         if len(list(selected_dir.iterdir())) > 16:
             raise ValueError("Feedback shard exceeds 16 outputs; select one first-attempt shard")
-    serve = server_args(a.port, adapter, a.model_path)
+    serve = server_args(a.port, adapter, a.model_path, a.max_lora_rank)
     patchers = ["scripts/speed3090/patch_vllm030.py", "scripts/lab/patch_rswa_head.py"]
     entry = " && ".join(shlex.join(["python3", "/arc/" + p, "--site", "/usr/local/lib/python3.12/dist-packages"]) for p in patchers)
     entry += " && exec " + shlex.join(serve)
@@ -216,6 +223,8 @@ def main():
                 reference = [json.loads(l) for l in Path(a.length_precheck_reference).read_text().splitlines() if l.strip()]
                 client = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
                 checked = False
+                half_checked = False
+                half_stopped = False
                 try:
                     while client.poll() is None:
                         path = out / "direct/records.jsonl"
@@ -233,8 +242,21 @@ def main():
                                 checked = True
                                 if not value["passed"]:
                                     raise RuntimeError("C1c gate 4 format failure: " + value["reason"])
+                        if a.half_panel_reference_run and not half_checked and len(records) >= 86:
+                            from scripts.opsd.half_panel import checkpoint
+                            value = checkpoint(records, out / "direct/submission.json", a.half_panel_reference_run,
+                                               a.eval_challenges, a.half_panel_solutions, out / "half_panel",
+                                               adapter_sha256=file_hash(adapter / "adapter_model.safetensors"))
+                            if value is not None:
+                                write_json(out / "checkpoint_half_panel.json", value)
+                                half_checked = True
+                                if value["stop_requested"]:
+                                    half_stopped = True
+                                    print(json.dumps({"created_ct": now(), "state": "half_panel_stop",
+                                                      "paired": value["paired"]}), flush=True)
+                                    break
                         time.sleep(1)
-                    if client.returncode:
+                    if not half_stopped and client.returncode:
                         raise subprocess.CalledProcessError(client.returncode, command)
                 finally:
                     if client.poll() is None:

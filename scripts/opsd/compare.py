@@ -12,12 +12,15 @@ from scripts.opsd.common import SCHEMA, SOURCE_HASHES, file_hash, grid_ok, load_
 
 def score_run(run, tasks, solutions, cap):
     run = Path(run); submission = read_json(run / "submission.json")
+    records = [json.loads(line) for line in (run / "records.jsonl").read_text().splitlines() if line.strip()]
+    return score_records(records, submission, tasks, solutions, cap)
+
+
+def score_records(rows, submission, tasks, solutions, cap):
+    """Score a frozen record snapshot with the same production-cap semantics."""
     expected = {(t, j) for t in tasks for j in range(len(tasks[t]["test"]))}
     records = {}
-    for line in (run / "records.jsonl").read_text().splitlines():
-        if not line.strip():
-            continue
-        r = json.loads(line)
+    for r in rows:
         if r.get("attempt") != 1:
             raise ValueError("Comparison requires attempt 1 only")
         key = (r["task"], r["test_index"])
