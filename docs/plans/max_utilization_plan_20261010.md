@@ -289,3 +289,13 @@ Half-panel result by ~12:30 CT, before the 13:00 H100 review. Brief: docs/plans/
   09:23–09:45. Queued and running: second unhinted attempt (new seed, 100k cap) on the 245 missed outputs
   (scripts/memhole/nvarc_v2_pool_attempt2_gh200_20261012.sh, same 17:15/17:55 CT stops). Correct second attempts on
   hard puzzles are on-policy RFT rows, the next fine-tune test if C1f's anchor control is clean.
+
+### 2026-10-12 12:45 CT — C1f control regressed too: the LoRA train/serve path is broken, not the hinted data
+Adapter trained on the 27B's OWN correct unhinted traces (same recipe as C1e): half panel **31 vs 44** (paired −13,
+CI [−22, −4]; 5 new / 18 lost), the same damage as the hinted adapters; 8 lost outputs are shared by all three. So
+the regressions come from the pipeline (bf16 LoRA training → NVFP4 + `--enable-lora` serving with MTP-2), not from
+hint distillation. The served check only compares PROMPT logprobs, so a decode-path fault would pass it. All
+fine-tuning is paused. Next diagnostic (GH200, ~2 h, after ARC-3's 18:15 block): eval120 half panel with a NULL
+adapter (B = 0) served through `--enable-lora`; a loss there means vLLM's LoRA serving path (GDN/linear-attention
+LoRA, CUDA graphs, MTP) is at fault; no loss means the trained deltas don't transfer bf16 → NVFP4. H100 is being
+archived and terminated (job waits for the GPU to be free 10 min).
