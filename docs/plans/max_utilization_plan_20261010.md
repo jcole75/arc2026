@@ -318,3 +318,13 @@ archived and terminated (job waits for the GPU to be free 10 min).
   other quants (our W4A16 17/50 vs NVFP4 24/50 is the best evidence); keep fp32 SSM state, exact MTP-2 acceptance
   (lossy 0.3 cost 2.2 SD on their hidden set), xhigh with uncapped thinking. Only suggested arm: temperature 0.6,
   which we already closed on eval120 (10-10). Watch accept-rate logs for zero-acceptance spans (vLLM #55357).
+
+### 2026-10-12 19:00 CT — leaderboard: 38.61 has fallen to 27th; 27B-only notebook in build (C9)
+History (arc3.huikang.dev/leaderboard/?comp=arc2): this week's climbers gained 15–35 points (_hans 30→69, Dawid
+Kopiczko 36→63, ARC Raiders 33→62, matu997 31→54, masspeaks 28→53); methods not public. Discussion 745846: hidden tasks
+are sized like the training split (median max input area 184 vs 551 on public eval; 7% multi-test vs 41%), so our
+eval120-tuned settings may be off. User: try 27B-only again; NVARC's ~2–2.5 h leaves the 27B ~1 attempt per reached
+output (no spare time; my "time left over" guess was wrong). Our own 10-04 note: the LB's 27B-only band was 42–60.
+Codex C9 (docs/plans/codex_task_C9.md) adds --no-nvarc to build_notebook.py and builds a 27B-only n24 fp8 tier
+notebook; ARC-2 session runs the canary and submits it as the 10-13 UTC-day entry. Research agent on what the
+climbers changed is running.
