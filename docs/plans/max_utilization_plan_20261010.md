@@ -314,3 +314,7 @@ archived and terminated (job waits for the GPU to be free 10 min).
   NVFP4 + --enable-lora + MTP-2 on the 86 half-panel outputs; scripts/memhole/null_lora_halfpanel_gh200_20261012.sh),
   hard stop 18:08 CT before ARC-3's 18:15 block, resumed with the remaining targets after it.
 - 17:25 CT: ARC-3's overnight GH200 jobs end by 07:30 CT 10-13. Armed scripts/memhole/null_lora_resume_gh200_20261013.sh: waits for 07:30 CT (or ARC-3's round-5 FINISH), then runs the remaining half-panel outputs (hard stop 17:30 CT).
+- 19:00 CT, ARC-3 review of our 27B serving settings: nothing they measured says change anything. No L4 data on
+  other quants (our W4A16 17/50 vs NVFP4 24/50 is the best evidence); keep fp32 SSM state, exact MTP-2 acceptance
+  (lossy 0.3 cost 2.2 SD on their hidden set), xhigh with uncapped thinking. Only suggested arm: temperature 0.6,
+  which we already closed on eval120 (10-10). Watch accept-rate logs for zero-acceptance spans (vLLM #55357).
