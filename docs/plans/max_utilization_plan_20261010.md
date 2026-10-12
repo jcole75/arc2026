@@ -321,9 +321,8 @@ archived and terminated (job waits for the GPU to be free 10 min).
 
 ### 2026-10-12 19:00 CT — leaderboard: 38.61 has fallen to 27th; 27B-only notebook in build (C9)
 History (arc3.huikang.dev/leaderboard/?comp=arc2): this week's climbers gained 15–35 points (_hans 30→69, Dawid
-Kopiczko 36→63, ARC Raiders 33→62, matu997 31→54, masspeaks 28→53); methods not public. Discussion 745846: hidden tasks
-are sized like the training split (median max input area 184 vs 551 on public eval; 7% multi-test vs 41%), so our
-eval120-tuned settings may be off. User: try 27B-only again; NVARC's ~2–2.5 h leaves the 27B ~1 attempt per reached
+Kopiczko 36→63, ARC Raiders 33→62, matu997 31→54, masspeaks 28→53); methods not public. Discussion 745846's claim that hidden tasks
+are training-sized is wrong: it measured the visible test file, which is 240 copied training tasks (checked 19:30 CT). User: try 27B-only again; NVARC's ~2–2.5 h leaves the 27B ~1 attempt per reached
 output (no spare time; my "time left over" guess was wrong). Our own 10-04 note: the LB's 27B-only band was 42–60.
 Codex C9 (docs/plans/codex_task_C9.md) adds --no-nvarc to build_notebook.py and builds a 27B-only n24 fp8 tier
 notebook; ARC-2 session runs the canary and submits it as the 10-13 UTC-day entry. Research agent on what the

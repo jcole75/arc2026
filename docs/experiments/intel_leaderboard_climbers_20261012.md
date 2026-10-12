@@ -11,7 +11,10 @@ Schweighofer) has published a method; no public notebook scores above ~34. Publi
 - CPMP (nvbanana, 77): "We got 70+ before Qwen 3.8, and this model reshuffled everything."
 - NVARC + 342K synthetic LoRA did not help on the LB (30.83 base vs 29.03 / 27.92); same-code noise ±2–4.
 - Kaggle model page: the public NVARC 4B model shows "best public score 38.61" (ours), so no 60+ team uses it.
-- Hidden test tasks are training-sized (745846); ~45 of 240 tasks carry half the work → cheap-first ordering matters.
+- **Discredited (checked 10-12 19:30 CT):** 745846's "hidden test tasks are training-sized" was measured on the visible
+  `arc-agi_test_challenges.json`, which is a placeholder: all 240 of its tasks are copies of training tasks (same ids,
+  identical train pairs; 259 outputs, median max area 184.5, 7.1% multi-test, matching the training split). It says
+  nothing about the hidden set. The only known facts about the hidden set remain ~240 tasks and its scores.
 Agent's inference of the three likely levers: (1) NVARC + Qwen3.8 combined for complementary coverage, (2) a
 code-executing harness that verifies a Python transform on the training pairs, (3) much higher L4 throughput
 (serving-bug fixes, speculative decoding, fp8 KV, thinking budget, cheap-first order).
