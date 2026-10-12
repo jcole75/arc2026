@@ -299,3 +299,9 @@ fine-tuning is paused. Next diagnostic (GH200, ~2 h, after ARC-3's 18:15 block):
 adapter (B = 0) served through `--enable-lora`; a loss there means vLLM's LoRA serving path (GDN/linear-attention
 LoRA, CUDA graphs, MTP) is at fault; no loss means the trained deltas don't transfer bf16 → NVFP4. H100 is being
 archived and terminated (job waits for the GPU to be free 10 min).
+- 13:10 CT: **H100 terminated** (API status "terminating" 13:09). The scripted archive-then-terminate job never fired:
+  its GPU-free check ssh'd without `ubuntu@`, so it waited forever (12:29–13:05 idle, ~$2.50). The full 15 GB rsync ran
+  at ~0.7 MB/s, so it was stopped; C1d/C1e/C1f adapters and records were already archived by Codex under
+  /media/jcole75/8T/arc2026-runs/opsd_c1{d,e,f}_*, and the small eval runs are in h100_final_archive_20261012. Not
+  archived: C1b/C1c raw training dirs (C1b's NO-GO adapter and the C1c data build, both reproducible). H100 total ≈ 35 h,
+  ≈ $150. Only the GH200 remains on Lambda.
