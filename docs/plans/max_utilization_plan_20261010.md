@@ -259,3 +259,10 @@ now relaunched under `systemd-run --user` units (arc2-*), including C1d, which r
 tier, 32 streams, second-guess still ahead of NVARC) scored **35.83**: above the 34.03 of the 10-09 second-guess
 entry it extends (the tier/long-27B change is worth ~+2 there), still below chain-only 36.94/38.61 because of the
 slot-2 displacement; the 10-11 (n16, slot fix) and 10-12 (n24 fp8, slot fix) entries test the fix.
+
+### 2026-10-12 02:55 CT — hinted adapter v1 regressed on eval120 (44 vs 61); gentler retrain running (C1e)
+C1d: gate 2 retry passed (held-out 0.4566 → 0.4298 at step 27, LR 1e-4, r32, 144 rows ≤24k), gate 3 passed,
+gate 4 eval120 **44 vs 61** exact solves (paired −17, 95% CI [−30, −4]; 14 new, 31 lost; tokens 1.04×). Not a
+Kaggle candidate. Retrain launched 02:49 CT at the synthesis's SFT range (LR 2e-5, rank 16) with the 22 rows whose
+reasoning cites "the hint" removed (124 train / 13 val rows); C1e (docs/plans/codex_task_C1e.md) runs gates 3–4
+with a half-panel early stop at −5. H100: $128 spent by 02:50 CT.
