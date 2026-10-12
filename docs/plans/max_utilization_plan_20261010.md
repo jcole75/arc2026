@@ -251,3 +251,11 @@ expandable_segments and a 32k row cap (24k fallback), then gates 3–4; chained 
   families, each with a rule description and an executable solver, so hints are free. Plan if the adapter helps:
   difficulty screen (one task per family, unhinted) → hint the failed families with their descriptions → traces →
   rows. The `quarantine_eval_derived` partition is public-eval-derived and stays out.
+
+### 2026-10-11 20:45 CT — app crash at 20:23 killed every local monitor and the C1d Codex run; 10-10 entry scored 35.83
+`setsid nohup` children did not survive this crash either (the app's user session scope took them). Everything is
+now relaunched under `systemd-run --user` units (arc2-*), including C1d, which resumes monitoring the gate-2 retry
+(still running on the H100: step 18 at 20:41 CT, loss 0.38, 68 GiB). The 10-10 11:56 UTC entry (long 27B, host KV
+tier, 32 streams, second-guess still ahead of NVARC) scored **35.83**: above the 34.03 of the 10-09 second-guess
+entry it extends (the tier/long-27B change is worth ~+2 there), still below chain-only 36.94/38.61 because of the
+slot-2 displacement; the 10-11 (n16, slot fix) and 10-12 (n24 fp8, slot fix) entries test the fix.
