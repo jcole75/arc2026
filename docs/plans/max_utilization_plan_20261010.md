@@ -241,3 +241,5 @@ infrastructure stop, not a gate result. C1d (docs/plans/codex_task_C1d.md) rerun
 expandable_segments and a 32k row cap (24k fallback), then gates 3–4; chained to start when C1c exits.
 - 18:51 CT: gate-2 retry launched directly on the H100 (cap 24,576 tokens: 144 train / 15 validation rows; C1c had
   already used expandable_segments, so the cap is the fix). C1d relaunched 18:56 CT to monitor it and run gates 3–4.
+- 19:06 CT (00:06 UTC 10-12): fp8-KV n24 notebook auto-submitted as the 10-12 UTC-day entry (three entries now
+  pending: 10-10, 10-11, 10-12). Ledger row added.
