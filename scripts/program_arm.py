@@ -4,7 +4,8 @@
 Reuses direct_arm's ARC Prize renderer, grid parser, history fields, and trace
 format. Round 1 defaults to xhigh / 102,400 output tokens with no thinking cap;
 up to two same-conversation repairs get 32,768 tokens each. No test labels are
-read. Records keep verified program and model-grid candidates separately.
+read. Records keep verified program and model-grid candidates separately. C16
+adds direct_then_program and heldout_pair modes without changing C13's default.
 """
 
 import argparse
@@ -47,6 +48,13 @@ Return a rectangular list of lists of integer colors 0..9, with dimensions at mo
 Your program will be executed on every training input and the visible test inputs. Only training
 outputs will be used as correctness feedback. Check that your rule explains every demonstration.
 """
+PROGRAM_FOLLOWUP = (
+    """Write the Python transform that implements the rule you used for your direct answer.
+Keep that answer's rule unless the training demonstrations refute it. Give a short 'Rule:' and
+exactly one complete fenced python transform(grid) implementing the rule.
+"""
+    + INSTRUCTION
+)
 FENCE = re.compile(r"```([^\n`]*)\n(.*?)```", re.S)
 WORKER = Path(__file__).with_name("program_sandbox.py")
 
@@ -160,7 +168,57 @@ def sandbox_self_test():
     return receipt
 
 
-def verify_program(program, task, model_grid, test_index, *, timeout=10, memory_mb=512, hard_stop=None):
+def grid_diff(expected, produced):
+    """Dot-mask correct cells; retain both colors at mismatches, including missing cells."""
+    eh, ew = len(expected), len(expected[0])
+    ph, pw = (len(produced), len(produced[0])) if produced else (0, 0)
+    wrong, correct, expected_mask, produced_mask = [], 0, [], []
+    for row in range(max(eh, ph)):
+        em, pm = [], []
+        for col in range(max(ew, pw)):
+            e = expected[row][col] if row < eh and col < ew else None
+            p = produced[row][col] if row < ph and col < pw else None
+            if e is None and p is None:
+                em.append("-")
+                pm.append("-")
+            elif e == p:
+                em.append(".")
+                pm.append(".")
+                correct += 1
+            else:
+                wrong.append((row, col))
+                em.append(str(e) if e is not None else "-")
+                pm.append(str(p) if p is not None else "-")
+        expected_mask.append(" ".join(em))
+        produced_mask.append(" ".join(pm))
+    return {
+        "expected_shape": [eh, ew],
+        "produced_shape": [ph, pw],
+        "shape_match": [eh, ew] == [ph, pw],
+        "correct_cells": correct,
+        "mismatch_count": len(wrong),
+        "mismatch_bbox": (
+            [min(r for r, _ in wrong), min(c for _, c in wrong), max(r for r, _ in wrong), max(c for _, c in wrong)]
+            if wrong
+            else None
+        ),
+        "expected_diff": "\n".join(expected_mask),
+        "produced_diff": "\n".join(produced_mask),
+    }
+
+
+def verify_program(
+    program,
+    task,
+    model_grid,
+    test_index,
+    *,
+    timeout=10,
+    memory_mb=512,
+    hard_stop=None,
+    heldout_index=None,
+    heldout_blind=False,
+):
     """Expected training outputs stay in this host verifier; child sees one input only."""
     started = time.monotonic()
 
@@ -174,6 +232,8 @@ def verify_program(program, task, model_grid, test_index, *, timeout=10, memory_
 
     training, tests = [], []
     for i, pair in enumerate(task["train"]):
+        if i == heldout_index:
+            continue
         result = execute(pair["input"])
         produced = result.pop("grid", None)
         training.append(
@@ -181,19 +241,44 @@ def verify_program(program, task, model_grid, test_index, *, timeout=10, memory_
                 "index": i,
                 "pass": produced == pair["output"] and produced is not None,
                 "expected": pair["output"],
+                "input": pair["input"],
                 "produced": produced,
+                "checked": True,
+                "diff": grid_diff(pair["output"], produced),
                 **result,
             }
         )
+    visible_pass = bool(training) and all(pair["pass"] for pair in training)
+    heldout = None
+    if heldout_index is not None:
+        pair = task["train"][heldout_index]
+        result = execute(pair["input"]) if visible_pass else {"skipped": "visible_pairs_failed"}
+        produced = result.pop("grid", None)
+        heldout = {
+            "index": heldout_index,
+            "checked": visible_pass,
+            "blind": heldout_blind,
+            "pass": (produced == pair["output"] and produced is not None) if visible_pass else None,
+            "input": pair["input"],
+            "expected": pair["output"],
+            "produced": produced,
+            "diff": grid_diff(pair["output"], produced) if visible_pass else None,
+            **result,
+        }
+        training.append(heldout)
+        training.sort(key=lambda pair: pair["index"])
     for i, pair in enumerate(task["test"]):
         result = execute(pair["input"])
         tests.append({"test_index": i, "produced": result.pop("grid", None), **result})
-    passed = bool(training) and all(pair["pass"] for pair in training)
+    passed = bool(training) and all(pair["pass"] is True for pair in training)
     produced = tests[test_index]["produced"]
     return {
         "state": "passed" if passed else ("failed" if program else "parse_error"),
         "all_train_pass": passed,
-        "train_pass_count": sum(pair["pass"] for pair in training),
+        "visible_train_pass": visible_pass,
+        "heldout": heldout,
+        "heldout_pass": heldout["pass"] if heldout else None,
+        "train_pass_count": sum(pair["pass"] is True for pair in training),
         "train_pair_count": len(training),
         "train": training,
         "test": tests,
@@ -205,13 +290,27 @@ def verify_program(program, task, model_grid, test_index, *, timeout=10, memory_
 def feedback_prompt(verification):
     parts = ["Your program failed the training-pair verifier. Repair the general rule using this feedback."]
     for pair in verification["train"]:
-        if pair["pass"]:
+        if pair["pass"] or pair.get("checked") is False:
             continue
-        parts.append(f"Training Example {pair['index']}:\nExpected:\n{direct.fmt(pair['expected'])}")
+        parts.append(
+            f"Training Example {pair['index']}:\nInput:\n{direct.fmt(pair['input'])}\n"
+            f"Expected:\n{direct.fmt(pair['expected'])}"
+        )
         if pair.get("exception"):
             parts.append("Exception: " + pair["exception"])
         else:
             parts.append("Produced:\n" + direct.fmt(pair["produced"]))
+        diff = pair.get("diff")
+        if diff:
+            parts.append(
+                f"Shapes expected/produced: {diff['expected_shape']} / {diff['produced_shape']}; "
+                f"correct cells: {diff['correct_cells']}; mismatching cells: {diff['mismatch_count']}; "
+                f"wrong-cell bbox (inclusive row,col): {diff['mismatch_bbox']}\n"
+                "Differences (. = correct, - = missing cell):\nExpected:\n"
+                + diff["expected_diff"]
+                + "\nProduced:\n"
+                + diff["produced_diff"]
+            )
     parts.append(
         "Give a corrected short Rule, one complete fenced Python transform(grid), and your own Test Output "
         "grid for the current test input. Recheck every training pair. Keep the same format and restrictions."
@@ -225,6 +324,30 @@ def answer_slots(candidate_a, candidate_b):
     return {
         "attempt_1": first if first is not None else [[0]],
         "attempt_2": other if other is not None and other != first else [[0]],
+    }
+
+
+def policy_fields(record):
+    """Null slots are explicit in records; the legacy submission schema uses [[0]]."""
+    if record.get("mode") == "direct_then_program":
+        first, first_source = record.get("candidate_d"), "D"
+        a, c = record.get("candidate_a"), record.get("candidate_c")
+        if record.get("verified") and a is not None and a != first:
+            second, second_source = a, "A"
+        elif c is not None and c != first:
+            second, second_source = c, "C"
+        else:
+            second, second_source = None, None
+    else:
+        a, b = record.get("candidate_a"), record.get("candidate_b")
+        first, first_source = (a, "A") if a is not None else (b, "B" if b is not None else None)
+        second = b if a is not None and b is not None and b != first else None
+        second_source = "B" if second is not None else None
+    return {
+        "attempt_1": first,
+        "attempt_2": second,
+        "attempt_1_source": first_source if first is not None else None,
+        "attempt_2_source": second_source,
     }
 
 
@@ -265,9 +388,10 @@ class ProgramArm:
 
     def persist(self, record):
         with self.lock:
-            self.submission[record["task"]][record["test_index"]] = answer_slots(
-                record.get("candidate_a"), record.get("candidate_b")
-            )
+            record.update(policy_fields(record))
+            self.submission[record["task"]][record["test_index"]] = {
+                key: record[key] if record[key] is not None else [[0]] for key in ("attempt_1", "attempt_2")
+            }
             temporary = self.out / "submission.json.tmp"
             temporary.write_text(json.dumps(self.submission))
             temporary.replace(self.out / "submission.json")
@@ -292,13 +416,26 @@ class ProgramArm:
                 flush=True,
             )
 
-    def run_unit(self, job):  # noqa: PLR0912
+    def run_unit(self, job):  # noqa: PLR0912, PLR0915
+        if self.args.mode == "direct_then_program":
+            try:
+                from .program_arm_variants import run_direct_then_program
+            except ImportError:
+                from program_arm_variants import run_direct_then_program
+            return run_direct_then_program(self, job)
         task_id, indices = job
         task = self.challenges[task_id]
         history, hist_tokens, verified = [], 0, {}
+        heldout_index = len(task["train"]) - 1 if self.args.mode == "heldout_pair" and len(task["train"]) >= 3 else None
+        heldout_revealed = False
         for chain_step, j in enumerate(indices):
             started = time.monotonic()
-            base = direct.with_before_response(direct.build_prompt(self.template, task, j), INSTRUCTION)
+            prompt_task = (
+                {**task, "train": task["train"][:heldout_index]}
+                if (heldout_index is not None and not heldout_revealed)
+                else task
+            )
+            base = direct.with_before_response(direct.build_prompt(self.template, prompt_task, j), INSTRUCTION)
             user = (
                 "Now apply the same transformation independently to this new test input.\n\n--Test Input--\n"
                 + direct.fmt(task["test"][j]["input"])
@@ -317,6 +454,9 @@ class ProgramArm:
             messages = [*history, {"role": "user", "content": user}]
             record = {
                 "task": task_id,
+                "mode": self.args.mode,
+                "heldout_index": heldout_index,
+                "heldout_revealed_before_request": heldout_revealed,
                 "test_index": j,
                 "attempt": 1,
                 "chain_step": chain_step,
@@ -328,7 +468,8 @@ class ProgramArm:
                 "complete": False,
             }
             last_finish, last_answer = None, None
-            for round_index in range(self.args.feedback_rounds + 1):
+            visible_repairs, heldout_repair_used = 0, False
+            for round_index in range(self.args.feedback_rounds + 2):
                 requested_round = requested if round_index == 0 else self.args.feedback_max_tokens
                 max_tokens, skipped = self.budget(
                     requested_round,
@@ -387,6 +528,8 @@ class ProgramArm:
                         timeout=self.args.sandbox_timeout,
                         memory_mb=self.args.sandbox_memory_mb,
                         hard_stop=self.hard_stop,
+                        heldout_index=heldout_index,
+                        heldout_blind=heldout_index is not None and not heldout_revealed,
                     )
                     round_rec.update({k: v for k, v in parsed.items() if k != "program"})
                     round_rec.update(
@@ -449,11 +592,25 @@ class ProgramArm:
                     )
                     if verification["all_train_pass"]:
                         record.update(complete=True, stop_reason="all_train_pass")
-                    elif round_index == self.args.feedback_rounds:
-                        record.update(complete=True, stop_reason="feedback_round_limit")
                     else:
-                        user = feedback_prompt(verification)
-                        messages = [*messages, {"role": "user", "content": user}]
+                        heldout_failure = verification["visible_train_pass"] and verification["heldout_pass"] is False
+                        can_repair = (
+                            not heldout_repair_used if heldout_failure else visible_repairs < self.args.feedback_rounds
+                        ) and round_index < self.args.feedback_rounds + 1
+                        if can_repair:
+                            if heldout_failure:
+                                heldout_revealed, heldout_repair_used = True, True
+                            else:
+                                visible_repairs += 1
+                            user = feedback_prompt(verification)
+                            if heldout_failure:
+                                user = (
+                                    "The pair withheld from the prompt failed its held-out check. "
+                                    "It is now revealed below; this is your one held-out repair.\n\n" + user
+                                )
+                            messages = [*messages, {"role": "user", "content": user}]
+                        else:
+                            record.update(complete=True, stop_reason="feedback_round_limit")
                 except Exception as exc:
                     round_rec.update(error=repr(exc)[:1000])
                     record.update(error=round_rec["error"], complete=True, stop_reason="request_error")
@@ -474,6 +631,17 @@ class ProgramArm:
                         if record["candidate_a"] is not None and record["candidate_b"] is not None
                         else None
                     ),
+                    heldout_initial_check=next(
+                        (
+                            r["verification"]["heldout"]
+                            for r in record["rounds"]
+                            if ((r.get("verification") or {}).get("heldout") or {}).get("checked")
+                        ),
+                        None,
+                    )
+                    if heldout_index is not None
+                    else None,
+                    heldout_revealed=heldout_revealed,
                 )
                 self.persist(record)
                 if record["complete"]:
@@ -502,6 +670,7 @@ def argument_parser():
     ap.add_argument("--out")
     ap.add_argument("--model")
     ap.add_argument("--base-url", default="http://127.0.0.1:8042")
+    ap.add_argument("--mode", choices=["program_first", "direct_then_program", "heldout_pair"], default="program_first")
     ap.add_argument("--effort", choices=["xhigh"], default="xhigh")
     ap.add_argument("--max-tokens", type=int, default=102400)
     ap.add_argument("--attempts", type=int, choices=[1], default=1, help="two slots hold the two answer policies")
@@ -517,8 +686,8 @@ def argument_parser():
     ap.add_argument("--chain-tests", action="store_true")
     ap.add_argument("--context-tokens", type=int, default=262144)
     ap.add_argument("--chain-max-tokens", type=int, default=102400)
-    ap.add_argument("--feedback-rounds", type=int, choices=range(3), default=2)
-    ap.add_argument("--feedback-max-tokens", type=int, default=32768)
+    ap.add_argument("--feedback-rounds", type=int, choices=range(3), default=None)
+    ap.add_argument("--feedback-max-tokens", type=int, default=None)
     ap.add_argument("--min-feedback-tokens", type=int, default=2048)
     ap.add_argument("--grid-format", choices=["json", "digits"], default="json")
     ap.add_argument("--extra-instruction", default="")
@@ -531,9 +700,15 @@ def argument_parser():
     return ap
 
 
-def main(argv=None):
+def main(argv=None):  # noqa: PLR0912
     ap = argument_parser()
     args = ap.parse_args(argv)
+    if args.feedback_rounds is None:
+        args.feedback_rounds = 1 if args.mode == "direct_then_program" else 2
+    if args.feedback_max_tokens is None:
+        args.feedback_max_tokens = 24576 if args.mode == "direct_then_program" else 32768
+    if args.mode == "direct_then_program" and (args.feedback_rounds > 1 or args.feedback_max_tokens > 24576):
+        ap.error("direct_then_program permits one repair and at most 24576 follow-up tokens")
     if args.sandbox_self_test:
         print(json.dumps(sandbox_self_test()))
         return
@@ -598,10 +773,15 @@ def main(argv=None):
         },
         "template_sha256": sha256(template),
         "program_instruction": INSTRUCTION,
+        "program_followup": PROGRAM_FOLLOWUP if args.mode == "direct_then_program" else None,
+        "targets": pairs,
         "task_count": len({t for t, _, _ in pairs}),
         "output_count": len(pairs),
         "record_policy": "latest snapshot per (task,test_index,attempt); rounds are cumulative",
     }
+    if args.mode == "direct_then_program":
+        path = Path(__file__).with_name("program_arm_variants.py")
+        manifest["files"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     (out / "run_manifest.json").write_text(json.dumps(manifest, indent=2))
     arm = ProgramArm(args, challenges, template)
     arm.submission = {
