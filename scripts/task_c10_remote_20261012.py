@@ -186,6 +186,10 @@ def run(cfg, minutes):
                   "--effort", "xhigh", "--max-tokens", "102400", "--chain-max-tokens", "102400", "--attempts", "1",
                   "--concurrency", str(cfg.get("total_streams", cfg.get("max_num_seqs", 24))),
                   "--template", str(ROOT / "arcprize_system_prompt.txt"), "--chain-tests", "--context-tokens", "262144",
+                  # The experiment's phase clock bounds execution, not the
+                  # per-request cap. The default 30 tok/s estimate would shrink
+                  # the first 45-minute request to 76,950 rather than 102,400.
+                  "--stream-tokens-per-second", "0",
                   "--deadline-seconds", str(duration), "--hard-deadline-seconds", str(duration), "--save-traces"]
         save(directory / "workload_command.json", {"argv": direct})
         if duration > 0:
