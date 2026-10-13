@@ -9,6 +9,8 @@ the 10-11 nvslot2 candidate. Every build checks syntax, file hashes and primary 
 --no-nvarc builds a direct-only notebook with an early complete zero-grid fallback.
 --task-order prompt_tokens orders whole task chains by the sum of their fresh
 prompt token counts; --direct-max-tokens changes only the hidden first-turn cap.
+--attention flashinfer pins main and MTP attention to the C10b winning backend;
+the default preserves every historical notebook's attention behavior.
 """
 
 from __future__ import annotations
@@ -80,6 +82,7 @@ class Options:
     no_nvarc: bool = False
     task_order: str = "smallest"
     direct_max_tokens: int | None = None
+    attention: str = "triton"
 
     def validate(self) -> None:
         if type(self.no_nvarc) is not bool:
@@ -96,6 +99,8 @@ class Options:
             raise ValueError("slot2 must be follow_up_first or nvarc_first")
         if self.task_order not in {"smallest", "prompt_tokens"}:
             raise ValueError("task_order must be smallest or prompt_tokens")
+        if self.attention not in {"triton", "flashinfer"}:
+            raise ValueError("attention must be triton or flashinfer")
         if self.task_order != "smallest" and not self.no_nvarc:
             raise ValueError("prompt_tokens ordering is validated only with --no-nvarc")
         if self.direct_max_tokens is not None and (type(self.direct_max_tokens) is not int
@@ -469,17 +474,24 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     runtime = source(runtime_cell)
     if options.fp8_kv:
         settings["kv_cache_dtype"] = "fp8"
-        settings["server_extra_args"] += ["--attention-backend", "TRITON_ATTN"]
+        run_id += "_fp8kv"
+    if options.fp8_kv or options.attention == "flashinfer":
+        backend = "FLASHINFER" if options.attention == "flashinfer" else "TRITON_ATTN"
+        settings["server_extra_args"] += ["--attention-backend", backend]
         # vLLM 0.30 selects draft attention separately; the legacy env var is not a pin.
-        settings["server_env"] = {"VLLM_FORCE_ATTN_BACKEND": "TRITON_ATTN"}
+        settings["server_env"] = {} if options.attention == "flashinfer" else {"VLLM_FORCE_ATTN_BACKEND": backend}
         runtime = _replace_once(runtime,
                                 'json.dumps({"method": "mtp", "num_speculative_tokens": SETTINGS["mtp_tokens"]})',
                                 'json.dumps({"method": "mtp", "num_speculative_tokens": SETTINGS["mtp_tokens"], '
-                                '"attention_backend": "TRITON_ATTN"})')
+                                f'"attention_backend": "{backend}"}})')
+        environment = '    env.update(SETTINGS.get("server_env", {}))\n'
+        if options.attention == "flashinfer":
+            environment += '    env.pop("VLLM_FORCE_ATTN_BACKEND", None)\n'
         runtime = _replace_once(runtime, '    # NVARC\'s utility path contains compiled packages for a different Python.',
-                                '    env.update(SETTINGS.get("server_env", {}))\n'
+                                environment +
                                 '    # NVARC\'s utility path contains compiled packages for a different Python.')
-        run_id += "_fp8kv"
+    if options.attention == "flashinfer":
+        run_id += "_flashinfer"
     if options.follow_up != "second_guess":
         settings["direct_follow_up"] = options.follow_up
         _follow_up_source(notebook)
@@ -537,7 +549,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--streams", type=int, default=32, metavar="N")
     parser.add_argument("--tier", type=float, default=0, metavar="GB", help="host KV offload in GB; 0 disables it")
-    parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with Triton attention for main model and MTP drafter")
+    parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with the selected main-model and MTP attention backend")
+    parser.add_argument("--attention", choices=["triton", "flashinfer"], default="triton",
+                        help="main and MTP backend; default preserves historical attention settings")
     parser.add_argument("--no-nvarc", action="store_true", help="skip all NVARC setup/training/inference; use 27B first and distinct follow-up slots")
     parser.add_argument("--task-order", choices=["smallest", "prompt_tokens"], default="smallest",
                         help="27B-only task-chain order; prompt_tokens uses local tokenizer metadata and all test inputs")

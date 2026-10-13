@@ -2,6 +2,7 @@
 
 import ast
 import copy
+from dataclasses import replace
 import hashlib
 import io
 import json
@@ -24,6 +25,8 @@ GOLDEN_SHA256 = "d5d2599c39b2af2e38588bcfee43ee75bb3107e059a7dbccc29ee8026324433
 NVSLOT2_GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n16-nvslot2-v030-20261011.ipynb"
 NVSLOT2_SHA256 = "2b6873d9715fa02a10c2e257dcc3f327b1a1e0fe90dea3325485d8d143fca3bd"
 FP8_GOLDEN = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-long27b-offload-n24-fp8kv-nvslot2-v030-20261011.ipynb"
+DIRECT_GOLDEN = ROOT / "notebooks/arc2026-27b-only-direct-chain-sg-n24-fp8kv-tier-v030-20261012.ipynb"
+PROMPT_ORDER_GOLDEN = ROOT / "notebooks/arc2026-27b-only-promptorder-n24-fp8kv-tier-v030-20261013.ipynb"
 
 
 @pytest.fixture
@@ -60,12 +63,54 @@ def test_historical_notebooks_reproduced_byte_for_byte(options, filename):
     notebook, report = builder.build_notebook(options)
     expected = (ROOT / "notebooks" / filename).read_bytes()
     assert builder.notebook_bytes(notebook) == expected
+    explicit_triton, _ = builder.build_notebook(replace(options, attention="triton"))
+    assert builder.notebook_bytes(explicit_triton) == expected
     assert report["sha256"] == hashlib.sha256(expected).hexdigest()
     assert len(report["code_cells_checked"]) == 31
     assert len(report["python_cells_parsed"]) == 29
     assert [row["index"] for row in report["non_python_payloads"]] == [26, 34]
     assert report["runtime_files_verified"] == 8
     assert report["inline_files_verified"] == 11
+
+
+@pytest.mark.parametrize("task_order,golden", [("smallest", DIRECT_GOLDEN), ("prompt_tokens", PROMPT_ORDER_GOLDEN)])
+def test_default_and_explicit_triton_reproduce_tracked_direct_notebooks(task_order, golden):
+    options = builder.Options(no_nvarc=True, streams=24, tier=32, fp8_kv=True, task_order=task_order)
+    assert options.attention == "triton"
+    for candidate in (options, replace(options, attention="triton")):
+        notebook, report = builder.build_notebook(candidate)
+        assert builder.notebook_bytes(notebook) == golden.read_bytes()
+        assert report["options"]["attention"] == "triton"
+
+
+@pytest.mark.parametrize("no_nvarc", [False, True])
+def test_flashinfer_changes_only_attention_and_run_id(no_nvarc):
+    options = builder.Options(no_nvarc=no_nvarc, streams=24, tier=32, fp8_kv=True,
+                              task_order="prompt_tokens" if no_nvarc else "smallest")
+    historical, _ = builder.build_notebook(options)
+    notebook, _ = builder.build_notebook(replace(options, attention="flashinfer"))
+    report = builder.check_notebook(notebook, historical)
+    assert set(report["settings_diff"]) == {"run_id", "server_extra_args", "server_env"}
+    assert changed(report) == ([7, 16, 35] if no_nvarc else [7, 35])
+    expected = builder.literal(historical, "SETTINGS")
+    expected["run_id"] = expected["run_id"].replace("_fp8kv", "_fp8kv_flashinfer", 1)
+    expected["server_extra_args"] = ["FLASHINFER" if value == "TRITON_ATTN" else value
+                                     for value in expected["server_extra_args"]]
+    expected["server_env"] = {}
+    assert builder.literal(notebook, "SETTINGS") == expected
+    expected_runtime = runtime_source(historical).replace('"attention_backend": "TRITON_ATTN"',
+                                                         '"attention_backend": "FLASHINFER"')
+    expected_runtime = expected_runtime.replace('    env.update(SETTINGS.get("server_env", {}))\n',
+        '    env.update(SETTINGS.get("server_env", {}))\n    env.pop("VLLM_FORCE_ATTN_BACKEND", None)\n')
+    assert runtime_source(notebook) == expected_runtime
+    for name in ("INLINE_SOURCE_SHA256", "expected_runtime_hashes"):
+        assert builder.literal(notebook, name) == builder.literal(historical, name)
+    assert builder.inline_files(notebook) == builder.inline_files(historical)
+    assert notebook["metadata"] == historical["metadata"]
+    if no_nvarc:
+        verified = builder.literal(notebook, "expected_direct_settings")
+        assert verified["server_env"] == {}
+        assert verified["server_extra_args"] == expected["server_extra_args"]
 
 
 def test_n16_golden_hash_and_exact_settings_diff():
@@ -346,6 +391,46 @@ def test_actual_fp8_server_command_and_mtp_environment(batched_tokens, no_nvarc,
 
 
 @pytest.mark.parametrize("fp8_kv", [True, False])
+@pytest.mark.parametrize("no_nvarc", [False, True])
+@pytest.mark.parametrize("inherited_backend", [None, "TRITON_ATTN"])
+def test_actual_flashinfer_server_command_and_mtp_environment(fp8_kv, no_nvarc, inherited_backend,
+                                                             tmp_path, monkeypatch):
+    notebook, _ = builder.build_notebook(builder.Options(streams=24, tier=32, fp8_kv=fp8_kv,
+        attention="flashinfer", no_nvarc=no_nvarc, task_order="prompt_tokens" if no_nvarc else "smallest"))
+    scope, model, _, _, launches = server_scope(notebook, tmp_path, monkeypatch)
+    if inherited_backend is not None:
+        monkeypatch.setenv("VLLM_FORCE_ATTN_BACKEND", inherited_backend)
+    scope["start_server"](model, tmp_path / "site", {}, 1000)
+    argv, kwargs = launches[0]
+    for flag, value in (("--kv-cache-dtype", "fp8" if fp8_kv else "auto"),
+                        ("--attention-backend", "FLASHINFER"), ("--tensor-parallel-size", "4"),
+                        ("--max-model-len", "262144"), ("--max-num-seqs", "24"),
+                        ("--max-num-batched-tokens", "8192"), ("--kv-cache-memory-bytes", "11811160064"),
+                        ("--kv-offloading-size", "32"), ("--kv-offloading-backend", "native")):
+        assert argv.count(flag) == 1
+        assert argv[argv.index(flag) + 1] == value
+    assert "VLLM_FORCE_ATTN_BACKEND" not in kwargs["env"]
+    assert scope["SETTINGS"]["server_env"] == {}
+    assert argv.count("--speculative-config") == 1
+    assert json.loads(argv[argv.index("--speculative-config") + 1]) == {
+        "method": "mtp", "num_speculative_tokens": 2, "attention_backend": "FLASHINFER",
+    }
+    assert json.loads(argv[argv.index("--attention-config") + 1]) == {"use_trtllm_attention": False}
+    assert "--disable-custom-all-reduce" in argv
+    assert "--enable-prefix-caching" in argv
+
+
+def test_flashinfer_direct_settings_guard_rejects_changed_backend():
+    notebook, _ = builder.build_notebook(builder.Options(no_nvarc=True, fp8_kv=True, attention="flashinfer"))
+    scope = {"SETTINGS": builder.literal(notebook, "SETTINGS")}
+    exec(builder.source(notebook["cells"][16]), scope)
+    args = scope["SETTINGS"]["server_extra_args"]
+    args[args.index("--attention-backend") + 1] = "TRITON_ATTN"
+    with pytest.raises(RuntimeError, match="settings differ"):
+        exec(builder.source(notebook["cells"][16]), scope)
+
+
+@pytest.mark.parametrize("fp8_kv", [True, False])
 @pytest.mark.parametrize("slot2", ["nvarc_first", "follow_up_first"])
 def test_mtp_drafter_backend_does_not_depend_on_legacy_environment(fp8_kv, slot2, tmp_path, monkeypatch):
     notebook, _ = builder.build_notebook(builder.Options(fp8_kv=fp8_kv, slot2=slot2))
@@ -409,7 +494,7 @@ def test_combined_options_are_deterministic_and_inline(slot2, suffix):
                                      builder.Options(tier=-1), builder.Options(tier=float("inf")),
                                      builder.Options(tier=float("nan")), builder.Options(batched_tokens=0),
                                      builder.Options(nvarc_seconds_per_key=0), builder.Options(follow_up="invalid"),
-                                     builder.Options(slot2="invalid")])
+                                     builder.Options(slot2="invalid"), builder.Options(attention="invalid")])
 def test_invalid_options_fail_before_building(options):
     with pytest.raises(ValueError):
         builder.build_notebook(options)
@@ -465,9 +550,33 @@ def test_cli_reproduces_n16_and_dry_run_writes_nothing(dry_run, slot2, tmp_path)
         assert output.read_bytes() == expected.read_bytes()
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_cli_flashinfer_build_and_comparison(dry_run, tmp_path):
+    output = tmp_path / "new_directory/flashinfer.ipynb"
+    command = [sys.executable, str(ROOT / "scripts/build_notebook.py"), "--no-nvarc", "--streams", "24",
+               "--tier", "32", "--fp8-kv", "--task-order", "prompt_tokens", "--attention", "flashinfer",
+               "--compare", str(PROMPT_ORDER_GOLDEN), "--output", str(output)]
+    if dry_run:
+        command.append("--dry-run")
+    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    report = json.loads(result.stdout)
+    assert report["dry_run"] is dry_run
+    assert report["options"]["attention"] == "flashinfer"
+    assert set(report["settings_diff"]) == {"run_id", "server_extra_args", "server_env"}
+    assert changed(report) == [7, 16, 35]
+    assert report["comparison_sha256"] == hashlib.sha256(PROMPT_ORDER_GOLDEN.read_bytes()).hexdigest()
+    if dry_run:
+        assert not output.parent.exists()
+    else:
+        expected, _ = builder.build_notebook(builder.Options(no_nvarc=True, streams=24, tier=32, fp8_kv=True,
+                                                            task_order="prompt_tokens", attention="flashinfer"))
+        assert output.read_bytes() == builder.notebook_bytes(expected)
+
+
 @pytest.mark.parametrize("args,error,code", [
     (["--streams", "0"], "streams must be a positive integer", 1),
     (["--slot2", "invalid"], "invalid choice", 2),
+    (["--attention", "invalid"], "invalid choice", 2),
 ])
 def test_cli_invalid_options_do_not_write_output(tmp_path, args, error, code):
     output = tmp_path / "invalid.ipynb"
