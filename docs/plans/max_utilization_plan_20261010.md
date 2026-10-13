@@ -335,3 +335,7 @@ climbers changed is running.
 - 20:20 CT: 27B-only canary passed all 8 checks (10 records, 0 errors) and was submitted as the 10-13 UTC-day entry.
   Pending entries: 10-12 (n24 fp8 + NVARC) and 10-13 (27B-only). Next day's entry depends on the L4 bug hunt (C10b).
 - 21:20 CT: ARC-3 freed the GH200 at 21:15 (round 5 cancelled); null-LoRA resume started 21:15 (51 outputs). Queued behind it: MTP K=1/2/3 sweep at 24 streams on eval120 (scripts/memhole/mtp_k_sweep_gh200_20261013.sh), tok/s + per-position acceptance, for lead vllm#52688.
+- 21:25 CT, user: I own ARC-2 research and the score; keep experimenting, keep the GH200 busy, share with ARC-3.
+  Installed a standing GH200 queue runner (scripts/memhole/gh200_queue/runner.sh; queue/ on the GH200): it starts the
+  next queued job whenever the GPU is free and ARC-3 has no claim. Queue now: null-LoRA resume (running) → MTP K sweep
+  (self-waiting) → q10 exact Kaggle n24-fp8 config on eval120, seed 2 (~6 h: token distribution of what we ship + noise).
