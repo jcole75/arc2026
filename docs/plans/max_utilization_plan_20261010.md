@@ -383,3 +383,4 @@ without a crash, so the failure is L4- and/or long-run-specific; not diagnosable
   37.08 entry (kv auto, no attention pin, host tier) except 24 streams; no NVARC; prompt-token order. Auto-submits
   19:05 CT as the 10-14 entry if the canary passes.
 Lesson: a canary + GH200 accuracy arm did not catch an L4 hidden-run failure; serving changes need a long L4 run.
+- 10:20 CT (via ARC-3): Jack gives ARC-2 the remaining weekly Kaggle GPU quota, 4.51 h at 10:15 CT until the 10-17 00:00 UTC reset; ARC-3 pushes no GPU kernels before then, so both batch slots are ours. That covers ~6 canaries, not a full-length L4 bench (12 h) — the vast credit ask stands.
