@@ -334,3 +334,4 @@ climbers changed is running.
   (~$9 credit, ≤7.5 h) to measure real tok/s for n24 fp8 / n32 fp8 / n16 bf16 / custom all-reduce / batched tokens.
 - 20:20 CT: 27B-only canary passed all 8 checks (10 records, 0 errors) and was submitted as the 10-13 UTC-day entry.
   Pending entries: 10-12 (n24 fp8 + NVARC) and 10-13 (27B-only). Next day's entry depends on the L4 bug hunt (C10b).
+- 21:20 CT: ARC-3 freed the GH200 at 21:15 (round 5 cancelled); null-LoRA resume started 21:15 (51 outputs). Queued behind it: MTP K=1/2/3 sweep at 24 streams on eval120 (scripts/memhole/mtp_k_sweep_gh200_20261013.sh), tok/s + per-position acceptance, for lead vllm#52688.
