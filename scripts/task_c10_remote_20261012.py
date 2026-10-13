@@ -37,18 +37,20 @@ METRIC = re.compile(r"^(vllm:[^\s{]+)(?:\{([^}]*)\})?\s+([0-9.eE+\-]+)$")
 
 
 def parse_metrics(raw):
-    sums, gauges = {}, {}
+    sums, gauges, positions = {}, {}, {}
     for line in raw.splitlines():
         match = METRIC.match(line)
         if not match:
             continue
         name, labels, value = match.groups()
         value = float(value)
+        if "accepted_tokens_per_pos_total" in name:
+            positions[labels or ""] = value
         if "kv_cache_usage_perc" in name or "gpu_cache_usage_perc" in name:
             gauges.setdefault(name, []).append({"labels": labels, "value": value})
         elif not name.endswith(("_bucket", "_created")):
             sums[name] = sums.get(name, 0) + value
-    return {"counters_and_counts": sums, "kv_per_engine": gauges}
+    return {"counters_and_counts": sums, "kv_per_engine": gauges, "accepted_per_position": positions}
 
 
 def server_argv(cfg):
@@ -117,6 +119,14 @@ def summarize(samples, run_start, end):
     duration = last["unix"] - first["unix"]
     keys = set(first["counters_and_counts"]) | set(last["counters_and_counts"])
     delta = {k: last["counters_and_counts"].get(k, 0) - first["counters_and_counts"].get(k, 0) for k in keys}
+    drafts = delta.get("vllm:spec_decode_num_drafts_total", 0)
+    draft_tokens = delta.get("vllm:spec_decode_num_draft_tokens_total", 0)
+    accepted = delta.get("vllm:spec_decode_num_accepted_tokens_total", 0)
+    per_position = {}
+    for labels, value in last.get("accepted_per_position", {}).items():
+        position = re.search(r'position="([^"]+)"', labels)
+        name = position.group(1) if position else labels
+        per_position[name] = per_position.get(name, 0) + value - first.get("accepted_per_position", {}).get(labels, 0)
     kv = [v["value"] for x in usable for a in x.get("kv_per_engine", {}).values() for v in a]
     gauges = {}
     for key in ["vllm:num_requests_running", "vllm:num_requests_waiting"]:
@@ -125,6 +135,9 @@ def summarize(samples, run_start, end):
     return {"status": "measured", "window_start_seconds": first["unix"] - run_start,
             "window_end_seconds": last["unix"] - run_start, "window_seconds": duration,
             "generated_tok_s": delta.get("vllm:generation_tokens_total", 0) / duration,
+            "mtp_acceptance": accepted / draft_tokens if draft_tokens > 0 else None,
+            "mtp_accepted_per_step": accepted / drafts if drafts > 0 else None,
+            "mtp_per_position_acceptance": {k: v / drafts for k, v in per_position.items()} if drafts > 0 else {},
             "counter_deltas": {k: v for k, v in delta.items() if any(s in k for s in ("token", "preempt", "draft", "accept"))},
             "kv_mean_fraction": sum(kv) / len(kv) if kv else None,
             "kv_max_fraction": max(kv) if kv else None, "requests": gauges}

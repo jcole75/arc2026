@@ -1,5 +1,9 @@
 """Load-time diagnostics only: no change to forward, quantization, or weights."""
+from dataclasses import asdict
 import json
+import os
+from pathlib import Path
+import time
 
 
 def audit(model, role, config):
@@ -14,8 +18,11 @@ def audit(model, role, config):
         method = getattr(module, "quant_method", None)
         if method is None:
             continue
-        scheme = getattr(method, "scheme", None)
-        kernel = getattr(scheme, "kernel", None) or getattr(method, "kernel", None)
+        scheme = getattr(module, "scheme", None)
+        if scheme is None:
+            scheme = getattr(method, "scheme", None)
+        kernel = (getattr(scheme, "kernel", None) or getattr(scheme, "fp8_linear", None)
+                  or getattr(scheme, "nvfp4_linear", None) or getattr(method, "kernel", None))
         category = ("linear_attn" if "linear_attn" in name else "full_attn" if "self_attn" in name
                     else "lm_head" if "lm_head" in name else "mlp" if "mlp" in name else "other")
         weight = getattr(module, "weight", None)
@@ -51,4 +58,30 @@ def install():
                 "quantization": getattr(model_config, "quantization", None)}, sort_keys=True), flush=True)
         return model
     BaseModelLoader.load_model = load
+    if os.environ.get("C10B_NATIVE_TIMING") == "1":
+        # Collect V2's own CUDA-event forward/drafter timings only while the
+        # explicitly requested profiler is active. No decode wrapper is added.
+        from vllm.v1.worker.gpu_worker import Worker
+        original_profile = Worker.profile
+        def profile(self, is_start=True, profile_prefix=None):
+            if is_start:
+                result = original_profile(self, is_start, profile_prefix)
+                collector = getattr(self.model_runner, "step_timing", None)
+                if collector is not None:
+                    context = collector.collect()
+                    samples = context.__enter__()
+                    self._c10b_timing = (context, samples, time.time())
+                return result
+            timing = getattr(self, "_c10b_timing", None)
+            if timing is not None:
+                context, samples, started = timing
+                context.__exit__(None, None, None)
+                directory = Path(self.profiler_config.torch_profiler_dir)
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory / f"native_timing_rank{self.rank}.json").write_text(json.dumps({
+                    "rank": self.rank, "started_unix": started, "finished_unix": time.time(),
+                    "samples": [asdict(sample) for sample in samples]}, indent=2) + "\n")
+                self._c10b_timing = None
+            return original_profile(self, is_start, profile_prefix)
+        Worker.profile = profile
     print("C10B_LOAD_AUDIT_INSTALLED", flush=True)
