@@ -21,7 +21,9 @@ def main():
     cfg = json.loads(args.config.read_text())
     state = c10.ROOT / (cfg["name"] + "_handoff.json")
     previous = c10.ROOT / "runs" / args.after / "status.json"
-    stop = min(time.time() + 1800, lease["destroy_by_unix"] - 600)
+    # Waiting spends no GPU work and must accommodate 45-minute predecessors.
+    # A queued job still cannot launch without its full startup/run allowance.
+    stop = lease["destroy_by_unix"] - 600
     while time.time() < stop:
         status = json.loads(previous.read_text()) if previous.exists() else {}
         if status.get("status") == "error":

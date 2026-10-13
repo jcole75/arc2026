@@ -57,11 +57,44 @@ def install():
                 "quantization": getattr(model_config, "quantization", None)}, sort_keys=True), flush=True)
         return model
     BaseModelLoader.load_model = load
+    from vllm.v1.worker.gpu_worker import Worker
+    original_initialize = Worker.initialize_from_config
+    def initialize(self, kv_cache_config):
+        result = original_initialize(self, kv_cache_config)
+        for i, group in enumerate(kv_cache_config.kv_cache_groups):
+            spec = group.kv_cache_spec
+            print("C10B_CACHE_SPEC " + json.dumps({"rank": self.rank, "group": i,
+                "layers": len(group.layer_names), "first_layer": group.layer_names[0],
+                "type": type(spec).__name__, "num_blocks": kv_cache_config.num_blocks,
+                "block_size": spec.block_size, "page_size_bytes": spec.page_size_bytes,
+                "dtype": str(getattr(spec, "dtype", None)), "dtypes": str(getattr(spec, "dtypes", None)),
+                "shapes": str(getattr(spec, "shapes", None)),
+                "extra_reserved_state_buffers": getattr(spec, "num_speculative_blocks", None)}, sort_keys=True), flush=True)
+        models = [("target", self.model_runner.model)]
+        speculator = getattr(self.model_runner, "speculator", None)
+        if speculator is not None and hasattr(speculator, "model"):
+            models.append(("drafter", speculator.model))
+        seen = set()
+        for role, model in models:
+            for name, module in model.named_modules():
+                cache = getattr(module, "kv_cache", None)
+                tensors = cache if isinstance(cache, (tuple, list)) else [cache]
+                for tensor in tensors:
+                    if tensor is None or not hasattr(tensor, "numel") or tensor.numel() == 0:
+                        continue
+                    signature = (role, str(tensor.dtype), tuple(tensor.shape))
+                    if signature in seen:
+                        continue
+                    seen.add(signature)
+                    print("C10B_CACHE_TENSOR " + json.dumps({"rank": self.rank, "role": role,
+                        "name": name, "dtype": str(tensor.dtype), "shape": list(tensor.shape),
+                        "logical_bytes": tensor.numel() * tensor.element_size()}, sort_keys=True), flush=True)
+        return result
+    Worker.initialize_from_config = initialize
     if os.environ.get("C10B_NATIVE_TIMING") == "1":
         # Install a drafter range and CUDA events only while profiling. The
         # built-in V2 StepTimingCollector measures its dummy calibration path,
         # so enabling that collector alone yields no live step samples.
-        from vllm.v1.worker.gpu_worker import Worker
         original_profile = Worker.profile
         def profile(self, is_start=True, profile_prefix=None):
             if is_start:
