@@ -63,6 +63,9 @@ def install():
         result = original_initialize(self, kv_cache_config)
         for i, group in enumerate(kv_cache_config.kv_cache_groups):
             spec = group.kv_cache_spec
+            expected = os.environ.get("C10B_EXPECT_CACHE_DTYPE")
+            if expected and type(spec).__name__ == "FullAttentionSpec" and str(spec.dtype) != "torch." + expected:
+                raise RuntimeError(f"intended {expected} KV cache resolved to {spec.dtype}; do not benchmark mislabeled storage")
             print("C10B_CACHE_SPEC " + json.dumps({"rank": self.rank, "group": i,
                 "layers": len(group.layer_names), "first_layer": group.layer_names[0],
                 "type": type(spec).__name__, "num_blocks": kv_cache_config.num_blocks,
