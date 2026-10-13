@@ -339,3 +339,9 @@ climbers changed is running.
   Installed a standing GH200 queue runner (scripts/memhole/gh200_queue/runner.sh; queue/ on the GH200): it starts the
   next queued job whenever the GPU is free and ARC-3 has no claim. Queue now: null-LoRA resume (running) → MTP K sweep
   (self-waiting) → q10 exact Kaggle n24-fp8 config on eval120, seed 2 (~6 h: token distribution of what we ship + noise).
+- 22:45 CT: C11 (offline budget policy, eval120 records, 2× eval120 budgets): keep the 100k cap and the 16k follow-up;
+  caps of 80k/64k/49k and full second attempts all lose (e.g. 49k loses 24 correct first outputs); ordering tasks by
+  fresh prompt tokens beats smallest-first by +5.7 task solves at 15M tokens and +3.1 at 18M (CIs include 0), tie at
+  22M. With chain-tests one pass over 2× eval120 needs ~18.8M tokens, close to what 27B-only gets at ~450 tok/s.
+  Built notebooks/arc2026-27b-only-promptorder-n24-fp8kv-tier-v030-20261013.ipynb (--task-order prompt_tokens);
+  canary-only push running. Candidate for the 10-14 UTC-day entry if the 27B-only entry scores ≥ the NVARC entry.
