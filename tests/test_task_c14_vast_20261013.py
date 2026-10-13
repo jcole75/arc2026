@@ -42,3 +42,43 @@ def test_exact_candidate_argv_and_runner():
     assert json.loads(command[command.index('--speculative-config')+1]) == {'method':'mtp','num_speculative_tokens':2,'attention_backend':'FLASHINFER'}
     assert '--profiler-config' not in command
     assert settings['direct_second_guess']
+
+
+def test_host_cap_accounting_and_unfinished_outputs():
+    from task_c14_score_20261013 import outcome
+    solutions={'t': [[[1]],[[2]],[[3]]]}
+    submission={'t':[{'attempt_1':[[1]]},{'attempt_1':[[2]]},{'attempt_1':[[3]]}]}
+    records=[{'task':'t','test_index':0,'attempt':1,'parsed':True,'usage':{'completion_tokens':102400}},
+             {'task':'t','test_index':1,'attempt':1,'parsed':True,'usage':{'completion_tokens':102401}}]
+    rows,stats=outcome(records,submission,solutions)
+    assert stats['top1']==1
+    assert stats['uncompleted_outputs']==1
+    assert stats['over_cap_records']==1
+    assert rows[0]['top1'] and not rows[1]['top1'] and not rows[2]['top1']
+
+
+def test_task_bootstrap_clusters_multiple_outputs():
+    from task_c14_score_20261013 import paired
+    a=[{'task':'t','test_index':j,'top1':True,'first_record':True} for j in range(2)]
+    b=[{'task':'t','test_index':j,'top1':False,'first_record':True} for j in range(2)]
+    result=paired(a,b)
+    assert result['tasks']==1 and result['outputs']==2
+    assert result['delta_solves']==2
+    assert result['task_bootstrap_95_ci_percentage_points']==[100,100]
+
+
+def test_inactive_acceptance_zero_is_not_a_failure(tmp_path):
+    from task_c14_score_20261013 import telemetry
+    samples=[]
+    for i in range(3):
+        samples.append({'unix':1000+300*i,'elapsed_seconds':300*i,'counters_and_counts':{
+            'vllm:generation_tokens_total':100*i,'vllm:spec_decode_num_draft_tokens_total':0,
+            'vllm:spec_decode_num_accepted_tokens_total':0}})
+    (tmp_path/'metrics.jsonl').write_text('\n'.join(json.dumps(x) for x in samples)+'\n')
+    result=telemetry(tmp_path)
+    assert result['zero_acceptance_spans']==[]
+    assert result['generation_tokens']==200
+    samples[-1]['counters_and_counts']['vllm:spec_decode_num_draft_tokens_total']=100
+    (tmp_path/'metrics.jsonl').write_text('\n'.join(json.dumps(x) for x in samples)+'\n')
+    result=telemetry(tmp_path)
+    assert len(result['zero_acceptance_spans'])==1
