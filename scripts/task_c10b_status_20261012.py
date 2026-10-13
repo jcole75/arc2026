@@ -8,16 +8,28 @@ ROOT = Path("/root/task_c10")
 
 
 def main():
+    waiters = {}
+    for process in Path("/proc").iterdir():
+        if not process.name.isdigit():
+            continue
+        try:
+            argv = [a.decode() for a in (process / "cmdline").read_bytes().split(bytes([0])) if a]
+            if str(ROOT / "task_c10b_sequence_20261012.py") in argv:
+                name = Path(argv[argv.index("--config") + 1]).stem
+                waiters[name] = {"waiter_pid": int(process.name), "after": argv[argv.index("--after") + 1]}
+        except (OSError, UnicodeError, ValueError, IndexError):
+            pass  # process may exit during this read-only inventory
     results = []
     for name in ("a_tp4_n24_fp8", "c_tp4_n16_bf16", "c_true_bf16_tp4_n16", "best_tp4_n24_fp8_flashinfer"):
         directory = ROOT / "runs" / name
         if not (directory / "status.json").exists():
-            results.append({"name": name, "phase": "queued"})
+            results.append({"name": name, "phase": "queued" if name in waiters else "not_launched",
+                            **waiters.get(name, {})})
             continue
         status = json.loads((directory / "status.json").read_text())
         row = {"name": name, "phase": status["status"]}
         if "ready_unix" in status:
-            row["elapsed_minutes"] = (time.time() - status["ready_unix"]) / 60
+            row["elapsed_minutes"] = (status.get("finished_unix", time.time()) - status["ready_unix"]) / 60
         summary_path = directory / "summary.json"
         if summary_path.exists():
             summary = json.loads(summary_path.read_text())
