@@ -357,3 +357,16 @@ reused" does not cripple MTP-2 here; keep MTP-2. MTP-3 loses, partly to KV press
 L4 confirmation is part of C10b.
 - Bug found: the null-LoRA resume at 21:15 passed hard stop "17:30", resolved to today 17:30 (already past), and quit
   after 2 min. Fixed the date handling; the 51 remaining outputs are queued as q05 behind q10 (q10 started 23:32, ~6 h).
+
+### 2026-10-13 01:45 CT — L4 bug hunt (C10b, real 4×L4 on vast, $6.31): our own Triton pin cost 13.7%
+- n24 FP8 KV with FlashInfer attention (main + MTP drafter): **486.5 tok/s** sustained, 0 preemptions, vs **428.0**
+  with the TRITON_ATTN pin that the 10-12 and 10-13 entries use. The pin dated from an old FlashInfer-FP8 drafter crash
+  on L4 that no longer reproduces. KV "auto" already resolves to FP8 (checkpoint kv_cache_scheme), so the 10-11 n16
+  entry (37.08) was FP8 + FlashInfer too, at 427.3 tok/s with only 16 streams.
+- All-reduce is ~5% of decode time (not the bottleneck); DP2×TP2 is far worse (138 tok/s); GEMMs dominate. MTP-1 vs
+  MTP-2 and the drafter's sharding/quantization are fine (drafter bf16, single physical MTP layer). Decode slows ~56%
+  at 98k context on 4 streams (deep-context cost is real).
+- Found a vLLM bug in forced physical BF16 KV (checkpoint q/k/v scales applied to a BF16 cache → corruption); we never
+  ship BF16 KV, so it doesn't affect entries; patch recorded in the report.
+- Coverage at 486 tok/s for 11.3 h: ~83% of outputs at the 100k cap (Codex projection).
+C12 builds the 27B-only + prompt-order notebook with FlashInfer at 24 streams for the 10-14 UTC-day entry.
