@@ -279,12 +279,19 @@ def analyze(root):
         b=result['arms']['B_triton_fp8'];bs=b.get('status',{})
         if not bs:
             b['reproduction_status']='not run'
+        elif len(b.get('telemetry',{}).get('collapse_windows',[]))>=2:
+            b['reproduction_status']='local sustained active throughput loss observed; connection to hidden failure remains unverified'
         elif result.get('alarm_stop'):
             b['reproduction_status']='inconclusive: external stop for A gate or remaining budget'
         elif bs.get('status')=='failed':
             b['reproduction_status']='local serving/client failure observed; connection to hidden failure remains unverified'
         else:
-            b['reproduction_status']='failure not reproduced within completed workload/clock'
+            first_b=b.get('passes',{}).get('pass_20261013',{})
+            ci=first_b.get('paired_vs_reference_covered_top1',{}).get('task_bootstrap_95_ci_percentage_points')
+            if ci and ci[1]<-10:
+                b['reproduction_status']='local accuracy loss exceeding 10pp supported by task-bootstrap CI; connection to hidden failure remains unverified'
+            else:
+                b['reproduction_status']='failure not reproduced within completed workload/clock'
     if (root/'STOP_QUESTION.json').exists():result['stop_question']=json.loads((root/'STOP_QUESTION.json').read_text())
     account=root/'state/closeout.json'
     if account.exists():result['cost_closeout']=json.loads(account.read_text())

@@ -93,6 +93,9 @@ def stop_on_alarm(progress):
     a=ROOT/'evidence/runs/A_flashinfer'
     if a.exists() and len(telemetry(a).get('collapse_windows',[]))>=2:
         reason='A active throughput collapse: two half-hour windows below half initial rate'
+    b=ROOT/'evidence/runs/B_triton_fp8'
+    if b.exists() and len(telemetry(b).get('collapse_windows',[]))>=2:
+        reason='B active throughput collapse: two half-hour windows below half initial rate'
     a_status=a/'status.json'
     if a_status.exists():
         terminal=json.loads(a_status.read_text())['status']
