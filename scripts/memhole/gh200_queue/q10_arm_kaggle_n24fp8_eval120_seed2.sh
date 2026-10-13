@@ -7,6 +7,9 @@ D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; M=/home/ubuntu/arc2026-stag
 A=/lambda/nfs/east-3/arc2026-drm; NV=$A/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4
 NAME=direct_xhigh_a1_chain_eval120_kaggle_n24fp8_seed2_gh200_20261013; OUT=$A/runs/$NAME; mkdir -p $OUT
 claimed() { grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; }
+# ARC-3 has the GPU ~01:30-05:45 CT 10-13 (scoped-memory screen); give it the window, then wait for the lock.
+T=$(TZ=America/Chicago date -d "2026-10-13 05:45" +%s); until [ $(date +%s) -ge $T ]; do sleep 120; done
+until ! sudo -n docker ps -q -f name=arc3-27b-vllm | grep -q . && ! nvidia-smi --query-compute-apps=pid --format=csv,noheader | grep -q "[0-9]"; do sleep 120; done
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (~6 h, preemptible; container memhole)" >> $SCHED
 sudo -n docker rm -f memhole >/dev/null 2>&1
