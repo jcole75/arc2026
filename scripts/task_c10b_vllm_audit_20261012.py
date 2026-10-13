@@ -36,22 +36,19 @@ def audit(model, role, config):
 
 
 def install():
-    from vllm.v1.spec_decode.llm_base_proposer import SpecDecodeBaseProposer
-    from vllm.v1.worker.gpu_model_runner import GPUModelRunner
-    original_draft = SpecDecodeBaseProposer.load_model
-    original_main = GPUModelRunner.load_model
-    def draft(self, *args, **kwargs):
-        result = original_draft(self, *args, **kwargs)
-        audit(self.model, "drafter", self.vllm_config)
-        print("C10B_DRAFT_CONFIG " + json.dumps({"num_speculative_tokens": self.num_speculative_tokens,
-            "quantization": getattr(self.draft_model_config, "quantization", None),
-            "draft_parallel_tp": getattr(getattr(self, "draft_parallel_config", None), "tensor_parallel_size", None)},
-            sort_keys=True), flush=True)
-        return result
-    def main(self, *args, **kwargs):
-        result = original_main(self, *args, **kwargs)
-        audit(self.model, "target", self.vllm_config)
-        return result
-    SpecDecodeBaseProposer.load_model = draft
-    GPUModelRunner.load_model = main
+    # 0.30's image selects V2 by default. Hook the common loader used by both
+    # runner generations, rather than the legacy runner/proposer methods.
+    from vllm.model_executor.model_loader.base_loader import BaseModelLoader
+    original = BaseModelLoader.load_model
+    def load(self, vllm_config, model_config, prefix=""):
+        model = original(self, vllm_config, model_config, prefix)
+        role = "drafter" if "MTP" in type(model).__name__ or prefix.startswith("mtp") else "target"
+        audit(model, role, vllm_config)
+        if role == "drafter":
+            speculative = getattr(vllm_config, "speculative_config", None)
+            print("C10B_DRAFT_CONFIG " + json.dumps({
+                "num_speculative_tokens": getattr(speculative, "num_speculative_tokens", None),
+                "quantization": getattr(model_config, "quantization", None)}, sort_keys=True), flush=True)
+        return model
+    BaseModelLoader.load_model = load
     print("C10B_LOAD_AUDIT_INSTALLED", flush=True)

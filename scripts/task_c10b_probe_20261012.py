@@ -63,6 +63,11 @@ def run_suite(specs, parent):
             text = build_prompt(template, challenges[tasks[i % len(tasks)]], 0)
             tail = tokenizer.apply_chat_template([{"role": "user", "content": text}],
                         tokenize=True, add_generation_prompt=True, reasoning_effort="xhigh")
+            if hasattr(tail, "input_ids"):
+                tail = tail.input_ids
+            elif isinstance(tail, dict):
+                tail = tail["input_ids"]
+            tail = list(tail)
             prefix = tokenizer.encode(f"Probe stream {i} archived history:\n", add_special_tokens=False)
             depth = max(spec["depth"], len(prefix) + len(tail))
             padding = depth - len(prefix) - len(tail)
