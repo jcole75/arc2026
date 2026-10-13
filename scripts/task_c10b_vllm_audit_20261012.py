@@ -1,8 +1,35 @@
-"""Load-time diagnostics only: no change to forward, quantization, or weights."""
+"""C10b load-time audits and an opt-in floating-point KV-scale repair."""
 import json
 import os
 from pathlib import Path
 import time
+
+KV_SCALE_FIX_RECEIPTS = []
+
+
+def reset_nonquantized_kv_scales(layer):
+    """Remove quantization multipliers when physical KV storage is floating point.
+
+    CompressedTensorsKVCacheMethod otherwise retains checkpoint FP8 scales even
+    after kv_cache_scheme=None. FlashInfer native wrappers consume those scales
+    for BF16 too. Quantized KV caches must retain their calibrated factors.
+    """
+    dtype = getattr(layer, "kv_cache_dtype", None)
+    if dtype not in ("auto", "float16", "bfloat16"):
+        return None
+    floats = ("_q_scale_float", "_k_scale_float", "_v_scale_float")
+    before = {name: float(getattr(layer, name)) for name in floats if hasattr(layer, name)}
+    for name in ("_q_scale", "_k_scale", "_v_scale", "_prob_scale", "_k_scale_cpu", "_v_scale_cpu"):
+        value = getattr(layer, name, None)
+        if value is not None and hasattr(value, "fill_"):
+            value.fill_(1.0)
+    for name in floats:
+        if hasattr(layer, name):
+            setattr(layer, name, 1.0)
+    return {"kv_cache_dtype": dtype, "before": before,
+            "after": {name: getattr(layer, name) for name in before},
+            "changed": any(abs(value - 1.0) > 1e-6 for value in before.values()),
+            "layer": getattr(layer, "layer_name", getattr(layer, "prefix", None))}
 
 
 def audit(model, role, config):
@@ -42,6 +69,18 @@ def audit(model, role, config):
 
 
 def install():
+    if os.environ.get("C10B_FIX_NONQUANT_KV_SCALES") == "1":
+        from vllm.model_executor.layers.quantization.compressed_tensors.compressed_tensors import CompressedTensorsKVCacheMethod
+        original_scales = CompressedTensorsKVCacheMethod.process_weights_after_loading
+        def process_scales(self, layer):
+            import torch
+            original_scales(self, layer)
+            with torch.no_grad():
+                row = reset_nonquantized_kv_scales(layer)
+            if row is not None:
+                KV_SCALE_FIX_RECEIPTS.append(row)
+                print("C10B_KV_SCALE_FIX " + json.dumps(row, sort_keys=True), flush=True)
+        CompressedTensorsKVCacheMethod.process_weights_after_loading = process_scales
     # 0.30's image selects V2 by default. Hook the common loader used by both
     # runner generations, rather than the legacy runner/proposer methods.
     from vllm.model_executor.model_loader.base_loader import BaseModelLoader
@@ -61,6 +100,8 @@ def install():
     original_initialize = Worker.initialize_from_config
     def initialize(self, kv_cache_config):
         result = original_initialize(self, kv_cache_config)
+        if os.environ.get("C10B_FIX_NONQUANT_KV_SCALES") == "1" and not any(r["changed"] for r in KV_SCALE_FIX_RECEIPTS):
+            raise RuntimeError("no non-unit BF16 cache scales were reset; skip an unverified patch benchmark")
         for i, group in enumerate(kv_cache_config.kv_cache_groups):
             spec = group.kv_cache_spec
             expected = os.environ.get("C10B_EXPECT_CACHE_DTYPE")

@@ -20,7 +20,9 @@ def main():
         except (OSError, UnicodeError, ValueError, IndexError):
             pass  # process may exit during this read-only inventory
     results = []
-    for name in ("a_tp4_n24_fp8", "c_tp4_n16_bf16", "c_true_bf16_tp4_n16", "best_tp4_n24_fp8_flashinfer"):
+    for name in ("a_tp4_n24_fp8", "c_tp4_n16_bf16", "c_true_bf16_tp4_n16", "best_tp4_n24_fp8_flashinfer",
+                 "c_bf16_scale_fix_tp4_n16",
+                 "flashinfer_mtp1_followup"):
         directory = ROOT / "runs" / name
         if not (directory / "status.json").exists():
             results.append({"name": name, "phase": "queued" if name in waiters else "not_launched",

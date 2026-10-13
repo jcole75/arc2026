@@ -26,9 +26,11 @@ def save(path, data):
     temporary.replace(path)
 
 
-def http(path, method="GET", timeout=20):
+def http(path, method="GET", timeout=20, body=None):
     request = urllib.request.Request(f"http://127.0.0.1:{PORT}" + path,
-                                     method=method, data=b"" if method == "POST" else None)
+                                     method=method,
+                                     data=json.dumps(body).encode() if body is not None else b"" if method == "POST" else None,
+                                     headers={"Content-Type": "application/json"} if body is not None else {})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
@@ -151,7 +153,12 @@ def run(cfg, minutes):
     argv = server_argv(cfg)
     env = clean_env(cfg)
     save(directory / "config.json", cfg)
-    save(directory / "server_command.json", {"argv": argv, "environment_changes": {k: env[k] for k in env if k.startswith(("ARC_", "VLLM_", "HF_", "TRANSFORMERS_"))}})
+    sources = (ROOT / "task_c10_remote_20261012.py", ROOT / "audit/task_c10b_vllm_audit_20261012.py",
+               ROOT / "task_c10b_probe_20261012.py", ROOT / "direct_arm.py")
+    save(directory / "server_command.json", {"argv": argv,
+         "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+                           for p in sources if p.exists()},
+         "environment_changes": {k: env[k] for k in env if k.startswith(("ARC_", "VLLM_", "HF_", "TRANSFORMERS_", "C10B_"))}})
     server = workload = None
     samples = []
     status = {"config": cfg, "started_unix": time.time(), "controller_pid": os.getpid(), "status": "starting"}
@@ -176,6 +183,16 @@ def run(cfg, minutes):
         if [x.get("id") for x in models.get("data", [])] != [MODEL]:
             raise RuntimeError("unexpected model identity")
         save(directory / "models.json", models)
+        if cfg.get("sanity_canary"):
+            body = {"model": MODEL, "messages": [{"role": "user", "content": "Return only the number 65, with no other text."}],
+                    "temperature": 0, "top_p": 1, "max_tokens": 64, "seed": 0,
+                    "chat_template_kwargs": {"enable_thinking": False}}
+            response = json.loads(http("/v1/chat/completions", "POST", timeout=120, body=body))
+            content = response["choices"][0]["message"].get("content") or ""
+            passed = content.strip() == "65"
+            save(directory / "sanity_canary.json", {"request": body, "response": response, "passed": passed})
+            if not passed:
+                raise RuntimeError("synthetic BF16 calibration canary failed; do not run ARC throughput window")
         if cfg.get("pre_probes"):
             from task_c10b_probe_20261012 import run_suite
             run_suite(cfg["pre_probes"], directory)
