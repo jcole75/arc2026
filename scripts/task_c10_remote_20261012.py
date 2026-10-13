@@ -163,6 +163,9 @@ def run(cfg, minutes):
         if [x.get("id") for x in models.get("data", [])] != [MODEL]:
             raise RuntimeError("unexpected model identity")
         save(directory / "models.json", models)
+        if cfg.get("pre_probes"):
+            from task_c10b_probe_20261012 import run_suite
+            run_suite(cfg["pre_probes"], directory)
         start = time.time()
         duration = int(minutes * 60)
         direct = [sys.executable, "-u", str(ROOT / "direct_arm.py"), "--challenges", str(ROOT / "challenges.json"),
@@ -172,9 +175,10 @@ def run(cfg, minutes):
                   "--template", str(ROOT / "arcprize_system_prompt.txt"), "--chain-tests", "--context-tokens", "262144",
                   "--deadline-seconds", str(duration), "--hard-deadline-seconds", str(duration), "--save-traces"]
         save(directory / "workload_command.json", {"argv": direct})
-        with (directory / "direct.log").open("w") as log:
-            workload = subprocess.Popen(direct, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
-        status.update(ready_unix=start, deadline_unix=start + duration, status="running", workload_pid=workload.pid)
+        if duration > 0:
+            with (directory / "direct.log").open("w") as log:
+                workload = subprocess.Popen(direct, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        status.update(ready_unix=start, deadline_unix=start + duration, status="running", workload_pid=workload.pid if workload else None)
         save(directory / "status.json", status)
         while time.time() < start + duration:
             if server.poll() is not None:
@@ -197,6 +201,11 @@ def run(cfg, minutes):
             time.sleep(min(15, max(0, start + duration - time.time())))
         status.update(status="completed_bounded_window", finished_unix=time.time())
         save(directory / "summary.json", summarize(samples, start, time.time()))
+        terminate(workload)
+        workload = None
+        if cfg.get("post_probes"):
+            from task_c10b_probe_20261012 import run_suite
+            run_suite(cfg["post_probes"], directory)
     except BaseException as exc:
         status.update(status="error", error=f"{type(exc).__name__}: {exc}", finished_unix=time.time())
         raise
