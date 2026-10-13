@@ -370,3 +370,4 @@ L4 confirmation is part of C10b.
   ship BF16 KV, so it doesn't affect entries; patch recorded in the report.
 - Coverage at 486 tok/s for 11.3 h: ~83% of outputs at the 100k cap (Codex projection).
 C12 builds the 27B-only + prompt-order notebook with FlashInfer at 24 streams for the 10-14 UTC-day entry.
+- 01:55 CT: C12 built notebooks/arc2026-27b-only-promptorder-n24-flashinfer-v030-20261013.ipynb (diff vs the prompt-order notebook = attention settings + run_id; 180 tests). Canary pushed (work/submission_watch/canary_submit_flashinfer_20261013.sh, unit arc2-ficanary-*); if GO it auto-submits at 19:05 CT as the 10-14 UTC-day entry. Stop that unit before 19:00 CT if the pending 10-12/10-13 scores favour the NVARC variant.
