@@ -53,6 +53,15 @@ def run_suite(specs, parent):
     template = (c10.ROOT / "arcprize_system_prompt.txt").read_text()
     tasks = sorted(challenges, key=lambda x: (len(json.dumps(challenges[x])), x))
     pad = tokenizer.encode(" Archived reasoning record: input pattern 1 2 3 4 5 6 7 8 9.\n", add_special_tokens=False)
+    # A post-benchmark probe must not overlap requests whose client just exited.
+    idle_by = time.time() + 30
+    while True:
+        metrics = c10.parse_metrics(c10.http("/metrics").decode())["counters_and_counts"]
+        if metrics.get("vllm:num_requests_running", 0) == 0 and metrics.get("vllm:num_requests_waiting", 0) == 0:
+            break
+        if time.time() >= idle_by:
+            raise RuntimeError("server still has requests from the preceding workload")
+        time.sleep(1)
     summaries = []
     for spec in specs:
         directory = parent / "probes" / spec["name"]

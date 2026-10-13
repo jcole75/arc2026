@@ -1,5 +1,4 @@
 """Load-time diagnostics only: no change to forward, quantization, or weights."""
-from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -59,28 +58,45 @@ def install():
         return model
     BaseModelLoader.load_model = load
     if os.environ.get("C10B_NATIVE_TIMING") == "1":
-        # Collect V2's own CUDA-event forward/drafter timings only while the
-        # explicitly requested profiler is active. No decode wrapper is added.
+        # Install a drafter range and CUDA events only while profiling. The
+        # built-in V2 StepTimingCollector measures its dummy calibration path,
+        # so enabling that collector alone yields no live step samples.
         from vllm.v1.worker.gpu_worker import Worker
         original_profile = Worker.profile
         def profile(self, is_start=True, profile_prefix=None):
             if is_start:
                 result = original_profile(self, is_start, profile_prefix)
-                collector = getattr(self.model_runner, "step_timing", None)
-                if collector is not None:
-                    context = collector.collect()
-                    samples = context.__enter__()
-                    self._c10b_timing = (context, samples, time.time())
+                speculator = getattr(self.model_runner, "speculator", None)
+                if speculator is not None:
+                    import torch
+                    original_propose = speculator.propose
+                    samples = []
+                    def propose(*args, **kwargs):
+                        begin = torch.cuda.Event(enable_timing=True)
+                        end = torch.cuda.Event(enable_timing=True)
+                        begin.record()
+                        cpu_start = time.perf_counter()
+                        with torch.profiler.record_function("C10B_MTP_DRAFTER"):
+                            value = original_propose(*args, **kwargs)
+                        end.record()
+                        samples.append((begin, end, (time.perf_counter() - cpu_start) * 1000))
+                        return value
+                    speculator.propose = propose
+                    self._c10b_timing = (speculator, original_propose, samples, time.time())
                 return result
             timing = getattr(self, "_c10b_timing", None)
             if timing is not None:
-                context, samples, started = timing
-                context.__exit__(None, None, None)
+                speculator, original_propose, samples, started = timing
+                speculator.propose = original_propose
+                if samples:
+                    samples[-1][1].synchronize()
                 directory = Path(self.profiler_config.torch_profiler_dir)
                 directory.mkdir(parents=True, exist_ok=True)
                 (directory / f"native_timing_rank{self.rank}.json").write_text(json.dumps({
                     "rank": self.rank, "started_unix": started, "finished_unix": time.time(),
-                    "samples": [asdict(sample) for sample in samples]}, indent=2) + "\n")
+                    "method": "explicit MTP propose range; CUDA elapsed includes queued work and host launch gaps within that range",
+                    "samples": [{"drafter_ms": begin.elapsed_time(end), "cpu_launch_ms": cpu_ms}
+                                for begin, end, cpu_ms in samples]}, indent=2) + "\n")
                 self._c10b_timing = None
             return original_profile(self, is_start, profile_prefix)
         Worker.profile = profile
