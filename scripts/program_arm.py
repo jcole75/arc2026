@@ -595,8 +595,10 @@ class ProgramArm:
                     else:
                         heldout_failure = verification["visible_train_pass"] and verification["heldout_pass"] is False
                         can_repair = (
-                            not heldout_repair_used if heldout_failure else visible_repairs < self.args.feedback_rounds
-                        ) and round_index < self.args.feedback_rounds + 1
+                            not heldout_repair_used
+                            and (heldout_failure or visible_repairs < self.args.feedback_rounds)
+                            and round_index < self.args.feedback_rounds + 1
+                        )
                         if can_repair:
                             if heldout_failure:
                                 heldout_revealed, heldout_repair_used = True, True
@@ -782,6 +784,8 @@ def main(argv=None):  # noqa: PLR0912
     if args.mode == "direct_then_program":
         path = Path(__file__).with_name("program_arm_variants.py")
         manifest["files"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if args.targets:
+        manifest["files"][args.targets] = hashlib.sha256(Path(args.targets).read_bytes()).hexdigest()
     (out / "run_manifest.json").write_text(json.dumps(manifest, indent=2))
     arm = ProgramArm(args, challenges, template)
     arm.submission = {

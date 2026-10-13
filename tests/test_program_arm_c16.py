@@ -138,6 +138,12 @@ def test_v1_stops_after_one_failed_heldout_repair(tmp_path):
     assert len(requests) == 2 and records[-1]["complete"] and not records[-1]["verified"]
 
 
+def test_v1_does_not_repair_again_if_heldout_repair_breaks_visible_pairs(tmp_path):
+    with mock_server([response(), response(WRONG)]) as (url, requests):
+        _, records = run_cli(tmp_path, url, HELDOUT_TASK, ("--mode", "heldout_pair"))
+    assert len(requests) == 2 and records[-1]["complete"] and records[-1]["stop_reason"] == "feedback_round_limit"
+
+
 def test_v1_chain_does_not_count_revealed_pair_as_blind(tmp_path):
     task = copy.deepcopy(HELDOUT_TASK)
     task["test"].append({"input": [[4]]})
