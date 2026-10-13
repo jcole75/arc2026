@@ -327,3 +327,8 @@ output (no spare time; my "time left over" guess was wrong). Our own 10-04 note:
 Codex C9 (docs/plans/codex_task_C9.md) adds --no-nvarc to build_notebook.py and builds a 27B-only n24 fp8 tier
 notebook; ARC-2 session runs the canary and submits it as the 10-13 UTC-day entry. Research agent on what the
 climbers changed is running.
+- 19:45 CT, user: run the 27B alone and keep tuning it; the question is whether it is fast enough to get through
+  the whole test set (ARCsmith harness is better but slower). Coverage sim (eval120 arm (e), smallest-first, hidden
+  ≈ 2× eval120): one 100k-capped pass needs ~24M tokens; 27B-only 11.3 h reaches ~68% of outputs at 370 tok/s, ~81% at
+  450, ~95% at 550; an 80k cap beats 100k when budget-limited. C10 (docs/plans/codex_task_C10.md) rents one vast 4×L4
+  (~$9 credit, ≤7.5 h) to measure real tok/s for n24 fp8 / n32 fp8 / n16 bf16 / custom all-reduce / batched tokens.
