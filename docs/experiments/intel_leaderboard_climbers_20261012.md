@@ -43,3 +43,22 @@ dmitriigluzdov/fine-tuning-nvarc-on-342k-synthetic-arc-tasks; github kschweig/tr
 - Trackers: arc.markbarney.net/news (daily wire) and /api/kaggle/arc-prize-2026-arc-agi-2/board; arc3.huikang.dev.
 - Serving: HF Qwen3.8-27B discussion #160 (SGLang EAGLE 3 steps / 4 draft, fp8 KV, replay-SSM spec) is single
   RTX PRO 6000 bf16, 77–80 tok/s single stream: not transferable to L4.
+
+## 2026-10-13 Kaggle deep read (agent 3): what the 58–65 teams actually run (public artifacts)
+1. **Richard Csaky (58.33 in 2 entries):** Flash-Next MoE with ARC-calibrated, pruned (448/512 experts per layer),
+   requantized routed experts as public "expert overlay" datasets (`richardcsaky/arc-expert-gptq-arc-v1`, 68 GB, and
+   `arc-expert-int3-g16-v1`) over keithtyser's Flash-Next NVFP4 base; vLLM loader/model patches in his ARC-3 notebook
+   (`richardcsaky/arc-agi-3-milestone-2-submission`); flags: modelopt_fp4, moe-backend marlin, int4_per_token_head KV,
+   max-num-seqs 35, ~830 tok/s aggregate (RTX PRO 6000). GPTQ/int3 Marlin experts are the L4-compatible path. This
+   contradicts our Flash-Next closure (fit): pruned int3 experts ≈ 40 GB + ~7 GB attention ≈ 12 GB per L4.
+2. **ARC Raiders (65.14) = keithtyser (chiefkeith) + NT + Cho Royou:** Duck/TAAF (Tufa's REPL harness) on Qwen3.8-27B
+   FP8; public ARC-3 notebooks `keithtyser/duck-qwen3-8-27b-fp8`, wheels `taaf-duck-qwen38-serving-v1`. Cho Royou:
+   "27B is enough; what we might need later is RL finetuning."
+3. **Majkel1337 (62.08):** SFT+RL on Qwen3.8-27B "works well although scores grow slowly"; Flash-Next QLoRA unstable.
+4. **Domdolus Tolus (65.14):** unspecified vLLM library fix for L4 generation speed.
+5. **Yi-Chia Chen (77):** per Tong Hui Kang, a much better fine-tuned model (tokenizer transplant, full-vocab +
+   on-policy distillation, GPTQ W4A8 + DFlash draft, from her AIMO work).
+6. Public agent template `madarshbb/arc-qwen-3-8-27b-agent` (15.69, direct mode): duck-style REPL with verified-program
+   voting, but thinking_token_budget 40,960 and max_tokens 49,152 — capped, which explains the low score.
+Reading: the 60+ tier = Qwen3.8 (27B FP8 or pruned Flash-Next) + a code-executing harness with verification + fast
+serving; some add SFT/RL. No evidence of NVARC+27B ensembling among climbers.
