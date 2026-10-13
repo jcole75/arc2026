@@ -66,7 +66,7 @@ def simulate(task_ids, challenges, arm, predictions, raw, policy, budget,
         raise ValueError('positive budget, streams, seconds, and token scale required')
     if chain_mode not in ('frozen', 'fresh', 'drop'):
         raise ValueError('invalid chain mode')
-    sizes = {task: len(__import__('json').dumps(challenges[task])) for task in set(task_ids)}
+    sizes = {task: raw[task, 0].get('task_chars', raw[task, 0]['prompt_tokens']) for task in set(task_ids)}
     speed = budget / seconds / streams
     end_time = seconds - 60.
     start_end = seconds - launch_reserve
@@ -120,6 +120,8 @@ def simulate(task_ids, challenges, arm, predictions, raw, policy, budget,
         is_cap = natural > cap or response.finish == 'length'
         # A parsed prefix at native length can still be banked if saved by the client.
         eligible = natural <= cap and response.finish == 'stop' and grid is not None
+        if kind == 'first' and chain_mode != 'frozen' and job in divergent and response.chain_step:
+            eligible = False  # original SG replay is not paired with a changed fresh history
         serial += 1
         active[serial] = (now, cost)
         heapq.heappush(queue, (now + cost / speed, serial, job, index, kind, cost, grid, eligible, is_cap,
@@ -218,7 +220,8 @@ def score(task_ids, challenges, solutions, result):
     macro, output, complete = 0., 0, 0
     for job, task in enumerate(task_ids):
         count = len(challenges[task]['test'])
-        solved = sum(frozen_grid(solutions[task][j]) in result['bank'].get((job, j), [])[:2]
+        solved = sum((solutions[task][j] if isinstance(solutions[task][j], tuple)
+                      else frozen_grid(solutions[task][j])) in result['bank'].get((job, j), [])[:2]
                      for j in range(count))
         macro += solved / count
         output += solved

@@ -7,6 +7,8 @@ defaults to NVARC first; --slot2 follow_up_first reproduces the historical base.
 the 10-11 nvslot2 candidate. Every build checks syntax, file hashes and primary settings.
 --dry-run prints the same check and SETTINGS diff without writing a notebook.
 --no-nvarc builds a direct-only notebook with an early complete zero-grid fallback.
+--task-order prompt_tokens orders whole task chains by the sum of their fresh
+prompt token counts; --direct-max-tokens changes only the hidden first-turn cap.
 """
 
 from __future__ import annotations
@@ -76,6 +78,8 @@ class Options:
     batched_tokens: int = 8192
     slot2: str = "nvarc_first"
     no_nvarc: bool = False
+    task_order: str = "smallest"
+    direct_max_tokens: int | None = None
 
     def validate(self) -> None:
         if type(self.no_nvarc) is not bool:
@@ -90,6 +94,13 @@ class Options:
             raise ValueError("follow_up must be second_guess, verify_alt or low")
         if self.slot2 not in {"follow_up_first", "nvarc_first"}:
             raise ValueError("slot2 must be follow_up_first or nvarc_first")
+        if self.task_order not in {"smallest", "prompt_tokens"}:
+            raise ValueError("task_order must be smallest or prompt_tokens")
+        if self.task_order != "smallest" and not self.no_nvarc:
+            raise ValueError("prompt_tokens ordering is validated only with --no-nvarc")
+        if self.direct_max_tokens is not None and (type(self.direct_max_tokens) is not int
+                or not 49152 <= self.direct_max_tokens <= 245760):
+            raise ValueError("direct_max_tokens must be an integer from 49152 to 245760")
 
 
 def source(cell: dict) -> str:
@@ -378,6 +389,54 @@ def _follow_up_source(notebook: dict) -> None:
     set_source(cell, header + "\n" + _replace_node(body, function, new))
 
 
+def _prompt_order_source(notebook: dict) -> None:
+    """Patch only the dispatch key; keep atomic task chains and the complete fallback."""
+    cell = _one_cell(notebook, lambda s: s.startswith("%%writefile ")
+                     and s.split("\n", 1)[0].endswith("/scripts/direct_arm.py"))
+    header, body = source(cell).split("\n", 1)
+    helper = '''def task_prompt_tokens(template, task, tokenizer):
+    """Cheap pre-request cost: fresh prompt tokens summed over all test inputs.
+
+    The fixed 52-token chat wrapper matches the saved xhigh eval120 receipts.
+    Only training pairs and test inputs enter build_prompt; no test outputs.
+    This cost proxy intentionally does not inspect generated chain histories.
+    """
+    return sum(len(tokenizer.encode(build_prompt(template, task, j)).ids) + 52
+               for j in range(len(task["test"])))
+
+
+'''
+    body = _replace_once(body, "def main():", helper + "def main():")
+    anchor = '    ap.add_argument("--max-tokens", type=int, default=65536)'
+    body = _replace_once(body, anchor, anchor +
+        '\n    ap.add_argument("--task-order", choices=["smallest", "prompt_tokens"], default="smallest")'
+        '\n    ap.add_argument("--prompt-tokenizer", help="local tokenizer.json; required for prompt_tokens ordering")')
+    anchor = '    jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], len(json.dumps(ch[x[0]]))))'
+    body = _replace_once(body, anchor,
+        '    if args.task_order == "prompt_tokens":\n'
+        '        if not args.prompt_tokenizer:\n'
+        '            ap.error("--task-order prompt_tokens requires a local --prompt-tokenizer")\n'
+        '        from tokenizers import Tokenizer\n'
+        '        tokenizer = Tokenizer.from_file(args.prompt_tokenizer)\n'
+        '        costs = {t: task_prompt_tokens(template, ch[t], tokenizer) for t in {p[0] for p in pairs}}\n'
+        '        jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], costs[x[0]], x[0]))\n'
+        '    else:\n    ' + anchor)
+    set_source(cell, header + "\n" + body)
+    runtime_cell = _one_cell(notebook, lambda s: s.startswith("# Run the configured ARC solver"))
+    runtime = source(runtime_cell)
+    anchor = '    env["PYTHONUNBUFFERED"] = "1"\n    started = now()\n    deadline = min(STARTED + MAX_SECONDS - ARCHIVE_RESERVE, started + budget)'
+    runtime = _replace_once(runtime, anchor,
+        '    env["PYTHONUNBUFFERED"] = "1"\n'
+        '    # tokenizers comes from the already validated offline wheelhouse.\n'
+        '    env["PYTHONPATH"] = str(STATE["wheelhouse"]["site"]) + os.pathsep + env.get("PYTHONPATH", "")\n'
+        '    started = now()\n    deadline = min(STARTED + MAX_SECONDS - ARCHIVE_RESERVE, started + budget)')
+    anchor = '        *(["--second-guess"] if SETTINGS.get("direct_second_guess") else []),\n'
+    runtime = _replace_once(runtime, anchor, anchor +
+        '        "--task-order", SETTINGS["direct_task_order"],\n'
+        '        "--prompt-tokenizer", str(Path(STATE["model"]["root"]) / "tokenizer.json"),\n')
+    set_source(runtime_cell, runtime)
+
+
 def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     options.validate()
     base = load_base()
@@ -437,6 +496,12 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         run_id += "_preload"
     if options.batched_tokens != 8192:
         run_id += f"_bt{options.batched_tokens}"
+    if options.direct_max_tokens is not None:
+        settings["direct_max_tokens"] = options.direct_max_tokens
+        run_id += f"_cap{options.direct_max_tokens}"
+    if options.task_order != "smallest":
+        settings["direct_task_order"] = options.task_order
+        run_id += "_prompttokens"
     if options.slot2 == "nvarc_first" and not options.no_nvarc:
         runtime = _replace_once(runtime,
                                 '    """Fill plan-empty slots, replace admitted attempt-2 slots; every other NVARC slot stays identical."""',
@@ -460,6 +525,8 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     set_source(runtime_cell, runtime)
     if options.no_nvarc:
         direct_only.convert(notebook, source, set_source, literal, _set_literal)
+    if options.task_order == "prompt_tokens":
+        _prompt_order_source(notebook)
     regenerate_guards(notebook)
     report = check_notebook(notebook, base)
     report.update(base=str(BASE.relative_to(ROOT)), base_sha256=BASE_SHA256, options=asdict(options))
@@ -472,6 +539,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tier", type=float, default=0, metavar="GB", help="host KV offload in GB; 0 disables it")
     parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with Triton attention for main model and MTP drafter")
     parser.add_argument("--no-nvarc", action="store_true", help="skip all NVARC setup/training/inference; use 27B first and distinct follow-up slots")
+    parser.add_argument("--task-order", choices=["smallest", "prompt_tokens"], default="smallest",
+                        help="27B-only task-chain order; prompt_tokens uses local tokenizer metadata and all test inputs")
+    parser.add_argument("--direct-max-tokens", type=int,
+                        help="hidden primary output cap (49152..245760); default preserves the frozen 102400 cap")
     parser.add_argument("--follow-up", choices=["second_guess", "verify_alt", "low"], default="second_guess",
                         help="low lowers only the follow-up effort; first answers retain xhigh")
     parser.add_argument("--slot2", choices=["follow_up_first", "nvarc_first"], default="nvarc_first",

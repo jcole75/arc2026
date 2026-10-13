@@ -45,8 +45,16 @@ def policy_registry():
 
 
 def draw_tasks(task_ids, replicates, count=240, seed=20261012):
+    """Bootstrap source tasks, then replicate each twice for the 2x proxy.
+
+    A 240-iid-donor predictive spread would treat the empirical 120-task
+    distribution as known. Doubling a 120-donor cluster bootstrap instead
+    estimates uncertainty in the public-proxy projection from source tasks.
+    """
+    if count % 2:
+        raise ValueError('the 2x source-task bootstrap needs an even count')
     rng = np.random.default_rng(seed)
-    return [rng.choice(sorted(task_ids), count, replace=True).tolist() for _ in range(replicates)]
+    return [rng.choice(sorted(task_ids), count // 2, replace=True).tolist() * 2 for _ in range(replicates)]
 
 
 def replay(tasks, ch, sol, arm, preds, raw, policy, budget, followups, second, fresh, **kwargs):
@@ -56,9 +64,11 @@ def replay(tasks, ch, sol, arm, preds, raw, policy, budget, followups, second, f
 
 def evaluate(draws, ch, sol, arm, preds, raw, policies, budgets, followups, second, fresh, **kwargs):
     results, raw_values = [], {}
+    # Score-only cache; never passed to the scheduler or predictors as a feature.
+    frozen_sol = {task: [frozen_grid(grid) for grid in grids] for task, grids in sol.items()}
     for budget in budgets:
         for policy in policies:
-            values = [replay(tasks, ch, sol, arm, preds, raw, policy, budget,
+            values = [replay(tasks, ch, frozen_sol, arm, preds, raw, policy, budget,
                              followups[index % len(followups)] if followups else None,
                              second[index % len(second)] if isinstance(second, list) else second,
                              fresh, **kwargs) for index, tasks in enumerate(draws)]
@@ -173,7 +183,7 @@ def write_json(path, payload):
 def write_tables(out, analysis):
     fmt = lambda r, k='task_equivalent_solves': f"{r[k]['mean']:.2f} ({r[k]['lo']:.2f}–{r[k]['hi']:.2f})"
     lines = ['## Machine-generated C11 replay tables', '',
-             'Intervals are conditional task-bootstrap 2.5th–97.5th percentiles; they are not hidden-score confidence intervals.', '',
+             'Intervals are source-task cluster-bootstrap 2.5th–97.5th percentiles, conditional on saved generations and fits; they are not hidden-score confidence intervals.', '',
              '| Primary arm | Cap | 120-task tokens | Correct outputs | Task-equivalent solves | Missing usage |',
              '|---|---:|---:|---:|---:|---:|']
     for arm, rows in analysis['full_passes'].items():
@@ -300,6 +310,7 @@ def main():
     analysis = {'arguments': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
                 'central_budgets': budgets, 'task_count': len(ch), 'output_count': len(keys),
                 'proxy_tasks': 240, 'proxy_expected_outputs': len(keys) * 2,
+                'bootstrap_scheme': '120 source-task donors with replacement, each copied twice; nested folds use 20 donors copied twice',
                 'feature_names': FEATURE_NAMES, 'outer_folds': groups, 'policies': [asdict(p) for p in policies],
                 'screen': screen, 'finalists': finalists, 'paired_deltas': delta, 'scan': scan,
                 'winners': winners, 'nested': nested, 'sensitivity': sensitivity,

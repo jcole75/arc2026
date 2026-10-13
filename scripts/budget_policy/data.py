@@ -93,6 +93,7 @@ def features(challenges, template, tokenizer):
             keys.append(key)
             values.append(vector)
             raw[key] = dict(zip(FEATURE_NAMES, vector))
+            raw[key]['task_chars'] = len(json.dumps(clean))
     return keys, np.log1p(np.array(values, dtype=float)), raw
 
 

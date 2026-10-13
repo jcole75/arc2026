@@ -17,6 +17,7 @@ DIRECT_SETTING_KEYS = (
     "direct_stream_tokens_per_second", "direct_min_useful_tokens", "direct_slot_policy",
     "direct_chain_tests", "direct_second_guess",
     "server_env", "direct_follow_up", "preload_weights",
+    "direct_task_order",
 )
 DIRECT_FILES = {"scripts/direct_arm.py", "scripts/arcprize_system_prompt.txt"}
 

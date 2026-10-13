@@ -91,3 +91,12 @@ def test_fold_assignment_is_task_level_complete_reproducible():
     assert sorted(sum(folds, [])) == sorted(tasks)
     assert len(set(sum(folds, []))) == 120
     assert folds == fold_tasks(tasks)
+
+
+def test_bootstrap_clusters_both_virtual_copies_of_each_source_task():
+    from collections import Counter
+    from scripts.budget_policy.run import draw_tasks
+    draws = draw_tasks(['a', 'b', 'c'], 5, count=40)
+    assert all(len(draw) == 40 for draw in draws)
+    assert all(count % 2 == 0 for draw in draws for count in Counter(draw).values())
+    assert draws == draw_tasks(['a', 'b', 'c'], 5, count=40)
