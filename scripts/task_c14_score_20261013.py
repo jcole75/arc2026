@@ -293,6 +293,8 @@ def analyze(root):
             else:
                 b['reproduction_status']='failure not reproduced within completed workload/clock'
     if (root/'STOP_QUESTION.json').exists():result['stop_question']=json.loads((root/'STOP_QUESTION.json').read_text())
+    if (root/'state/billing_settlement_status.json').exists():
+        result['billing_settlement_status']=json.loads((root/'state/billing_settlement_status.json').read_text())
     account=root/'state/closeout.json'
     if account.exists():result['cost_closeout']=json.loads(account.read_text())
     finished=root/'state/finished.json'
@@ -379,6 +381,8 @@ def render_report(report,result):
     if result.get('destruction'):text.append('Verified cleanup receipt: `'+json.dumps(result['destruction'],sort_keys=True)+'`.\n')
     if result.get('stop_question'):
         text.append('Question recorded under the >1 GPU-hour uncertainty rule: **'+result['stop_question']['question']+'** '+result['stop_question']['cost_decision']+'\n')
+    if result.get('billing_settlement_status'):
+        text.append('Billing settlement observation: `'+json.dumps(result['billing_settlement_status'],sort_keys=True)+'`. This is an observed stability receipt, not a guarantee against later provider adjustments.\n')
     if result.get('cost_closeout'):text.append('Provider/account cost receipt: `'+json.dumps(result['cost_closeout'],sort_keys=True)+'`. Parent billing rows are counted once; account debit includes delayed settlement. No credit was added.\n')
     text += ['The rented host is a controlled L4 reproduction environment. Its results do not establish Kaggle hidden-run progress, crash signatures or accuracy. An unforced B failure is local failure evidence; its connection to the hidden run remains unverified. A stable bounded B is a failure not reproduced within that clock; an external alarm stop is inconclusive. The auto-KV entry was not run by C14.\n',
              'Raw metrics, commands, timestamps, server logs, all completed traces, transfer hashes, cap-accounted scores and bootstrap results are under `/media/jcole75/8T/arc2026-runs/task_c14_20261013/`. Exact server/client argv are in the per-arm `server_command.json` and `pass_*/workload_command.json`; budget/SSH journal and billing receipts are under `state/`.\n',

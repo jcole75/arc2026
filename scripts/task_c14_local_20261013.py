@@ -150,9 +150,21 @@ def finalize(token, reason):
     r=subprocess.run(cmd,capture_output=True,text=True,timeout=600)
     (ROOT/'grading.log').write_text(r.stdout+r.stderr)
     if r.returncode:raise RuntimeError(f'host grading failed ({r.returncode})')
-    for _ in range(12):
+    settlement_started=time.time()
+    stable_tail=0
+    previous_cost=None
+    for _ in range(48):
         time.sleep(15)
-        settle(token)
+        observed=settle(token)
+        current_cost=(observed['account_credit_after'],observed['parent_charge_total_rounded'])
+        stable_tail=stable_tail+1 if current_cost==previous_cost else 0
+        previous_cost=current_cost
+        if time.time()-settlement_started>=480 and stable_tail>=3:
+            break
+    api.save(ROOT/'state/billing_settlement_status.json',{
+        'at_utc':api.stamp(),'observed_seconds':time.time()-settlement_started,
+        'stable_tail_samples':stable_tail,
+        'status':'stable_after_at_least_8_minutes' if stable_tail>=3 else 'settlement_not_confirmed_within_bounded_observation'})
     # Refresh cost after provider billing settlement, then commit only C14 report.
     r=subprocess.run(cmd,capture_output=True,text=True,timeout=600)
     (ROOT/'grading_settled.log').write_text(r.stdout+r.stderr)
