@@ -14,7 +14,7 @@ until [ "$(stat -c %s $L/adapter_model.safetensors)" = 435280496 ]; do sleep 20;
 until ! nvidia-smi --query-compute-apps=pid --format=csv,noheader | grep -q "[0-9]"; do sleep 60; done
 claimed && exit 0
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
-HARD=$(TZ=America/Chicago date -d "today $STOPHM" +%s)
+HARD=$(TZ=America/Chicago date -d "$( [ "${STOPHM#*:}" != "$STOPHM" ] && [ "${STOPHM% *}" = "$STOPHM" ] && echo "today $STOPHM" || echo "$STOPHM")" +%s)
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (null LoRA serving test, preemptible, hard stop $STOPHM CT; container memhole)" >> $SCHED
 sudo -n docker rm -f memhole >/dev/null 2>&1
 sudo -n docker run -d --name memhole --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 -e ARC_RSWA_HEAD=0 \

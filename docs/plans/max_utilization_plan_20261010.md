@@ -345,3 +345,15 @@ climbers changed is running.
   22M. With chain-tests one pass over 2× eval120 needs ~18.8M tokens, close to what 27B-only gets at ~450 tok/s.
   Built notebooks/arc2026-27b-only-promptorder-n24-fp8kv-tier-v030-20261013.ipynb (--task-order prompt_tokens);
   canary-only push running. Candidate for the 10-14 UTC-day entry if the 27B-only entry scores ≥ the NVARC entry.
+
+### 2026-10-12 23:35 CT — MTP draft-length sweep (GH200, 24 streams, eval120 xhigh chain, 31-min steady-state window)
+| draft tokens | gen tok/s | accept rate | accepted per draft by position | preemptions in window |
+|---|---|---|---|---|
+| 1 | 702 | 0.773 | 0.77 | 99 |
+| 2 (shipped) | **773** | 0.665 | 0.76 / 0.57 | 135 |
+| 3 | 640 | 0.557 | 0.74 / 0.54 / 0.40 | 364 |
+The second draft position is accepted 57% of the time (75% conditional on the first), so vllm#52688's "only MTP layer 0
+reused" does not cripple MTP-2 here; keep MTP-2. MTP-3 loses, partly to KV pressure (more preemptions). GH200 numbers;
+L4 confirmation is part of C10b.
+- Bug found: the null-LoRA resume at 21:15 passed hard stop "17:30", resolved to today 17:30 (already past), and quit
+  after 2 min. Fixed the date handling; the 51 remaining outputs are queued as q05 behind q10 (q10 started 23:32, ~6 h).
