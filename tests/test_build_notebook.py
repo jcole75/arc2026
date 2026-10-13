@@ -326,8 +326,9 @@ def server_scope(notebook, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("batched_tokens", [2048, 4096])
-def test_actual_fp8_server_command_and_mtp_environment(batched_tokens, tmp_path, monkeypatch):
-    notebook, _ = builder.build_notebook(builder.Options(streams=16, tier=32, fp8_kv=True, batched_tokens=batched_tokens))
+@pytest.mark.parametrize("no_nvarc", [False, True])
+def test_actual_fp8_server_command_and_mtp_environment(batched_tokens, no_nvarc, tmp_path, monkeypatch):
+    notebook, _ = builder.build_notebook(builder.Options(streams=16, tier=32, fp8_kv=True, batched_tokens=batched_tokens, no_nvarc=no_nvarc))
     scope, model, _, _, launches = server_scope(notebook, tmp_path, monkeypatch)
     scope["start_server"](model, tmp_path / "site", {}, 1000)
     argv, kwargs = launches[0]

@@ -6,6 +6,7 @@ defaults to NVARC first; --slot2 follow_up_first reproduces the historical base.
 --streams 16 --tier 32 --nvarc-seconds-per-key 180 --slot2 nvarc_first reproduces
 the 10-11 nvslot2 candidate. Every build checks syntax, file hashes and primary settings.
 --dry-run prints the same check and SETTINGS diff without writing a notebook.
+--no-nvarc builds a direct-only notebook with an early complete zero-grid fallback.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ import json
 import math
 from pathlib import Path
 import shlex
+
+import notebook_27b_only as direct_only
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,8 +75,11 @@ class Options:
     preload_weights: bool = False
     batched_tokens: int = 8192
     slot2: str = "nvarc_first"
+    no_nvarc: bool = False
 
     def validate(self) -> None:
+        if type(self.no_nvarc) is not bool:
+            raise ValueError("no_nvarc must be a boolean")
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
@@ -255,6 +261,11 @@ def resolved_primary_settings(notebook: dict) -> dict:
     return _static_value(_assignment(notebook, "resolved_primary_settings")[1], values)
 
 
+def resolved_direct_settings(notebook: dict) -> dict:
+    settings = literal(notebook, "SETTINGS")
+    return {key: settings[key] for key in direct_only.DIRECT_SETTING_KEYS if key in settings}
+
+
 def regenerate_guards(notebook: dict) -> None:
     runtime, inline = inline_files(notebook)
     previous = literal(notebook, "INLINE_SOURCE_SHA256")
@@ -270,7 +281,10 @@ def regenerate_guards(notebook: dict) -> None:
         # Preserve the historic order of the two IPython newline variants.
         updated[name] = old_hashes if set(old_hashes) == set(computed) else computed
     _set_literal(notebook, "expected_runtime_hashes", updated)
-    _set_literal(notebook, "expected_primary_settings", resolved_primary_settings(notebook))
+    if literal(notebook, "SETTINGS").get("no_nvarc") is True:
+        _set_literal(notebook, "expected_direct_settings", resolved_direct_settings(notebook))
+    else:
+        _set_literal(notebook, "expected_primary_settings", resolved_primary_settings(notebook))
 
 
 def check_notebook(notebook: dict, base: dict | None = None) -> dict:
@@ -304,14 +318,22 @@ def check_notebook(notebook: dict, base: dict | None = None) -> dict:
     for name, payload in runtime.items():
         if set(accepted[name]) != set(_runtime_hashes(payload)) or len(accepted[name]) != len(set(accepted[name])):
             raise ValueError(f"runtime source hash mismatch: {name}")
-    primary = resolved_primary_settings(notebook)
-    if literal(notebook, "expected_primary_settings") != primary:
-        raise ValueError("expected_primary_settings differs from inline settings.py")
+    no_nvarc = literal(notebook, "SETTINGS").get("no_nvarc") is True
+    if no_nvarc:
+        primary = resolved_direct_settings(notebook)
+        if literal(notebook, "expected_direct_settings") != primary:
+            raise ValueError("expected_direct_settings differs from direct SETTINGS")
+        direct_only.check_contract(notebook, source, runtime, inline)
+    else:
+        primary = resolved_primary_settings(notebook)
+        if literal(notebook, "expected_primary_settings") != primary:
+            raise ValueError("expected_primary_settings differs from inline settings.py")
     report = {
         "sha256": sha256(notebook_bytes(notebook)), "bytes": len(notebook_bytes(notebook)),
         "code_cells_checked": checked, "python_cells_parsed": python_parsed,
         "non_python_payloads": non_python, "runtime_files_verified": len(runtime),
-        "inline_files_verified": len(inline), "primary_settings_verified": primary,
+        "inline_files_verified": len(inline),
+        ("direct_settings_verified" if no_nvarc else "primary_settings_verified"): primary,
     }
     if base is not None:
         before, after = literal(base, "SETTINGS"), literal(notebook, "SETTINGS")
@@ -366,7 +388,7 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     run_id = settings["run_id"]
     primary_cell = _one_cell(notebook, lambda s: s.startswith("%%writefile settings.py\n"))
     primary_text = source(primary_cell)
-    if options.nvarc_seconds_per_key != 1200:
+    if options.nvarc_seconds_per_key != 1200 and not options.no_nvarc:
         annotation = ("  # long-27B: NVARC fast pass (10-04 fast-pass knobs)"
                       if options.nvarc_seconds_per_key == 180 else "  # notebook builder: per-key time cap")
         primary_text = _replace_once(primary_text, "MAX_SECONDS_PER_KEY = 1200",
@@ -415,7 +437,7 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         run_id += "_preload"
     if options.batched_tokens != 8192:
         run_id += f"_bt{options.batched_tokens}"
-    if options.slot2 == "nvarc_first":
+    if options.slot2 == "nvarc_first" and not options.no_nvarc:
         runtime = _replace_once(runtime,
                                 '    """Fill plan-empty slots, replace admitted attempt-2 slots; every other NVARC slot stays identical."""',
                                 '    """Take two distinct valid grids in [27B first, NVARC top, 27B follow-up, NVARC second] order.\n'
@@ -436,6 +458,8 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     settings["run_id"] = run_id
     _set_literal(notebook, "SETTINGS", settings)
     set_source(runtime_cell, runtime)
+    if options.no_nvarc:
+        direct_only.convert(notebook, source, set_source, literal, _set_literal)
     regenerate_guards(notebook)
     report = check_notebook(notebook, base)
     report.update(base=str(BASE.relative_to(ROOT)), base_sha256=BASE_SHA256, options=asdict(options))
@@ -447,6 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--streams", type=int, default=32, metavar="N")
     parser.add_argument("--tier", type=float, default=0, metavar="GB", help="host KV offload in GB; 0 disables it")
     parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with Triton attention for main model and MTP drafter")
+    parser.add_argument("--no-nvarc", action="store_true", help="skip all NVARC setup/training/inference; use 27B first and distinct follow-up slots")
     parser.add_argument("--follow-up", choices=["second_guess", "verify_alt", "low"], default="second_guess",
                         help="low lowers only the follow-up effort; first answers retain xhigh")
     parser.add_argument("--slot2", choices=["follow_up_first", "nvarc_first"], default="nvarc_first",
@@ -457,10 +482,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--dry-run", action="store_true", help="check and diff only; do not write any files")
+    parser.add_argument("--compare", type=Path, help="report the SETTINGS/cell diff against this notebook (also works with --dry-run)")
     args = parser.parse_args(argv)
     try:
         options = Options(**{name: getattr(args, name) for name in Options.__dataclass_fields__})
         notebook, report = build_notebook(options)
+        if args.compare is not None:
+            comparison_bytes = args.compare.read_bytes()
+            comparison = json.loads(comparison_bytes)
+            diff = check_notebook(notebook, comparison)
+            for key in ("settings_diff", "settings_unified_diff", "changed_cells"):
+                report[key] = diff[key]
+            report.update(comparison=str(args.compare), comparison_sha256=sha256(comparison_bytes))
         report.update(dry_run=args.dry_run, output=str(args.output))
         if not args.dry_run:
             if args.output.resolve() == BASE.resolve():
