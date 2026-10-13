@@ -420,3 +420,4 @@ Kaggle failure mechanism stays unknown (Kaggle-specific memory/timeouts?). Earli
 scoring error (latest-record selection over chained/follow-up records); the submission-file score is 60/61.
 Tonight: n24 po-auto auto-submit stopped at 17:30 (unvalidated n24 serving); n16 po-auto canary pushed 17:31 as the
 Kaggle-proven fallback; the FlashInfer n24 notebook (canary pushed 01:48) is the validated candidate if its canary is GO.
+- 18:00 CT: ARC-3 supplied its Flash-Next serve recipe; queued q23 (Flash-Next NVFP4 ARC-2 accuracy test on dev40, direct grid, xhigh, 100k cap, 3 streams, own container memhole-flash) behind the two program-arm dev40 variants. First ARC-2 accuracy number for Flash-Next of our own.
