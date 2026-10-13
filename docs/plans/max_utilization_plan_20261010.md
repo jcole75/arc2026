@@ -371,3 +371,15 @@ L4 confirmation is part of C10b.
 - Coverage at 486 tok/s for 11.3 h: ~83% of outputs at the 100k cap (Codex projection).
 C12 builds the 27B-only + prompt-order notebook with FlashInfer at 24 streams for the 10-14 UTC-day entry.
 - 01:55 CT: C12 built notebooks/arc2026-27b-only-promptorder-n24-flashinfer-v030-20261013.ipynb (diff vs the prompt-order notebook = attention settings + run_id; 180 tests). Canary pushed (work/submission_watch/canary_submit_flashinfer_20261013.sh, unit arc2-ficanary-*); if GO it auto-submits at 19:05 CT as the 10-14 UTC-day entry. Stop that unit before 19:00 CT if the pending 10-12/10-13 scores favour the NVARC variant.
+
+### 2026-10-13 02:30 CT — 10-12 entry (n24, explicit fp8 KV, TRITON_ATTN pinned for main + drafter) scored 28.61
+That is NVARC-alone level (−8.5 vs 37.08 for the n16 entry with auto KV and no attention pin), so the 27B
+contributed ~nothing on the hidden run: crash or L4-specific breakage in the explicit fp8 + Triton path. The same
+config on the GH200 (q10, in progress) solves 35 vs 39 for arm (e) on 69 shared outputs and C10b ran it 30 min on L4
+without a crash, so the failure is L4- and/or long-run-specific; not diagnosable without hidden logs. Consequences:
+- The pending 10-13 27B-only entry uses the same Triton/fp8 serving and has no NVARC fallback: expect a very low score.
+- Stopped the FlashInfer candidate's auto-submit (explicit fp8 + FLASHINFER pin, untested on hidden).
+- Built and canaried notebooks/arc2026-27b-only-promptorder-n24-auto-v030-20261013.ipynb: serving IDENTICAL to the
+  37.08 entry (kv auto, no attention pin, host tier) except 24 streams; no NVARC; prompt-token order. Auto-submits
+  19:05 CT as the 10-14 entry if the canary passes.
+Lesson: a canary + GH200 accuracy arm did not catch an L4 hidden-run failure; serving changes need a long L4 run.
