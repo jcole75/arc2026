@@ -273,6 +273,18 @@ def analyze(root):
             b_path=root/'scores/B_triton_fp8_pass_20261013_output_scores.json'
             if a_path.exists() and b_path.exists():
                 arm['paired_vs_A_top1']=paired(json.loads(b_path.read_text()),json.loads(a_path.read_text()))
+    if (root/'ALARM_STOP.json').exists():
+        result['alarm_stop']=json.loads((root/'ALARM_STOP.json').read_text())
+    if 'B_triton_fp8' in result['arms']:
+        b=result['arms']['B_triton_fp8'];bs=b.get('status',{})
+        if not bs:
+            b['reproduction_status']='not run'
+        elif result.get('alarm_stop'):
+            b['reproduction_status']='inconclusive: external stop for A gate or remaining budget'
+        elif bs.get('status')=='failed':
+            b['reproduction_status']='local serving/client failure observed; connection to hidden failure remains unverified'
+        else:
+            b['reproduction_status']='failure not reproduced within completed workload/clock'
     if (root/'STOP_QUESTION.json').exists():result['stop_question']=json.loads((root/'STOP_QUESTION.json').read_text())
     account=root/'state/closeout.json'
     if account.exists():result['cost_closeout']=json.loads(account.read_text())
@@ -342,6 +354,7 @@ def render_report(report,result):
             text.append(f"Seed {seed[5:]}: **{p['uncompleted_outputs']}** missing first answers, **{p['parse_failures_first']}** first-answer parse failures, **{p['errors']}** request errors, **{p['over_cap_records']}** over-cap records. First-answer token lengths: `{json.dumps(lens,sort_keys=True)}`; bins `{json.dumps(p['length_bins_first'],sort_keys=True)}`. Finish counts `{json.dumps(p['finish_counts'],sort_keys=True)}`. Covered-output comparison: `{json.dumps(cover,sort_keys=True)}`.\n")
         rep=arm.get('repetition_screen')
         if rep:text.append(f"Trace degradation screen: **{rep['traces_scanned']}** traces scanned, **{len(rep['flags'])}** lexical repetition flags. This screen requires manual interpretation and does not prove a kernel or tokenizer fault. Full flags are saved in `scores/summary.json`.\n")
+        if arm.get('reproduction_status'):text.append('Reproduction assessment: **'+arm['reproduction_status']+'**.\n')
         if arm.get('paired_vs_A_top1'):text.append(f"B vs A seed-20261013 paired comparison: `{json.dumps(arm['paired_vs_A_top1'],sort_keys=True)}`.\n")
         windows=tm.get('half_hour_windows',[])
         if windows:
@@ -360,7 +373,7 @@ def render_report(report,result):
     if result.get('stop_question'):
         text.append('Question recorded under the >1 GPU-hour uncertainty rule: **'+result['stop_question']['question']+'** '+result['stop_question']['cost_decision']+'\n')
     if result.get('cost_closeout'):text.append('Provider/account cost receipt: `'+json.dumps(result['cost_closeout'],sort_keys=True)+'`. Parent billing rows are counted once; account debit includes delayed settlement. No credit was added.\n')
-    text += ['The rented host is a controlled L4 reproduction environment. Its results do not establish Kaggle hidden-run progress, crash signatures or accuracy. A failed B is a reproduced local failure; a stable bounded B is a failure not reproduced within that clock. The auto-KV entry was not run by C14.\n',
+    text += ['The rented host is a controlled L4 reproduction environment. Its results do not establish Kaggle hidden-run progress, crash signatures or accuracy. An unforced B failure is local failure evidence; its connection to the hidden run remains unverified. A stable bounded B is a failure not reproduced within that clock; an external alarm stop is inconclusive. The auto-KV entry was not run by C14.\n',
              'Raw metrics, commands, timestamps, server logs, all completed traces, transfer hashes, cap-accounted scores and bootstrap results are under `/media/jcole75/8T/arc2026-runs/task_c14_20261013/`. Exact server/client argv are in the per-arm `server_command.json` and `pass_*/workload_command.json`; budget/SSH journal and billing receipts are under `state/`.\n',
              'Host grading command:\n\n```sh\npython3 scripts/task_c14_score_20261013.py \\\n  --root /media/jcole75/8T/arc2026-runs/task_c14_20261013 \\\n  --report docs/experiments/task_c14_20261013.md\n```\n']
     report.write_text(s+'\n'.join(text))
