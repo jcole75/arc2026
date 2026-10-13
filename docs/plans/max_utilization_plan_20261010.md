@@ -408,3 +408,15 @@ sandbox/verification/repair machinery; change the framing. C16 builds two dev40 
 train pair, true precision signal). C15 (Flash-Next/duck feasibility): pruned Flash-Next port = ~17 GiB/L4 weights +
 12 GiB/rank PLE in host RAM, 2.5–3.5 GiB KV, no L4 tok/s evidence, 5–8 engineering days → recommends (a) improving the
 27B program arm; the duck harness has no ARC-2 wrapper (its value is the sandbox + retained functions).
+
+### 2026-10-13 17:50 CT — full-length L4 run (C14 run A, FlashInfer n24 fp8 + host tier): accurate, no crash
+Pass 1 over eval120 (seed 20261013) on vast 4×L4: **attempt_1 correct 60 (+6 from the follow-up in attempt_2) vs
+arm (e) 61**; no time-trend loss across completion-order quartiles (14/12/12/6 vs base 16/14/7/4); 0 request errors;
+418 preemptions over 11 h with KV at ~98% (host tier active); average **360 tok/s** over 11.1 h, 417 in the last
+hour (the C10b 486 was a 30-min window). Pass 1 (172 outputs, 100k cap, chain + follow-up) took ~8.5 h ⇒ a hidden
+set of ~2× eval120 would need ~17 h: 27B-only coverage ≈ 65% at this speed. Run B (Triton reproduction) is next on
+the same instance. Interpretation: the 10-12 Kaggle 28.61 is NOT reproduced by this config on L4 hardware; the
+Kaggle failure mechanism stays unknown (Kaggle-specific memory/timeouts?). Earlier "34 vs 61" in my notes was a
+scoring error (latest-record selection over chained/follow-up records); the submission-file score is 60/61.
+Tonight: n24 po-auto auto-submit stopped at 17:30 (unvalidated n24 serving); n16 po-auto canary pushed 17:31 as the
+Kaggle-proven fallback; the FlashInfer n24 notebook (canary pushed 01:48) is the validated candidate if its canary is GO.
