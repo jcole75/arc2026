@@ -391,3 +391,10 @@ Lesson: a canary + GH200 accuracy arm did not catch an L4 hidden-run failure; se
   direct_gh200_20261002/dev40_targets_20261013.json; ~1–1.5 h per arm at 16 streams), paired against arm (e) on the
   same outputs and judged by mechanism counts (verified programs, repairs, tokens) as well as solves; only the winner
   gets a full eval120 run. q10 (exact 10-12 Kaggle config, seed 2) finished 09:59: final numbers below.
+- q10 final (exact 10-12 Kaggle config: n24, fp8 KV, Triton, seed 2, GH200): **63/172 vs arm (e) 61**, 9.96M vs
+  11.98M tokens (−17%). So the config is accurate on the GH200; the Kaggle 28.61 is an L4-specific failure. Overlap
+  is only 41: 22 solved by this seed alone, 20 by arm (e) alone → **union of two seeds = 83/172 (+22)**. A second
+  independent attempt is worth far more than the 16k follow-up (+8/97) if throughput ever allows it; that is the
+  size of lever the 60+ teams have via faster serving.
+- Dev40 slice built (20 solved + 20 failed by arm (e), 39 tasks, 2.67M tokens for arm (e)); method variants run on it
+  first (~1–1.5 h at 16 streams). The full program arm (q20) had already started at 10:00 and runs to ~16:00.
