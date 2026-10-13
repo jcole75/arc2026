@@ -59,6 +59,16 @@ def test_missing_retry_does_not_become_a_free_success():
     assert result['tokens'] == 300
 
 
+def test_full_retry_uses_100k_even_after_49k_first_pass():
+    ch, raw, pred, arm = fixture()
+    arm = {key: Response(60000, response.grid, 'stop', key[1]) for key, response in arm.items()}
+    result = replay(ch, raw, pred, arm, Policy(cap=49152, retry='full_unparsed'), budget=500000,
+                    second={key: Response(80000, frozen_grid([[2]]), 'stop') for key in arm})
+    assert result['retries'] == 3
+    assert result['outputs_answered'] == 3  # full restart can finish beyond the first-turn cap
+    assert result['tokens'] == 3 * (49152 + 80000)
+
+
 def test_predictions_exclude_every_output_of_heldout_task():
     ch, raw, _, arm = fixture()
     keys = list(raw)

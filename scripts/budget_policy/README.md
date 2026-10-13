@@ -11,7 +11,7 @@ python3 scripts/budget_policy/fetch_saved.py \
 bash scripts/budget_policy/reproduce.sh
 ```
 
-`run.py` evaluates 76 predefined policies at 15M/18M/22M aggregate token
+`run.py` evaluates 88 predefined policies at 15M/18M/22M aggregate token
 capacity, scans representative policies at every integer budget from 12M to
 24M, and performs nested task-level cross-validation. Primary completion
 records, answers, prompt features, and follow-up records stay paired by task
@@ -50,9 +50,11 @@ Cap replay is exact for unchanged requests. Frozen later-chain replay is a
 counterfactual approximation when a previous turn changes; `fresh` substitutes
 saved independent fresh responses and withholds unpaired SG replays, while
 `drop` withholds affected grids and their SG launches. Neither is a proven
-counterfactual or mathematical bound. `supplement.py` screens all 76 policies
-again under ±30% completion-length shifts and measures paired retry cost/rescue.
+counterfactual or mathematical bound. `supplement.py` screens all 88 policies
+again at nominal and ±30% completion lengths and measures paired retry cost/rescue.
+Fresh full retries always get 102400 tokens, including after a shorter first-pass cap.
 
 Artifacts: `analysis.json`, `screen.json`, `oof_predictions.json`,
-`supplement.json`, `tables.md`, `manifest.json`, and the builder dry-run receipt.
+`supplement.json`, `tables.md`, `manifest.json`, `audit.json`,
+`final_manifest.json`, and the builder dry-run receipt.
 The dated experiment report gives the exact flags and evidence limitations.

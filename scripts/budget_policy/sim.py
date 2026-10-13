@@ -107,7 +107,7 @@ def simulate(task_ids, challenges, arm, predictions, raw, policy, budget,
                 return False
             response = get_response(job, index)
         else:
-            cap = 16384 if kind == 'sg' else (policy.cap if isinstance(policy.cap, int) else 102400)
+            cap = 16384 if kind == 'sg' else 102400  # a fresh full retry keeps the full budget
             response = (followups if kind == 'sg' else second or {}).get(key)
             if response is None or response.tokens is None:
                 return False  # never impute a successful missing retry

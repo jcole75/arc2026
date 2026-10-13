@@ -18,3 +18,4 @@ python3 scripts/build_notebook.py --no-nvarc --streams 24 --tier 32 --fp8-kv \
   --compare notebooks/arc2026-27b-only-direct-chain-sg-n24-fp8kv-tier-v030-20261012.ipynb \
   > "$c11_out/builder_prompt_order_check.json"
 git diff --check
+python3 -m scripts.budget_policy.audit --out "$c11_out"

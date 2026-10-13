@@ -40,7 +40,7 @@ def policy_registry():
     policies += [Policy('tokens_to_solve', cap, 'none', threshold)
                  for cap in CAPS for threshold in (.2, .4, .6)]
     policies += [Policy(order, cap, retry) for order in ('smallest', 'tokens_to_solve')
-                 for cap in (65536, 102400) for retry in ('full_all', 'full_unparsed', 'full_unsure')]
+                 for cap in CAPS for retry in ('full_all', 'full_unparsed', 'full_unsure')]
     return policies
 
 

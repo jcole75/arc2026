@@ -41,7 +41,7 @@ def main():
         second.append({**load_arm(remote / ninety, 2), **load_arm(remote / thirty, 2)})
     budgets = [15_000_000, 18_000_000, 22_000_000]
     screen, rows, winners = [], [], {}
-    for scale in (.7, 1.3):
+    for scale in (.7, 1., 1.3):
         projected, _ = evaluate(draw_tasks(ch, args.screen_replicates), ch, sol, arm, predictions,
                                 raw, policy_registry(), budgets, followups, second, fresh, token_scale=scale)
         screen.extend({**row, 'token_scale': scale} for row in projected)
@@ -54,6 +54,9 @@ def main():
         for cap in CAPS:
             policy = Policy('prompt', cap)
             policies[policy.name] = policy
+        for policy in policy_registry():
+            if policy.retry.startswith('full_'):
+                policies[policy.name] = policy
         final, _ = evaluate(draw_tasks(ch, args.replicates), ch, sol, arm, predictions, raw,
                             list(policies.values()), budgets, followups, second, fresh, token_scale=scale)
         rows.extend({**row, 'token_scale': scale} for row in final)
@@ -76,7 +79,7 @@ def main():
                     if response is None or response.tokens is None:
                         missing += 1
                         continue
-                    retry_cap = 16384 if kind == 'sg16k' else cap
+                    retry_cap = 16384 if kind == 'sg16k' else 102400
                     spent += min(response.tokens, retry_cap)
                     returned = response.tokens <= retry_cap and response.grid is not None
                     answers += returned
