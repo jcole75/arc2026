@@ -385,3 +385,9 @@ without a crash, so the failure is L4- and/or long-run-specific; not diagnosable
 Lesson: a canary + GH200 accuracy arm did not catch an L4 hidden-run failure; serving changes need a long L4 run.
 - 10:20 CT (via ARC-3): Jack gives ARC-2 the remaining weekly Kaggle GPU quota, 4.51 h at 10:15 CT until the 10-17 00:00 UTC reset; ARC-3 pushes no GPU kernels before then, so both batch slots are ours. That covers ~6 canaries, not a full-length L4 bench (12 h) — the vast credit ask stands.
 - 10:35 CT, user: agreed to the main line (27B + verified program synthesis, NVARC fallback only), added vast credit ($27.85 now) for full-length L4 validation, and gave ARC-2 the week's remaining Kaggle quota. C14 launched: FlashInfer config full-length on 4×L4 (eval120 × 2 seeds), then the Triton/fp8 reproduction; $26 cap; verdicts due ~08:00 CT 10-14 for the 10-15 entry.
+- 14:10 CT, user: iterate with shorter tests until the method is settled. Policy from now: method variants run first
+  on a fixed 40-output dev slice of eval120 (20 outputs arm (e) solved + 20 it failed, one per task, stratified by
+  prompt length; data/dev_slices/dev40_eval120_armE_20261013.json; copy on the GH200 at
+  direct_gh200_20261002/dev40_targets_20261013.json; ~1–1.5 h per arm at 16 streams), paired against arm (e) on the
+  same outputs and judged by mechanism counts (verified programs, repairs, tokens) as well as solves; only the winner
+  gets a full eval120 run. q10 (exact 10-12 Kaggle config, seed 2) finished 09:59: final numbers below.
