@@ -62,3 +62,10 @@ dmitriigluzdov/fine-tuning-nvarc-on-342k-synthetic-arc-tasks; github kschweig/tr
    voting, but thinking_token_budget 40,960 and max_tokens 49,152 — capped, which explains the low score.
 Reading: the 60+ tier = Qwen3.8 (27B FP8 or pruned Flash-Next) + a code-executing harness with verification + fast
 serving; some add SFT/RL. No evidence of NVARC+27B ensembling among climbers.
+- ARC-3 session (10-13 14:00 CT) on the two stacks: never ran either. Csaky's ARC-3 entry scored 28.12 (10-01) and
+  38.62 (10-08) there; a REAP-pruned 448-expert NVFP4 Flash-Next notebook (cihanatak) scored 8.02, so 448/512 pruning
+  is unproven for quality. keithtyser's Flash-Next NVFP4 runtime was benchmarked by ARC-3 in September; a duck
+  harness source copy is at /media/jcole75/8T/arc2026-data/kaggle-duck-bundle-20260930/src/ARC3-Inference. On a
+  static ARC-2 task the duck harness reduces to a python sandbox with retained functions + a scheduler; the
+  game-specific parts are inert, so ARC Raiders' 65 comes from the model/serving and their task wrapper, not the
+  harness itself. ⇒ For ARC-2 the transferable piece is exactly what C13 builds: program + sandbox + verification.
