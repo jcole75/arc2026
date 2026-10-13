@@ -398,3 +398,13 @@ Lesson: a canary + GH200 accuracy arm did not catch an L4 hidden-run failure; se
   size of lever the 60+ teams have via faster serving.
 - Dev40 slice built (20 solved + 20 failed by arm (e), 39 tasks, 2.67M tokens for arm (e)); method variants run on it
   first (~1–1.5 h at 16 streams). The full program arm (q20) had already started at 10:00 and runs to ~16:00.
+
+### 2026-10-13 12:10 CT — program arm early read (34/172, fast outputs): naive program-first is worse than direct
+30/34 programs passed all train pairs in round 1 but only 15 were right on the test (50% precision, same as the 10-05
+commit-gate finding); A-or-B correct 16 vs arm (e) 22 on the same outputs; the model's own grid under the program
+framing 14 vs 22. Programs fit the demonstrations and miss the rule, and the framing shortens reasoning. Keep the
+sandbox/verification/repair machinery; change the framing. C16 builds two dev40 variants: V2 direct-then-program
+(direct answer first, program as verifier + repair + slot-2 candidate) and V1 held-out-pair verification (hide one
+train pair, true precision signal). C15 (Flash-Next/duck feasibility): pruned Flash-Next port = ~17 GiB/L4 weights +
+12 GiB/rank PLE in host RAM, 2.5–3.5 GiB KV, no L4 tok/s evidence, 5–8 engineering days → recommends (a) improving the
+27B program arm; the duck harness has no ARC-2 wrapper (its value is the sandbox + retained functions).
