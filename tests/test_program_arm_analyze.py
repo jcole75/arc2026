@@ -217,6 +217,12 @@ def test_rejects_extra_outputs_and_legacy_targets_without_manifest_entries(tmp_p
     (run / "run_manifest.json").write_text('{"args": {"targets": "/remote/targets.json"}}')
     with pytest.raises(ValueError, match="explicit --targets"):
         analyze.analyze(run, TASKS, SOLUTIONS, base)
+    with pytest.raises(ValueError, match="Duplicate target"):
+        analyze.analyze(run, TASKS, SOLUTIONS, base, targets=[["two", 0], ["two", 0]])
+    with pytest.raises(ValueError, match="Missing required"):
+        analyze.analyze(tmp_path / "not_started", TASKS, SOLUTIONS, base)
+    with pytest.raises(ValueError, match="Stored policy"):
+        analyze.candidate_grids({"candidate_a": [[1]], "attempt_1": [[9]]})
 
 
 def test_rejects_non_monotonic_snapshot():

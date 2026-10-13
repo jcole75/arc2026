@@ -77,6 +77,9 @@ def pixel_accuracy(grid, expected):
 
 def candidate_grids(record):
     policy = policy_fields(record)
+    for key in ("attempt_1", "attempt_2"):
+        if key in record and record[key] != policy[key]:
+            raise ValueError(f"Stored policy disagrees with candidate fields: {key}")
     return {
         **{letter: record.get("candidate_" + letter.lower()) for letter in ("A", "B", "C", "D")},
         "attempt_1": policy["attempt_1"],
@@ -277,6 +280,9 @@ def agreement_checks(records, solutions):
 
 def analyze(run, challenges, solutions, base_run=BASE, targets=None, base_cap=102400):
     run, base_run = Path(run), Path(base_run)
+    for path in (run / "records.jsonl", base_run / "records.jsonl", base_run / "submission.json"):
+        if not path.is_file():
+            raise ValueError(f"Missing required scoring artifact: {path}")
     if set(challenges) != set(solutions) or any(
         len(task["test"]) != len(solutions[t]) for t, task in challenges.items()
     ):
@@ -291,6 +297,8 @@ def analyze(run, challenges, solutions, base_run=BASE, targets=None, base_cap=10
         if targets is not None
         else {(t, j) for t in challenges for j in range(len(challenges[t]["test"]))}
     )
+    if targets is not None and len(expected) != len(targets):
+        raise ValueError("Duplicate target membership")
     if not expected or any(t not in challenges or not 0 <= j < len(challenges[t]["test"]) for t, j in expected):
         raise ValueError("Invalid target membership")
     snapshots = read_rows(run / "records.jsonl")
@@ -304,6 +312,11 @@ def analyze(run, challenges, solutions, base_run=BASE, targets=None, base_cap=10
     }
     matched = sorted(set(records) & set(base))
     completed = sorted(k for k in matched if records[k].get("complete"))
+    returned_keys = {
+        key
+        for key, rec in records.items()
+        if any(type((r.get("usage") or {}).get("completion_tokens")) is int for r in rounds_of(rec))
+    }
     phases, round_counts, finish, returned = defaultdict(list), Counter(), Counter(), {}
     for key, rec in records.items():
         round_counts[len(rounds_of(rec))] += 1
@@ -360,6 +373,9 @@ def analyze(run, challenges, solutions, base_run=BASE, targets=None, base_cap=10
             "expected_outputs": len(expected),
             "snapshots": len(snapshots),
             "observed_outputs": len(records),
+            "returned_outputs": len(returned_keys),
+            "attempted_outputs": sum(bool(rounds_of(r)) for r in records.values()),
+            "skipped_outputs": [list(k) for k, r in records.items() if r.get("skipped")],
             "complete_outputs": sum(bool(r.get("complete")) for r in records.values()),
             "missing_outputs": [list(k) for k in sorted(expected - set(records))],
             "partial_outputs": [list(k) for k, r in records.items() if not r.get("complete")],
@@ -370,6 +386,7 @@ def analyze(run, challenges, solutions, base_run=BASE, targets=None, base_cap=10
             and all(r.get("complete") for r in records.values()),
         },
         "observed_matched": matched_metrics,
+        "returned_matched": cohort(sorted(returned_keys & set(base)), records, base, solutions),
         "completed_matched": cohort(completed, records, base, solutions),
         "full_selected_panel_missing_unsolved": cohort(sorted(expected), records, base, solutions),
         "precision": precision_checks(records, solutions),
@@ -408,9 +425,9 @@ def analyze(run, challenges, solutions, base_run=BASE, targets=None, base_cap=10
             "wall_seconds_job_including_startup_cleanup": job_wall,
             "started_ct": started_ct,
             "finished_ct": finished_ct,
-            "outputs_per_hour": ratio(len(records) * 3600, wall),
+            "returned_outputs_per_client_hour": ratio(len(returned_keys) * 3600, wall),
             "completed_outputs_per_job_hour": ratio(
-                sum(bool(r.get("complete")) for r in records.values()) * 3600, job_wall
+                sum(bool(records[k].get("complete")) for k in returned_keys) * 3600, job_wall
             ),
             "added_correct_beyond_initial_candidates": len(repairs_new),
             "added_correct_outputs": repairs_new,
@@ -437,9 +454,11 @@ def markdown(result):
     lines = [
         f"Program-arm analysis: `{result['mode']}`",
         "",
-        f"Matched returned outputs: **{shared['outputs']}**; base capped exact: **{shared['base']['correct']}**.",
+        f"Matched recorded outputs: **{shared['outputs']}**; base capped exact: **{shared['base']['correct']}**.",
         f"Panel coverage: **{result['coverage']['observed_outputs']}/{result['coverage']['expected_outputs']}**; "
         f"full panel terminal: **{result['coverage']['full_panel_terminal']}**.",
+        f"Outputs with returned usage: **{result['coverage']['returned_outputs']}**; "
+        f"skipped outputs: **{len(result['coverage']['skipped_outputs'])}**.",
         "",
         "| Candidate/policy | Available | Correct | New | Lost |",
         "|---|---:|---:|---:|---:|",
@@ -503,6 +522,8 @@ def main(argv=None):
             for p in map(Path, [args.challenges, args.solutions, *([args.targets] if args.targets else [])])
         }
     )
+    for path in (Path(__file__), Path(policy_fields.__code__.co_filename)):
+        result["artifact_hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     for path, content in ((args.out, json.dumps(result, indent=2) + "\n"), (args.markdown, markdown(result))):
         if path:
             p = Path(path)
