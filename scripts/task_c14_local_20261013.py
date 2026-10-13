@@ -9,6 +9,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -80,6 +81,8 @@ def report_progress():
 
 
 def stop_on_alarm(progress):
+    if progress['sequence_status'] in ('finished','failed'):
+        return None
     from task_c14_score_20261013 import telemetry
     rental=json.loads((ROOT/'state/attempt1/rental.json').read_text())
     reason=None
@@ -112,7 +115,12 @@ def stop_on_alarm(progress):
         if len(controllers)!=1:
             raise RuntimeError('ambiguous controller identity at alarm')
         controller=next(iter(controllers))
-        transfer('run',[f'kill -TERM {int(controller)}'])
+        code=(f"import os,signal; from pathlib import Path; p=Path('/proc/{int(controller)}/cmdline')\n"
+              "if p.exists():\n"
+              " assert b'task_c14_remote_20261013.py' in p.read_bytes(), 'controller PID identity changed'\n"
+              f" try: os.kill({int(controller)},signal.SIGTERM)\n"
+              " except ProcessLookupError: pass\n")
+        transfer('run',['python3 -c '+shlex.quote(code)])
         api.save(ROOT/'ALARM_STOP.json',{'unix':time.time(),'reason':reason,'controller_pid':controller})
         print('C14 alarm stop: '+reason,flush=True)
     return reason
