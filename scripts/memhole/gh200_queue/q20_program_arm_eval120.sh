@@ -32,7 +32,7 @@ cleanup() {
     kill -KILL -- "-$CP" 2>/dev/null
     wait "$CP" 2>/dev/null
   fi
-  if [ "$CREATED" -eq 1 ] && [ "$(sudo -n docker inspect -f '{{index .Config.Labels "arc2026.c13-owner"}}' "$CONTAINER" 2>/dev/null)" = "$OWNER_LABEL" ]; then
+  if [ "$CREATED" -eq 1 ] && [ "$(timeout 15s sudo -n docker inspect -f '{{index .Config.Labels "arc2026.c13-owner"}}' "$CONTAINER" 2>/dev/null)" = "$OWNER_LABEL" ]; then
     curl --max-time 5 -s http://127.0.0.1:18081/metrics > "$OUT/metrics_end.txt"
     timeout 45s sudo -n docker logs "$CONTAINER" > "$OUT/server.log" 2>&1
     timeout 45s sudo -n docker rm -f "$CONTAINER" >/dev/null 2>&1
@@ -72,9 +72,9 @@ claimed && exit 75
 exec 9>/home/ubuntu/gh200_gpu.lock
 until flock -w 30 9; do claimed && exit 75; done
 claimed && exit 75
-GPU_PIDS=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)
+GPU_PIDS=$(timeout 15s nvidia-smi --query-compute-apps=pid --format=csv,noheader)
 if printf '%s\n' "$GPU_PIDS" | grep -q '[0-9]'; then echo "GPU already occupied; leaving workloads alone" >&2; exit 75; fi
-if sudo -n docker inspect "$CONTAINER" >/dev/null 2>&1; then echo "C13 container already exists; refusing to touch it" >&2; exit 75; fi
+if timeout 15s sudo -n docker inspect "$CONTAINER" >/dev/null 2>&1; then echo "C13 container already exists; refusing to touch it" >&2; exit 75; fi
 mkdir -p "$OUT"
 T0=$(date +%s)
 OWNER_LABEL="$OWNER_PID-$T0"
@@ -89,7 +89,7 @@ watch_guard & GUARD=$!
 CREATED=1
 # Output redirections intentionally run as ubuntu, keeping artifacts user-owned.
 # shellcheck disable=SC2024
-sudo -n docker run -d --name "$CONTAINER" --label "arc2026.c13-owner=$OWNER_LABEL" \
+timeout 60s sudo -n docker run -d --name "$CONTAINER" --label "arc2026.c13-owner=$OWNER_LABEL" \
   --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 \
   -v "$M":/arc -v /lambda/nfs/east-3:/lambda/nfs/east-3 -v /var/cache/arc-qwen38-vllm030:/root/.cache/vllm \
   --entrypoint bash vllm/vllm-openai:v0.30.0 -c "python3 /arc/scripts/speed3090/patch_vllm030.py --site /usr/local/lib/python3.12/dist-packages && \
@@ -99,14 +99,14 @@ sudo -n docker run -d --name "$CONTAINER" --label "arc2026.c13-owner=$OWNER_LABE
   --mamba-ssm-cache-dtype float32 \
   --speculative-config '{\"method\":\"mtp\",\"num_speculative_tokens\":2,\"attention_backend\":\"TRITON_ATTN\"}'" > "$OUT/container_id.txt"
 until curl --max-time 5 -sf http://127.0.0.1:18081/health >/dev/null; do
-  if [ "$(( $(date +%s) - T0 ))" -gt 2400 ] || ! sudo -n docker inspect -f '{{.State.Running}}' "$CONTAINER" | grep -q true; then
+  if [ "$(( $(date +%s) - T0 ))" -gt 2400 ] || ! timeout 15s sudo -n docker inspect -f '{{.State.Running}}' "$CONTAINER" | grep -q true; then
     echo "$(stamp) server startup failed" >> "$OUT/job_events.log"
     exit 1
   fi
   sleep 10
 done
 # shellcheck disable=SC2024
-sudo -n docker inspect "$CONTAINER" > "$OUT/container_inspect.json"
+timeout 15s sudo -n docker inspect "$CONTAINER" > "$OUT/container_inspect.json"
 REMAINING=$(( TOTAL_SECONDS - ($(date +%s) - T0) - 120 ))
 if [ "$REMAINING" -le 1800 ]; then echo "Insufficient client time after startup" >&2; exit 1; fi
 setsid timeout --signal=TERM --kill-after=30s "${REMAINING}s" \
