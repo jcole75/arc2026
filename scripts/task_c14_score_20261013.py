@@ -145,6 +145,15 @@ def telemetry(directory):
     accept=counter(last,COUNTERS[3])-counter(first,COUNTERS[3])
     result['draft_tokens']=draft;result['accepted_tokens']=accept
     result['acceptance']=accept/draft if draft>0 else None
+    positions={}
+    for label,value in last.get('accepted_per_position',{}).items():
+        match=re.search(r'position="([^"]+)"',label)
+        position=match.group(1) if match else label
+        positions[position]=positions.get(position,0)+value-first.get('accepted_per_position',{}).get(label,0)
+    # Each K=2 proposal contributes two draft tokens; per-position rates
+    # divide the number of proposals, not total draft tokens.
+    proposals=counter(last,'vllm:spec_decode_num_drafts_total')-counter(first,'vllm:spec_decode_num_drafts_total')
+    result['acceptance_per_position']={k:v/proposals if proposals>0 else None for k,v in positions.items()}
     current=None
     for a,b in zip(samples,samples[1:]):
         for key in COUNTERS:
@@ -219,7 +228,7 @@ def analyze(root):
     refrecords=read_rows(REFERENCE/'records.jsonl')
     refsub=json.loads((REFERENCE/'submission.json').read_text())
     refrows,refstats=outcome(refrecords,refsub,solutions)
-    result={'graded_at_ct':ct(datetime.now().timestamp()),'reference':refstats,
+    result={'graded_at_ct':ct(datetime.now().timestamp()),'grader_source_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'reference':refstats,
             'reference_sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in REFERENCE.iterdir() if p.is_file()},
             'solutions_sha256':hashlib.sha256((BASE/'data/arc-agi-2_evaluation_solutions.json').read_bytes()).hexdigest(),
             'arms':{},'verdict_policy':'A requires full 11.3h or both passes, no engine/metric/active acceptance failure, no sustained active throughput collapse, and covered first-answer paired CI lower bound >= -10pp. B cannot clear the requested 11.3h full-length gate within its 9h budget; remains DO NOT SHIP even if no reproduction.'}
@@ -264,6 +273,7 @@ def analyze(root):
             b_path=root/'scores/B_triton_fp8_pass_20261013_output_scores.json'
             if a_path.exists() and b_path.exists():
                 arm['paired_vs_A_top1']=paired(json.loads(b_path.read_text()),json.loads(a_path.read_text()))
+    if (root/'STOP_QUESTION.json').exists():result['stop_question']=json.loads((root/'STOP_QUESTION.json').read_text())
     account=root/'state/closeout.json'
     if account.exists():result['cost_closeout']=json.loads(account.read_text())
     finished=root/'state/finished.json'
@@ -271,10 +281,40 @@ def analyze(root):
     return result
 
 
+def plot_throughput(root,result):
+    try:
+        import matplotlib
+        matplotlib.use('Agg')
+        from matplotlib import pyplot as plt
+    except ImportError:
+        return {'status':'matplotlib unavailable; raw JSON and report tables retained'}
+    fig,ax=plt.subplots(figsize=(10,4.8),layout='constrained')
+    plotted=False
+    for name,arm in result['arms'].items():
+        windows=arm['telemetry'].get('half_hour_windows',[])
+        if not windows:continue
+        x=[sum(w['sample_minutes'])/120 for w in windows]
+        y=[w['tok_s'] for w in windows]
+        ax.plot(x,y,marker='o',markersize=3,label=name)
+        plotted=True
+    ax.set(xlabel='Hours since each server became ready',ylabel='Generated tokens / second',
+           title='C14: throughput in approximately 30-minute counter windows')
+    ax.set_ylim(bottom=0);ax.grid(alpha=.25)
+    if plotted:ax.legend()
+    paths=[]
+    for suffix in ('png','svg'):
+        path=root/'scores'/f'throughput_30min.{suffix}'
+        fig.savefig(path,dpi=180);paths.append(str(path))
+    plt.close(fig)
+    return {'status':'saved','paths':paths}
+
+
 def render_report(report,result):
     s=report.read_text();marker='\n## C14 terminal results\n'
     s=s.split(marker)[0]
     s=s.replace('Status: **prepared; rental pending**. Neither configuration has a shipping verdict yet.',
+                'Status: **terminal evidence graded locally; contract cleanup recorded below**.')
+    s=s.replace('Status: **Run A is running; long-run verdicts are pending**.',
                 'Status: **terminal evidence graded locally; contract cleanup recorded below**.')
     text=[marker,f"Host grading: **{result['graded_at_ct']}**. All exact scores exclude predictions requiring more than **102400 completion tokens**. Missing/unfinished outputs count as misses in full-panel scores.\n",
           f"Frozen arm-(e) reference: **{result['reference']['top1']}/172** capped top-1; **{result['reference']['over_cap_records']}** over-cap records excluded; **{result['reference']['unknown_token_usage_records']}** records have unknown usage. Reference and solutions hashes are in `scores/summary.json`.\n",
@@ -312,8 +352,13 @@ def render_report(report,result):
                 accept=f"{100*w['acceptance']:.2f}" if w['acceptance'] is not None else '—'
                 kv=f"{w['kv_mean_percent']:.2f}/{w['kv_max_percent']:.2f}" if w['kv_mean_percent'] is not None else '—'
                 text.append(f"| {lo:.1f}–{hi:.1f} | {a:.2f}–{b:.2f} | {w['tok_s']:.3f} | {w['running_mean']:.2f} | {w['waiting_mean']:.2f} | {w['preemptions']} | {accept} | {kv} |")
+    if result.get('throughput_plot',{}).get('status')=='saved':
+        plotpath=result['throughput_plot']['paths'][0]
+        text.append(f'\n[30-minute throughput figure]({plotpath}) (PNG and SVG are saved with the score receipts).\n')
     text.append('\n### Cleanup, cost and evidence bounds\n')
     if result.get('destruction'):text.append('Verified cleanup receipt: `'+json.dumps(result['destruction'],sort_keys=True)+'`.\n')
+    if result.get('stop_question'):
+        text.append('Question recorded under the >1 GPU-hour uncertainty rule: **'+result['stop_question']['question']+'** '+result['stop_question']['cost_decision']+'\n')
     if result.get('cost_closeout'):text.append('Provider/account cost receipt: `'+json.dumps(result['cost_closeout'],sort_keys=True)+'`. Parent billing rows are counted once; account debit includes delayed settlement. No credit was added.\n')
     text += ['The rented host is a controlled L4 reproduction environment. Its results do not establish Kaggle hidden-run progress, crash signatures or accuracy. A failed B is a reproduced local failure; a stable bounded B is a failure not reproduced within that clock. The auto-KV entry was not run by C14.\n',
              'Raw metrics, commands, timestamps, server logs, all completed traces, transfer hashes, cap-accounted scores and bootstrap results are under `/media/jcole75/8T/arc2026-runs/task_c14_20261013/`. Exact server/client argv are in the per-arm `server_command.json` and `pass_*/workload_command.json`; budget/SSH journal and billing receipts are under `state/`.\n',
@@ -325,6 +370,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,required=True)
     p.add_argument('--report',type=Path);args=p.parse_args()
     result=analyze(args.root)
+    (args.root/'scores').mkdir(exist_ok=True)
+    result['throughput_plot']=plot_throughput(args.root,result)
     save(args.root/'scores/summary.json',result)
     if args.report:render_report(args.report,result)
     print(json.dumps({'reference':result['reference'],'verdicts':{k:{'verdict':v['verdict'],'reasons':v['verdict_reasons']} for k,v in result['arms'].items()},'cost':result.get('cost_closeout')},indent=2))

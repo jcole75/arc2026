@@ -90,6 +90,21 @@ def stop_on_alarm(progress):
     a=ROOT/'evidence/runs/A_flashinfer'
     if a.exists() and len(telemetry(a).get('collapse_windows',[]))>=2:
         reason='A active throughput collapse: two half-hour windows below half initial rate'
+    a_status=a/'status.json'
+    if a_status.exists():
+        terminal=json.loads(a_status.read_text())['status']
+        if terminal in ('completed_bounded_window','completed_both_passes') and not (ROOT/'A_GATE.json').exists():
+            from task_c14_score_20261013 import analyze
+            grading=analyze(ROOT)
+            verdict=grading['arms']['A_flashinfer']
+            api.save(ROOT/'A_GATE.json',{'unix':time.time(),'verdict':verdict['verdict'],
+                      'reasons':verdict['verdict_reasons'],'passes':verdict['passes'],
+                      'scope':'host-only gate after A; frozen flags/seeds unchanged'})
+            if verdict['verdict']!='SHIP':
+                reason='A failed full-length/accuracy gate; stop remaining reproduction for diagnosis'
+                api.save(ROOT/'STOP_QUESTION.json',{'unix':time.time(),
+                    'question':'Should a separately authorized Triton reproduction continue after A failed its full-length/accuracy gate?',
+                    'reason':reason,'cost_decision':'No further GPU-hour decision made; controller stop requested.'})
     if reason and not (ROOT/'ALARM_STOP.json').exists():
         seq=json.loads((ROOT/'evidence/C14_SEQUENCE.json').read_text())
         status_paths=list((ROOT/'evidence/runs').glob('*/status.json'))
