@@ -20,3 +20,26 @@ code-executing harness that verifies a Python transform on the training pairs, (
 (serving-bug fixes, speculative decoding, fp8 KV, thinking budget, cheap-first order).
 Sources: Kaggle discussions 748082, 745787, 746149, 748419, 747515, 745846, 746307, 724647; notebook
 dmitriigluzdov/fine-tuning-nvarc-on-342k-synthetic-arc-tasks; github kschweig/transductARC, Tufalabs/duck-harness.
+
+## 2026-10-13 sweep (three research agents + own reads)
+- No climber in the 45–77 band has published a recipe anywhere (English, CJK, X, Reddit, GitHub, HF, Discord mirrors).
+  Best public notebook is still 33.89. First-hand Kaggle statements only:
+  - mikelou1 (#40): Qwen-only went ~25 → **36**, "~50 ± 10% submission running"; refuses to open-source.
+  - Cho Royou (#8/9 team, matu997: 31 → 42 → 50.8 → 54.3 over 10-03..10-11): "Qwen3.8-27B is enough"; would LoRA a 4B.
+  - Darren (Domdolus, 65): "optimized 4xL4 pipelines for fast generation… fixing a library issue" (petition thread);
+    estimates ~250k tokens/task, ~700 tok/s needed.
+  - Anil Thomas (45): xhigh median ~64k tokens; no-think is poor.
+  - yuritosci (29 → 48 on 10-11): asks whether Codex/Claude-generated synthetic puzzles are allowed for training.
+  - Timeline: one- or two-entry teams landing at 45–58 in one shot (nvnn 45, Csaky 58, Enes Kulak 45) ⇒ a
+    reproducible recipe, not months of tuning.
+- Maki0924 (Japanese team, GitHub log): NVARC fast + 27B-FP8 on vLLM 0.19 (135–187 tok/s on L4x4), vote merge →
+  LB 28–29; same failures as ours (forced answers overwrite NVARC; 27B verifying NVARC candidates doesn't help).
+- Imbue code-evolution recipe (imbue.com/blog/2026-02-27-arc-agi-2-evolution; repo darwinian_evolver): population of
+  Python transform fns, ≤16 iterations, early stop at two passing solutions; mutator sees all pairs + parent code +
+  per-example accuracy + diff rendering; NL rule first, then code; fitness 90% per-cell correctness (0.2 identity,
+  1.0 exact) + 7% LLM-judged transfer + 3% simplicity; submit two best distinct outputs. Kimi K2.5 12 → 34,
+  Gemini 3 Flash 34 → 61. Our C13 arm is a 3-round version of this; the per-cell fitness and diff rendering are
+  the parts to copy next.
+- Trackers: arc.markbarney.net/news (daily wire) and /api/kaggle/arc-prize-2026-arc-agi-2/board; arc3.huikang.dev.
+- Serving: HF Qwen3.8-27B discussion #160 (SGLang EAGLE 3 steps / 4 draft, fp8 KV, replay-SSM spec) is single
+  RTX PRO 6000 bf16, 77–80 tok/s single stream: not transferable to L4.
