@@ -332,3 +332,5 @@ climbers changed is running.
   ≈ 2× eval120): one 100k-capped pass needs ~24M tokens; 27B-only 11.3 h reaches ~68% of outputs at 370 tok/s, ~81% at
   450, ~95% at 550; an 80k cap beats 100k when budget-limited. C10 (docs/plans/codex_task_C10.md) rents one vast 4×L4
   (~$9 credit, ≤7.5 h) to measure real tok/s for n24 fp8 / n32 fp8 / n16 bf16 / custom all-reduce / batched tokens.
+- 20:20 CT: 27B-only canary passed all 8 checks (10 records, 0 errors) and was submitted as the 10-13 UTC-day entry.
+  Pending entries: 10-12 (n24 fp8 + NVARC) and 10-13 (27B-only). Next day's entry depends on the L4 bug hunt (C10b).
