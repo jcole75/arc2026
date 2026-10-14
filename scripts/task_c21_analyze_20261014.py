@@ -28,6 +28,14 @@ def metrics(raw):
     return result
 
 
+def retractions(metric):
+    key='sglang:num_retracted_requests_total'
+    if key in metric:
+        return metric[key]
+    # Stock SGLang creates the labelled counter only on the first retraction.
+    return 0 if 'sglang:num_retracted_reqs' in metric else None
+
+
 def summarize(rows, start=None, end=None):
     valid = [(r['unix'],metrics(r.get('metrics',''))) for r in rows
              if 'error' not in r and (start is None or r['unix']>=start)
@@ -49,10 +57,10 @@ def summarize(rows, start=None, end=None):
             gauges[name] = dict(mean=statistics.mean(v for _,v in pairs),min=min(v for _,v in pairs),
                                 max=max(v for _,v in pairs),
                                 time_weighted_mean=sum((b[0]-a[0])*a[1] for a,b in zip(pairs,pairs[1:]))/weight if weight else None)
-    retract = 'sglang:num_retracted_requests_total'
+    before,after=retractions(valid[0][1]),retractions(valid[-1][1])
     return dict(status='valid' if resets==0 and seconds>0 else 'invalid_counter_reset',samples=len(valid),
                 seconds=seconds,generated_tokens=tokens,tokens_per_second=tokens/seconds if not resets and seconds>0 else None,
-                counter_resets=resets,retractions=valid[-1][1].get(retract,0)-valid[0][1].get(retract,0),gauges=gauges)
+                counter_resets=resets,retractions=after-before if before is not None and after is not None else None,gauges=gauges)
 
 
 def main():
@@ -78,8 +86,9 @@ def main():
             result.update(run=n,elapsed_s=round(sample.get('unix',boot)-run['command.json']['started_unix']),
                           finish=run.get('finished.json'),sample_error=sample.get('error'))
             for key in ('gen_throughput','num_running_reqs','num_queue_reqs','full_token_usage','mamba_usage',
-                        'spec_accept_length','mean_running_seq_len','num_retracted_requests_total'):
+                        'spec_accept_length','mean_running_seq_len'):
                 result[key]=m.get('sglang:'+key)
+            result['retractions']=retractions(m)
             result['decode_tokens']=m.get('decode_tokens')
             for previous in reversed(frames[:-1]):
                 old=previous.get('runs',{}).get(n,{}).get('last_metrics',{})

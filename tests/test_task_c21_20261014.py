@@ -81,6 +81,15 @@ def test_observed_mean_sequence_length_uses_actual_running_count():
     assert metrics(raw)['sglang:mean_running_seq_len']==10000
 
 
+def test_lazy_retraction_counter_and_unknown_metric_are_distinct():
+    rows=[dict(unix=0,metrics='sglang:realtime_tokens_total{mode="decode"} 0\nsglang:num_retracted_reqs 0'),
+          dict(unix=10,metrics='sglang:realtime_tokens_total{mode="decode"} 100\nsglang:num_retracted_requests_total 3')]
+    assert summarize(rows)['retractions']==3
+    for row in rows:
+        row['metrics']=row['metrics'].split('\n')[0]
+    assert summarize(rows)['retractions'] is None
+
+
 def test_c21b_prioritizes_n24_then_nospec_before_optional_n16(tmp_path,monkeypatch):
     monkeypatch.setattr(remote,"ROOT",tmp_path)
     monkeypatch.setattr(remote,"download",lambda:None)
