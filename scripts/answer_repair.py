@@ -383,8 +383,13 @@ def main():
     ap.add_argument("--preflight", action="store_true", help="CPU-only trace validation; writes no outputs")
     ap.add_argument("--resume", action="store_true", help="never retry already journaled requests")
     args = ap.parse_args()
-    if args.max_tokens <= 0 or args.concurrency <= 0 or args.request_timeout <= 0 or args.deadline_seconds < 0:
-        ap.error("Token/concurrency/timeout limits must be positive, and deadline nonnegative")
+    if (
+        not 0 < args.max_tokens <= 4096
+        or args.concurrency <= 0
+        or args.request_timeout <= 0
+        or args.deadline_seconds < 0
+    ):
+        ap.error("Repair tokens must be 1..4096, concurrency/timeout positive, and deadline nonnegative")
     result = run_repairs(args)
     if result is not None and not result["complete"]:
         raise SystemExit(2)

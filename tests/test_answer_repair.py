@@ -174,6 +174,13 @@ def test_missing_trace_fails_before_http(tmp_path):
         assert not requests
 
 
+def test_repair_cannot_exceed_requested_4096_token_ceiling(tmp_path):
+    run, _, _ = source_run(tmp_path)
+    with mock_server([response()]) as (url, requests):
+        assert cli(run, url, "--max-tokens", "4097").returncode == 2
+        assert not requests
+
+
 def test_explicit_chat_rejection_falls_back_to_tokenizer_rendered_completions(monkeypatch):
     raw = {
         "choices": [{"text": json.dumps(GRID), "finish_reason": "stop"}],

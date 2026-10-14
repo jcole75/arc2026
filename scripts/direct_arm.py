@@ -278,8 +278,8 @@ def main():
         ap.error("--second-guess and --two-answers both fill attempt_2")
     if args.repair_on_eos and (args.joint_tests or args.two_answers):
         ap.error("--repair-on-eos requires single-output requests (no --joint-tests/--two-answers)")
-    if args.repair_max_tokens <= 0:
-        ap.error("--repair-max-tokens must be positive")
+    if not 0 < args.repair_max_tokens <= 4096:
+        ap.error("--repair-max-tokens must be 1..4096")
     if args.hint_file and any((args.joint_tests, args.chain_tests, args.rule_transfer, args.second_guess, args.two_answers)):
         ap.error("--hint-file requires independent single-output requests")
     global GRID_FORMAT, EXTRA_INSTRUCTION
@@ -347,7 +347,7 @@ def main():
         rec["parsed"] = result["parsed"]
         # Include follow-up cost even when it fails to produce a grid.
         if result.get("usage"):
-            rec["usage"] = {k: (rec["initial_usage"] or {}).get(k, 0) + (result["usage"].get(k, 0) or 0)
+            rec["usage"] = {k: ((rec["initial_usage"] or {}).get(k, 0) or 0) + (result["usage"].get(k, 0) or 0)
                             for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
         if args.save_traces:
             (out / "traces_repaired").mkdir(exist_ok=True)
@@ -394,6 +394,7 @@ def main():
                     json.dump({"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "messages": msgs,
                                "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
             grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+            rec["same_as_first"] = grid == first
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)
