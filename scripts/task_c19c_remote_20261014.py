@@ -176,6 +176,8 @@ def main():
     parser.add_argument('--max-tokens',type=int,default=65536)
     parser.add_argument('--dev40',action='store_true')
     parser.add_argument('--ple-dtype',choices=('bfloat16',),help='native override for this checkpoint BF16 PLE payload')
+    parser.add_argument('--moe-backend',choices=('marlin','auto'),default='marlin',
+                        help='auto permits a supported unquantized MTP backend alongside native NVFP4 selection')
     args=parser.parse_args();base.clean_env=clean_env;base.sample=prior.sample
     args.hf_overrides={'text_config':{'ple_embedding_dtype':args.ple_dtype}} if args.ple_dtype else None
     args.small_graphs=True

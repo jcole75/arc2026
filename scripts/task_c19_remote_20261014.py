@@ -146,7 +146,8 @@ def serve(args):
         "--distributed-executor-backend", "mp", "--language-model-only",
         "--max-model-len", str(args.context), "--max-num-seqs", str(args.streams),
         "--max-num-batched-tokens", "8192", "--gpu-memory-utilization", "0.94",
-        "--kv-cache-dtype", args.kv_dtype, "--moe-backend", "marlin", "--reasoning-parser", "qwen3",
+        "--kv-cache-dtype", args.kv_dtype, "--moe-backend", getattr(args, "moe_backend", "marlin"),
+        "--reasoning-parser", "qwen3",
         "--enable-chunked-prefill", "--cpu-offload-gb", str(args.cpu_offload),
         "--engram-config", json.dumps(dict(cpu_offload=True))]
     if args.mtp:

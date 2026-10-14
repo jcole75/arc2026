@@ -10,6 +10,8 @@ import task_c19c_vast_20261014 as guard
 import task_c19c_key_20261014 as key
 from task_c19c_parallel_transfer_20261014 import partition
 import task_c19_remote_20261014 as remote_base
+from task_c19c_score_20261014 import audit
+from task_c19c_dev40_queue_20261014 import rate, workload_minutes
 
 
 @pytest.mark.parametrize('credit,remaining',[(12.0341419497,10),(8,10),(12,3),(1.35,10)])
@@ -71,3 +73,49 @@ def test_gpu_telemetry_timeout_does_not_abort_engine_sampling(tmp_path,monkeypat
     assert row['gpu_csv']==''
     assert row['gpu_query_error']['error']=='nvidia_smi_timeout'
     assert row['metrics']=='counter 1\n'
+
+
+def test_accuracy_audit_distinguishes_errors_from_api_returns():
+    solutions={'a':[[[1]]],'b':[[[2]]],'c':[[[3]]]}
+    targets=[['a',0],['b',0],['c',0]]
+    records=[dict(task='a',test_index=0,attempt=1,parsed=True,grid=[[1]],
+                  finish='stop',usage=dict(completion_tokens=100)),
+             dict(task='b',test_index=0,attempt=1,error='connection closed')]
+    reference={'outcomes':[dict(task=t,test_index=0,top1=True) for t in solutions]}
+    result=audit(records,{},solutions,targets,{'ref':reference})
+    assert result['api_returned']==1
+    assert result['censored_outputs']==2
+    assert result['error_records']==1
+    assert result['full_panel_exact_bounds']==[1,3]
+    assert result['paired']['ref']['covered']['outputs']==1
+    assert result['paired']['ref']['reference_covered_exact']==1
+    assert result['complete_panel'] is False
+
+
+def test_accuracy_audit_counts_a_capped_parse_failure_as_a_return():
+    result=audit([dict(task='a',test_index=0,attempt=1,parsed=False,finish='length',
+                       usage=dict(completion_tokens=102400))],{},
+                 {'a':[[[1]]]},[['a',0]],{})
+    assert result['api_returned']==1
+    assert result['exact']==0
+    assert result['complete_panel'] is True
+    assert result['cap_hits']==1
+    assert result['parse_failures']==1
+
+
+def test_dev40_queue_reserves_reload_and_never_launches_past_end():
+    assert workload_minutes(1000,1000)==0
+    assert workload_minutes(1000,500)==2
+    assert 500+360+workload_minutes(1000,500)*60<=1000
+
+
+def test_dev40_queue_rejects_incomplete_or_reset_counters(tmp_path):
+    p=tmp_path/'metrics.jsonl'
+    def write(rows):
+        p.write_text(''.join(json.dumps(dict(unix=t,metrics=f'vllm:generation_tokens_total{{engine="0"}} {n}\n'))+'\n' for t,n in rows))
+    write([(0,0),(1800,180000)])
+    assert rate(p)==100
+    write([(0,0),(900,90000)])
+    with pytest.raises(ValueError,match='incomplete'):rate(p)
+    write([(0,100),(1800,0)])
+    with pytest.raises(ValueError,match='reset'):rate(p)
