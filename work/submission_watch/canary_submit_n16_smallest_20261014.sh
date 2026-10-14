@@ -2,7 +2,7 @@
 # 27B-only (no NVARC) n24 fp8 tier: push canary, wait, fetch, check, submit once as the 10-13 UTC-day entry.
 # One instance only (systemd unit arc2-c9canary-*). Observe-only after submit; never resubmit on error.
 cd /home/jcole75/arc2026; set -a; . ./.env >/dev/null 2>&1; set +a
-P=/home/jcole75/arc2026/kernels/arc2_27b_only_n16_smallest_20261015; K=/media/jcole75/8T/arc2026-runs/kernels/arc2_27b_only_n16_smallest_20261014
+P=/home/jcole75/arc2026/kernels/arc2_27b_only_n16_smallest_20261014; K=/media/jcole75/8T/arc2026-runs/kernels/arc2_27b_only_n16_smallest_20261014
 REF=jcole75/arc2-27b-only-n16-smallest-v030; mkdir -p $K
 while true; do
   out=$(timeout 300 kaggle kernels push -p $P/push 2>&1 | grep -v Warning)
