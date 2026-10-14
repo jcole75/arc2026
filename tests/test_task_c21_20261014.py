@@ -71,3 +71,17 @@ def test_counter_reset_invalidates_the_window():
           dict(unix=10,metrics='sglang:realtime_tokens_total{mode="decode"} 10')]
     assert summarize(rows)['tokens_per_second'] is None
     assert summarize(rows)['counter_resets'] == 1
+
+
+def test_c21b_prioritizes_n24_then_nospec_before_optional_n16(tmp_path,monkeypatch):
+    monkeypatch.setattr(remote,"ROOT",tmp_path)
+    monkeypatch.setattr(remote,"download",lambda:None)
+    monkeypatch.setattr(remote,"archive",lambda:None)
+    calls=[]
+    monkeypatch.setattr(remote,"serve",lambda spec,windows,deadline:calls.append((spec,windows)) or True)
+    class Receipt:
+        stdout="fixture"
+    monkeypatch.setattr(remote.subprocess,"run",lambda *a,**k:Receipt())
+    remote.run(remote.time.time()+7200)
+    assert calls==[(True,[("eagle_n24",24,1800)]),(False,[("nospec_n24",24,600)]),
+                   (True,[("eagle_n16",16,1800)])]

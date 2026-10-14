@@ -236,20 +236,57 @@ def run(deadline):
 
 
 def archive():
-    with tarfile.open(ROOT / "artifacts.tgz", "w:gz") as out:
+    temporary = ROOT / "artifacts.tmp.tgz"
+    with tarfile.open(temporary, "w:gz") as out:
         for child in ("evidence", "servers", "runs"):
-            if (ROOT / child).exists():
-                out.add(ROOT / child, arcname=child)
+            for path in sorted((ROOT / child).rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    out.add(path, arcname=str(path.relative_to(ROOT)), recursive=False)
+    temporary.replace(ROOT / "artifacts.tgz")
+
+
+def status():
+    result = dict(unix=time.time(), model_bytes=sum(p.stat().st_size for p in
+                  (ROOT / "model").rglob("*") if p.is_file()), servers={}, runs={})
+    for child in ("servers", "runs"):
+        for directory in sorted((ROOT / child).glob("*")):
+            item = {}
+            for name in ("command.json", "ready.json", "failed.json", "finished.json", "exit.json", "skipped.json"):
+                if (directory / name).exists():
+                    item[name] = json.loads((directory / name).read_text())
+            metric = directory / "metrics.jsonl"
+            if metric.exists():
+                lines = metric.read_text().splitlines()
+                if lines:
+                    try:
+                        item["last_metrics"] = json.loads(lines[-1])
+                    except ValueError:
+                        pass
+            log = directory / "server.log"
+            if log.exists():
+                with log.open("rb") as stream:
+                    stream.seek(0, 2)
+                    stream.seek(max(0, stream.tell()-2400))
+                    item["server_tail"] = stream.read().decode(errors="replace")
+            result[child][directory.name] = item
+    for name in ("download_complete.json", "finished.json", "failure.json"):
+        path = ROOT / "evidence" / name
+        if path.exists():
+            value = json.loads(path.read_text())
+            result[name] = {k:v for k,v in value.items() if k != "files"}
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=("run", "archive"))
+    p.add_argument("action", choices=("run", "archive", "status"))
     p.add_argument("--deadline", type=float)
     args = p.parse_args()
     if args.action == "run":
         if args.deadline is None:
             p.error("run requires a hard deadline")
         run(args.deadline)
-    else:
+    elif args.action == "archive":
         archive()
+    else:
+        status()
