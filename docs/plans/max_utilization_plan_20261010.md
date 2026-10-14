@@ -443,3 +443,14 @@ So throughput gains must come from less work per answer (tokens), not from sched
   12 on the 19 returned (2 new vs base). ⇒ a held-out pair is a real precision signal (82% vs 25%); use it to decide
   which outputs get a second attempt. Program-first framing stays slow (xhigh thinking) → combine with the low-effort
   line: cheap program+hidden-pair check first, retries only where unverified.
+
+### 2026-10-13 21:40 CT — low-effort answer repair: the dropped traces do NOT hold answers
+q22z over the 111 EOS-mid-think outputs: 81 requests timed out (300 s client timeout with ~25–35k-token prompts at
+concurrency 24; prefix caching helps little since each prefix is unique), 30 returned; the tool parsed content only,
+but re-parsing the `reasoning` field finds 26 grids — **0 of 26 correct**. A model forced to answer after stopping
+mid-think at low effort guesses. So low effort's true accuracy on eval120 is ~13/172 (8%), not the 23% I inferred;
+ARC Prize's 22.8% at low presumably comes from a different harness. The "low + repair + 2 attempts" entry idea is
+withdrawn unless the dev40 screens (q26–q28, running) contradict this. Remaining levers for coverage: a faster
+model (Flash-Next accuracy test q29 tonight; pruned/int3 experts per Csaky if accuracy holds), verification-guided
+retries inside the budget (hidden-pair signal 82% vs 25%), and prompt-token ordering (shipped). Tomorrow's entry
+stays the L4-validated FlashInfer 27B unless the overnight results give a proven improvement.
