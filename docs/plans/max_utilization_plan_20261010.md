@@ -463,3 +463,8 @@ most likely the host-RAM KV tier or memory pressure collapsing throughput → fe
 pending 10-14 entry (n24 FlashInfer + tier) is at risk of the same penalty. Default for the 10-15 UTC-day entry:
 the Kaggle-proven n16 serving, 27B only, prompt-token order (kernel arc2-27b-only-po-auto-n16-v030, canary pushed
 17:31 CT) unless the 10-14 score arrives first and contradicts this.
+- 00:05 CT 10-14: dev40 low-effort screens: identity 9/40, rot90 6/40, union 12/40 vs xhigh base 20/40; base ∪
+  rot90 = 21, base ∪ identity-low = 22 (+1–2 only). Low effort at NVFP4 is closed in both frames. The bf16 low check
+  (q28) crashed on a missing module (my staging error); fixed and re-queued as q29z right after the Flash-Next test
+  (running since 22:42, ends ~01:40). The 10-15 UTC-day entry is scheduled: n16 27B-only prompt-order (canary GO)
+  at 19:05 CT 10-14 unless stopped.
