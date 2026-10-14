@@ -506,3 +506,4 @@ preemptions and returned only 10/40 outputs in 2.8 h (8/10 exact; arm (e) 7/10, 
 offload is 3–5× slower than our 27B stack. Flash-Next stays alive only via a serving path without offload (Csaky's
 pruned int3 experts ≈ 12 GiB/GPU, Marlin W4A16 MoE) — a 5–8-day port with no L4 speed evidence. Not for this week.
 C21 (SGLang + FP8 + EAGLE on the 27B) starts now with the remaining credit.
+- 15:00 CT: C21 blocked (no suitable 4×L4 offer; $3.11 credit). Poller + chain armed: C21b launches automatically when a 4×L4 with ≥100 GB disk and ≥60 GB RAM appears ($2.5 cap, EAGLE 24-stream window first).
