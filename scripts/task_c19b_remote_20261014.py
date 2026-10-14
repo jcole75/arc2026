@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """C19b native-vLLM adapter with a mandatory, resumable checkpoint size gate."""
+import argparse
 import fnmatch
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
 import time
 
 import task_c19_remote_20261014 as base
@@ -11,6 +14,7 @@ import task_c19_remote_20261014 as base
 EXPECTED_SAFETENSORS_BYTES = 186395827182
 PATTERNS = ("*.json", "*.jinja", "*.txt", "*.model", "*.safetensors")
 ORIGINAL_SERVE = base.serve
+ORIGINAL_SAMPLE = base.sample
 
 
 def verify_download(model, manifest):
@@ -89,7 +93,147 @@ def serve(args):
     ORIGINAL_SERVE(args)
 
 
+def sample(directory, start):
+    ORIGINAL_SAMPLE(directory, start)
+    row = dict(unix=time.time())
+    for name in ("memory.stat", "memory.peak", "memory.events", "memory.max"):
+        path = Path("/sys/fs/cgroup") / name
+        if path.exists():
+            row[name] = path.read_text()
+    with (directory / "host_memory.jsonl").open("a") as stream:
+        stream.write(json.dumps(row) + "\n")
+
+
+def sweep(args):
+    """Keep one engine alive for the two frozen 30-minute stream windows."""
+    manifest = json.loads((base.ROOT / "expected_model_manifest.json").read_text())
+    base.save(base.ROOT / "verified_download_receipt.json", verify_download(base.ROOT / "model", manifest))
+    directory = base.ROOT / "runs" / args.name
+    directory.mkdir(parents=True, exist_ok=True)
+    command = [sys.executable, "-m", "vllm.entrypoints.openai.api_server",
+        "--model", str(base.ROOT / "model"), "--tokenizer", str(base.ROOT / "model"),
+        "--served-model-name", base.MODEL, "--host", "127.0.0.1", "--port", str(base.PORT),
+        "--dtype", "bfloat16", "--tensor-parallel-size", "4", "--enable-expert-parallel",
+        "--distributed-executor-backend", "mp", "--language-model-only",
+        "--max-model-len", str(args.context), "--max-num-seqs", "16",
+        "--max-num-batched-tokens", "8192", "--gpu-memory-utilization", "0.94",
+        "--kv-cache-dtype", "auto", "--moe-backend", "marlin", "--reasoning-parser", "qwen3",
+        "--enable-chunked-prefill", "--cpu-offload-gb", str(args.cpu_offload),
+        "--engram-config", json.dumps(dict(cpu_offload=True)),
+        "--compilation-config", json.dumps(dict(cudagraph_capture_sizes=[1, 2, 4, 8, 16, 32, 64]))]
+    if args.mtp:
+        command += ["--speculative-config", json.dumps(dict(method="mtp", num_speculative_tokens=args.mtp,
+                                                           draft_tensor_parallel_size=4))]
+    if args.eager:
+        command += ["--enforce-eager"]
+    env = base.clean_env()
+    base.save(directory / "server_command.json", dict(argv=command, started_unix=time.time(),
+        environment={k: v for k, v in env.items() if k.startswith(("HF_", "VLLM_", "TRANSFORMERS_"))}))
+    server = client = None
+    start = time.time()
+    try:
+        with (directory / "server.log").open("w") as log:
+            server = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                      env=env, start_new_session=True)
+        while time.time() - start < 2400:
+            sample(directory, start)
+            if server.poll() is not None:
+                raise RuntimeError(f"server_exit_{server.returncode}")
+            if (base.ROOT / "STOP").exists():
+                raise RuntimeError("explicit_stop_during_startup")
+            try:
+                base.http("/health")
+                break
+            except Exception:
+                time.sleep(15)
+        else:
+            raise RuntimeError("startup_timeout_2400s")
+        base.save(directory / "ready.json", dict(unix=time.time(), startup_seconds=time.time()-start))
+        (directory / "models.json").write_bytes(base.http("/v1/models"))
+        from transformers import AutoTokenizer
+        tokenizer = AutoTokenizer.from_pretrained(base.ROOT / "model", local_files_only=True, trust_remote_code=False)
+        ids = tokenizer.encode("Please check this list and reply OK. " + " 1 2 3 4 5 6 7 8 9 0" * 400)
+        prompt = tokenizer.decode(ids[:2048])
+        body = dict(model=base.MODEL, messages=[dict(role="user", content=prompt)], max_tokens=32,
+                    temperature=0, chat_template_kwargs=dict(enable_thinking=False))
+        begin = time.time()
+        response = json.loads(base.http("/v1/chat/completions", body, timeout=600))
+        base.save(directory / "smoke.json", dict(seconds=time.time()-begin, raw_prompt_tokens=len(ids[:2048]),
+                                                   body=body, response=response))
+        if not response.get("choices"):
+            raise RuntimeError("empty_smoke_response")
+        for streams in (8, 16):
+            window = directory / f"c{streams}"
+            window.mkdir(exist_ok=True)
+            workload = [sys.executable, str(base.ROOT / "direct_arm.py"),
+                "--challenges", str(base.ROOT / "eval120_challenges.json"),
+                "--out", str(window / "workload"), "--base-url", f"http://127.0.0.1:{base.PORT}",
+                "--model", base.MODEL, "--effort", "xhigh", "--max-tokens", "65536",
+                "--attempts", "1", "--concurrency", str(streams), "--context-tokens", str(args.context),
+                "--template", str(base.ROOT / "arcprize_system_prompt.txt"),
+                "--deadline-seconds", "1800", "--save-traces", "--seed-base", "20260910"]
+            base.save(window / "workload_command.json", dict(argv=workload, started_unix=time.time()))
+            begin = time.time()
+            sample(window, begin)
+            with (window / "workload.log").open("w") as log:
+                client = subprocess.Popen(workload, stdout=log, stderr=subprocess.STDOUT,
+                                          env=env, start_new_session=True)
+            while client.poll() is None and time.time()-begin < 1800:
+                if server.poll() is not None:
+                    raise RuntimeError(f"server_died_{server.returncode}")
+                if (base.ROOT / "STOP").exists():
+                    raise RuntimeError("explicit_stop_during_window")
+                time.sleep(min(30, max(.01, 1800-(time.time()-begin))))
+                sample(window, begin)
+            sample(window, begin)
+            base.save(window / "window_end.json", dict(unix=time.time(), seconds=time.time()-begin,
+                                                        client_returncode=client.poll()))
+            base.stop(client)
+            client = None
+            # Killing the client closes HTTP sockets. Wait for every aborted
+            # request to drain so the next stream count has a clean baseline.
+            import re
+            for _ in range(12):
+                metrics = base.http("/metrics").decode()
+                active = sum(float(m.group(1)) for m in re.finditer(
+                    r"^vllm:num_requests_(?:running|waiting)(?:\{[^}]*\})?\s+(\S+)", metrics, re.M))
+                if active == 0:
+                    break
+                time.sleep(5)
+            else:
+                raise RuntimeError("previous_window_requests_did_not_drain")
+        base.save(directory / "sweep_complete.json", dict(unix=time.time(), streams=[8, 16], mtp=args.mtp))
+    except Exception as error:
+        base.save(directory / "failure.json", dict(unix=time.time(), error_type=type(error).__name__, error=str(error)))
+        raise
+    finally:
+        base.stop(client)
+        base.stop(server)
+        base.save(directory / "teardown.json", dict(unix=time.time(),
+            server_returncode=server.poll() if server else None, client_returncode=client.poll() if client else None))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("download", "preflight", "serve", "sweep"))
+    parser.add_argument("--name", default="A_native_bf16_mtp0")
+    parser.add_argument("--streams", type=int, default=8)
+    parser.add_argument("--context", type=int, default=139264)
+    parser.add_argument("--cpu-offload", type=float, default=0)
+    parser.add_argument("--mtp", type=int, choices=(0, 3), default=0)
+    parser.add_argument("--kv-dtype", choices=("auto", "bfloat16"), default="auto")
+    parser.add_argument("--eager", action="store_true")
+    parser.add_argument("--minutes", type=int, default=0)
+    parser.add_argument("--max-tokens", type=int, default=65536)
+    parser.add_argument("--dev40", action="store_true")
+    args = parser.parse_args()
+    base.ROOT.mkdir(parents=True, exist_ok=True)
+    base.sample = sample
+    if args.action == "download": download()
+    elif args.action == "preflight": base.preflight()
+    elif args.action == "sweep": sweep(args)
+    else: serve(args)
+
+
 if __name__ == "__main__":
-    base.download = download
-    base.serve = serve
-    base.main()
+    main()
