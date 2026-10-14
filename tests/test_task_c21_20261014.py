@@ -62,6 +62,24 @@ def test_spec_fallback_uses_same_checkpoint_and_precision():
         assert plain[plain.index(flag)+1] == value
 
 
+def test_n16_reserves_its_own_state_pool():
+    command=remote.server_command(True,16)
+    assert command[command.index('--max-running-requests')+1]=='16'
+    assert command[command.index('--max-mamba-cache-size')+1]=='80'
+
+
+def test_handoff_groups_require_exact_argv_and_parent(tmp_path,monkeypatch):
+    cases=[(101,[b'python3',b'-m',b'sglang.launch_server',b'--model-path',b'/root/task_c10/model'],6638),
+           (102,[b'python3',b'-c',b'sglang.launch_server /root/task_c10/model'],6638),
+           (103,[b'python3',b'/root/task_c10/direct_arm.py'],9999)]
+    for pid,argv,parent in cases:
+        entry=tmp_path/str(pid);entry.mkdir()
+        (entry/'cmdline').write_bytes(b'\0'.join(argv)+b'\0')
+        (entry/'status').write_text('Name:\tfixture\nPPid:\t'+str(parent)+'\n')
+    monkeypatch.setattr(remote.os,'getpgid',lambda pid:pid)
+    assert remote.owned_groups(6638,tmp_path)==[101]
+
+
 def test_realtime_decode_counts_exclude_prefill_and_completed_request_counter():
     raw = 'sglang:realtime_tokens_total{mode="decode"} 50\nsglang:realtime_tokens_total{mode="prefill_compute"} 500\nsglang:generation_tokens_total 0\n'
     assert metrics(raw)['decode_tokens'] == 50

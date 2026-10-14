@@ -83,13 +83,13 @@ def download():
          seconds=time.time()-start, bytes=total, mbps=total*8/(time.time()-start)/1e6, files=rows))
 
 
-def server_command(spec):
+def server_command(spec, max_requests=24):
     cmd = [sys.executable, "-m", "sglang.launch_server", "--model-path", str(ROOT / "model"),
            "--served-model-name", MODEL, "--host", "127.0.0.1", "--port", "8042", "--tp", "4",
            "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "float32",
-           "--mamba-radix-cache-strategy", "extra_buffer", "--max-mamba-cache-size", "120",
+           "--mamba-radix-cache-strategy", "extra_buffer", "--max-mamba-cache-size", str(5*max_requests),
            "--chunked-prefill-size", "2048",
-           "--max-prefill-tokens", "4096", "--context-length", "139264", "--max-running-requests", "24",
+           "--max-prefill-tokens", "4096", "--context-length", "139264", "--max-running-requests", str(max_requests),
            "--reasoning-parser", "qwen3", "--attention-backend", "flashinfer", "--enable-metrics",
            "--mem-fraction-static", "0.90", "--disable-prefill-cuda-graph"]
     if spec:
@@ -178,7 +178,7 @@ def serve(spec, windows, deadline):
                SGLANG_CACHE_DIR=str(ROOT/"cache"/name), CUDA_CACHE_PATH=str(ROOT/"cache"/name/"nv"))
     env.pop("HF_TOKEN", None)
     env.pop("HUGGING_FACE_HUB_TOKEN", None)
-    cmd = server_command(spec)
+    cmd = server_command(spec, max(streams for _,streams,_ in windows))
     start = time.time()
     save(directory / "command.json", dict(argv=cmd, started_unix=start,
          environment={k:env[k] for k in ("HF_HOME", "HF_HUB_DISABLE_IMPLICIT_TOKEN", "HF_HUB_OFFLINE",
@@ -244,13 +244,71 @@ def run(deadline, nospec_first=False):
 
 
 def archive():
-    temporary = ROOT / "artifacts.tmp.tgz"
+    temporary = ROOT / f"artifacts.{os.getpid()}.tmp.tgz"
     with tarfile.open(temporary, "w:gz") as out:
         for child in ("evidence", "servers", "runs"):
             for path in sorted((ROOT / child).rglob("*")):
                 if path.is_file() and not path.is_symlink():
                     out.add(path, arcname=str(path.relative_to(ROOT)), recursive=False)
     temporary.replace(ROOT / "artifacts.tgz")
+
+
+def owned_groups(parent, proc_root=Path("/proc")):
+    """Only exact task argv with the given direct parent may be signalled."""
+    owned = []
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit() or int(entry.name) == os.getpid():
+            continue
+        try:
+            argv = (entry / "cmdline").read_bytes().split(b"\0")
+            ppid = int(next(line.split()[1] for line in (entry / "status").read_text().splitlines() if line.startswith("PPid:")))
+            pid = int(entry.name)
+            server = b"sglang.launch_server" in argv and str(ROOT / "model").encode() in argv
+            client = str(ROOT / "direct_arm.py").encode() in argv
+            if ppid == parent and (server or client) and os.getpgid(pid) == pid:
+                owned.append(pid)
+        except (OSError, StopIteration, ValueError):
+            continue
+    return owned
+
+
+def follow_n16(parent, deadline):
+    """After the complete n24 window, give the n16 engine its own 80 slots."""
+    if parent <= 1:
+        raise RuntimeError("invalid controller PID")
+    finish = ROOT / "runs/eagle_n24/finished.json"
+    while not finish.exists() and time.time() < deadline-900:
+        if not Path(f"/proc/{parent}/cmdline").exists():
+            raise RuntimeError("owning controller disappeared before n24 completion")
+        time.sleep(1)
+    if not finish.exists() or not json.loads(finish.read_text()).get("complete_duration") or time.time()>=deadline-900:
+        save(ROOT / "evidence/n16_handoff_skipped.json", dict(unix=time.time(), reason="n24_incomplete_or_budget"))
+        return
+    argv = Path(f"/proc/{parent}/cmdline").read_bytes().split(b"\0")
+    if str(ROOT / Path(__file__).name).encode() not in argv or b"run" not in argv:
+        raise RuntimeError("controller identity changed; do not signal")
+    os.kill(parent, signal.SIGSTOP)
+    groups = owned_groups(parent)
+    for pid in groups:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    time.sleep(8)
+    for pid in groups:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    os.kill(parent, signal.SIGKILL)
+    save(ROOT / "evidence/n16_handoff.json", dict(unix=time.time(), stopped_controller=parent,
+         stopped_groups=groups, requested_streams=16, mamba_slots=80, deadline_unix=deadline))
+    try:
+        complete = serve(True, [("eagle_n16",16,1800)], deadline)
+        save(ROOT / "evidence/finished.json", dict(unix=time.time(), eagle_n24_complete=True,
+             eagle_n16_complete=complete, n16_max_requests=16, n16_mamba_slots=80))
+    finally:
+        archive()
 
 
 def status():
@@ -287,14 +345,19 @@ def status():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=("run", "archive", "status"))
+    p.add_argument("action", choices=("run", "archive", "status", "follow-n16"))
     p.add_argument("--deadline", type=float)
     p.add_argument("--nospec-first", action="store_true", help="Measure the no-spec fallback before retrying EAGLE.")
+    p.add_argument("--controller-pid",type=int)
     args = p.parse_args()
     if args.action == "run":
         if args.deadline is None:
             p.error("run requires a hard deadline")
         run(args.deadline, args.nospec_first)
+    elif args.action == "follow-n16":
+        if args.controller_pid is None or args.deadline is None:
+            p.error("follow-n16 requires --controller-pid and --deadline")
+        follow_n16(args.controller_pid,args.deadline)
     elif args.action == "archive":
         archive()
     else:

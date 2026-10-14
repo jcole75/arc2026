@@ -27,11 +27,16 @@ def main():
     names = {"eagle_n24": "EAGLE, 24 client streams", "nospec_n24": "No spec, 24 client streams",
              "eagle_n16": "EAGLE, 16 client streams"}
     receipts = []
+    pools = []
     for name in ("eagle_n24", "nospec_n24", "eagle_n16"):
         directory = remote / "runs" / name
         if not (directory / "metrics.jsonl").exists():
             continue
         command = json.loads((directory / "command.json").read_text())
+        info_path=directory / "server_info_before.json"
+        if info_path.exists():
+            info=json.loads(info_path.read_text())
+            pools.append(name+": "+str(info.get("max_total_num_tokens", "unknown")))
         finish = json.loads((directory / "finished.json").read_text()) if (directory / "finished.json").exists() else {}
         start = command["started_unix"]
         end = start + command["planned_seconds"]
@@ -72,9 +77,9 @@ def main():
     for axis in axes.flat:
         axis.set_xlabel("Minutes since each window began")
     fig.suptitle("C21b · stock SGLang 0.5.21 · official FP8 · 4×L4 · context 139264\n"
-                 "fp32 SSM · 120 Mamba slots · prefill graphs off · decode graphs on", fontsize=14)
+                 "fp32 SSM · 5 Mamba slots per configured request · prefill graphs off · decode graphs on", fontsize=14)
     fig.supxlabel("Timing only. Historical vLLM references use different windows/depths. "
-                  "KV pools: EAGLE 349114 tokens; no-spec 998370 tokens.", fontsize=9)
+                  "KV pools (tokens): "+"; ".join(pools)+".", fontsize=9)
     files = []
     for suffix in ("png", "svg"):
         path = output / ("c21_timing." + suffix)
