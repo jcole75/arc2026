@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Summarize real-time SGLang decode counters; never score predictions."""
+import argparse
+import json
+from pathlib import Path
+import re
+import statistics
+
+
+def metrics(raw):
+    result = {}
+    for line in raw.splitlines():
+        m = re.fullmatch(r'(sglang:[\w:]+)(\{[^}]*\})?\s+([\d.eE+\-]+)',line)
+        if not m:
+            continue
+        key, labels, value = m.group(1), m.group(2) or '', float(m.group(3))
+        if key == 'sglang:realtime_tokens_total':
+            if 'mode="decode"' not in labels:
+                continue
+            key = 'decode_tokens'
+        result[key] = result.get(key,0)+value
+    return result
+
+
+def summarize(rows, start=None, end=None):
+    valid = [(r['unix'],metrics(r.get('metrics',''))) for r in rows
+             if 'error' not in r and (start is None or r['unix']>=start)
+             and (end is None or r['unix']<=end)]
+    valid = [(t,m) for t,m in valid if 'decode_tokens' in m]
+    if len(valid)<2:
+        return dict(status='insufficient_real_time_decode_samples',samples=len(valid))
+    resets = sum(b[1]['decode_tokens']<a[1]['decode_tokens'] for a,b in zip(valid,valid[1:]))
+    seconds = valid[-1][0]-valid[0][0]
+    tokens = valid[-1][1]['decode_tokens']-valid[0][1]['decode_tokens']
+    names = ['gen_throughput','num_running_reqs','num_queue_reqs','token_usage','full_token_usage',
+             'mamba_usage','spec_accept_length','spec_accept_rate','decode_sum_seq_lens',
+             'kv_available_tokens','kv_used_tokens','kv_evictable_tokens']
+    gauges = {}
+    for name in names:
+        pairs = [(t,m['sglang:'+name]) for t,m in valid if 'sglang:'+name in m]
+        if pairs:
+            weight = sum(b[0]-a[0] for a,b in zip(pairs,pairs[1:]))
+            gauges[name] = dict(mean=statistics.mean(v for _,v in pairs),min=min(v for _,v in pairs),
+                                max=max(v for _,v in pairs),
+                                time_weighted_mean=sum((b[0]-a[0])*a[1] for a,b in zip(pairs,pairs[1:]))/weight if weight else None)
+    retract = 'sglang:num_retracted_requests_total'
+    return dict(status='valid' if resets==0 and seconds>0 else 'invalid_counter_reset',samples=len(valid),
+                seconds=seconds,generated_tokens=tokens,tokens_per_second=tokens/seconds if not resets and seconds>0 else None,
+                counter_resets=resets,retractions=valid[-1][1].get(retract,0)-valid[0][1].get(retract,0),gauges=gauges)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--root',type=Path,required=True)
+    args=p.parse_args()
+    result={}
+    for path in sorted((args.root/'evidence/remote/runs').glob('*/metrics.jsonl')):
+        rows=[json.loads(s) for s in path.read_text().splitlines() if s.strip()]
+        command=json.loads((path.parent/'command.json').read_text())
+        started=command['started_unix']
+        result[path.parent.name]=dict(command=command,full=summarize(rows),
+            minutes_15_to_30=summarize(rows,started+900,started+1800),
+            five_minute_windows=[summarize(rows,started+i*300,started+(i+1)*300) for i in range(6)])
+        finish=path.parent/'finished.json'
+        if finish.exists(): result[path.parent.name]['finish']=json.loads(finish.read_text())
+    out=args.root/'scores/c21_timing_summary.json'
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(result,indent=2)+'\n')
+    print(json.dumps(result,indent=2))
+
+
+if __name__=='__main__':
+    main()
