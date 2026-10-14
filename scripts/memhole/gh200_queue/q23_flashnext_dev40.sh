@@ -7,7 +7,7 @@ set -u
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm
 B=/home/ubuntu/arc3-agent-research-20260925
 NAME=direct_xhigh_a1_flashnext_nvfp4_dev40_gh200_20261013; OUT=$A/runs/$NAME; mkdir -p $OUT; PORT=18082; C=memhole-flash
-claimed() { grep -qE '^(- [0-9-]+ [0-9:]+( (CT|CDT|CST))? )?ARC-3: CLAIMS GPU' $SCHED; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (Flash-Next ARC-2 accuracy test, dev40, ~3 h, preemptible; container $C port $PORT)" >> $SCHED
 sudo -n docker rm -f $C >/dev/null 2>&1

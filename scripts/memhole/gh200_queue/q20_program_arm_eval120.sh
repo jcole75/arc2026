@@ -18,7 +18,7 @@ OWNER_PID=$$
 OWNER_LABEL=""
 
 # Match actual claim entries (and a standalone claim), not historical ARC-2 notes quoting the protocol.
-claimed() { grep -qE '^(- [0-9-]+ [0-9:]+( (CT|CDT|CST))? )?ARC-3: CLAIMS GPU' "$SCHED"; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 stamp() { date '+%F %H:%M:%S %Z'; }
 
 cleanup() {

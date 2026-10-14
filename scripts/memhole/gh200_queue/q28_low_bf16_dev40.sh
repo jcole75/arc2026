@@ -6,7 +6,7 @@ set -u
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; M=/home/ubuntu/arc2026-staged/memhole; SCHED=/home/ubuntu/GH200_SCHEDULE.md
 A=/lambda/nfs/east-3/arc2026-drm; BF=$A/models/Qwen3.8-27B-1d4bf0f2-20260829
 NAME=direct_low_bf16_a1_dev40_gh200_20261013; OUT=$A/runs/$NAME; mkdir -p $OUT
-claimed() { grep -qE '^(- [0-9-]+ [0-9:]+( (CT|CDT|CST))? )?ARC-3: CLAIMS GPU' $SCHED; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 [ -f $BF/config.json ] || { echo "bf16 model missing" >> $OUT/direct.log; exit 1; }
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (bf16 27B, low effort, dev40, ~1.2 h, preemptible; container memhole)" >> $SCHED

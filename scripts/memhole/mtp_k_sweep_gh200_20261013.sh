@@ -7,7 +7,7 @@ set -u
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; M=/home/ubuntu/arc2026-staged/memhole; SCHED=/home/ubuntu/GH200_SCHEDULE.md
 A=/lambda/nfs/east-3/arc2026-drm; NV=$A/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4
 NAME=mtp_k_sweep_n24_eval120_gh200_20261013; OUT=$A/runs/$NAME; mkdir -p $OUT
-claimed() { grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 sleep 120
 until ! nvidia-smi --query-compute-apps=pid --format=csv,noheader | grep -q "[0-9]" && ! sudo -n docker ps -q -f name=memhole | grep -q .; do sleep 60; done
 claimed && exit 0

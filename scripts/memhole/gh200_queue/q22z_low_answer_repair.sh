@@ -18,7 +18,7 @@ OWNER_LABEL=""
 CLAIM_COUNT=0
 
 # Actual claim entries or a standalone claim; historical ARC-2 entries quote the protocol too.
-claimed() { grep -qE '^(- [0-9T:+.-]+( [0-9:]+)?( (CT|CDT|CST))? )?ARC-3: CLAIMS GPU' "$SCHED"; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 new_claimed() { [ "$(grep -c 'ARC-3: CLAIMS GPU' "$SCHED" || true)" -gt "$CLAIM_COUNT" ]; }
 stamp() { date '+%F %H:%M:%S %Z'; }
 

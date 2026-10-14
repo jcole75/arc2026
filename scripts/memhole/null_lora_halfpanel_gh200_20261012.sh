@@ -9,7 +9,7 @@ STOPHM=${1:-18:08}; D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; M=/home
 A=/lambda/nfs/east-3/arc2026-drm; NV=$A/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4; L=$A/models/null_lora_r16_from_c1f
 TG=${2:-$L/half_panel_targets.json}
 NAME=null_lora_r16_halfpanel86_eval120_gh200_20261012; OUT=$A/runs/$NAME/part_$(date +%H%M); mkdir -p $OUT
-claimed() { grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 until [ "$(stat -c %s $L/adapter_model.safetensors)" = 435280496 ]; do sleep 20; done
 until ! nvidia-smi --query-compute-apps=pid --format=csv,noheader | grep -q "[0-9]"; do sleep 60; done
 claimed && exit 0

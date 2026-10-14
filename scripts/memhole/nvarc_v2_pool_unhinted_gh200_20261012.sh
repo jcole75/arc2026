@@ -10,7 +10,7 @@ D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; M=/home/ubuntu/arc2026-stag
 A=/lambda/nfs/east-3/arc2026-drm; NV=$A/qwen38_nvfp4_compare_20260824/models/unsloth-Qwen3.8-27B-NVFP4
 P=$A/data/nvarc_v2_rft_pool_v1_20261012
 NAME=direct_xhigh_a1_nvarc_v2_pool540_cap65k_gh200_20261012; OUT=$A/runs/$NAME; mkdir -p $OUT
-claimed() { grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 until ! nvidia-smi --query-compute-apps=pid --format=csv,noheader | grep -q "[0-9]"; do sleep 60; done
 claimed && exit 0
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
