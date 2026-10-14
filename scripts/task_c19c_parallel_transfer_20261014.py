@@ -41,7 +41,7 @@ def main():
     ssh=['ssh','-i',str(remote.KEY),'-o','IdentityAgent=none','-o','IdentitiesOnly=yes',
         '-o','BatchMode=yes','-o','ForwardAgent=no','-o','Compression=no',
         '-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(base.ROOT/'gh200_known_hosts'),
-        '-o','ConnectTimeout=10','-o','ServerAliveInterval=15']
+        '-o','ConnectTimeout=10','-o','ServerAliveInterval=60','-o','ServerAliveCountMax=10']
     initial=remote.progress(source)
     receipt=dict(started_unix=time.time(),streams=8,initial=initial,restored=restored,
         pending_files=len(pending),pending_bytes=sum(r['size'] for r in pending),commands=[])
