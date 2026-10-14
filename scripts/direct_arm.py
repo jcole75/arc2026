@@ -10,9 +10,11 @@ with usage and finish_reason per request. Nothing here reads solutions.
 Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8042 --model ID
        [--effort xhigh] [--max-tokens 65536] [--attempts 1] [--concurrency 8] [--template system_prompt.txt]
        [--repair-on-eos]  # one <=4096-token answer continuation for stop/no-grid responses
+       [--augment rot90] [--color-perm SEED]  # prompts in this frame; saved grids inverted
 """
 import argparse, gzip, hashlib
 import json
+import random
 import re
 import threading
 import time
@@ -31,6 +33,73 @@ FALLBACK_TEMPLATE = (
 
 
 GRID_FORMAT = "json"  # set from --grid-format; "digits" renders rows of digits, one row per line (1 token per cell vs 3)
+
+AUGMENTS = ("none", "rot90", "rot180", "rot270", "flip_h", "flip_v", "transpose")
+INVERSE_AUGMENT = {name: name for name in AUGMENTS} | {"rot90": "rot270", "rot270": "rot90"}
+
+
+def transform_grid(grid, augment):
+    """Rotations are counterclockwise; flip_h is left/right and flip_v is top/bottom."""
+    if grid is None:
+        return None
+    if augment == "none":
+        return [list(row) for row in grid]
+    if augment == "rot90":
+        return [list(column) for column in zip(*grid)][::-1]
+    if augment == "rot180":
+        return [row[::-1] for row in grid[::-1]]
+    if augment == "rot270":
+        return [list(column) for column in zip(*grid[::-1])]
+    if augment == "flip_h":
+        return [row[::-1] for row in grid]
+    if augment == "flip_v":
+        return [list(row) for row in grid[::-1]]
+    if augment == "transpose":
+        return [list(column) for column in zip(*grid)]
+    raise ValueError("Unknown augmentation: " + augment)
+
+
+class GridFrame:
+    """One deterministic spatial/color frame for the entire conversation and run."""
+
+    def __init__(self, augment="none", color_seed=None):
+        if augment not in AUGMENTS:
+            raise ValueError("Unknown augmentation: " + augment)
+        self.augment, self.color_seed = augment, color_seed
+        palette = list(range(1, 10))
+        if color_seed is not None:
+            random.Random(color_seed).shuffle(palette)
+        self.colors = dict(enumerate([0] + palette))
+        self.inverse_colors = {value: key for key, value in self.colors.items()}
+
+    def forward(self, grid):
+        colored = [[self.colors.get(cell, cell) for cell in row] for row in grid]
+        return transform_grid(colored, self.augment)
+
+    def inverse(self, grid):
+        if grid is None:
+            return None
+        original = transform_grid(grid, INVERSE_AUGMENT[self.augment])
+        return [[self.inverse_colors.get(cell, cell) for cell in row] for row in original]
+
+    def task(self, task):
+        return {**task,
+                "train": [{**pair, "input": self.forward(pair["input"]), "output": self.forward(pair["output"])}
+                          for pair in task["train"]],
+                "test": [{**pair, "input": self.forward(pair["input"])} for pair in task["test"]]}
+
+    def metadata(self):
+        return {"augment": self.augment, "color_perm_seed": self.color_seed,
+                "color_perm": [self.colors[i] for i in range(10)]}
+
+    def record(self, rec, raw_grid, raw_grid2=None):
+        """Leave model-frame variables intact for history; only artifact candidates are inverted."""
+        grid = ({j: self.inverse(g) for j, g in raw_grid.items()} if isinstance(raw_grid, dict)
+                else self.inverse(raw_grid))
+        rec.update(raw_grid=raw_grid, grid=grid)
+        if raw_grid2 is not None:
+            rec.update(raw_grid_2=raw_grid2, grid_2=self.inverse(raw_grid2))
+        return grid
 
 
 def fmt(grid):
@@ -221,6 +290,10 @@ def main():
     ap.add_argument("--base-url", default="http://127.0.0.1:8042")
     ap.add_argument("--model", required=True)
     ap.add_argument("--effort", default="xhigh")
+    ap.add_argument("--augment", choices=AUGMENTS, default="none",
+                    help="transform all shown grids; invert saved candidates (rotations counterclockwise)")
+    ap.add_argument("--color-perm", type=int, metavar="SEED",
+                    help="seeded permutation of colors 1..9, with 0 fixed; invert saved candidates")
     ap.add_argument("--repair-on-eos", action="store_true",
                     help="one answer continuation after finish=stop with no parsed grid; closes saved thinking")
     ap.add_argument("--repair-max-tokens", type=int, default=4096)
@@ -289,6 +362,9 @@ def main():
     template = Path(args.template).read_text() if args.template and Path(args.template).is_file() else FALLBACK_TEMPLATE
     (out / "TEMPLATE_USED.txt").write_text(template)
     ch = json.load(open(args.challenges))
+    task_sizes = {t: len(json.dumps(task)) for t, task in ch.items()}
+    frame = GridFrame(args.augment, args.color_perm)
+    ch = {t: frame.task(task) for t, task in ch.items()}
     if args.targets:  # entries are [task_id, test_index] or [task_id, test_index, priority] (lower runs first)
         entries = [(str(e[0]), int(e[1]), int(e[2]) if len(e) > 2 else 0) for e in json.load(open(args.targets))]
         pairs = [(t, j, p) for t, j, p in entries if t in ch and 0 <= j < len(ch[t]["test"])]
@@ -315,8 +391,10 @@ def main():
     # All first attempts before second attempts; within an attempt, priority (empty slots first), then the
     # smallest tasks first: on holdout30 direct solves are spread across NVARC confidence bands, and small
     # tasks are the likeliest solves, so a time-limited phase gets the most out of smallest-first.
-    jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], len(json.dumps(ch[x[0]]))))
+    jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], task_sizes[x[0]]))
     sub = {t: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
+    (out / "run_manifest.json").write_text(json.dumps({"schema": "arc2-direct-frame-v1", "args": vars(args),
+                                                       **frame.metadata(), "targets": [[t, j] for t, j, _ in pairs]}, indent=2) + "\n")
     lock = threading.Lock()
     t0 = time.time()
     if args.repair_on_eos:
@@ -344,6 +422,7 @@ def main():
                                       timeout=timeout, seed=seed)
         rec.update(initial_parsed=rec["parsed"], initial_usage=rec.get("usage"), initial_finish=rec.get("finish"))
         rec.update(repair_fields(result))
+        rec.update(repair_raw_grid=result["grid"], repair_grid=frame.inverse(result["grid"]))
         rec["parsed"] = result["parsed"]
         # Include follow-up cost even when it fails to produce a grid.
         if result.get("usage"):
@@ -352,7 +431,9 @@ def main():
         if args.save_traces:
             (out / "traces_repaired").mkdir(exist_ok=True)
             with gzip.open(out / "traces_repaired" / f"{rec['task']}_{rec['test_index']}_a{rec['attempt']}.json.gz", "wt") as fh:
-                json.dump({"task": rec["task"], "test_index": rec["test_index"], "attempt": rec["attempt"], **result}, fh)
+                json.dump({"task": rec["task"], "test_index": rec["test_index"], "attempt": rec["attempt"],
+                           **result, **frame.metadata(), "raw_grid": result["grid"],
+                           "inverted_grid": frame.inverse(result["grid"])}, fh)
         if result["parsed"]:
             rec["finish"] = result["finish"]
             return result["grid"], result["content"], reasoning + ("\n" + result["reasoning"] if result["reasoning"] else "")
@@ -379,7 +460,8 @@ def main():
         body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
-        rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens}
+        rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens,
+               **frame.metadata(), "seed": body["seed"]}
         started = time.time(); grid = None
         try:
             resp = post(body); c = resp["choices"][0]
@@ -398,10 +480,11 @@ def main():
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)
+        final_grid = frame.record(rec, grid)
         with lock:
             key = f"attempt_{a + 2}"
             if grid is not None and grid != first and sub[t][j].get(key) in (None, [[0]]):  # [[0]] = placeholder
-                sub[t][j][key] = grid
+                sub[t][j][key] = final_grid
             (out / "submission.json").write_text(json.dumps(sub))
             with open(out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
@@ -448,8 +531,9 @@ def main():
             if args.top_logprobs:
                 body["logprobs"] = True
                 body["top_logprobs"] = args.top_logprobs
-            rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens, "chain_step": k}
-            started = time.time(); grid = None
+            rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens, "chain_step": k,
+                   **frame.metadata(), "seed": body["seed"]}
+            started = time.time(); grid = None; grid2 = None
             try:
                 resp = post(body); c = resp["choices"][0]
                 content = c["message"].get("content") or ""
@@ -480,11 +564,12 @@ def main():
             except Exception as e:  # noqa: BLE001
                 rec.update(error=repr(e)[:300]); messages = []
             rec["seconds"] = round(time.time() - started, 1)
+            final_grid = frame.record(rec, grid, grid2)
             with lock:
                 if grid is not None:
-                    sub[t][j][f"attempt_{a + 1}"] = grid
+                    sub[t][j][f"attempt_{a + 1}"] = final_grid
                 if args.two_answers and grid2 is not None and grid2 != grid:
-                    sub[t][j][f"attempt_{a + 2}"] = grid2
+                    sub[t][j][f"attempt_{a + 2}"] = frame.inverse(grid2)
                 (out / "submission.json").write_text(json.dumps(sub))
                 with open(out / "records.jsonl", "a") as fh:
                     fh.write(json.dumps(rec) + "\n")
@@ -506,7 +591,8 @@ def main():
                 with lock:
                     with open(out / "records.jsonl", "a") as fh:
                         fh.write(json.dumps({"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "skipped": "insufficient_time",
-                                             "affordable_tokens": max_tokens}) + "\n")
+                                             "affordable_tokens": max_tokens, **frame.metadata(),
+                                             "seed": args.seed_base + a}) + "\n")
                 return
         body = {"model": args.model, "messages": [{"role": "user", "content": (build_joint_prompt(template, ch[t], j) if isinstance(j, tuple)
                                                                 else build_prompt(template, ch[t], j))}],
@@ -523,7 +609,8 @@ def main():
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         started = time.time(); grid2 = None
-        rec = {"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "max_tokens": max_tokens}
+        rec = {"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "max_tokens": max_tokens,
+               **frame.metadata(), "seed": body["seed"]}
         if args.hint_file:
             rec.update(seed=body["seed"], hint_sha256=hashlib.sha256(hints[t].encode()).hexdigest())
             with lock:
@@ -564,15 +651,16 @@ def main():
             grid = None
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)
+        final_grid = frame.record(rec, grid, grid2)
         with lock:
             if isinstance(grid, dict):
-                for jj, g in grid.items():
+                for jj, g in final_grid.items():
                     if g is not None:
                         sub[t][jj][f"attempt_{a + 1}"] = g
             elif grid is not None:
-                sub[t][j][f"attempt_{a + 1}"] = grid
+                sub[t][j][f"attempt_{a + 1}"] = final_grid
                 if args.two_answers and grid2 is not None and grid2 != grid:
-                    sub[t][j][f"attempt_{a + 2}"] = grid2
+                    sub[t][j][f"attempt_{a + 2}"] = frame.inverse(grid2)
             (out / "submission.json").write_text(json.dumps(sub))
             with open(out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
