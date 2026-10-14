@@ -454,3 +454,12 @@ withdrawn unless the dev40 screens (q26–q28, running) contradict this. Remaini
 model (Flash-Next accuracy test q29 tonight; pruned/int3 experts per Csaky if accuracy holds), verification-guided
 retries inside the budget (hidden-pair signal 82% vs 25%), and prompt-token ordering (shipped). Tomorrow's entry
 stays the L4-validated FlashInfer 27B unless the overnight results give a proven improvement.
+
+### 2026-10-13 23:58 CT — 10-13 entry (27B only, n24 Triton/fp8): 24.03
+Read with the 10-12 entry (same serving + NVARC = 28.61) and the 10-11 entry (n16 + NVARC = 37.08): the 27B at n24
+on Kaggle is worth ~24 alone and NVARC adds only ~4.6 in slot 2; at n16 the pair reached 37. So the n24 penalty on
+Kaggle is ~8 points and is specific to Kaggle (the vast L4 box with 251 GB RAM ran n24 FlashInfer at full accuracy):
+most likely the host-RAM KV tier or memory pressure collapsing throughput → fewer tasks reached. Implication: the
+pending 10-14 entry (n24 FlashInfer + tier) is at risk of the same penalty. Default for the 10-15 UTC-day entry:
+the Kaggle-proven n16 serving, 27B only, prompt-token order (kernel arc2-27b-only-po-auto-n16-v030, canary pushed
+17:31 CT) unless the 10-14 score arrives first and contradicts this.
