@@ -497,3 +497,12 @@ measure fit and tok/s at 8/16 streams, then dev40 accuracy. Tomorrow's entry sta
   ~8 h overnight) for the definitive accuracy number. Offline retry sim on dev40 (q10 seed 2 as the retry):
   retry-all +5 solves for 2.21M tokens; retry only hidden-pair-unverified outputs +4 for 1.77M (27 of 40 flagged;
   8 of the flagged were already right). Verification-guided retry saves ~20% of retry tokens, not more.
+
+### 2026-10-14 14:50 CT — Flash-Next on 4×L4 (C19c, stock vLLM 0.30, unpruned NVFP4): serves, but 3–5× too slow
+Fit: 16 GiB weights/GPU after 4 GiB/GPU CPU offload, BF16 KV ~2.4 GiB/GPU (~190k tokens). Throughput: **94 tok/s at
+8 streams, 120 at 16** (no MTP); MTP-3 slower (78–80, acceptance 45%); the dev40 run sustained 66 tok/s with 62
+preemptions and returned only 10/40 outputs in 2.8 h (8/10 exact; arm (e) 7/10, GH200 Flash-Next 8/10 on the same
+10). Spend $8.92; $3.11 credit left. Verdict: accuracy holds on L4, speed does not — the unpruned model with weight
+offload is 3–5× slower than our 27B stack. Flash-Next stays alive only via a serving path without offload (Csaky's
+pruned int3 experts ≈ 12 GiB/GPU, Marlin W4A16 MoE) — a 5–8-day port with no L4 speed evidence. Not for this week.
+C21 (SGLang + FP8 + EAGLE on the 27B) starts now with the remaining credit.
