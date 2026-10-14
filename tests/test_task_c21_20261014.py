@@ -56,7 +56,8 @@ def test_spec_fallback_uses_same_checkpoint_and_precision():
     assert "--language-model-only" not in plain  # Stock SGLang rejects Qwen3_5 VL.
     assert "EAGLE" in spec
     for flag,value in [("--tp","4"),("--context-length","139264"),("--max-running-requests","24"),
-                       ("--kv-cache-dtype","fp8_e4m3"),("--mamba-ssm-dtype","float32")]:
+                       ("--kv-cache-dtype","fp8_e4m3"),("--mamba-ssm-dtype","float32"),
+                       ("--max-mamba-cache-size","120")]:
         assert plain[plain.index(flag)+1] == value
 
 

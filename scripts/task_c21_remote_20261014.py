@@ -87,7 +87,8 @@ def server_command(spec):
     cmd = [sys.executable, "-m", "sglang.launch_server", "--model-path", str(ROOT / "model"),
            "--served-model-name", MODEL, "--host", "127.0.0.1", "--port", "8042", "--tp", "4",
            "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "float32",
-           "--mamba-radix-cache-strategy", "extra_buffer", "--chunked-prefill-size", "2048",
+           "--mamba-radix-cache-strategy", "extra_buffer", "--max-mamba-cache-size", "120",
+           "--chunked-prefill-size", "2048",
            "--max-prefill-tokens", "4096", "--context-length", "139264", "--max-running-requests", "24",
            "--reasoning-parser", "qwen3", "--attention-backend", "flashinfer", "--enable-metrics",
            "--mem-fraction-static", "0.90"]
