@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C21: chained existing credit only, $3.50 cap, $1 floor, <=3 h, two PUTs."""
+"""C21b: chained existing credit only, $2.50 cap, $1 floor, <=2 h, two PUTs."""
 import argparse
 import fcntl
 import json
@@ -11,10 +11,10 @@ import task_c10_vast_20261012 as api
 import task_c10b_vast_20261012 as old
 
 PREFIX = "task-c21-20261014-l4x4"
-BUDGET = 3.50
+BUDGET = 2.50
 FLOOR = 1.15  # Settlement margin before the authorized absolute $1 floor.
 RESERVE = .25  # Anonymous model/image ingress plus delayed billing.
-MAX_HOURS = 2.95
+MAX_HOURS = 1.95
 IMAGE = "lmsysorg/sglang@sha256:2dbe4c7f53230b09aaa8fa41891c13c51d9d2e253f486a70822aaf08783fff75"
 CHAIN_STATE = Path("/media/jcole75/8T/arc2026-runs/task_c19c_20261014/state")
 

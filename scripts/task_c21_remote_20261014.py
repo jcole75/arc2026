@@ -221,9 +221,12 @@ def run(deadline):
     success = False
     try:
         download()
-        success = serve(True, [("eagle_n24",24,1800),("eagle_n16",16,1800)], deadline)
+        # C21b: preserve the primary EAGLE comparison and the no-spec control.
+        success = serve(True, [("eagle_n24",24,1800)], deadline)
         if time.time() < deadline-180:
             serve(False, [("nospec_n24",24,600)], deadline)
+        if success and time.time() < deadline-900:
+            serve(True, [("eagle_n16",16,1800)], deadline)
         save(ROOT / "evidence/finished.json", dict(unix=time.time(), eagle_startup_passed=success))
     except Exception as e:
         save(ROOT / "evidence/failure.json", dict(unix=time.time(), type=type(e).__name__, error=str(e)))

@@ -20,8 +20,8 @@ def test_allowance_respects_floor_and_total_cap(credit, remaining):
 
 def test_two_stock_attempts_and_wall_bound():
     guard.configure()
-    assert guard.MAX_HOURS < 3
-    assert guard.BUDGET == 3.5
+    assert guard.MAX_HOURS < 2
+    assert guard.BUDGET == 2.5
     assert guard.FLOOR > 1
     for n in (1,2):
         assert guard.old.creation_payload(n)["image"] == guard.IMAGE
