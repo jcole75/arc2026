@@ -435,3 +435,4 @@ GPU facts from C10b worth keeping: the L4s run at 100% busy and at their 72 W po
 attention 35%, GEMM 32% (Marlin 13 + fp8/bf16 19), NCCL 20%, GDN 9%; custom all-reduce is unsupported on PCIe TP4.
 So throughput gains must come from less work per answer (tokens), not from scheduling.
 - 20:10 CT, user: alternative second attempt = AIRV-style: run the low-effort second attempt on grids rotated 90° and rotate the answers back for slot 2. C18 (chained after C17) adds --augment to direct_arm.py and queues dev40 screens: low+repair identity, low+repair rot90, low+repair identity seed 2; unions compared vs arm (e) and xhigh.
+- 20:20 CT, user: share one third of daily GH200 use with ARC-3 (it may help ARC-2 too). Offered ARC-3 a daily 8-hour window; queue runner yields to their claim lines.
