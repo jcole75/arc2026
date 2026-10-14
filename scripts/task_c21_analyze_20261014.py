@@ -117,8 +117,15 @@ def main():
             five_minute_windows=[summarize(rows,started+i*300,started+(i+1)*300) for i in range(6)])
         finish=path.parent/'finished.json'
         if finish.exists(): result[path.parent.name]['finish']=json.loads(finish.read_text())
-        result[path.parent.name]['window_status']=('completed_requested_window' if
-            result[path.parent.name].get('finish',{}).get('complete_duration') else 'incomplete_or_interrupted')
+        closed=result[path.parent.name].get('finish',{})
+        if closed.get('complete_duration'):
+            state='completed_requested_window'
+        elif (command['planned_seconds']<command['requested_seconds'] and
+              closed.get('elapsed_seconds',0)>=command['planned_seconds']):
+            state='completed_budget_bounded_partial_window'
+        else:
+            state='incomplete_or_interrupted'
+        result[path.parent.name]['window_status']=state
     out=args.root/'scores/c21_timing_summary.json'
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(result,indent=2)+'\n')
