@@ -87,3 +87,13 @@ Members resolved from the leaderboard; 40 usernames checked (datasets/kernels/mo
 - Everyone else in the band (_hans, Ruehlman, Kopiczko, Domdolus, Majkel, matu997, masspeaks, Schweighofer,
   yuritosci, fshindo, ARCward, Anil Thomas, nvnn, Kulak): nothing public since 09-15. Domdolus's June assets were a
   LoRA-fine-tuned Nemotron; masspeaks has a TTT/TTA writeup history.
+
+## 2026-10-13 21:20 CT sweep of ranks 26–57 (34.03–42.92; 31 teams, 36 usernames)
+- No ARC-2 notebook in the band has a public score ≥ 34; the scored ones are NVARC-4B replays (mikelou1 perfpatch
+  32.22; Emre Cirak 30.56). 13 teams have nothing public at all; 12 more have nothing ARC-relevant or newer than 2025.
+- Odd Dice (36.53): public Kaggle Models "for offline Kaggle serving" = RedHatAI Qwen3.8-27B DSpark drafter
+  (09-21), incoai DFlash2 drafter (block-diffusion; vLLM PR #52816 / SGLang DFLASH), FlashInfer 0.6.18.post1 cu129
+  JIT cache, standalone CPython 3.12.15. The only hard 27B-on-L4 runtime signal in the band; our 10-04 DFlash2 test
+  on L4 was closed by measurement, DSpark untested.
+- 復活の混テキスト (38.47): Qwen3.6 duck ARC-3 kernels (Aug) only. Galaxy A55 (34.17): ARC-3 agent package (09-21).
+- Hiểu Vy's "finetune from NVARC" remains discussion-only; no NVARC fine-tune or TTT data is public anywhere.
