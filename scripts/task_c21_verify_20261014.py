@@ -39,6 +39,9 @@ def main():
     for name, expected in inputs.items():
         if sha(args.root / "inputs" / name) != expected:
             raise RuntimeError("frozen input hash mismatch: " + name)
+    served=json.loads((args.destination / "evidence/served_input_hashes.json").read_text())
+    if served != inputs:
+        raise RuntimeError("remote served inputs differ from the frozen local inputs")
     challenges = json.loads((args.root / "inputs/eval120_challenges.json").read_text())
     if len(challenges) != 120 or any("output" in case for task in challenges.values() for case in task["test"]):
         raise RuntimeError("timing panel is not the frozen prompt-only eval120")
