@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import time
 
 import task_c19_remote_20261014 as base
@@ -215,7 +216,7 @@ def sweep(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("download", "preflight", "serve", "sweep"))
+    parser.add_argument("action", choices=("download", "preflight", "serve", "sweep", "status", "archive"))
     parser.add_argument("--name", default="A_native_bf16_mtp0")
     parser.add_argument("--streams", type=int, default=8)
     parser.add_argument("--context", type=int, default=139264)
@@ -231,6 +232,50 @@ def main():
     base.sample = sample
     if args.action == "download": download()
     elif args.action == "preflight": base.preflight()
+    elif args.action == "status":
+        model = base.ROOT / "model"
+        result = dict(unix=time.time(),
+            complete_bytes=sum(p.stat().st_size for p in model.rglob("*") if p.is_file() and ".cache" not in p.parts),
+            partial_bytes=sum(p.stat().st_size for p in (model / ".cache").rglob("*.incomplete")),
+            complete_safetensors=len(list(model.glob("*.safetensors"))),
+            verified=(base.ROOT / "verified_download_receipt.json").exists(),
+            runs={})
+        for path in (base.ROOT / "runs").iterdir():
+            if not path.is_dir(): continue
+            row = {}
+            for name in ("ready.json", "smoke.json", "failure.json", "sweep_complete.json", "teardown.json"):
+                if (path / name).exists():
+                    value = json.loads((path / name).read_text())
+                    if name == "smoke.json":
+                        value = dict(seconds=value["seconds"], usage=value["response"].get("usage"),
+                                     choices=value["response"].get("choices"))
+                    row[name] = value
+            if (path / "server.log").exists(): row["server_tail"] = (path / "server.log").read_text(errors="replace")[-2400:]
+            for window in path.glob("c*"):
+                if window.is_dir():
+                    metrics=window/"metrics.jsonl"
+                    row[window.name] = dict(samples=sum(1 for _ in metrics.open()) if metrics.exists() else 0,
+                                           completed=(window/"window_end.json").exists())
+            result["runs"][path.name] = row
+        if (base.ROOT / "download_receipt.json").exists():
+            result["download_receipt"] = json.loads((base.ROOT / "download_receipt.json").read_text())
+        for name in ("memory.current", "memory.stat", "memory.events"):
+            path = Path("/sys/fs/cgroup") / name
+            if path.exists(): result[name] = path.read_text()
+        result["gpu_csv"] = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,memory.total,utilization.gpu",
+                                            "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
+        base.save(base.ROOT / "live_status.json", result)
+        print(json.dumps(result))
+    elif args.action == "archive":
+        # Explicit allowlist excludes all checkpoint, HF and JIT cache trees.
+        paths = [p for name in ("runs", "source") for p in (base.ROOT / name).rglob("*") if p.is_file()]
+        paths += [p for p in base.ROOT.iterdir() if p.is_file() and p.suffix in (".json", ".log", ".py", ".sh")]
+        output = base.ROOT / "artifacts.tgz"
+        with tarfile.open(output, "w:gz") as archive:
+            for path in sorted(set(paths)):
+                if path.suffix not in (".safetensors", ".pt", ".ckpt", ".gguf"):
+                    archive.add(path, arcname=str(path.relative_to(base.ROOT)), recursive=False)
+        print(json.dumps(dict(unix=time.time(), files=len(paths), bytes=output.stat().st_size)))
     elif args.action == "sweep": sweep(args)
     else: serve(args)
 
