@@ -423,3 +423,14 @@ Kaggle-proven fallback; the FlashInfer n24 notebook (canary pushed 01:48) is the
 - 18:00 CT: ARC-3 supplied its Flash-Next serve recipe; queued q23 (Flash-Next NVFP4 ARC-2 accuracy test on dev40, direct grid, xhigh, 100k cap, 3 streams, own container memhole-flash) behind the two program-arm dev40 variants. First ARC-2 accuracy number for Flash-Next of our own.
 - 19:15 CT: C14 run A done (bounded window): pass 1 complete + 52 outputs of pass 2; $14 spent, $13.85 vast credit left. Run B (Triton reproduction) allowed ~2 h only: destroy timer set for 21:30 CT to keep ~$10 for validating tomorrow's candidate.
 - 19:25 CT, user: don't waste credit once we have the answers. Destroyed the C14 instance now (run B had ~35 min; A's answers are in hand).
+
+### 2026-10-13 19:45 CT — coverage lever found in the 10-11 low-effort run: dropped answers, not a weak model
+Re-read of direct_low_a1_eval120 (10-11): median completion 28k tokens (xhigh ~69k); 167/172 finished with stop,
+but 111 stopped after ~28k tokens of reasoning WITHOUT closing the think block or answering (parsed 56, correct 13).
+If the dropped traces hold answers at the parsed rate (23%), low ≈ 39/172 for 4.8M tokens (8 solves/M vs xhigh's
+5/M), matching ARC Prize's low = 22.8% (xhigh 42.4%). Full coverage + a second attempt would then be affordable.
+The earlier "low = 1/50" verdicts were this drop, not model quality. C17 builds the EOS-mid-think answer repair and
+runs it over the 111 outputs (q22z, ~20 min on the GH200), then scores low vs xhigh per token and their union.
+GPU facts from C10b worth keeping: the L4s run at 100% busy and at their 72 W power cap; kernel time at 32k/n24 =
+attention 35%, GEMM 32% (Marlin 13 + fp8/bf16 19), NCCL 20%, GDN 9%; custom all-reduce is unsupported on PCIe TP4.
+So throughput gains must come from less work per answer (tokens), not from scheduling.
