@@ -91,7 +91,7 @@ def server_command(spec):
            "--chunked-prefill-size", "2048",
            "--max-prefill-tokens", "4096", "--context-length", "139264", "--max-running-requests", "24",
            "--reasoning-parser", "qwen3", "--attention-backend", "flashinfer", "--enable-metrics",
-           "--mem-fraction-static", "0.90"]
+           "--mem-fraction-static", "0.90", "--disable-prefill-cuda-graph"]
     if spec:
         cmd += ["--speculative-algorithm", "EAGLE", "--speculative-num-steps", "3",
                 "--speculative-eagle-topk", "1", "--speculative-num-draft-tokens", "4"]
@@ -203,20 +203,21 @@ def serve(spec, windows, deadline):
                 save(directory / "server_info.json", json.loads(http("/get_server_info")))
             except Exception as e:
                 save(directory / "server_info_error.json", dict(error=str(e)))
+            complete = True
             for label, streams, duration in windows:
-                window(label, streams, duration, deadline)
+                complete = window(label, streams, duration, deadline) and complete
                 time.sleep(3)
                 try:
                     http("/flush_cache", {})
                 except Exception:
                     pass
-            return True
+            return complete
         finally:
             terminate(proc)
             save(directory / "exit.json", dict(finished_unix=time.time(), returncode=proc.returncode))
 
 
-def run(deadline):
+def run(deadline, nospec_first=False):
     ROOT.mkdir(exist_ok=True)
     (ROOT / "evidence").mkdir(exist_ok=True)
     versions = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, timeout=40)
@@ -226,9 +227,11 @@ def run(deadline):
     success = False
     try:
         download()
+        if nospec_first:
+            serve(False, [("nospec_n24",24,600)], deadline)
         # C21b: preserve the primary EAGLE comparison and the no-spec control.
         success = serve(True, [("eagle_n24",24,1800)], deadline)
-        if time.time() < deadline-180:
+        if not nospec_first and time.time() < deadline-180:
             serve(False, [("nospec_n24",24,600)], deadline)
         if success and time.time() < deadline-900:
             serve(True, [("eagle_n16",16,1800)], deadline)
@@ -286,11 +289,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action", choices=("run", "archive", "status"))
     p.add_argument("--deadline", type=float)
+    p.add_argument("--nospec-first", action="store_true", help="Measure the no-spec fallback before retrying EAGLE.")
     args = p.parse_args()
     if args.action == "run":
         if args.deadline is None:
             p.error("run requires a hard deadline")
-        run(args.deadline)
+        run(args.deadline, args.nospec_first)
     elif args.action == "archive":
         archive()
     else:

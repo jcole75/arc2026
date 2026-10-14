@@ -54,6 +54,7 @@ def test_spec_fallback_uses_same_checkpoint_and_precision():
     assert spec[:len(plain)] == plain
     assert "--speculative-draft-model-path" not in spec
     assert "--language-model-only" not in plain  # Stock SGLang rejects Qwen3_5 VL.
+    assert "--disable-prefill-cuda-graph" in plain  # Leave headroom for late-loaded SM89 kernels.
     assert "EAGLE" in spec
     for flag,value in [("--tp","4"),("--context-length","139264"),("--max-running-requests","24"),
                        ("--kv-cache-dtype","fp8_e4m3"),("--mamba-ssm-dtype","float32"),
@@ -87,3 +88,16 @@ def test_c21b_prioritizes_n24_then_nospec_before_optional_n16(tmp_path,monkeypat
     remote.run(remote.time.time()+7200)
     assert calls==[(True,[("eagle_n24",24,1800)]),(False,[("nospec_n24",24,600)]),
                    (True,[("eagle_n16",16,1800)])]
+
+
+def test_failed_eagle_window_measures_nospec_and_skips_optional(tmp_path,monkeypatch):
+    monkeypatch.setattr(remote,"ROOT",tmp_path)
+    monkeypatch.setattr(remote,"download",lambda:None)
+    monkeypatch.setattr(remote,"archive",lambda:None)
+    calls=[]
+    monkeypatch.setattr(remote,"serve",lambda spec,windows,deadline:calls.append((spec,windows)) or not spec)
+    class Receipt:
+        stdout="fixture"
+    monkeypatch.setattr(remote.subprocess,"run",lambda *a,**k:Receipt())
+    remote.run(remote.time.time()+7200)
+    assert calls==[(True,[("eagle_n24",24,1800)]),(False,[("nospec_n24",24,600)])]

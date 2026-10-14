@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Summarize real-time SGLang decode counters; never score predictions."""
 import argparse
+from datetime import datetime
 import json
 from pathlib import Path
 import re
 import statistics
+from zoneinfo import ZoneInfo
 
 
 def metrics(raw):
@@ -52,7 +54,40 @@ def summarize(rows, start=None, end=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root',type=Path,required=True)
+    p.add_argument('--status',action='store_true',help='Print the latest local observer/counter status only.')
     args=p.parse_args()
+    if args.status:
+        path=args.root/'evidence/progress.jsonl'
+        frames=[json.loads(s) for s in path.read_text().splitlines() if s.strip()]
+        row=frames[-1]
+        servers=sorted(row['servers'].items(),key=lambda x:x[1].get('command.json',{}).get('started_unix',0))
+        name,server=servers[-1] if servers else ('',{})
+        boot=server.get('command.json',{}).get('started_unix',0)
+        runs=sorted(row['runs'].items(),key=lambda x:x[1].get('command.json',{}).get('started_unix',0))
+        active=[(n,r) for n,r in runs if r.get('command.json',{}).get('started_unix',0)>=boot]
+        result=dict(at_ct=datetime.fromtimestamp(row['unix'],ZoneInfo('America/Chicago')).isoformat(),
+                    server=name,ready=server.get('ready.json'),failed=server.get('failed.json'),
+                    terminal={k:row[k] for k in ('failure.json','finished.json') if k in row})
+        if active:
+            n,run=active[-1];sample=run.get('last_metrics',{});m=metrics(sample.get('metrics',''))
+            result.update(run=n,elapsed_s=round(sample.get('unix',boot)-run['command.json']['started_unix']),
+                          finish=run.get('finished.json'),sample_error=sample.get('error'))
+            for key in ('gen_throughput','num_running_reqs','num_queue_reqs','full_token_usage','mamba_usage','spec_accept_length'):
+                result[key]=m.get('sglang:'+key)
+            result['decode_tokens']=m.get('decode_tokens')
+            for previous in reversed(frames[:-1]):
+                old=previous.get('runs',{}).get(n,{}).get('last_metrics',{})
+                dt=sample.get('unix',0)-old.get('unix',0)
+                old_m=metrics(old.get('metrics',''))
+                if dt>0 and 'decode_tokens' in m and 'decode_tokens' in old_m:
+                    delta=m['decode_tokens']-old_m['decode_tokens']
+                    result['interval_tps']=delta/dt if delta>=0 else None
+                    break
+        budget=json.loads((args.root/'state/attempt1/budget_status.json').read_text())
+        result.update(credit=budget['account_credit'],debit=budget['observed_debit'],
+                      guard_minutes=budget['remaining_seconds']/60,guard_reason=budget['reason'])
+        print(json.dumps(result))
+        return
     result={}
     for path in sorted((args.root/'evidence/remote/runs').glob('*/metrics.jsonl')):
         rows=[json.loads(s) for s in path.read_text().splitlines() if s.strip()]
