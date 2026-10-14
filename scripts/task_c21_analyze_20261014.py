@@ -77,7 +77,8 @@ def main():
             n,run=active[-1];sample=run.get('last_metrics',{});m=metrics(sample.get('metrics',''))
             result.update(run=n,elapsed_s=round(sample.get('unix',boot)-run['command.json']['started_unix']),
                           finish=run.get('finished.json'),sample_error=sample.get('error'))
-            for key in ('gen_throughput','num_running_reqs','num_queue_reqs','full_token_usage','mamba_usage','spec_accept_length'):
+            for key in ('gen_throughput','num_running_reqs','num_queue_reqs','full_token_usage','mamba_usage',
+                        'spec_accept_length','mean_running_seq_len','num_retracted_requests_total'):
                 result[key]=m.get('sglang:'+key)
             result['decode_tokens']=m.get('decode_tokens')
             for previous in reversed(frames[:-1]):
