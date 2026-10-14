@@ -5,8 +5,8 @@
 set -u
 Q=/home/ubuntu/arc2026-staged/memhole/gh200_queue; SCHED=/home/ubuntu/GH200_SCHEDULE.md; mkdir -p $Q/queue $Q/done $Q/logs
 log() { echo "$(TZ=America/Chicago date '+%m-%d %H:%M') $*" >> $Q/runner.log; }
-# claimed = the most recent ARC-3 claim/release line is a claim (a later "ARC-3: FINISH"/release/NO CLAIM line releases it)
-claimed() { last=$(grep -E "ARC-3: (CLAIMS GPU|FINISH|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
+# claimed = the most recent ARC-3 claim/release line is a claim; only an explicit release ("GPU free for ARC-2", RELEASE, NO CLAIM) releases it (plain FINISH lines are sub-steps)
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 log "runner start"
 while true; do
   J=$(ls $Q/queue/*.sh 2>/dev/null | sort | head -1)
