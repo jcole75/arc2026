@@ -480,3 +480,8 @@ the dense 27B IF it fits (NVFP4 experts 68 GB + bf16 attention 7 GB ≈ 19 GB/GP
 ARC-3's connector; Csaky's int3 pruned overlays ≈ 12 GB/GPU). Next: C19, a bounded L4 feasibility run on vast
 ($12 cap): serve Flash-Next on 4×L4 (vLLM 0.30 + PLE connector + Marlin MoE, or SGLang/Pennyroyal + Intel W4A16),
 measure fit and tok/s at 8/16 streams, then dev40 accuracy. Tomorrow's entry stays the n16 27B.
+- 03:00 CT: C19 aborted — the vast host went offline mid-download ($0.56). Findings first: stock vLLM 0.30 selects
+  Marlin NVFP4 MoE on SM89 (the kernel path exists), but its native Flash-Next attention requires a BF16 main KV
+  cache, and the stock image lacks the ple_offload module (ARC-3's connector needs their dev image). No suitable 4×L4
+  offer right now (56 GB disk / 100 GB RAM ones only). A poller watches for one (disk ≥260 GB, RAM ≥160 GB) and C19b
+  launches automatically when it appears. Credit $13.15.
