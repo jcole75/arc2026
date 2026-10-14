@@ -1,0 +1,48 @@
+"""Money boundaries, new-key scope, and cleanup on a failed provider DELETE."""
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0,str(Path(__file__).parents[1]/'scripts'))
+import task_c19c_vast_20261014 as guard
+import task_c19c_key_20261014 as key
+
+
+@pytest.mark.parametrize('credit,remaining',[(12.0341419497,10),(8,10),(12,3),(1.35,10)])
+def test_lease_preserves_budget_and_account_floor(credit,remaining):
+    allowance=guard.usable(credit,remaining)
+    assert allowance+guard.RESERVE<=remaining
+    assert credit-allowance-guard.RESERVE>=guard.FLOOR-1e-10
+
+
+def test_frozen_image_and_time_and_attempts():
+    guard.configure()
+    assert guard.BUDGET==10
+    assert guard.MAX_HOURS<9
+    assert guard.old.MAX_ATTEMPTS==2
+    assert all(guard.old.creation_payload(n)['image']==guard.STOCK_IMAGE for n in (1,2))
+    with pytest.raises(RuntimeError): guard.old.creation_payload(3)
+
+
+def test_key_is_restricted_to_read_only_model():
+    line=key.public_line('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAabc c19c-vast-temp\n')
+    assert line.startswith('restrict,command="/usr/bin/rrsync -ro '+key.MODEL_DIR+'" ')
+    assert line.endswith(' c19c-vast-temp')
+
+
+@pytest.mark.parametrize('text',['-----BEGIN OPENSSH PRIVATE KEY-----','ssh-rsa AAAA c19c-vast-temp',
+    'ssh-ed25519 AAAA old-key','ssh-ed25519 AAAA c19c-vast-temp\nssh-ed25519 BBBB injected'])
+def test_existing_private_or_injected_key_rejected(text):
+    with pytest.raises(RuntimeError): key.public_line(text)
+
+
+def test_revoke_is_attempted_even_when_destroy_fails(tmp_path,monkeypatch):
+    attempt=tmp_path/'attempt1';attempt.mkdir();(attempt/'creation_intent.json').write_text('{}')
+    def fail(*args): raise RuntimeError('provider unavailable')
+    calls=[]
+    monkeypatch.setattr(guard.old,'destroy_attempt',fail)
+    monkeypatch.setattr(guard,'cleanup',lambda root:calls.append(root))
+    with pytest.raises(RuntimeError,match='provider unavailable'): guard.destroy('fake',tmp_path,'test')
+    assert calls==[tmp_path]
