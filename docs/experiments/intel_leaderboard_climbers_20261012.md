@@ -69,3 +69,21 @@ serving; some add SFT/RL. No evidence of NVARC+27B ensembling among climbers.
   static ARC-2 task the duck harness reduces to a python sandbox with retained functions + a scheduler; the
   game-specific parts are inert, so ARC Raiders' 65 comes from the model/serving and their task wrapper, not the
   harness itself. ⇒ For ARC-2 the transferable piece is exactly what C13 builds: program + sandbox + verification.
+
+## 2026-10-13 20:45 CT sweep of the top-25 teams' public Kaggle assets (by member)
+Members resolved from the leaderboard; 40 usernames checked (datasets/kernels/models since 09-15).
+- **Nobody in the top 25 publishes an ARC-2 harness with a score.** Scored public notebooks are ARC-3 or June-era.
+- Richard Csaky (60.0): Flash-Next routed-expert re-quant overlays (int3 g16 and ARC-calibrated GPTQ, 68 GB each,
+  built 09-29/30, with manifest/verify/build-stats JSON) + three 258 MB "arc-arena" runtimes ("blocks2-p37-int3",
+  "blocks2-p50-int3": pruned blocks). Runtime text says "20 public games" (ARC-3), but the overlay is the reusable
+  blueprint for low-bit pruned Flash-Next.
+- Tufa (driessmit1, 10-05): Qwen3.6-27B FP8 multimodal snapshot + vLLM 0.19 / torch 2.10 / flashinfer 0.6.6 cp312
+  wheelhouse (H100-targeted, no sm89 wheels). jeroencottaar: duck harness notebook (June).
+- ARC Raiders (keithtyser): Flash-Next NVFP4 model (51k downloads) + runtime + a 15 MB "ARC3-Inference" tool-agent
+  source (python sandbox, serving_setup.py); Blackwell-only serving.
+- shiiin9 (45.8): ARC-3 forks whose inputs show a public Intel AutoRound W4A16 Flash-Next + an albucino drafter.
+- Arcnights (48.75, quarkliu): llama.cpp sm89 runtime archive + Q4_K_M 27B GGUF (10-02/03): the one L4-feasible
+  public 27B path besides ours; llama.cpp was 2.8–3.75× slower than vLLM W4A16 in our 3090 study.
+- Everyone else in the band (_hans, Ruehlman, Kopiczko, Domdolus, Majkel, matu997, masspeaks, Schweighofer,
+  yuritosci, fshindo, ARCward, Anil Thomas, nvnn, Kulak): nothing public since 09-15. Domdolus's June assets were a
+  LoRA-fine-tuned Nemotron; masspeaks has a TTT/TTA writeup history.
