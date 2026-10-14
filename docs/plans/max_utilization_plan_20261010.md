@@ -468,3 +468,4 @@ the Kaggle-proven n16 serving, 27B only, prompt-token order (kernel arc2-27b-onl
   (q28) crashed on a missing module (my staging error); fixed and re-queued as q29z right after the Flash-Next test
   (running since 22:42, ends ~01:40). The 10-15 UTC-day entry is scheduled: n16 27B-only prompt-order (canary GO)
   at 19:05 CT 10-14 unless stopped.
+- 00:30 CT 10-14, ARC-3's top-k screens (Flash-Next W4A16, RTX PRO 6000, 25-min demo): top-k 8 = +17% decode but −13% levels; top-k 6 = +25% decode, −30% levels. Quality loss dominates; the router does not tolerate fewer experts. Closed for the L4 route too unless a static-task accuracy test says otherwise.
