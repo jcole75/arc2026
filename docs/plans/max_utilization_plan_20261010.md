@@ -469,3 +469,14 @@ the Kaggle-proven n16 serving, 27B only, prompt-token order (kernel arc2-27b-onl
   (running since 22:42, ends ~01:40). The 10-15 UTC-day entry is scheduled: n16 27B-only prompt-order (canary GO)
   at 19:05 CT 10-14 unless stopped.
 - 00:30 CT 10-14, ARC-3's top-k screens (Flash-Next W4A16, RTX PRO 6000, 25-min demo): top-k 8 = +17% decode but −13% levels; top-k 6 = +25% decode, −30% levels. Quality loss dominates; the router does not tolerate fewer experts. Closed for the L4 route too unless a static-task accuracy test says otherwise.
+
+### 2026-10-14 02:00 CT — Flash-Next NVFP4 beats the 27B on the dev40 slice: closure REOPENED
+primitive-ai Flash-Next NVFP4 (ARC-3's GH200 serve recipe, 3 streams, direct grid, xhigh, 100k cap, model sampling):
+**23/40 solves vs the 27B's 20/40** on the same outputs; median 55.6k completion tokens vs 68.6k (−19%); 8 outputs
+hit the 100k cap; **8 solves the 27B does not have** (union 28/40). Wall 3.1 h at 3 streams (GH200 serves it badly).
+So the public "8.6 / 25" Flash-Next numbers were under-resourced runs, and Csaky's 60 with pruned experts fits.
+Flash-Next has ~3B active parameters: on 4×L4 at modest batch it should decode several times faster per token than
+the dense 27B IF it fits (NVFP4 experts 68 GB + bf16 attention 7 GB ≈ 19 GB/GPU at TP4, PLE 105 GB in host RAM via
+ARC-3's connector; Csaky's int3 pruned overlays ≈ 12 GB/GPU). Next: C19, a bounded L4 feasibility run on vast
+($12 cap): serve Flash-Next on 4×L4 (vLLM 0.30 + PLE connector + Marlin MoE, or SGLang/Pennyroyal + Intel W4A16),
+measure fit and tok/s at 8/16 streams, then dev40 accuracy. Tomorrow's entry stays the n16 27B.
