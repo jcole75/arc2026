@@ -507,3 +507,11 @@ offload is 3–5× slower than our 27B stack. Flash-Next stays alive only via a 
 pruned int3 experts ≈ 12 GiB/GPU, Marlin W4A16 MoE) — a 5–8-day port with no L4 speed evidence. Not for this week.
 C21 (SGLang + FP8 + EAGLE on the 27B) starts now with the remaining credit.
 - 15:00 CT: C21 blocked (no suitable 4×L4 offer; $3.11 credit). Poller + chain armed: C21b launches automatically when a 4×L4 with ≥100 GB disk and ≥60 GB RAM appears ($2.5 cap, EAGLE 24-stream window first).
+
+### 2026-10-14 16:40 CT — 10-14 entry (27B only, n24 FlashInfer fp8 + tier, prompt-token order): **17.50**
+Three n24 entries on Kaggle: 28.61 (with NVARC), 24.03, 17.50 — all far below the n16/auto/no-pin entry (37.08 with
+NVARC), while the identical n24 FlashInfer config scored 60+6 vs 61 on a full-length vast L4 run. Kaggle-specific
+failure, invisible to us. Common factors of the three failures: 24 streams, explicit --kv-cache-dtype fp8, an
+attention-backend pin (Triton or FlashInfer), and (10-14 only) prompt-token ordering. Tonight's entry must use the
+only Kaggle-proven serving (n16, auto KV, no pin, host tier) AND the proven smallest-first order: building and
+canarying that now; the n16 prompt-order submit is cancelled.
