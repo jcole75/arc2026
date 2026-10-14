@@ -421,3 +421,4 @@ scoring error (latest-record selection over chained/follow-up records); the subm
 Tonight: n24 po-auto auto-submit stopped at 17:30 (unvalidated n24 serving); n16 po-auto canary pushed 17:31 as the
 Kaggle-proven fallback; the FlashInfer n24 notebook (canary pushed 01:48) is the validated candidate if its canary is GO.
 - 18:00 CT: ARC-3 supplied its Flash-Next serve recipe; queued q23 (Flash-Next NVFP4 ARC-2 accuracy test on dev40, direct grid, xhigh, 100k cap, 3 streams, own container memhole-flash) behind the two program-arm dev40 variants. First ARC-2 accuracy number for Flash-Next of our own.
+- 19:15 CT: C14 run A done (bounded window): pass 1 complete + 52 outputs of pass 2; $14 spent, $13.85 vast credit left. Run B (Triton reproduction) allowed ~2 h only: destroy timer set for 21:30 CT to keep ~$10 for validating tomorrow's candidate.
