@@ -4,6 +4,7 @@
 Do not upload this script or its outputs to the serving machine.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import statistics
@@ -22,6 +23,10 @@ def audit(records, submission, solutions, targets, references):
     first = {(r.get("task"), r.get("test_index")): r for r in records
              if isinstance(r.get("test_index"), int) and r.get("attempt") == 1
              and not r.get("skipped")}
+    first_rows=[r for r in records if isinstance(r.get('test_index'),int)
+                and r.get('attempt')==1 and not r.get('skipped')]
+    if len(first)!=len(first_rows):
+        raise ValueError('duplicate first-answer records')
     returned = set()
     errors = []
     for identity in identities:
@@ -55,6 +60,9 @@ def audit(records, submission, solutions, targets, references):
                 cap_hits=sum(x >= prior.old.CAP for x in lengths),
                 parse_failures=sum(not r.get("parsed") for r in covered),
                 over_cap_returns=sum(x > prior.old.CAP for x in lengths),
+                requested_cap_counts={str(cap):sum(r.get('max_tokens')==cap for r in covered)
+                                      for cap in sorted({r.get('max_tokens') for r in covered
+                                                         if isinstance(r.get('max_tokens'),int)})},
                 finish_counts={s:sum(r.get("finish")==s for r in covered) for s in ("stop", "length")},
                 paired=pairs, outcomes=outcomes,
                 note="Covered accuracy is completion-selected; it is not a full dev40 accuracy estimate.")
@@ -65,10 +73,16 @@ def analyze(root):
     references = json.loads((root/"evidence/frozen_reference_scores.json").read_text())["references"]
     solutions = json.loads((prior.old.BASE/"data/arc-agi-2_evaluation_solutions.json").read_text())
     targets = json.loads((root/"inputs/dev40_targets_20261013.json").read_text())
+    result['provenance']={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in (
+        root/'inputs/dev40_targets_20261013.json',root/'inputs/eval120_challenges.json',
+        root/'inputs/direct_arm.py',root/'evidence/frozen_reference_scores.json',
+        prior.old.BASE/'data/arc-agi-2_evaluation_solutions.json')}
     for directory in sorted((root/"evidence/remote/runs").glob("*")):
         if not directory.is_dir():
             continue
         run = result["runs"][directory.name]
+        run['records_sha256']={str(p.relative_to(directory)):hashlib.sha256(p.read_bytes()).hexdigest()
+                               for p in directory.rglob('records.jsonl')}
         fits = [prior.fit(p.parent) for p in directory.rglob("metrics.jsonl")]
         gpu = {}
         for fit in fits:

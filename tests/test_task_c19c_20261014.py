@@ -103,6 +103,12 @@ def test_accuracy_audit_counts_a_capped_parse_failure_as_a_return():
     assert result['parse_failures']==1
 
 
+def test_accuracy_audit_rejects_duplicate_first_answers():
+    record=dict(task='a',test_index=0,attempt=1,usage=dict(completion_tokens=1))
+    with pytest.raises(ValueError,match='duplicate first-answer'):
+        audit([record,record],{}, {'a':[[[1]]]},[['a',0]],{})
+
+
 def test_dev40_queue_reserves_reload_and_never_launches_past_end():
     assert workload_minutes(1000,1000)==0
     assert workload_minutes(1000,500)==2
