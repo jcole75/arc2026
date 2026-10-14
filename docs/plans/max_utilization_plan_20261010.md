@@ -485,3 +485,7 @@ measure fit and tok/s at 8/16 streams, then dev40 accuracy. Tomorrow's entry sta
   cache, and the stock image lacks the ple_offload module (ARC-3's connector needs their dev image). No suitable 4×L4
   offer right now (56 GB disk / 100 GB RAM ones only). A poller watches for one (disk ≥260 GB, RAM ≥160 GB) and C19b
   launches automatically when it appears. Credit $13.15.
+- 03:00 CT: bf16 27B at low effort on dev40 (no spec decode): **6/40 solves, 29/40 stopped mid-think without a
+  grid** (NVFP4: 9/40, 21 stops). So the mid-think stopping at low effort is the model's own behaviour under the
+  official template, not a quantization effect. Low effort is closed for good on our stack; the repair step
+  recovers nothing. (ARC Prize's 22.8% at low must come from harness differences we can't see.)
