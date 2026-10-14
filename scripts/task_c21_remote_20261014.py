@@ -56,17 +56,21 @@ def download():
         argv = ["curl", "--fail", "--location", "--retry", "2", "--connect-timeout", "20",
                 "--max-time", "720", "--speed-limit", "10000", "--speed-time", "90",
                 "--output", str(dest), url]
-        with (ROOT / "evidence" / (dest.name+".download.log")).open("w") as out:
-            result = subprocess.run(argv, stdout=out, stderr=subprocess.STDOUT, timeout=760)
+        reused = dest.exists() and dest.stat().st_size == row["size"]
+        returncode = 0
+        if not reused:
+            with (ROOT / "evidence" / (dest.name+".download.log")).open("w") as out:
+                result = subprocess.run(argv, stdout=out, stderr=subprocess.STDOUT, timeout=760)
+            returncode = result.returncode
         digest = None
-        if result.returncode == 0 and dest.stat().st_size == row["size"]:
+        if returncode == 0 and dest.stat().st_size == row["size"]:
             h = hashlib.sha256()
             with dest.open("rb") as f:
                 for chunk in iter(lambda:f.read(8*1024*1024), b""):
                     h.update(chunk)
             digest = h.hexdigest()
-        receipt = dict(**row, returncode=result.returncode, bytes=dest.stat().st_size if dest.exists() else 0,
-                       actual_sha256=digest)
+        receipt = dict(**row, returncode=returncode, bytes=dest.stat().st_size if dest.exists() else 0,
+                       actual_sha256=digest, reused_existing_file=reused)
         save(ROOT / "evidence" / (dest.name+".download.json"), receipt)
         if digest is None or (row.get("sha256") and digest != row["sha256"]):
             raise RuntimeError("checkpoint size/hash gate failed: "+row["name"])
@@ -82,7 +86,7 @@ def download():
 def server_command(spec):
     cmd = [sys.executable, "-m", "sglang.launch_server", "--model-path", str(ROOT / "model"),
            "--served-model-name", MODEL, "--host", "127.0.0.1", "--port", "8042", "--tp", "4",
-           "--language-model-only", "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "float32",
+           "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "float32",
            "--mamba-radix-cache-strategy", "extra_buffer", "--chunked-prefill-size", "2048",
            "--max-prefill-tokens", "4096", "--context-length", "139264", "--max-running-requests", "24",
            "--reasoning-parser", "qwen3", "--attention-backend", "flashinfer", "--enable-metrics",
