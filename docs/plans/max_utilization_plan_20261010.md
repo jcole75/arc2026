@@ -491,3 +491,9 @@ measure fit and tok/s at 8/16 streams, then dev40 accuracy. Tomorrow's entry sta
   recovers nothing. (ARC Prize's 22.8% at low must come from harness differences we can't see.)
 - 06:40 CT: C19b stopped at 87.7 GB (anonymous HF download failures; ARC-3's dev image is ARM64). $12.03 credit left. C19c launched: transfer the weights from our GH200 copy over a fresh temporary key, stock x86 vLLM 0.30 with native PLE host placement and BF16 KV; $10 cap.
 - 11:45 CT, user's hypothesis: the climbers took the public 15-point 27B notebook (C15: direct mode, 2 samples, thinking cap 40,960, max_tokens 49,152, smallest-first, 10 workers) and had Claude/Codex make it faster; Flash-Next and NVARC ensembles are too hard for most. Our read agrees: the notebook's cap explains its 15–21; uncapped + fast serving + 2 samples over the whole set is the recipe, and the gap is ~2x throughput. C21 (chained after C19c, $3.5 cap): SGLang + FP8 + EAGLE on 4xL4 vs our vLLM NVFP4 stack.
+- 14:10 CT: Flash-Next dev40 seed 2: **21/40** (seed 1: 23; base 27B 20); median 59k tokens; seeds' union 27, base ∪
+  both 30. Flash-Next is consistently ≥ the 27B here at ~15–19% fewer tokens. ARC-3 took the idle GH200 at 13:45
+  (our queue was empty — my gap) until ~16:05 CT. Queued q33: Flash-Next on the FULL eval120 (6 streams, 100k cap,
+  ~8 h overnight) for the definitive accuracy number. Offline retry sim on dev40 (q10 seed 2 as the retry):
+  retry-all +5 solves for 2.21M tokens; retry only hidden-pair-unverified outputs +4 for 1.77M (27 of 40 flagged;
+  8 of the flagged were already right). Verification-guided retry saves ~20% of retry tokens, not more.
