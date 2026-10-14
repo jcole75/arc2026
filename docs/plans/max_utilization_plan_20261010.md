@@ -515,3 +515,10 @@ failure, invisible to us. Common factors of the three failures: 24 streams, expl
 attention-backend pin (Triton or FlashInfer), and (10-14 only) prompt-token ordering. Tonight's entry must use the
 only Kaggle-proven serving (n16, auto KV, no pin, host tier) AND the proven smallest-first order: building and
 canarying that now; the n16 prompt-order submit is cancelled.
+
+### 2026-10-14 17:25 CT — SGLang + FP8 + EAGLE on 4×L4 (C21b, $1.67): no gain over our stack
+Official Qwen3.8-27B FP8 on stock SGLang: EAGLE at 24 streams **304 tok/s** (84 KV retractions), EAGLE at 16 streams
+**440** (21-min window, no retractions), no speculation at 24 streams **402**. Our vLLM NVFP4 + MTP-2: 361 sustained /
+486 in 30-min windows. So the engine/quant switch is not the missing 1.5–2×; 4×L4 gives the 27B ~400–500 tok/s on
+any stack, as the saturation profile said. "Make it faster" is closed at the serving level. Vast credit $1.45: done.
+Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and already measured negative.
