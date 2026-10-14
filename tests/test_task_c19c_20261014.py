@@ -12,6 +12,7 @@ from task_c19c_parallel_transfer_20261014 import partition
 import task_c19_remote_20261014 as remote_base
 from task_c19c_score_20261014 import audit
 from task_c19c_dev40_queue_20261014 import rate, workload_minutes
+from task_c19c_watch_20261014 import read_json, tail_jsonl
 
 
 @pytest.mark.parametrize('credit,remaining',[(12.0341419497,10),(8,10),(12,3),(1.35,10)])
@@ -125,3 +126,13 @@ def test_dev40_queue_rejects_incomplete_or_reset_counters(tmp_path):
     with pytest.raises(ValueError,match='incomplete'):rate(p)
     write([(0,100),(1800,0)])
     with pytest.raises(ValueError,match='reset'):rate(p)
+
+
+def test_observer_distinguishes_pretty_json_from_jsonl_and_partial_tails(tmp_path):
+    p=tmp_path/'budget.json'
+    p.write_text(json.dumps({'observed_debit':5.7163},indent=2))
+    assert read_json(p)['observed_debit']==5.7163
+    p=tmp_path/'progress.jsonl'
+    p.write_text('{"unix":1}\n{"unix":2')
+    assert tail_jsonl(p)=={'unix':1}
+    assert read_json(tmp_path/'missing.json')=={}
