@@ -9,6 +9,7 @@ with usage and finish_reason per request. Nothing here reads solutions.
 
 Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8042 --model ID
        [--effort xhigh] [--max-tokens 65536] [--attempts 1] [--concurrency 8] [--template system_prompt.txt]
+       [--repair-on-eos]  # one <=4096-token answer continuation for stop/no-grid responses
 """
 import argparse, gzip, hashlib
 import json
@@ -220,6 +221,10 @@ def main():
     ap.add_argument("--base-url", default="http://127.0.0.1:8042")
     ap.add_argument("--model", required=True)
     ap.add_argument("--effort", default="xhigh")
+    ap.add_argument("--repair-on-eos", action="store_true",
+                    help="one answer continuation after finish=stop with no parsed grid; closes saved thinking")
+    ap.add_argument("--repair-max-tokens", type=int, default=4096)
+    ap.add_argument("--repair-tokenizer", help="local tokenizer directory for completions API fallback")
     ap.add_argument("--max-tokens", type=int, default=65536)
     ap.add_argument("--attempts", type=int, default=1)
     ap.add_argument("--concurrency", type=int, default=8)
@@ -271,6 +276,10 @@ def main():
         ap.error("--second-guess/--two-answers fill attempt_2 and need --attempts 1")
     if args.second_guess and args.two_answers:
         ap.error("--second-guess and --two-answers both fill attempt_2")
+    if args.repair_on_eos and (args.joint_tests or args.two_answers):
+        ap.error("--repair-on-eos requires single-output requests (no --joint-tests/--two-answers)")
+    if args.repair_max_tokens <= 0:
+        ap.error("--repair-max-tokens must be positive")
     if args.hint_file and any((args.joint_tests, args.chain_tests, args.rule_transfer, args.second_guess, args.two_answers)):
         ap.error("--hint-file requires independent single-output requests")
     global GRID_FORMAT, EXTRA_INSTRUCTION
@@ -310,6 +319,44 @@ def main():
     sub = {t: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
     lock = threading.Lock()
     t0 = time.time()
+    if args.repair_on_eos:
+        try:
+            from .answer_repair import RepairClient, repair_fields
+        except ImportError:
+            from answer_repair import RepairClient, repair_fields
+        repair_client = RepairClient(args.base_url, args.model, effort=args.effort, temperature=args.temperature,
+                                     tokenizer_path=args.repair_tokenizer)
+
+    def repair_eos(rec, msgs, reasoning, content, grid, seed):
+        """Opt-in only: effective usage/parsed reflect both requests; initial fields retain provenance."""
+        if not args.repair_on_eos or grid is not None or rec.get("finish") != "stop":
+            return grid, content, reasoning
+        if args.deadline_seconds and time.time() - t0 >= args.deadline_seconds:
+            rec.update(repair_requested=False, repair_skipped="launch_deadline")
+            return grid, content, reasoning
+        timeout = 300
+        if args.hard_deadline_seconds:
+            timeout = min(timeout, args.hard_deadline_seconds - (time.time() - t0))
+            if timeout <= 0:
+                rec.update(repair_requested=False, repair_skipped="hard_deadline")
+                return grid, content, reasoning
+        result = repair_client.repair(msgs, reasoning, parse_grid, max_tokens=args.repair_max_tokens,
+                                      timeout=timeout, seed=seed)
+        rec.update(initial_parsed=rec["parsed"], initial_usage=rec.get("usage"), initial_finish=rec.get("finish"))
+        rec.update(repair_fields(result))
+        rec["parsed"] = result["parsed"]
+        # Include follow-up cost even when it fails to produce a grid.
+        if result.get("usage"):
+            rec["usage"] = {k: (rec["initial_usage"] or {}).get(k, 0) + (result["usage"].get(k, 0) or 0)
+                            for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
+        if args.save_traces:
+            (out / "traces_repaired").mkdir(exist_ok=True)
+            with gzip.open(out / "traces_repaired" / f"{rec['task']}_{rec['test_index']}_a{rec['attempt']}.json.gz", "wt") as fh:
+                json.dump({"task": rec["task"], "test_index": rec["test_index"], "attempt": rec["attempt"], **result}, fh)
+        if result["parsed"]:
+            rec["finish"] = result["finish"]
+            return result["grid"], result["content"], reasoning + ("\n" + result["reasoning"] if result["reasoning"] else "")
+        return grid, content, reasoning
 
     def post(body):
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
@@ -346,6 +393,7 @@ def main():
                 with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}_sg.json.gz", "wt") as fh:
                     json.dump({"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "messages": msgs,
                                "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
+            grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)
@@ -422,11 +470,12 @@ def main():
                     with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}.json.gz", "wt") as fh:
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
-                u = resp.get("usage") or {}
+                grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+                u = rec.get("repair_usage") or resp.get("usage") or {}
                 hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
                 # keep the turn as history only when it ended normally with an answer
                 messages = (msgs + [{"role": "assistant", "content": content, "reasoning_content": reasoning}]
-                            if grid is not None and c.get("finish_reason") == "stop" else [])
+                            if grid is not None and rec.get("finish") == "stop" else [])
             except Exception as e:  # noqa: BLE001
                 rec.update(error=repr(e)[:300]); messages = []
             rec["seconds"] = round(time.time() - started, 1)
@@ -508,6 +557,8 @@ def main():
                                "content": c["message"].get("content"), "finish": c.get("finish_reason"),
                                **({"seed": body["seed"], "hint_sha256": rec["hint_sha256"],
                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
+            if not isinstance(j, tuple):
+                grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
