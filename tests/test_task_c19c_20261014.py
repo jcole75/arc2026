@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0,str(Path(__file__).parents[1]/'scripts'))
 import task_c19c_vast_20261014 as guard
 import task_c19c_key_20261014 as key
+from task_c19c_parallel_transfer_20261014 import partition
 
 
 @pytest.mark.parametrize('credit,remaining',[(12.0341419497,10),(8,10),(12,3),(1.35,10)])
@@ -46,3 +47,14 @@ def test_revoke_is_attempted_even_when_destroy_fails(tmp_path,monkeypatch):
     monkeypatch.setattr(guard,'cleanup',lambda root:calls.append(root))
     with pytest.raises(RuntimeError,match='provider unavailable'): guard.destroy('fake',tmp_path,'test')
     assert calls==[tmp_path]
+
+
+def test_parallel_file_lists_are_disjoint_complete_and_balanced():
+    rows=[dict(name=f'file_{i}',size=size) for i,size in enumerate([10727]+[1416]*48+[2400]*43+[5]*16)]
+    bins=partition(rows)
+    flattened=[row for group in bins for row in group]
+    assert sorted(row['name'] for row in flattened)==sorted(row['name'] for row in rows)
+    assert len({row['name'] for row in flattened})==len(rows)
+    sizes=[sum(row['size'] for row in group) for group in bins]
+    assert sum(sizes)==sum(row['size'] for row in rows)
+    assert max(sizes)-min(sizes)<=max(row['size'] for row in rows)

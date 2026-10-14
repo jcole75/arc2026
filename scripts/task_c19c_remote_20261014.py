@@ -164,7 +164,7 @@ def transfer():
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=('transfer','verify','preflight','sweep','serve','status','archive'))
+    parser.add_argument('action',choices=('transfer','resume','verify','preflight','sweep','serve','status','archive'))
     parser.add_argument('--name',default='C19c_native_bf16_mtp0_off0')
     parser.add_argument('--streams',type=int,default=8)
     parser.add_argument('--context',type=int,default=139264)
@@ -177,6 +177,18 @@ def main():
     parser.add_argument('--dev40',action='store_true')
     args=parser.parse_args();base.clean_env=clean_env;base.sample=prior.sample
     if args.action=='transfer': transfer()
+    elif args.action=='resume':
+        path=base.ROOT/'transfer_receipt.json'
+        receipt=json.loads(path.read_text())
+        if not receipt.get('fallback') or receipt['retained_mbps']>=300:
+            raise RuntimeError('HF resume requires the observed slow-transfer gate')
+        try:
+            receipt.update(verification=fallback(),verified_unix=time.time(),
+                final_method='GH200 rsync then anonymous HF CLI resume')
+        except Exception as error:
+            receipt.update(resume_failure_unix=time.time(),resume_error=str(error))
+            raise
+        finally: base.save(path,receipt)
     elif args.action=='verify': print(json.dumps(verify()))
     elif args.action=='sweep': verify();prior.sweep(args)
     elif args.action=='serve': verify();prior.serve(args)
