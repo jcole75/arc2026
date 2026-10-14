@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--expected-sha256", help="Expected hash read directly from the remote final archive.")
+    parser.add_argument("--receipt",type=Path,help="Write a preclose verification receipt without replacing the final receipt.")
     args = parser.parse_args()
     if args.expected_sha256 and sha(args.archive) != args.expected_sha256:
         raise RuntimeError("remote/local archive SHA256 mismatch")
@@ -73,7 +74,7 @@ def main():
                    verified_checkpoint_bytes=sum(r["bytes"] for r in weights),
                    valid_gzip_json_traces=len(traces), invalid_gzip_json_traces=len(invalid_traces),
                    trace_inventory=traces, invalid_trace_inventory=invalid_traces, file_inventory=inventory)
-    (args.root / "evidence/final_verification.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    (args.receipt or args.root / "evidence/final_verification.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps({k:v for k,v in receipt.items() if k not in ("input_hashes", "trace_inventory", "invalid_trace_inventory", "file_inventory")}))
 
 
