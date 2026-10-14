@@ -16,6 +16,7 @@ def rows(path):
 def counters(directory):
     samples = [dict(**row, **parse_metrics(row["metrics"]))
                for row in rows(directory / "metrics.jsonl") if "metrics" in row]
+    samples = [row for row in samples if "vllm:generation_tokens_total" in row["counters_and_counts"]]
     result = dict(samples=len(samples), status="unmeasured")
     if len(samples) < 2:
         return result
@@ -89,12 +90,12 @@ def analyze(root):
             outcomes, _ = old.outcome(records, submission, solutions)
             outcomes = [row for row in outcomes if [row["task"], row["test_index"]] in targets]
             completed = [row for row in outcomes if row["first_record"]]
+            lengths = [row["first_completion_tokens"] for row in completed if row["first_completion_tokens"] is not None]
             run["dev40"] = dict(outputs=len(outcomes), completed=len(completed),
                 full_panel_exact=sum(row["top1"] for row in outcomes),
                 completed_exact=sum(row["top1"] for row in completed),
                 completion_tokens=sum(row["first_completion_tokens"] or 0 for row in completed),
-                median_completion_tokens=statistics.median(row["first_completion_tokens"] for row in completed
-                    if row["first_completion_tokens"] is not None) if completed else None,
+                median_completion_tokens=statistics.median(lengths) if lengths else None,
                 paired={key: dict(full=old.paired(outcomes, ref["outcomes"]),
                                  covered=old.paired(outcomes, ref["outcomes"], covered=True))
                         for key, ref in references.items()}, outcomes=outcomes)
