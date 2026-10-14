@@ -489,3 +489,4 @@ measure fit and tok/s at 8/16 streams, then dev40 accuracy. Tomorrow's entry sta
   grid** (NVFP4: 9/40, 21 stops). So the mid-think stopping at low effort is the model's own behaviour under the
   official template, not a quantization effect. Low effort is closed for good on our stack; the repair step
   recovers nothing. (ARC Prize's 22.8% at low must come from harness differences we can't see.)
+- 06:40 CT: C19b stopped at 87.7 GB (anonymous HF download failures; ARC-3's dev image is ARM64). $12.03 credit left. C19c launched: transfer the weights from our GH200 copy over a fresh temporary key, stock x86 vLLM 0.30 with native PLE host placement and BF16 KV; $10 cap.
