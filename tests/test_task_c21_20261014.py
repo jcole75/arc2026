@@ -76,6 +76,11 @@ def test_counter_reset_invalidates_the_window():
     assert summarize(rows)['counter_resets'] == 1
 
 
+def test_observed_mean_sequence_length_uses_actual_running_count():
+    raw='sglang:num_running_reqs 23\nsglang:decode_sum_seq_lens 230000\n'
+    assert metrics(raw)['sglang:mean_running_seq_len']==10000
+
+
 def test_c21b_prioritizes_n24_then_nospec_before_optional_n16(tmp_path,monkeypatch):
     monkeypatch.setattr(remote,"ROOT",tmp_path)
     monkeypatch.setattr(remote,"download",lambda:None)

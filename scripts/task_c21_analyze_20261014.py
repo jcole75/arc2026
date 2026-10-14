@@ -21,6 +21,10 @@ def metrics(raw):
                 continue
             key = 'decode_tokens'
         result[key] = result.get(key,0)+value
+    running=result.get('sglang:num_running_reqs',0)
+    depth=result.get('sglang:decode_sum_seq_lens',0)
+    if running>0 and depth>0:
+        result['sglang:mean_running_seq_len']=depth/running
     return result
 
 
@@ -36,7 +40,7 @@ def summarize(rows, start=None, end=None):
     tokens = valid[-1][1]['decode_tokens']-valid[0][1]['decode_tokens']
     names = ['gen_throughput','num_running_reqs','num_queue_reqs','token_usage','full_token_usage',
              'mamba_usage','spec_accept_length','spec_accept_rate','decode_sum_seq_lens',
-             'kv_available_tokens','kv_used_tokens','kv_evictable_tokens']
+             'mean_running_seq_len','kv_available_tokens','kv_used_tokens','kv_evictable_tokens']
     gauges = {}
     for name in names:
         pairs = [(t,m['sglang:'+name]) for t,m in valid if 'sglang:'+name in m]
@@ -54,6 +58,7 @@ def summarize(rows, start=None, end=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root',type=Path,required=True)
+    p.add_argument('--remote-dir',type=Path,help='Use a fresh final extraction instead of periodic exports.')
     p.add_argument('--status',action='store_true',help='Print the latest local observer/counter status only.')
     args=p.parse_args()
     if args.status:
@@ -89,15 +94,21 @@ def main():
         print(json.dumps(result))
         return
     result={}
-    for path in sorted((args.root/'evidence/remote/runs').glob('*/metrics.jsonl')):
+    remote=args.remote_dir or args.root/'evidence/remote'
+    for path in sorted((remote/'runs').glob('*/metrics.jsonl')):
         rows=[json.loads(s) for s in path.read_text().splitlines() if s.strip()]
         command=json.loads((path.parent/'command.json').read_text())
         started=command['started_unix']
         result[path.parent.name]=dict(command=command,full=summarize(rows),
+            minutes_0_to_10=summarize(rows,started,started+600),
+            minutes_5_to_10=summarize(rows,started+300,started+600),
             minutes_15_to_30=summarize(rows,started+900,started+1800),
+            last_5_minutes=summarize(rows,started+command['planned_seconds']-300,started+command['planned_seconds']),
             five_minute_windows=[summarize(rows,started+i*300,started+(i+1)*300) for i in range(6)])
         finish=path.parent/'finished.json'
         if finish.exists(): result[path.parent.name]['finish']=json.loads(finish.read_text())
+        result[path.parent.name]['window_status']=('completed_requested_window' if
+            result[path.parent.name].get('finish',{}).get('complete_duration') else 'incomplete_or_interrupted')
     out=args.root/'scores/c21_timing_summary.json'
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(result,indent=2)+'\n')
