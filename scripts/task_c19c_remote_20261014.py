@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """C19c GH200 read-only rsync, anonymous resumable fallback, native serving."""
 import argparse
-import inspect
 import json
-import os
 from pathlib import Path
 import shlex
 import shutil
@@ -30,7 +28,7 @@ def verify():
     mismatch=[]
     for row in source['files']:
         path=target/row['name']
-        actual=path.stat().st_size if path.is_file() else None
+        actual=path.stat().st_size if path.is_file() and not path.is_symlink() else None
         if actual!=row['size']: mismatch.append(dict(name=row['name'],expected=row['size'],actual=actual))
     if mismatch: raise RuntimeError('GH200 per-file size mismatch: '+json.dumps(mismatch[:12]))
     actual=sum(p.stat().st_size for p in target.glob('*.safetensors'))
@@ -74,11 +72,13 @@ def fallback():
             if incomplete.exists(): raise RuntimeError('resume cache already contains a different partial file')
             p.replace(incomplete)
             adopted.append(dict(name=row['name'],bytes=size))
-    cli=shutil.which('huggingface-cli') or shutil.which('hf')
+    # Hub 1.32 still ships a deprecated huggingface-cli stub that always exits 1.
+    cli=shutil.which('hf') or shutil.which('huggingface-cli')
     if not cli: raise RuntimeError('no installed anonymous Hugging Face download CLI')
     help_result=subprocess.run([cli,'download','--help'],capture_output=True,text=True,timeout=20)
-    argv=[cli,'download',base.MODEL,'--revision',base.REVISION,'--local-dir',str(base.ROOT/'model')]
-    argv+=['--include',*missing]
+    if help_result.returncode:
+        raise RuntimeError('installed HF download CLI is not functional')
+    argv=[cli,'download',base.MODEL,*missing,'--revision',base.REVISION,'--local-dir',str(base.ROOT/'model')]
     resume_flag='--resume-download' in help_result.stdout
     if resume_flag: argv+=['--resume-download']
     env=clean_env(False)
@@ -111,12 +111,14 @@ def fallback():
 
 def transfer():
     source=json.loads((base.ROOT/'gh200_model_manifest.json').read_text())
+    if any(row.get('symlink') for row in source['files']):
+        raise RuntimeError('restricted source transfer requires regular files')
     (base.ROOT/'model').mkdir(exist_ok=True)
     ssh=['ssh','-i',str(KEY),'-o','IdentityAgent=none','-o','IdentitiesOnly=yes',
         '-o','BatchMode=yes','-o','ForwardAgent=no','-o','Compression=no',
         '-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(base.ROOT/'gh200_known_hosts'),
         '-o','ConnectTimeout=10','-o','ServerAliveInterval=15']
-    argv=['rsync','-aL','--partial','--inplace','--no-compress','--timeout=120',
+    argv=['rsync','-a','--partial','--inplace','--no-compress','--timeout=120',
         '--info=progress2,stats2','--files-from='+str(base.ROOT/'transfer_files.txt'),
         '-e',shlex.join(ssh),'ubuntu@192.222.56.189:./',str(base.ROOT/'model')+'/']
     initial=progress(source)
