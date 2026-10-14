@@ -437,3 +437,9 @@ So throughput gains must come from less work per answer (tokens), not from sched
 - 20:10 CT, user: alternative second attempt = AIRV-style: run the low-effort second attempt on grids rotated 90° and rotate the answers back for slot 2. C18 (chained after C17) adds --augment to direct_arm.py and queues dev40 screens: low+repair identity, low+repair rot90, low+repair identity seed 2; unions compared vs arm (e) and xhigh.
 - 20:20 CT, user: share one third of daily GH200 use with ARC-3 (it may help ARC-2 too). Offered ARC-3 a daily 8-hour window; queue runner yields to their claim lines.
 - 20:30 CT: ARC-3 (per Jack) claims the GH200 from 02:00 CT to ≤16:00 CT 10-14. Reordered our queue so the low-effort dev40 screens (q26–q28, from C18) run tonight before the claim; Flash-Next accuracy test moved to q29 (runs after ARC-3 releases).
+- 21:00 CT, dev40 program-arm variants: (V2 direct-then-program, 26/40 returned in 2.5 h) direct 14 correct, verified
+  program 11/19 (58%), +1 slot-2 solve, union 15; (V1 hidden-pair, 22/40 returned) programs passing the visible pairs
+  19 → 11 also passed the HIDDEN pair and 9 of those 11 were right (82%), vs 2 of 8 for hidden-pair failures; solves
+  12 on the 19 returned (2 new vs base). ⇒ a held-out pair is a real precision signal (82% vs 25%); use it to decide
+  which outputs get a second attempt. Program-first framing stays slow (xhigh thinking) → combine with the low-effort
+  line: cheap program+hidden-pair check first, retries only where unverified.
