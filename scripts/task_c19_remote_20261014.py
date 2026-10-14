@@ -116,9 +116,17 @@ def sample(directory, start):
         result["metrics"] = http("/metrics").decode()
     except Exception as error:
         result["metrics_error"] = type(error).__name__
-    r = subprocess.run(["nvidia-smi", "--query-gpu=index,name,memory.used,memory.total,utilization.gpu,power.draw,temperature.gpu",
-                        "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10)
-    result["gpu_csv"] = r.stdout
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=index,name,memory.used,memory.total,utilization.gpu,power.draw,temperature.gpu",
+                            "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10)
+        result["gpu_csv"] = r.stdout
+        if r.returncode:
+            result["gpu_query_error"] = dict(returncode=r.returncode, stderr=r.stderr)
+    except subprocess.TimeoutExpired:
+        # Telemetry can wait behind a long CUDA host-registration operation.
+        # Missing GPU samples are explicit; the independent lease guard stays live.
+        result["gpu_csv"] = ""
+        result["gpu_query_error"] = dict(error="nvidia_smi_timeout", timeout_seconds=10)
     result["meminfo"] = Path("/proc/meminfo").read_text()
     try:
         result["cgroup_memory_current"] = Path("/sys/fs/cgroup/memory.current").read_text().strip()
@@ -142,9 +150,14 @@ def serve(args):
         "--enable-chunked-prefill", "--cpu-offload-gb", str(args.cpu_offload),
         "--engram-config", json.dumps(dict(cpu_offload=True))]
     if args.mtp:
-        command += ["--speculative-config", json.dumps(dict(method="mtp", num_speculative_tokens=args.mtp))]
+        command += ["--speculative-config", json.dumps(dict(method="mtp", num_speculative_tokens=args.mtp,
+                                                            draft_tensor_parallel_size=4))]
     if args.eager:
         command += ["--enforce-eager"]
+    if getattr(args, "hf_overrides", None):
+        command += ["--hf-overrides", json.dumps(args.hf_overrides)]
+    if getattr(args, "small_graphs", False):
+        command += ["--compilation-config", json.dumps(dict(cudagraph_capture_sizes=[1, 2, 4, 8, 16, 32, 64]))]
     overrides = {key: value for key, value in clean_env().items()
                  if key.startswith(("HF_", "TRANSFORMERS_", "VLLM_")) or key in ("OMP_NUM_THREADS", "TORCH_HOME")}
     save(directory / "server_command.json", dict(argv=command, environment=overrides, started_unix=time.time()))

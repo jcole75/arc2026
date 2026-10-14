@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).parents[1]/'scripts'))
 import task_c19c_vast_20261014 as guard
 import task_c19c_key_20261014 as key
 from task_c19c_parallel_transfer_20261014 import partition
+import task_c19_remote_20261014 as remote_base
 
 
 @pytest.mark.parametrize('credit,remaining',[(12.0341419497,10),(8,10),(12,3),(1.35,10)])
@@ -58,3 +59,15 @@ def test_parallel_file_lists_are_disjoint_complete_and_balanced():
     sizes=[sum(row['size'] for row in group) for group in bins]
     assert sum(sizes)==sum(row['size'] for row in rows)
     assert max(sizes)-min(sizes)<=max(row['size'] for row in rows)
+
+
+def test_gpu_telemetry_timeout_does_not_abort_engine_sampling(tmp_path,monkeypatch):
+    import subprocess,time
+    monkeypatch.setattr(remote_base,'http',lambda path:b'counter 1\n')
+    def timeout(argv,**kwargs): raise subprocess.TimeoutExpired(argv,10)
+    monkeypatch.setattr(remote_base.subprocess,'run',timeout)
+    remote_base.sample(tmp_path,time.time())
+    row=json.loads((tmp_path/'metrics.jsonl').read_text())
+    assert row['gpu_csv']==''
+    assert row['gpu_query_error']['error']=='nvidia_smi_timeout'
+    assert row['metrics']=='counter 1\n'

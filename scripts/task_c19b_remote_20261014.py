@@ -127,6 +127,8 @@ def sweep(args):
                                                            draft_tensor_parallel_size=4))]
     if args.eager:
         command += ["--enforce-eager"]
+    if getattr(args, "hf_overrides", None):
+        command += ["--hf-overrides", json.dumps(args.hf_overrides)]
     env = base.clean_env()
     base.save(directory / "server_command.json", dict(argv=command, started_unix=time.time(),
         environment={k: v for k, v in env.items() if k.startswith(("HF_", "VLLM_", "TRANSFORMERS_"))}))
@@ -262,8 +264,12 @@ def main():
         for name in ("memory.current", "memory.stat", "memory.events"):
             path = Path("/sys/fs/cgroup") / name
             if path.exists(): result[name] = path.read_text()
-        result["gpu_csv"] = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,memory.total,utilization.gpu",
-                                            "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
+        try:
+            result["gpu_csv"] = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,memory.total,utilization.gpu",
+                                                "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout
+        except subprocess.TimeoutExpired:
+            result["gpu_csv"] = ""
+            result["gpu_query_error"] = "nvidia_smi_timeout_10s"
         base.save(base.ROOT / "live_status.json", result)
         print(json.dumps(result))
     elif args.action == "archive":

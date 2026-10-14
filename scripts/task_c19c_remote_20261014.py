@@ -175,7 +175,10 @@ def main():
     parser.add_argument('--minutes',type=int,default=0)
     parser.add_argument('--max-tokens',type=int,default=65536)
     parser.add_argument('--dev40',action='store_true')
+    parser.add_argument('--ple-dtype',choices=('bfloat16',),help='native override for this checkpoint BF16 PLE payload')
     args=parser.parse_args();base.clean_env=clean_env;base.sample=prior.sample
+    args.hf_overrides={'text_config':{'ple_embedding_dtype':args.ple_dtype}} if args.ple_dtype else None
+    args.small_graphs=True
     if args.action=='transfer': transfer()
     elif args.action=='resume':
         path=base.ROOT/'transfer_receipt.json'
