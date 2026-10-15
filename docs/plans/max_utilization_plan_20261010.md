@@ -541,3 +541,12 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - Consequence: per-attempt Flash-Next is ~1.3× the 27B. On 4×L4 the unpruned model ran 66–120 tok/s (C19, CPU offload + BF16 KV),
   ~4× too slow for coverage (hidden ≈ 340 outputs × ~59k ≈ 20M tokens ⇒ ~460 tok/s needed for 12 h). The only route is a
   no-offload fit (prune + drop vision/MTP, C15) and a measured L4 speed. Proposed C23.
+
+### 2026-10-15 05:50 CT — C23 desk budget: Flash-Next no-offload on 4×L4 only fits a handful of streams
+- C23 (Codex, docs/experiments/task_c23_20261015.md): TP4+EP4, MTP0, vision dropped, host FP8 PLE, BF16 KV (QSA needs it):
+  cache left per L4 ≈ 0 GiB unpruned, 1.84 GiB at 12.5% (Csaky prune12) → ~2 resident 59k contexts, 3.84 GiB at 25% → ~5.
+  Neither can reach 350 tok/s, so the 12.5% dev40 test and the Kaggle speed canary (built, unpushed) are deferred.
+- C23b launched: routing capture on ARC-2 training prompts (q33a) → 25/37.5/50% masks; dev40 accuracy at 50% (q33b) and
+  37.5% (q33c). Read-only mount of q33's checkpoint approved by me (q33 precedent; nothing written under arc3-*).
+  Flash-Next eval120 seed 2 renamed q39 so the prune tests run first. Go rule: a mask with ≥22/40 and ≥~10 resident
+  59k contexts → then the L4 canary.
