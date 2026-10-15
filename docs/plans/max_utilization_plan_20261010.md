@@ -557,3 +557,16 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   min(2400, 40% of remaining), capture wall 4500 → 6600 s; stage_manifest hashes updated. Failed output dir kept as
   *_failed1304. Local repo copies of c23_flashnext_capture_driver.py / c23_flashnext_job.sh are now stale vs GH200.
 - Requeued q33a → q33b0 (25%) → q33b (50%) → q33c (37.5%) → q39; q33a restarted 13:10 CT.
+
+### 2026-10-15 17:05 CT — 10-15 entry 13.75 (27B alone, n16); 10-16 candidate = n24 Triton fp8 + long NVARC (user)
+- Hidden scores so far: with NVARC: n16 37.08, n24 28.61 (fast NVARC); long NVARC chain entries 36.94/38.61 (n32).
+  Without NVARC: n24 24.03, n24 FlashInfer 17.50, n16 13.75. The n16/n24 ordering flips with/without NVARC → the 27B's
+  hidden contribution is very noisy (suspect: random server stalls/crashes on Kaggle, or eval120 contamination
+  inflating our offline 27B estimates). Long NVARC is the one setting with a consistent record (36.94, 38.61).
+- User: "our 24 one is the best config, maybe that config + the longer nvarc". Built
+  notebooks/arc2026-n24-fp8-triton-nvarclong-nvslot2-v030-20261015.ipynb (build_notebook.py --streams 24 --tier 32
+  --fp8-kv --attention triton --nvarc-seconds-per-key 1200 --slot2 nvarc_first); vs the 28.61 notebook only the NVARC
+  cell differs. Kernel jcole75/arc2-n24-fp8-triton-nvarclong-v030 v1 pushed 17:04 CT as canary; unit
+  arc2-n24nvlong-canary submits at 19:05 CT (10-16 UTC day) on GO.
+- GH200: routing capture failed again (hook slows serving to ~50 tok/s; 10/12 held-out in 40 min); Flash-Next eval120
+  seed 2 (q39) running since 13:59. Pruning work paused pending a contamination-free reason to trust eval120 gains.
