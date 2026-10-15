@@ -529,3 +529,15 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   NVARC+27B pair 20/50. Recommendation for 10-16: the exact 37.08 layout. ⇒ Within what we can model, mixing NVARC and
   the 27B tops out near 38; the climbers' +10–30 must come from a stronger component (27B coverage or a better NVARC),
   not from the mix.
+
+### 2026-10-15 04:55 CT — Flash-Next full eval120 (q33, GH200) — big accuracy gap over the 27B
+- Run `direct_xhigh_a1_flashnext_nvfp4_eval120_gh200_20261014` (primitive-ai NVFP4, vLLM image + ARC-3 PLE connector, 6 streams,
+  xhigh, 100k cap, chain-tests, 1 attempt). Finished all 172 outputs in 27632 s (10-14 15:50 → 23:37 CT).
+- Scored locally against arc-agi-2 evaluation solutions with one scorer for all runs:
+  **Flash-Next 83/172** vs 27B arm (e) 64/172 (same scorer; previously quoted 61 with the older selection) and 27B seed 2 63/172.
+  Task-macro 62.8 vs 46.7 of 120. Overlap with arm (e) 50; union 97; union of all three runs 101.
+- Tokens: 10.13M completion (median 57.6k, 27 cap hits) vs arm (e) 9.29M (median 49.3k). Per output it is NOT cheaper on the full set
+  (dev40's −19% did not hold); the gain is accuracy per attempt.
+- Consequence: per-attempt Flash-Next is ~1.3× the 27B. On 4×L4 the unpruned model ran 66–120 tok/s (C19, CPU offload + BF16 KV),
+  ~4× too slow for coverage (hidden ≈ 340 outputs × ~59k ≈ 20M tokens ⇒ ~460 tok/s needed for 12 h). The only route is a
+  no-offload fit (prune + drop vision/MTP, C15) and a measured L4 speed. Proposed C23.
