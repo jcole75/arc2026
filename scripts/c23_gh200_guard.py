@@ -20,7 +20,9 @@ def latest_claim(text):
         payload = line.split("ARC-3:", 1)[1].strip()
         if re.match(r"CLAIMS GPU\b", payload, re.I):
             claimed, event = True, line
-        elif re.search(r"\bGPU free\b|\bRELEASE\b|\bNO CLAIM\b", payload, re.I):
+        elif (re.match(r"(?:GPU free|RELEASE|NO CLAIM)\b", payload, re.I)
+              or (re.match(r"FINISH\b", payload, re.I)
+                  and re.search(r"\bGPU free (?:for ARC-2\b|\()", payload, re.I))):
             claimed, event = False, line
     return claimed, event
 
@@ -75,7 +77,7 @@ def main():
         except OSError:
             return
         reason = ("ARC-3 claim or unreadable schedule" if schedule_claimed(args.schedule)
-                  else ("four-hour wall cap" if time.time() >= args.deadline else None))
+                  else ("configured wall cap" if time.time() >= args.deadline else None))
         if reason:
             args.reason.write_text(reason + "\n")
             os.kill(args.pid, signal.SIGTERM)

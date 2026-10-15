@@ -188,10 +188,14 @@ def test_notebook_is_inline_offline_bounded_and_has_no_outputs():
 def test_cache_budget_includes_replication_indexer_and_state():
     assert budget.MAIN_KV == 12288 and budget.INDEXER == 768
     assert budget.GDN == 14708736
-    unpruned, twelve, twentyfive = budget.rows()
+    unpruned, twelve, twentyfive, thirtyseven, fifty = budget.rows()
     assert unpruned["available_cache_gib"] == 0
     assert twelve["resident_at_59k"] == 2
     assert twentyfive["resident_at_59k"] == 5
+    assert thirtyseven["resident_at_59k"] == 7
+    assert fifty["resident_at_59k"] == 10
+    assert fifty["mtp_payload_and_reserve_fit"]
+    assert fifty["mtp_resident_at_59k_payload_only"] == 8
     assert twelve["average_context_c8"] > twelve["average_context_c16"]
     assert canary.DEPTH_TOKENS + canary.OUTPUT_CAP <= canary.SERVER_CONTEXT
 

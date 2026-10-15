@@ -3,7 +3,7 @@
 
 GH200: mask target router logits after both normal and fused gate paths. MTP
 weights/routing are unchanged. No forward hooks or decode-time host transfers.
-v0.30 L4: construct 448 experts, filter checkpoint tensors and slice router rows.
+v0.30 L4: construct the retained expert count, filter tensors and slice router rows.
 Only disposable source copies are modified; checkpoint files remain unchanged.
 """
 from __future__ import annotations
@@ -61,8 +61,10 @@ def load_plan(path, expected_sha256=PRUNE12_SHA256):
 def runtime_plan():
     global _PLAN
     if _PLAN is None:
-        _PLAN = load_plan(os.environ["C23_PRUNE_MASK"], os.environ.get(
-            "C23_PRUNE_SHA256", PRUNE12_SHA256))
+        digest = os.environ.get("C23_PRUNE_SHA256", PRUNE12_SHA256)
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("a nonempty runtime mask SHA256 is required")
+        _PLAN = load_plan(os.environ["C23_PRUNE_MASK"], digest)
     return _PLAN
 
 
@@ -195,8 +197,12 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mask", type=Path, required=True)
+    parser.add_argument("--mask-sha256", default=PRUNE12_SHA256,
+                        help="explicit digest for a newly captured mask; default pins the original prune12")
     args = parser.parse_args()
-    plan = load_plan(args.mask)
+    if not re.fullmatch(r"[0-9a-f]{64}", args.mask_sha256):
+        raise ValueError("a nonempty SHA256 digest is required")
+    plan = load_plan(args.mask, args.mask_sha256)
     if args.output.resolve() == args.source.resolve():
         raise ValueError("write a disposable patch copy, not the source")
     raw = args.source.read_bytes()
