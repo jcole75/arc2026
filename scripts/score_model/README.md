@@ -48,3 +48,16 @@ equations, exact commands, numeric tables, uncertainties and the notebook
 recommendation. No weights, raw generations or analysis outputs are tracked.
 `bash scripts/score_model/reproduce.sh` rebuilds the artifacts, runs tests,
 checks the shared C3 scheduler points, and writes the provenance manifest.
+
+`python3 -m scripts.score_model.c22` adds the 2026-10-14 offline update:
+37.08-anchored overlap fits, separate failed-n24 diagnostics, 360 tok/s C3
+coverage curves, baseline-bound NVARC-93k holdout30 confidence curves and task
+cross-fitting, and token-conserving routing projections. It reads the 10-15
+score from the local ledger when numeric; a pending score leaves first-answer
+quality unidentified. Confidence-only routing and dropping SG are separate
+counterfactuals. Statistical confidence intervals, conditional projection
+intervals, and unweighted assumption envelopes are explicitly distinguished.
+No original4B evaluation/holdout confidence is used. It writes only to
+`/media/jcole75/8T/arc2026-runs/task_c22_20261014/` by default and does not
+build notebooks or enable a router. Tests: `python3 -m unittest
+tests.test_score_model_c22 -v`. See `docs/experiments/task_c22_20261014.md`.
