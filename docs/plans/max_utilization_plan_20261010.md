@@ -550,3 +550,10 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   37.5% (q33c). Read-only mount of q33's checkpoint approved by me (q33 precedent; nothing written under arc3-*).
   Flash-Next eval120 seed 2 renamed q39 so the prune tests run first. Go rule: a mask with ≥22/40 and ≥~10 resident
   59k contexts → then the L4 canary.
+
+### 2026-10-15 13:10 CT — C23b routing capture: first attempt failed, relaunched
+- 12:38–13:04: q33a failed (rc=1): held-out phase hit its 1200 s timeout with 6/12 tasks done; the driver refuses to mix
+  populations, so no masks → q33b0/q33b failed fast. GH200 copies edited by me (backups *.bak_1310): held-out timeout
+  min(2400, 40% of remaining), capture wall 4500 → 6600 s; stage_manifest hashes updated. Failed output dir kept as
+  *_failed1304. Local repo copies of c23_flashnext_capture_driver.py / c23_flashnext_job.sh are now stale vs GH200.
+- Requeued q33a → q33b0 (25%) → q33b (50%) → q33c (37.5%) → q39; q33a restarted 13:10 CT.
