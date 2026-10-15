@@ -4,7 +4,7 @@ import unittest
 
 from scripts.score_model.c22 import (
     allocation_score, best_threshold, canonical_hash, crossfit, feature_rows,
-    fit_overlap, grid_valid, route_score, selection_stats, split_confidence, wilson,
+    feasible_direct_interval, fit_overlap, grid_valid, route_score, selection_stats, split_confidence, wilson,
 )
 
 
@@ -80,6 +80,16 @@ class OverlapTests(unittest.TestCase):
         self.assertAlmostEqual(allocation_score(.65, .5, other, .261, .29), .3708)
         self.assertNotEqual(self.fit["correlation"]["correctness_pearson"],
                             other["correlation"]["correctness_pearson"])
+
+    def test_full_identified_p_interval_includes_both_extreme_overlaps(self):
+        lo,hi = feasible_direct_interval(.65,.261,.29)
+        for p in (lo,hi):
+            fit=fit_overlap(.65,.5,(.75,.6),p_prior=p)
+            self.assertAlmostEqual(allocation_score(.65,.5,fit,.261,.29),.3708)
+        low_fit=fit_overlap(.65,.5,(.75,.6),p_prior=lo)
+        high_fit=fit_overlap(.65,.5,(.75,.6),p_prior=hi)
+        self.assertLess(low_fit['correlation']['correctness_pearson'],0)
+        self.assertGreater(high_fit['correlation']['correctness_pearson'],0)
 
     def test_infeasible_fits_and_partitions_are_rejected(self):
         with self.assertRaises(ValueError):

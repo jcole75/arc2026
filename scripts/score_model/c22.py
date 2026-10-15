@@ -264,6 +264,16 @@ def allocation_score(a, b, fit, n1, n2, policy="retain_n", quality_mode="scale_j
     raise ValueError("unknown pair policy")
 
 
+def feasible_direct_interval(first_exposure, n1, n2, score=.3708):
+    """All p compatible with one two-slot union, before observing X."""
+    if not 0 < first_exposure <= 1 or not 0 <= n1 <= n2 <= 1:
+        raise ValueError('invalid overlap interval inputs')
+    union=n2+(score-n2)/first_exposure
+    if not n1 <= union <= 1:
+        raise ValueError('infeasible union')
+    return max(0,union-n1), min(union,1-1e-12)
+
+
 def split_confidence(fit, high_fraction, high_precision):
     """Partition a feasible N/D joint using measured N precision, no oracle.
 
@@ -494,15 +504,17 @@ def main():
                                 'score': allocation_score(c['macro_first']['mean'],c['macro_second']['mean'],fit,n1,n2,policy)})
     # Profiles are assumption envelopes, never confidence intervals.
     profiles = []
-    for proxy, rate, full_n2, retention, ratio, p, mode in itertools.product(
-            (60,80,120),(328,360,390),(.29,.32,.33,.34),(.75,.88,1.0),(.8,.9,1.0),(.18,.22,.28,.345939,.4,.46,.52),
+    for proxy, rate, full_n2, retention, ratio, p_mode, mode in itertools.product(
+            (60,80,120),(328,360,390),(.29,.32,.33,.34),(.75,.88,1.0),(.8,.9,1.0),(0,.25,.5,.75,1,'c6'),
             ('scale_joint','new_n_disjoint','new_n_overlaps')):
-        if x is not None and p != .345939:
+        if x is not None and p_mode != 'c6':
             continue  # X identifies p conditional on each curve.
         n2 = full_n2*retention
         c=curve_for(curves,9.5,proxy=proxy,rate=rate)
         d=curve_for(curves,11.2,proxy=proxy,rate=rate)
         try:
+            lower,upper=feasible_direct_interval(c['macro_first']['mean'],n2*ratio,n2)
+            p=.345939 if p_mode=='c6' else lower+p_mode*(upper-lower)
             fitted=fit_overlap(c['macro_first']['mean'],c['macro_second']['mean'],
                                (d['macro_first']['mean'],d['macro_second']['mean']),
                                n1=n2*ratio,n2=n2,p_prior=p,direct_score=x)
@@ -515,7 +527,7 @@ def main():
                     pair=n2+max(0,min(1,(nh-2.5)/2.5))*(full_n2-n2)
                     e=curve_for(curves,dh,proxy=proxy,rate=rate)
                     scores[name]=allocation_score(e['macro_first']['mean'],e['macro_second']['mean'],fitted,pair*ratio,pair,quality_mode=mode)
-            profiles.append({'assumptions':{'proxy':proxy,'rate':rate,'full_n2':full_n2,'retention':retention,'top_ratio':ratio,'p_prior':p,'dose':mode},'fit':fitted,'scores':scores})
+            profiles.append({'assumptions':{'proxy':proxy,'rate':rate,'full_n2':full_n2,'retention':retention,'top_ratio':ratio,'p_prior':p,'p_mode':p_mode,'dose':mode},'fit':fitted,'scores':scores})
         except ValueError:
             pass
     # Expose all hypothetical confidence candidates; no deployment selection.
