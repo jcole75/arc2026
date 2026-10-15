@@ -194,3 +194,39 @@ def test_cache_budget_includes_replication_indexer_and_state():
     assert twentyfive["resident_at_59k"] == 5
     assert twelve["average_context_c8"] > twelve["average_context_c16"]
     assert canary.DEPTH_TOKENS + canary.OUTPUT_CAP <= canary.SERVER_CONTEXT
+
+
+def test_first_cell_saves_complete_fallback_before_starting_watchdog(tmp_path, monkeypatch):
+    """Execute the generated first cell on synthetic files; no subprocess/GPU."""
+    notebook, _ = builder.build()
+    input_dir = tmp_path / "input/competition"
+    input_dir.mkdir(parents=True)
+    tasks = {"training-0": {"train": [{"input": [[1]], "output": [[1]]}],
+                            "test": [{"input": [[2]]}, {"input": [[3]]}]}}
+    (input_dir / "arc-agi_test_challenges.json").write_text(json.dumps(tasks))
+    (input_dir / "arc-agi_training_challenges.json").write_text(json.dumps(tasks))
+    tree = ast.parse("".join(notebook["cells"][1]["source"]))
+
+    class RemapPaths(ast.NodeTransformer):
+        def visit_Constant(self, node):
+            if isinstance(node.value, str) and node.value.startswith("/kaggle/"):
+                return ast.copy_location(ast.Constant(str(tmp_path / node.value[len('/kaggle/'): ])), node)
+            return node
+
+    tree = ast.fix_missing_locations(RemapPaths().visit(tree))
+    calls = []
+    import subprocess
+
+    def no_process(argv, **kwargs):
+        assert (tmp_path / "working/submission.json").is_file()
+        calls.append(argv)
+        return SimpleNamespace(pid=-1)
+
+    monkeypatch.setattr(subprocess, "Popen", no_process)
+    monkeypatch.setenv("TZ", "UTC")
+    exec(compile(tree, "c23-first-cell-cpu", "exec"), {})
+    result = json.loads((tmp_path / "working/submission.json").read_text())
+    assert result == {"training-0": [{"attempt_1": [[0]], "attempt_2": [[0]]}] * 2}
+    assert len(calls) == 1 and "watchdog" in calls[0]
+    assert (tmp_path / "working/c23/code/c23_flashnext_canary.py").read_text() == (
+        ROOT / "scripts/c23_flashnext_canary.py").read_text()

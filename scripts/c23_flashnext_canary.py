@@ -380,7 +380,7 @@ def run_phase(streams, prompts, deadline):
                    late_depth_min=min((s["resident_context_min"] for s in samples
                                        if s["unix"] >= began + 600 and s.get("resident_context_min") is not None), default=None))
     late = summary["five_minute"][-3:]
-    summary["speed_gate"] = (summary["complete"] and summary["aggregate_tok_s"] >= 350
+    summary["speed_gate"] = (summary["complete"] and len(late) == 3 and summary["aggregate_tok_s"] >= 350
                              and all(w["complete"] and w["tok_s"] >= 350 for w in late)
                              and summary["late_depth_min"] is not None and summary["late_depth_min"] >= DEPTH_TOKENS
                              and summary["errors"] == 0)
