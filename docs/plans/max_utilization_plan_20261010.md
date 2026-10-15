@@ -522,3 +522,4 @@ Official Qwen3.8-27B FP8 on stock SGLang: EAGLE at 24 streams **304 tok/s** (84 
 486 in 30-min windows. So the engine/quant switch is not the missing 1.5–2×; 4×L4 gives the 27B ~400–500 tok/s on
 any stack, as the saturation profile said. "Make it faster" is closed at the serving level. Vast credit $1.45: done.
 Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and already measured negative.
+- 19:40 CT, user: maybe most climbers DO use NVARC (score progressions show NVARC experience) → strong NVARC in slot 1 + 27B where NVARC is weak. C22 (offline): overlap model from the hidden scores (37.08 / 28.61 / 24.03 / tonight's X), NVARC-confidence routing (27B skips confident outputs, retries weak ones), and the 10-16 entry recommendation on the proven n16 serving.
