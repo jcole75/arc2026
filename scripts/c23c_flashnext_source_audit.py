@@ -50,6 +50,12 @@ STOCK_ONLY = [
     "srt/server_args.py", "srt/arg_groups/model_hook.py",
     "srt/models/qwen3_vl.py", "kernels/ops/gemm/hc_mix.py",
     "srt/arg_groups/fields/parallel.py", "srt/arg_groups/fields/mm.py",
+    "srt/layers/attention/qsa/kernel.py",
+    "kernels/ops/attention/fast_topk.py",
+    "kernels/jit/csrc/elementwise/fast_topk.cuh",
+    "kernels/jit/csrc/attention/qsa_indexer.cuh",
+    "srt/layers/quantization/compressed_tensors/compressed_tensors.py",
+    "srt/layers/quantization/compressed_tensors/utils.py",
 ]
 FORK_DOCS = [
     "README.md", "BUILD.md", "BACKENDS.md", "PROVENANCE.md",
@@ -63,7 +69,7 @@ def fetch(item, root):
     name, url = item
     # Only the explicit text allowlist above/below is accepted; a hard bound
     # also prevents an unexpected server response from becoming a bulk download.
-    if not url.split("?", 1)[0].endswith((".py", ".md", ".json", ".toml", ".txt", ".sh", ".h", "/json")):
+    if not url.split("?", 1)[0].endswith((".py", ".md", ".json", ".toml", ".txt", ".sh", ".h", ".cuh", "/json")):
         raise ValueError(f"Refusing non-text URL: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "C23c-source-study/1"})
     with urllib.request.urlopen(req, timeout=40) as response:

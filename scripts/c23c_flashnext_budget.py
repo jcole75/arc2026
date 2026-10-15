@@ -77,12 +77,14 @@ def draft_bytes():
     return C23_MTP_BF16 - params * 2 + params * 9 // 16
 
 
-def bandwidth_model(experts, batch, scheme, depth=CONTEXT):
+def bandwidth_model(experts, batch, scheme, depth=CONTEXT, packed_scratch=False):
     """Optimistic C23 traffic model, changed to FP8 sparse KV reads.
 
     Perfect step-local expert reuse, uniform independent top10 routing, 300 GB/s
-    per rank. Omits dequant/gather scratch, collectives, dispatch, launches and
-    speculative verification. It is neither a measurement nor a strict bound
+    per rank. The default omits dequant/gather scratch, collectives, dispatch,
+    launches and speculative verification. packed_scratch adds the BF16 pack
+    writes and FA2 reads as an alternative traffic estimate (no L2 credit).
+    It is neither a measurement nor a strict bound
     for correlated routing. INT4 unused qzeros are not read by the kernel.
     """
     if not batch:
@@ -93,8 +95,9 @@ def bandwidth_model(experts, batch, scheme, depth=CONTEXT):
     dense = nonexpert_bytes(experts) - 1271398400 // TP
     touched = 1 - (1 - 10 / experts)**batch
     sparse_kv_read = 12 * 2048 * 256 * 2  # 1 byte/storage element
+    scratch_rw = 4 * sparse_kv_read if packed_scratch else 0
     traffic = dense + read_experts * touched + batch * (
-        sparse_kv_read + depth * INDEX_BF16 + 2 * GDN_TEMPORAL
+        sparse_kv_read + scratch_rw + depth * INDEX_BF16 + 2 * GDN_TEMPORAL
     )
     return batch * 300e9 / traffic
 
@@ -139,6 +142,9 @@ def calculate(reserve_gib=2.75, mtp_extra_gib=0.25, context=CONTEXT, radix_slots
                     max_base_runtime_reserve_gib_for_10=(target-need10)/GIB,
                     mtp0_optimistic_traffic_tok_s=(
                         bandwidth_model(experts, resident, scheme, context)
+                        if not steps else None),
+                    mtp0_traffic_with_packed_scratch_tok_s=(
+                        bandwidth_model(experts, resident, scheme, context, packed_scratch=True)
                         if not steps else None),
                 ))
     return dict(
