@@ -523,3 +523,9 @@ Official Qwen3.8-27B FP8 on stock SGLang: EAGLE at 24 streams **304 tok/s** (84 
 any stack, as the saturation profile said. "Make it faster" is closed at the serving level. Vast credit $1.45: done.
 Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and already measured negative.
 - 19:40 CT, user: maybe most climbers DO use NVARC (score progressions show NVARC experience) → strong NVARC in slot 1 + 27B where NVARC is weak. C22 (offline): overlap model from the hidden scores (37.08 / 28.61 / 24.03 / tonight's X), NVARC-confidence routing (27B skips confident outputs, retries weak ones), and the 10-16 entry recommendation on the proven n16 serving.
+- 20:05 CT, C22 (offline): re-splitting time between NVARC and the 27B forecasts 37.0–37.6 for fast/medium/long
+  NVARC; NVARC confidence has no usable high-precision cohort on clean holdout data (1/50 outputs at ≥80%); the best
+  routed layout is ~38.2 (mostly from dropping the follow-up). Clean holdout complementarity: 27B first answers 15/50,
+  NVARC+27B pair 20/50. Recommendation for 10-16: the exact 37.08 layout. ⇒ Within what we can model, mixing NVARC and
+  the 27B tops out near 38; the climbers' +10–30 must come from a stronger component (27B coverage or a better NVARC),
+  not from the mix.
