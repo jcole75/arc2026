@@ -38,6 +38,7 @@ def main():
         shutil.copyfile(ROOT / "scripts" / name, out / name)
         files.append(name)
     for name in ("c23_flashnext_job.sh", "q33a_flashnext_routing_capture.sh",
+                 "q33b0_flashnext_pruned25_dev40.sh",
                  "q33b_flashnext_pruned_dev40.sh", "q33c_flashnext_pruned375_dev40.sh"):
         shutil.copyfile(ROOT / "scripts/memhole/gh200_queue" / name, out / name)
         files.append(name)

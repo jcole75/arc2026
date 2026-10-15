@@ -1,10 +1,10 @@
 #!/bin/bash
-# Shared C23b implementation. Queue only the q33[a-c] wrappers.
+# Shared C23b/C23d implementation. Queue only the q33a/q33b0/q33b/q33c wrappers.
 # Checkpoint/connector access is exclusively read-only; every writable mount,
 # source patch, cache and output belongs to ARC-2. Never run manually on a claim.
 set -Eeuo pipefail
 umask 022
-MODE=${1:?capture, prune50 or prune375 required}; shift
+MODE=${1:?capture, prune25, prune50 or prune375 required}; shift
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002
 S=/home/ubuntu/arc2026-staged/memhole/c23b_20261015
 SCHED=/home/ubuntu/GH200_SCHEDULE.md
@@ -15,6 +15,7 @@ IMAGE=vllm/vllm-openai@sha256:3b0e188ffceb3d07e09c3cb5215433a0020eacf02d7f882ed3
 CP='' WP='' OWNER='' STARTED=0 MASK_SHA='' MASK=''
 case "$MODE" in
     capture) NAME=flashnext_routing_capture_c23b_20261015; C=memhole-c23b-routing; PORT=18083; WALL=4500; PATCH=moe_runner_capture.py ;;
+    prune25) NAME=direct_xhigh_a1_flashnext_prune25_dev40_c23b_20261015; C=memhole-c23b-prune25; PORT=18086; WALL=12600; PATCH=moe_runner_pruned.py; TAG=25 ;;
     prune50) NAME=direct_xhigh_a1_flashnext_prune50_dev40_c23b_20261015; C=memhole-c23b-prune50; PORT=18084; WALL=12600; PATCH=moe_runner_pruned.py; TAG=50 ;;
     prune375) NAME=direct_xhigh_a1_flashnext_prune375_dev40_c23b_20261015; C=memhole-c23b-prune375; PORT=18085; WALL=12600; PATCH=moe_runner_pruned.py; TAG=375 ;;
     *) echo 'unknown C23b mode'; exit 2 ;;

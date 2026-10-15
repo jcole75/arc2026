@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import subprocess
@@ -175,24 +176,26 @@ def test_corrupt_capture_never_derives_masks(snapshot, mutation):
         routing.derive_masks(snapshot, {})
 
 
-def test_missing_or_tampered_ready_receipt_is_rejected(snapshot, tmp_path):
+@pytest.mark.parametrize("tag,kept", [("25", 384), ("375", 320), ("50", 256)])
+def test_missing_or_tampered_ready_receipt_is_rejected(snapshot, tmp_path, tag, kept):
     masks = tmp_path / "masks"
     masks.mkdir()
     with pytest.raises(FileNotFoundError):
-        routing.validate_ready(masks, "50")
+        routing.validate_ready(masks, tag)
     routing.atomic_json(tmp_path / "panel.json", {})
     routing.atomic_json(tmp_path / "routing_final.json", snapshot)
     provenance = dict(panel_sha256=routing.sha(tmp_path / "panel.json"),
                       snapshot_sha256=routing.sha(tmp_path / "routing_final.json"))
-    mask = routing.derive_masks(snapshot, provenance)["50"]
-    routing.atomic_json(masks / "prune50.json", mask)
+    mask = routing.derive_masks(snapshot, provenance)[tag]
+    path = masks / f"prune{tag}.json"
+    routing.atomic_json(path, mask)
     routing.atomic_json(masks / "READY.json", dict(format="arc-routing-masks-ready-v1", training_only=True,
-                        provenance=provenance, masks={"50": dict(sha256=routing.sha(masks / "prune50.json"))}))
-    assert routing.validate_ready(masks, "50")[1]["kept_count"] == 256
-    with (masks / "prune50.json").open("a") as f:
+                        provenance=provenance, masks={tag: dict(sha256=routing.sha(path))}))
+    assert routing.validate_ready(masks, tag)[1]["kept_count"] == kept
+    with path.open("a") as f:
         f.write(" ")
     with pytest.raises(ValueError, match="SHA256"):
-        routing.validate_ready(masks, "50")
+        routing.validate_ready(masks, tag)
 
 
 def test_runtime_mask_cannot_disable_hash_validation(monkeypatch):
@@ -202,9 +205,90 @@ def test_runtime_mask_cannot_disable_hash_validation(monkeypatch):
         prune.runtime_plan()
 
 
+@pytest.mark.parametrize("problem,expected", [
+    (None, "CPU preflight passed: prune25"),
+    ("missing_finish", "q33a has no terminal receipt"),
+    ("failed_capture", "q33a did not finish successfully"),
+    ("unreleased_container", "q33a did not finish successfully"),
+    ("wrong_fraction", "wrong deep-prune fraction"),
+    ("mask_tamper", "SHA256 mismatch"),
+    ("empty_digest", "missing mask SHA256"),
+    ("stage_tamper", "staged source/input changed"),
+    ("stale_capture", "different staged implementation"),
+])
+def test_prune25_cpu_preflight_checks_capture_and_mask_before_gpu(
+        snapshot, tmp_path, monkeypatch, problem, expected):
+    # Run the actual shell preflight with synthetic CPU artifacts. Redirect all
+    # operational paths and trap GPU/lock commands so a regression cannot use them.
+    stage, direct, model, runs, fakebin = (tmp_path / n for n in
+                                         ("stage", "direct", "checkpoint", "runs", "bin"))
+    capture = runs / "flashnext_routing_capture_c23b_20261015"
+    masks = capture / "masks"
+    for p in (stage, direct, model, masks, fakebin):
+        p.mkdir(parents=True)
+    launcher = (ROOT / "scripts/memhole/gh200_queue/c23_flashnext_job.sh").read_text()
+    replacements = {
+        "/home/ubuntu/arc3-agent-research-20260925/models/flash-next-nvfp4-e1b0da67618c": str(model),
+        "D=/home/ubuntu/arc2026-staged/direct_gh200_20261002": f"D={direct}",
+        "S=/home/ubuntu/arc2026-staged/memhole/c23b_20261015": f"S={stage}",
+        "SCHED=/home/ubuntu/GH200_SCHEDULE.md": f"SCHED={tmp_path / 'schedule'}",
+        "A=/lambda/nfs/east-3/arc2026-drm": f"A={tmp_path}",
+        "/home/ubuntu/gh200_gpu.lock": str(tmp_path / "gpu.lock"),
+    }
+    for old, new in replacements.items():
+        assert old in launcher
+        launcher = launcher.replace(old, new)
+    (stage / "c23_flashnext_job.sh").write_text(launcher)
+    for name in ("c23_flashnext_prune.py", "c23_flashnext_routing.py"):
+        (stage / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+    routing.atomic_json(stage / "allowed_checkpoint.json", dict(
+        path=str(model), read_only=True, user_authorized_arc3_read_only=True))
+    routing.atomic_json(model / "config.json", dict(text_config=dict(
+        num_experts=512, num_hidden_layers=48, num_experts_per_tok=10)))
+    for name in ("direct_arm.py", "arcprize_system_prompt.txt", "eval120_challenges.json"):
+        (direct / name).write_text("synthetic CPU fixture\n")
+    routing.atomic_json(direct / "dev40_targets_20261013.json", [[f"t{i}", 0] for i in range(40)])
+    routing.atomic_json(stage / "stage_manifest.json", dict(
+        files={p.name: routing.sha(p) for p in stage.iterdir()},
+        checkpoint_config_sha256=routing.sha(model / "config.json"),
+        direct_inputs={p.name: routing.sha(p) for p in direct.iterdir()}))
+    routing.atomic_json(capture / "panel.json", {})
+    routing.atomic_json(capture / "routing_final.json", snapshot)
+    provenance = dict(panel_sha256=routing.sha(capture / "panel.json"),
+                      snapshot_sha256=routing.sha(capture / "routing_final.json"),
+                      stage_manifest_sha256=("0" * 64 if problem == "stale_capture" else
+                                             routing.sha(stage / "stage_manifest.json")))
+    mask = routing.derive_masks(snapshot, provenance)["50" if problem == "wrong_fraction" else "25"]
+    routing.atomic_json(masks / "prune25.json", mask)
+    routing.atomic_json(masks / "READY.json", dict(
+        format="arc-routing-masks-ready-v1", training_only=True, provenance=provenance,
+        masks={"25": dict(sha256="" if problem == "empty_digest" else routing.sha(masks / "prune25.json"))}))
+    if problem != "missing_finish":
+        routing.atomic_json(capture / "FINISH.json", dict(
+            returncode=int(problem == "failed_capture"), container_released=problem != "unreleased_container"))
+    if problem == "mask_tamper":
+        with (masks / "prune25.json").open("a") as f:
+            f.write(" ")
+    if problem == "stage_tamper":
+        with (stage / "c23_flashnext_prune.py").open("a") as f:
+            f.write("\n# changed\n")
+    for name in ("flock", "nvidia-smi", "sudo"):
+        p = fakebin / name
+        p.write_text(f"#!/bin/bash\nprintf 'unexpected GPU/lock command\\n' >> '{tmp_path / 'gpu_called'}'\nexit 99\n")
+        p.chmod(0o755)
+    monkeypatch.setenv("PATH", str(fakebin) + ":" + os.environ["PATH"])
+    result = subprocess.run(["bash", str(stage / "c23_flashnext_job.sh"), "prune25", "--preflight-only"],
+                            capture_output=True, text=True, timeout=15)
+    assert (result.returncode == 0) == (problem is None), result.stdout + result.stderr
+    assert expected in result.stdout + result.stderr
+    assert not (tmp_path / "gpu_called").exists()
+    assert not (tmp_path / "gpu.lock").exists() and not (tmp_path / "schedule").exists()
+
+
 def test_queued_jobs_use_shared_guarded_entrypoint_and_expected_modes():
     base = ROOT / "scripts/memhole/gh200_queue"
     for name, mode in [("q33a_flashnext_routing_capture.sh", "capture"),
+                       ("q33b0_flashnext_pruned25_dev40.sh", "prune25"),
                        ("q33b_flashnext_pruned_dev40.sh", "prune50"),
                        ("q33c_flashnext_pruned375_dev40.sh", "prune375")]:
         assert "c23_flashnext_job.sh " + mode in (base / name).read_text()
