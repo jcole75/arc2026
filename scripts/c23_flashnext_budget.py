@@ -41,19 +41,27 @@ def payload(experts, tp=4, ep=4, padded=False):
 
 def rows():
     values = []
-    for experts in (512, 448, 384):
+    for experts in (512, 448, 384, 320, 256):
         weights = payload(experts)
         pool = max(0, VISIBLE * UTILIZATION - weights - RUNTIME_RESERVE)
         avg = lambda streams: max(0, math.floor((pool - streams * STATE_ALLOWANCE) /
                                                (MAIN_KV + INDEXER) / streams))
         capacity = lambda context: max(0, math.floor(pool / (
             context * (MAIN_KV + INDEXER) + STATE_ALLOWANCE)))
+        mtp_pool = max(0, pool - MTP_TP4)
         values.append(dict(pruned_fraction=(512 - experts) / 512, experts=experts,
                            experts_per_rank=experts // 4, expert_bytes=expert_bytes(experts),
                            bf16_bytes=weights - expert_bytes(experts), gpu_payload_bytes=weights,
                            gpu_payload_gib=weights / GIB, payload_with_mtp_gib=(weights + MTP_TP4) / GIB,
                            available_cache_gib=pool / GIB, average_context_c8=avg(8), average_context_c16=avg(16),
                            resident_at_59k=capacity(59000), resident_at_102400=capacity(102400),
+                           stream_capacity_at_59k=capacity(59000),
+                           resident_59k_optimistic_tok_s=(bandwidth_roofline(experts, capacity(59000))["optimistic_tok_s"]
+                                                        if capacity(59000) else 0),
+                           mtp_payload_and_reserve_fit=weights + MTP_TP4 + RUNTIME_RESERVE <= VISIBLE * UTILIZATION,
+                           mtp_cache_ceiling_gib_payload_only=mtp_pool / GIB,
+                           mtp_resident_at_59k_payload_only=math.floor(mtp_pool / (
+                               59000 * (MAIN_KV + INDEXER) + STATE_ALLOWANCE)),
                            tp4_no_ep_payload_gib=payload(experts, ep=4, padded=True) / GIB,
                            tp2_dp2_ep4_payload_gib=payload(experts, tp=2, ep=4) / GIB))
     return values
@@ -96,7 +104,8 @@ def main():
         mtp_payload_increment_bytes=MTP_TP4,
         compute_flops_per_token=flops, compute_only_ceiling_tok_s=4 * 121e12 / flops,
         memory=rows(), bandwidth=[bandwidth_roofline(e, b) for e, b in
-                                 [(448, 2), (448, 8), (448, 16), (384, 5), (384, 8), (384, 16)]]), indent=2))
+                                 [(448, 2), (448, 8), (448, 16), (384, 5), (384, 8), (384, 16),
+                                  (320, 7), (320, 8), (320, 16), (256, 10), (256, 8), (256, 16)]]), indent=2))
 
 
 if __name__ == "__main__":
