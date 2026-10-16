@@ -570,3 +570,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   arc2-n24nvlong-canary submits at 19:05 CT (10-16 UTC day) on GO.
 - GH200: routing capture failed again (hook slows serving to ~50 tok/s; 10/12 held-out in 40 min); Flash-Next eval120
   seed 2 (q39) running since 13:59. Pruning work paused pending a contamination-free reason to trust eval120 gains.
+- 17:55 CT correction (user): the contamination reading was overstated. 27B-only 24.03 ≈ eval120 task rate (~39%) ×
+  Kaggle coverage (~65–80%) → consistent with eval120. The outliers are 17.50/13.75 (run-level failures/throughput
+  collapse on Kaggle), not uniformly inflated eval120. Flash-Next's 83 vs 64 stays a valid relative result; its blocker
+  remains L4 fit/speed. NVIDIA Qwen3.8-Flash-Next-FP4-Local (QAD NVFP4 experts, MXFP8 attention, FP8 KV, 96 GiB) and
+  LightSeek TokenSpeed are Blackwell-only (sm_120a/121a/GB300) → not usable on L4. Next: 27B server watchdog/restart.
