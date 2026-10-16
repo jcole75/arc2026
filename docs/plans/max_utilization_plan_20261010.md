@@ -591,3 +591,6 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   pinned our usual Kaggle image; title = slug. Unit c24-canary pushes once after the weekly quota reset (10-17 00:05 UTC
   = Fri 19:05 CT) and fetches output. NVIDIA FP4-Local: needs loader work (csf scale encoding, NVFP4 PLE) — deferred.
   ARC-3 inputs on Kaggle: docs/experiments/flash_next_kaggle_inputs_arc3_20261016.md (Intel INT4 public via dfranzen).
+- 09:30 CT: **q40 prune12 dev40 = 25/40** (unpruned 23 and 21; eval120 run on the same outputs 23; 27B 20). Overlap with
+  unpruned seed 1: 20; 2 solves neither unpruned seed had. 12.5% pruning (Csaky mask) costs no measurable accuracy.
+  Ran 6665 s. q41 (seed 2) started 09:22.
