@@ -11,6 +11,8 @@ the 10-11 nvslot2 candidate. Every build checks syntax, file hashes and primary 
 prompt token counts; --direct-max-tokens changes only the hidden first-turn cap.
 --attention flashinfer pins main and MTP attention to the C10b winning backend;
 the default preserves every historical notebook's attention behavior.
+--llm flashnext-sglang builds C25 with the byte-identical 38.61 NVARC phase,
+isolated stock SGLang, inline prune12, and restartable direct answer chains.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import json
 import math
 from pathlib import Path
 import shlex
+import sys
 
 import notebook_27b_only as direct_only
 
@@ -83,8 +86,26 @@ class Options:
     task_order: str = "smallest"
     direct_max_tokens: int | None = None
     attention: str = "triton"
+    llm: str = "27b"
+    llm_streams: int = 4
+    max_context: int = 139264
+    sglang_batched_tokens: int = 2048
+    kv_dtype: str = "fp8_e4m3"
+    prune_mask: str | None = None
+    prune_mask_sha256: str | None = None
 
     def validate(self) -> None:
+        if self.llm not in {"27b", "flashnext-sglang"}:
+            raise ValueError("llm must be 27b or flashnext-sglang")
+        if self.llm == "flashnext-sglang":
+            if (self.no_nvarc or self.nvarc_seconds_per_key != 1200 or self.slot2 != "nvarc_first"
+                    or self.follow_up != "second_guess" or self.task_order != "smallest"
+                    or self.streams != 32 or self.tier or self.fp8_kv or self.preload_weights
+                    or self.attention != "triton" or self.batched_tokens != 8192
+                    or self.direct_max_tokens not in (None, 102400)):
+                raise ValueError("Flash-Next keeps frozen NVARC/direct policy; use --llm-streams, --max-context, --sglang-batched-tokens and --kv-dtype for serving")
+            if bool(self.prune_mask) != bool(self.prune_mask_sha256):
+                raise ValueError("replacement --prune-mask requires an explicit --prune-mask-sha256")
         if type(self.no_nvarc) is not bool:
             raise ValueError("no_nvarc must be a boolean")
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
@@ -363,12 +384,22 @@ def check_notebook(notebook: dict, base: dict | None = None) -> dict:
             (json.dumps(after, indent=2, sort_keys=True) + "\n").splitlines(keepends=True),
             fromfile="base/SETTINGS", tofile="built/SETTINGS",
         ))
-        if len(base["cells"]) != len(notebook["cells"]):
+        flashnext = literal(notebook, "SETTINGS").get("llm") == "flashnext-sglang"
+        if len(base["cells"]) != len(notebook["cells"]) and not flashnext:
             raise ValueError("builder changed the notebook cell count")
+        layout = notebook["metadata"].get("c25_reference_layout") if flashnext and len(base["cells"]) != len(notebook["cells"]) else None
+        if layout and len(base["cells"]) != len(layout):
+            raise ValueError("C25 comparison must use a matching notebook or a 36-cell reference")
         report["changed_cells"] = [
             {"index": index, "type": cell["cell_type"], "first_line": source(cell).splitlines()[0]}
-            for index, cell in enumerate(notebook["cells"]) if cell != base["cells"][index]
+            for index, original in enumerate(base["cells"])
+            if (cell := notebook["cells"][int(layout[str(index)]) if layout else index]) != original
         ]
+        if flashnext:
+            report["added_cells"] = notebook["metadata"]["c25_added_cells"]
+    if literal(notebook, "SETTINGS").get("llm") == "flashnext-sglang":
+        import notebook_flashnext_sglang as flashnext_builder
+        flashnext_builder.check_contract(notebook, sys.modules[__name__])
     return report
 
 
@@ -444,6 +475,9 @@ def _prompt_order_source(notebook: dict) -> None:
 
 def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     options.validate()
+    if options.llm == "flashnext-sglang":
+        import notebook_flashnext_sglang as flashnext_builder
+        return flashnext_builder.build(options, sys.modules[__name__])
     base = load_base()
     notebook = copy.deepcopy(base)
     settings = literal(notebook, "SETTINGS")
@@ -547,6 +581,13 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--llm", choices=["27b", "flashnext-sglang"], default="27b")
+    parser.add_argument("--llm-streams", type=int, default=4, help="Flash-Next client/admission/state slots")
+    parser.add_argument("--max-context", type=int, default=139264, help="Flash-Next context; must fit 102400 plus prompt")
+    parser.add_argument("--sglang-batched-tokens", type=int, default=2048, help="Flash-Next prefill chunk/token cap")
+    parser.add_argument("--kv-dtype", default="fp8_e4m3", choices=["fp8_e4m3", "bf16"])
+    parser.add_argument("--prune-mask", help="replacement mask JSON, embedded verbatim")
+    parser.add_argument("--prune-mask-sha256", help="independent frozen hash required for replacement mask")
     parser.add_argument("--streams", type=int, default=32, metavar="N")
     parser.add_argument("--tier", type=float, default=0, metavar="GB", help="host KV offload in GB; 0 disables it")
     parser.add_argument("--fp8-kv", action="store_true", help="FP8 KV with the selected main-model and MTP attention backend")
@@ -572,6 +613,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         options = Options(**{name: getattr(args, name) for name in Options.__dataclass_fields__})
         notebook, report = build_notebook(options)
+        if options.llm == "flashnext-sglang" and args.output == DEFAULT_OUTPUT:
+            import notebook_flashnext_sglang as flashnext_builder
+            args.output = ROOT / "notebooks" / (flashnext_builder.SLUG + ".ipynb")
         if args.compare is not None:
             comparison_bytes = args.compare.read_bytes()
             comparison = json.loads(comparison_bytes)
@@ -581,10 +625,17 @@ def main(argv: list[str] | None = None) -> int:
             report.update(comparison=str(args.compare), comparison_sha256=sha256(comparison_bytes))
         report.update(dry_run=args.dry_run, output=str(args.output))
         if not args.dry_run:
-            if args.output.resolve() == BASE.resolve():
+            protected = [BASE]
+            if options.llm == "flashnext-sglang":
+                import notebook_flashnext_sglang as flashnext_builder
+                protected += [flashnext_builder.REFERENCE, flashnext_builder.TONIGHT]
+            if args.output.resolve() in [path.resolve() for path in protected]:
                 raise ValueError("output cannot overwrite the frozen base notebook")
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_bytes(notebook_bytes(notebook))
+            if options.llm == "flashnext-sglang":
+                metadata = flashnext_builder.kernel_metadata(args.output.name)
+                args.output.with_suffix(".kernel-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(json.dumps(report, indent=2))
     except (ValueError, SyntaxError, OSError) as exc:
         parser.exit(1, f"build_notebook: {exc}\n")

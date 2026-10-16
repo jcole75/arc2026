@@ -1,0 +1,26 @@
+{
+  "id": "jcole75/arc2026-nvarc38-flashnext-sglang-v030-20261016",
+  "title": "arc2026-nvarc38-flashnext-sglang-v030-20261016",
+  "code_file": "arc2026-nvarc38-flashnext-sglang-v030-20261016.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "machine_shape": "NvidiaL4",
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461",
+  "dataset_sources": [
+    "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
+  ],
+  "model_sources": [
+    "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1",
+    "keithtyser/qwen3-8-flash-next-nvfp4/PyTorch/radixark-modelopt-fp4/1"
+  ],
+  "kernel_sources": [
+    "sorokin/pip-install-unsloth-flash-patch"
+  ],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ]
+}

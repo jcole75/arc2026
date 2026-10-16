@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Direct-prompt ARC arm against a running vLLM server (ARC Prize model_baseline protocol).
+"""Direct-prompt ARC arm against an OpenAI-compatible server (ARC Prize baseline).
 
 Prompt = ARC Prize's system_prompt.txt template with training pairs rendered as "--Example i--" /
 "INPUT:" / "OUTPUT:" JSON grids and the test input as JSON. One chat request per (task, test input,
@@ -21,6 +21,14 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+
+def atomic_json(path, value):
+    """One writer under the caller's lock; readers always see a complete bank."""
+    path = Path(path)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(value) + "\n")
+    temporary.replace(path)
 
 FALLBACK_TEMPLATE = (
     "You are participating in a puzzle solving competition. You are an expert at solving puzzles.\n\n"
@@ -317,6 +325,8 @@ def main():
                     help="request K top logprobs per token and store DeepConf confidence summaries (arXiv 2508.15260)")
     ap.add_argument("--save-traces", action="store_true",
                     help="write prompt, reasoning and answer per attempt to OUT/traces/*.json.gz (draft-head training data)")
+    ap.add_argument("--resume", action="store_true",
+                    help="checkpoint identity-frame, one-attempt chains and pending second guesses across server restarts")
     ap.add_argument("--joint-tests", action="store_true",
                     help="one request per task for all its selected test inputs (rule derived once); single-test tasks unchanged")
     ap.add_argument("--chain-tests", action="store_true",
@@ -345,6 +355,10 @@ def main():
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
     args = ap.parse_args()
+    if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
+                        or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
+                        or args.repair_on_eos):
+        ap.error("--resume supports identity-frame, single-attempt direct/chain tests and second guesses")
     if (args.second_guess or args.two_answers) and args.attempts != 1:
         ap.error("--second-guess/--two-answers fill attempt_2 and need --attempts 1")
     if args.second_guess and args.two_answers:
@@ -393,10 +407,57 @@ def main():
     # tasks are the likeliest solves, so a time-limited phase gets the most out of smallest-first.
     jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], task_sizes[x[0]]))
     sub = {t: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
+    resume_path = out / "resume-state.json"
+    completed = {}
+    binding = hashlib.sha256(json.dumps({
+        "challenges": ch, "targets": pairs, "template": template, "model": args.model,
+        "effort": args.effort, "temperature": args.temperature, "seed": args.seed_base,
+        "max_tokens": args.max_tokens, "chain_tests": args.chain_tests,
+        "context_tokens": args.context_tokens, "chain_max_tokens": args.chain_max_tokens,
+        "second_guess": args.second_guess, "second_guess_max_tokens": args.second_guess_max_tokens,
+        "no_think": args.no_think, "grid_format": args.grid_format,
+        "extra_instruction": args.extra_instruction,
+    }, sort_keys=True).encode()).hexdigest()
+    if args.resume and resume_path.is_file():
+        saved = json.loads(resume_path.read_text())
+        if saved.get("schema") != "arc2-direct-resume-v1" or saved.get("binding") != binding:
+            ap.error("resume checkpoint does not match this challenge/prompt/client configuration")
+        sub, completed = saved["submission"], saved["completed"]
+        journal = out / "records.jsonl"
+        if journal.is_file():
+            lines = journal.read_text().splitlines(keepends=True)
+            for i, line in enumerate(lines):
+                try:
+                    json.loads(line)
+                except ValueError:
+                    if i != len(lines) - 1:
+                        ap.error("resume journal contains a corrupt non-final record")
+                    journal.write_text("".join(lines[:i]))
+            if lines and not lines[-1].endswith("\n"):
+                # A complete last JSON record still needs an append separator.
+                current = journal.read_text()
+                if current and not current.endswith("\n"):
+                    journal.write_text(current + "\n")
     (out / "run_manifest.json").write_text(json.dumps({"schema": "arc2-direct-frame-v1", "args": vars(args),
                                                        **frame.metadata(), "targets": [[t, j] for t, j, _ in pairs]}, indent=2) + "\n")
     lock = threading.Lock()
     t0 = time.time()
+
+    def publish():
+        # The checkpoint is authoritative on restart, including an answer whose
+        # journal append or public bank publication was interrupted.
+        if args.resume:
+            atomic_json(resume_path, {"schema": "arc2-direct-resume-v1", "binding": binding,
+                                     "submission": sub, "completed": completed})
+        atomic_json(out / "submission.json", sub)
+
+    def remember(t, j, grid, messages, hist_tokens):
+        if args.resume and grid is not None:
+            completed[f"{t}:{j}"] = {"grid": grid, "messages": messages,
+                                      "hist_tokens": hist_tokens, "second_done": not bool(messages)}
+
+    if args.resume:
+        publish()
     if args.repair_on_eos:
         try:
             from .answer_repair import RepairClient, repair_fields
@@ -455,6 +516,10 @@ def main():
             max_tokens = min(max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
         max_tokens = min(max_tokens, args.context_tokens - hist_tokens - len(SECOND_GUESS) // 2 - 2048)
         if max_tokens < 2048:
+            if args.resume:
+                with lock:
+                    completed[f"{t}:{j}"]["second_done"] = True
+                    publish()
             return
         msgs = history + [{"role": "user", "content": SECOND_GUESS}]
         body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
@@ -485,7 +550,9 @@ def main():
             key = f"attempt_{a + 2}"
             if grid is not None and grid != first and sub[t][j].get(key) in (None, [[0]]):  # [[0]] = placeholder
                 sub[t][j][key] = final_grid
-            (out / "submission.json").write_text(json.dumps(sub))
+            if args.resume and "error" not in rec:
+                completed[f"{t}:{j}"]["second_done"] = True
+            publish()
             with open(out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
             print(json.dumps(rec), flush=True)
@@ -496,6 +563,12 @@ def main():
         for k, j in enumerate(idxs):
             if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
                 return
+            saved = completed.get(f"{t}:{j}") if args.resume else None
+            if saved is not None:
+                messages, hist_tokens = saved["messages"], saved["hist_tokens"]
+                if args.second_guess and messages and not saved["second_done"]:
+                    second_guess(t, j, a, messages, saved["grid"], hist_tokens)
+                continue
             max_tokens = args.max_tokens
             if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
                 remaining = args.hard_deadline_seconds - (time.time() - t0)
@@ -570,7 +643,8 @@ def main():
                     sub[t][j][f"attempt_{a + 1}"] = final_grid
                 if args.two_answers and grid2 is not None and grid2 != grid:
                     sub[t][j][f"attempt_{a + 2}"] = frame.inverse(grid2)
-                (out / "submission.json").write_text(json.dumps(sub))
+                remember(t, j, grid, messages, hist_tokens)
+                publish()
                 with open(out / "records.jsonl", "a") as fh:
                     fh.write(json.dumps(rec) + "\n")
                 print(json.dumps(rec), flush=True)
@@ -581,6 +655,11 @@ def main():
         t, j, a = job
         if (args.chain_tests or args.rule_transfer) and isinstance(j, tuple):
             return run_chain(t, j, a)
+        saved = completed.get(f"{t}:{j}") if args.resume else None
+        if saved is not None:
+            if args.second_guess and saved["messages"] and not saved["second_done"]:
+                second_guess(t, j, a, saved["messages"], saved["grid"], saved["hist_tokens"])
+            return
         if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
             return
         max_tokens = args.max_tokens
@@ -661,7 +740,12 @@ def main():
                 sub[t][j][f"attempt_{a + 1}"] = final_grid
                 if args.two_answers and grid2 is not None and grid2 != grid:
                     sub[t][j][f"attempt_{a + 2}"] = frame.inverse(grid2)
-            (out / "submission.json").write_text(json.dumps(sub))
+            history = (body["messages"] + [{"role": "assistant", "content": content,
+                                           "reasoning_content": reasoning_text}]
+                       if grid is not None and rec.get("finish") == "stop" else [])
+            usage = rec.get("usage") or {}
+            remember(t, j, grid, history, (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0))
+            publish()
             with open(out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
             print(json.dumps(rec), flush=True)
