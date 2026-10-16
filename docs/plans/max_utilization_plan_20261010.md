@@ -584,3 +584,10 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   dev40 accuracy (checkpoint read-only authorization copied from C23b; preflight passed), then q41 = prune12 seed 2.
   Codex C24 launched: stock-SGLang Flash-Next Kaggle L4 speed-canary notebook (FP8 KV, MTP0, prune12) + NVIDIA
   Qwen3.8-Flash-Next-FP4-Local SM89 feasibility (desk). Go rule: L4 sustained ≥ ~300 tok/s AND pruned accuracy holds.
+- 09:20 CT: C24 done (docs/experiments/task_c24_20261016.md): stock SGLang 0.5.21 notebook
+  notebooks/arc2026-flashnext-sglang-l4-canary-20261016.ipynb (RadixArk NVFP4 via keithtyser, prune12 physical, FP8 KV,
+  MTP0, host FP8 PLE, admission 4 streams, 20-min arms, 80-min cap; never submits). Wheelhouse (208 wheels, 3.8 GiB, incl.
+  source-built SM89 FA2) uploading as private dataset jcole75/c24-sglang-0-5-21-cu130-py312-sm89. Kernel metadata:
+  pinned our usual Kaggle image; title = slug. Unit c24-canary pushes once after the weekly quota reset (10-17 00:05 UTC
+  = Fri 19:05 CT) and fetches output. NVIDIA FP4-Local: needs loader work (csf scale encoding, NVFP4 PLE) — deferred.
+  ARC-3 inputs on Kaggle: docs/experiments/flash_next_kaggle_inputs_arc3_20261016.md (Intel INT4 public via dfranzen).
