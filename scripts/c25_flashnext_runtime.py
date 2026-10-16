@@ -285,7 +285,7 @@ class Controller:
         c24.WORK, c24.PORT = self.sg, cfg["server_port"]
         clock = json.loads((self.working / "nvarc_opencode_clock.json").read_text())
         self.started, self.hidden = float(clock["start"]), not info.get("enabled")
-        limit = cfg["hidden_max_seconds"] if self.hidden else info["max_seconds"]
+        limit = cfg["hidden_max_seconds"] if self.hidden else min(cfg["visible_max_seconds"], info["max_seconds"])
         reserve = cfg["hidden_archive_reserve_seconds"] if self.hidden else cfg["visible_archive_reserve_seconds"]
         self.deadline = min(float(clock["hard_stop"]), self.started + limit) - reserve
         self.server = self.runner = None
@@ -439,6 +439,9 @@ class Controller:
     def run(self):
         self.direct = self.work / "direct"
         self.direct.mkdir(exist_ok=True)
+        # The unchanged acceptance cell selects its eight direct checks by this
+        # journal's presence, including when installation or startup fails.
+        (self.direct / "records.jsonl").touch(exist_ok=True)
         try:
             self.primary = json.loads((self.working / "nvarc_submission.json").read_text())
             challenge_path = (Path(self.info["challenge_path"]) if not self.hidden else next(
@@ -505,6 +508,12 @@ class Controller:
                 if not valid_submission(json.loads((self.working / "submission.json").read_text()), self.challenges):
                     atomic_json(self.working / "submission.json", self.primary)
             rows = load_records(self.direct / "records.jsonl")
+            # A killed client can leave an incomplete final append. Normalize
+            # it after children stop so the original acceptance reader can run.
+            journal = self.direct / "records.jsonl"
+            temporary = journal.with_name(journal.name + ".tmp")
+            temporary.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            temporary.replace(journal)
             self.state.update(finished_unix=time.time(), elapsed_seconds=time.time()-self.started,
                 server_restarts=self.watch.restarts, requests=len(rows), parsed=sum(r.get("parsed") is True for r in rows),
                 completion_tokens=sum((r.get("usage") or {}).get("completion_tokens", 0) or 0 for r in rows))

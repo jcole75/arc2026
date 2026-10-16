@@ -99,6 +99,21 @@ def kernel_metadata(code_file=SLUG + ".ipynb"):
         competition_sources=["arc-prize-2026-arc-agi-2"])
 
 
+def settings_source(cfg):
+    """Keep serving knobs readable even with a 25-KB embedded mask."""
+    first = ("llm", "llm_streams", "max_context", "batched_tokens", "kv_dtype",
+             "token_stall_minutes", "direct_stream_tokens_per_second", "prune_mask_sha256")
+    keys = list(first) + [key for key in cfg if key not in first and key != "prune_mask"]
+    lines = ["# Edit serving values here; NVARC's frozen settings.py cell stays unchanged.\n",
+             "# Rate 0 means unmeasured: retain full caps. Enter C24's per-resident-stream rate after validation.\n",
+             "SETTINGS = {\n"]
+    lines += [f"    {key!r}: {cfg[key]!r},\n" for key in keys]
+    lines += ["    # Frozen Csaky JSON, embedded verbatim; replacing it requires its independent SHA256.\n",
+              "    'prune_mask': (\n"]
+    lines += [f"        {line!r}\n" for line in cfg["prune_mask"].splitlines(keepends=True)]
+    return "".join(lines) + "    ),\n}\nMETA = SETTINGS\n"
+
+
 def check_contract(notebook, api):
     ref = load_frozen(REFERENCE, REFERENCE_SHA)
     positions = []
@@ -140,6 +155,8 @@ def build(options, api):
             "visible_archive_reserve_seconds", "kgmon_target_fraction", "direct_visible_max_tokens",
             "direct_visible_reasoning_effort", "direct_launch_reserve_seconds", "direct_min_useful_tokens")
     cfg = {key: old_settings[key] for key in keep}
+    # Match the unchanged first-cell public acceptance clock explicitly.
+    cfg["visible_max_seconds"] = 4200
     cfg.update(llm="flashnext-sglang", run_id=SLUG, served_model_name="flashnext-c25", server_port=8025,
         wheel_dataset=WHEELHOUSE, model_source=MODEL, wheel_manifest_sha256=WHEEL_MANIFEST_SHA,
         llm_streams=options.llm_streams, prune_mask=mask_path.read_text(), prune_mask_sha256=mask_sha,
@@ -150,7 +167,7 @@ def build(options, api):
         direct_chain_tests=True, direct_second_guess=True, direct_slot_policy="direct_first",
         direct_stream_tokens_per_second=0.0)
     validate_settings(cfg)
-    api._set_literal(nb, "SETTINGS", cfg)
+    api.set_source(nb["cells"][7], settings_source(cfg))
     api.set_source(nb["cells"][0], """# NVARC 38.61 settings + pruned Flash-Next / stock SGLang
 
 Build-only C25 candidate. NVARC runs first with the unchanged 38.61 cells and

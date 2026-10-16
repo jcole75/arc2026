@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import signal
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +17,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_notebook as builder
 import notebook_flashnext_sglang as flash
 import c25_flashnext_runtime as runtime
+
+
+@pytest.fixture(autouse=True)
+def isolate_shared_c24_globals(monkeypatch):
+    for name in ("WORK", "PORT", "SETUP_SECONDS"):
+        monkeypatch.setattr(runtime.c24, name, getattr(runtime.c24, name))
 
 
 @pytest.fixture(scope="module")
@@ -41,6 +48,7 @@ def test_exact_primary_sources_caps_and_original_eight_acceptance_checks(built, 
     direct_checks = acceptance.split("        checks = {\n", 1)[1].split("\n        }", 1)[0]
     assert direct_checks.count("':") == 8
     assert cfg["hidden_max_seconds"] == 42300 and cfg["hidden_archive_reserve_seconds"] == 600
+    assert cfg["visible_max_seconds"] == 4200
     assert cfg["direct_launch_reserve_seconds"] == 1500
     assert cfg["direct_max_tokens"] == 102400 and cfg["llm_streams"] == 4
     assert cfg["direct_stream_tokens_per_second"] == 0
@@ -126,12 +134,15 @@ def test_flashnext_rejects_accidental_primary_or_protocol_changes(field, value):
         builder.build_notebook(replace(builder.Options(llm="flashnext-sglang"), **{field: value}))
 
 
-def test_retuning_builder_preserves_every_primary_cell():
+def test_retuning_builder_preserves_every_primary_cell(built):
     nb, _ = builder.build_notebook(builder.Options(llm="flashnext-sglang", llm_streams=2,
         max_context=131072, sglang_batched_tokens=4096, kv_dtype="bf16"))
     cfg = builder.literal(nb, "SETTINGS")
     assert (cfg["llm_streams"], cfg["max_context"], cfg["batched_tokens"], cfg["kv_dtype"]) == (2, 131072, 4096, "bf16")
     flash.check_contract(nb, builder)
+    compared = builder.check_notebook(nb, built[0])
+    assert set(compared["settings_diff"]) == {"llm_streams", "max_context", "batched_tokens", "kv_dtype"}
+    assert len(compared["changed_cells"]) == 1
 
 
 def test_hidden_and_public_client_flags_and_sampling(cfg, tmp_path):
@@ -187,6 +198,64 @@ def test_all_four_gpu_memory_gate_without_touching_devices(cfg, tmp_path, monkey
     with pytest.raises(RuntimeError, match="release all four"):
         runtime.require_free_gpus(tmp_path, cfg, time.time() + 1)
     assert not json.loads((tmp_path / "GPU_HANDOFF.json").read_text())["passed"]
+    raw = "\n".join(f"{i}, NVIDIA L4, 23034, 100, 22934" for i in range(4))
+    monkeypatch.setattr(runtime.subprocess, "run", lambda argv, **kw: SimpleNamespace(stdout="GPU-fixture, 4242" if "--query-compute-apps=gpu_uuid,pid" in argv else raw))
+    with pytest.raises(RuntimeError, match="release all four"):
+        runtime.require_free_gpus(tmp_path, cfg, time.time() + 1)
+    assert json.loads((tmp_path / "GPU_HANDOFF.json").read_text())["no_compute_processes"] is False
+
+
+def test_worker_prepares_real_stock_sources_and_checkpoint_without_gpu(cfg, tmp_path, monkeypatch):
+    stock = Path('/tmp/c24-source-audit-20261016/sglang')
+    base_config = Path('/media/jcole75/8T/arc2026-data/kaggle-kernel-sources/c15_20261013/models/flash-next-base/config.json')
+    if not stock.exists() or not base_config.exists():
+        pytest.skip('optional audited source/config fixtures are absent')
+    envsite = tmp_path / 'isolated/site-packages'
+    relatives = ('srt/models/qwen4_exp.py', 'srt/layers/attention/qwen_sparse_attn_backend.py',
+                 'srt/layers/quantization/modelopt_quant.py')
+    for name in relatives:
+        target = envsite / 'sglang' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((stock / name).read_bytes())
+    nvcc = envsite / 'nvidia/cu13/bin/nvcc'
+    nvcc.parent.mkdir(parents=True)
+    nvcc.touch()
+    source = tmp_path / 'input/radixark'
+    source.mkdir(parents=True)
+    (source / 'config.json').write_bytes(base_config.read_bytes())
+    (source / 'model.safetensors.index.json').write_text(json.dumps({'weight_map': {'fixture': 'tiny.safetensors'}}))
+    (source / 'tiny.safetensors').write_text('CPU fixture only; no tensors')
+    generation = {'temperature': .6, 'top_p': .95, 'top_k': 20}
+    (source / 'generation_config.json').write_text(json.dumps(generation))
+    work = tmp_path / 'runtime'
+    work.mkdir()
+    (work / 'prune-mask.json').write_text(cfg['prune_mask'])
+    config = tmp_path / 'SETTINGS.json'
+    config.write_text(json.dumps(cfg))
+    actual_path = Path
+    monkeypatch.setattr(runtime, 'Path', lambda p: actual_path(tmp_path / 'input') if str(p) == '/kaggle/input' else actual_path(p))
+    monkeypatch.setattr(runtime.site, 'getsitepackages', lambda: [str(envsite)])
+    original_version = runtime.importlib.metadata.version
+    monkeypatch.setattr(runtime.importlib.metadata, 'version', lambda n: '0.5.21' if n == 'sglang' else original_version(n))
+    calls = []
+    monkeypatch.setattr(runtime.c24, 'run_cmd', lambda *args: calls.append(args))
+    # Environment mutation is confined to this test by monkeypatch restoration.
+    monkeypatch.setenv('C24_WORK', str(work))
+    original_env = dict(os.environ)
+    try:
+        runtime.worker_prepare(config, str(work), time.time()+10)
+    finally:
+        os.environ.clear()
+        os.environ.update(original_env)
+    assert len(calls) == 1 and calls[0][0][-1] == '--probe'
+    assert json.loads((work / 'checkpoint-view/config.json').read_text())['text_config']['num_experts'] == 448
+    assert (work / 'checkpoint-view/tiny.safetensors').is_symlink()
+    assert json.loads((work / 'checkpoint-receipt.json').read_text())['generation_config'] == generation
+    assert (source / 'config.json').read_bytes() == base_config.read_bytes()
+    for name in relatives:
+        assert (stock / name).read_bytes() != (envsite / 'sglang' / name).read_bytes()
+    saved_env = json.loads((work / 'server-env.json').read_text())
+    assert not any('TOKEN' in k and k != 'TOKENIZERS_PARALLELISM' for k in saved_env)
 
 
 def fixture_controller(cfg, tmp_path):
@@ -220,6 +289,58 @@ def test_installer_is_after_primary_and_cannot_inherit_unsloth_path(cfg, tmp_pat
     monkeypatch.setattr(runtime.c24, "prepare_environment", lambda *a: pytest.fail("install before primary completion"))
     with pytest.raises(RuntimeError, match="not finished"):
         c.prepare()
+
+
+def test_owned_worker_cleanup_survives_leader_exit(cfg, tmp_path):
+    c = fixture_controller(cfg, tmp_path)
+    pidfile = tmp_path / 'cpu-child.pid'
+    program = ("import pathlib,subprocess,sys,time\n"
+               "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'],start_new_session=True)\n"
+               "pathlib.Path(sys.argv[1]).write_text(str(p.pid))\n"
+               "time.sleep(60)\n")
+    parent = c.spawn([sys.executable, '-u', '-c', program, str(pidfile)], tmp_path / 'cpu-parent.log', dict(os.environ))
+    child = start = None
+    try:
+        end = time.time()+3
+        while not pidfile.exists() and time.time() < end:
+            time.sleep(.01)
+        child = int(pidfile.read_text())
+        start = runtime.c24.identity(child)
+        c.server = parent
+        c.capture_children()
+        owned = json.loads((c.sg / 'owned.json').read_text())
+        assert any(row['pid'] == child and row['start'] == start for row in owned)
+        parent.terminate()
+        parent.wait(timeout=3)
+        assert runtime.c24.identity(child) == start
+        runtime.c24.cleanup_owned()
+        stat = Path(f'/proc/{child}/stat')
+        assert not stat.exists() or stat.read_text().rsplit(')', 1)[1].split()[0] == 'Z'
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+            parent.wait()
+        if child is not None and runtime.c24.identity(child) == start:
+            try:
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def test_setup_failure_keeps_eight_check_direct_mode_and_repairs_tail(cfg, tmp_path, monkeypatch):
+    c = fixture_controller(cfg, tmp_path)
+    def fail_setup():
+        journal = c.direct / 'records.jsonl'
+        assert journal.is_file()
+        journal.write_text('{"parsed":true}\n{"interrupted":')
+        raise RuntimeError('synthetic setup failure; no device operation')
+    monkeypatch.setattr(c, 'prepare', fail_setup)
+    monkeypatch.setattr(runtime.c24, 'cleanup_owned', lambda: None)
+    state = c.run()
+    assert state['status'] == 'error'
+    assert state['requests'] == state['parsed'] == 1
+    assert (c.direct / 'records.jsonl').read_text() == '{"parsed": true}\n'
+    assert json.loads((tmp_path / 'submission.json').read_text()) == json.loads((tmp_path / 'nvarc_submission.json').read_text())
 
 
 @pytest.mark.parametrize("failure", ["death", "stall", "twice"])
