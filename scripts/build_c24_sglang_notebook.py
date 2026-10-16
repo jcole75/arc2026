@@ -38,7 +38,10 @@ CODE.mkdir()
 os.environ.update(C24_WORK=str(WORK), TZ='America/Chicago')
 time.tzset()
 # Placeholder is valid even if the offline dependencies or load fail.
-input_root = pathlib.Path('/kaggle/input/arc-prize-2026-arc-agi-2')
+input_root = next((p for p in (pathlib.Path('/kaggle/input/competitions/arc-prize-2026-arc-agi-2'),
+                            pathlib.Path('/kaggle/input/arc-prize-2026-arc-agi-2'))
+                   if (p / 'arc-agi_test_challenges.json').is_file()),
+                  pathlib.Path('/kaggle/input/competitions/arc-prize-2026-arc-agi-2'))
 train_file = input_root / 'arc-agi_training_challenges.json'
 test_file = input_root / 'arc-agi_test_challenges.json'
 if not train_file.is_file() or not test_file.is_file():
