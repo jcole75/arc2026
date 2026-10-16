@@ -98,6 +98,11 @@ def test_source_patches_compile_and_reject_drift():
     observed = canary.patch_qsa(qsa)
     compile(observed, "qsa.py", "exec")
     assert "k_buffer.dtype == v_buffer.dtype == torch.float8_e4m3fn" in observed
+    moe = (root / "srt/layers/quantization/modelopt_quant.py").read_text()
+    observed_moe = canary.patch_moe(moe)
+    assert "C24_MOE_MARLIN" in observed_moe and "torch.int32" in observed_moe
+    with pytest.raises(ValueError):
+        canary.patch_moe(moe + "\n")
     with pytest.raises(ValueError):
         prune.patch_model(model + "\n")
     with pytest.raises(ValueError):

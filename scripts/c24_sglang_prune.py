@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C24's only stock-source edit: a pinned load-time expert iterator.
+"""C24's model-weight source edit: a pinned load-time expert iterator.
 
 Checkpoint view changes config before construction; original tensors are never
 rewritten. This module is embedded in the notebook, not an attached code dataset.
@@ -81,7 +81,7 @@ def filter_weights(weights, plan=None):
             yield f'{m["base"]}{layer}.mlp.experts.{new}.{m["suffix"]}', tensor
     if routers != set(range(48)) or not retained or not dropped:
         raise ValueError(f"incomplete pruning stream: routers={len(routers)}, kept={retained}, dropped={dropped}")
-    print("C24_PRUNE_LOADED " + json.dumps(dict(routers=48, retained_tensors=retained,
+    print("C24_PRUNE_LOADED " + json.dumps(dict(pid=os.getpid(), routers=48, retained_tensors=retained,
           dropped_tensors=dropped, experts=p["count"], mask_sha256=p["sha256"])), flush=True)
 
 

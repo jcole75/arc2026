@@ -8,6 +8,7 @@ aggregate throughput. Per-request completion counters measure individual streams
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import http.client
 import importlib.metadata
@@ -37,6 +38,7 @@ CONTEXT = 98304
 OUTPUT_CAP = 32768
 STOCK_SHA = "ac300998eb6b1afcb2971b31317b66ef12891003bdf9d1a5c7e34f9d4e3dcf0d"
 QSA_SHA = "feea3aa2c1f099ef42fd4ac833e2ca13f0566ab68ab078a2886880b02ef22cf8"
+MODELOPT_SHA = "46c384bc0c13622927570abfb28d4536dc1bb214fe91abec70522f8e36831ea3"
 LOCK = threading.RLock()
 
 
@@ -318,9 +320,10 @@ def patch_qsa(source):
     receipt = (
         "        # C24: observe the real per-worker QSA dispatch, fail closed on FA4.\n"
         "        import json as _json\n"
+        "        import os as _os\n"
         "        assert flash_attn_varlen_func.__module__ == 'flash_attn.flash_attn_interface'\n"
         "        assert torch.cuda.get_device_capability() == (8, 9)\n"
-        "        print('C24_QSA_FA2 ' + _json.dumps(dict(device=torch.cuda.current_device(), "
+        "        print('C24_QSA_FA2 ' + _json.dumps(dict(pid=_os.getpid(), device=torch.cuda.current_device(), "
         "module=flash_attn_varlen_func.__module__, kv='fp8_e4m3', head_dim=256)), flush=True)\n"
     )
     result = source.replace(anchor, "        from flash_attn import flash_attn_varlen_func\n\n" + receipt +
@@ -334,13 +337,41 @@ def patch_qsa(source):
         "        assert packed_k.dtype == packed_v.dtype == q.dtype == torch.bfloat16\n"
         "        if not getattr(self, '_c24_observed_cache', False):\n"
         "            import json as _json\n"
-        "            print('C24_QSA_BUFFERS ' + _json.dumps(dict(device=torch.cuda.current_device(), "
+        "            import os as _os\n"
+        "            print('C24_QSA_BUFFERS ' + _json.dumps(dict(pid=_os.getpid(), device=torch.cuda.current_device(), "
         "stored=str(k_buffer.dtype), packed=str(packed_k.dtype), "
         "shape=list(k_buffer.shape))), flush=True)\n"
         "            self._c24_observed_cache = True\n"
     )
     result = result.replace(anchor, observation + anchor)
     compile(result, "c24-qsa-observed.py", "exec")
+    return result
+
+
+def patch_moe(source):
+    """Observe the real Marlin forward payload; do not rely on optional log text."""
+    if hashlib.sha256(source.encode()).hexdigest() != MODELOPT_SHA:
+        raise ValueError("ModelOpt source differs from the audited stock wheel")
+    tree = ast.parse(source)
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ModelOptNvFp4FusedMoEMethod")
+    fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "get_marlin_quant_info")
+    lines = source.splitlines(keepends=True)
+    at = fn.body[1].lineno - 1  # preserve the method docstring
+    snippet = (
+        "        if not getattr(self, '_c24_observed_marlin', False):\n"
+        "            import json as _json\n"
+        "            import os as _os\n"
+        "            assert layer.w13_weight.dtype == layer.w2_weight.dtype == torch.int32\n"
+        "            assert layer.w13_weight.shape[0] in (112, 96)\n"
+        "            print('C24_MOE_MARLIN ' + _json.dumps(dict(pid=_os.getpid(), "
+        "device=torch.cuda.current_device(), w13_shape=list(layer.w13_weight.shape), "
+        "w2_shape=list(layer.w2_weight.shape), packed_dtype=str(layer.w13_weight.dtype), "
+        "scale_dtype=str(layer.w13_weight_scale.dtype))), flush=True)\n"
+        "            self._c24_observed_marlin = True\n"
+    )
+    lines[at:at] = snippet.splitlines(keepends=True)
+    result = "".join(lines)
+    compile(result, "c24-marlin-observed.py", "exec")
     return result
 
 
@@ -587,10 +618,12 @@ def serve(started):
     root = Path(site.getsitepackages()[0]) / "sglang"
     model_py = root / "srt/models/qwen4_exp.py"
     qsa_py = root / "srt/layers/attention/qwen_sparse_attn_backend.py"
+    quant_py = root / "srt/layers/quantization/modelopt_quant.py"
     model_py.write_text(patch_model(model_py.read_text()))
     qsa_py.write_text(patch_qsa(qsa_py.read_text()))
-    save(WORK / "source-patches.json", dict(model_sha256=sha(model_py), qsa_sha256=sha(qsa_py),
-         scope="load-time pruning iterator and actual FA2 dispatch assertion/log only"))
+    quant_py.write_text(patch_moe(quant_py.read_text()))
+    save(WORK / "source-patches.json", dict(model_sha256=sha(model_py), qsa_sha256=sha(qsa_py), modelopt_sha256=sha(quant_py),
+         scope="load-time pruning iterator and actual FA2/KV/Marlin forward observations only"))
     run_cmd([sys.executable, __file__, "--probe"], started + SETUP_SECONDS, WORK / "device-probe.log", env)
     plan = load_plan(env["C24_PRUNE_MASK"], env["C24_PRUNE_SHA256"])
     from c24_sglang_prune import CONFIG_SHA
@@ -635,11 +668,13 @@ def serve(started):
             sampling_params=dict(max_new_tokens=8, ignore_eos=True, temperature=0)), timeout=45))
         save(WORK / "smoke.json", smoke)
         native_log = (WORK / "server.log").read_text(errors="replace")
-        for marker in ("C24_PRUNE_LOADED ", "C24_QSA_FA2 ", "C24_QSA_BUFFERS "):
-            if native_log.count(marker) < 4:
+        receipts = {}
+        for marker in ("C24_PRUNE_LOADED ", "C24_QSA_FA2 ", "C24_QSA_BUFFERS ", "C24_MOE_MARLIN "):
+            rows = [json.loads(x) for x in re.findall(re.escape(marker) + r"(\{[^\n]*\})", native_log)]
+            if len({r["pid"] for r in rows}) != 4:
                 raise ValueError(f"missing four-rank native receipt: {marker}")
-        if "marlin" not in native_log.lower():
-            raise ValueError("Marlin backend was not identified in native startup logs")
+            receipts[marker.strip()] = rows
+        save(WORK / "backend-receipts.json", receipts)
         from transformers import AutoTokenizer
         tok = AutoTokenizer.from_pretrained(view, local_files_only=True, trust_remote_code=False)
         visible = Path(os.environ["C24_VISIBLE_CHALLENGES"])

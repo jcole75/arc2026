@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Deterministically embed all C24 code/mask in an offline notebook. No push."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
+
+from c24_sglang_prune import MASK_SHA, load_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "arc2026-flashnext-sglang-l4-canary-20261016"
@@ -10,10 +13,16 @@ WHEELHOUSE = "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
 VISIBLE_SHA = "232264c58f825ee77327dcfc9f4e5cb2f83b8d997eb69032be1bf2205bbe1a83"
 
 
-def build():
+def build(mask_path=None, mask_sha256=None):
     names = ["c24_sglang_canary.py", "c24_sglang_prune.py", "c23c_flashnext_budget.py"]
     sources = {name: (ROOT / "scripts" / name).read_text() for name in names}
-    mask = (ROOT / "configs/flashnext/prune12_csaky_20260928.json").read_text()
+    if mask_path is None:
+        mask_path = ROOT / "configs/flashnext/prune12_csaky_20260928.json"
+        mask_sha256 = MASK_SHA
+    elif not mask_sha256:
+        raise ValueError("a replacement mask requires an independent explicit SHA256")
+    plan = load_plan(mask_path, mask_sha256)
+    mask = Path(mask_path).read_text()
     hashes = {name: hashlib.sha256(src.encode()).hexdigest() for name, src in sources.items()}
     wh_manifest = Path("/media/jcole75/8T/arc2026-data/c24-sglang-0-5-21-cu130-py312-sm89/c24-wheelhouse-manifest.json")
     wh_sha = (hashlib.sha256(wh_manifest.read_bytes()).hexdigest() if wh_manifest.exists()
@@ -54,18 +63,20 @@ os.environ['C24_VISIBLE_CHALLENGES'] = str(test_file)
     first += "(WORK / 'visible-input-receipt.json').write_text(json.dumps(dict(sha256=os.environ['C24_VISIBLE_SHA256'], bytes=test_file.stat().st_size, task_ids_verified_training=True)))\n"
     first += "SOURCES = " + repr(sources) + "\n"
     first += "MASK_TEXT = " + repr(mask) + "\n"
+    first += "PRUNE_MASK_SHA256 = " + repr(mask_sha256) + "\n"
     first += "EMBEDDED_SHA256 = " + repr(hashes) + "\n"
     first += "os.environ['C24_WHEELHOUSE_SHA256'] = " + repr(wh_sha) + "\n"
     first += '''import hashlib
 for name, source in SOURCES.items():
     assert hashlib.sha256(source.encode()).hexdigest() == EMBEDDED_SHA256[name]
     (CODE / name).write_text(source)
-mask_file = WORK / 'prune12.json'
+mask_file = WORK / 'prune-mask.json'
 mask_file.write_text(MASK_TEXT)
-# For a later prune25, replace MASK_TEXT and this explicit frozen digest together.
+# For a later prune25, regenerate with --mask and --mask-sha256 together.
 # Do not invent a mask, edit the original checkpoint, or silently change precision.
+assert hashlib.sha256(MASK_TEXT.encode()).hexdigest() == PRUNE_MASK_SHA256
 os.environ.update(C24_PRUNE_MASK=str(mask_file),
-                  C24_PRUNE_SHA256=hashlib.sha256(MASK_TEXT.encode()).hexdigest())
+                  C24_PRUNE_SHA256=PRUNE_MASK_SHA256)
 runtime = str(CODE / 'c24_sglang_canary.py')
 watchdog_log = (WORK / 'watchdog.log').open('w')
 watchdog = subprocess.Popen([sys.executable, runtime, '--watchdog', str(STARTED + 4795)],
@@ -134,6 +145,8 @@ traces; aggregate and five-minute rates; cancellation/teardown receipts.
 accuracy.** Unpruned reference: 23/40, 21/40; q40 prune12 result is external.
 Offered streams, a short-context peak, and a projection alone are insufficient.
 """
+    if plan["count"] == 384:
+        note = note.replace("prune12 (448 experts)", "prune25 (384 experts)")
     metadata = dict(id="jcole75/" + SLUG, title="C24 Flash-Next SGLang L4 canary 20261016",
         code_file=SLUG + ".ipynb", language="python", kernel_type="notebook", is_private=True,
         enable_gpu=True, enable_internet=False, machine_shape="NvidiaL4",
@@ -144,7 +157,8 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
         metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3"),
             language_info=dict(name="python", version="3.12"),
             kaggle=dict(accelerator="nvidiaL4", isInternetEnabled=False, isGpuEnabled=True,
-                        kernelRunTimeout=4800), c24_embedded_sha256=hashes, c24_visible_input_sha256=VISIBLE_SHA),
+                        kernelRunTimeout=4800), c24_embedded_sha256=hashes,
+            c24_mask_sha256=mask_sha256, c24_visible_input_sha256=VISIBLE_SHA),
         cells=[md(note), code(first), code(run)])
     for i, cell in enumerate(nb["cells"]):
         cell["id"] = f"c24-{i:02d}"
@@ -155,4 +169,10 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
 
 
 if __name__ == "__main__":
-    build()
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--mask", type=Path)
+    p.add_argument("--mask-sha256")
+    a = p.parse_args()
+    if a.mask is None and a.mask_sha256:
+        p.error("--mask-sha256 requires --mask")
+    build(a.mask, a.mask_sha256)
