@@ -36,16 +36,23 @@ def sources():
     for name in ["model_executor/layers/quantization/modelopt.py",
                  "model_executor/layers/quantization/utils/mxfp8_utils.py",
                  "model_executor/kernels/linear/__init__.py",
+                 "model_executor/kernels/linear/mxfp8/marlin.py",
+                 "model_executor/kernels/linear/mxfp8/emulation.py",
                  "model_executor/kernels/linear/scaled_mm/marlin.py",
                  "model_executor/layers/quantization/utils/nvfp4_utils.py",
                  "model_executor/model_loader/weight_utils.py"]:
         rows.append(("vllm/" + name, f"https://raw.githubusercontent.com/vllm-project/vllm/{VLLM}/vllm/{name}"))
+    for name in ("ngram_embedding.py", "ple_layer.py", "model.py", "qsa.py"):
+        path = "models/qwen4_exp/nvidia/" + name
+        rows.append(("vllm/" + path, f"https://raw.githubusercontent.com/vllm-project/vllm/{VLLM}/vllm/{path}"))
     rows.extend([
         ("packages/sglang.json", "https://pypi.org/pypi/sglang/0.5.21/json"),
         ("packages/fa2.json", "https://pypi.org/pypi/flash-attn/2.8.3.post2/json"),
         ("packages/fa2-release.json", "https://api.github.com/repos/Dao-AILab/flash-attention/releases/tags/v2.8.3.post2"),
         ("packages/fa2-setup.py", "https://raw.githubusercontent.com/Dao-AILab/flash-attention/v2.8.3.post2/setup.py"),
         ("lil-model-info.json", "https://huggingface.co/api/models/local-inference-lab/Qwen3.8-Flash-Next-NVFP4"),
+        ("lil-earlier-README.md", "https://huggingface.co/local-inference-lab/Qwen3.8-Flash-Next-NVFP4/resolve/b13380df4558eb60e58a628b8d4718dbbd5cf5a2/README.md"),
+        ("lil-eval-pr61.json", "https://api.github.com/repos/MiaAI-Lab/Qwen3.8-Flash-Next-Single-DGX-Spark/pulls/61"),
     ])
     return rows
 

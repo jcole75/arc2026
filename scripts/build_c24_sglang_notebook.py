@@ -80,6 +80,7 @@ try:
 finally:
     if 'proc' in globals() and proc.poll() is None:
         controller.stop_group(proc.pid, controller.identity(proc.pid))
+    controller.cleanup_owned()
     (WORK / 'DONE').write_text('notebook controller finished\\n')
 '''
     def md(text):

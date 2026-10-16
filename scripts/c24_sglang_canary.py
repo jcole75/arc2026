@@ -93,6 +93,14 @@ def stop_group(pid, start):
             time.sleep(2)
 
 
+def cleanup_owned():
+    path = WORK / "owned.json"
+    entries = json.loads(path.read_text()) if path.exists() else []
+    for item in reversed(entries):
+        if item["pid"] != os.getpid():
+            stop_group(item["pid"], item["start"])
+
+
 def watchdog(deadline):
     while time.time() < deadline and not (WORK / "DONE").exists():
         time.sleep(min(1, max(.01, deadline - time.time())))
@@ -234,7 +242,7 @@ def prepare_environment(started):
 def patch_qsa(source):
     if hashlib.sha256(source.encode()).hexdigest() != QSA_SHA:
         raise ValueError("QSA source differs from the audited stock wheel")
-    anchor = "        return flash_attn_varlen_func\n"
+    anchor = "        from flash_attn import flash_attn_varlen_func\n\n        return flash_attn_varlen_func\n"
     if source.count(anchor) != 1:
         raise ValueError("QSA FA2 dispatch anchor changed")
     receipt = (
@@ -245,7 +253,8 @@ def patch_qsa(source):
         "        print('C24_QSA_FA2 ' + _json.dumps(dict(device=torch.cuda.current_device(), "
         "module=flash_attn_varlen_func.__module__, kv='fp8_e4m3', head_dim=256)), flush=True)\n"
     )
-    result = source.replace(anchor, receipt + anchor)
+    result = source.replace(anchor, "        from flash_attn import flash_attn_varlen_func\n\n" + receipt +
+                            "        return flash_attn_varlen_func\n")
     # This observer sees actual allocated buffers, rather than echoing a CLI flag.
     anchor = "        flash_attn_varlen_func = _resolve_flash_attn_varlen_func()\n"
     if result.count(anchor) != 1:
@@ -364,6 +373,9 @@ def make_prompts(tokenizer, challenges, streams=12):
 def summarize(samples, offered, budget_resident):
     if len(samples) < 2:
         raise ValueError("no measured interval")
+    for a, b in zip(samples, samples[1:]):
+        if b["unix"] <= a["unix"] or b["tokens"] < a["tokens"] or b["retractions"] < a["retractions"]:
+            raise ValueError("counter reset or nonmonotonic sample clock")
     def window(rows):
         a, b = rows[0], rows[-1]
         seconds = b["unix"] - a["unix"]
@@ -383,6 +395,8 @@ def summarize(samples, offered, budget_resident):
                     per_mean_resident_tok_s=per_resident, budget_resident_59k=budget_resident,
                     projected_tok_s_at_budget=(per_resident * budget_resident if per_resident is not None else None),
                     all_live_prompts_at_least_59k=all_deep,
+                    mean_decode_context=(sum(s["decode_sum_seq_lens"] for s in rows) /
+                                         sum(s["running"] for s in rows) if sum(s["running"] for s in rows) else None),
                     max_kv_usage=max(s["kv_usage"] for s in rows),
                     max_observed_gap_seconds=max(y["unix"] - x["unix"] for x, y in zip(rows, rows[1:])))
     result = dict(overall=window(samples), five_minute_windows=[])
@@ -406,7 +420,8 @@ def run_phase(offered, prompts, budget_resident):
         while not stop.is_set():
             rid = f"c24-{offered}-{i}-{cycle}"
             cycle += 1
-            conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=45)
+            # Queued oversubscription clients may legitimately wait the entire arm.
+            conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=PHASE_SECONDS + 45)
             try:
                 with LOCK:
                     streams[i].update(rid=rid, completion=0, live=True)
@@ -512,24 +527,14 @@ def serve(started):
     save(WORK / "checkpoint-receipt.json", checkpoint_view(bases[0], view, plan))
     rows = budget.calculate()["memory"]
     row = next(x for x in rows if x["scheme"] == "nvfp4" and x["experts"] == plan["count"] and x["mtp_steps"] == 0)
-    # The C23c table sizes request state to residency. This canary preallocates 12 slots.
-    pool = row["cache_and_state_gib"] * 2**30 - 12 * budget.STATE_ALLOWANCE
+    # Offer 4/8/12 clients, but size admission/state to the conservative residency
+    # estimate. Reserving 12 states would turn prune12's four-context budget into 3.
+    admission = row["resident_at_context"]
+    pool = row["cache_and_state_gib"] * 2**30 - admission * budget.STATE_ALLOWANCE
     resident = max(0, math.floor(pool / (59008 * 6912)))
-    save(WORK / "budget.json", dict(c23c=row, configured_request_slots=12,
+    save(WORK / "budget.json", dict(c23c=row, configured_request_slots=admission,
          operational_resident_59k=resident, reserve_gib=2.75, measured=False))
-    args = [sys.executable, "-m", "sglang.launch_server", "--model-path", str(view),
-            "--served-model-name", "flashnext-c24", "--host", "127.0.0.1", "--port", str(PORT),
-            "--tensor-parallel-size", "4", "--expert-parallel-size", "4", "--dtype", "bfloat16",
-            "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "bfloat16",
-            "--ple-offload-embedding", "--ple-offload-backend", "pinned", "--cpu-offload-gb", "0",
-            "--linear-attn-backend", "triton", "--linear-attn-prefill-backend", "triton",
-            "--linear-attn-decode-backend", "triton", "--linear-attn-verify-backend", "triton",
-            "--moe-runner-backend", "auto", "--moe-a2a-backend", "none",
-            "--mem-fraction-static", "0.97", "--page-size", "64", "--disable-radix-cache",
-            "--context-length", str(CONTEXT), "--max-running-requests", "12", "--max-mamba-cache-size", "12",
-            "--chunked-prefill-size", "2048", "--max-prefill-tokens", "2048",
-            "--cuda-graph-max-bs-decode", "12", "--model-loader-extra-config", '{"enable_multithread_load":false}',
-            "--enable-metrics", "--enable-cache-report"]
+    args = server_command(view, admission)
     save(WORK / "launch.json", dict(argv=args, started_unix=started, env={k: v for k, v in env.items()
          if k.startswith(("C24_", "SGLANG_", "TORCH_CUDA_", "HF_", "CUDA_", "TRITON_"))}))
     load_started = time.time()
@@ -581,6 +586,23 @@ def serve(started):
              elapsed_seconds=time.time() - started, limit_seconds=TOTAL_SECONDS))
 
 
+def server_command(view, admission):
+    """Pure launch construction, so the exact argv can be checked on CPU."""
+    return [sys.executable, "-m", "sglang.launch_server", "--model-path", str(view),
+            "--served-model-name", "flashnext-c24", "--host", "127.0.0.1", "--port", str(PORT),
+            "--tensor-parallel-size", "4", "--expert-parallel-size", "4", "--dtype", "bfloat16",
+            "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "bfloat16",
+            "--ple-offload-embedding", "--ple-offload-backend", "pinned", "--cpu-offload-gb", "0",
+            "--linear-attn-backend", "triton", "--linear-attn-prefill-backend", "triton",
+            "--linear-attn-decode-backend", "triton", "--linear-attn-verify-backend", "triton",
+            "--moe-runner-backend", "auto", "--moe-a2a-backend", "none",
+            "--mem-fraction-static", "0.97", "--page-size", "64", "--disable-radix-cache",
+            "--context-length", str(CONTEXT), "--max-running-requests", str(admission), "--max-mamba-cache-size", str(admission),
+            "--chunked-prefill-size", "2048", "--max-prefill-tokens", "2048",
+            "--cuda-graph-max-bs-decode", str(admission), "--model-loader-extra-config", '{"enable_multithread_load":false}',
+            "--enable-metrics", "--enable-cache-report"]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--started", type=float)
@@ -615,6 +637,7 @@ def main():
         raise
     finally:
         if not args.serve:
+            cleanup_owned()
             (WORK / "DONE").write_text("runtime ended\n")
 
 
