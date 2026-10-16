@@ -11,7 +11,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tarfile
@@ -61,10 +60,12 @@ def build(out, build_root):
     patched = patched.replace('# "-DFLASHATTENTION_DISABLE_BACKWARD",', '"-DFLASHATTENTION_DISABLE_BACKWARD",', 1)
     patched = patched.replace('"cxx": compiler_c17_flag,',
                               '"cxx": compiler_c17_flag + ["-DFLASHATTENTION_DISABLE_BACKWARD"],', 1)
-    patched, omitted_backward_units = re.subn(r'^\s+"csrc/flash_attn/src/flash_bwd[^"\n]+\.cu",\n',
-                                             '', patched, flags=re.MULTILINE)
-    if omitted_backward_units != 24:
-        raise ValueError("backward-only source inventory changed")
+    # Keep the backward translation units: the host API exports a dispatcher
+    # referencing their symbols even when public backward entry points throw.
+    # The upstream macro disables their GPU kernels, so these compile as stubs.
+    backward_stub_units = patched.count('"csrc/flash_attn/src/flash_bwd')
+    if backward_stub_units != 24:
+        raise ValueError("backward-stub source inventory changed")
     setup.write_text(patched)
     env = dict(os.environ, CUDA_HOME=str(cuda), CUDA_PATH=str(cuda),
         TORCH_CUDA_ARCH_LIST="8.9", FLASH_ATTN_CUDA_ARCHS="80", FLASH_ATTENTION_FORCE_BUILD="TRUE",
@@ -76,11 +77,11 @@ def build(out, build_root):
     provenance = dict(started_ct=datetime.now(ZoneInfo("America/Chicago")).isoformat(),
         source_url=source["url"], source_sha256=source["digests"]["sha256"],
         original_setup_sha256=hashlib.sha256(original.encode()).hexdigest(), patched_setup_sha256=digest(setup),
-        source_edit={old: new}, backward_disabled=True, omitted_backward_units=omitted_backward_units,
+        source_edit={old: new}, backward_disabled=True, retained_backward_stub_units=backward_stub_units,
         torch=torch.__version__, torch_cuda=torch.version.cuda,
         cxx11_abi=torch._C._GLIBCXX_USE_CXX11_ABI, compiler=str(cuda / "bin/nvcc"),
         argv=args, target_sm="8.9", max_jobs=2, nvcc_threads=2, gpu_access=False,
-        note="SM89 gencode and upstream inference-only backward guard; 24 backward compilation units omitted. Forward attention kernel sources unchanged. Device execution remains unverified.")
+        note="SM89 gencode and upstream inference-only backward guard; 24 backward translation units retained as stubs for host dispatcher symbols. Forward attention kernel sources unchanged. Device execution remains unverified.")
     (out / "fa2-build-plan.json").write_text(json.dumps(provenance, indent=2) + "\n")
     os.nice(15)
     subprocess.run(args, env=env, cwd=root, check=True)

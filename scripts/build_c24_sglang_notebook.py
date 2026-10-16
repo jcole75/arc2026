@@ -149,7 +149,7 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
         note = note.replace("prune12 (448 experts)", "prune25 (384 experts)")
     metadata = dict(id="jcole75/" + SLUG, title="C24 Flash-Next SGLang L4 canary 20261016",
         code_file=SLUG + ".ipynb", language="python", kernel_type="notebook", is_private=True,
-        enable_gpu=True, enable_internet=False, machine_shape="NvidiaL4",
+        enable_gpu=True, enable_tpu=False, enable_internet=False, machine_shape="NvidiaL4",
         dataset_sources=[WHEELHOUSE], model_sources=[
             "keithtyser/qwen3-8-flash-next-nvfp4/PyTorch/radixark-modelopt-fp4/1"],
         competition_sources=["arc-prize-2026-arc-agi-2"], kernel_sources=[])
@@ -157,6 +157,7 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
         metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3"),
             language_info=dict(name="python", version="3.12"),
             kaggle=dict(accelerator="nvidiaL4", isInternetEnabled=False, isGpuEnabled=True,
+                        language="python", sourceType="notebook", dataSources=[],
                         kernelRunTimeout=4800), c24_embedded_sha256=hashes,
             c24_mask_sha256=mask_sha256, c24_visible_input_sha256=VISIBLE_SHA),
         cells=[md(note), code(first), code(run)])
