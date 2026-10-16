@@ -175,6 +175,7 @@ def test_notebook_all_code_inline_and_placeholder_before_install(tmp_path):
     work = tmp_path / "working"
     work.mkdir()
     prefix = code[0].split("SOURCES = ", 1)[0].replace("/kaggle/input/arc-prize-2026-arc-agi-2", str(inp)).replace("/kaggle/working", str(work))
+    prefix = prefix.replace(builder.VISIBLE_SHA, hashlib.sha256((inp / "arc-agi_test_challenges.json").read_bytes()).hexdigest())
     # Only the dependency-free placeholder prefix executes; no GPU/subprocess call.
     exec(compile(prefix, "placeholder.py", "exec"), {})
     result = json.loads((work / "submission.json").read_text())
@@ -184,3 +185,42 @@ def test_notebook_all_code_inline_and_placeholder_before_install(tmp_path):
     assert meta["machine_shape"] == "NvidiaL4" and meta["enable_internet"] is False and meta["is_private"] is True
     assert meta["kernel_sources"] == [] and len(meta["dataset_sources"]) == 1
     assert nb["metadata"]["kaggle"]["accelerator"] == "nvidiaL4"
+
+
+def test_nvidia_budget_payload_and_residency_from_json_only():
+    import c24_flashnext_budget as b
+    root = Path("/tmp/c24-source-audit-20261016/nvidia")
+    if not root.exists() or not b.HEADER_DIR.exists():
+        pytest.skip("CPU source/header fixtures absent")
+    d = b.calculate(json.loads((root / "config.json").read_text()),
+                    json.loads((root / "model.safetensors.index.json").read_text()))
+    assert d["precision_ledger"]["matrices"] == 384
+    assert d["ideal_compact_mxfp8_savings_bytes_per_rank"] == 733524480
+    assert d["nvidia_tensor_name_suffix_counts"]["nvfp4_csf_fixed"] == 48 * 512 * 3
+    for row in d["rows"]:
+        pool = row["cache_and_state_pool_gib"] * 2**30
+        unit = 59008 * row["bytes_per_token_per_rank"] + 32 * 2**20
+        n = row["resident_59k"]
+        assert n * unit <= pool + .01 and (n + 1) * unit > pool
+        assert row["measured"] is False
+    rows = {(r["pruned_percent"], r["variant"]): r for r in d["rows"]}
+    assert rows[(12.5, "RadixArk / SGLang FP8 KV")]["resident_59k"] == 4
+    assert rows[(25, "RadixArk / SGLang FP8 KV")]["resident_59k"] == 9
+
+
+def test_checkpoint_view_changes_config_and_preserves_source(tmp_path):
+    source = Path("/media/jcole75/8T/arc2026-data/kaggle-kernel-sources/c15_20261013/models/flash-next-base/config.json")
+    if not source.exists():
+        pytest.skip("frozen config fixture absent")
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.json").write_bytes(source.read_bytes())
+    # No tensor data: a tiny text shard stands in for an indexed file.
+    (base / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {"unused": "fixture.safetensors"}}))
+    (base / "fixture.safetensors").write_text("CPU fixture, no tensors")
+    out = tmp_path / "view"
+    receipt = prune.checkpoint_view(base, out, plan())
+    assert json.loads((base / "config.json").read_text())["text_config"]["num_experts"] == 512
+    cfg = json.loads((out / "config.json").read_text())
+    assert cfg["text_config"]["num_experts"] == 448 and cfg["language_model_only"] is True
+    assert (out / "fixture.safetensors").is_symlink() and receipt["mtp_steps"] == 0

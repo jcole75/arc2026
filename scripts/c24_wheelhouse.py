@@ -41,6 +41,8 @@ def prepare(root, final=False):
     (root / "requirements-offline.lock").write_text("".join(lines))
     manifest = dict(format="arc-c24-wheelhouse-v1", python="3.12", cuda="13.0", platform="linux-x86_64",
                     driver_minimum="580.65.06", target_sm="8.9", device_verified=False,
+                    minimum_glibc=(json.loads((root / "cpu-validation.json").read_text())["minimum_glibc"]
+                                   if final else "2.34"),
                     status="cpu-validated-device-unverified" if final else "incomplete-fa2-pending",
                     files=wheels, versions=versions, total_wheel_bytes=sum(v["bytes"] for v in wheels.values()))
     (root / "c24-wheelhouse-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

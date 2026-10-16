@@ -11,12 +11,15 @@ import argparse
 import hashlib
 import http.client
 import importlib.metadata
+import fcntl
 import json
 import math
 import os
 from pathlib import Path
+import platform
 import re
 import signal
+import shutil
 import statistics
 import subprocess
 import sys
@@ -74,21 +77,50 @@ def identity(pid):
 
 def register(proc):
     path = WORK / "owned.json"
-    with LOCK:
+    with LOCK, (WORK / "owned.lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
         owned = json.loads(path.read_text()) if path.exists() else []
         owned.append(dict(pid=proc.pid, start=identity(proc.pid)))
         save(path, owned)
     return proc
 
 
+def descendants(pid):
+    result = []
+    try:
+        children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
+    except OSError:
+        return result
+    for item in children:
+        child = int(item)
+        try:
+            stat = Path(f"/proc/{child}/stat").read_text().rsplit(")", 1)[1].split()
+            if int(stat[1]) != pid:
+                continue
+            result.extend(descendants(child))
+            result.append((child, stat[19]))
+        except (OSError, IndexError):
+            continue
+    return result
+
+
 def stop_group(pid, start):
     if start is None or identity(pid) != start:
         return
+    children = descendants(pid)
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(pid, sig)
-        except ProcessLookupError:
-            return
+        # Include an owned worker that created its own session/process group.
+        for child, child_start in children:
+            if identity(child) == child_start:
+                try:
+                    os.kill(child, sig)
+                except ProcessLookupError:
+                    pass
+        if identity(pid) == start:
+            try:
+                os.killpg(pid, sig)
+            except ProcessLookupError:
+                pass
         if sig == signal.SIGTERM:
             time.sleep(2)
 
@@ -96,9 +128,30 @@ def stop_group(pid, start):
 def cleanup_owned():
     path = WORK / "owned.json"
     entries = json.loads(path.read_text()) if path.exists() else []
-    for item in reversed(entries):
-        if item["pid"] != os.getpid():
-            stop_group(item["pid"], item["start"])
+    targets, roots = {}, []
+    for item in entries:
+        pid, start = item["pid"], item["start"]
+        if pid == os.getpid() or start is None or identity(pid) != start:
+            continue
+        roots.append((pid, start))
+        targets.update(descendants(pid))
+        targets[pid] = start
+    # A single grace period keeps the hard wall cap independent of process count.
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for pid, start in targets.items():
+            if identity(pid) == start:
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:
+                    pass
+        for pid, start in roots:
+            if identity(pid) == start:
+                try:
+                    os.killpg(pid, sig)
+                except ProcessLookupError:
+                    pass
+        if targets and sig == signal.SIGTERM:
+            time.sleep(2)
 
 
 def watchdog(deadline):
@@ -107,9 +160,7 @@ def watchdog(deadline):
     if (WORK / "DONE").exists():
         return
     save(WORK / "timeout.json", dict(fired=time.time(), deadline=deadline, total_cap_seconds=4800))
-    owned = json.loads((WORK / "owned.json").read_text()) if (WORK / "owned.json").exists() else []
-    for item in reversed(owned):
-        stop_group(item["pid"], item["start"])
+    cleanup_owned()
 
 
 def telemetry(deadline):
@@ -199,11 +250,16 @@ def wheelhouse(root):
     if len(candidates) != 1:
         raise RuntimeError("attach exactly the prepared C24 offline wheelhouse dataset")
     base = candidates[0].parent
+    expected_manifest = os.environ.get("C24_WHEELHOUSE_SHA256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_manifest) or sha(candidates[0]) != expected_manifest:
+        raise ValueError("wheelhouse manifest differs from the notebook's frozen digest")
     m = json.loads(candidates[0].read_text())
     if m.get("status") != "cpu-validated-device-unverified" or m.get("cuda") != "13.0":
         raise ValueError("wheelhouse is not complete for the C24 CUDA13.0 lane")
     if m["python"] != f"{sys.version_info.major}.{sys.version_info.minor}":
         raise ValueError("wheelhouse Python ABI mismatch")
+    if tuple(map(int, platform.libc_ver()[1].split("."))) < tuple(map(int, m["minimum_glibc"].split("."))):
+        raise ValueError("Kaggle glibc is older than the actual packaged binaries")
     expected = m["files"]
     found = {p.name for p in (base / "wheels").glob("*.whl")}
     if found != set(expected):
@@ -222,6 +278,20 @@ def wheelhouse(root):
 def prepare_environment(started):
     # No user/site package mutation; install into a fresh owned environment.
     deadline = started + SETUP_SECONDS
+    inventory = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version,memory.total",
+        "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, check=True).stdout
+    rows = [r.split(",") for r in inventory.splitlines() if r.strip()]
+    if len(rows) != 4 or any("L4" not in r[0] for r in rows):
+        raise ValueError("this canary requires four physical NVIDIA L4 GPUs")
+    if any(tuple(map(int, r[1].strip().split("."))) < (580, 65, 6) for r in rows):
+        raise ValueError("CUDA13.0 wheelhouse requires driver 580.65.06 or newer")
+    if sys.platform != "linux" or platform.machine() != "x86_64" or shutil.which("g++") is None:
+        raise ValueError("Linux x86_64 plus a host C++ compiler is required for stock JIT")
+    if shutil.disk_usage(WORK).free < 16 * 2**30:
+        raise ValueError("need 16 GiB free for the isolated environment and JIT/output space")
+    save(WORK / "image-preflight.json", dict(gpu_csv=inventory, python=sys.version,
+         libc=platform.libc_ver(), machine=platform.machine(), gxx=shutil.which("g++"),
+         free_work_bytes=shutil.disk_usage(WORK).free))
     wh = wheelhouse("/kaggle/input")
     envdir = WORK / "env"
     run_cmd([sys.executable, "-m", "venv", str(envdir)], deadline, WORK / "install.log")
@@ -284,7 +354,7 @@ def environment():
     libs = [str(p) for p in (site_root / "nvidia").rglob("lib") if p.is_dir()]
     env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
                CUDA_HOME=str(nv), CUDA_PATH=str(nv), TORCH_CUDA_ARCH_LIST="8.9",
-               PATH=str(nv / "bin") + ":" + env.get("PATH", ""),
+               PATH=str(Path(sys.executable).parent) + ":" + str(nv / "bin") + ":" + env.get("PATH", ""),
                LD_LIBRARY_PATH=":".join(libs + [str(site_root / "torch/lib"), env.get("LD_LIBRARY_PATH", "")]),
                HF_HOME=str(WORK / "cache/hf"), HF_HUB_CACHE=str(WORK / "cache/hf/hub"),
                HF_DATASETS_CACHE=str(WORK / "cache/datasets"), TRANSFORMERS_CACHE=str(WORK / "cache/transformers"),
@@ -308,6 +378,8 @@ def device_probe():
         p = torch.cuda.get_device_properties(i)
         if (p.major, p.minor) != (8, 9) or "L4" not in p.name:
             raise ValueError(f"unexpected device {i}: {p}")
+        if p.total_memory < 23034 * 2**20:
+            raise ValueError("visible GPU memory is below the frozen 23034-MiB budget")
         gpus.append(dict(index=i, name=p.name, total_bytes=p.total_memory, capability=[p.major, p.minor]))
     fn = _resolve_flash_attn_varlen_func()
     assert fn is flash_attn.flash_attn_varlen_func
@@ -339,22 +411,24 @@ def device_probe():
 def make_prompts(tokenizer, challenges, streams=12):
     """Valid chat prompts padded only with each visible training task's examples."""
     ids = sorted(challenges)
-    if len(ids) < streams:
-        raise ValueError("need 12 visible training tasks for independent streams")
+    if not ids:
+        raise ValueError("need visible training-task placeholders")
     prompts, receipts = [], []
-    for i, task_id in enumerate(ids[:streams]):
+    for i in range(streams):
+        task_id = ids[i % len(ids)]
         task = challenges[task_id]
+        test_index = (i // len(ids)) % len(task["test"])
         examples = "\n\n".join("Input:\n" + json.dumps(p["input"]) + "\nOutput:\n" + json.dumps(p["output"])
                                   for p in task["train"])
         front = f"Independent training-task canary stream {i}, task {task_id}. Reasoning effort: xhigh.\n"
-        tail = "\nInfer the transformation. Think carefully and output the grid for:\n" + json.dumps(task["test"][0]["input"])
+        tail = "\nInfer the transformation. Think carefully and output the grid for:\n" + json.dumps(task["test"][test_index]["input"])
         unit = tokenizer.encode("\nWorked training examples:\n" + examples, add_special_tokens=False)
         if not unit:
             raise ValueError("empty training examples")
         def render(n):
             filler = tokenizer.decode((unit * math.ceil(n / len(unit)))[:n])
             return tokenizer.apply_chat_template([{"role": "user", "content": front + filler + tail}],
-                tokenize=True, add_generation_prompt=True, enable_thinking=True, reasoning_effort="xhigh")
+                tokenize=True, return_dict=False, add_generation_prompt=True, enable_thinking=True, reasoning_effort="xhigh")
         n = DEPTH
         for _ in range(6):
             prompt = render(n)
@@ -364,8 +438,8 @@ def make_prompts(tokenizer, challenges, streams=12):
         if not DEPTH <= len(prompt) < DEPTH + 64:
             raise ValueError("could not construct the frozen 59k depth prompt")
         prompts.append(prompt)
-        receipts.append(dict(stream=i, task=task_id, prompt_tokens=len(prompt), reasoning_effort="xhigh",
-                             synthetic_training_example_padding=True, source="arc-agi_training_challenges.json",
+        receipts.append(dict(stream=i, task=task_id, test_index=test_index, prompt_tokens=len(prompt), reasoning_effort="xhigh",
+                             synthetic_training_example_padding=True, source="visible training-task placeholders",
                              prompt_sha256=hashlib.sha256(json.dumps(prompt).encode()).hexdigest()))
     return prompts, receipts
 
@@ -568,7 +642,10 @@ def serve(started):
             raise ValueError("Marlin backend was not identified in native startup logs")
         from transformers import AutoTokenizer
         tok = AutoTokenizer.from_pretrained(view, local_files_only=True, trust_remote_code=False)
-        challenges = json.loads(Path(os.environ["C24_TRAINING_CHALLENGES"]).read_text())
+        visible = Path(os.environ["C24_VISIBLE_CHALLENGES"])
+        if sha(visible) != os.environ["C24_VISIBLE_SHA256"]:
+            raise ValueError("visible placeholder file changed")
+        challenges = json.loads(visible.read_text())
         prompts, prompt_receipts = make_prompts(tok, challenges)
         save(WORK / "prompts.json", prompt_receipts)
         for offered in (4, 8, 12):
@@ -582,6 +659,7 @@ def serve(started):
              promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started))
     finally:
         stop_group(proc.pid, proc_start)
+        proc.wait(timeout=4)
         save(WORK / "teardown.json", dict(server_pid=proc.pid, leader_exited=identity(proc.pid) != proc_start,
              elapsed_seconds=time.time() - started, limit_seconds=TOTAL_SECONDS))
 

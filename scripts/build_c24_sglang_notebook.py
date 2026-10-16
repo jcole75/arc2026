@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "arc2026-flashnext-sglang-l4-canary-20261016"
 WHEELHOUSE = "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
+VISIBLE_SHA = "232264c58f825ee77327dcfc9f4e5cb2f83b8d997eb69032be1bf2205bbe1a83"
 
 
 def build():
@@ -14,8 +15,12 @@ def build():
     sources = {name: (ROOT / "scripts" / name).read_text() for name in names}
     mask = (ROOT / "configs/flashnext/prune12_csaky_20260928.json").read_text()
     hashes = {name: hashlib.sha256(src.encode()).hexdigest() for name, src in sources.items()}
+    wh_manifest = Path("/media/jcole75/8T/arc2026-data/c24-sglang-0-5-21-cu130-py312-sm89/c24-wheelhouse-manifest.json")
+    wh_sha = (hashlib.sha256(wh_manifest.read_bytes()).hexdigest() if wh_manifest.exists()
+              and json.loads(wh_manifest.read_text()).get("status") == "cpu-validated-device-unverified"
+              else "PENDING_FA2_BUILD")
     first = '''# Start the complete 80-minute clock before setup. No external code dataset.
-import json, os, pathlib, subprocess, sys, time
+import hashlib, json, os, pathlib, subprocess, sys, time
 STARTED = time.time()
 WORK = pathlib.Path('/kaggle/working/c24')
 WORK.mkdir(parents=True, exist_ok=False)
@@ -34,12 +39,23 @@ submission = {task_id: [{'attempt_1': [[0]], 'attempt_2': [[0]]} for _ in task['
               for task_id, task in visible.items()}
 pathlib.Path('/kaggle/working/submission.json').write_text(json.dumps(submission))
 assert all(len(submission[k]) == len(v['test']) for k, v in visible.items())
-del visible, submission
+# This serving canary is restricted to the visible training-task placeholders.
+# Fail on a hidden rerun rather than silently treating it as training traffic.
+training_ids = set(json.loads(train_file.read_text()))
+if not set(visible).issubset(training_ids):
+    raise RuntimeError('C24 requires visible placeholder task IDs from the training set')
+del visible, submission, training_ids
 os.environ['C24_TRAINING_CHALLENGES'] = str(train_file)
+os.environ['C24_VISIBLE_CHALLENGES'] = str(test_file)
 '''
+    first += "os.environ['C24_VISIBLE_SHA256'] = " + repr(VISIBLE_SHA) + "\n"
+    first += "if hashlib.sha256(test_file.read_bytes()).hexdigest() != os.environ['C24_VISIBLE_SHA256']:\n"
+    first += "    raise RuntimeError('C24 is frozen to the public visible placeholder challenge file')\n"
+    first += "(WORK / 'visible-input-receipt.json').write_text(json.dumps(dict(sha256=os.environ['C24_VISIBLE_SHA256'], bytes=test_file.stat().st_size, task_ids_verified_training=True)))\n"
     first += "SOURCES = " + repr(sources) + "\n"
     first += "MASK_TEXT = " + repr(mask) + "\n"
     first += "EMBEDDED_SHA256 = " + repr(hashes) + "\n"
+    first += "os.environ['C24_WHEELHOUSE_SHA256'] = " + repr(wh_sha) + "\n"
     first += '''import hashlib
 for name, source in SOURCES.items():
     assert hashlib.sha256(source.encode()).hexdigest() == EMBEDDED_SHA256[name]
@@ -100,8 +116,9 @@ The wheelhouse is CPU-validated; the notebook itself performs device checks.
 All runtime/pruning/budget code and the complete mask are inline below.
 
 The 80-minute clock includes installation and loading (18-minute setup cap).
-The three arms offer 4/8/12 streams for 20 minutes each. Prompts use only the
-visible training-task file, padded with worked training examples to 59k tokens;
+The three arms offer 4/8/12 streams for 20 minutes each. Prompts use the visible
+test placeholders, verified against training IDs, cycling them when needed and
+padded with their worked training examples to 59k tokens;
 they are serving traffic, not accuracy results. Generation ignores EOS to keep
 traffic active, with a 32768-token cap per request; completed requests recycle.
 This forced-length policy is recorded and must not be treated as a dev score.
@@ -127,7 +144,7 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
         metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3"),
             language_info=dict(name="python", version="3.12"),
             kaggle=dict(accelerator="nvidiaL4", isInternetEnabled=False, isGpuEnabled=True,
-                        kernelRunTimeout=4800), c24_embedded_sha256=hashes),
+                        kernelRunTimeout=4800), c24_embedded_sha256=hashes, c24_visible_input_sha256=VISIBLE_SHA),
         cells=[md(note), code(first), code(run)])
     for i, cell in enumerate(nb["cells"]):
         cell["id"] = f"c24-{i:02d}"

@@ -58,6 +58,7 @@ def calculate(config, index, header_dir=HEADER_DIR):
         headers.update(json.loads(p.read_text()))
     ledger = precision_ledger(config, headers)
     savings = ledger["bf16_bytes_per_rank"] - ledger["mxfp8_bytes_per_rank"]
+    generic_marlin_scale_extra = ledger["per_rank_elements"] // 32
     norm = ledger["norm_fp32_additional_bytes_per_rank"]
     target = base.VISIBLE * base.UTILIZATION
     state = 32 * 2**20
@@ -69,6 +70,8 @@ def calculate(config, index, header_dir=HEADER_DIR):
             ("RadixArk / SGLang FP8 KV", radix, 6912),
             ("NVIDIA / all MXFP8 dequantized BF16 / SGLang FP8 KV", radix + norm, 6912),
             ("NVIDIA / prospective compact MXFP8 / SGLang FP8 KV", radix + norm - savings, 6912),
+            ("NVIDIA / prospective generic FP8 Marlin BF16 scales / SGLang FP8 KV",
+             radix + norm - savings + generic_marlin_scale_extra, 6912),
             ("NVIDIA / compact MXFP8 Marlin / vLLM BF16 QSA KV", radix + norm - savings, 13056),
         ]:
             pool = max(0, target - weights - 2.75 * 2**30)
@@ -87,6 +90,8 @@ def calculate(config, index, header_dir=HEADER_DIR):
         nvidia_tensor_name_suffix_counts=dict(suffix), precision_ledger=ledger,
         ideal_compact_mxfp8_savings_bytes_per_rank=savings,
         ideal_compact_mxfp8_savings_gib_per_rank=savings / 2**30,
+        generic_marlin_bf16_scale_extra_bytes_per_rank=generic_marlin_scale_extra,
+        generic_marlin_savings_gib_per_rank=(savings - generic_marlin_scale_extra) / 2**30,
         host_ple=dict(radix_fp8_bytes=51200000000, nvidia_nvfp4_expanded_scale_payload_bytes=51200000000 * 9 // 16,
                       nvidia_bf16_dequant_bytes=51200000000 * 2,
                       note="Stock pinned-host PLE cannot use the NVFP4 layout; BF16 expansion is the conservative bridge. FP8 conversion changes precision."),

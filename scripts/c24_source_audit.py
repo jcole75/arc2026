@@ -29,12 +29,14 @@ def sources():
                  "srt/layers/quantization/modelopt_quant.py", "srt/layers/quantization/fp8.py",
                  "srt/layers/quantization/fp8_utils.py", "srt/utils/common.py",
                  "srt/layers/quantization/marlin_utils_fp4.py", "srt/model_loader/weight_utils.py",
+                 "srt/layers/quantization/marlin_utils_fp8.py",
                  "srt/layers/attention/qwen_sparse_attn_backend.py", "srt/mem_cache/qsa_kv_pool.py",
                  "srt/observability/metrics_collector.py", "srt/arg_groups/fields/exec_.py",
                  "srt/arg_groups/fields/parallel.py", "srt/server_args.py"]:
         rows.append(("sglang/" + name, f"https://raw.githubusercontent.com/sgl-project/sglang/{SGLANG}/python/sglang/{name}"))
     for name in ["model_executor/layers/quantization/modelopt.py",
                  "model_executor/layers/quantization/utils/mxfp8_utils.py",
+                 "model_executor/layers/quantization/utils/marlin_utils_fp8.py",
                  "model_executor/kernels/linear/__init__.py",
                  "model_executor/kernels/linear/mxfp8/marlin.py",
                  "model_executor/kernels/linear/mxfp8/emulation.py",
