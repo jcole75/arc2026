@@ -580,3 +580,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - q39 finished 23:29 CT (33894 s, 10.16M tokens). Flash-Next seeds 83 and 76 (overlap 60, union 99); 27B seeds 64 and 63
   (union 86); all four 110. Per attempt Flash-Next ≈ 1.25× the 27B on the same harness; the blocker stays L4 fit/speed.
 - 10-16 entry still PENDING (05:42). GH200: ARC-3 has it (A/B/C Flash-Next vs 27B). Our queue is empty.
+- 07:23 CT: GH200 idle 06:12–07:23 (queue empty after gated prune jobs failed). Queued q40 = C23 prune12 (Csaky mask)
+  dev40 accuracy (checkpoint read-only authorization copied from C23b; preflight passed), then q41 = prune12 seed 2.
+  Codex C24 launched: stock-SGLang Flash-Next Kaggle L4 speed-canary notebook (FP8 KV, MTP0, prune12) + NVIDIA
+  Qwen3.8-Flash-Next-FP4-Local SM89 feasibility (desk). Go rule: L4 sustained ≥ ~300 tok/s AND pruned accuracy holds.
