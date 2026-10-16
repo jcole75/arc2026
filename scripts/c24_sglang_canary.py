@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+"""C24 self-contained runtime. Embedded verbatim; never executed locally on GPU.
+
+First notebook cell writes placeholder output and starts --watchdog. All clocks
+include installation/loading. Native decode counters, not text chunks, measure
+aggregate throughput. Per-request completion counters measure individual streams.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import http.client
+import importlib.metadata
+import json
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import traceback
+
+WORK = Path(os.environ.get("C24_WORK", "/kaggle/working/c24"))
+PORT = 8024
+PHASE_SECONDS = 1200
+TOTAL_SECONDS = 4800
+SETUP_SECONDS = 1080
+DEPTH = 59000
+CONTEXT = 98304
+OUTPUT_CAP = 32768
+STOCK_SHA = "ac300998eb6b1afcb2971b31317b66ef12891003bdf9d1a5c7e34f9d4e3dcf0d"
+QSA_SHA = "feea3aa2c1f099ef42fd4ac833e2ca13f0566ab68ab078a2886880b02ef22cf8"
+LOCK = threading.RLock()
+
+
+def save(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    with LOCK:
+        temp.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
+        temp.replace(path)
+
+
+def append(path, value):
+    with LOCK, Path(path).open("a") as f:
+        f.write(json.dumps(value, allow_nan=False) + "\n")
+
+
+def event(kind, **kwargs):
+    obj = dict(unix=time.time(), ct=time.strftime("%Y-%m-%dT%H:%M:%S%z"), kind=kind, **kwargs)
+    append(WORK / "events.jsonl", obj)
+    print(json.dumps(obj), flush=True)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def identity(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def register(proc):
+    path = WORK / "owned.json"
+    with LOCK:
+        owned = json.loads(path.read_text()) if path.exists() else []
+        owned.append(dict(pid=proc.pid, start=identity(proc.pid)))
+        save(path, owned)
+    return proc
+
+
+def stop_group(pid, start):
+    if start is None or identity(pid) != start:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pid, sig)
+        except ProcessLookupError:
+            return
+        if sig == signal.SIGTERM:
+            time.sleep(2)
+
+
+def watchdog(deadline):
+    while time.time() < deadline and not (WORK / "DONE").exists():
+        time.sleep(min(1, max(.01, deadline - time.time())))
+    if (WORK / "DONE").exists():
+        return
+    save(WORK / "timeout.json", dict(fired=time.time(), deadline=deadline, total_cap_seconds=4800))
+    owned = json.loads((WORK / "owned.json").read_text()) if (WORK / "owned.json").exists() else []
+    for item in reversed(owned):
+        stop_group(item["pid"], item["start"])
+
+
+def telemetry(deadline):
+    """Read-only hardware/host samples during install, load and all three arms."""
+    while time.time() < deadline and not (WORK / "DONE").exists():
+        row = dict(unix=time.time())
+        try:
+            row["gpu_csv"] = subprocess.run(["nvidia-smi", "--query-gpu=index,name,driver_version,memory.total,memory.used,utilization.gpu,power.draw,temperature.gpu",
+                "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout
+            row["host_meminfo"] = {k: int(v.split()[0]) * 1024 for k, v in
+                (line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+                if k in ("MemTotal", "MemAvailable", "Cached", "SwapFree")}
+            for name in ("memory.current", "memory.peak", "memory.max"):
+                f = Path("/sys/fs/cgroup") / name
+                if f.exists():
+                    row["cgroup_" + name] = f.read_text().strip()
+            append(WORK / "resources.jsonl", row)
+        except Exception as exc:
+            append(WORK / "resources.jsonl", dict(unix=time.time(), error=str(exc)))
+        time.sleep(min(15, max(.01, deadline - time.time())))
+
+
+def run_cmd(args, deadline, log, env=None):
+    if deadline <= time.time():
+        raise TimeoutError("setup deadline exhausted")
+    with Path(log).open("a") as f:
+        f.write(json.dumps(args) + "\n")
+        proc = register(subprocess.Popen(args, stdout=f, stderr=subprocess.STDOUT,
+                                        env=env, start_new_session=True))
+        try:
+            code = proc.wait(timeout=max(1, deadline - time.time()))
+            if code:
+                raise RuntimeError(f"command failed ({code}); see {log}")
+        finally:
+            if proc.poll() is None:
+                stop_group(proc.pid, identity(proc.pid))
+
+
+def request(path, body=None, timeout=6):
+    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=timeout)
+    try:
+        conn.request("POST" if body is not None else "GET", path,
+                     body=json.dumps(body) if body is not None else None,
+                     headers={"Content-Type": "application/json"})
+        r = conn.getresponse()
+        data = r.read()
+        if r.status != 200:
+            raise RuntimeError(f"{path} HTTP {r.status}: {data[:160]!r}")
+        return data
+    finally:
+        conn.close()
+
+
+def parse_metrics(raw):
+    """TP4/DP1 emits one scheduler series. Reject duplicate-rank inflation."""
+    series = {}
+    for line in raw.splitlines():
+        m = re.fullmatch(r'(sglang:[\w:]+)(?:\{(.*)\})?\s+(\S+)(?:\s+\d+)?', line)
+        if not m:
+            continue
+        labels = dict(re.findall(r'(\w+)="([^"\\]*(?:\\.[^"\\]*)*)"', m[2] or ""))
+        if labels.get("priority", "") or labels.get("mode", "decode") != "decode":
+            continue
+        v = float(m[3])
+        if math.isfinite(v):
+            series.setdefault(m[1], []).append((labels, v))
+    names = dict(tokens="realtime_tokens_total", running="num_running_reqs", queued="num_queue_reqs",
+                 retractions="num_retracted_requests_total", kv_usage="full_token_usage",
+                 bottleneck_usage="token_usage", kv_used="kv_used_tokens", kv_free="kv_available_tokens",
+                 mamba_used="mamba_used_tokens", decode_sum_seq_lens="decode_sum_seq_lens")
+    out = {}
+    for key, suffix in names.items():
+        rows = series.get("sglang:" + suffix, [])
+        if len(rows) != 1:
+            raise ValueError(f"need one DP1 native series for {suffix}, got {rows}")
+        out[key] = rows[0][1]
+    return out
+
+
+def metrics():
+    raw = request("/metrics").decode()
+    return dict(unix=time.time(), **parse_metrics(raw)), raw
+
+
+def wheelhouse(root):
+    candidates = list(Path(root).rglob("c24-wheelhouse-manifest.json"))
+    if len(candidates) != 1:
+        raise RuntimeError("attach exactly the prepared C24 offline wheelhouse dataset")
+    base = candidates[0].parent
+    m = json.loads(candidates[0].read_text())
+    if m.get("status") != "cpu-validated-device-unverified" or m.get("cuda") != "13.0":
+        raise ValueError("wheelhouse is not complete for the C24 CUDA13.0 lane")
+    if m["python"] != f"{sys.version_info.major}.{sys.version_info.minor}":
+        raise ValueError("wheelhouse Python ABI mismatch")
+    expected = m["files"]
+    found = {p.name for p in (base / "wheels").glob("*.whl")}
+    if found != set(expected):
+        raise ValueError("wheelhouse file set differs from manifest")
+    for name, info in expected.items():
+        p = base / "wheels" / name
+        if p.stat().st_size != info["bytes"] or sha(p) != info["sha256"]:
+            raise ValueError(f"corrupt wheel: {name}")
+    stock = next(v for k, v in expected.items() if k.startswith("sglang-0.5.21-"))
+    if stock["sha256"] != STOCK_SHA:
+        raise ValueError("stock SGLang wheel identity changed")
+    save(WORK / "wheelhouse-receipt.json", dict(manifest_sha256=sha(candidates[0]), **m))
+    return base
+
+
+def prepare_environment(started):
+    # No user/site package mutation; install into a fresh owned environment.
+    deadline = started + SETUP_SECONDS
+    wh = wheelhouse("/kaggle/input")
+    envdir = WORK / "env"
+    run_cmd([sys.executable, "-m", "venv", str(envdir)], deadline, WORK / "install.log")
+    py = str(envdir / "bin/python")
+    run_cmd([py, "-m", "pip", "install", "--no-index", "--no-deps", "--require-hashes",
+             "--find-links", str(wh / "wheels"), "-r", str(wh / "requirements-offline.lock")],
+            deadline, WORK / "install.log")
+    # FA2 and FA4 share a namespace. Restore FA2's __init__ after the general install.
+    fa2 = list((wh / "wheels").glob("flash_attn-2.*.whl"))
+    if len(fa2) != 1:
+        raise ValueError("an exact Torch2.13/SM89 FA2 wheel is required")
+    run_cmd([py, "-m", "pip", "install", "--no-index", "--no-deps", "--force-reinstall", str(fa2[0])],
+            deadline, WORK / "install.log")
+    run_cmd([py, "-m", "pip", "check"], deadline, WORK / "install.log")
+    return py
+
+
+def patch_qsa(source):
+    if hashlib.sha256(source.encode()).hexdigest() != QSA_SHA:
+        raise ValueError("QSA source differs from the audited stock wheel")
+    anchor = "        return flash_attn_varlen_func\n"
+    if source.count(anchor) != 1:
+        raise ValueError("QSA FA2 dispatch anchor changed")
+    receipt = (
+        "        # C24: observe the real per-worker QSA dispatch, fail closed on FA4.\n"
+        "        import json as _json\n"
+        "        assert flash_attn_varlen_func.__module__ == 'flash_attn.flash_attn_interface'\n"
+        "        assert torch.cuda.get_device_capability() == (8, 9)\n"
+        "        print('C24_QSA_FA2 ' + _json.dumps(dict(device=torch.cuda.current_device(), "
+        "module=flash_attn_varlen_func.__module__, kv='fp8_e4m3', head_dim=256)), flush=True)\n"
+    )
+    result = source.replace(anchor, receipt + anchor)
+    # This observer sees actual allocated buffers, rather than echoing a CLI flag.
+    anchor = "        flash_attn_varlen_func = _resolve_flash_attn_varlen_func()\n"
+    if result.count(anchor) != 1:
+        raise ValueError("QSA packed decode anchor changed")
+    observation = (
+        "        assert k_buffer.dtype == v_buffer.dtype == torch.float8_e4m3fn\n"
+        "        assert packed_k.dtype == packed_v.dtype == q.dtype == torch.bfloat16\n"
+        "        if not getattr(self, '_c24_observed_cache', False):\n"
+        "            import json as _json\n"
+        "            print('C24_QSA_BUFFERS ' + _json.dumps(dict(device=torch.cuda.current_device(), "
+        "stored=str(k_buffer.dtype), packed=str(packed_k.dtype), "
+        "shape=list(k_buffer.shape))), flush=True)\n"
+        "            self._c24_observed_cache = True\n"
+    )
+    result = result.replace(anchor, observation + anchor)
+    compile(result, "c24-qsa-observed.py", "exec")
+    return result
+
+
+def environment():
+    import site
+    env = dict(os.environ)
+    site_root = Path(site.getsitepackages()[0])
+    nv = site_root / "nvidia/cu13"
+    if not (nv / "bin/nvcc").is_file():
+        raise ValueError("offline CUDA13 NVCC/JIT toolkit absent")
+    libs = [str(p) for p in (site_root / "nvidia").rglob("lib") if p.is_dir()]
+    env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
+               CUDA_HOME=str(nv), CUDA_PATH=str(nv), TORCH_CUDA_ARCH_LIST="8.9",
+               PATH=str(nv / "bin") + ":" + env.get("PATH", ""),
+               LD_LIBRARY_PATH=":".join(libs + [str(site_root / "torch/lib"), env.get("LD_LIBRARY_PATH", "")]),
+               HF_HOME=str(WORK / "cache/hf"), HF_HUB_CACHE=str(WORK / "cache/hf/hub"),
+               HF_DATASETS_CACHE=str(WORK / "cache/datasets"), TRANSFORMERS_CACHE=str(WORK / "cache/transformers"),
+               TORCH_HOME=str(WORK / "cache/torch"), WANDB_DIR=str(WORK / "cache/wandb"),
+               KAGGLEHUB_CACHE=str(WORK / "cache/kagglehub"),
+               SGLANG_CACHE_DIR=str(WORK / "cache/sglang"), TRITON_CACHE_DIR=str(WORK / "cache/triton"),
+               CUDA_CACHE_PATH=str(WORK / "cache/cuda"), PYTHONPATH=str(Path(__file__).parent),
+               OMP_NUM_THREADS="2", TOKENIZERS_PARALLELISM="false", SGLANG_ENABLE_JIT_DEEPGEMM="0")
+    return env
+
+
+def device_probe():
+    """Runs ONLY on Kaggle when the owner runs the built notebook."""
+    import torch
+    import flash_attn
+    from sglang.srt.layers.attention.qwen_sparse_attn_backend import _resolve_flash_attn_varlen_func
+    if torch.cuda.device_count() != 4:
+        raise ValueError("four physical L4 GPUs required")
+    gpus = []
+    for i in range(4):
+        p = torch.cuda.get_device_properties(i)
+        if (p.major, p.minor) != (8, 9) or "L4" not in p.name:
+            raise ValueError(f"unexpected device {i}: {p}")
+        gpus.append(dict(index=i, name=p.name, total_bytes=p.total_memory, capability=[p.major, p.minor]))
+    fn = _resolve_flash_attn_varlen_func()
+    assert fn is flash_attn.flash_attn_varlen_func
+    cases = []
+    # Explicit head256 decode-sized varlen: compare against a BF16 reference.
+    for length in (63, 64, 65, 2048):
+        q = torch.randn((1, 6, 256), dtype=torch.bfloat16, device="cuda") * .2
+        k = torch.randn((length, 1, 256), dtype=torch.bfloat16, device="cuda") * .2
+        v = torch.randn_like(k)
+        # Same storage precision conversion as the portable QSA packed path.
+        k = k.to(torch.float8_e4m3fn).to(torch.bfloat16)
+        v = v.to(torch.float8_e4m3fn).to(torch.bfloat16)
+        cq = torch.tensor([0, 1], dtype=torch.int32, device="cuda")
+        ck = torch.tensor([0, length], dtype=torch.int32, device="cuda")
+        actual = fn(q, k, v, cq, ck, 1, length, causal=False)
+        score = torch.einsum("qhd,khd->hqk", q.float(), k.float().expand(-1, 6, -1)) / 16
+        ref = torch.einsum("hqk,khd->qhd", score.softmax(-1), v.float().expand(-1, 6, -1))
+        error = (actual.float() - ref).abs().max().item()
+        if error > .025 or not torch.isfinite(actual).all().item():
+            raise ValueError(f"FA2 head256 reference mismatch: {error}")
+        cases.append(dict(kv_tokens=length, max_abs_error=error))
+    save(WORK / "device-probe.json", dict(gpus=gpus, qsa_callable=fn.__module__, fa2_cases=cases,
+         torch=torch.__version__, cuda=torch.version.cuda,
+         versions={n: importlib.metadata.version(n) for n in
+                   ("sglang", "flash-attn", "flash-attn-4", "sglang-kernel", "flashinfer-python", "transformers")},
+         note="FA2 microchecks; whole-QSA model paths still require server receipts"))
+
+
+def make_prompts(tokenizer, challenges, streams=12):
+    """Valid chat prompts padded only with each visible training task's examples."""
+    ids = sorted(challenges)
+    if len(ids) < streams:
+        raise ValueError("need 12 visible training tasks for independent streams")
+    prompts, receipts = [], []
+    for i, task_id in enumerate(ids[:streams]):
+        task = challenges[task_id]
+        examples = "\n\n".join("Input:\n" + json.dumps(p["input"]) + "\nOutput:\n" + json.dumps(p["output"])
+                                  for p in task["train"])
+        front = f"Independent training-task canary stream {i}, task {task_id}. Reasoning effort: xhigh.\n"
+        tail = "\nInfer the transformation. Think carefully and output the grid for:\n" + json.dumps(task["test"][0]["input"])
+        unit = tokenizer.encode("\nWorked training examples:\n" + examples, add_special_tokens=False)
+        if not unit:
+            raise ValueError("empty training examples")
+        def render(n):
+            filler = tokenizer.decode((unit * math.ceil(n / len(unit)))[:n])
+            return tokenizer.apply_chat_template([{"role": "user", "content": front + filler + tail}],
+                tokenize=True, add_generation_prompt=True, enable_thinking=True, reasoning_effort="xhigh")
+        n = DEPTH
+        for _ in range(6):
+            prompt = render(n)
+            n += DEPTH - len(prompt)
+            if DEPTH <= len(prompt) < DEPTH + 64:
+                break
+        if not DEPTH <= len(prompt) < DEPTH + 64:
+            raise ValueError("could not construct the frozen 59k depth prompt")
+        prompts.append(prompt)
+        receipts.append(dict(stream=i, task=task_id, prompt_tokens=len(prompt), reasoning_effort="xhigh",
+                             synthetic_training_example_padding=True, source="arc-agi_training_challenges.json",
+                             prompt_sha256=hashlib.sha256(json.dumps(prompt).encode()).hexdigest()))
+    return prompts, receipts
+
+
+def summarize(samples, offered, budget_resident):
+    if len(samples) < 2:
+        raise ValueError("no measured interval")
+    def window(rows):
+        a, b = rows[0], rows[-1]
+        seconds = b["unix"] - a["unix"]
+        delta = b["tokens"] - a["tokens"]
+        retracts = b["retractions"] - a["retractions"]
+        if seconds <= 0 or delta < 0 or retracts < 0:
+            raise ValueError("counter reset or invalid sample clock")
+        resident = statistics.mean(s["running"] for s in rows)
+        rate = delta / seconds
+        # This is an observation-based projection, never a measured full-batch rate.
+        all_deep = all(s["all_live_prompts_deep"] for s in rows)
+        per_resident = rate / resident if resident >= .5 else None
+        return dict(seconds=seconds, generated_tokens=delta, aggregate_tok_s=rate,
+                    offered=offered, mean_running=resident, min_running=min(s["running"] for s in rows),
+                    mean_queued=statistics.mean(s["queued"] for s in rows), retractions=retracts,
+                    per_offered_stream_tok_s=[(b["stream_tokens"][i] - a["stream_tokens"][i]) / seconds for i in range(offered)],
+                    per_mean_resident_tok_s=per_resident, budget_resident_59k=budget_resident,
+                    projected_tok_s_at_budget=(per_resident * budget_resident if per_resident is not None else None),
+                    all_live_prompts_at_least_59k=all_deep,
+                    max_kv_usage=max(s["kv_usage"] for s in rows),
+                    max_observed_gap_seconds=max(y["unix"] - x["unix"] for x, y in zip(rows, rows[1:])))
+    result = dict(overall=window(samples), five_minute_windows=[])
+    start = samples[0]["unix"]
+    for j in range(4):
+        rows = [s for s in samples if start + j * 300 <= s["unix"] <= start + (j + 1) * 300 + .1]
+        if len(rows) >= 2 and rows[-1]["unix"] - rows[0]["unix"] >= 280:
+            result["five_minute_windows"].append(dict(window=j + 1, **window(rows)))
+    return result
+
+
+def run_phase(offered, prompts, budget_resident):
+    folder = WORK / f"streams-{offered}"
+    folder.mkdir()
+    stop = threading.Event()
+    streams = [dict(total=0, rid=None, completion=0, prompt=len(prompts[i]), live=False) for i in range(offered)]
+    failures = []
+    deadline = time.time() + PHASE_SECONDS
+    def worker(i):
+        cycle = 0
+        while not stop.is_set():
+            rid = f"c24-{offered}-{i}-{cycle}"
+            cycle += 1
+            conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=45)
+            try:
+                with LOCK:
+                    streams[i].update(rid=rid, completion=0, live=True)
+                body = dict(rid=rid, input_ids=prompts[i], stream=True,
+                            sampling_params=dict(max_new_tokens=OUTPUT_CAP, temperature=.6, top_p=.95,
+                                                 top_k=20, repetition_penalty=1.0, ignore_eos=True))
+                conn.request("POST", "/generate", body=json.dumps(body), headers={"Content-Type": "application/json"})
+                response = conn.getresponse()
+                if response.status != 200:
+                    raise RuntimeError(f"generate HTTP {response.status}: {response.read(200)!r}")
+                previous = 0
+                for line in response:
+                    if stop.is_set():
+                        break
+                    if not line.startswith(b"data: ") or line.strip() == b"data: [DONE]":
+                        continue
+                    obj = json.loads(line[6:])
+                    meta = obj["meta_info"]
+                    count = meta["completion_tokens"]
+                    if count < previous:
+                        raise ValueError("request completion counter reset")
+                    with LOCK:
+                        streams[i]["total"] += count - previous
+                        streams[i]["completion"] = count
+                    previous = count
+                    append(folder / f"stream-{i}.jsonl", dict(unix=time.time(), rid=rid, completion_tokens=count,
+                           prompt_tokens=meta.get("prompt_tokens"), finish_reason=meta.get("finish_reason")))
+            except Exception as exc:
+                if not stop.is_set():
+                    with LOCK:
+                        failures.append(dict(stream=i, rid=rid, error=str(exc), unix=time.time()))
+                    stop.set()
+            finally:
+                conn.close()
+                with LOCK:
+                    streams[i]["live"] = False
+    threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(offered)]
+    samples = []
+    def sample():
+        row, raw = metrics()
+        with LOCK:
+            row.update(stream_tokens=[s["total"] for s in streams],
+                       stream_contexts=[s["prompt"] + s["completion"] for s in streams],
+                       all_live_prompts_deep=all(s["prompt"] >= DEPTH for s in streams if s["live"]))
+        samples.append(row)
+        append(folder / "samples.jsonl", row)
+        (folder / "metrics-latest.prom").write_text(raw)
+    try:
+        sample()
+        for t in threads:
+            t.start()
+        tick = time.time()
+        while time.time() < deadline and not stop.is_set():
+            tick += min(15, deadline - time.time())
+            stop.wait(max(0, tick - time.time()))
+            sample()
+        if failures:
+            raise RuntimeError(f"stream failure: {failures[0]}")
+    finally:
+        stop.set()
+        for s in streams:
+            if s["rid"]:
+                try:
+                    request("/abort_request", {"rid": s["rid"]}, timeout=3)
+                except Exception as exc:
+                    failures.append(dict(stage="abort", error=str(exc)))
+        for t in threads:
+            t.join(timeout=2)
+        save(folder / "errors.json", failures)
+        save(folder / "streams-final.json", streams)
+        if len(samples) > 1:
+            save(folder / "summary.json", summarize(samples, offered, budget_resident))
+    # Do not leak a prior arm's requests/KV/state into the next measurement.
+    for _ in range(12):
+        row, _ = metrics()
+        if row["running"] == row["queued"] == 0:
+            request("/flush_cache", {})
+            return json.loads((folder / "summary.json").read_text())
+        time.sleep(1)
+    raise RuntimeError("requests failed to drain after cancellation")
+
+
+def serve(started):
+    import site
+    from c24_sglang_prune import checkpoint_view, load_plan, patch_model
+    import c23c_flashnext_budget as budget
+    env = environment()
+    os.environ.update(env)
+    root = Path(site.getsitepackages()[0]) / "sglang"
+    model_py = root / "srt/models/qwen4_exp.py"
+    qsa_py = root / "srt/layers/attention/qwen_sparse_attn_backend.py"
+    model_py.write_text(patch_model(model_py.read_text()))
+    qsa_py.write_text(patch_qsa(qsa_py.read_text()))
+    save(WORK / "source-patches.json", dict(model_sha256=sha(model_py), qsa_sha256=sha(qsa_py),
+         scope="load-time pruning iterator and actual FA2 dispatch assertion/log only"))
+    run_cmd([sys.executable, __file__, "--probe"], started + SETUP_SECONDS, WORK / "device-probe.log", env)
+    plan = load_plan(env["C24_PRUNE_MASK"], env["C24_PRUNE_SHA256"])
+    from c24_sglang_prune import CONFIG_SHA
+    bases = [p.parent for p in Path("/kaggle/input").rglob("config.json") if sha(p) == CONFIG_SHA]
+    if len(bases) != 1:
+        raise ValueError("attach exactly one frozen keithtyser RadixArk base")
+    view = WORK / "checkpoint-view"
+    save(WORK / "checkpoint-receipt.json", checkpoint_view(bases[0], view, plan))
+    rows = budget.calculate()["memory"]
+    row = next(x for x in rows if x["scheme"] == "nvfp4" and x["experts"] == plan["count"] and x["mtp_steps"] == 0)
+    # The C23c table sizes request state to residency. This canary preallocates 12 slots.
+    pool = row["cache_and_state_gib"] * 2**30 - 12 * budget.STATE_ALLOWANCE
+    resident = max(0, math.floor(pool / (59008 * 6912)))
+    save(WORK / "budget.json", dict(c23c=row, configured_request_slots=12,
+         operational_resident_59k=resident, reserve_gib=2.75, measured=False))
+    args = [sys.executable, "-m", "sglang.launch_server", "--model-path", str(view),
+            "--served-model-name", "flashnext-c24", "--host", "127.0.0.1", "--port", str(PORT),
+            "--tensor-parallel-size", "4", "--expert-parallel-size", "4", "--dtype", "bfloat16",
+            "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "bfloat16",
+            "--ple-offload-embedding", "--ple-offload-backend", "pinned", "--cpu-offload-gb", "0",
+            "--linear-attn-backend", "triton", "--linear-attn-prefill-backend", "triton",
+            "--linear-attn-decode-backend", "triton", "--linear-attn-verify-backend", "triton",
+            "--moe-runner-backend", "auto", "--moe-a2a-backend", "none",
+            "--mem-fraction-static", "0.97", "--page-size", "64", "--disable-radix-cache",
+            "--context-length", str(CONTEXT), "--max-running-requests", "12", "--max-mamba-cache-size", "12",
+            "--chunked-prefill-size", "2048", "--max-prefill-tokens", "2048",
+            "--cuda-graph-max-bs-decode", "12", "--model-loader-extra-config", '{"enable_multithread_load":false}',
+            "--enable-metrics", "--enable-cache-report"]
+    save(WORK / "launch.json", dict(argv=args, started_unix=started, env={k: v for k, v in env.items()
+         if k.startswith(("C24_", "SGLANG_", "TORCH_CUDA_", "HF_", "CUDA_", "TRITON_"))}))
+    load_started = time.time()
+    with (WORK / "server.log").open("w") as log:
+        proc = register(subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True))
+    proc_start = identity(proc.pid)
+    summaries = []
+    try:
+        while time.time() < started + SETUP_SECONDS:
+            if proc.poll() is not None:
+                raise RuntimeError("SGLang exited during load; see server.log")
+            try:
+                info = json.loads(request("/get_server_info", timeout=3))
+                request("/health_generate", timeout=3)
+                break
+            except Exception:
+                time.sleep(2)
+        else:
+            raise TimeoutError("18-minute setup/load cap; cannot fit three 20-minute arms")
+        save(WORK / "server-info.json", info)
+        event("server_ready", load_seconds=time.time() - load_started, setup_seconds=time.time() - started)
+        # Trigger real QSA decode before timed arms, then require all four workers.
+        smoke = json.loads(request("/generate", dict(text="Explain why 1 + 1 = 2.",
+            sampling_params=dict(max_new_tokens=8, ignore_eos=True, temperature=0)), timeout=45))
+        save(WORK / "smoke.json", smoke)
+        native_log = (WORK / "server.log").read_text(errors="replace")
+        for marker in ("C24_PRUNE_LOADED ", "C24_QSA_FA2 ", "C24_QSA_BUFFERS "):
+            if native_log.count(marker) < 4:
+                raise ValueError(f"missing four-rank native receipt: {marker}")
+        if "marlin" not in native_log.lower():
+            raise ValueError("Marlin backend was not identified in native startup logs")
+        from transformers import AutoTokenizer
+        tok = AutoTokenizer.from_pretrained(view, local_files_only=True, trust_remote_code=False)
+        challenges = json.loads(Path(os.environ["C24_TRAINING_CHALLENGES"]).read_text())
+        prompts, prompt_receipts = make_prompts(tok, challenges)
+        save(WORK / "prompts.json", prompt_receipts)
+        for offered in (4, 8, 12):
+            if started + TOTAL_SECONDS - time.time() < PHASE_SECONDS + 40:
+                raise TimeoutError("not enough total budget for a complete 20-minute arm")
+            event("phase_start", offered=offered, seconds=PHASE_SECONDS, operational_resident_59k=resident)
+            summaries.append(run_phase(offered, prompts, resident))
+            event("phase_complete", **summaries[-1]["overall"])
+        save(WORK / "summary.json", dict(status="three arms complete", arms=summaries,
+             accuracy_gate="pending independently owned q40 prune12 dev40; reference unpruned 23/40,21/40",
+             promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started))
+    finally:
+        stop_group(proc.pid, proc_start)
+        save(WORK / "teardown.json", dict(server_pid=proc.pid, leader_exited=identity(proc.pid) != proc_start,
+             elapsed_seconds=time.time() - started, limit_seconds=TOTAL_SECONDS))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--started", type=float)
+    p.add_argument("--watchdog", type=float)
+    p.add_argument("--serve", action="store_true")
+    p.add_argument("--probe", action="store_true")
+    p.add_argument("--telemetry", type=float)
+    args = p.parse_args()
+    os.environ["TZ"] = "America/Chicago"
+    time.tzset()
+    if args.watchdog is not None:
+        watchdog(args.watchdog)
+        return
+    if args.telemetry is not None:
+        telemetry(args.telemetry)
+        return
+    if args.probe:
+        device_probe()
+        return
+    started = args.started
+    if started is None:
+        raise ValueError("first-cell start time required")
+    try:
+        if args.serve:
+            serve(started)
+        else:
+            py = prepare_environment(started)
+            run_cmd([py, __file__, "--serve", "--started", str(started)], started + TOTAL_SECONDS - 10,
+                    WORK / "runtime.log", dict(os.environ))
+    except Exception:
+        save(WORK / "failure.json", dict(traceback=traceback.format_exc(), elapsed_seconds=time.time() - started))
+        raise
+    finally:
+        if not args.serve:
+            (WORK / "DONE").write_text("runtime ended\n")
+
+
+if __name__ == "__main__":
+    main()

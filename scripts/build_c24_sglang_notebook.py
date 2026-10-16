@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Deterministically embed all C24 code/mask in an offline notebook. No push."""
+import hashlib
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SLUG = "arc2026-flashnext-sglang-l4-canary-20261016"
+WHEELHOUSE = "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
+
+
+def build():
+    names = ["c24_sglang_canary.py", "c24_sglang_prune.py", "c23c_flashnext_budget.py"]
+    sources = {name: (ROOT / "scripts" / name).read_text() for name in names}
+    mask = (ROOT / "configs/flashnext/prune12_csaky_20260928.json").read_text()
+    hashes = {name: hashlib.sha256(src.encode()).hexdigest() for name, src in sources.items()}
+    first = '''# Start the complete 80-minute clock before setup. No external code dataset.
+import json, os, pathlib, subprocess, sys, time
+STARTED = time.time()
+WORK = pathlib.Path('/kaggle/working/c24')
+WORK.mkdir(parents=True, exist_ok=False)
+CODE = WORK / 'code'
+CODE.mkdir()
+os.environ.update(C24_WORK=str(WORK), TZ='America/Chicago')
+time.tzset()
+# Placeholder is valid even if the offline dependencies or load fail.
+input_root = pathlib.Path('/kaggle/input/arc-prize-2026-arc-agi-2')
+train_file = input_root / 'arc-agi_training_challenges.json'
+test_file = input_root / 'arc-agi_test_challenges.json'
+if not train_file.is_file() or not test_file.is_file():
+    raise RuntimeError('attach ARC-AGI-2 competition visible placeholder files')
+visible = json.loads(test_file.read_text())
+submission = {task_id: [{'attempt_1': [[0]], 'attempt_2': [[0]]} for _ in task['test']]
+              for task_id, task in visible.items()}
+pathlib.Path('/kaggle/working/submission.json').write_text(json.dumps(submission))
+assert all(len(submission[k]) == len(v['test']) for k, v in visible.items())
+del visible, submission
+os.environ['C24_TRAINING_CHALLENGES'] = str(train_file)
+'''
+    first += "SOURCES = " + repr(sources) + "\n"
+    first += "MASK_TEXT = " + repr(mask) + "\n"
+    first += "EMBEDDED_SHA256 = " + repr(hashes) + "\n"
+    first += '''import hashlib
+for name, source in SOURCES.items():
+    assert hashlib.sha256(source.encode()).hexdigest() == EMBEDDED_SHA256[name]
+    (CODE / name).write_text(source)
+mask_file = WORK / 'prune12.json'
+mask_file.write_text(MASK_TEXT)
+# For a later prune25, replace MASK_TEXT and this explicit frozen digest together.
+# Do not invent a mask, edit the original checkpoint, or silently change precision.
+os.environ.update(C24_PRUNE_MASK=str(mask_file),
+                  C24_PRUNE_SHA256=hashlib.sha256(MASK_TEXT.encode()).hexdigest())
+runtime = str(CODE / 'c24_sglang_canary.py')
+watchdog_log = (WORK / 'watchdog.log').open('w')
+watchdog = subprocess.Popen([sys.executable, runtime, '--watchdog', str(STARTED + 4795)],
+                           stdout=watchdog_log, stderr=subprocess.STDOUT, start_new_session=True)
+telemetry_log = (WORK / 'telemetry.log').open('w')
+telemetry = subprocess.Popen([sys.executable, runtime, '--telemetry', str(STARTED + 4795)],
+                            stdout=telemetry_log, stderr=subprocess.STDOUT, start_new_session=True)
+print('C24 clock started; placeholder submission saved. Hard cap 80 min including install/load.')
+'''
+    run = '''# Owner executes this cell on Kaggle; building this notebook starts no GPU job.
+import importlib.util
+spec = importlib.util.spec_from_file_location('c24_controller', CODE / 'c24_sglang_canary.py')
+controller = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(controller)
+try:
+    with (WORK / 'controller.log').open('w') as log:
+        proc = controller.register(subprocess.Popen(
+            [sys.executable, runtime, '--started', str(STARTED)],
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
+        status = proc.wait(timeout=max(1, STARTED + 4795 - time.time()))
+    print((WORK / 'controller.log').read_text()[-6000:])
+    for name in ('summary.json', 'failure.json', 'teardown.json', 'timeout.json'):
+        p = WORK / name
+        if p.exists():
+            print(name, p.read_text()[-12000:])
+    if status:
+        raise RuntimeError('Canary failed closed; inspect c24/ artifacts. Placeholder submission is already saved.')
+finally:
+    if 'proc' in globals() and proc.poll() is None:
+        controller.stop_group(proc.pid, controller.identity(proc.pid))
+    (WORK / 'DONE').write_text('notebook controller finished\\n')
+'''
+    def md(text):
+        return dict(cell_type="markdown", metadata={}, source=text.splitlines(keepends=True))
+    def code(text):
+        compile(text, "c24-notebook-cell.py", "exec")
+        return dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=text.splitlines(keepends=True))
+    note = """# C24 · Flash-Next / stock SGLang / four L4s
+
+**Build only. No device result is claimed.** Offline Python3.12 + CUDA13.0;
+stock SGLang 0.5.21; ABI-matched FA2; TP4+EP4; MTP0; host FP8 PLE;
+vision omitted; unit-scale FP8 e4m3 QSA KV; frozen prune12 (448 experts).
+
+Attach the prepared C24 wheelhouse and the public keithtyser RadixArk model.
+The runtime verifies hashes and rejects incompatible Python, GPU or FA2 dispatch.
+The wheelhouse is CPU-validated; the notebook itself performs device checks.
+All runtime/pruning/budget code and the complete mask are inline below.
+
+The 80-minute clock includes installation and loading (18-minute setup cap).
+The three arms offer 4/8/12 streams for 20 minutes each. Prompts use only the
+visible training-task file, padded with worked training examples to 59k tokens;
+they are serving traffic, not accuracy results. Generation ignores EOS to keep
+traffic active, with a 32768-token cap per request; completed requests recycle.
+This forced-length policy is recorded and must not be treated as a dev score.
+
+Artifacts in `/kaggle/working/c24`: install/load logs and time; exact launch;
+four-rank pruning, FA2 and actual FP8/BF16-buffer receipts; 15-second GPU/host
+samples; native running/queued, retraction, KV/state metrics; per-stream token
+traces; aggregate and five-minute rates; cancellation/teardown receipts.
+`/kaggle/working/submission.json` is a placeholder, saved before installation.
+
+**Promotion requires deep per-resident-stream rate × budgeted resident streams
+≥ approximately 300 generated tok/s AND independently verified pruned dev40
+accuracy.** Unpruned reference: 23/40, 21/40; q40 prune12 result is external.
+Offered streams, a short-context peak, and a projection alone are insufficient.
+"""
+    metadata = dict(id="jcole75/" + SLUG, title="C24 Flash-Next SGLang L4 canary 20261016",
+        code_file=SLUG + ".ipynb", language="python", kernel_type="notebook", is_private=True,
+        enable_gpu=True, enable_internet=False, machine_shape="NvidiaL4",
+        dataset_sources=[WHEELHOUSE], model_sources=[
+            "keithtyser/qwen3-8-flash-next-nvfp4/PyTorch/radixark-modelopt-fp4/1"],
+        competition_sources=["arc-prize-2026-arc-agi-2"], kernel_sources=[])
+    nb = dict(nbformat=4, nbformat_minor=5,
+        metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3"),
+            language_info=dict(name="python", version="3.12"),
+            kaggle=dict(accelerator="nvidiaL4", isInternetEnabled=False, isGpuEnabled=True,
+                        kernelRunTimeout=4800), c24_embedded_sha256=hashes),
+        cells=[md(note), code(first), code(run)])
+    for i, cell in enumerate(nb["cells"]):
+        cell["id"] = f"c24-{i:02d}"
+    path = ROOT / "notebooks" / (SLUG + ".ipynb")
+    path.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
+    path.with_suffix(".kernel-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    print(json.dumps(dict(notebook=str(path), bytes=path.stat().st_size, embedded=hashes), indent=2))
+
+
+if __name__ == "__main__":
+    build()
