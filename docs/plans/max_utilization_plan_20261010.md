@@ -594,3 +594,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - 09:30 CT: **q40 prune12 dev40 = 25/40** (unpruned 23 and 21; eval120 run on the same outputs 23; 27B 20). Overlap with
   unpruned seed 1: 20; 2 solves neither unpruned seed had. 12.5% pruning (Csaky mask) costs no measurable accuracy.
   Ran 6665 s. q41 (seed 2) started 09:22.
+- 11:48 CT: GH200 idle 11:20–11:48 (ARC-3 pinged). Capture driver patched (backups *.bak_1150): partial held-out phase
+  accepted after the server drains (vllm:num_requests_running/waiting = 0, ≤900 s), usage phase needs ≥1 completed task,
+  capture wall 8400 s; manifest rehashed. Queue: q50 capture → q51 prune25 dev40 → q52 prune12 full eval120
+  (seed-base 20261013 = the unpruned 83/172 run; ~8–10 h overnight filler).
