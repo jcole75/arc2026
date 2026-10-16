@@ -575,3 +575,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   collapse on Kaggle), not uniformly inflated eval120. Flash-Next's 83 vs 64 stays a valid relative result; its blocker
   remains L4 fit/speed. NVIDIA Qwen3.8-Flash-Next-FP4-Local (QAD NVFP4 experts, MXFP8 attention, FP8 KV, 96 GiB) and
   LightSeek TokenSpeed are Blackwell-only (sm_120a/121a/GB300) → not usable on L4. Next: 27B server watchdog/restart.
+
+### 2026-10-16 05:50 CT — Flash-Next eval120 seed 2 (q39): 76/172 → lead confirmed (mean 79.5 vs 27B 63.5)
+- q39 finished 23:29 CT (33894 s, 10.16M tokens). Flash-Next seeds 83 and 76 (overlap 60, union 99); 27B seeds 64 and 63
+  (union 86); all four 110. Per attempt Flash-Next ≈ 1.25× the 27B on the same harness; the blocker stays L4 fit/speed.
+- 10-16 entry still PENDING (05:42). GH200: ARC-3 has it (A/B/C Flash-Next vs 27B). Our queue is empty.
