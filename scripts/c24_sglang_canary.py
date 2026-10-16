@@ -296,18 +296,18 @@ def prepare_environment(started):
          free_work_bytes=shutil.disk_usage(WORK).free))
     wh = wheelhouse("/kaggle/input")
     envdir = WORK / "env"
-    run_cmd([sys.executable, "-m", "venv", str(envdir)], deadline, WORK / "install.log")
+    run_cmd([sys.executable, "-m", "venv", "--without-pip", str(envdir)], deadline, WORK / "install.log")  # Kaggle: ensurepip fails in venvs
     py = str(envdir / "bin/python")
-    run_cmd([py, "-m", "pip", "install", "--no-index", "--no-deps", "--require-hashes",
+    run_cmd([sys.executable, "-m", "pip", "--python", py, "install", "--no-index", "--no-deps", "--require-hashes",
              "--find-links", str(wh / "wheels"), "-r", str(wh / "requirements-offline.lock")],
             deadline, WORK / "install.log")
     # FA2 and FA4 share a namespace. Restore FA2's __init__ after the general install.
     fa2 = list((wh / "wheels").glob("flash_attn-2.*.whl"))
     if len(fa2) != 1:
         raise ValueError("an exact Torch2.13/SM89 FA2 wheel is required")
-    run_cmd([py, "-m", "pip", "install", "--no-index", "--no-deps", "--force-reinstall", str(fa2[0])],
+    run_cmd([sys.executable, "-m", "pip", "--python", py, "install", "--no-index", "--no-deps", "--force-reinstall", str(fa2[0])],
             deadline, WORK / "install.log")
-    run_cmd([py, "-m", "pip", "check"], deadline, WORK / "install.log")
+    run_cmd([sys.executable, "-m", "pip", "--python", py, "check"], deadline, WORK / "install.log")
     return py
 
 
