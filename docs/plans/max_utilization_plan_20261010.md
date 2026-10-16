@@ -598,3 +598,12 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   accepted after the server drains (vllm:num_requests_running/waiting = 0, ≤900 s), usage phase needs ≥1 completed task,
   capture wall 8400 s; manifest rehashed. Queue: q50 capture → q51 prune25 dev40 → q52 prune12 full eval120
   (seed-base 20261013 = the unpruned 83/172 run; ~8–10 h overnight filler).
+
+### 2026-10-16 18:35 CT — 10-16 entry 34.86; prune25 holds accuracy; C24 canary pushed early (user: use quota)
+- 10-16 entry (n24 fp8 Triton + long NVARC 1200 s/4 perms) = **34.86** vs 28.61 with fast NVARC at the same serving.
+- Routing capture (q50) succeeded with the patched driver: held-out 11/12 (drained 5 s), usage 30/48 tasks, 408k
+  completion tokens → masks 25/37.5/50 (held-out routing count on the 25%-pruned experts ≈ 1–4% per layer).
+- **q51 prune25 dev40 = 22/40** (unpruned 23, 21; prune12 25, 17; 27B 20). 25% pruning holds accuracy on dev40.
+  q52 prune12 full eval120 running since 16:00 CT.
+- User (≈18:25): use the remaining weekly Kaggle GPU hours before the 19:00 reset → C24 SGLang L4 speed canary pushed
+  18:31 CT (unit c24-canary2; time gate removed). Codex C25 (NVARC-38.61 + Flash-Next SGLang submission notebook) running.
