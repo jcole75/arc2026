@@ -664,3 +664,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   four-rank prune receipts OK. The 4-stream arm then crashed in our metrics parser (SGLang exports
   num_retracted_requests_total only after the first retraction). v13 pushed: tolerate late-appearing series (tokens
   metric still required).
+- 04:43 CT: v13 — cold load 3115 s even with the prefetch (Kaggle model-mount read speed varies 9→52 min); server up
+  04:35, first 59k-token arm started, then FlashInfer's JIT sampling module failed to link (`-lcuda`: the image has only
+  the driver's libcuda.so.1). v14 pushed: libcuda.so symlink in /tmp/c24-cache/driverlib + LIBRARY_PATH (driver dir +
+  nvidia lib/lib64). Note for the submission: budget ~1 h for a cold Flash-Next load after NVARC (or prefetch during NVARC).
