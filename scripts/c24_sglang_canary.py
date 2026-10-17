@@ -31,8 +31,8 @@ import traceback
 WORK = Path(os.environ.get("C24_WORK", "/kaggle/working/c24"))
 PORT = 8024
 PHASE_SECONDS = 1200
-TOTAL_SECONDS = 4800
-SETUP_SECONDS = 1080
+TOTAL_SECONDS = 7800  # 10-16: Kaggle weight load ~45-50 min
+SETUP_SECONDS = 4200
 DEPTH = 59000
 CONTEXT = 98304
 OUTPUT_CAP = 32768
@@ -161,7 +161,7 @@ def watchdog(deadline):
         time.sleep(min(1, max(.01, deadline - time.time())))
     if (WORK / "DONE").exists():
         return
-    save(WORK / "timeout.json", dict(fired=time.time(), deadline=deadline, total_cap_seconds=4800))
+    save(WORK / "timeout.json", dict(fired=time.time(), deadline=deadline, total_cap_seconds=TOTAL_SECONDS))
     cleanup_owned()
 
 
@@ -660,7 +660,7 @@ def serve(started):
             except Exception:
                 time.sleep(2)
         else:
-            raise TimeoutError("18-minute setup/load cap; cannot fit three 20-minute arms")
+            raise TimeoutError("70-minute setup/load cap")
         save(WORK / "server-info.json", info)
         event("server_ready", load_seconds=time.time() - load_started, setup_seconds=time.time() - started)
         # Trigger real QSA decode before timed arms, then require all four workers.
@@ -683,7 +683,7 @@ def serve(started):
         challenges = json.loads(visible.read_text())
         prompts, prompt_receipts = make_prompts(tok, challenges)
         save(WORK / "prompts.json", prompt_receipts)
-        for offered in (4, 8, 12):
+        for offered in (4, 8):  # prune12 holds ~4 resident; 8 shows queueing
             if started + TOTAL_SECONDS - time.time() < PHASE_SECONDS + 40:
                 raise TimeoutError("not enough total budget for a complete 20-minute arm")
             event("phase_start", offered=offered, seconds=PHASE_SECONDS, operational_resident_59k=resident)
