@@ -79,6 +79,7 @@ class Options:
     fp8_kv: bool = False
     follow_up: str = "second_guess"
     nvarc_seconds_per_key: int = 1200
+    nvarc_train_permute: int = 4  # TRAIN_AUG_PERMUTE_N: 8 geometry variants x N color permutations per task
     preload_weights: bool = False
     batched_tokens: int = 8192
     slot2: str = "nvarc_first"
@@ -497,6 +498,12 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
             run_id += "_long27b"
         if options.nvarc_seconds_per_key != 180:
             run_id += f"_nvarc{options.nvarc_seconds_per_key}"
+    if options.nvarc_train_permute != 4 and not options.no_nvarc:
+        if options.nvarc_seconds_per_key < 1200:
+            raise SystemExit("--nvarc-train-permute needs the long NVARC pass (>=1200 s per key)")
+        primary_text = _replace_once(primary_text, "TRAIN_AUG_PERMUTE_N = 4",
+                                     f"TRAIN_AUG_PERMUTE_N = {options.nvarc_train_permute}  # notebook builder: 8 x {options.nvarc_train_permute} = {8 * options.nvarc_train_permute} training items per task")
+        run_id += f"_aug{8 * options.nvarc_train_permute}"
     set_source(primary_cell, primary_text)
     if options.tier:
         size = str(int(options.tier)) if options.tier == int(options.tier) else str(options.tier)
@@ -604,6 +611,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="prefer NVARC's top answer in slot 2 (default), or reproduce the historical follow-up priority")
     parser.add_argument("--nvarc-seconds-per-key", type=int, default=1200,
                         help="caps below 1200 also use the historic fast pass: 1 training permutation, 8 augmentations")
+    parser.add_argument("--nvarc-train-permute", type=int, default=4,
+                        help="TRAIN_AUG_PERMUTE_N for hidden runs (training items per task = 8 x N; 4 = 32, the 39.31 entry; public recipe used 16 = 128)")
     parser.add_argument("--preload-weights", action="store_true")
     parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
