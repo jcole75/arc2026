@@ -686,3 +686,14 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - C27 MTP canary v1 failed at draft load: SGLang's shared EP expert-location table is sized from the pruned target (384)
   and the 512-expert draft overran it. I pruned the draft to 384 with the target's layer-47 keep-list
   (c27_sglang_mtp.filter_draft_weights + draft view num_experts) and pushed v2 at 08:31 CT.
+
+### 2026-10-17 09:45 CT — before-Monday plan (user may join a team with 8× RTX PRO 6000; decides Monday)
+- User ideas: prune 50% of Flash-Next experts + top-5 routing, then RLVR to recover (my take: distill from the unpruned
+  model first, RLVR as polish; only feasible with the team's GPUs); prune the 51 GB host PLE table (cuts load/host RAM,
+  not GPU speed). 27B load on Kaggle is fast: weights 32 s, engine init ~6.5 min (SERVER_STARTING→READY 532 s); Flash-Next's
+  9–52 min cold load is bytes (135 GB, 206 shards) + the slower public-model mount.
+- Tests queued to answer the decision: (1) Kaggle C24 v15 = prune50 + top-5 + MTP0 speed ceiling (pushed 09:39; arms
+  8/16 offered; accuracy ignored); (2) Kaggle C27 v2 = prune25 + MTP-3 with the draft pruned to 384 (running since 08:31);
+  (3) GH200 q55b tonight = BF16 27B + C1f adapter vs BF16 base on the 86 half-panel outputs (decides whether the LoRA
+  damage is the bf16→NVFP4 transfer or the training itself; NVFP4 + null adapter so far 28 vs 29 on 56 outputs → the LoRA
+  serving path is fine). GH200 top-k accuracy jobs (25%+top-6/5, 50%+top-5) only if (1) clears ~350 tok/s.
