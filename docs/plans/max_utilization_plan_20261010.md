@@ -668,3 +668,13 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   04:35, first 59k-token arm started, then FlashInfer's JIT sampling module failed to link (`-lcuda`: the image has only
   the driver's libcuda.so.1). v14 pushed: libcuda.so symlink in /tmp/c24-cache/driverlib + LIBRARY_PATH (driver dir +
   nvidia lib/lib64). Note for the submission: budget ~1 h for a cold Flash-Next load after NVARC (or prefetch during NVARC).
+
+### 2026-10-17 06:00 CT — **First Flash-Next speed on Kaggle 4×L4 (C24 v14): ~130–163 tok/s** → not competitive yet
+- prune25 (ARC-2 mask), stock SGLang 0.5.21, FP8 KV (582k-token pool), MTP0, decode graphs only, contexts ≥59k
+  (mean 67–87k). Load 1111 s (warm-ish), setup 1432 s.
+- 4 offered: steady 4 resident → **131 tok/s** (32.8/stream); 8 offered: KV holds only **6 resident** at ~80k
+  context (2 queued, kv 0.91) → **163 tok/s** (27/stream). No retractions.
+- 27B on the same L4s: ~360–490 tok/s → Flash-Next is ~0.35–0.45× the 27B's throughput vs a break-even of ~0.7–0.8×
+  (its per-attempt accuracy is ~1.25×, prune25 likely a little less). Unpruned vLLM+offload was 94–120 (C19c).
+- Only remaining lever: speculative decoding (MTP-3 / albucino drafter) — costs ~1.3–1.6 GiB/rank (fewer streams);
+  vLLM MTP-3 on L4 had 45% acceptance and was slower (C19c). One MTP canary is the last cheap test.
