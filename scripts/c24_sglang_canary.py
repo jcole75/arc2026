@@ -593,6 +593,23 @@ def environment():
     if not (nv / "bin/nvcc").is_file():
         raise ValueError("offline CUDA13 NVCC/JIT toolkit absent")
     libs = [str(p) for p in (site_root / "nvidia").rglob("lib") if p.is_dir()]
+    # 10-17: FlashInfer/SGLang JIT link with -lcuda; the Kaggle image only has the driver's libcuda.so.1.
+    driver_dir = Path("/tmp/c24-cache/driverlib")
+    driver_dir.mkdir(parents=True, exist_ok=True)
+    if not (driver_dir / "libcuda.so").exists():
+        found = None
+        try:
+            out = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True, timeout=20).stdout
+            found = next((l.split("=>")[-1].strip() for l in out.splitlines() if l.strip().startswith("libcuda.so.1 ") and "x86-64" in l), None)
+        except Exception:
+            pass
+        for cand in ([found] if found else []) + ["/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/local/nvidia/lib64/libcuda.so.1",
+                                                  "/usr/lib64/libcuda.so.1", "/usr/local/cuda/compat/libcuda.so.1"]:
+            if cand and Path(cand).exists():
+                (driver_dir / "libcuda.so").symlink_to(cand)
+                break
+    link_dirs = [str(driver_dir)] + [d for d in libs] + [str(Path(d).parent / "lib64") for d in libs]
+    env["LIBRARY_PATH"] = ":".join(link_dirs + [env.get("LIBRARY_PATH", "")])
     env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
                CUDA_HOME=str(nv), CUDA_PATH=str(nv), TORCH_CUDA_ARCH_LIST="8.9",
                PATH=str(Path(sys.executable).parent) + ":" + str(nv / "bin") + ":" + env.get("PATH", ""),
