@@ -620,3 +620,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   while loading: 206 safetensors shards at 12–15 s each (~45–50 min; each TP rank reads the shards from Kaggle's model
   mount). v6 pushed: setup cap 70 min, total 130 min, arms 4 and 8 offered streams × 20 min.
   Implication for C25: budget ~50 min of Flash-Next load after NVARC (or prefetch shards during NVARC).
+- 21:48 CT: v6 loaded all weights (~9 min this time; ~19.9 GB/L4 after load; host MemTotal 202.6 GB, cached 182 GB)
+  then died building SGLang's JIT gptq_marlin_repack kernel: `ld: cannot find -lcudart` (pip CUDA wheels ship only
+  nvidia/cu13/lib/libcudart.so.13; the JIT links with -L nvidia/cu13/lib64). v7 pushed: after install, add unversioned
+  lib*.so symlinks in each nvidia/*/lib and a lib64 sibling.
