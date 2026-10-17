@@ -902,7 +902,8 @@ def server_command(view, admission):
             "--mem-fraction-static", "0.90", "--page-size", "64", "--disable-radix-cache",
             "--context-length", str(CONTEXT), "--max-running-requests", str(admission), "--max-mamba-cache-size", str(admission),
             "--chunked-prefill-size", "2048", "--max-prefill-tokens", "2048",
-            "--cuda-graph-max-bs-decode", str(admission), "--startup-weight-load-mode", "serial",
+            "--cuda-graph-max-bs-decode", str(admission), "--disable-prefill-cuda-graph",  # QSA indexer .tolist() breaks prefill capture
+            "--startup-weight-load-mode", "serial",
             "--model-loader-extra-config", '{"enable_multithread_load":false}',
             "--enable-metrics", "--enable-cache-report"]
 
