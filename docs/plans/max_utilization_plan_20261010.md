@@ -633,3 +633,13 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   ~15.2 GiB budget; the repack then needs ~3–4 GiB more. Stopped blind Kaggle iterations (8 runs ≈ 5 quota-h tonight);
   Codex C26 launched: exact per-rank memory accounting on the meta device + a repack/scale fix, then port all tonight's
   Kaggle fixes into the C25 submission builder.
+
+### 2026-10-17 00:15 CT — prune12 eval120 73/172; C26 fix in canary v9; 10-17 entry = n16 auto + long NVARC
+- q52 prune12 (Csaky mask) full eval120 = **73/172** vs unpruned 83 (same seed-base) and 76; 27B 64/63. Overlap with the
+  same-seed unpruned run only 54 → large seed noise; pruning costs perhaps ~5–8% but stays well above the 27B.
+- C26 (docs/experiments/task_c26_20261016.md): SGLang keeps unused w13/w2_blockscale_swizzled (1.32 GiB/rank) after the
+  Marlin repack; repack scratch 301 → 3 MiB with an expert-by-expert in-place repack; ~4.5 GiB of the 21.14 GiB OOM
+  still unexplained, so per-layer memory receipts were added. Canary v9 (prune25 + C26 fix) pushed 00:00 CT.
+- 10-17 UTC-day entry: built notebooks/arc2026-n16-auto-nvarclong-nvslot2-v030-20261017.ipynb (37.08 serving: n16,
+  auto KV, no pin, tier 32, smallest-first + NVARC 1200 s/4 perms; only the NVARC cell differs from 37.08). Unit
+  arc2-n16nvlong-canary waits for a free Kaggle session (ARC-3 4x25 + our v9 hold both), canaries, then submits.
