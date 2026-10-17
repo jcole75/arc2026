@@ -628,3 +628,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   _repack_moe_fp4_weight_for_marlin): 21.48 of 22.03 GiB allocated on GPU 2 at prune12. Prune12 does not fit on L4
   with this loader. v8 pushed with the ARC-2 prune25 mask (configs/flashnext/prune25_arc2_capture_20261016.json,
   sha 036eb8cf…; dev40 22/40 on GH200), admission from the budget (~9).
+- 23:20 CT: v8 (prune25) also OOMs in the Marlin repack (21.14 GiB allocated). Pruning itself applied correctly
+  (C24_PRUNE_LOADED 384 experts, 73,728 tensors dropped per rank). GPU0 jumps to ~17.4 GiB at model construction vs the
+  ~15.2 GiB budget; the repack then needs ~3–4 GiB more. Stopped blind Kaggle iterations (8 runs ≈ 5 quota-h tonight);
+  Codex C26 launched: exact per-rank memory accounting on the meta device + a repack/scale fix, then port all tonight's
+  Kaggle fixes into the C25 submission builder.
