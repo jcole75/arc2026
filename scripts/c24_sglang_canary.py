@@ -875,6 +875,8 @@ def serve(started, mtp_steps=0):
     qsa_py.write_text(patch_qsa(qsa_py.read_text()))
     quant_py.write_text(patch_moe(quant_py.read_text()))
     if mtp_steps:
+        import c27_sglang_mtp
+        c27_sglang_mtp.MTP_STEPS = mtp_steps
         from c27_sglang_mtp import patch_mtp_model
         mtp_py = root / "srt/models/qwen4_exp_mtp.py"
         mtp_py.write_text(patch_mtp_model(mtp_py.read_text()))
@@ -975,7 +977,7 @@ def serve(started, mtp_steps=0):
              accuracy_gate="prune25 external dev40 22/40; reference unpruned 23/40,21/40; SGLang quality unverified",
              promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started)
         if mtp_steps:
-            summary.update(mtp_steps=3, topk=1, draft_tokens=4, draft_pruned=True,
+            summary.update(mtp_steps=mtp_steps, topk=1, draft_tokens=mtp_steps + 1, draft_pruned=True,
                            token_map=None, planned_budget=row, observed_budget=observed)
         save(WORK / "summary.json", summary)
     finally:
@@ -1003,18 +1005,18 @@ def server_command(view, admission, mtp_steps=0, draft_view=None, budget=None):
             "--model-loader-extra-config", '{"enable_multithread_load":false}',
             "--enable-metrics", "--enable-cache-report"]
     if mtp_steps:
-        if mtp_steps != 3 or draft_view is None or budget is None or budget["max_total_tokens"] <= 0:
+        if mtp_steps not in (3, 6) or draft_view is None or budget is None or budget["max_total_tokens"] <= 0:
             raise ValueError("C27 requires MTP3, an independent draft view and a capped budget")
         args[args.index("--served-model-name") + 1] = "flashnext-c27-mtp3"
         args[args.index("--mem-fraction-static") + 1] = str(budget["mem_fraction_static"])
-        args += ["--speculative-algorithm", "NEXTN", "--speculative-num-steps", "3",
-                 "--speculative-eagle-topk", "1", "--speculative-num-draft-tokens", "4",
+        args += ["--speculative-algorithm", "NEXTN", "--speculative-num-steps", str(mtp_steps),
+                 "--speculative-eagle-topk", "1", "--speculative-num-draft-tokens", str(mtp_steps + 1),
                  "--speculative-draft-model-path", str(draft_view),
                  "--speculative-draft-model-quantization", "compressed-tensors",
                  "--speculative-draft-kv-cache-dtype", "fp8_e4m3",
                  "--speculative-moe-runner-backend", "auto",
                  "--speculative-moe-a2a-backend", "none",
-                 "--max-total-tokens", str(budget["max_total_tokens"])]
+                 ]  # 10-17: no --max-total-tokens cap; let SGLang size the pool at mem-fraction 0.90
     elif mtp_steps != 0:
         raise ValueError("only MTP0 and the authorized MTP3 canary are supported")
     return args

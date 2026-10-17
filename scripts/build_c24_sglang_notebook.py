@@ -16,7 +16,7 @@ VISIBLE_SHA = "232264c58f825ee77327dcfc9f4e5cb2f83b8d997eb69032be1bf2205bbe1a83"
 
 
 def build(mask_path=None, mask_sha256=None, *, mtp_steps=0, output_dir=None, bundle_dir=None, topk=10):
-    if mtp_steps not in (0, 3):
+    if mtp_steps not in (0, 3, 6):
         raise ValueError("only MTP0 and the authorized MTP3 canary are supported")
     slug = MTP_SLUG if mtp_steps else SLUG
     names = ["c24_sglang_canary.py", "c24_sglang_prune.py", "c23c_flashnext_budget.py"]
@@ -223,7 +223,7 @@ accuracy remain unmeasured. Do not submit this placeholder speed canary.
             c24_mask_sha256=mask_sha256, c24_visible_input_sha256=VISIBLE_SHA),
         cells=[md(note), code(first), code(run)])
     if mtp_steps:
-        nb["metadata"]["c27_mtp"] = dict(steps=3, topk=1, draft_tokens=4, tp=4, ep=4,
+        nb["metadata"]["c27_mtp"] = dict(steps=mtp_steps, topk=1, draft_tokens=mtp_steps + 1, tp=4, ep=4,
             drafter=DRAFTER, draft_config_sha256=CONFIG_SHA, draft_index_sha256=INDEX_SHA,
             draft_pruned=False, token_map=None, offered=[4, 6], phase_seconds=1200,
             budget=memory_budget(plan["count"]))
@@ -250,7 +250,7 @@ if __name__ == "__main__":
     p.add_argument("--mask", type=Path)
     p.add_argument("--mask-sha256")
     p.add_argument("--topk", type=int, default=10, help="experts routed per token (speed-ceiling tests)")
-    p.add_argument("--mtp-steps", type=int, choices=(0, 3), default=0,
+    p.add_argument("--mtp-steps", type=int, choices=(0, 3, 6), default=0,
                    help="0 preserves C24; 3 builds the separately authorized C27 canary")
     p.add_argument("--output-dir", type=Path)
     p.add_argument("--bundle-dir", type=Path, help="prepare notebook + kernel-metadata.json locally; never push")

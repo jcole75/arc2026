@@ -140,7 +140,7 @@ def test_launch_defaults_preserved_and_mtp_chain_has_independent_quantization():
     assert value("--speculative-draft-model-quantization") == "compressed-tensors"
     assert value("--speculative-moe-runner-backend") == "auto"
     assert value("--speculative-draft-kv-cache-dtype") == "fp8_e4m3"
-    assert int(value("--max-total-tokens")) == budget["max_total_tokens"]
+    assert "--max-total-tokens" not in args  # 10-17: the server sizes the pool itself (CPU cap was conservative)
     assert "--speculative-token-map" not in args
     for steps in (1, 6):
         with pytest.raises(ValueError):

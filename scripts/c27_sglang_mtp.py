@@ -25,6 +25,7 @@ EXTRA_VERIFY_STATE = 58466304  # C23c: four temporal snapshots + conv + PLE
 STATE_BYTES = 32 * 2**20 + EXTRA_VERIFY_STATE
 SLOPE = 6912 + 576  # target + one full-context QSA draft layer, FP8 K/V
 MIN_FREE_BYTES = 1_500_000_000  # decimal GB, explicit in the owner request
+MTP_STEPS = 3  # 10-17: set by the canary (3 or 6); draft tokens = steps + 1
 
 
 DRAFT_EXPERT = re.compile(r"^mtp\.layers\.0\.mlp\.experts\.(\d+)\.(.+)$")
@@ -132,8 +133,8 @@ def observed_budget(info, planned):
     """Record the real native DP1 pool; it can be smaller than the CPU cap."""
     if (info.get("version") != "0.5.21" or info.get("tp_size") != 4 or info.get("ep_size") != 4
             or info.get("speculative_algorithm") not in ("NEXTN", "EAGLE")
-            or info.get("speculative_num_steps") != 3 or info.get("speculative_eagle_topk") != 1
-            or info.get("speculative_num_draft_tokens") != 4
+            or info.get("speculative_num_steps") != MTP_STEPS or info.get("speculative_eagle_topk") != 1
+            or info.get("speculative_num_draft_tokens") != MTP_STEPS + 1
             or info.get("speculative_token_map") is not None
             or info.get("speculative_draft_model_quantization") != "compressed-tensors"):
         raise ValueError("C27 native server topology/speculative settings differ from launch")
@@ -142,7 +143,7 @@ def observed_budget(info, planned):
         raise ValueError("C27 requires exactly one DP1 native scheduler")
     tokens = info["max_total_num_tokens"]
     slots = states[0]["effective_max_running_requests_per_dp"]
-    if not (59008 <= tokens <= planned["max_total_tokens"]
+    if not (59008 <= tokens  # 10-17: the CPU token cap is no longer passed to the server; SGLang sizes the pool
             and 1 <= slots <= planned["configured_request_slots"]):
         raise ValueError("C27 native token/slot capacity is outside the planned cap")
     residents = {str(depth): min(slots, tokens // (math.ceil(depth / 64) * 64))
@@ -218,7 +219,7 @@ def update_acceptance(stream, previous, meta):
         return  # first prefill token has not undergone speculative verification
     current = {k: meta[n] for k, n in names.items()}
     if (any(type(v) is not int or v < 0 for v in current.values())
-            or current["proposed_drafts"] != 3 * current["verifies"]
+            or current["proposed_drafts"] != MTP_STEPS * current["verifies"]
             or current["correct_drafts"] > current["proposed_drafts"]):
         raise ValueError("invalid native MTP3 acceptance counters")
     for key, value in current.items():
@@ -239,7 +240,7 @@ def acceptance_summary(rows):
         totals[key] = sum(rows[-1][key]) - sum(rows[0][key])
     verify, correct, proposed = (totals[k] for k in
         ("stream_verifies", "stream_correct_drafts", "stream_proposed_drafts"))
-    if proposed != 3 * verify or not 0 <= correct <= proposed:
+    if proposed != MTP_STEPS * verify or not 0 <= correct <= proposed:
         raise ValueError("inconsistent MTP3 verification totals")
     gauges = {}
     for key in ("spec_accept_length", "spec_accept_rate"):
@@ -308,7 +309,7 @@ def checkpoint_view(base, out, experts=512):
     receipt = dict(source=DRAFTER, base_config_sha256=CONFIG_SHA, index_sha256=INDEX_SHA,
         view_config_sha256=hashlib.sha256((out / "config.json").read_bytes()).hexdigest(),
         experts=experts, expert_tensors=4608, dense_tensors=31, pruned=experts != 512,
-        shards=SHARDS, speculative_steps=3, topk=1, draft_tokens=4, tp=4, ep=4,
+        shards=SHARDS, speculative_steps=MTP_STEPS, topk=1, draft_tokens=MTP_STEPS + 1, tp=4, ep=4,
         token_map=None, quantization="compressed-tensors", config_only=True)
     (out / "c27-draft-plan.json").write_text(json.dumps(receipt, indent=2) + "\n")
     return receipt
