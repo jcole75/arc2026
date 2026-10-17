@@ -624,3 +624,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   then died building SGLang's JIT gptq_marlin_repack kernel: `ld: cannot find -lcudart` (pip CUDA wheels ship only
   nvidia/cu13/lib/libcudart.so.13; the JIT links with -L nvidia/cu13/lib64). v7 pushed: after install, add unversioned
   lib*.so symlinks in each nvidia/*/lib and a lib64 sibling.
+- 22:34 CT: v7 — JIT link fix worked; then CUDA OOM during Marlin NVFP4 MoE repack (torch.stack in
+  _repack_moe_fp4_weight_for_marlin): 21.48 of 22.03 GiB allocated on GPU 2 at prune12. Prune12 does not fit on L4
+  with this loader. v8 pushed with the ARC-2 prune25 mask (configs/flashnext/prune25_arc2_capture_20261016.json,
+  sha 036eb8cf…; dev40 22/40 on GH200), admission from the budget (~9).
