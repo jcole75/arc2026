@@ -93,7 +93,7 @@ def test_source_patches_compile_and_reject_drift():
     model = (root / "srt/models/qwen4_exp.py").read_text()
     result = prune.patch_model(model)
     assert "weights = filter_weights(weights)" in result
-    assert len(result.splitlines()) == len(model.splitlines()) + 2
+    assert len(result.splitlines()) == len(model.splitlines()) + 5
     qsa = (root / "srt/layers/attention/qwen_sparse_attn_backend.py").read_text()
     observed = canary.patch_qsa(qsa)
     compile(observed, "qsa.py", "exec")

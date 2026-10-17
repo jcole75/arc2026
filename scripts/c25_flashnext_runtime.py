@@ -402,6 +402,7 @@ class Controller:
             if len({row["pid"] for row in rows}) != 4:
                 raise ValueError(f"missing four-rank backend receipt: {marker}")
             receipts[marker.strip()] = rows
+        receipts["C26_MARLIN_REPACK"] = c24.repack_receipts(native)
         atomic_json(self.sg / f"backend-receipts-{self.watch.restarts}.json", receipts)
         self.watch.last_progress = time.time()
         self.watch.tokens = c24.metrics()[0]["tokens"]

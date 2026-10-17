@@ -16,6 +16,7 @@ import re
 MODEL_SHA = "ff90b28c4a16cdbae81f6157a3dba699c992483a952743d74c418a8da50fe0c8"
 CONFIG_SHA = "e765305daba0951974308f4d32c075b52a6a45974730d273f2216718a994d624"
 MASK_SHA = "e625b8b6b54e23d311b3a46a7d4573231569db4b8011da1beefe08babd093193"
+PRUNE25_SHA = "036eb8cf380355ccbcf9cb5353e5266e4cd2852f44f99ce221cd4a0b678c86ce"
 NAME = re.compile(r"^(?P<base>(?:model\.)?(?:language_model\.)?(?:model\.)?layers\.)(?P<layer>\d+)\.mlp\.(?:experts\.(?P<expert>\d+)\.(?P<suffix>.+)|gate\.weight)$")
 
 
@@ -40,8 +41,8 @@ def load_plan(path, expected=MASK_SHA):
         kept[layer] = [i for i in range(512) if i not in set(ids)]
         remap[layer] = {old: new for new, old in enumerate(kept[layer])}
     n = len(kept[0])
-    if n not in (448, 384) or n % 4:
-        raise ValueError("C24 permits prune12 first or a separately frozen prune25")
+    if n not in (448, 384, 320, 256) or n % 4:
+        raise ValueError("C24 permits separately frozen prune12/25/375/50 masks")
     return dict(kept=kept, remap=remap, count=n, sha256=expected)
 
 
@@ -95,8 +96,14 @@ def patch_model(source):
     lines = source.splitlines(keepends=True)
     at = method.body[0].lineno - 1
     lines[at:at] = ["        from c24_sglang_prune import filter_weights\n",
+                   "        from c24_sglang_canary import model_memory_receipt\n",
+                   "        model_memory_receipt(self, 'constructed')\n",
                    "        weights = filter_weights(weights)\n"]
     result = "".join(lines)
+    anchor = "        return loaded_params\n"
+    if result.count(anchor) != 1:
+        raise ValueError("model load-completion anchor changed")
+    result = result.replace(anchor, "        model_memory_receipt(self, 'loaded')\n" + anchor)
     compile(result, "c24-pruned-qwen4_exp.py", "exec")
     return result
 

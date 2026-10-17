@@ -31,7 +31,7 @@ import traceback
 WORK = Path(os.environ.get("C24_WORK", "/kaggle/working/c24"))
 PORT = 8024
 PHASE_SECONDS = 1200
-TOTAL_SECONDS = 7800  # 10-16: Kaggle weight load ~45-50 min
+TOTAL_SECONDS = 7800  # Retain the bounded 70-minute setup/load allowance.
 SETUP_SECONDS = 4200
 DEPTH = 59000
 CONTEXT = 98304
@@ -39,7 +39,80 @@ OUTPUT_CAP = 32768
 STOCK_SHA = "ac300998eb6b1afcb2971b31317b66ef12891003bdf9d1a5c7e34f9d4e3dcf0d"
 QSA_SHA = "feea3aa2c1f099ef42fd4ac833e2ca13f0566ab68ab078a2886880b02ef22cf8"
 MODELOPT_SHA = "46c384bc0c13622927570abfb28d4536dc1bb214fe91abec70522f8e36831ea3"
+MARLIN_FP4_SHA = "a9011b5af7f8c9d25755d2ea4125e9fbdad06b862138be3ca27c85fc2f8a8e08"
 LOCK = threading.RLock()
+_C26_MODEL = None
+
+
+def memory_budget(experts, total_bytes=23659151360, reserve_gib=2.75):
+    """C26 meta-verified resident tensors; measured total, assumed runtime reserve.
+
+    Fixed nonexpert bytes include the shared 64 MiB FP32 RoPE cache; router,
+    per-expert/global input scales and 48 L4 Marlin workspaces are separate.
+    All three masks and four ranks are checked by c26_sglang_memory_audit.py.
+    """
+    if experts not in (448, 384, 320, 256) or total_bytes <= 0 or reserve_gib < 0:
+        raise ValueError("unsupported C26 memory budget")
+    weights = (3565142170 + 48 * experts * 3 * 2560 * 640 * 9 // (4 * 16)
+               + experts * (48 * 2560 * 2 + 624) + 48 * 58 * 4 * 4)
+    state = 32 * 2**20
+    target = math.floor(total_bytes * .97)
+    pool = max(0, target - weights - math.ceil(reserve_gib * 2**30))
+    unit = 59008 * 6912 + state
+    resident = pool // unit
+    return dict(experts=experts, experts_per_rank=experts // 4, visible_bytes=total_bytes,
+        final_tensor_bytes=weights, allocation_target_bytes=target, reserve_gib=reserve_gib,
+        cache_and_state_bytes=pool, growing_bytes_per_token_rank=6912,
+        state_allowance_bytes_per_stream=state, page_rounded_depth=59008,
+        configured_request_slots=resident, operational_resident_59k=resident,
+        stream_bytes_at_59k=unit, measured=False,
+        classification="C26 exact meta tensor storage; assumed runtime/state reserve; no device fit measurement")
+
+
+def model_memory_receipt(model, stage):
+    """Record real registered/derived storage before/after loading and repacking."""
+    import torch
+    import weakref
+    global _C26_MODEL
+    _C26_MODEL = weakref.ref(model)
+    seen, rows = {}, []
+    for module_name, module in model.named_modules(remove_duplicate=False):
+        for kind, registry in (("parameter", module._parameters), ("buffer", module._buffers),
+                               ("tensor_attribute", vars(module))):
+            for local, tensor in registry.items():
+                if not isinstance(tensor, torch.Tensor):
+                    continue
+                name = (module_name + "." if module_name else "") + local
+                storage = tensor.untyped_storage()
+                key = storage._cdata
+                first = key not in seen
+                if first:
+                    seen[key] = name
+                rows.append(dict(name=name, kind=kind, shape=list(tensor.shape), dtype=str(tensor.dtype),
+                    device=str(tensor.device), logical_bytes=tensor.numel() * tensor.element_size(),
+                    storage_owner=seen[key], unique_storage_bytes=storage.nbytes() if first else 0))
+    total = sum(r["unique_storage_bytes"] for r in rows if r["device"].startswith("cuda"))
+    obj = dict(pid=os.getpid(), stage=stage, gpu_tensor_bytes=total,
+        allocated=torch.cuda.memory_allocated(), reserved=torch.cuda.memory_reserved(),
+        global_peak_allocated=torch.cuda.max_memory_allocated(), tensors=rows)
+    save(Path(os.environ["C24_WORK"]) / f"memory-{stage}-{os.getpid()}.json", obj)
+    print("C26_MODEL_MEMORY " + json.dumps({k: v for k, v in obj.items() if k != "tensors"}), flush=True)
+
+
+def repack_receipts(native):
+    rows = [json.loads(x) for x in re.findall(r"C26_MARLIN_REPACK (\{[^\n]*\})", native)]
+    pids = {r["pid"] for r in rows}
+    if len(pids) != 4:
+        raise ValueError("need C26 repack receipts on all four ranks")
+    for pid in pids:
+        rank_rows = [r for r in rows if r["pid"] == pid]
+        layers = {int(re.search(r"layers\.(\d+)\.mlp\.experts$", r["layer"])[1]) for r in rank_rows}
+        if layers != set(range(48)) or len(rank_rows) != 48:
+            raise ValueError("need exactly 48 C26 repacked layers on each rank")
+        if any(r["storage_reused"] != dict(w13_weight=True, w13_scale=True, w2_weight=True, w2_scale=True)
+               or r["weight_dtype"] != "torch.int32" or r["scale_dtype"] != "torch.float8_e4m3fn" for r in rank_rows):
+            raise ValueError("C26 storage reuse or final NVFP4 encoding changed")
+    return rows
 
 
 def save(path, value):
@@ -166,7 +239,7 @@ def watchdog(deadline):
 
 
 def telemetry(deadline):
-    """Read-only hardware/host samples during install, load and all three arms."""
+    """Read-only hardware/host samples during install, load and timed arms."""
     while time.time() < deadline and not (WORK / "DONE").exists():
         row = dict(unix=time.time())
         try:
@@ -364,7 +437,7 @@ def patch_qsa(source):
 
 
 def patch_moe(source):
-    """Observe the real Marlin forward payload; do not rely on optional log text."""
+    """Pin the stock source; omit unused scales and bound Marlin load scratch."""
     if hashlib.sha256(source.encode()).hexdigest() != MODELOPT_SHA:
         raise ValueError("ModelOpt source differs from the audited stock wheel")
     tree = ast.parse(source)
@@ -377,7 +450,7 @@ def patch_moe(source):
         "            import json as _json\n"
         "            import os as _os\n"
         "            assert layer.w13_weight.dtype == layer.w2_weight.dtype == torch.int32\n"
-        "            assert layer.w13_weight.shape[0] in (112, 96)\n"
+        "            assert layer.w13_weight.shape[0] in (112, 96, 80, 64)\n"
         "            print('C24_MOE_MARLIN ' + _json.dumps(dict(pid=_os.getpid(), "
         "device=torch.cuda.current_device(), w13_shape=list(layer.w13_weight.shape), "
         "w2_shape=list(layer.w2_weight.shape), packed_dtype=str(layer.w13_weight.dtype), "
@@ -386,8 +459,112 @@ def patch_moe(source):
     )
     lines[at:at] = snippet.splitlines(keepends=True)
     result = "".join(lines)
+    # The stock constructor otherwise allocates these swizzled FP8 copies even
+    # though Marlin never reads them (1.318359375 GiB/rank at prune25).
+    anchor = "            or get_moe_runner_backend().is_flashinfer_megamoe()\n        ):\n"
+    if result.count(anchor) != 2:
+        raise ValueError("NVFP4 constructor scale allocation anchors changed")
+    result = result.replace(anchor, anchor.replace("        ):\n",
+        "            or get_moe_runner_backend().is_marlin()\n        ):\n"))
+    anchor = "            prepare_moe_nvfp4_layer_for_marlin(layer)\n"
+    if result.count(anchor) != 1:
+        raise ValueError("NVFP4 Marlin preparation anchor changed")
+    result = result.replace(anchor,
+        "            from c24_sglang_canary import repack_nvfp4_moe_in_place\n"
+        "            repack_nvfp4_moe_in_place(layer)\n")
     compile(result, "c24-marlin-observed.py", "exec")
     return result
+
+
+def repack_nvfp4_moe_in_place(layer):
+    """Stock 0.5.21 math/kernel, one expert of scratch, existing output storage.
+
+    Only the frozen Flash-Next gated TP4+EP4 geometry is supported. Each CUDA
+    repack reads a contiguous transpose of ONE expert. Its result is copied into
+    that expert's old storage before proceeding; no unread expert is overwritten.
+    The loader's staging context may retain original Tensor objects, but those
+    alias the reused storage instead of keeping a second layer allocation alive.
+    """
+    import torch
+    from sglang.srt.layers.quantization import marlin_utils_fp4 as fp4
+
+    if sha(fp4.__file__) != MARLIN_FP4_SHA:
+        raise ValueError("Marlin FP4 source differs from the audited stock wheel")
+    if getattr(layer, "_c26_marlin_repacked", False):
+        raise ValueError("NVFP4 Marlin weights have already been repacked")
+    experts = layer.w13_weight.shape[0]
+    hidden, intermediate = 2560, 640
+    dtype = layer.params_dtype
+    if (layer.quant_config.group_size != 16 or not layer.moe_runner_config.is_gated
+            or layer.intermediate_size_per_partition != intermediate
+            or experts not in (112, 96, 80, 64)
+            or dtype not in (torch.float16, torch.bfloat16)
+            or any(getattr(layer, name, None) is not None for name in ("w13_bias", "w2_bias"))):
+        raise ValueError("C26 requires gated Flash-Next NVFP4, TP4+EP4, without MoE bias")
+    device = layer.w13_weight.device
+    geometry = (("w13", intermediate * 2, hidden), ("w2", hidden, intermediate))
+    for prefix, n, k in geometry:
+        weight, scale = getattr(layer, prefix + "_weight"), getattr(layer, prefix + "_weight_scale")
+        if (weight.dtype != torch.uint8 or scale.dtype != torch.float8_e4m3fn
+                or tuple(weight.shape) != (experts, n, k // 2)
+                or tuple(scale.shape) != (experts, n, k // 16)
+                or not weight.is_contiguous() or not scale.is_contiguous()
+                or weight.device != device or scale.device != device):
+            raise ValueError("unexpected loader-format NVFP4 weight/scale layout")
+    del weight, scale
+    before = torch.cuda.memory_allocated(device) if device.type == "cuda" else None
+    # Also release copies made by an unpatched constructor, e.g. in a CPU check.
+    for prefix, _, _ in geometry:
+        stale = prefix + "_blockscale_swizzled"
+        if hasattr(layer, stale):
+            delattr(layer, stale)
+    layer.workspace = fp4.marlin_make_workspace(device, 4)
+    perm = torch.empty(0, dtype=torch.int, device=device)
+    storage_reused = {}
+    for prefix, n, k in geometry:
+        weight = getattr(layer, prefix + "_weight").data
+        # gptq_marlin_repack's exact INT32 output shape; same number of bytes.
+        output = weight.view(torch.int32).view(experts, k // 16, n * 2)
+        storage_reused[prefix + "_weight"] = output.untyped_storage()._cdata == weight.untyped_storage()._cdata
+        for i in range(experts):
+            qweight = weight[i].view(torch.int32).T.contiguous()
+            packed = fp4.gptq_marlin_repack(b_q_weight=qweight, perm=perm,
+                size_k=k, size_n=n, num_bits=4)
+            output[i].copy_(packed)
+            del qweight, packed
+        setattr(layer, prefix + "_weight", torch.nn.Parameter(output, requires_grad=False))
+        del weight, output
+
+        scales = getattr(layer, prefix + "_weight_scale").data
+        # nvfp4_marlin_process_scales returns encoded E4M3 bytes, NOT BF16.
+        output = scales.view(experts, k // 16, n)
+        storage_reused[prefix + "_scale"] = output.untyped_storage()._cdata == scales.untyped_storage()._cdata
+        for i in range(experts):
+            scale = scales[i].to(dtype).T.contiguous()
+            scale = fp4.marlin_permute_scales(s=scale, size_k=k, size_n=n, group_size=16)
+            processed = fp4.nvfp4_marlin_process_scales(scale)
+            if processed.dtype != output.dtype or processed.shape != output[i].shape:
+                raise ValueError("stock Marlin changed its final NVFP4 scale encoding")
+            output[i].copy_(processed)
+            del scale, processed
+        setattr(layer, prefix + "_weight_scale", torch.nn.Parameter(output, requires_grad=False))
+        del scales, output
+        name = prefix + "_weight_scale_2"
+        global_scale = fp4.nvfp4_marlin_process_global_scale(getattr(layer, name).data.to(dtype))
+        setattr(layer, name, torch.nn.Parameter(global_scale, requires_grad=False))
+        del global_scale
+    layer._c26_marlin_repacked = True
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    print("C26_MARLIN_REPACK " + json.dumps(dict(pid=os.getpid(), layer=getattr(layer, "layer_name", ""),
+        experts=experts, device=str(device), storage_reused=storage_reused, stock_marlin_sha256=MARLIN_FP4_SHA,
+        weight_dtype=str(layer.w13_weight.dtype), scale_dtype=str(layer.w13_weight_scale.dtype),
+        allocated_before=before, allocated_after=(torch.cuda.memory_allocated(device) if device.type == "cuda" else None),
+        reserved_after=(torch.cuda.memory_reserved(device) if device.type == "cuda" else None))), flush=True)
+    if device.type == "cuda" and getattr(layer, "layer_name", "").endswith("layers.47.mlp.experts"):
+        if _C26_MODEL is None or _C26_MODEL() is None:
+            raise ValueError("C26 model memory observer was not installed")
+        model_memory_receipt(_C26_MODEL(), "repacked")
 
 
 def environment():
@@ -426,7 +603,8 @@ def device_probe():
             raise ValueError(f"unexpected device {i}: {p}")
         if p.total_memory < 22000 * 2**20:  # 10-16: torch reports less than nvidia-smi's 23034 MiB; record actual
             raise ValueError(f"visible GPU memory {p.total_memory} is below 22000 MiB")
-        gpus.append(dict(index=i, name=p.name, total_bytes=p.total_memory, capability=[p.major, p.minor]))
+        gpus.append(dict(index=i, name=p.name, total_bytes=p.total_memory, capability=[p.major, p.minor],
+                         multiprocessors=p.multi_processor_count))
     fn = _resolve_flash_attn_varlen_func()
     assert fn is flash_attn.flash_attn_varlen_func
     cases = []
@@ -627,7 +805,6 @@ def run_phase(offered, prompts, budget_resident):
 def serve(started):
     import site
     from c24_sglang_prune import checkpoint_view, load_plan, patch_model
-    import c23c_flashnext_budget as budget
     env = environment()
     os.environ.update(env)
     root = Path(site.getsitepackages()[0]) / "sglang"
@@ -638,7 +815,7 @@ def serve(started):
     qsa_py.write_text(patch_qsa(qsa_py.read_text()))
     quant_py.write_text(patch_moe(quant_py.read_text()))
     save(WORK / "source-patches.json", dict(model_sha256=sha(model_py), qsa_sha256=sha(qsa_py), modelopt_sha256=sha(quant_py),
-         scope="load-time pruning iterator and actual FA2/KV/Marlin forward observations only"))
+         scope="load-time pruning, C26 in-place expert Marlin repack, unused scale omission, FA2/KV/Marlin observations"))
     run_cmd([sys.executable, __file__, "--probe"], started + SETUP_SECONDS, WORK / "device-probe.log", env)
     plan = load_plan(env["C24_PRUNE_MASK"], env["C24_PRUNE_SHA256"])
     from c24_sglang_prune import CONFIG_SHA
@@ -647,15 +824,12 @@ def serve(started):
         raise ValueError("attach exactly one frozen keithtyser RadixArk base")
     view = WORK / "checkpoint-view"
     save(WORK / "checkpoint-receipt.json", checkpoint_view(bases[0], view, plan))
-    rows = budget.calculate()["memory"]
-    row = next(x for x in rows if x["scheme"] == "nvfp4" and x["experts"] == plan["count"] and x["mtp_steps"] == 0)
-    # Offer 4/8/12 clients, but size admission/state to the conservative residency
-    # estimate. Reserving 12 states would turn prune12's four-context budget into 3.
-    admission = row["resident_at_context"]
-    pool = row["cache_and_state_gib"] * 2**30 - admission * budget.STATE_ALLOWANCE
-    resident = max(0, math.floor(pool / (59008 * 6912)))
-    save(WORK / "budget.json", dict(c23c=row, configured_request_slots=admission,
-         operational_resident_59k=resident, reserve_gib=2.75, measured=False))
+    probe = json.loads((WORK / "device-probe.json").read_text())
+    row = memory_budget(plan["count"], min(g["total_bytes"] for g in probe["gpus"]))
+    admission, resident = row["configured_request_slots"], row["operational_resident_59k"]
+    if admission < 1:
+        raise ValueError("C26 tensor budget leaves no useful 59k stream")
+    save(WORK / "budget.json", row)
     args = server_command(view, admission)
     save(WORK / "launch.json", dict(argv=args, started_unix=started, env={k: v for k, v in env.items()
          if k.startswith(("C24_", "SGLANG_", "TORCH_CUDA_", "HF_", "CUDA_", "TRITON_"))}))
@@ -689,6 +863,7 @@ def serve(started):
             if len({r["pid"] for r in rows}) != 4:
                 raise ValueError(f"missing four-rank native receipt: {marker}")
             receipts[marker.strip()] = rows
+        receipts["C26_MARLIN_REPACK"] = repack_receipts(native_log)
         save(WORK / "backend-receipts.json", receipts)
         from transformers import AutoTokenizer
         tok = AutoTokenizer.from_pretrained(view, local_files_only=True, trust_remote_code=False)
@@ -698,14 +873,14 @@ def serve(started):
         challenges = json.loads(visible.read_text())
         prompts, prompt_receipts = make_prompts(tok, challenges)
         save(WORK / "prompts.json", prompt_receipts)
-        for offered in (4, 8):  # prune12 holds ~4 resident; 8 shows queueing
+        for offered in (4, 8):
             if started + TOTAL_SECONDS - time.time() < PHASE_SECONDS + 40:
                 raise TimeoutError("not enough total budget for a complete 20-minute arm")
             event("phase_start", offered=offered, seconds=PHASE_SECONDS, operational_resident_59k=resident)
             summaries.append(run_phase(offered, prompts, resident))
             event("phase_complete", **summaries[-1]["overall"])
-        save(WORK / "summary.json", dict(status="three arms complete", arms=summaries,
-             accuracy_gate="pending independently owned q40 prune12 dev40; reference unpruned 23/40,21/40",
+        save(WORK / "summary.json", dict(status="two arms complete", arms=summaries,
+             accuracy_gate="prune25 external dev40 22/40; reference unpruned 23/40,21/40; SGLang quality unverified",
              promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started))
     finally:
         stop_group(proc.pid, proc_start)
@@ -723,11 +898,12 @@ def server_command(view, admission):
             "--ple-offload-embedding", "--ple-offload-backend", "pinned", "--cpu-offload-gb", "0",
             "--linear-attn-backend", "triton", "--linear-attn-prefill-backend", "triton",
             "--linear-attn-decode-backend", "triton", "--linear-attn-verify-backend", "triton",
-            "--moe-runner-backend", "auto", "--moe-a2a-backend", "none",
+            "--moe-runner-backend", "marlin", "--moe-a2a-backend", "none",
             "--mem-fraction-static", "0.97", "--page-size", "64", "--disable-radix-cache",
             "--context-length", str(CONTEXT), "--max-running-requests", str(admission), "--max-mamba-cache-size", str(admission),
             "--chunked-prefill-size", "2048", "--max-prefill-tokens", "2048",
-            "--cuda-graph-max-bs-decode", str(admission), "--model-loader-extra-config", '{"enable_multithread_load":false}',
+            "--cuda-graph-max-bs-decode", str(admission), "--startup-weight-load-mode", "serial",
+            "--model-loader-extra-config", '{"enable_multithread_load":false}',
             "--enable-metrics", "--enable-cache-report"]
 
 
