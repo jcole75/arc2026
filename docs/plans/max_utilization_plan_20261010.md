@@ -616,3 +616,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   runtime/install logs on failure. Budget file: prune12 → 4 resident 59k streams, desk traffic ceiling ~240 tok/s
   (MTP0) — prune25 (9–11 streams) is the config that could reach ~300.
   C25 notebook already has the competitions path and pip --python fix; still needs the device-floor and /tmp fixes.
+- 21:02 CT: v5 got SGLang up (TP4+EP4, ModelOpt NVFP4 loader, 21.64 GB avail per L4) but hit our own 18-min setup cap
+  while loading: 206 safetensors shards at 12–15 s each (~45–50 min; each TP rank reads the shards from Kaggle's model
+  mount). v6 pushed: setup cap 70 min, total 130 min, arms 4 and 8 offered streams × 20 min.
+  Implication for C25: budget ~50 min of Flash-Next load after NVARC (or prefetch shards during NVARC).
