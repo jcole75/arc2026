@@ -409,8 +409,8 @@ def device_probe():
         p = torch.cuda.get_device_properties(i)
         if (p.major, p.minor) != (8, 9) or "L4" not in p.name:
             raise ValueError(f"unexpected device {i}: {p}")
-        if p.total_memory < 23034 * 2**20:
-            raise ValueError("visible GPU memory is below the frozen 23034-MiB budget")
+        if p.total_memory < 22000 * 2**20:  # 10-16: torch reports less than nvidia-smi's 23034 MiB; record actual
+            raise ValueError(f"visible GPU memory {p.total_memory} is below 22000 MiB")
         gpus.append(dict(index=i, name=p.name, total_bytes=p.total_memory, capability=[p.major, p.minor]))
     fn = _resolve_flash_attn_varlen_func()
     assert fn is flash_attn.flash_attn_varlen_func
