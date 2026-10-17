@@ -652,3 +652,10 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   tokens/rank (~9.8 × 59k), 2.13 GB headroom — memory solved. Died in *prefill* CUDA-graph capture: QSA indexer
   metadata.get_prefill_mqa_inputs calls .tolist() during capture. v11 pushed with --disable-prefill-cuda-graph
   (decode graphs kept).
+- 03:10 CT: GH200 dev40 prune ladder: **37.5% = 19/40** (median 60k tokens), **50% = 12/40** (median 11.5k tokens,
+  all stop: reasoning collapses). Ladder: unpruned 23/21, 12.5% 25/17, 25% 22, 37.5% 19, 50% 12 → **25% is the
+  operating point**. GH200 was idle 02:22–03:08 (queue ran dry after the short 50% run). Queued q55 prune25 full eval120
+  (seed 20261013) and q56 prune25 eval120 seed 2 as filler.
+- C24 v11 (no prefill graphs): weights loaded cold at up to 120 s/shard (63+ min) and hit the 70-min cap — load time
+  depends on whether Kaggle's model mount is warm (9 min before). v12 pushed 03:05: 16-way parallel prefetch of all
+  safetensors shards during the pip install, 100-min load cap, 150-min total.
