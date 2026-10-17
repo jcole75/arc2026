@@ -13,6 +13,7 @@ import ast
 from collections import defaultdict
 from contextlib import ExitStack
 import hashlib
+import gc
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,8 @@ def category(name):
         return "shared_expert"
     if ".linear_attn." in name:
         return "gdn"
-    if ".self_attn." in name:
+    if any(part in name for part in (".self_attn.", ".qkv_proj.", ".o_proj.", ".q_norm.",
+                                    ".k_norm.", ".indexer.", ".attn.", ".rotary_emb.")):
         return "qsa_attention_and_indexer"
     return "other"
 
@@ -75,6 +77,20 @@ def inventory(model):
         host_bytes=sum(r["unique_storage_bytes"] for r in result if r["location"] == "host"))
 
 
+def storage_refs(model):
+    """Weak storage references identify originals still alive outside the model."""
+    import torch
+    from torch.multiprocessing.reductions import StorageWeakRef
+    refs = {}
+    for module_name, module in model.named_modules():
+        for registry in (module._parameters, module._buffers, vars(module)):
+            for name, tensor in registry.items():
+                if isinstance(tensor, torch.Tensor) and not (module_name + "." + name).endswith("ngram_embedding.weight"):
+                    storage = tensor.untyped_storage()
+                    refs[storage._cdata] = (StorageWeakRef(storage), storage.nbytes(), module_name + "." + name)
+    return refs
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, required=True)
@@ -82,6 +98,7 @@ def main():
     p.add_argument("--masks", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--ranks", type=int, nargs="+", default=[0, 1, 2, 3])
+    p.add_argument("--mask-tags", nargs="+", choices=("25", "375", "50"), default=["25", "375", "50"])
     p.add_argument("--variants", nargs="+", choices=("stock", "c26"), default=["stock", "c26"])
     args = p.parse_args()
     if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
@@ -139,11 +156,14 @@ def main():
         else:
             quant_module.ModelOptNvFp4FusedMoEMethod = old_class
         for tag, count in (("25", 384), ("375", 320), ("50", 256)):
+            if tag not in args.mask_tags:
+                continue
             mask = args.masks / ("prune" + tag + ".json")
             mask_sha = hashlib.sha256(mask.read_bytes()).hexdigest()
             plan = prune.load_plan(mask, mask_sha)
             assert plan["count"] == count
             for rank in args.ranks:
+                gc.collect()
                 if rank not in range(4):
                     raise ValueError("TP/EP ranks must be 0..3")
                 cfg = json.loads(base)
@@ -154,7 +174,7 @@ def main():
                 sa = ServerArgs(model_path=str(args.config.parent), tp_size=4, ep_size=4,
                     moe_runner_backend="auto" if variant == "stock" else "marlin", moe_a2a_backend="none",
                     dtype="bfloat16", ple_offload_embedding=True, mamba_ssm_dtype="bfloat16",
-                    device="cuda", disable_shared_experts_fusion=True, boundary_reduction="rs+rsv")
+                    device="cuda", disable_shared_experts_fusion=False, boundary_reduction="rs+rsv")
                 get_context().set_server_args(sa)
                 initialize_moe_config()
                 group = SimpleNamespace(world_size=4, rank_in_group=rank, is_first_rank=rank == 0,
@@ -167,6 +187,7 @@ def main():
                 set_stream("alt", SimpleNamespace())
                 quant = quant_module.ModelOptFp4Config.from_config(json.loads(args.quant_config.read_text()))
                 quant.packed_modules_mapping = model_module.Qwen4ExpForConditionalGeneration.packed_modules_mapping
+                assert not quant.can_fuse_shared_expert()  # BF16 shared expert is explicitly excluded.
                 with ExitStack() as stack:
                     stack.enter_context(patch.object(torch.cuda, "Stream", return_value=SimpleNamespace()))
                     # HC and GDN norms explicitly use the accelerator's current
@@ -174,7 +195,10 @@ def main():
                     # to meta as well; otherwise hidden CUDA looks like CPU.
                     stack.enter_context(patch.object(torch, "get_device_module", return_value=SimpleNamespace(
                         current_device=lambda: torch.device("meta"), Stream=lambda: SimpleNamespace())))
-                    stack.enter_context(patch.object(torch, "allclose", return_value=True))
+                    # A MagicMock records its Tensor arguments and would itself
+                    # retain every original global-scale storage. Use a plain
+                    # function so the lifetime audit observes the loader alone.
+                    stack.enter_context(patch.object(torch, "allclose", new=lambda *a, **kw: True))
                     stack.enter_context(patch.object(model_module, "allocate_ple_host_table",
                         side_effect=lambda **kw: torch.empty(kw["shape"], dtype=kw["dtype"], device="meta")))
                     stack.enter_context(patch.object(model_module, "make_ple_file_prefetcher", return_value=None))
@@ -182,6 +206,7 @@ def main():
                     stack.enter_context(torch.device("meta"))
                     model = model_module.Qwen4ExpForConditionalGeneration(conf, quant)
                     before = inventory(model)
+                    originals = storage_refs(model)
                     for module in model.modules():
                         if isinstance(module, Qwen3_5GatedDeltaNet):
                             module.finalize_fused_in_proj()
@@ -190,14 +215,25 @@ def main():
                         if method is not None and not isinstance(method, BaseKVCacheMethod):
                             method.process_weights_after_loading(module)
                     after = inventory(model)
+                    current = storage_refs(model)
+                    orphaned = [(name, size) for key, (ref, size, name) in originals.items()
+                                if key not in current and not ref.expired()]
+                    gc.collect()
+                    orphaned_after_gc = [(name, size) for key, (ref, size, name) in originals.items()
+                                         if key not in current and not ref.expired()]
                 filename = f"{variant}-prune{tag}-rank{rank}.json"
                 obj = dict(variant=variant, rank=rank, tp=4, ep=4, experts=count, experts_per_rank=count // 4,
                     mask_sha256=mask_sha, original_expert_ids_by_layer={str(i): plan["kept"][i][rank * (count // 4):(rank + 1) * (count // 4)] for i in range(48)},
-                    constructed=before, postprocessed=after)
+                    constructed=before, postprocessed=after,
+                    original_storage_retained_outside_model=orphaned,
+                    original_storage_retained_after_gc=orphaned_after_gc)
                 (args.output_dir / filename).write_text(json.dumps(obj, indent=2) + "\n")
-                summaries.append({k: v for k, v in obj.items() if k not in ("constructed", "postprocessed", "original_expert_ids_by_layer")}
+                summaries.append({k: v for k, v in obj.items() if k not in ("constructed", "postprocessed", "original_expert_ids_by_layer",
+                    "original_storage_retained_outside_model", "original_storage_retained_after_gc")}
                     | dict(file=filename, constructed_gpu_bytes=before["gpu_bytes"], final_gpu_bytes=after["gpu_bytes"],
-                        host_bytes=after["host_bytes"], categories=after["unique_bytes_by_category"]))
+                        host_bytes=after["host_bytes"], categories=after["unique_bytes_by_category"],
+                        original_storage_retained_bytes=sum(size for _, size in orphaned),
+                        original_storage_retained_after_gc_bytes=sum(size for _, size in orphaned_after_gc)))
                 print(json.dumps(summaries[-1]), flush=True)
                 del model, before, after, obj, module, method
     result = dict(classification="actual stock constructors on meta, fake TP4/EP4 L4 handles; no weights or CUDA execution",

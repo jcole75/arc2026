@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from c24_sglang_prune import MASK_SHA, load_plan
+from c24_sglang_prune import PRUNE25_SHA, load_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "arc2026-flashnext-sglang-l4-canary-20261016"
@@ -17,8 +17,8 @@ def build(mask_path=None, mask_sha256=None):
     names = ["c24_sglang_canary.py", "c24_sglang_prune.py", "c23c_flashnext_budget.py"]
     sources = {name: (ROOT / "scripts" / name).read_text() for name in names}
     if mask_path is None:
-        mask_path = ROOT / "configs/flashnext/prune12_csaky_20260928.json"
-        mask_sha256 = MASK_SHA
+        mask_path = ROOT / "configs/flashnext/prune25_arc2_capture_20261016.json"
+        mask_sha256 = PRUNE25_SHA
     elif not mask_sha256:
         raise ValueError("a replacement mask requires an independent explicit SHA256")
     plan = load_plan(mask_path, mask_sha256)
@@ -28,7 +28,7 @@ def build(mask_path=None, mask_sha256=None):
     wh_sha = (hashlib.sha256(wh_manifest.read_bytes()).hexdigest() if wh_manifest.exists()
               and json.loads(wh_manifest.read_text()).get("status") == "cpu-validated-device-unverified"
               else "PENDING_FA2_BUILD")
-    first = '''# Start the complete 80-minute clock before setup. No external code dataset.
+    first = '''# Start the complete 130-minute clock before setup. No external code dataset.
 import hashlib, json, os, pathlib, subprocess, sys, time
 STARTED = time.time()
 WORK = pathlib.Path('/kaggle/working/c24')
@@ -75,7 +75,7 @@ for name, source in SOURCES.items():
     (CODE / name).write_text(source)
 mask_file = WORK / 'prune-mask.json'
 mask_file.write_text(MASK_TEXT)
-# For a later prune25, regenerate with --mask and --mask-sha256 together.
+# A replacement mask requires --mask and --mask-sha256 together.
 # Do not invent a mask, edit the original checkpoint, or silently change precision.
 assert hashlib.sha256(MASK_TEXT.encode()).hexdigest() == PRUNE_MASK_SHA256
 os.environ.update(C24_PRUNE_MASK=str(mask_file),
@@ -87,7 +87,7 @@ watchdog = subprocess.Popen([sys.executable, runtime, '--watchdog', str(STARTED 
 telemetry_log = (WORK / 'telemetry.log').open('w')
 telemetry = subprocess.Popen([sys.executable, runtime, '--telemetry', str(STARTED + 7795)],
                             stdout=telemetry_log, stderr=subprocess.STDOUT, start_new_session=True)
-print('C24 clock started; placeholder submission saved. Hard cap 80 min including install/load.')
+print('C24 clock started; placeholder submission saved. Hard cap 130 min including install/load.')
 '''
     run = '''# Owner executes this cell on Kaggle; building this notebook starts no GPU job.
 import importlib.util
@@ -122,15 +122,16 @@ finally:
 
 **Build only. No device result is claimed.** Offline Python3.12 + CUDA13.0;
 stock SGLang 0.5.21; ABI-matched FA2; TP4+EP4; MTP0; host FP8 PLE;
-vision omitted; unit-scale FP8 e4m3 QSA KV; frozen prune12 (448 experts).
+vision omitted; unit-scale FP8 e4m3 QSA KV; frozen MASK_DESCRIPTION.
+C26 reuses expert storage for Marlin repacking and omits unused swizzled scales.
 
 Attach the prepared C24 wheelhouse and the public keithtyser RadixArk model.
 The runtime verifies hashes and rejects incompatible Python, GPU or FA2 dispatch.
 The wheelhouse is CPU-validated; the notebook itself performs device checks.
 All runtime/pruning/budget code and the complete mask are inline below.
 
-The 80-minute clock includes installation and loading (18-minute setup cap).
-The three arms offer 4/8/12 streams for 20 minutes each. Prompts use the visible
+The 130-minute clock includes installation and loading (70-minute setup cap).
+The two arms offer 4/8 streams for 20 minutes each. Prompts use the visible
 test placeholders, verified against training IDs, cycling them when needed and
 padded with their worked training examples to 59k tokens;
 they are serving traffic, not accuracy results. Generation ignores EOS to keep
@@ -145,11 +146,11 @@ traces; aggregate and five-minute rates; cancellation/teardown receipts.
 
 **Promotion requires deep per-resident-stream rate × budgeted resident streams
 ≥ approximately 300 generated tok/s AND independently verified pruned dev40
-accuracy.** Unpruned reference: 23/40, 21/40; q40 prune12 result is external.
+accuracy.** Unpruned reference: 23/40, 21/40; prune25 dev40: 22/40 (external).
 Offered streams, a short-context peak, and a projection alone are insufficient.
 """
-    if plan["count"] == 384:
-        note = note.replace("prune12 (448 experts)", "prune25 (384 experts)")
+    tag = {448: "12.5", 384: "25", 320: "37.5", 256: "50"}[plan["count"]]
+    note = note.replace("MASK_DESCRIPTION", f"prune{tag} ({plan['count']} experts)")
     metadata = dict(id="jcole75/" + SLUG, title="C24 Flash-Next SGLang L4 canary 20261016",
         code_file=SLUG + ".ipynb", language="python", kernel_type="notebook", is_private=True,
         enable_gpu=True, enable_tpu=False, enable_internet=False, machine_shape="NvidiaL4",

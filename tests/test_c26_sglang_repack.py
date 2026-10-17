@@ -163,7 +163,7 @@ def test_frozen_deeper_masks_match_ready_receipt():
 
 def test_meta_inventory_agrees_with_runtime_budget():
     import json
-    root = Path("/tmp/c26-20261016/inventory-v2")
+    root = Path("/tmp/c26-20261016/inventory-v3")
     if not (root / "summary.json").is_file():
         pytest.skip("full C26 CPU/meta audit fixture absent")
     summary = json.loads((root / "summary.json").read_text())
@@ -173,6 +173,7 @@ def test_meta_inventory_agrees_with_runtime_budget():
             continue
         budget = canary.memory_budget(case["experts"])
         assert case["final_gpu_bytes"] == budget["final_tensor_bytes"]
+        assert case["original_storage_retained_after_gc_bytes"] == 0
         n, unit, pool = budget["operational_resident_59k"], budget["stream_bytes_at_59k"], budget["cache_and_state_bytes"]
         assert n * unit <= pool < (n + 1) * unit
         assert n == {384: 8, 320: 12, 256: 17}[case["experts"]]

@@ -248,7 +248,7 @@ def test_worker_prepares_real_stock_sources_and_checkpoint_without_gpu(cfg, tmp_
         os.environ.clear()
         os.environ.update(original_env)
     assert len(calls) == 1 and calls[0][0][-1] == '--probe'
-    assert json.loads((work / 'checkpoint-view/config.json').read_text())['text_config']['num_experts'] == 448
+    assert json.loads((work / 'checkpoint-view/config.json').read_text())['text_config']['num_experts'] == 384
     assert (work / 'checkpoint-view/tiny.safetensors').is_symlink()
     assert json.loads((work / 'checkpoint-receipt.json').read_text())['generation_config'] == generation
     assert (source / 'config.json').read_bytes() == base_config.read_bytes()

@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from c24_sglang_prune import MASK_SHA, load_plan
+from c24_sglang_prune import PRUNE25_SHA, load_plan
 from c25_flashnext_runtime import validate_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,7 +108,7 @@ def settings_source(cfg):
              "# Rate 0 means unmeasured: retain full caps. Enter C24's per-resident-stream rate after validation.\n",
              "SETTINGS = {\n"]
     lines += [f"    {key!r}: {cfg[key]!r},\n" for key in keys]
-    lines += ["    # Frozen Csaky JSON, embedded verbatim; replacing it requires its independent SHA256.\n",
+    lines += ["    # Frozen mask JSON, embedded verbatim; replacing it requires its independent SHA256.\n",
               "    'prune_mask': (\n"]
     lines += [f"        {line!r}\n" for line in cfg["prune_mask"].splitlines(keepends=True)]
     return "".join(lines) + "    ),\n}\nMETA = SETTINGS\n"
@@ -147,9 +147,9 @@ def build(options, api):
             raise ValueError(f"reference NVARC cells disagree at {i}")
     nb = copy.deepcopy(tonight)
     old_settings = api.literal(nb, "SETTINGS")
-    mask_path = Path(options.prune_mask) if options.prune_mask else ROOT / "configs/flashnext/prune12_csaky_20260928.json"
-    mask_sha = options.prune_mask_sha256 if options.prune_mask else MASK_SHA
-    load_plan(mask_path, mask_sha)
+    mask_path = Path(options.prune_mask) if options.prune_mask else ROOT / "configs/flashnext/prune25_arc2_capture_20261016.json"
+    mask_sha = options.prune_mask_sha256 if options.prune_mask else PRUNE25_SHA
+    plan = load_plan(mask_path, mask_sha)
     # Retain only knobs consumed by the unchanged NVARC handoff/direct policy.
     keep = ("hidden_max_seconds", "visible_max_seconds", "hidden_archive_reserve_seconds",
             "visible_archive_reserve_seconds", "kgmon_target_fraction", "direct_visible_max_tokens",
@@ -161,7 +161,7 @@ def build(options, api):
         wheel_dataset=WHEELHOUSE, model_source=MODEL, wheel_manifest_sha256=WHEEL_MANIFEST_SHA,
         llm_streams=options.llm_streams, prune_mask=mask_path.read_text(), prune_mask_sha256=mask_sha,
         max_context=options.max_context, batched_tokens=options.sglang_batched_tokens, kv_dtype=options.kv_dtype,
-        server_startup_seconds=1800, mem_fraction_static=.97, token_stall_minutes=10,
+        server_startup_seconds=4200, mem_fraction_static=.97, token_stall_minutes=10,
         gpu_release_timeout_seconds=60, gpu_max_used_mib_before_launch=512, poll_seconds=5,
         direct_max_tokens=102400, direct_attempts=1, direct_reasoning_effort="xhigh",
         direct_chain_tests=True, direct_second_guess=True, direct_slot_policy="direct_first",
@@ -174,7 +174,8 @@ Build-only C25 candidate. NVARC runs first with the unchanged 38.61 cells and
 time caps, then releases all four GPUs before the isolated SGLang environment.
 SETTINGS controls streams, prune mask, context, prefill cap, KV dtype and token
 stall watchdog. All custom source is inline; attached assets are dependencies
-and weights. Stock SGLang 0.5.21 + C24 load-time prune12/FA2 observations,
+and weights. Stock SGLang 0.5.21 + frozen prune25 / FA2 observations,
+C26 in-place expert Marlin repack and unused swizzled-scale omission;
 TP4+EP4, MTP0, native host FP8 PLE, vision off, qwen3 reasoning parser.
 
 Hidden: xhigh, ARC Prize prompt, 102400 first-turn cap, one attempt, chain-tests
@@ -188,9 +189,9 @@ An early complete fallback precedes both models. One server restart is allowed
 on death or native decode-token stall; completed answers and pending second
 guesses resume from an atomic checkpoint. Global clocks include all setup.
 
-The 19:05 CDT C24 canary determines final stream/rate settings. Long-context
+The C26 canary determines final stream/rate settings. Long-context
 GPU fit, live acceptance and speed remain unverified in this CPU-only build.
-""")
+""".replace("frozen prune25", f"frozen prune{(512-plan['count'])/512*100:g}"))
     api.set_source(nb["cells"][6], "## Flash-Next / stock SGLang settings\n")
     api.set_source(nb["cells"][33], "## Sequential four-L4 inference and cumulative publication\n")
     header = api.source(nb["cells"][25]).split("\n", 1)[0]
