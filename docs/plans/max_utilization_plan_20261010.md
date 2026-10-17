@@ -714,3 +714,9 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   pruned → KV pool 2.07M vs 1.01M tokens, accept length 2.55 vs 2.67, decode −5%, 39 levels (harm on ARC-3); their own
   ARC-3 routing mask (held-out routed mass on pruned experts 2.1% mean, 5.7% worst layer) → 20 levels vs control 18.9.
   Masks are task-family specific: use ARC-2 routing captures for ARC-2 (ours are), never cross-task masks.
+- 11:50 CT: user asks for a quick Dory1.0-4B test (NVIDIA looped 4B, 10-16; NVIDIA has used ARC data in recent models).
+  No transformers support; vLLM PR #60149 open; overlaid onto the 0.30.0 image (scripts/dory_overlay/, 4 transformers-5.17
+  fixes) and CPU-verified. Model downloaded to the GH200 (7.95 GB). Queued q55c: zero-shot dev40 at loops 4 then 2
+  (32k cap, 16 streams, ~2.5 h) after q55b (BF16 + C1f path test, started 11:45 when ARC-3 released early).
+- ARC-3 (11:43): their prune arms — prune25-arc3 20 levels, prune12-csaky 20, our prune25 14 (harm); own mask lossless
+  when physically pruned (47 demo levels, accept 2.69, decode 749 tok/s, KV 2.07M). GPU free for ARC-2 for the rest of today.
