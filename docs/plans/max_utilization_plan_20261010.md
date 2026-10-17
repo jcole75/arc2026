@@ -744,3 +744,14 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - 15:20 CT: **MTP-6 is impossible for Flash-Next in stock SGLang**: QSA requires speculative draft tokens ≤ the compress
   ratio (4) → max 3 steps (v8 failed at load with that NotImplementedError). C27 closed: the Flash-Next L4 ceiling is
   ~330 tok/s (prune50 + MTP-3), ~300 at prune37.5, 150–250 at prune25. No more Flash-Next Kaggle pushes.
+
+### 2026-10-17 17:10 CT — **10-17 entry = 39.31 (best)**; LoRA damage is the bf16→NVFP4 transfer; Dory failed at serve
+- `arc2-n16-auto-nvarclong-v030` (n16 auto KV, host tier, smallest-first, chain, follow-up, slot fix, NVARC 1200 s/4
+  perms) = **39.31**. Grid so far: n16 fast 37.08 → n16 long 39.31; n24 fast 28.61 → n24 long 34.86; n32 long (old
+  harness) 36.94/38.61 → n32 long + chain + slot fix submits tonight (10-18).
+- q55b path test, 86 half-panel outputs, same BF16 server: **BF16 + C1f adapter 40 vs BF16 base 39** (both 26; 14/13
+  exclusive); NVFP4 base arm (e) on the same outputs 41; NVFP4 + C1f was 31 vs 44. The adapter is neutral on the base it
+  was trained on and loses ~13 only when applied to the NVFP4 base. Adapter arm used fewer tokens (median 46.8k vs
+  52.7k). Next: the same adapter on the official FP8 checkpoint (downloaded, 29 GB) — if neutral there, fine-tunes can
+  ship on FP8 serving (SGLang FP8 27B ran 402 tok/s on L4, C21).
+- Dory q55c failed at serve for both loop settings: vLLM API server KeyError 'rope_type' (config overlay; diagnosing).
