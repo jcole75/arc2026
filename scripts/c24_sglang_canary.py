@@ -899,7 +899,7 @@ def server_command(view, admission):
             "--linear-attn-backend", "triton", "--linear-attn-prefill-backend", "triton",
             "--linear-attn-decode-backend", "triton", "--linear-attn-verify-backend", "triton",
             "--moe-runner-backend", "marlin", "--moe-a2a-backend", "none",
-            "--mem-fraction-static", "0.97", "--page-size", "64", "--disable-radix-cache",
+            "--mem-fraction-static", "0.90", "--page-size", "64", "--disable-radix-cache",
             "--context-length", str(CONTEXT), "--max-running-requests", str(admission), "--max-mamba-cache-size", str(admission),
             "--chunked-prefill-size", "2048", "--max-prefill-tokens", "2048",
             "--cuda-graph-max-bs-decode", str(admission), "--startup-weight-load-mode", "serial",
