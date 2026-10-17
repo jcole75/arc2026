@@ -956,7 +956,7 @@ def serve(started, mtp_steps=0):
         if sha(visible) != os.environ["C24_VISIBLE_SHA256"]:
             raise ValueError("visible placeholder file changed")
         challenges = json.loads(visible.read_text())
-        prompts, prompt_receipts = make_prompts(tok, challenges)
+        prompts, prompt_receipts = make_prompts(tok, challenges, streams=16)  # 10-17: arms go up to 16 offered
         save(WORK / "prompts.json", prompt_receipts)
         arms = (4, 6) if mtp_steps else (4, 8)
         if admission > 8:  # 10-17: deeper pruning admits more streams; measure half and full admission (cap 16)

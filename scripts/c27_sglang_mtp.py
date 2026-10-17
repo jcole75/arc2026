@@ -88,7 +88,7 @@ def memory_budget(experts, total_bytes=23659151360, mem_fraction=.90,
     runtime = math.ceil((runtime_reserve_gib + mtp_workspace_gib) * 2**30)
     pool = max(0, allocation - weights - DRAFT_WEIGHT_BYTES - runtime - EXTRA_VERIFY_STATE)
     unit = 59008 * SLOPE + STATE_BYTES
-    admission = min(6, pool // (unit + 64 * SLOPE))
+    admission = min(16, pool // (unit + 64 * SLOPE))  # 10-17: deep pruning admits more; arms scale with admission
     # Charge state for every configured slot even if some are queued, plus
     # one page per slot for speculative/rounding slack in the growing cache.
     tokens = max(0, (pool - admission * (STATE_BYTES + 64 * SLOPE)) // SLOPE // 64 * 64)
