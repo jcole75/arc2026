@@ -162,7 +162,7 @@ def observe_draft(model):
     experts = model.model.layers[0].mlp.experts
     scheme = experts.scheme
     n_exp = model.config.num_experts
-    assert n_exp in (384, 448, 512) and get_parallel().tp_size == 4
+    assert n_exp in (256, 320, 384, 448, 512) and get_parallel().tp_size == 4  # 10-17: prune50/375 drafts
     assert get_parallel().moe_ep_size == 4
     assert type(scheme).__name__ == "CompressedTensorsWNA16MoE"
     assert scheme.num_bits == 4 and scheme.group_size == 32
