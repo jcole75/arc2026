@@ -737,3 +737,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   path; R=12+host tier vs R=10: +6.6% tokens, −12% per-stream decode, neutral levels; it rescues evicted prefixes
   (agent turns that pause), does not add resident decode slots. Our ARC-2 workload has no pauses → not a lever on L4.
   MTP-6 + prune375 canary (C27 v5) pushed 12:23 CT as the last Flash-Next speed datapoint.
+- 14:45 CT: C27 v6 ran **prune37.5 + MTP-3** (builder hardcoded '--mtp-steps 3'; fixed), no CPU token cap: pool 611,392
+  tokens, 9 slots. 4 offered → 254/174/214 tok/s (per-stream 47–63); 9 offered → 6–7.7 resident, 288/179/236, kv 0.97;
+  accept length 3.5 / 3.3. Consistent with the residency ceiling (~300 at 37.5% pruning). v7 = real MTP-6 pushed 14:42.
+  10-18 canary GO 12:41 (auto-submit 19:05). q55b adapter arm 85/86; base arm next; Dory after (~15:30).
