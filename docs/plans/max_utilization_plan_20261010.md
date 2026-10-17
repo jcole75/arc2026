@@ -643,3 +643,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - 10-17 UTC-day entry: built notebooks/arc2026-n16-auto-nvarclong-nvslot2-v030-20261017.ipynb (37.08 serving: n16,
   auto KV, no pin, tier 32, smallest-first + NVARC 1200 s/4 perms; only the NVARC cell differs from 37.08). Unit
   arc2-n16nvlong-canary waits for a free Kaggle session (ARC-3 4x25 + our v9 hold both), canaries, then submits.
+- 00:25 CT: **v9 (prune25 + C26 fix) loads and repacks on 4×L4**: constructed/loaded/repacked 15.40 GiB allocated per
+  rank (= budget), load 520 s, "avail mem 6.04 GB" after weights. SGLang then allocated an FP8 KV pool of **818,112
+  tokens** (K 2.34 + V 2.34 GB per rank; ~13 resident 59k streams) at mem-fraction 0.97, leaving 0.65 GB, and the
+  CUDA-graph / inductor benchmarking step OOMed. v10: mem-fraction-static 0.90 (≈600k-token pool, ~10 streams, ~2 GB
+  headroom); queued behind the 10-17 submission canary. C25 builder must get the same 0.90 setting.
