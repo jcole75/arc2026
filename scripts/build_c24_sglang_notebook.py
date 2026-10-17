@@ -164,7 +164,7 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
         first = first.replace("WORK = pathlib.Path('/kaggle/working/c24')",
                               "WORK = pathlib.Path('/kaggle/working/c27')", 1)
         first = first.replace("130-minute", "150-minute").replace("Hard cap 130 min", "Hard cap 150 min")
-        run = run.replace("'--started', str(STARTED)]", "'--started', str(STARTED), '--mtp-steps', '3']")
+        run = run.replace("'--started', str(STARTED)]", "'--started', str(STARTED), '--mtp-steps', %r]" % str(mtp_steps))
         run = run.replace("inspect c24/ artifacts", "inspect c27/ artifacts")
         note = f"""# C27 · Flash-Next / stock SGLang MTP3 / four L4s
 
