@@ -1,0 +1,24 @@
+{
+  "id": "jcole75/arc2026-flashnext-sglang-mtp-l4-canary-20261017",
+  "title": "arc2026-flashnext-sglang-mtp-l4-canary-20261017",
+  "code_file": "arc2026-flashnext-sglang-mtp-l4-canary-20261017.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "machine_shape": "NvidiaL4",
+  "dataset_sources": [
+    "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
+  ],
+  "model_sources": [
+    "keithtyser/qwen3-8-flash-next-nvfp4/PyTorch/radixark-modelopt-fp4/1",
+    "dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1"
+  ],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ],
+  "kernel_sources": [],
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
+}
