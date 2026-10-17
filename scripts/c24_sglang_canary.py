@@ -308,6 +308,21 @@ def prepare_environment(started):
     run_cmd([sys.executable, "-m", "pip", "--python", py, "install", "--no-index", "--no-deps", "--force-reinstall", str(fa2[0])],
             deadline, WORK / "install.log")
     run_cmd([sys.executable, "-m", "pip", "--python", py, "check"], deadline, WORK / "install.log")
+    # 10-16: SGLang JIT kernels link with -lcudart etc.; pip CUDA wheels ship only versioned sonames
+    # (libcudart.so.13), so add the unversioned dev symlinks next to them.
+    links = []
+    for lib_dir in envdir.glob("lib/python3*/site-packages/nvidia/**/lib"):
+        if not lib_dir.is_dir():
+            continue
+        lib64 = lib_dir.parent / "lib64"  # the JIT links with -L<pkg>/lib64
+        lib64.mkdir(exist_ok=True)
+        for so in sorted(lib_dir.glob("lib*.so.*")):
+            stem = so.name.split(".so.")[0] + ".so"
+            for plain, target in ((lib_dir / stem, so.name), (lib64 / stem, str(so.resolve()))):
+                if not plain.exists() and not plain.is_symlink():
+                    plain.symlink_to(target)
+                    links.append(str(plain))
+    save(WORK / "dev-symlinks.json", dict(links=links))
     return py
 
 
