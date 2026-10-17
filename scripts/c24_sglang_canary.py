@@ -295,7 +295,7 @@ def prepare_environment(started):
          libc=platform.libc_ver(), machine=platform.machine(), gxx=shutil.which("g++"),
          free_work_bytes=shutil.disk_usage(WORK).free))
     wh = wheelhouse("/kaggle/input")
-    envdir = WORK / "env"
+    envdir = Path("/tmp/c24-env")  # 10-16: keep the ~9 GB venv out of /kaggle/working (output paging/rate limits)
     run_cmd([sys.executable, "-m", "venv", "--without-pip", str(envdir)], deadline, WORK / "install.log")  # Kaggle: ensurepip fails in venvs
     py = str(envdir / "bin/python")
     run_cmd([sys.executable, "-m", "pip", "--python", py, "install", "--no-index", "--no-deps", "--require-hashes",
@@ -387,12 +387,12 @@ def environment():
                CUDA_HOME=str(nv), CUDA_PATH=str(nv), TORCH_CUDA_ARCH_LIST="8.9",
                PATH=str(Path(sys.executable).parent) + ":" + str(nv / "bin") + ":" + env.get("PATH", ""),
                LD_LIBRARY_PATH=":".join(libs + [str(site_root / "torch/lib"), env.get("LD_LIBRARY_PATH", "")]),
-               HF_HOME=str(WORK / "cache/hf"), HF_HUB_CACHE=str(WORK / "cache/hf/hub"),
-               HF_DATASETS_CACHE=str(WORK / "cache/datasets"), TRANSFORMERS_CACHE=str(WORK / "cache/transformers"),
-               TORCH_HOME=str(WORK / "cache/torch"), WANDB_DIR=str(WORK / "cache/wandb"),
-               KAGGLEHUB_CACHE=str(WORK / "cache/kagglehub"),
-               SGLANG_CACHE_DIR=str(WORK / "cache/sglang"), TRITON_CACHE_DIR=str(WORK / "cache/triton"),
-               CUDA_CACHE_PATH=str(WORK / "cache/cuda"), PYTHONPATH=str(Path(__file__).parent),
+               HF_HOME=str(Path("/tmp/c24-cache") / "hf"), HF_HUB_CACHE=str(Path("/tmp/c24-cache") / "hf/hub"),
+               HF_DATASETS_CACHE=str(Path("/tmp/c24-cache") / "datasets"), TRANSFORMERS_CACHE=str(Path("/tmp/c24-cache") / "transformers"),
+               TORCH_HOME=str(Path("/tmp/c24-cache") / "torch"), WANDB_DIR=str(Path("/tmp/c24-cache") / "wandb"),
+               KAGGLEHUB_CACHE=str(Path("/tmp/c24-cache") / "kagglehub"),
+               SGLANG_CACHE_DIR=str(Path("/tmp/c24-cache") / "sglang"), TRITON_CACHE_DIR=str(Path("/tmp/c24-cache") / "triton"),
+               CUDA_CACHE_PATH=str(Path("/tmp/c24-cache") / "cuda"), PYTHONPATH=str(Path(__file__).parent),
                OMP_NUM_THREADS="2", TOKENIZERS_PARALLELISM="false", SGLANG_ENABLE_JIT_DEEPGEMM="0")
     return env
 

@@ -101,7 +101,7 @@ try:
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
         status = proc.wait(timeout=max(1, STARTED + 4795 - time.time()))
     print((WORK / 'controller.log').read_text()[-6000:])
-    for name in ('summary.json', 'failure.json', 'teardown.json', 'timeout.json'):
+    for name in ('summary.json', 'failure.json', 'teardown.json', 'timeout.json', 'runtime.log', 'install.log'):
         p = WORK / name
         if p.exists():
             print(name, p.read_text()[-12000:])
