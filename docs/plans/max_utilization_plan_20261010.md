@@ -733,3 +733,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - 10-18 entry (user option 1): n32 auto KV no tier (the 36.94/38.61 serving) + long NVARC + chain + follow-up + slot
   fix; notebooks/arc2026-n32-auto-nvarclong-chain-nvslot2-v030-20261017.ipynb; canary pushed 12:14 CT, unit
   arc2-n32nvlong-canary submits at 19:05 CT on GO.
+- 12:40 CT ARC-3 on HiCache (Pennyroyal/SM120, `--enable-hierarchical-cache --hicache-size 32`): runs on the hybrid
+  path; R=12+host tier vs R=10: +6.6% tokens, −12% per-stream decode, neutral levels; it rescues evicted prefixes
+  (agent turns that pause), does not add resident decode slots. Our ARC-2 workload has no pauses → not a lever on L4.
+  MTP-6 + prune375 canary (C27 v5) pushed 12:23 CT as the last Flash-Next speed datapoint.
