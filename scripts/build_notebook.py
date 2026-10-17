@@ -80,6 +80,9 @@ class Options:
     follow_up: str = "second_guess"
     nvarc_seconds_per_key: int = 1200
     nvarc_train_permute: int = 4  # TRAIN_AUG_PERMUTE_N: 8 geometry variants x N color permutations per task
+    nvarc_inference_permute: int = 1  # INFERENCE_AUG_PERMUTE_N: prompts per test item = 8 x N
+    nvarc_rescore_permute: int = 1  # RESCORE_AUG_PERMUTE_N: rescoring prompts per candidate = 8 x N
+    nvarc_dfs_timeout: float = 540.0  # DFS_HARD_TIMEOUT_SECONDS: per-group inference hard cap
     preload_weights: bool = False
     batched_tokens: int = 8192
     slot2: str = "nvarc_first"
@@ -504,6 +507,20 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         primary_text = _replace_once(primary_text, "TRAIN_AUG_PERMUTE_N = 4",
                                      f"TRAIN_AUG_PERMUTE_N = {options.nvarc_train_permute}  # notebook builder: 8 x {options.nvarc_train_permute} = {8 * options.nvarc_train_permute} training items per task")
         run_id += f"_aug{8 * options.nvarc_train_permute}"
+    if options.nvarc_inference_permute != 1 and not options.no_nvarc:
+        primary_text = _replace_once(primary_text, "INFERENCE_AUG_PERMUTE_N = 1",
+                                     f"INFERENCE_AUG_PERMUTE_N = {options.nvarc_inference_permute}  # notebook builder: 8 x {options.nvarc_inference_permute} = {8 * options.nvarc_inference_permute} prompts per test item")
+        run_id += f"_inf{8 * options.nvarc_inference_permute}"
+    if options.nvarc_rescore_permute != 1 and not options.no_nvarc:
+        primary_text = _replace_once(primary_text, "RESCORE_AUG_PERMUTE_N = 1",
+                                     f"RESCORE_AUG_PERMUTE_N = {options.nvarc_rescore_permute}  # notebook builder: 8 x {options.nvarc_rescore_permute} = {8 * options.nvarc_rescore_permute} rescoring prompts")
+        run_id += f"_res{8 * options.nvarc_rescore_permute}"
+    if options.nvarc_dfs_timeout != 540.0 and not options.no_nvarc:
+        # the DFS cap lives in arc_solver.py, not settings.py
+        solver_cell = _one_cell(notebook, lambda s: s.startswith("%%writefile arc_solver.py\n"))
+        set_source(solver_cell, _replace_once(source(solver_cell), "DFS_HARD_TIMEOUT_SECONDS = 540.0",
+                   f"DFS_HARD_TIMEOUT_SECONDS = {options.nvarc_dfs_timeout}  # notebook builder: inference hard cap"))
+        run_id += f"_dfs{int(options.nvarc_dfs_timeout)}"
     set_source(primary_cell, primary_text)
     if options.tier:
         size = str(int(options.tier)) if options.tier == int(options.tier) else str(options.tier)
@@ -611,6 +628,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="prefer NVARC's top answer in slot 2 (default), or reproduce the historical follow-up priority")
     parser.add_argument("--nvarc-seconds-per-key", type=int, default=1200,
                         help="caps below 1200 also use the historic fast pass: 1 training permutation, 8 augmentations")
+    parser.add_argument("--nvarc-inference-permute", type=int, default=1,
+                        help="INFERENCE_AUG_PERMUTE_N (prompts per test item = 8 x N; 1 = 8, the 39.31 entry)")
+    parser.add_argument("--nvarc-rescore-permute", type=int, default=1,
+                        help="RESCORE_AUG_PERMUTE_N (rescoring prompts per candidate = 8 x N; 1 = 8)")
+    parser.add_argument("--nvarc-dfs-timeout", type=float, default=540.0,
+                        help="DFS_HARD_TIMEOUT_SECONDS per inference group (540 in the 39.31 entry)")
     parser.add_argument("--nvarc-train-permute", type=int, default=4,
                         help="TRAIN_AUG_PERMUTE_N for hidden runs (training items per task = 8 x N; 4 = 32, the 39.31 entry; public recipe used 16 = 128)")
     parser.add_argument("--preload-weights", action="store_true")
