@@ -659,3 +659,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - C24 v11 (no prefill graphs): weights loaded cold at up to 120 s/shard (63+ min) and hit the 70-min cap — load time
   depends on whether Kaggle's model mount is warm (9 min before). v12 pushed 03:05: 16-way parallel prefetch of all
   safetensors shards during the pip install, 100-min load cap, 150-min total.
+- 03:37 CT: **v12 = first Flash-Next server up on Kaggle 4×L4** (prune25, stock SGLang 0.5.21, FP8 KV, MTP0):
+  prefetch cut the load to 1030 s (setup 1335 s); smoke generated coherent text ("<think> The user asks me to");
+  four-rank prune receipts OK. The 4-stream arm then crashed in our metrics parser (SGLang exports
+  num_retracted_requests_total only after the first retraction). v13 pushed: tolerate late-appearing series (tokens
+  metric still required).
