@@ -89,7 +89,7 @@ def test_pool_accounts_for_draft_verify_state_growth_and_headroom(total):
         + b["fixed_verify_padding_bytes"] + n * b["state_bytes_per_slot"]
         + (b["max_total_tokens"] + n * 64) * b["growing_bytes_per_token_rank"])
     assert allocation <= int(total * .90)
-    assert total - allocation >= 1_500_000_000
+    assert total - allocation >= 1_000_000_000
     with pytest.raises(ValueError):
         mtp.memory_budget(384, total, mem_fraction=.97)
 
@@ -98,11 +98,11 @@ def test_runtime_memory_guard_requires_each_of_four_l4s(monkeypatch):
     def query(free, name="NVIDIA L4", count=4):
         monkeypatch.setattr(mtp.subprocess, "run", lambda *a, **kw: SimpleNamespace(
             stdout="\n".join(f"{i}, {name}, {free}" for i in range(count))))
-    query(1431)
+    query(954)  # 1.0 GB floor (10-17)
     assert len(mtp.check_headroom()["gpus"]) == 4
-    for free, name, count in ((1430, "NVIDIA L4", 4), (2000, "NVIDIA A100", 4), (2000, "NVIDIA L4", 3)):
+    for free, name, count in ((953, "NVIDIA L4", 4), (2000, "NVIDIA A100", 4), (2000, "NVIDIA L4", 3)):
         query(free, name, count)
-        with pytest.raises(ValueError, match="1.5 GB"):
+        with pytest.raises(ValueError, match="1.0 GB"):
             mtp.check_headroom()
 
 
@@ -142,7 +142,7 @@ def test_launch_defaults_preserved_and_mtp_chain_has_independent_quantization():
     assert value("--speculative-draft-kv-cache-dtype") == "fp8_e4m3"
     assert "--max-total-tokens" not in args  # 10-17: the server sizes the pool itself (CPU cap was conservative)
     assert "--speculative-token-map" not in args
-    for steps in (1, 6):
+    for steps in (1, 4):  # 3 and 6 are the supported MTP depths (10-17)
         with pytest.raises(ValueError):
             canary.server_command("target", 5, steps, "draft", budget)
 

@@ -125,7 +125,7 @@ def check_headroom():
         rows.append(dict(index=int(idx), name=name, free_bytes=int(free) * 2**20))
     if (len(rows) != 4 or {r["index"] for r in rows} != set(range(4))
             or any("L4" not in r["name"] or r["free_bytes"] < MIN_FREE_BYTES for r in rows)):
-        raise ValueError(f"C27 requires >=1.5 GB free on each L4 after pool/graphs: {rows}")
+        raise ValueError(f"C27 requires >={MIN_FREE_BYTES / 1e9:.1f} GB free on each L4 after pool/graphs: {rows}")
     return dict(required_free_bytes=MIN_FREE_BYTES, gpus=rows)
 
 
