@@ -306,9 +306,14 @@ def parse_metrics(raw):
                  retractions="num_retracted_requests_total", kv_usage="full_token_usage",
                  bottleneck_usage="token_usage", kv_used="kv_used_tokens", kv_free="kv_available_tokens",
                  mamba_used="mamba_used_tokens", decode_sum_seq_lens="decode_sum_seq_lens")
-    out = {}
+    out, missing = {}, []
     for key, suffix in names.items():
         rows = series.get("sglang:" + suffix, [])
+        if not rows and suffix != "realtime_tokens_total":
+            # 10-17: SGLang only exports some series (e.g. num_retracted_requests_total) after the first event.
+            missing.append(suffix)
+            out[key] = 0.0
+            continue
         if len(rows) != 1:
             raise ValueError(f"need one DP1 native series for {suffix}, got {rows}")
         out[key] = rows[0][1]
