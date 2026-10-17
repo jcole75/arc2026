@@ -720,3 +720,16 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   (32k cap, 16 streams, ~2.5 h) after q55b (BF16 + C1f path test, started 11:45 when ARC-3 released early).
 - ARC-3 (11:43): their prune arms — prune25-arc3 20 levels, prune12-csaky 20, our prune25 14 (harm); own mask lossless
   when physically pruned (47 demo levels, accept 2.69, decode 749 tok/s, KV 2.07M). GPU free for ARC-2 for the rest of today.
+
+### 2026-10-17 12:20 CT — C27 v4 (prune50 + top-10 + MTP-3): peak ~330 tok/s at 8 resident → Flash-Next on L4 closed
+- 6 offered: 6 resident, windows 298/245/178 tok/s (per-stream 50→31 as context grows); accept length 3.67 (89%).
+- 13 offered: KV pool 771,648 tokens → 8 resident at ~78k ctx (kv 0.99): **333/327 tok/s** in the steady windows
+  (41.6/stream), then 174 when a 9th stream thrashed the pool; accept length 3.59 (86.5%).
+- So the L4 ceiling for pruned Flash-Next with MTP is ~330 tok/s (pool-bound: 6.9 KB/token/rank FP8 KV × ~78k
+  contexts), reached only at 50% pruning, where accuracy collapses (12/40). At accuracy-viable pruning (25%/37.5%) the
+  pool with the draft is 299k–~450k tokens → 3–5 resident → ≤250 tok/s. The 27B does 360–490 at ~equal per-attempt
+  accuracy to pruned Flash-Next. **Verdict: no Flash-Next Kaggle submission; the user's prune-and-retrain idea cannot
+  beat the KV residency bound on L4.** Flash-Next stays a GH200 tool (teacher/distillation data, accuracy 83/76 vs 64).
+- 10-18 entry (user option 1): n32 auto KV no tier (the 36.94/38.61 serving) + long NVARC + chain + follow-up + slot
+  fix; notebooks/arc2026-n32-auto-nvarclong-chain-nvslot2-v030-20261017.ipynb; canary pushed 12:14 CT, unit
+  arc2-n32nvlong-canary submits at 19:05 CT on GO.
