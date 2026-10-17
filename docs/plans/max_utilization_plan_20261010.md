@@ -607,3 +607,12 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   q52 prune12 full eval120 running since 16:00 CT.
 - User (≈18:25): use the remaining weekly Kaggle GPU hours before the 19:00 reset → C24 SGLang L4 speed canary pushed
   18:31 CT (unit c24-canary2; time gate removed). Codex C25 (NVARC-38.61 + Flash-Next SGLang submission notebook) running.
+- 18:31–20:06 CT C24 Kaggle canary iterations (quota after the 19:00 reset):
+  v1 competition path (/kaggle/input/competitions/...) → fixed; v2 `python -m venv` ensurepip fails on Kaggle → venv
+  --without-pip + system `pip --python`; v3 install OK (~15 min), device floor wrong units (torch reports 23659151360 B =
+  22563 MiB per L4) → floor 22000 MiB; v4 FA2 probe OK (QSA resolves to flash_attn_interface, max err 1e-3), checkpoint
+  view + prune plan OK, then `--serve` exited 1 at 1083 s — runtime.log unreadable because the 9 GB venv inside
+  /kaggle/working made the output listing paginate into a 429. v5 (20:06): venv/caches under /tmp, notebook prints
+  runtime/install logs on failure. Budget file: prune12 → 4 resident 59k streams, desk traffic ceiling ~240 tok/s
+  (MTP0) — prune25 (9–11 streams) is the config that could reach ~300.
+  C25 notebook already has the competitions path and pip --python fix; still needs the device-floor and /tmp fixes.
