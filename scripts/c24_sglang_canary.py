@@ -1029,7 +1029,7 @@ def main():
     p.add_argument("--serve", action="store_true")
     p.add_argument("--probe", action="store_true")
     p.add_argument("--telemetry", type=float)
-    p.add_argument("--mtp-steps", type=int, choices=(0, 3), default=0)
+    p.add_argument("--mtp-steps", type=int, choices=(0, 3, 6), default=0)
     args = p.parse_args()
     os.environ["TZ"] = "America/Chicago"
     time.tzset()
