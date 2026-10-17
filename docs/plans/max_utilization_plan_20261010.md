@@ -710,3 +710,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - Projection: residency × ~55–65 tok/s. prune50 budget ≈ 17 resident MTP0 → ~10–12 with MTP → **550–750 tok/s** if the
   accuracy could be recovered (user's prune-50%-then-retrain idea; distill from unpruned); prune37.5 (19/40 dev40) → ~8–9
   resident × 60 ≈ 500. Next canaries: prune50 + top-10 + MTP-3 at 8/12/16 (fix prompt pool ≥16), then prune37.5 + MTP-3.
+- 10:55 CT ARC-3 datapoints (RTX PRO 6000, Pennyroyal, Intel W4A16, unpruned drafter): our ARC-2 prune25 mask physically
+  pruned → KV pool 2.07M vs 1.01M tokens, accept length 2.55 vs 2.67, decode −5%, 39 levels (harm on ARC-3); their own
+  ARC-3 routing mask (held-out routed mass on pruned experts 2.1% mean, 5.7% worst layer) → 20 levels vs control 18.9.
+  Masks are task-family specific: use ARC-2 routing captures for ARC-2 (ours are), never cross-task masks.
