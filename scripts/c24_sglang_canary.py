@@ -888,7 +888,8 @@ def serve(started, mtp_steps=0):
     if len(bases) != 1:
         raise ValueError("attach exactly one frozen keithtyser RadixArk base")
     view = WORK / "checkpoint-view"
-    save(WORK / "checkpoint-receipt.json", checkpoint_view(bases[0], view, plan))
+    topk = int(env.get("C24_TOPK", "10"))
+    save(WORK / "checkpoint-receipt.json", checkpoint_view(bases[0], view, plan, topk))
     probe = json.loads((WORK / "device-probe.json").read_text())
     draft_view = None
     budget_fn = memory_budget
@@ -957,7 +958,10 @@ def serve(started, mtp_steps=0):
         challenges = json.loads(visible.read_text())
         prompts, prompt_receipts = make_prompts(tok, challenges)
         save(WORK / "prompts.json", prompt_receipts)
-        for offered in ((4, 6) if mtp_steps else (4, 8)):
+        arms = (4, 6) if mtp_steps else (4, 8)
+        if admission > 8:  # 10-17: deeper pruning admits more streams; measure half and full admission (cap 16)
+            arms = (max(4, min(admission, 16) // 2), min(admission, 16))
+        for offered in arms:
             if started + TOTAL_SECONDS - time.time() < PHASE_SECONDS + 40:
                 raise TimeoutError("not enough total budget for a complete 20-minute arm")
             event("phase_start", offered=offered, seconds=PHASE_SECONDS, operational_resident_59k=resident)

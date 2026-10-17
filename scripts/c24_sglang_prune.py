@@ -108,7 +108,8 @@ def patch_model(source):
     return result
 
 
-def checkpoint_view(base, out, plan):
+def checkpoint_view(base, out, plan, topk=10):
+    """10-17: topk < 10 routes fewer experts per token (speed-ceiling test); the base config must still say 10."""
     base, out = Path(base), Path(out)
     if digest(base / "config.json") != CONFIG_SHA:
         raise ValueError("wrong RadixArk checkpoint config")
@@ -126,6 +127,9 @@ def checkpoint_view(base, out, plan):
         raise ValueError("FP8 PLE metadata required before pinned-host allocation")
     cfg["language_model_only"] = True
     text["num_experts"] = plan["count"]
+    if not 1 <= int(topk) <= 10:
+        raise ValueError("top-k must be between 1 and 10")
+    text["num_experts_per_tok"] = int(topk)
     out.mkdir(parents=True, exist_ok=False)
     for f in base.rglob("*"):
         if not f.is_file() or f.name == "config.json":
@@ -135,7 +139,7 @@ def checkpoint_view(base, out, plan):
         dest.symlink_to(f.resolve())
     (out / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
     receipt = dict(base_config_sha256=CONFIG_SHA, view_config_sha256=digest(out / "config.json"),
-                   original_experts=512, retained_experts=plan["count"], mask_sha256=plan["sha256"],
+                   original_experts=512, retained_experts=plan["count"], mask_sha256=plan["sha256"], topk=int(topk),
                    indexed_shards=len(files), mtp_steps=0, language_model_only=True,
                    host_ple_dtype="float8_e4m3fn", stock_model_sha256=MODEL_SHA)
     (out / "c24-load-plan.json").write_text(json.dumps(receipt, indent=2) + "\n")

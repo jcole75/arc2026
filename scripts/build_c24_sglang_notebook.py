@@ -15,7 +15,7 @@ WHEELHOUSE = "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
 VISIBLE_SHA = "232264c58f825ee77327dcfc9f4e5cb2f83b8d997eb69032be1bf2205bbe1a83"
 
 
-def build(mask_path=None, mask_sha256=None, *, mtp_steps=0, output_dir=None, bundle_dir=None):
+def build(mask_path=None, mask_sha256=None, *, mtp_steps=0, output_dir=None, bundle_dir=None, topk=10):
     if mtp_steps not in (0, 3):
         raise ValueError("only MTP0 and the authorized MTP3 canary are supported")
     slug = MTP_SLUG if mtp_steps else SLUG
@@ -74,6 +74,7 @@ os.environ['C24_VISIBLE_CHALLENGES'] = str(test_file)
     first += "SOURCES = " + repr(sources) + "\n"
     first += "MASK_TEXT = " + repr(mask) + "\n"
     first += "PRUNE_MASK_SHA256 = " + repr(mask_sha256) + "\n"
+    first += "TOPK = " + repr(int(topk)) + "\n"
     first += "EMBEDDED_SHA256 = " + repr(hashes) + "\n"
     first += "os.environ['C24_WHEELHOUSE_SHA256'] = " + repr(wh_sha) + "\n"
     first += '''import hashlib
@@ -86,7 +87,7 @@ mask_file.write_text(MASK_TEXT)
 # Do not invent a mask, edit the original checkpoint, or silently change precision.
 assert hashlib.sha256(MASK_TEXT.encode()).hexdigest() == PRUNE_MASK_SHA256
 os.environ.update(C24_PRUNE_MASK=str(mask_file),
-                  C24_PRUNE_SHA256=PRUNE_MASK_SHA256)
+                  C24_PRUNE_SHA256=PRUNE_MASK_SHA256, C24_TOPK=str(TOPK))
 runtime = str(CODE / 'c24_sglang_canary.py')
 watchdog_log = (WORK / 'watchdog.log').open('w')
 watchdog = subprocess.Popen([sys.executable, runtime, '--watchdog', str(STARTED + 8995)],
@@ -248,6 +249,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mask", type=Path)
     p.add_argument("--mask-sha256")
+    p.add_argument("--topk", type=int, default=10, help="experts routed per token (speed-ceiling tests)")
     p.add_argument("--mtp-steps", type=int, choices=(0, 3), default=0,
                    help="0 preserves C24; 3 builds the separately authorized C27 canary")
     p.add_argument("--output-dir", type=Path)
@@ -255,4 +257,4 @@ if __name__ == "__main__":
     a = p.parse_args()
     if a.mask is None and a.mask_sha256:
         p.error("--mask-sha256 requires --mask")
-    build(a.mask, a.mask_sha256, mtp_steps=a.mtp_steps, output_dir=a.output_dir, bundle_dir=a.bundle_dir)
+    build(a.mask, a.mask_sha256, mtp_steps=a.mtp_steps, output_dir=a.output_dir, bundle_dir=a.bundle_dir, topk=a.topk)
