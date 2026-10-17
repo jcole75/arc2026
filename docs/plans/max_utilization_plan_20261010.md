@@ -697,3 +697,16 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   (3) GH200 q55b tonight = BF16 27B + C1f adapter vs BF16 base on the 86 half-panel outputs (decides whether the LoRA
   damage is the bf16→NVFP4 transfer or the training itself; NVFP4 + null adapter so far 28 vs 29 on 56 outputs → the LoRA
   serving path is fine). GH200 top-k accuracy jobs (25%+top-6/5, 50%+top-5) only if (1) clears ~350 tok/s.
+
+### 2026-10-17 10:45 CT — Flash-Next L4: residency is the lever, MTP-3 doubles per-stream speed (C24 v15, C27 v2)
+- **C24 v15 (prune50 + top-5, MTP0):** 8 offered → 8 resident steady **243–252 tok/s** (31/stream); 16-stream arm died on
+  our prompt pool (12 prompts; IndexError) — untested. Per-stream speed is ~30 tok/s at prune25/top-10 (4–6 resident) and
+  prune50/top-5 (8 resident): **top-k and prune depth do not change decode speed; only resident streams do**
+  (4→131, 6→163, 8→247). Decode on L4 is bound by per-step overhead (host PLE gathers, hybrid attention/GDN kernels,
+  TP sync), not expert compute. So top-5 buys nothing — keep top-10 (better accuracy); pruning matters only as memory.
+- **C27 v2 (prune25 + MTP-3, draft pruned to 384 with layer-47 keep-list):** per-stream **53–68 tok/s** (2× MTP0);
+  acceptance length **3.4** at 4 offered (80% of drafts accepted), 2.86 at 6; but only **3 resident** (draft full-context
+  KV + states; kv 0.92) → 152 agg. Native pool 299k tokens, 5 slots.
+- Projection: residency × ~55–65 tok/s. prune50 budget ≈ 17 resident MTP0 → ~10–12 with MTP → **550–750 tok/s** if the
+  accuracy could be recovered (user's prune-50%-then-retrain idea; distill from unpruned); prune37.5 (19/40 dev40) → ~8–9
+  resident × 60 ≈ 500. Next canaries: prune50 + top-10 + MTP-3 at 8/12/16 (fix prompt pool ≥16), then prune37.5 + MTP-3.
