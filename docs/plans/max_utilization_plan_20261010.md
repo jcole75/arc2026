@@ -678,3 +678,11 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   (its per-attempt accuracy is ~1.25×, prune25 likely a little less). Unpruned vLLM+offload was 94–120 (C19c).
 - Only remaining lever: speculative decoding (MTP-3 / albucino drafter) — costs ~1.3–1.6 GiB/rank (fewer streams);
   vLLM MTP-3 on L4 had 45% acceptance and was slower (C19c). One MTP canary is the last cheap test.
+
+### 2026-10-17 08:45 CT — prune25 eval120 (partial, preempted at 08:00 by ARC-3) ≈ the 27B; MTP canary v2 running
+- q55 prune25 eval120 stopped at 08:00 (ARC-3 claim) with 115/172 outputs. On those same 115 outputs (scored from
+  traces with direct_arm.parse_grid): **prune25 53**, unpruned Flash-Next (same seed) 60, prune12 50, **27B arm (e) 54**.
+  → Pruning erases most of Flash-Next's edge; prune25 is about 27B-level per attempt, and 0.35–0.45× its L4 speed.
+- C27 MTP canary v1 failed at draft load: SGLang's shared EP expert-location table is sized from the pruned target (384)
+  and the 512-expert draft overran it. I pruned the draft to 384 with the target's layer-47 keep-list
+  (c27_sglang_mtp.filter_draft_weights + draft view num_experts) and pushed v2 at 08:31 CT.
