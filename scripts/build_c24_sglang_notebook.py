@@ -82,10 +82,10 @@ os.environ.update(C24_PRUNE_MASK=str(mask_file),
                   C24_PRUNE_SHA256=PRUNE_MASK_SHA256)
 runtime = str(CODE / 'c24_sglang_canary.py')
 watchdog_log = (WORK / 'watchdog.log').open('w')
-watchdog = subprocess.Popen([sys.executable, runtime, '--watchdog', str(STARTED + 7795)],
+watchdog = subprocess.Popen([sys.executable, runtime, '--watchdog', str(STARTED + 8995)],
                            stdout=watchdog_log, stderr=subprocess.STDOUT, start_new_session=True)
 telemetry_log = (WORK / 'telemetry.log').open('w')
-telemetry = subprocess.Popen([sys.executable, runtime, '--telemetry', str(STARTED + 7795)],
+telemetry = subprocess.Popen([sys.executable, runtime, '--telemetry', str(STARTED + 8995)],
                             stdout=telemetry_log, stderr=subprocess.STDOUT, start_new_session=True)
 print('C24 clock started; placeholder submission saved. Hard cap 130 min including install/load.')
 '''
@@ -99,7 +99,7 @@ try:
         proc = controller.register(subprocess.Popen(
             [sys.executable, runtime, '--started', str(STARTED)],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
-        status = proc.wait(timeout=max(1, STARTED + 7795 - time.time()))
+        status = proc.wait(timeout=max(1, STARTED + 8995 - time.time()))
     print((WORK / 'controller.log').read_text()[-6000:])
     for name in ('summary.json', 'failure.json', 'teardown.json', 'timeout.json', 'runtime.log', 'install.log'):
         p = WORK / name
@@ -162,7 +162,7 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
             language_info=dict(name="python", version="3.12"),
             kaggle=dict(accelerator="nvidiaL4", isInternetEnabled=False, isGpuEnabled=True,
                         language="python", sourceType="notebook", dataSources=[],
-                        kernelRunTimeout=7800), c24_embedded_sha256=hashes,
+                        kernelRunTimeout=9000), c24_embedded_sha256=hashes,
             c24_mask_sha256=mask_sha256, c24_visible_input_sha256=VISIBLE_SHA),
         cells=[md(note), code(first), code(run)])
     for i, cell in enumerate(nb["cells"]):

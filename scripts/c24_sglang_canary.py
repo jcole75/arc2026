@@ -31,8 +31,8 @@ import traceback
 WORK = Path(os.environ.get("C24_WORK", "/kaggle/working/c24"))
 PORT = 8024
 PHASE_SECONDS = 1200
-TOTAL_SECONDS = 7800  # Retain the bounded 70-minute setup/load allowance.
-SETUP_SECONDS = 4200
+TOTAL_SECONDS = 9000  # Retain the bounded 70-minute setup/load allowance.
+SETUP_SECONDS = 6000
 DEPTH = 59000
 CONTEXT = 98304
 OUTPUT_CAP = 32768
@@ -350,9 +350,22 @@ def wheelhouse(root):
     return base
 
 
+def prefetch_weights():
+    """10-17: cold Kaggle model mounts read ~1-2 min per shard serially (63 min observed); warm loads take ~9 min.
+    Read every safetensors shard once, 16 in parallel, into the page cache while pip installs."""
+    shards = sorted(str(p) for p in Path("/kaggle/input").rglob("*.safetensors"))
+    log = open(WORK / "prefetch.log", "w")
+    proc = subprocess.Popen(["xargs", "-0", "-P", "16", "-n", "1", "sh", "-c", 'cat "$0" > /dev/null'],
+                            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    proc.stdin.write("\0".join(shards).encode()); proc.stdin.close()
+    save(WORK / "prefetch.json", dict(shards=len(shards), started=time.time(), pid=proc.pid))
+    return proc
+
+
 def prepare_environment(started):
     # No user/site package mutation; install into a fresh owned environment.
     deadline = started + SETUP_SECONDS
+    prefetch_weights()
     inventory = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version,memory.total",
         "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, check=True).stdout
     rows = [r.split(",") for r in inventory.splitlines() if r.strip()]
@@ -849,7 +862,7 @@ def serve(started):
             except Exception:
                 time.sleep(2)
         else:
-            raise TimeoutError("70-minute setup/load cap")
+            raise TimeoutError("100-minute setup/load cap")
         save(WORK / "server-info.json", info)
         event("server_ready", load_seconds=time.time() - load_started, setup_seconds=time.time() - started)
         # Trigger real QSA decode before timed arms, then require all four workers.
