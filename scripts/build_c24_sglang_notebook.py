@@ -9,12 +9,19 @@ from c24_sglang_prune import PRUNE25_SHA, load_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "arc2026-flashnext-sglang-l4-canary-20261016"
+MTP_SLUG = "arc2026-flashnext-sglang-mtp-l4-canary-20261017"
+MTP_DOCKER_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
 WHEELHOUSE = "jcole75/c24-sglang-0-5-21-cu130-py312-sm89"
 VISIBLE_SHA = "232264c58f825ee77327dcfc9f4e5cb2f83b8d997eb69032be1bf2205bbe1a83"
 
 
-def build(mask_path=None, mask_sha256=None):
+def build(mask_path=None, mask_sha256=None, *, mtp_steps=0, output_dir=None, bundle_dir=None):
+    if mtp_steps not in (0, 3):
+        raise ValueError("only MTP0 and the authorized MTP3 canary are supported")
+    slug = MTP_SLUG if mtp_steps else SLUG
     names = ["c24_sglang_canary.py", "c24_sglang_prune.py", "c23c_flashnext_budget.py"]
+    if mtp_steps:
+        names.append("c27_sglang_mtp.py")
     sources = {name: (ROOT / "scripts" / name).read_text() for name in names}
     if mask_path is None:
         mask_path = ROOT / "configs/flashnext/prune25_arc2_capture_20261016.json"
@@ -151,12 +158,61 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
 """
     tag = {448: "12.5", 384: "25", 320: "37.5", 256: "50"}[plan["count"]]
     note = note.replace("MASK_DESCRIPTION", f"prune{tag} ({plan['count']} experts)")
-    metadata = dict(id="jcole75/" + SLUG, title="C24 Flash-Next SGLang L4 canary 20261016",
-        code_file=SLUG + ".ipynb", language="python", kernel_type="notebook", is_private=True,
+    if mtp_steps:
+        from c27_sglang_mtp import DRAFTER, CONFIG_SHA, INDEX_SHA, memory_budget
+        first = first.replace("WORK = pathlib.Path('/kaggle/working/c24')",
+                              "WORK = pathlib.Path('/kaggle/working/c27')", 1)
+        first = first.replace("130-minute", "150-minute").replace("Hard cap 130 min", "Hard cap 150 min")
+        run = run.replace("'--started', str(STARTED)]", "'--started', str(STARTED), '--mtp-steps', '3']")
+        run = run.replace("inspect c24/ artifacts", "inspect c27/ artifacts")
+        note = f"""# C27 · Flash-Next / stock SGLang MTP3 / four L4s
+
+**Prepared for owner execution; no MTP device result claimed.** Inherits all
+C24 Kaggle fixes, stock SGLang 0.5.21, TP4+EP4, host FP8 PLE, FP8 QSA K/V,
+BF16 recurrent state, FA2 on SM89 and C26 in-place NVFP4 Marlin repacking.
+Only the target is pruned: prune{tag}, {plan['count']} experts/layer.
+
+One unpruned public albucino INT4-g32/BF16 MTP layer runs with NEXTN (EAGLE),
+three steps, topk1, four verify tokens, TP4+EP4, full-context FP8 draft KV.
+No FR-Spec token map. A config-only view adapts compressed-tensors expert
+matching; the stock draft implementation gains only a post-sharing observer.
+Attach the C24 wheelhouse, keithtyser RadixArk target, public drafter and ARC-2
+competition listed in the companion metadata. Use the pinned CUDA13 image.
+
+The **150-minute total clock** starts before install/load; setup has a
+100-minute cap. Arms offer **4 then 6 streams, 20 minutes each**. Frozen
+visible training-task placeholder prompts start at 59k tokens; requests ignore
+EOS, cap generation at 32768 and recycle. Prefill remains eager; supported
+decode/speculative graph phases use stock settings. This is serving traffic,
+with a placeholder submission saved before install, not an accuracy run.
+
+Admission and an explicit page64 token-pool cap include target + draft weights,
+full-context draft KV, per-slot state, verify snapshots/padding and runtime
+reserves at mem-fraction 0.90. The runtime requires **>=1.5 GB free per L4 after
+pool/graphs**, and checks again before each arm. Offered streams may queue;
+actual resident streams and the observed pool are recorded separately.
+
+Artifacts in `/kaggle/working/c27`: original C24 install/backend/rank receipts,
+draft config/sharing receipts, budget, memory guard, launch/server info and logs,
+15-second metrics and GPU/host samples, per-stream completion + native
+speculative counters, count-weighted acceptance length/rate, and aggregate,
+per-stream and five-minute throughput. Cancellation/teardown remains bounded.
+
+Require sustained deep-context throughput around **300 generated tok/s** plus
+independent pruned accuracy qualification for promotion. C24's steady windows
+were about 131 tok/s (4 resident) and 163 tok/s (6 resident); MTP efficacy and
+accuracy remain unmeasured. Do not submit this placeholder speed canary.
+"""
+    metadata = dict(id="jcole75/" + slug,
+        title=slug if mtp_steps else "C24 Flash-Next SGLang L4 canary 20261016",
+        code_file=slug + ".ipynb", language="python", kernel_type="notebook", is_private=True,
         enable_gpu=True, enable_tpu=False, enable_internet=False, machine_shape="NvidiaL4",
         dataset_sources=[WHEELHOUSE], model_sources=[
             "keithtyser/qwen3-8-flash-next-nvfp4/PyTorch/radixark-modelopt-fp4/1"],
         competition_sources=["arc-prize-2026-arc-agi-2"], kernel_sources=[])
+    if mtp_steps:
+        metadata["model_sources"].append(DRAFTER)
+        metadata["docker_image"] = MTP_DOCKER_IMAGE
     nb = dict(nbformat=4, nbformat_minor=5,
         metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3"),
             language_info=dict(name="python", version="3.12"),
@@ -165,19 +221,38 @@ Offered streams, a short-context peak, and a projection alone are insufficient.
                         kernelRunTimeout=9000), c24_embedded_sha256=hashes,
             c24_mask_sha256=mask_sha256, c24_visible_input_sha256=VISIBLE_SHA),
         cells=[md(note), code(first), code(run)])
+    if mtp_steps:
+        nb["metadata"]["c27_mtp"] = dict(steps=3, topk=1, draft_tokens=4, tp=4, ep=4,
+            drafter=DRAFTER, draft_config_sha256=CONFIG_SHA, draft_index_sha256=INDEX_SHA,
+            draft_pruned=False, token_map=None, offered=[4, 6], phase_seconds=1200,
+            budget=memory_budget(plan["count"]))
     for i, cell in enumerate(nb["cells"]):
-        cell["id"] = f"c24-{i:02d}"
-    path = ROOT / "notebooks" / (SLUG + ".ipynb")
+        cell["id"] = f"{'c27' if mtp_steps else 'c24'}-{i:02d}"
+    output = Path(output_dir) if output_dir is not None else ROOT / "notebooks"
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / (slug + ".ipynb")
     path.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
     path.with_suffix(".kernel-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    print(json.dumps(dict(notebook=str(path), bytes=path.stat().st_size, embedded=hashes), indent=2))
+    if bundle_dir is not None:
+        bundle = Path(bundle_dir)
+        bundle.mkdir(parents=True, exist_ok=True)
+        (bundle / path.name).write_bytes(path.read_bytes())
+        (bundle / "kernel-metadata.json").write_bytes(path.with_suffix(".kernel-metadata.json").read_bytes())
+    result = dict(notebook=str(path), bytes=path.stat().st_size, embedded=hashes,
+                  bundle=str(bundle_dir) if bundle_dir is not None else None)
+    print(json.dumps(result, indent=2))
+    return result
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mask", type=Path)
     p.add_argument("--mask-sha256")
+    p.add_argument("--mtp-steps", type=int, choices=(0, 3), default=0,
+                   help="0 preserves C24; 3 builds the separately authorized C27 canary")
+    p.add_argument("--output-dir", type=Path)
+    p.add_argument("--bundle-dir", type=Path, help="prepare notebook + kernel-metadata.json locally; never push")
     a = p.parse_args()
     if a.mask is None and a.mask_sha256:
         p.error("--mask-sha256 requires --mask")
-    build(a.mask, a.mask_sha256)
+    build(a.mask, a.mask_sha256, mtp_steps=a.mtp_steps, output_dir=a.output_dir, bundle_dir=a.bundle_dir)

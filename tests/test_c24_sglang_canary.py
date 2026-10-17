@@ -161,8 +161,8 @@ def test_owned_pid_identity_guard_and_teardown():
 
 
 def test_notebook_all_code_inline_and_placeholder_before_install(tmp_path):
-    builder.build()
-    p = ROOT / "notebooks" / (builder.SLUG + ".ipynb")
+    builder.build(output_dir=tmp_path / "notebooks")
+    p = tmp_path / "notebooks" / (builder.SLUG + ".ipynb")
     nb = json.loads(p.read_text())
     code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     for c in code:

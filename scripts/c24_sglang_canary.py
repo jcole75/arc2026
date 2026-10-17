@@ -289,7 +289,7 @@ def request(path, body=None, timeout=6):
         conn.close()
 
 
-def parse_metrics(raw):
+def parse_metrics(raw, mtp_steps=0):
     """TP4/DP1 emits one scheduler series. Reject duplicate-rank inflation."""
     series = {}
     for line in raw.splitlines():
@@ -317,12 +317,19 @@ def parse_metrics(raw):
         if len(rows) != 1:
             raise ValueError(f"need one DP1 native series for {suffix}, got {rows}")
         out[key] = rows[0][1]
+    if mtp_steps:
+        for key in ("spec_accept_length", "spec_accept_rate"):
+            rows = series.get("sglang:" + key, [])
+            if len(rows) > 1:
+                raise ValueError(f"need one DP1 native series for {key}, got {rows}")
+            # Speculative gauges also appear lazily. Missing is not acceptance=0.
+            out[key] = rows[0][1] if rows else None
     return out
 
 
-def metrics():
+def metrics(mtp_steps=0):
     raw = request("/metrics").decode()
-    return dict(unix=time.time(), **parse_metrics(raw)), raw
+    return dict(unix=time.time(), **parse_metrics(raw, mtp_steps)), raw
 
 
 def wheelhouse(root):
@@ -721,7 +728,7 @@ def summarize(samples, offered, budget_resident):
         # This is an observation-based projection, never a measured full-batch rate.
         all_deep = all(s["all_live_prompts_deep"] for s in rows)
         per_resident = rate / resident if resident >= .5 else None
-        return dict(seconds=seconds, generated_tokens=delta, aggregate_tok_s=rate,
+        result = dict(seconds=seconds, generated_tokens=delta, aggregate_tok_s=rate,
                     offered=offered, mean_running=resident, min_running=min(s["running"] for s in rows),
                     mean_queued=statistics.mean(s["queued"] for s in rows), retractions=retracts,
                     per_offered_stream_tok_s=[(b["stream_tokens"][i] - a["stream_tokens"][i]) / seconds for i in range(offered)],
@@ -732,6 +739,10 @@ def summarize(samples, offered, budget_resident):
                                          sum(s["running"] for s in rows) if sum(s["running"] for s in rows) else None),
                     max_kv_usage=max(s["kv_usage"] for s in rows),
                     max_observed_gap_seconds=max(y["unix"] - x["unix"] for x, y in zip(rows, rows[1:])))
+        if "stream_verifies" in a:
+            from c27_sglang_mtp import acceptance_summary
+            result["speculative"] = acceptance_summary(rows)
+        return result
     result = dict(overall=window(samples), five_minute_windows=[])
     start = samples[0]["unix"]
     for j in range(4):
@@ -741,11 +752,14 @@ def summarize(samples, offered, budget_resident):
     return result
 
 
-def run_phase(offered, prompts, budget_resident):
+def run_phase(offered, prompts, budget_resident, mtp_steps=0):
     folder = WORK / f"streams-{offered}"
     folder.mkdir()
     stop = threading.Event()
     streams = [dict(total=0, rid=None, completion=0, prompt=len(prompts[i]), live=False) for i in range(offered)]
+    if mtp_steps:
+        for stream in streams:
+            stream.update(verifies=0, correct_drafts=0, proposed_drafts=0)
     failures = []
     deadline = time.time() + PHASE_SECONDS
     def worker(i):
@@ -766,6 +780,7 @@ def run_phase(offered, prompts, budget_resident):
                 if response.status != 200:
                     raise RuntimeError(f"generate HTTP {response.status}: {response.read(200)!r}")
                 previous = 0
+                previous_spec = dict(verifies=0, correct_drafts=0, proposed_drafts=0)
                 for line in response:
                     if stop.is_set():
                         break
@@ -779,9 +794,15 @@ def run_phase(offered, prompts, budget_resident):
                     with LOCK:
                         streams[i]["total"] += count - previous
                         streams[i]["completion"] = count
+                        if mtp_steps:
+                            from c27_sglang_mtp import update_acceptance
+                            update_acceptance(streams[i], previous_spec, meta)
                     previous = count
-                    append(folder / f"stream-{i}.jsonl", dict(unix=time.time(), rid=rid, completion_tokens=count,
-                           prompt_tokens=meta.get("prompt_tokens"), finish_reason=meta.get("finish_reason")))
+                    trace = dict(unix=time.time(), rid=rid, completion_tokens=count,
+                                 prompt_tokens=meta.get("prompt_tokens"), finish_reason=meta.get("finish_reason"))
+                    if mtp_steps:
+                        trace.update({k: v for k, v in meta.items() if k.startswith("spec_")})
+                    append(folder / f"stream-{i}.jsonl", trace)
             except Exception as exc:
                 if not stop.is_set():
                     with LOCK:
@@ -794,11 +815,15 @@ def run_phase(offered, prompts, budget_resident):
     threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(offered)]
     samples = []
     def sample():
-        row, raw = metrics()
+        row, raw = metrics(mtp_steps)
         with LOCK:
             row.update(stream_tokens=[s["total"] for s in streams],
                        stream_contexts=[s["prompt"] + s["completion"] for s in streams],
                        all_live_prompts_deep=all(s["prompt"] >= DEPTH for s in streams if s["live"]))
+            if mtp_steps:
+                row.update(stream_verifies=[s["verifies"] for s in streams],
+                           stream_correct_drafts=[s["correct_drafts"] for s in streams],
+                           stream_proposed_drafts=[s["proposed_drafts"] for s in streams])
         samples.append(row)
         append(folder / "samples.jsonl", row)
         (folder / "metrics-latest.prom").write_text(raw)
@@ -837,7 +862,7 @@ def run_phase(offered, prompts, budget_resident):
     raise RuntimeError("requests failed to drain after cancellation")
 
 
-def serve(started):
+def serve(started, mtp_steps=0):
     import site
     from c24_sglang_prune import checkpoint_view, load_plan, patch_model
     env = environment()
@@ -849,6 +874,11 @@ def serve(started):
     model_py.write_text(patch_model(model_py.read_text()))
     qsa_py.write_text(patch_qsa(qsa_py.read_text()))
     quant_py.write_text(patch_moe(quant_py.read_text()))
+    if mtp_steps:
+        from c27_sglang_mtp import patch_mtp_model
+        mtp_py = root / "srt/models/qwen4_exp_mtp.py"
+        mtp_py.write_text(patch_mtp_model(mtp_py.read_text()))
+        save(WORK / "mtp-source-patch.json", dict(sha256=sha(mtp_py), scope="post-sharing observer only"))
     save(WORK / "source-patches.json", dict(model_sha256=sha(model_py), qsa_sha256=sha(qsa_py), modelopt_sha256=sha(quant_py),
          scope="load-time pruning, C26 in-place expert Marlin repack, unused scale omission, FA2/KV/Marlin observations"))
     run_cmd([sys.executable, __file__, "--probe"], started + SETUP_SECONDS, WORK / "device-probe.log", env)
@@ -860,12 +890,22 @@ def serve(started):
     view = WORK / "checkpoint-view"
     save(WORK / "checkpoint-receipt.json", checkpoint_view(bases[0], view, plan))
     probe = json.loads((WORK / "device-probe.json").read_text())
-    row = memory_budget(plan["count"], min(g["total_bytes"] for g in probe["gpus"]))
+    draft_view = None
+    budget_fn = memory_budget
+    if mtp_steps:
+        from c27_sglang_mtp import CONFIG_SHA as DRAFT_CONFIG_SHA, checkpoint_view as draft_checkpoint_view
+        from c27_sglang_mtp import memory_budget as budget_fn
+        drafts = [p.parent for p in Path("/kaggle/input").rglob("config.json") if sha(p) == DRAFT_CONFIG_SHA]
+        if len(drafts) != 1:
+            raise ValueError("attach exactly one frozen public albucino INT4-g32 draft")
+        draft_view = WORK / "draft-checkpoint-view"
+        save(WORK / "draft-checkpoint-receipt.json", draft_checkpoint_view(drafts[0], draft_view))
+    row = budget_fn(plan["count"], min(g["total_bytes"] for g in probe["gpus"]))
     admission, resident = row["configured_request_slots"], row["operational_resident_59k"]
     if admission < 1:
         raise ValueError("C26 tensor budget leaves no useful 59k stream")
     save(WORK / "budget.json", row)
-    args = server_command(view, admission)
+    args = server_command(view, admission, mtp_steps, draft_view, row)
     save(WORK / "launch.json", dict(argv=args, started_unix=started, env={k: v for k, v in env.items()
          if k.startswith(("C24_", "SGLANG_", "TORCH_CUDA_", "HF_", "CUDA_", "TRITON_"))}))
     load_started = time.time()
@@ -886,6 +926,11 @@ def serve(started):
         else:
             raise TimeoutError("100-minute setup/load cap")
         save(WORK / "server-info.json", info)
+        if mtp_steps:
+            from c27_sglang_mtp import observed_budget
+            observed = observed_budget(info, row)
+            resident = observed["operational_resident_59k"]
+            save(WORK / "observed-budget.json", observed)
         event("server_ready", load_seconds=time.time() - load_started, setup_seconds=time.time() - started)
         # Trigger real QSA decode before timed arms, then require all four workers.
         smoke = json.loads(request("/generate", dict(text="Explain why 1 + 1 = 2.",
@@ -899,6 +944,10 @@ def serve(started):
                 raise ValueError(f"missing four-rank native receipt: {marker}")
             receipts[marker.strip()] = rows
         receipts["C26_MARLIN_REPACK"] = repack_receipts(native_log)
+        if mtp_steps:
+            from c27_sglang_mtp import check_headroom, draft_receipts
+            receipts["C27_DRAFT_SHARED"] = draft_receipts(native_log)
+            save(WORK / "headroom-ready.json", check_headroom())
         save(WORK / "backend-receipts.json", receipts)
         from transformers import AutoTokenizer
         tok = AutoTokenizer.from_pretrained(view, local_files_only=True, trust_remote_code=False)
@@ -908,15 +957,23 @@ def serve(started):
         challenges = json.loads(visible.read_text())
         prompts, prompt_receipts = make_prompts(tok, challenges)
         save(WORK / "prompts.json", prompt_receipts)
-        for offered in (4, 8):
+        for offered in ((4, 6) if mtp_steps else (4, 8)):
             if started + TOTAL_SECONDS - time.time() < PHASE_SECONDS + 40:
                 raise TimeoutError("not enough total budget for a complete 20-minute arm")
             event("phase_start", offered=offered, seconds=PHASE_SECONDS, operational_resident_59k=resident)
-            summaries.append(run_phase(offered, prompts, resident))
+            if mtp_steps:
+                save(WORK / f"headroom-before-{offered}.json", check_headroom())
+            summaries.append(run_phase(offered, prompts, resident, mtp_steps))
+            if mtp_steps and summaries[-1]["overall"]["speculative"]["verify_forwards"] <= 0:
+                raise ValueError("C27 completed an arm without native speculative counters")
             event("phase_complete", **summaries[-1]["overall"])
-        save(WORK / "summary.json", dict(status="two arms complete", arms=summaries,
+        summary = dict(status="two arms complete", arms=summaries,
              accuracy_gate="prune25 external dev40 22/40; reference unpruned 23/40,21/40; SGLang quality unverified",
-             promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started))
+             promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started)
+        if mtp_steps:
+            summary.update(mtp_steps=3, topk=1, draft_tokens=4, draft_pruned=False,
+                           token_map=None, planned_budget=row, observed_budget=observed)
+        save(WORK / "summary.json", summary)
     finally:
         stop_group(proc.pid, proc_start)
         proc.wait(timeout=4)
@@ -924,9 +981,9 @@ def serve(started):
              elapsed_seconds=time.time() - started, limit_seconds=TOTAL_SECONDS))
 
 
-def server_command(view, admission):
+def server_command(view, admission, mtp_steps=0, draft_view=None, budget=None):
     """Pure launch construction, so the exact argv can be checked on CPU."""
-    return [sys.executable, "-m", "sglang.launch_server", "--model-path", str(view),
+    args = [sys.executable, "-m", "sglang.launch_server", "--model-path", str(view),
             "--served-model-name", "flashnext-c24", "--host", "127.0.0.1", "--port", str(PORT),
             "--tensor-parallel-size", "4", "--expert-parallel-size", "4", "--dtype", "bfloat16",
             "--kv-cache-dtype", "fp8_e4m3", "--mamba-ssm-dtype", "bfloat16",
@@ -941,6 +998,22 @@ def server_command(view, admission):
             "--startup-weight-load-mode", "serial",
             "--model-loader-extra-config", '{"enable_multithread_load":false}',
             "--enable-metrics", "--enable-cache-report"]
+    if mtp_steps:
+        if mtp_steps != 3 or draft_view is None or budget is None or budget["max_total_tokens"] <= 0:
+            raise ValueError("C27 requires MTP3, an independent draft view and a capped budget")
+        args[args.index("--served-model-name") + 1] = "flashnext-c27-mtp3"
+        args[args.index("--mem-fraction-static") + 1] = str(budget["mem_fraction_static"])
+        args += ["--speculative-algorithm", "NEXTN", "--speculative-num-steps", "3",
+                 "--speculative-eagle-topk", "1", "--speculative-num-draft-tokens", "4",
+                 "--speculative-draft-model-path", str(draft_view),
+                 "--speculative-draft-model-quantization", "compressed-tensors",
+                 "--speculative-draft-kv-cache-dtype", "fp8_e4m3",
+                 "--speculative-moe-runner-backend", "auto",
+                 "--speculative-moe-a2a-backend", "none",
+                 "--max-total-tokens", str(budget["max_total_tokens"])]
+    elif mtp_steps != 0:
+        raise ValueError("only MTP0 and the authorized MTP3 canary are supported")
+    return args
 
 
 def main():
@@ -950,6 +1023,7 @@ def main():
     p.add_argument("--serve", action="store_true")
     p.add_argument("--probe", action="store_true")
     p.add_argument("--telemetry", type=float)
+    p.add_argument("--mtp-steps", type=int, choices=(0, 3), default=0)
     args = p.parse_args()
     os.environ["TZ"] = "America/Chicago"
     time.tzset()
@@ -967,10 +1041,10 @@ def main():
         raise ValueError("first-cell start time required")
     try:
         if args.serve:
-            serve(started)
+            serve(started, args.mtp_steps)
         else:
             py = prepare_environment(started)
-            run_cmd([py, __file__, "--serve", "--started", str(started)], started + TOTAL_SECONDS - 10,
+            run_cmd([py, __file__, "--serve", "--started", str(started), "--mtp-steps", str(args.mtp_steps)], started + TOTAL_SECONDS - 10,
                     WORK / "runtime.log", dict(os.environ))
     except Exception:
         save(WORK / "failure.json", dict(traceback=traceback.format_exc(), elapsed_seconds=time.time() - started))
