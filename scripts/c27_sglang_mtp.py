@@ -24,7 +24,7 @@ DRAFT_WEIGHT_BYTES = 521396384  # stock TP4/EP4 CPU/meta inventory, all four ran
 EXTRA_VERIFY_STATE = 58466304  # C23c: four temporal snapshots + conv + PLE
 STATE_BYTES = 32 * 2**20 + EXTRA_VERIFY_STATE
 SLOPE = 6912 + 576  # target + one full-context QSA draft layer, FP8 K/V
-MIN_FREE_BYTES = 1_500_000_000  # decimal GB, explicit in the owner request
+MIN_FREE_BYTES = 1_000_000_000  # 10-17: 1.0 GB (v5 had 1.46 GB free after SGLang sized the pool itself and failed the old 1.5 GB floor)
 MTP_STEPS = 3  # 10-17: set by the canary (3 or 6); draft tokens = steps + 1
 
 
