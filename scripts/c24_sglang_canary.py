@@ -899,7 +899,7 @@ def serve(started, mtp_steps=0):
         if len(drafts) != 1:
             raise ValueError("attach exactly one frozen public albucino INT4-g32 draft")
         draft_view = WORK / "draft-checkpoint-view"
-        save(WORK / "draft-checkpoint-receipt.json", draft_checkpoint_view(drafts[0], draft_view))
+        save(WORK / "draft-checkpoint-receipt.json", draft_checkpoint_view(drafts[0], draft_view, plan["count"]))
     row = budget_fn(plan["count"], min(g["total_bytes"] for g in probe["gpus"]))
     admission, resident = row["configured_request_slots"], row["operational_resident_59k"]
     if admission < 1:
@@ -971,7 +971,7 @@ def serve(started, mtp_steps=0):
              accuracy_gate="prune25 external dev40 22/40; reference unpruned 23/40,21/40; SGLang quality unverified",
              promotion="manual joint review required; no automatic promotion", elapsed_seconds=time.time() - started)
         if mtp_steps:
-            summary.update(mtp_steps=3, topk=1, draft_tokens=4, draft_pruned=False,
+            summary.update(mtp_steps=3, topk=1, draft_tokens=4, draft_pruned=True,
                            token_map=None, planned_budget=row, observed_budget=observed)
         save(WORK / "summary.json", summary)
     finally:

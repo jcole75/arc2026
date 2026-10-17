@@ -27,6 +27,48 @@ SLOPE = 6912 + 576  # target + one full-context QSA draft layer, FP8 K/V
 MIN_FREE_BYTES = 1_500_000_000  # decimal GB, explicit in the owner request
 
 
+DRAFT_EXPERT = re.compile(r"^mtp\.layers\.0\.mlp\.experts\.(\d+)\.(.+)$")
+DRAFT_ROUTER = "mtp.layers.0.mlp.gate.weight"
+
+
+def filter_draft_weights(weights, plan=None):
+    """10-17 (Claude): prune the draft's single MoE layer to the target's expert count.
+
+    SGLang shares one expert-location table between target and draft under EP, sized from the pruned target (384), so
+    an unpruned 512-expert draft overruns it at load. No draft routing statistics exist, so the draft reuses the target's
+    last-layer (47) keep-list; this can lower acceptance and is measured in the canary.
+    """
+    from c24_sglang_prune import load_plan
+    p = plan or load_plan(os.environ["C24_PRUNE_MASK"], os.environ["C24_PRUNE_SHA256"])
+    kept, remap = p["kept"][47], p["remap"][47]
+    routers, retained, dropped = 0, 0, 0
+    for name, tensor in weights:
+        m = DRAFT_EXPERT.fullmatch(name)
+        if m is not None:
+            new = remap.get(int(m[1]))
+            if new is None:
+                dropped += 1
+                continue
+            retained += 1
+            yield f"mtp.layers.0.mlp.experts.{new}.{m[2]}", tensor
+        elif name == DRAFT_ROUTER:
+            if tuple(tensor.shape) != (512, 2560):
+                raise ValueError(f"unexpected draft router shape {tuple(tensor.shape)}")
+            if hasattr(tensor, "index_select"):
+                import torch
+                tensor = tensor.index_select(0, torch.tensor(kept, dtype=torch.long, device=tensor.device)).contiguous()
+            else:
+                tensor = tensor[kept].copy()
+            routers += 1
+            yield name, tensor
+        else:
+            yield name, tensor
+    if routers != 1 or not retained or not dropped:
+        raise ValueError(f"incomplete draft pruning: routers={routers}, kept={retained}, dropped={dropped}")
+    print("C27_DRAFT_PRUNED " + json.dumps(dict(pid=os.getpid(), experts=p["count"], retained_tensors=retained,
+          dropped_tensors=dropped, source_layer=47, mask_sha256=p["sha256"])), flush=True)
+
+
 def memory_budget(experts, total_bytes=23659151360, mem_fraction=.90,
                   runtime_reserve_gib=1.0, mtp_workspace_gib=.50):
     """A capped pool below stock's profile; estimates, verified at runtime.
@@ -119,16 +161,17 @@ def observe_draft(model):
     from c24_sglang_canary import model_memory_receipt
     experts = model.model.layers[0].mlp.experts
     scheme = experts.scheme
-    assert model.config.num_experts == 512 and get_parallel().tp_size == 4
+    n_exp = model.config.num_experts
+    assert n_exp in (384, 448, 512) and get_parallel().tp_size == 4
     assert get_parallel().moe_ep_size == 4
     assert type(scheme).__name__ == "CompressedTensorsWNA16MoE"
     assert scheme.num_bits == 4 and scheme.group_size == 32
-    assert experts.w13_weight_packed.shape[0] == experts.w2_weight_packed.shape[0] == 128
+    assert experts.w13_weight_packed.shape[0] == experts.w2_weight_packed.shape[0] == n_exp // 4
     assert experts.w13_weight_packed.dtype == experts.w2_weight_packed.dtype == torch.int32
     assert experts.w13_weight_scale.dtype == experts.w2_weight_scale.dtype == torch.bfloat16
     model_memory_receipt(model, "draft-shared")
     print("C27_DRAFT_SHARED " + json.dumps(dict(pid=os.getpid(), tp=4, ep=4,
-        experts=512, local_experts=128, quant_scheme=type(scheme).__name__,
+        experts=n_exp, local_experts=n_exp // 4, quant_scheme=type(scheme).__name__,
         w13_shape=list(experts.w13_weight_packed.shape),
         w2_shape=list(experts.w2_weight_packed.shape), shared_embedding_head=True)), flush=True)
 
@@ -141,6 +184,10 @@ def patch_mtp_model(source):
     if source.count(anchor) != 1:
         raise ValueError("C27 MTP class completion anchor changed")
     observer = '''
+    def load_weights(self, weights, is_mtp: bool = False):
+        from c27_sglang_mtp import filter_draft_weights
+        return super().load_weights(filter_draft_weights(weights), is_mtp=is_mtp)
+
     def set_embed_and_head(self, embed, head):
         super().set_embed_and_head(embed, head)
         assert self.model.embed_tokens.weight is embed
@@ -157,8 +204,8 @@ def draft_receipts(native):
     rows = [json.loads(x) for x in re.findall(r"C27_DRAFT_SHARED (\{[^\n]*\})", native)]
     if len(rows) != 4 or len({r["pid"] for r in rows}) != 4:
         raise ValueError("C27 needs post-sharing drafter receipts on all four ranks")
-    if any((r["tp"], r["ep"], r["experts"], r["local_experts"], r["shared_embedding_head"])
-           != (4, 4, 512, 128, True) for r in rows):
+    if any((r["tp"], r["ep"], r["local_experts"] * 4, r["shared_embedding_head"])
+           != (4, 4, r["experts"], True) for r in rows) or len({r["experts"] for r in rows}) != 1:
         raise ValueError("C27 draft topology, sharing or expert count changed")
     return rows
 
@@ -212,7 +259,7 @@ def acceptance_summary(rows):
         per_offered_stream=per_stream, **gauges)
 
 
-def draft_config(config):
+def draft_config(config, experts=512):
     """Adapt only stock compressed-tensors name matching; retain all 512 experts."""
     cfg = copy.deepcopy(config)
     text, quant = cfg["text_config"], cfg["quantization_config"]
@@ -229,10 +276,11 @@ def draft_config(config):
     group["targets"] = [EXPERT_TARGET]
     quant["ignore"] = [DENSE_IGNORE]
     cfg["language_model_only"] = True
+    text["num_experts"] = experts
     return cfg
 
 
-def checkpoint_view(base, out):
+def checkpoint_view(base, out, experts=512):
     """Metadata-only view of the frozen public draft, with original shard links."""
     base, out = Path(base), Path(out)
     for name, expected in (("config.json", CONFIG_SHA), ("model.safetensors.index.json", INDEX_SHA)):
@@ -251,7 +299,7 @@ def checkpoint_view(base, out):
         f = base / name
         if not f.is_file() or f.stat().st_size != size or not f.resolve().is_relative_to(base.resolve()):
             raise ValueError(f"missing/escaping/truncated C27 draft shard: {name}")
-    cfg = draft_config(json.loads((base / "config.json").read_text()))
+    cfg = draft_config(json.loads((base / "config.json").read_text()), experts)
     out.mkdir(parents=True, exist_ok=False)
     for f in base.iterdir():
         if f.is_file() and f.name != "config.json":
@@ -259,7 +307,7 @@ def checkpoint_view(base, out):
     (out / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
     receipt = dict(source=DRAFTER, base_config_sha256=CONFIG_SHA, index_sha256=INDEX_SHA,
         view_config_sha256=hashlib.sha256((out / "config.json").read_bytes()).hexdigest(),
-        experts=512, expert_tensors=4608, dense_tensors=31, pruned=False,
+        experts=experts, expert_tensors=4608, dense_tensors=31, pruned=experts != 512,
         shards=SHARDS, speculative_steps=3, topk=1, draft_tokens=4, tp=4, ep=4,
         token_map=None, quantization="compressed-tensors", config_only=True)
     (out / "c27-draft-plan.json").write_text(json.dumps(receipt, indent=2) + "\n")
