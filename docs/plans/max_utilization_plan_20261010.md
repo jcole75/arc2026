@@ -741,3 +741,6 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   tokens, 9 slots. 4 offered → 254/174/214 tok/s (per-stream 47–63); 9 offered → 6–7.7 resident, 288/179/236, kv 0.97;
   accept length 3.5 / 3.3. Consistent with the residency ceiling (~300 at 37.5% pruning). v7 = real MTP-6 pushed 14:42.
   10-18 canary GO 12:41 (auto-submit 19:05). q55b adapter arm 85/86; base arm next; Dory after (~15:30).
+- 15:20 CT: **MTP-6 is impossible for Flash-Next in stock SGLang**: QSA requires speculative draft tokens ≤ the compress
+  ratio (4) → max 3 steps (v8 failed at load with that NotImplementedError). C27 closed: the Flash-Next L4 ceiling is
+  ~330 tok/s (prune50 + MTP-3), ~300 at prune37.5, 150–250 at prune25. No more Flash-Next Kaggle pushes.
