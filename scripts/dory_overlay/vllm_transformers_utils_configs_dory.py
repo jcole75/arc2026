@@ -81,6 +81,11 @@ class DoryConfig(PreTrainedConfig):
             for v in self.rope_parameters.values():
                 if isinstance(v, dict):
                     v.setdefault("rope_type", "default")
+            # vLLM 0.30's max-length check reads the top level as a flat rope config (rp["rope_type"]).
+            self.rope_parameters.setdefault("rope_type", "default")
+            full = self.rope_parameters.get("full_attention") or self.rope_parameters.get("sliding_attention") or {}
+            if isinstance(full, dict) and full.get("rope_theta"):
+                self.rope_parameters.setdefault("rope_theta", full["rope_theta"])
 
     def validate_layer_type(self):
         # Each physical block is attention-only or MLP-only.
