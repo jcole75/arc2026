@@ -13,6 +13,8 @@ prompt token counts; --direct-max-tokens changes only the hidden first-turn cap.
 the default preserves every historical notebook's attention behavior.
 --llm flashnext-sglang builds C25 with the byte-identical 38.61 NVARC phase,
 isolated stock SGLang, inline prune12, and restartable direct answer chains.
+--llm fp8-lora uses the official FP8 mirror and an offline LoRA adapter;
+--no-nvarc --speed-canary builds a visible-only 60-minute n16 speed probe.
 """
 
 from __future__ import annotations
@@ -97,10 +99,18 @@ class Options:
     kv_dtype: str = "fp8_e4m3"
     prune_mask: str | None = None
     prune_mask_sha256: str | None = None
+    adapter_dataset: str = "jcole75/arc2-c1f-r16-adapter"
+    adapter_rank: int = 16
+    speed_canary: bool = False
 
     def validate(self) -> None:
-        if self.llm not in {"27b", "flashnext-sglang"}:
-            raise ValueError("llm must be 27b or flashnext-sglang")
+        if self.llm not in {"27b", "flashnext-sglang", "fp8-lora"}:
+            raise ValueError("llm must be 27b, fp8-lora or flashnext-sglang")
+        if self.llm == "fp8-lora":
+            import notebook_fp8_lora
+            notebook_fp8_lora.validate_options(self)
+        elif self.speed_canary or self.adapter_dataset != "jcole75/arc2-c1f-r16-adapter" or self.adapter_rank != 16:
+            raise ValueError("adapter options and --speed-canary require --llm fp8-lora")
         if self.llm == "flashnext-sglang":
             if (self.no_nvarc or self.nvarc_seconds_per_key != 1200 or self.slot2 != "nvarc_first"
                     or self.follow_up != "second_guess" or self.task_order != "smallest"
@@ -404,6 +414,9 @@ def check_notebook(notebook: dict, base: dict | None = None) -> dict:
     if literal(notebook, "SETTINGS").get("llm") == "flashnext-sglang":
         import notebook_flashnext_sglang as flashnext_builder
         flashnext_builder.check_contract(notebook, sys.modules[__name__])
+    if literal(notebook, "SETTINGS").get("llm") == "fp8-lora":
+        import notebook_fp8_lora
+        notebook_fp8_lora.check_contract(notebook, sys.modules[__name__])
     return report
 
 
@@ -597,6 +610,9 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         direct_only.convert(notebook, source, set_source, literal, _set_literal)
     if options.task_order == "prompt_tokens":
         _prompt_order_source(notebook)
+    if options.llm == "fp8-lora":
+        import notebook_fp8_lora
+        notebook_fp8_lora.convert(notebook, options, sys.modules[__name__])
     regenerate_guards(notebook)
     report = check_notebook(notebook, base)
     report.update(base=str(BASE.relative_to(ROOT)), base_sha256=BASE_SHA256, options=asdict(options))
@@ -605,7 +621,10 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--llm", choices=["27b", "flashnext-sglang"], default="27b")
+    parser.add_argument("--llm", choices=["27b", "flashnext-sglang", "fp8-lora"], default="27b")
+    parser.add_argument("--adapter-dataset", default="jcole75/arc2-c1f-r16-adapter", help="offline LoRA dataset for --llm fp8-lora")
+    parser.add_argument("--adapter-rank", type=int, default=16, help="maximum LoRA rank; must match adapter_config.json")
+    parser.add_argument("--speed-canary", action="store_true", help="FP8+LoRA visible-only 60-minute direct speed probe; requires --no-nvarc")
     parser.add_argument("--llm-streams", type=int, default=4, help="Flash-Next client/admission/state slots")
     parser.add_argument("--max-context", type=int, default=139264, help="Flash-Next context; must fit 102400 plus prompt")
     parser.add_argument("--sglang-batched-tokens", type=int, default=2048, help="Flash-Next prefill chunk/token cap")

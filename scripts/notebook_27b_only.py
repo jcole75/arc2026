@@ -18,6 +18,8 @@ DIRECT_SETTING_KEYS = (
     "direct_chain_tests", "direct_second_guess",
     "server_env", "direct_follow_up", "preload_weights",
     "direct_task_order",
+    "llm", "adapter_dataset", "adapter_rank", "adapter_config_sha256", "adapter_weight_bytes",
+    "fp8_index_sha256", "fp8_weight_bytes", "base_served_model_name", "speed_canary",
 )
 DIRECT_FILES = {"scripts/direct_arm.py", "scripts/arcprize_system_prompt.txt"}
 
