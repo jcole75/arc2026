@@ -763,3 +763,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   → bf16-trained LoRA deltas transfer to FP8 (and BF16) but not to NVFP4. FP8 base ≈ NVFP4 base in accuracy.
 - Next: re-test the hint-distilled adapters C1d (r32) and C1e (r16) on FP8 (one arm each, base known = 43), then an L4
   FP8 + LoRA speed canary on Kaggle (C21: SGLang FP8 402 tok/s; vLLM FP8 on SM89 unmeasured). Dory started 21:45.
+- 22:40 CT: Dory GH200 partial: 0/18 solved at loops 4 (18/18 parsed grids, ~49k tokens each); 27B and Flash-Next
+  11/18 on the same outputs → not an RLVR base (no reward signal). Local 3090 smoke abandoned (nvcc/ninja toolchain).
+  C28 done (docs/experiments/task_c28_20261018.md): FP8 + LoRA notebooks built; public mirror saltb0x/qwen3-8-27b-fp8
+  verified complete (30,890,049,597 B); adapter dataset jcole75/arc2-c1f-r16-adapter uploaded. Speed canary pushed 22:40.
