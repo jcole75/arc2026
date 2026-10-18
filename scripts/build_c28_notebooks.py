@@ -16,7 +16,7 @@ import notebook_fp8_lora as fp8
 def build_all(root: Path = builder.ROOT) -> list[dict]:
     options = builder.Options(llm="fp8-lora", streams=16, tier=32, adapter_dataset=fp8.C1F_DATASET,
                               adapter_rank=16, nvarc_seconds_per_key=1800, nvarc_inference_permute=2,
-                              nvarc_rescore_permute=2, nvarc_dfs_timeout=1080)
+                              nvarc_rescore_permute=2, nvarc_dfs_timeout=1080.0)
     reports = []
     baseline = json.loads((builder.ROOT / "notebooks/arc2026-n16-auto-nvarclong-nvslot2-v030-20261017.ipynb").read_text())
     for canary, slug in ((True, fp8.CANARY_SLUG), (False, fp8.CANDIDATE_SLUG)):

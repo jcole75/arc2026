@@ -225,6 +225,38 @@ def test_custom_rank32_adapter_does_not_follow_c1f_pin():
     assert settings["adapter_rank"] == 32 and "adapter_config_sha256" not in settings
 
 
+def test_plain_no_nvarc_fp8_integration_build():
+    notebook, _ = builder.build_notebook(replace(OPTIONS, no_nvarc=True))
+    assert builder.literal(notebook, "SETTINGS")["speed_canary"] is False
+    assert "EARLY_FALLBACK_RECEIPT = _write_early_fallback(" in builder.source(notebook["cells"][1])
+    assert builder.check_notebook(notebook)["runtime_files_verified"] == 0
+
+
+@pytest.mark.parametrize("failure", ["direct_inference_completed", "runner_succeeded"])
+def test_budget_incompleteness_is_reported_and_real_acceptance_errors_reject(tmp_path, failure):
+    notebook, _ = builder.build_notebook(replace(OPTIONS, no_nvarc=True, speed_canary=True))
+    text = builder.source(notebook["cells"][35])
+    footer = ast.parse(text).body[-1]
+    assert isinstance(footer, ast.If)
+    report = {"checks": {"direct_inference_completed": False, "runner_succeeded": failure != "runner_succeeded",
+                         **{f"passing_check_{i}": True for i in range(6)}}}
+    (tmp_path / "INLINE_ACCEPTANCE.json").write_text(json.dumps(report))
+    finished = []
+    def fail(*args):
+        (tmp_path / "INLINE_ACCEPTANCE.json").write_text(json.dumps(report))
+        raise RuntimeError("Public evaluation acceptance failed")
+    scope = {"INLINE_VALIDATION_INFO": {"enabled": True}, "STATE": {}, "WORK": tmp_path,
+             "ROOT_SUBMISSION": tmp_path / "submission.json", "json": json,
+             "finish_inline_acceptance": fail, "_finish_fp8_speed_canary": lambda: finished.append(True)}
+    if failure == "runner_succeeded":
+        with pytest.raises(RuntimeError): exec(ast.get_source_segment(text, footer), scope)
+        assert scope["STATE"]["canary_acceptance_error"]
+    else:
+        exec(ast.get_source_segment(text, footer), scope)
+        assert "canary_acceptance_error" not in scope["STATE"]
+    assert scope["STATE"]["canary_acceptance"] == report and finished == [True]
+
+
 def test_offline_bundle_metadata_and_artifact_consistency(tmp_path):
     import build_c28_notebooks
     reports = build_c28_notebooks.build_all(tmp_path)
@@ -245,3 +277,11 @@ def test_offline_bundle_metadata_and_artifact_consistency(tmp_path):
         assert bool(metadata["model_sources"]) is not canary
         assert bool(metadata["kernel_sources"]) is not canary
         assert all(cell.get("outputs", []) == [] for cell in exported["cells"])
+        cli_output = tmp_path / (source.stem + "-cli.ipynb")
+        args = ["--llm", "fp8-lora", "--streams", "16", "--tier", "32", "--nvarc-seconds-per-key", "1800",
+                "--nvarc-inference-permute", "2", "--nvarc-rescore-permute", "2", "--nvarc-dfs-timeout", "1080",
+                "--output", str(cli_output), *(["--no-nvarc", "--speed-canary"] if canary else [])]
+        import contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert builder.main(args) == 0
+        assert cli_output.read_bytes() == source.read_bytes()

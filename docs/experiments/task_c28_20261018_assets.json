@@ -1,0 +1,1302 @@
+{
+  "checked_central": "2026-10-17T22:16:30.212984-05:00",
+  "datasets": {
+    "saltb0x/qwen3-8-27b-fp8": {
+      "files": [
+        {
+          "name": ".gitattributes",
+          "bytes": 1570
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 11544
+        },
+        {
+          "name": "README.md",
+          "bytes": 65249
+        },
+        {
+          "name": "chat_template.jinja",
+          "bytes": 8952
+        },
+        {
+          "name": "config.json",
+          "bytes": 51350
+        },
+        {
+          "name": "crc32.txt",
+          "bytes": 2426
+        },
+        {
+          "name": "generation_config.json",
+          "bytes": 202
+        },
+        {
+          "name": "layers-0.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-1.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-10.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-11.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-12.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-13.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-14.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-15.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-16.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-17.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-18.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-19.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-2.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-20.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-21.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-22.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-23.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-24.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-25.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-26.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-27.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-28.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-29.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-3.safetensors",
+          "bytes": 372313744
+        },
+        {
+          "name": "layers-30.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-31.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-32.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-33.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-34.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-35.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-36.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-37.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-38.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-39.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-4.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-40.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-41.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-42.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-43.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-44.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-45.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-46.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-47.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-48.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-49.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-5.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-50.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-51.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-52.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-53.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-54.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-55.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-56.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-57.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-58.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-59.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-6.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-60.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-61.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-62.safetensors",
+          "bytes": 383865472
+        },
+        {
+          "name": "layers-63.safetensors",
+          "bytes": 372313760
+        },
+        {
+          "name": "layers-7.safetensors",
+          "bytes": 372313744
+        },
+        {
+          "name": "layers-8.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "layers-9.safetensors",
+          "bytes": 383865448
+        },
+        {
+          "name": "merges.txt",
+          "bytes": 3353259
+        },
+        {
+          "name": "model.safetensors.index.json",
+          "bytes": 137335
+        },
+        {
+          "name": "mtp.safetensors",
+          "bytes": 477202224
+        },
+        {
+          "name": "outside.safetensors",
+          "bytes": 6007102112
+        },
+        {
+          "name": "preprocessor_config.json",
+          "bytes": 390
+        },
+        {
+          "name": "safetensors-md5sum.txt",
+          "bytes": 0
+        },
+        {
+          "name": "tokenizer.json",
+          "bytes": 12809320
+        },
+        {
+          "name": "tokenizer_config.json",
+          "bytes": 17928
+        },
+        {
+          "name": "video_preprocessor_config.json",
+          "bytes": 385
+        },
+        {
+          "name": "vocab.json",
+          "bytes": 6722759
+        }
+      ],
+      "file_count": 81,
+      "total_bytes": 30890049597,
+      "metadata_sha256": {
+        "config.json": "74227dd615bf1ea975aa676bdf355a0379858c12f394b5365cd9dfa5fc2c70bc",
+        "model.safetensors.index.json": "f0838c766951bdfe76d6afbdb2771a8f67aaa2231dedb3d33cebd817729843a2",
+        "crc32.txt": "5ccb0f7436ae756484561fe915780509845f903ea1780dbe9b0a3a7a0dd095ac"
+      }
+    },
+    "jcole75/arc2-c1f-r16-adapter": {
+      "files": [
+        {
+          "name": "adapter_config.json",
+          "bytes": 1249
+        },
+        {
+          "name": "adapter_model.safetensors",
+          "bytes": 435268528
+        }
+      ],
+      "file_count": 2,
+      "total_bytes": 435269777,
+      "metadata_sha256": {
+        "adapter_config.json": "8eb1abd19b4e2e10db98511916497edf7482b0f0c7ddc671ea4a20ef28575e87"
+      }
+    },
+    "jcole75/vllm0300-cu130-py312-wheelhouse": {
+      "files": [
+        {
+          "name": "agent_detector-2.0.0-py3-none-any.whl",
+          "bytes": 9352
+        },
+        {
+          "name": "aiohappyeyeballs-2.7.1-py3-none-any.whl",
+          "bytes": 15038
+        },
+        {
+          "name": "aiohttp-3.14.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 1792122
+        },
+        {
+          "name": "aiosignal-1.4.0-py3-none-any.whl",
+          "bytes": 7490
+        },
+        {
+          "name": "annotated_doc-0.0.5-py3-none-any.whl",
+          "bytes": 5302
+        },
+        {
+          "name": "annotated_types-0.8.0-py3-none-any.whl",
+          "bytes": 13427
+        },
+        {
+          "name": "anthropic-1.8.0-py3-none-any.whl",
+          "bytes": 1348276
+        },
+        {
+          "name": "anyio-4.15.1-py3-none-any.whl",
+          "bytes": 132079
+        },
+        {
+          "name": "apache_tvm_ffi-0.1.11-cp312-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 2697683
+        },
+        {
+          "name": "astor-0.8.1-py2.py3-none-any.whl",
+          "bytes": 27488
+        },
+        {
+          "name": "attrs-26.1.0-py3-none-any.whl",
+          "bytes": 67548
+        },
+        {
+          "name": "blake3-1.0.9-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 383851
+        },
+        {
+          "name": "cachetools-7.2.0-py3-none-any.whl",
+          "bytes": 16918
+        },
+        {
+          "name": "cbor2-6.1.4-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 461193
+        },
+        {
+          "name": "certifi-2026.7.22-py3-none-any.whl",
+          "bytes": 136983
+        },
+        {
+          "name": "cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 221822
+        },
+        {
+          "name": "charset_normalizer-3.5.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 248801
+        },
+        {
+          "name": "click-8.5.0-py3-none-any.whl",
+          "bytes": 125251
+        },
+        {
+          "name": "cloudpickle-3.1.2-py3-none-any.whl",
+          "bytes": 22228
+        },
+        {
+          "name": "compressed_tensors-0.17.0-py3-none-any.whl",
+          "bytes": 211714
+        },
+        {
+          "name": "cryptography-50.0.1-cp311-abi3-manylinux_2_34_x86_64.whl",
+          "bytes": 4746230
+        },
+        {
+          "name": "cuda_bindings-13.4.3-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 7172185
+        },
+        {
+          "name": "cuda_core-1.2.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 6610110
+        },
+        {
+          "name": "cuda_pathfinder-1.8.2-py3-none-any.whl",
+          "bytes": 62551
+        },
+        {
+          "name": "cuda_python-13.4.1-py3-none-any.whl",
+          "bytes": 7594
+        },
+        {
+          "name": "cuda_tile-1.6.0-cp312-cp312-manylinux2014_x86_64.whl",
+          "bytes": 382170
+        },
+        {
+          "name": "cuda_toolkit-13.0.3.0-py2.py3-none-any.whl",
+          "bytes": 2512
+        },
+        {
+          "name": "depyf-0.20.0-py3-none-any.whl",
+          "bytes": 39381
+        },
+        {
+          "name": "detect_installer-0.2.1-py3-none-any.whl",
+          "bytes": 5371
+        },
+        {
+          "name": "dill-0.4.1-py3-none-any.whl",
+          "bytes": 120019
+        },
+        {
+          "name": "dnspython-2.8.0-py3-none-any.whl",
+          "bytes": 331094
+        },
+        {
+          "name": "docstring_parser-0.18.0-py3-none-any.whl",
+          "bytes": 22484
+        },
+        {
+          "name": "einops-0.8.2-py3-none-any.whl",
+          "bytes": 65638
+        },
+        {
+          "name": "email_validator-2.3.0-py3-none-any.whl",
+          "bytes": 35604
+        },
+        {
+          "name": "fastapi-0.136.3-py3-none-any.whl",
+          "bytes": 117481
+        },
+        {
+          "name": "fastapi_cli-0.0.32-py3-none-any.whl",
+          "bytes": 14670
+        },
+        {
+          "name": "fastapi_cloud_cli-0.26.0-py3-none-any.whl",
+          "bytes": 108653
+        },
+        {
+          "name": "fastar-0.12.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 808091
+        },
+        {
+          "name": "fastsafetensors-0.4.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 2096153
+        },
+        {
+          "name": "filelock-4.0.3-py3-none-any.whl",
+          "bytes": 108444
+        },
+        {
+          "name": "flashinfer_python-0.6.18.post1-py3-none-any.whl",
+          "bytes": 18348022
+        },
+        {
+          "name": "frozenlist-1.8.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 242411
+        },
+        {
+          "name": "fsspec-2026.9.0-py3-none-any.whl",
+          "bytes": 221738
+        },
+        {
+          "name": "googleapis_common_protos-1.75.3-py3-none-any.whl",
+          "bytes": 306984
+        },
+        {
+          "name": "grpcio-1.84.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 7156115
+        },
+        {
+          "name": "h11-0.16.0-py3-none-any.whl",
+          "bytes": 37515
+        },
+        {
+          "name": "hf_xet-1.6.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 4464663
+        },
+        {
+          "name": "httpcore-1.0.9-py3-none-any.whl",
+          "bytes": 78784
+        },
+        {
+          "name": "httpcore2-2.13.1-py3-none-any.whl",
+          "bytes": 83423
+        },
+        {
+          "name": "httptools-0.8.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 523851
+        },
+        {
+          "name": "httpx-0.28.1-py3-none-any.whl",
+          "bytes": 73517
+        },
+        {
+          "name": "httpx2-2.13.1-py3-none-any.whl",
+          "bytes": 95597
+        },
+        {
+          "name": "huggingface_hub-1.32.0-py3-none-any.whl",
+          "bytes": 842906
+        },
+        {
+          "name": "humming_kernels-0.1.12-py3-none-manylinux_2_28_x86_64.whl",
+          "bytes": 322656
+        },
+        {
+          "name": "idna-3.20-py3-none-any.whl",
+          "bytes": 69583
+        },
+        {
+          "name": "ijson-3.5.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 149848
+        },
+        {
+          "name": "instanttensor-0.2.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 6178704
+        },
+        {
+          "name": "interegular-0.3.3-py37-none-any.whl",
+          "bytes": 23635
+        },
+        {
+          "name": "jinja2-3.1.6-py3-none-any.whl",
+          "bytes": 134899
+        },
+        {
+          "name": "jiter-0.17.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 345025
+        },
+        {
+          "name": "jmespath-1.1.0-py3-none-any.whl",
+          "bytes": 20419
+        },
+        {
+          "name": "jsonschema-4.26.0-py3-none-any.whl",
+          "bytes": 90630
+        },
+        {
+          "name": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+          "bytes": 18437
+        },
+        {
+          "name": "lark-1.2.2-py3-none-any.whl",
+          "bytes": 111036
+        },
+        {
+          "name": "llguidance-1.7.6-cp39-abi3-manylinux_2_31_x86_64.whl",
+          "bytes": 3074809
+        },
+        {
+          "name": "llvmlite-0.47.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 56275178
+        },
+        {
+          "name": "lm_format_enforcer-0.11.3-py3-none-any.whl",
+          "bytes": 45418
+        },
+        {
+          "name": "loguru-0.7.3-py3-none-any.whl",
+          "bytes": 61595
+        },
+        {
+          "name": "markdown_it_py-4.2.0-py3-none-any.whl",
+          "bytes": 91687
+        },
+        {
+          "name": "markupsafe-3.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 22947
+        },
+        {
+          "name": "mcp-2.2.0-py3-none-any.whl",
+          "bytes": 365656
+        },
+        {
+          "name": "mcp_types-2.2.0-py3-none-any.whl",
+          "bytes": 69106
+        },
+        {
+          "name": "mdurl-0.1.2-py3-none-any.whl",
+          "bytes": 9979
+        },
+        {
+          "name": "mistral_common-1.12.0-py3-none-any.whl",
+          "bytes": 6580267
+        },
+        {
+          "name": "ml_dtypes-0.6.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 409890
+        },
+        {
+          "name": "model_hosting_container_standards-0.1.16-py3-none-any.whl",
+          "bytes": 125666
+        },
+        {
+          "name": "mpmath-1.3.0-py3-none-any.whl",
+          "bytes": 536198
+        },
+        {
+          "name": "msgspec-0.21.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 225025
+        },
+        {
+          "name": "multidict-6.9.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 336881
+        },
+        {
+          "name": "nccl4py-0.6.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 3695883
+        },
+        {
+          "name": "networkx-3.7-py3-none-any.whl",
+          "bytes": 2142205
+        },
+        {
+          "name": "ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 183365
+        },
+        {
+          "name": "numba-0.65.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 3801411
+        },
+        {
+          "name": "numpy-2.3.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 16606086
+        },
+        {
+          "name": "nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_x86_64.whl",
+          "bytes": 423138758
+        },
+        {
+          "name": "nvidia_cuda_cccl-13.3.4.3.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 3930678
+        },
+        {
+          "name": "nvidia_cuda_crt-13.4.92-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 160871
+        },
+        {
+          "name": "nvidia_cuda_cupti-13.0.85-py3-none-manylinux_2_25_x86_64.whl",
+          "bytes": 10715597
+        },
+        {
+          "name": "nvidia_cuda_nvcc-13.4.92-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 47672022
+        },
+        {
+          "name": "nvidia_cuda_nvdisasm-13.4.92-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 5203296
+        },
+        {
+          "name": "nvidia_cuda_nvrtc-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+          "bytes": 90215200
+        },
+        {
+          "name": "nvidia_cuda_runtime-13.0.96-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 2243632
+        },
+        {
+          "name": "nvidia_cudnn_cu13-9.20.0.48-py3-none-manylinux_2_27_x86_64.whl",
+          "bytes": 366173588
+        },
+        {
+          "name": "nvidia_cudnn_frontend-1.30.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 8797507
+        },
+        {
+          "name": "nvidia_cufft-12.0.0.61-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 214085489
+        },
+        {
+          "name": "nvidia_cufile-1.15.1.6-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 1223672
+        },
+        {
+          "name": "nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl",
+          "bytes": 59544258
+        },
+        {
+          "name": "nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_x86_64.whl",
+          "bytes": 200941980
+        },
+        {
+          "name": "nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 145942937
+        },
+        {
+          "name": "nvidia_cusparselt_cu13-0.8.1-py3-none-manylinux2014_x86_64.whl",
+          "bytes": 170148586
+        },
+        {
+          "name": "nvidia_cutlass_dsl-4.7.1-py3-none-any.whl",
+          "bytes": 10460
+        },
+        {
+          "name": "nvidia_cutlass_dsl_libs_base-4.7.1-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 2832971
+        },
+        {
+          "name": "nvidia_cutlass_dsl_libs_core-4.7.1-py3-none-any.whl",
+          "bytes": 1235214
+        },
+        {
+          "name": "nvidia_cutlass_dsl_libs_cu12-4.7.1-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 88679788
+        },
+        {
+          "name": "nvidia_cutlass_dsl_libs_cu13-4.7.1-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 88260436
+        },
+        {
+          "name": "nvidia_ml_py-13.610.43-py3-none-any.whl",
+          "bytes": 53163
+        },
+        {
+          "name": "nvidia_nccl_cu13-2.29.7-py3-none-manylinux_2_18_x86_64.whl",
+          "bytes": 205976000
+        },
+        {
+          "name": "nvidia_nvjitlink-13.4.92-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+          "bytes": 42452378
+        },
+        {
+          "name": "nvidia_nvshmem_cu13-3.4.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 60412546
+        },
+        {
+          "name": "nvidia_nvtx-13.0.85-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 148047
+        },
+        {
+          "name": "nvidia_nvvm-13.4.92-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+          "bytes": 72604627
+        },
+        {
+          "name": "nvtx-0.2.15-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 806187
+        },
+        {
+          "name": "openai-3.19.2-py3-none-any.whl",
+          "bytes": 2071459
+        },
+        {
+          "name": "openai_harmony-0.0.8-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 2953260
+        },
+        {
+          "name": "opencv_python_headless-5.0.0.93-cp37-abi3-manylinux_2_28_x86_64.whl",
+          "bytes": 61204038
+        },
+        {
+          "name": "opentelemetry_api-1.44.0-py3-none-any.whl",
+          "bytes": 60018
+        },
+        {
+          "name": "opentelemetry_exporter_otlp-1.44.0-py3-none-any.whl",
+          "bytes": 6727
+        },
+        {
+          "name": "opentelemetry_exporter_otlp_proto_common-1.44.0-py3-none-any.whl",
+          "bytes": 17045
+        },
+        {
+          "name": "opentelemetry_exporter_otlp_proto_grpc-1.44.0-py3-none-any.whl",
+          "bytes": 19624
+        },
+        {
+          "name": "opentelemetry_exporter_otlp_proto_http-1.44.0-py3-none-any.whl",
+          "bytes": 21850
+        },
+        {
+          "name": "opentelemetry_proto-1.44.0-py3-none-any.whl",
+          "bytes": 72483
+        },
+        {
+          "name": "opentelemetry_sdk-1.44.0-py3-none-any.whl",
+          "bytes": 137221
+        },
+        {
+          "name": "opentelemetry_semantic_conventions-0.65b0-py3-none-any.whl",
+          "bytes": 204645
+        },
+        {
+          "name": "opentelemetry_semantic_conventions_ai-0.5.1-py3-none-any.whl",
+          "bytes": 11250
+        },
+        {
+          "name": "outlines_core-0.2.14-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 2341426
+        },
+        {
+          "name": "packaging-26.3-py3-none-any.whl",
+          "bytes": 129956
+        },
+        {
+          "name": "partial_json_parser-0.2.1.1.post7-py3-none-any.whl",
+          "bytes": 10877
+        },
+        {
+          "name": "pillow-12.3.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 6940830
+        },
+        {
+          "name": "prometheus_client-0.26.0-py3-none-any.whl",
+          "bytes": 64494
+        },
+        {
+          "name": "prometheus_fastapi_instrumentator-8.1.0-py3-none-any.whl",
+          "bytes": 19649
+        },
+        {
+          "name": "propcache-0.5.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 250424
+        },
+        {
+          "name": "protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+          "bytes": 343223
+        },
+        {
+          "name": "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 155560
+        },
+        {
+          "name": "py_cpuinfo-9.0.0-py3-none-any.whl",
+          "bytes": 22335
+        },
+        {
+          "name": "pybase64-1.5.0-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 94681
+        },
+        {
+          "name": "pycountry-26.2.16-py3-none-any.whl",
+          "bytes": 8044600
+        },
+        {
+          "name": "pycparser-3.0-py3-none-any.whl",
+          "bytes": 48172
+        },
+        {
+          "name": "pydantic-2.13.5-py3-none-any.whl",
+          "bytes": 472589
+        },
+        {
+          "name": "pydantic_core-2.46.5-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 2066284
+        },
+        {
+          "name": "pydantic_extra_types-2.11.1-py3-none-any.whl",
+          "bytes": 79526
+        },
+        {
+          "name": "pydantic_settings-2.15.0-py3-none-any.whl",
+          "bytes": 69413
+        },
+        {
+          "name": "pygments-2.21.0-py3-none-any.whl",
+          "bytes": 1250147
+        },
+        {
+          "name": "pyjwt-2.15.0-py3-none-any.whl",
+          "bytes": 33680
+        },
+        {
+          "name": "pynvvideocodec-2.0.4-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 43176147
+        },
+        {
+          "name": "python_dotenv-1.2.3-py3-none-any.whl",
+          "bytes": 22780
+        },
+        {
+          "name": "python_json_logger-4.2.0-py3-none-any.whl",
+          "bytes": 14988
+        },
+        {
+          "name": "python_multipart-0.0.32-py3-none-any.whl",
+          "bytes": 30042
+        },
+        {
+          "name": "pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 807870
+        },
+        {
+          "name": "pyzmq-27.2.0-cp312-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 872258
+        },
+        {
+          "name": "quack_kernels-0.6.5-py3-none-any.whl",
+          "bytes": 729615
+        },
+        {
+          "name": "referencing-0.37.0-py3-none-any.whl",
+          "bytes": 26766
+        },
+        {
+          "name": "regex-2026.9.10-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 804587
+        },
+        {
+          "name": "requests-2.34.2-py3-none-any.whl",
+          "bytes": 73075
+        },
+        {
+          "name": "requirements.lock",
+          "bytes": 4110
+        },
+        {
+          "name": "rich-15.0.0-py3-none-any.whl",
+          "bytes": 310654
+        },
+        {
+          "name": "rich_toolkit-0.20.5-py3-none-any.whl",
+          "bytes": 39370
+        },
+        {
+          "name": "rignore-0.8.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 927835
+        },
+        {
+          "name": "rpds_py-2026.6.3-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 366189
+        },
+        {
+          "name": "safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 516040
+        },
+        {
+          "name": "sentencepiece-0.2.2-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 1397736
+        },
+        {
+          "name": "sentry_sdk-2.70.0-py3-none-any.whl",
+          "bytes": 531752
+        },
+        {
+          "name": "setproctitle-1.3.7-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 32932
+        },
+        {
+          "name": "setuptools-80.10.2-py3-none-any.whl",
+          "bytes": 1064234
+        },
+        {
+          "name": "shellingham-1.5.4-py2.py3-none-any.whl",
+          "bytes": 9755
+        },
+        {
+          "name": "six-1.17.0-py2.py3-none-any.whl",
+          "bytes": 11050
+        },
+        {
+          "name": "sniffio-1.3.1-py3-none-any.whl",
+          "bytes": 10235
+        },
+        {
+          "name": "sse_starlette-3.4.11-py3-none-any.whl",
+          "bytes": 17122
+        },
+        {
+          "name": "starlette-1.7.0-py3-none-any.whl",
+          "bytes": 78980
+        },
+        {
+          "name": "supervisor-4.3.0-py2.py3-none-any.whl",
+          "bytes": 320736
+        },
+        {
+          "name": "sympy-1.14.0-py3-none-any.whl",
+          "bytes": 6299353
+        },
+        {
+          "name": "tabulate-0.10.0-py3-none-any.whl",
+          "bytes": 39814
+        },
+        {
+          "name": "tiktoken-0.14.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 1204197
+        },
+        {
+          "name": "tilelang-0.1.12-cp38-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 50501074
+        },
+        {
+          "name": "tokenizers-0.23.2-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 3386843
+        },
+        {
+          "name": "tokenspeed_mla-0.1.8-py3-none-manylinux_2_28_x86_64.whl",
+          "bytes": 755827
+        },
+        {
+          "name": "tokenspeed_triton-3.8.10.post20260920-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 99900581
+        },
+        {
+          "name": "torch-2.13.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 526605292
+        },
+        {
+          "name": "torch_c_dlpack_ext-0.1.5-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 897846
+        },
+        {
+          "name": "torchaudio-2.11.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 1771992
+        },
+        {
+          "name": "torchcodec-0.16.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 9471149
+        },
+        {
+          "name": "torchvision-0.28.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "bytes": 7675040
+        },
+        {
+          "name": "tqdm-4.70.1-py3-none-any.whl",
+          "bytes": 80199
+        },
+        {
+          "name": "transformers-5.17.0-py3-none-any.whl",
+          "bytes": 12295140
+        },
+        {
+          "name": "triton-3.7.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 197719725
+        },
+        {
+          "name": "truststore-0.10.4-py3-none-any.whl",
+          "bytes": 18660
+        },
+        {
+          "name": "typer-0.27.2-py3-none-any.whl",
+          "bytes": 123130
+        },
+        {
+          "name": "typing_extensions-4.16.0-py3-none-any.whl",
+          "bytes": 45571
+        },
+        {
+          "name": "typing_inspection-0.4.4-py3-none-any.whl",
+          "bytes": 14750
+        },
+        {
+          "name": "urllib3-2.8.0-py3-none-any.whl",
+          "bytes": 135717
+        },
+        {
+          "name": "uvicorn-0.53.0-py3-none-any.whl",
+          "bytes": 87081
+        },
+        {
+          "name": "uvloop-0.22.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 4426307
+        },
+        {
+          "name": "vllm-0.30.0-cp38-abi3-manylinux_2_28_x86_64.whl",
+          "bytes": 314883777
+        },
+        {
+          "name": "watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 458353
+        },
+        {
+          "name": "websockets-17.1-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+          "bytes": 224557
+        },
+        {
+          "name": "xgrammar-0.2.7-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 1265122
+        },
+        {
+          "name": "yarl-1.25.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 117050
+        },
+        {
+          "name": "z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 29268352
+        }
+      ],
+      "file_count": 197,
+      "total_bytes": 3890097382,
+      "metadata_sha256": {
+        "requirements.lock": "98efa12796bb605c4704abc630d40f44109ea247469caaa26d248b8d00707f9f"
+      }
+    },
+    "jcole75/arc2026-qwen38-opencode-runtime": {
+      "files": [
+        {
+          "name": "bwrap",
+          "bytes": 72160
+        },
+        {
+          "name": "libggml-base.so.0",
+          "bytes": 910856
+        },
+        {
+          "name": "libggml-cpu.so.0",
+          "bytes": 1140744
+        },
+        {
+          "name": "libggml-cuda.so.0",
+          "bytes": 161978384
+        },
+        {
+          "name": "libggml.so.0",
+          "bytes": 55184
+        },
+        {
+          "name": "libllama-common.so.0",
+          "bytes": 6311128
+        },
+        {
+          "name": "libllama-server-impl.so",
+          "bytes": 7566000
+        },
+        {
+          "name": "libllama.so.0",
+          "bytes": 4315024
+        },
+        {
+          "name": "libmtmd.so.0",
+          "bytes": 1819736
+        },
+        {
+          "name": "llama-server",
+          "bytes": 14592
+        },
+        {
+          "name": "opencode",
+          "bytes": 184498304
+        },
+        {
+          "name": "proot",
+          "bytes": 1193368
+        },
+        {
+          "name": "proot-foreign-proc-hardening.patch",
+          "bytes": 1161
+        },
+        {
+          "name": "runtime-manifest.json",
+          "bytes": 15628
+        }
+      ],
+      "file_count": 14,
+      "total_bytes": 369892269
+    }
+  },
+  "quantization": {
+    "quant_method": "fp8",
+    "fmt": "e4m3",
+    "weight_block_size": [
+      128,
+      128
+    ],
+    "activation_scheme": "dynamic"
+  },
+  "adapter": {
+    "r": 16,
+    "lora_alpha": 32,
+    "base_model_name_or_path": "/home/ubuntu/models/Qwen3.8-27B-1d4bf0f2-20260829",
+    "target_modules": [
+      "in_proj_z",
+      "q_proj",
+      "o_proj",
+      "up_proj",
+      "down_proj",
+      "out_proj",
+      "v_proj",
+      "k_proj",
+      "in_proj_qkv",
+      "gate_proj"
+    ]
+  },
+  "gh200_comparison": {
+    "file_names_and_sizes_match": true,
+    "config_and_index_sha256_match": true,
+    "file_count": 81,
+    "total_bytes": 30890049597,
+    "ignored_local_download_log_bytes": 5
+  },
+  "status": "VERIFIED_METADATA_AND_FILE_SIZES",
+  "full_weight_checksums_recomputed": false,
+  "model_weights_downloaded": false,
+  "kaggle_mutations": false,
+  "wheel_source_inspection": {
+    "wheel": "vllm-0.30.0-cp38-abi3-manylinux_2_28_x86_64.whl",
+    "wheel_bytes": 314883777,
+    "range_bytes_downloaded": 606853,
+    "source_files": [
+      {
+        "name": "vllm/lora/peft_helper.py",
+        "bytes": 4930,
+        "sha256": "274cc0fee2d70f34226304ff46a950bf8f8c71ab709ae33147cdf7b351a329c3"
+      },
+      {
+        "name": "vllm/model_executor/kernels/linear/__init__.py",
+        "bytes": 44262,
+        "sha256": "50db47e47e6e2692ba92649eb9864859406c5701100a9d00048d9bcfda3e5020"
+      },
+      {
+        "name": "vllm/model_executor/kernels/linear/scaled_mm/cutlass.py",
+        "bytes": 12149,
+        "sha256": "d01b6fe09e3c3fa3991045f6ac7b469a58a550c56426ffd8900badbbe7e5355b"
+      },
+      {
+        "name": "vllm/model_executor/kernels/linear/scaled_mm/marlin.py",
+        "bytes": 3875,
+        "sha256": "af9a504e9914e80bb25da0bc896df2f2dd88eb2811ed7456630f640a5ea98a04"
+      },
+      {
+        "name": "vllm/model_executor/layers/quantization/fp8.py",
+        "bytes": 35328,
+        "sha256": "947540b443c15e9e5b4c08ff07f7a7c0e8d8f0d8494f3964c0172a772a779fe5"
+      },
+      {
+        "name": "vllm/model_executor/layers/quantization/utils/marlin_utils_fp8.py",
+        "bytes": 23135,
+        "sha256": "8807899cd206a8237951fc256f8426660d876b0b5cef9b41dfa0c06087088ba1"
+      },
+      {
+        "name": "vllm/model_executor/layers/quantization/utils/w8a8_utils.py",
+        "bytes": 4499,
+        "sha256": "e5bc69d6952515f5676fc6b7bbf3b63cc95624c53d3bf781d1f45f7e6d4a3eb5"
+      },
+      {
+        "name": "vllm/v1/spec_decode/metrics.py",
+        "bytes": 10521,
+        "sha256": "35e0a709042471559937f1a1979a721af9b910476efaa8b6e29865bace985afe"
+      }
+    ],
+    "wheel_executed": false,
+    "full_wheel_downloaded": false
+  }
+}

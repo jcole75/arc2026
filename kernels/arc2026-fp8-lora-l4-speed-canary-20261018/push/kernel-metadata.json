@@ -1,0 +1,24 @@
+{
+  "id": "jcole75/arc2026-fp8-lora-l4-speed-canary-20261018",
+  "title": "arc2026-fp8-lora-l4-speed-canary-20261018",
+  "code_file": "arc2026-fp8-lora-l4-speed-canary-20261018.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "jcole75/arc2026-qwen38-opencode-runtime",
+    "saltb0x/qwen3-8-27b-fp8",
+    "jcole75/vllm0300-cu130-py312-wheelhouse",
+    "jcole75/arc2-c1f-r16-adapter"
+  ],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ],
+  "kernel_sources": [],
+  "model_sources": [],
+  "machine_shape": "NvidiaL4",
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
+}

@@ -188,7 +188,7 @@ def _fp8_speed_summary(observations, phase, logs, records):
         "approximately_one_hour": 3300 <= elapsed <= 3630,
         "sustained_full_n16_seconds": seconds >= 1800,
         "sustained_generation_tok_s": bool(rates) and min(row["tok_s"] for row in rates) >= 330,
-        "zero_errors": not errors and not STATE.get("error") and phase.get("returncode") == 0,
+        "zero_errors": not errors and not STATE.get("error") and not STATE.get("canary_acceptance_error") and phase.get("returncode") == 0,
         "lora_receipts_present": bool(STATE.get("lora_loaded", {}).get("registered"))
             and logs["lora_load_logged"] and STATE.get("server", {}).get("model_admission", {}).get("response_model") == "arc",
         "fp8_kernel_and_kv_pool_receipts": logs["fp8_kernel_logged"] and logs["kv_pool_logged"],
@@ -208,6 +208,7 @@ def _finish_fp8_speed_canary():
     records_path = WORK / "direct" / "records.jsonl"
     records = [json.loads(line) for line in records_path.read_text().splitlines() if line.strip()] if records_path.is_file() else []
     summary = _fp8_speed_summary(STATE.get("fp8_observations", []), STATE.get("phases", {}).get("competition", {}), logs, records)
+    summary["integration_acceptance"] = STATE.get("canary_acceptance")
     write_json("FP8_SPEED_CANARY.json", summary)
     print("FP8_SPEED_CANARY " + json.dumps(summary, sort_keys=True), flush=True)
     return summary
@@ -329,23 +330,38 @@ def convert(notebook, options, builder):
         # End-of-budget incompleteness is reported by the existing eight checks.
         # Always write the speed decision even if those integration checks fail.
         runtime = builder._replace_once(runtime, '    finish_inline_acceptance(INLINE_VALIDATION_INFO, STATE, WORK)',
-            '    try:\n        finish_inline_acceptance(INLINE_VALIDATION_INFO, STATE, WORK)\n'
+            '    report_path = ROOT_SUBMISSION.parent / "INLINE_ACCEPTANCE.json"\n'
+            '    report_path.unlink(missing_ok=True)\n'
+            '    try:\n        STATE["canary_acceptance"] = finish_inline_acceptance(INLINE_VALIDATION_INFO, STATE, WORK)\n'
+            '    except RuntimeError as exc:\n'
+            '        report = json.loads(report_path.read_text()) if report_path.is_file() else {}\n'
+            '        STATE["canary_acceptance"] = report\n'
+            '        failed = {key for key, passed in report.get("checks", {}).items() if not passed}\n'
+            '        if len(report.get("checks", {})) != 8 or failed != {"direct_inference_completed"}:\n'
+            '            STATE["canary_acceptance_error"] = str(exc)\n            raise\n'
+            '        print("CANARY EXPECTED BUDGET INCOMPLETENESS:", sorted(failed), flush=True)\n'
             '    finally:\n        _finish_fp8_speed_canary()')
         builder.set_source(cells[0], '# C28 FP8 + C1f LoRA: visible-only L4 speed canary\n\n'
             'Never submit this notebook. NVARC is skipped. After server startup, the direct harness runs '
             'for up to 3600 seconds on all visible placeholder inputs, with n16, xhigh, auto KV, '
             '32 GB host tier, smallest-first task chains and second guesses. Ten-second metrics '
             'and adapter/kernel/KV receipts support the 330 tok/s sustained go rule.\n')
-    else:
+    elif not options.no_nvarc:
         early = builder.source(cells[1])
         early += '\n\nHIDDEN_RERUN = hidden_rerun()\n\n' + '\n\n'.join(builder.direct_only._function(runtime, name) for name in
             ("_competition_file", "_load_challenges", "_valid_grid", "_valid_submission")) + EARLY_FALLBACK
         builder.set_source(cells[1], early)
-        builder.set_source(cells[0], '# C28 FP8 + C1f LoRA: n16 + long NVARC + NVARC slot 2\n\n'
+        builder.set_source(cells[0], '# C28 FP8 + LoRA: NVARC ensemble\n\n'
             'FP8 base quantization is auto-detected. Every direct request names the arc adapter. '
             'A complete fallback is published before any model starts. The eight ensemble acceptance '
-            'checks and the frozen direct solver remain in place. NVARC settings: 1800 seconds/key, '
-            '32 training augmentations, 16 inference views, 16 rescore views, 1080-second DFS cap.\n')
+            'checks and the frozen direct solver remain in place. NVARC settings: '
+            f'{options.nvarc_seconds_per_key} seconds/key, {8 * (options.nvarc_train_permute if options.nvarc_seconds_per_key >= 1200 else 1)} training augmentations, '
+            f'{8 * options.nvarc_inference_permute} inference views, {8 * options.nvarc_rescore_permute} rescore views, '
+            f'{options.nvarc_dfs_timeout:g}-second DFS cap.\n')
+    else:
+        builder.set_source(cells[0], '# C28 FP8 + LoRA: direct-only integration notebook\n\n'
+            'NVARC is skipped. A complete fallback precedes model startup, and every direct request '
+            'uses the arc adapter. The existing eight direct acceptance checks remain active.\n')
     builder.set_source(cells[35], runtime)
     notebook["metadata"]["c28"] = {"profile": "fp8-lora", "speed_canary": options.speed_canary,
                                     "physical_l4_validation": "pending", "automatic_submission": False}
@@ -364,5 +380,5 @@ def check_contract(notebook, builder):
         early = builder.source(notebook["cells"][1])
         if 'raise RuntimeError("speed canary is visible-only' not in early:
             raise ValueError("speed canary hidden-rerun guard is missing")
-    elif 'FP8_EARLY_FALLBACK_RECEIPT = _write_fp8_early_fallback()' not in builder.source(notebook["cells"][1]):
+    elif not settings.get("no_nvarc") and 'FP8_EARLY_FALLBACK_RECEIPT = _write_fp8_early_fallback()' not in builder.source(notebook["cells"][1]):
         raise ValueError("FP8 submission candidate lacks its pre-model fallback")
