@@ -94,3 +94,13 @@ promote Flash-Next to a full arm only if G reaches ≥ ~0.85× the 27B rate at t
   a Kaggle validation run of the same arm (scores and NVARC duration) before trusting GCP numbers.
 - Smoke test of validation mode: `jcole75/arc2-val120-smoke-v030` (fast NVARC, clock ×0.17), pushed 12:50 CT 10-18;
   watcher unit `arc2-val120-smoke` → `work/submission_watch/val120_smoke_20261018.log`.
+
+### Smoke result (10-18 14:08 CT, 74 min of L4×4)
+- Validation mode works on Kaggle: hidden-rerun path on eval120, NVARC receipt (120 tasks, 172 queries, 104 non-zero
+  grids), valid submission, inline score. **Fast NVARC (180 s/key, 16/16 inference/rescore augs, 8 train augs) alone:
+  25/172 pass@2, 16.81% per task; NVARC phase 4,433 s.**
+- The 27B did not start: the hidden path launches it only with ≥ 4,200 s left (2,911 s remained at ×0.17). Fixed gate,
+  not scaled; irrelevant at ×0.5 unless NVARC runs past 17,400 s. The 27B side in hidden mode is not yet exercised —
+  the first real arm (A0) does that.
+- Calibration of the ×0.5 clock still rests on A0 vs the 39.31 LB (the smoke's NVARC settings differ from any scored
+  entry, so its duration cannot be compared with hidden runs).
