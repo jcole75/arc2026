@@ -779,3 +779,9 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - 00:05 CT 10-18: **Dory1.0-4B zero-shot dev40 = 0/40 at 4 loops and 0/40 at 2 loops** (245k cap; median ~49k tokens,
   stop finishes; 32–36/40 parsed grids). 27B 20/40, Flash-Next 23/40 on the same slice. No reward signal → not an RLVR
   base. Closed. (vLLM 0.30 overlay for Dory kept in scripts/dory_overlay/.) C1d FP8 arm started 23:39.
+
+### 2026-10-18 05:25 CT — overnight: GH200 idle 23:39–05:20 (my bug); 10-18 entry pending
+- The C1d/C1e FP8 adapter jobs waited on `[ -s COPY_DONE ]` but the markers were 0-byte files (touch) → the runner's
+  job sat in its wait loop ~5.7 h with the GPU idle. Fixed (markers now non-empty); C1d starting ~05:20, C1e after,
+  then q57. Lesson: never gate on `-s` for marker files; verify a job's START line within minutes of launch.
+- The score observer had the wrong date pattern; fixed and relaunched. 10-18 entry (n32 + long NVARC + chain) PENDING.
