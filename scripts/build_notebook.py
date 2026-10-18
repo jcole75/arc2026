@@ -102,6 +102,8 @@ class Options:
     adapter_dataset: str = "jcole75/arc2-c1f-r16-adapter"
     adapter_rank: int = 16
     speed_canary: bool = False
+    validation_eval120: bool = False
+    validation_time_scale: float = 0.5
 
     def validate(self) -> None:
         if self.llm not in {"27b", "flashnext-sglang", "fp8-lora"}:
@@ -120,6 +122,8 @@ class Options:
                 raise ValueError("Flash-Next keeps frozen NVARC/direct policy; use --llm-streams, --max-context, --sglang-batched-tokens and --kv-dtype for serving")
             if bool(self.prune_mask) != bool(self.prune_mask_sha256):
                 raise ValueError("replacement --prune-mask requires an explicit --prune-mask-sha256")
+        if not self.validation_eval120 and self.validation_time_scale != 0.5:
+            raise ValueError("--validation-time-scale requires --validation-eval120")
         if type(self.no_nvarc) is not bool:
             raise ValueError("no_nvarc must be a boolean")
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
@@ -417,6 +421,9 @@ def check_notebook(notebook: dict, base: dict | None = None) -> dict:
     if literal(notebook, "SETTINGS").get("llm") == "fp8-lora":
         import notebook_fp8_lora
         notebook_fp8_lora.check_contract(notebook, sys.modules[__name__])
+    if "validation_eval120_time_scale" in literal(notebook, "SETTINGS"):
+        import notebook_validation
+        notebook_validation.check_contract(notebook, sys.modules[__name__])
     return report
 
 
@@ -613,6 +620,9 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     if options.llm == "fp8-lora":
         import notebook_fp8_lora
         notebook_fp8_lora.convert(notebook, options, sys.modules[__name__])
+    if options.validation_eval120:
+        import notebook_validation
+        notebook_validation.convert(notebook, options.validation_time_scale, sys.modules[__name__])
     regenerate_guards(notebook)
     report = check_notebook(notebook, base)
     report.update(base=str(BASE.relative_to(ROOT)), base_sha256=BASE_SHA256, options=asdict(options))
@@ -655,6 +665,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="DFS_HARD_TIMEOUT_SECONDS per inference group (540 in the 39.31 entry)")
     parser.add_argument("--nvarc-train-permute", type=int, default=4,
                         help="TRAIN_AUG_PERMUTE_N for hidden runs (training items per task = 8 x N; 4 = 32, the 39.31 entry; public recipe used 16 = 128)")
+    parser.add_argument("--validation-eval120", action="store_true",
+                        help="offline sweep notebook: hidden-rerun path on the public eval120 set, scaled clock, inline score; never submit")
+    parser.add_argument("--validation-time-scale", type=float, default=0.5,
+                        help="fraction of the 12 h clock for --validation-eval120 (0.5: hidden set ~2x eval120 in work)")
     parser.add_argument("--preload-weights", action="store_true")
     parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
