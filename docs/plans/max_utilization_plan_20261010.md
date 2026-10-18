@@ -793,3 +793,10 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - q55g C1e (r16) started its job at 08:12 but is gated by the ARC-3 window until 16:05 CT (asked ARC-3 in
   GH200_SCHEDULE.md to release if unused). Watcher: unit `arc2-watch-c1de` → `work/submission_watch/watch_c1de_fp8_20261018.log`.
 - So far only C1f (+4) is positive; unless C1e is ≥ +5, adapters are dropped for this competition.
+
+### 2026-10-18 10:05 CT — 10-18 entry scored **31.94** (n32 + long NVARC + chain + follow-up + slot fix)
+- −7.4 vs n16 with the same NVARC and harness (39.31); below the old-harness n32 entries (36.94/38.61). n32 loses under
+  the current harness — likely 32-stream KV-pool thrash (no host tier; the Kaggle bench showed 575 preemptions in 150 min
+  at c32) and follow-ups competing for the pool. n16 is the serving to keep; 10-19 entry (n16 + NVARC 16/16 inference
+  and rescoring augs) submits 19:05 CT. For 10-20 the n16-vs-n32 question is settled: n16.
+- C1e FP8 arm running since 08:20 (ARC-3 released its window; 52/86 at 09:51).
