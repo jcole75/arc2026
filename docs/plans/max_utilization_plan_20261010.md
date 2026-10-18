@@ -800,3 +800,10 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   at c32) and follow-ups competing for the pool. n16 is the serving to keep; 10-19 entry (n16 + NVARC 16/16 inference
   and rescoring augs) submits 19:05 CT. For 10-20 the n16-vs-n32 question is settled: n16.
 - C1e FP8 arm running since 08:20 (ARC-3 released its window; 52/86 at 09:51).
+
+### 2026-10-18 11:10 CT — C1e on FP8: 41 vs 43 → **adapters dropped for this competition**
+- q55g, same 86 half-panel outputs, FP8 27B + C1e (r16): **41/86 vs FP8 base 43** (31 both; 10 adapter-only, 12
+  base-only). FP8 adapter results: C1f +4, C1d −1, C1e −2 — none reaches +5, and the LoRA runtime costs ~25% L4
+  throughput (C28). No merge/re-quantize. Remaining days go to NVARC levers on the n16 entry.
+- GH200: ARC-3 animation screen claims after C1e's FINISH (Arcturus waited for it); q57 parked in hold/ until ARC-3's
+  FINISH (by 16:00 CT).
