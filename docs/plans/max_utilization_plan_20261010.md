@@ -755,3 +755,11 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   52.7k). Next: the same adapter on the official FP8 checkpoint (downloaded, 29 GB) — if neutral there, fine-tunes can
   ship on FP8 serving (SGLang FP8 27B ran 402 tok/s on L4, C21).
 - Dory q55c failed at serve for both loop settings: vLLM API server KeyError 'rope_type' (config overlay; diagnosing).
+
+### 2026-10-17 21:50 CT — **FP8 serving fixes the fine-tune path: C1f adapter +4 on the official FP8 27B**
+- q55d, same 86 half-panel outputs, one FP8 server (vLLM 0.30, Qwen/Qwen3.8-27B-FP8, --enable-lora, MTP-2):
+  **FP8 + C1f adapter 47 vs FP8 base 43** (both 35; 12 adapter-only, 8 base-only); tokens median 52.4k vs 56.7k; 0 errors.
+  Same outputs: BF16 base 39, BF16 + adapter 40, NVFP4 base arm (e) 41, NVFP4 + adapter 31 (10-12).
+  → bf16-trained LoRA deltas transfer to FP8 (and BF16) but not to NVFP4. FP8 base ≈ NVFP4 base in accuracy.
+- Next: re-test the hint-distilled adapters C1d (r32) and C1e (r16) on FP8 (one arm each, base known = 43), then an L4
+  FP8 + LoRA speed canary on Kaggle (C21: SGLang FP8 402 tok/s; vLLM FP8 on SM89 unmeasured). Dory started 21:45.
