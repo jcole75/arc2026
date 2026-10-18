@@ -785,3 +785,11 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   job sat in its wait loop ~5.7 h with the GPU idle. Fixed (markers now non-empty); C1d starting ~05:20, C1e after,
   then q57. Lesson: never gate on `-s` for marker files; verify a job's START line within minutes of launch.
 - The score observer had the wrong date pattern; fixed and relaunched. 10-18 entry (n32 + long NVARC + chain) PENDING.
+
+### 2026-10-18 08:15 CT — C1d on FP8: neutral (42 vs 43); C1e waits for the ARC-3 window
+- q55f, 86 half-panel outputs, official FP8 27B + C1d (hint-distilled, r32): **42/86 vs FP8 base 43** (31 both; 11
+  adapter-only, 12 base-only). Below the +5 rule → no merge/re-quantize for C1d. Scored with
+  `work/submission_watch/score_halfpanel_fp8.py` (reproduces C1f 47 vs 43).
+- q55g C1e (r16) started its job at 08:12 but is gated by the ARC-3 window until 16:05 CT (asked ARC-3 in
+  GH200_SCHEDULE.md to release if unused). Watcher: unit `arc2-watch-c1de` → `work/submission_watch/watch_c1de_fp8_20261018.log`.
+- So far only C1f (+4) is positive; unless C1e is ≥ +5, adapters are dropped for this competition.
