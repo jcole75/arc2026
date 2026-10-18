@@ -33,17 +33,40 @@ Kaggle runs are coverage-limited (the 27B reaches ~57–68% of hidden outputs af
 - Truncation is an approximation (a capped model may answer early, or waste the cap without answering); the sweep
   measures it directly.
 
+## Cap × concurrency rule (user, 10-18)
+A lower cap pays mainly through concurrency: streams × (cap + prompt) must fit the KV pool (~1.9M tokens: ~59k/stream at
+32 with FP8 KV; auto KV is already FP8) or the server preempts and thrashes (n24 at 102k: 360 tok/s with 418 preemptions
+on the full-length vast L4 run, no better than n16's ~370). Pairs: 100k↔n16, 80k↔n20, 64k↔n24, 48k↔n32. Rough model for
+64k/n24 if preemption-free at ~450 tok/s: ×1.22 throughput ×1.22 outputs per token ×0.84 solves kept ≈ +25% 27B solves
+(~+2–3 LB). Estimates only; the sweep measures them.
+
 ## Day 1 sweep (6 arms + 1 session for the daily submission canary)
 | arm | change from the base | question |
 |---|---|---|
 | A0 | the 39.31 notebook, validation mode | calibrates offline vs LB |
 | A | base (10-19 entry) | does 16/16 NVARC aug help? (LB answer arrives the same day) |
-| B | 27B cap 80k | cap alone |
-| C | 27B cap 64k | cap alone, deeper |
-| D | cap 64k + n24 | does the shorter context let more streams fit? |
+| B | 27B cap 80k + n20 | cap paired with the stream count that fits the KV pool |
+| C | 27B cap 64k + n24 | same, deeper (main bet) |
+| D | 27B cap 48k + n32 | same, deepest |
 | E | NVARC 32 inference + 32 rescoring augs | more NVARC augmentation (time cost on the 27B) |
 | F | NVARC 32 → 64 train augs or 2400 s/key | more NVARC training |
 Drop A0 if the 10-19 LB score and A's offline score already agree well enough to calibrate.
+
+| G | Flash-Next prune25 + MTP-3 at a 64k/48k context, as many streams as fit (60-min speed canary, not a full arm) | does the lower cap lift Flash-Next past ~85% of 27B tok/s? |
+
+### Flash-Next at lower caps (user, 10-18)
+Same eval120 outputs, GH200 runs truncated at the cap (tokens nearly equal per pair):
+
+| cap | 27B (shared 115 / 172) | Flash-Next prune25 (115) | prune12 (172) | unpruned (172) |
+|---|---|---|---|---|
+| 64k | 41 / 53 | 47 | 52 | 63 |
+| 80k | 46 / 60 | 51 | 64 | 77 |
+| 100k | 48 / 63 | 53 | 73 | 83 |
+
+Prune25 keeps ~+15% solves per token at 64k (single seed; prune12 shows none at 64k). It breaks even on Kaggle if its L4
+throughput reaches ~85% of the 27B's at the same cap. Measured so far: prune25 150–250 tok/s, prune50 ~330 (KV
+residency: 8 streams at ~78k) vs 27B 360–490, so the lower cap would have to roughly double it. Test G first (1 h);
+promote Flash-Next to a full arm only if G reaches ≥ ~0.85× the 27B rate at the same cap.
 
 ## Day 2
 - Combine the winners (e.g. best cap × best NVARC), plus a second seed of the top two arms (offline noise on 172
