@@ -767,3 +767,12 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   11/18 on the same outputs → not an RLVR base (no reward signal). Local 3090 smoke abandoned (nvcc/ninja toolchain).
   C28 done (docs/experiments/task_c28_20261018.md): FP8 + LoRA notebooks built; public mirror saltb0x/qwen3-8-27b-fp8
   verified complete (30,890,049,597 B); adapter dataset jcole75/arc2-c1f-r16-adapter uploaded. Speed canary pushed 22:40.
+
+### 2026-10-17 23:58 CT — FP8 + LoRA L4 speed canary (C28): ~276 tok/s sustained at n16 → NO_GO vs the ≥330 rule
+- vLLM 0.30, saltb0x FP8 mirror, C1f r16 adapter via --enable-lora, MTP-2 (accepting), host tier, n16: five-minute
+  windows 310 / 280 / 261 / 272 / 256 tok/s; sustained 276 over 24 min at full n16; 0 preemptions; 257 placeholder
+  outputs, 0 client errors; server ready in 591 s. NVFP4 n16 in the same harness ≈ 370 → FP8 + LoRA runtime costs ~25%.
+- Implication: an adapter must be worth > ~25% coverage loss to pay off through the LoRA path; C1f's +4/86 (~9%) does
+  not. Better path: merge the adapter into BF16 weights and re-quantize to FP8 (block e4m3, Qwen's recipe) → serve as
+  a plain FP8 checkpoint (SGLang FP8 did 402 tok/s at n24, C21; vLLM FP8 without LoRA unmeasured on L4). Decide after
+  C1d/C1e FP8 results (~03:00 CT). Sunday's entry stays the best 27B×NVARC combination.
