@@ -80,3 +80,17 @@ promote Flash-Next to a full arm only if G reaches ≥ ~0.85× the 27B rate at t
 - Datasets: share our private weight/wheel datasets with the teammates' accounts (storage ~64 GB left; no deletions
   without the user's go-ahead).
 - Quota: each extra account brings its own L4 hours; ARC-3 keeps ours.
+
+## Compute sources after the merge (user, 10-18: teammates' Kaggle quotas + GCP L4×4s)
+- **Teammates' Kaggle accounts:** each needs read access to our private datasets
+  (`jcole75/qwen38-27b-nvfp4-hf-snapshot-v2`, `jcole75/vllm0300-cu130-py312-wheelhouse`,
+  `jcole75/arc2026-qwen38-opencode-runtime`; public sources are fine as is). Sharing is a dataset setting the user
+  changes (or the teammate forks a copy into their own storage). The validation notebook then runs unchanged under
+  their account; outputs come back via `kaggle kernels output` with their token, or they share the output.
+- **GCP L4×4 (g2-standard-48, 4× L4 24 GB):** not a Kaggle session, so the notebook needs a small runner: pull the
+  pinned Kaggle docker image if accessible (else a matching CUDA 13 / Python 3.12 image), mount our local dataset copies
+  (`/media/jcole75/8T/arc2026-models`, wheelhouse, runtime, NVARC 4B) and the competition files at the `/kaggle/input/...`
+  paths, and run the notebook with papermill. Same notebook bytes → comparable to Kaggle runs. Validate once against
+  a Kaggle validation run of the same arm (scores and NVARC duration) before trusting GCP numbers.
+- Smoke test of validation mode: `jcole75/arc2-val120-smoke-v030` (fast NVARC, clock ×0.17), pushed 12:50 CT 10-18;
+  watcher unit `arc2-val120-smoke` → `work/submission_watch/val120_smoke_20261018.log`.
