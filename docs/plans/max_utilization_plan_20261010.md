@@ -776,3 +776,6 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   not. Better path: merge the adapter into BF16 weights and re-quantize to FP8 (block e4m3, Qwen's recipe) → serve as
   a plain FP8 checkpoint (SGLang FP8 did 402 tok/s at n24, C21; vLLM FP8 without LoRA unmeasured on L4). Decide after
   C1d/C1e FP8 results (~03:00 CT). Sunday's entry stays the best 27B×NVARC combination.
+- 00:05 CT 10-18: **Dory1.0-4B zero-shot dev40 = 0/40 at 4 loops and 0/40 at 2 loops** (245k cap; median ~49k tokens,
+  stop finishes; 32–36/40 parsed grids). 27B 20/40, Flash-Next 23/40 on the same slice. No reward signal → not an RLVR
+  base. Closed. (vLLM 0.30 overlay for Dory kept in scripts/dory_overlay/.) C1d FP8 arm started 23:39.
