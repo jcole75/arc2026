@@ -1,0 +1,314 @@
+<title>ARC-AGI-2 Unsolved Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a working index. Summary strip and filters on top, one row per test output, rows open into grids + runs + traces. */
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --fg: #1b1f27; --muted: #5b6372; --line: #dde1e8; --accent: #2b5fd9;
+  --never: #c8372d; --rare: #d9771f; --sometimes: #c9a400; --usually: #3f9a52; --always: #2f7d9a;
+  --chip: #eceff4; --code: #f0f2f6;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* ARC canonical palette 0-9 */
+  --c0:#000000; --c1:#0074D9; --c2:#FF4136; --c3:#2ECC40; --c4:#FFDC00; --c5:#AAAAAA; --c6:#F012BE; --c7:#FF851B; --c8:#7FDBFF; --c9:#870C25;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151b; --panel: #1a1e26; --fg: #e6e9ef; --muted: #9aa3b2; --line: #2b313c; --accent: #7aa2ff;
+  --never: #ff6b5e; --rare: #f39a4a; --sometimes: #e6c440; --usually: #6cc47f; --always: #5fb4d3;
+  --chip: #232936; --code: #151922; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12151b; --panel: #1a1e26; --fg: #e6e9ef; --muted: #9aa3b2; --line: #2b313c; --accent: #7aa2ff;
+  --never: #ff6b5e; --rare: #f39a4a; --sometimes: #e6c440; --usually: #6cc47f; --always: #5fb4d3;
+  --chip: #232936; --code: #151922; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-inline: 16px; padding-block: 24px 64px; display: grid; gap: 20px; }
+h1 { font: 700 clamp(26px, 4vw, 38px)/1.1 var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font: 700 20px/1.2 var(--f-display); margin: 0; text-wrap: balance; }
+h3 { font: 600 13px/1.3 var(--f-body); margin: 0; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab { border: 1px solid var(--line); background: var(--panel); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.summary { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--chip); }
+.bar span { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.legend button { background: none; border: 0; padding: 2px 0; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.legend button[aria-pressed="false"] { opacity: .4; }
+.dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.g-never { background: var(--never) } .g-rare { background: var(--rare) } .g-sometimes { background: var(--sometimes) }
+.g-usually { background: var(--usually) } .g-always { background: var(--always) }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
+.controls label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.controls select, .controls input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+.controls .check { display: flex; gap: 6px; align-items: center; color: var(--fg); font-size: 14px; }
+.count { color: var(--muted); font-size: 14px; }
+.list { display: grid; gap: 6px; }
+.row { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.row > button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: minmax(150px, 1.1fr) 92px minmax(120px, 1.4fr) minmax(0, 2fr); gap: 12px; align-items: center; padding: 10px 14px; }
+.row > button:focus-visible { outline: 2px solid var(--accent); border-radius: 8px; }
+.tid { font: 600 15px var(--f-mono); }
+.tid small { font: 400 12px var(--f-body); color: var(--muted); margin-left: 6px; }
+.pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; justify-self: start; }
+.rate { display: grid; gap: 3px; font-size: 13px; }
+.mini { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; }
+.mini i { display: block; height: 100%; background: var(--accent); }
+.models { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
+.models b { color: var(--fg); font-weight: 600; }
+.flag { color: var(--rare); font-weight: 700; }
+.detail { border-top: 1px solid var(--line); padding: 14px; display: grid; gap: 16px; }
+.pairs { display: flex; flex-wrap: wrap; gap: 14px; }
+.pair { display: grid; gap: 4px; }
+.pair .io { display: flex; gap: 8px; align-items: center; }
+.pair figcaption { font-size: 12px; color: var(--muted); }
+.grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); width: max-content; }
+.grid div { width: var(--cs); height: var(--cs); }
+.test-box { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.runs { overflow-x: auto; max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { position: sticky; top: 0; background: var(--panel); font-weight: 700; }
+td.ok { color: var(--usually); font-weight: 700; } td.no { color: var(--never); }
+.trace { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.trace header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; background: var(--chip); font-size: 13px; }
+.trace pre { margin: 0; padding: 10px 12px; font: 12px/1.55 var(--f-mono); white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto; background: var(--code); }
+.trace .gap { padding: 6px 12px; font-size: 12px; color: var(--muted); background: var(--code); border-block: 1px dashed var(--line); }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+.btn:hover { border-color: var(--accent); }
+.more { justify-self: center; }
+details.notes { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+details.notes summary { cursor: pointer; font: 700 18px var(--f-display); }
+details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; max-width: 90ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; }
+.stats b { font: 700 20px var(--f-display); display: block; }
+.muted { color: var(--muted); }
+@media (max-width: 760px) {
+  .row > button { grid-template-columns: 1fr auto; }
+  .row > button .rate, .row > button .models { grid-column: 1 / -1; }
+  .cols { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <h1>ARC-AGI-2 Unsolved Atlas</h1>
+    <p class="lede">Every scored run of Qwen3.8-27B (all quantizations and harnesses) and Qwen3.8-Flash-Next (unpruned and expert-pruned) on puzzles we hold answer keys for, grouped by how often any run solved each test output. Solved means attempt 1 or attempt 2 matched the answer key in that run.</p>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <section class="summary" aria-label="Summary">
+    <div class="stats" id="stats"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="controls" aria-label="Filters">
+    <label for="basis">Solve rate from
+      <select id="basis">
+        <option value="both">27B + Flash-Next</option>
+        <option value="27B">27B only</option>
+        <option value="Flash-Next">Flash-Next only</option>
+        <option value="27B fine-tuned">27B fine-tunes</option>
+      </select>
+    </label>
+    <label for="sort">Sort
+      <select id="sort">
+        <option value="rate">Solve rate, lowest first</option>
+        <option value="rate-desc">Solve rate, highest first</option>
+        <option value="cov">Fewest covering runs first</option>
+        <option value="id">Task id</option>
+      </select>
+    </label>
+    <label for="q">Task id
+      <input type="search" id="q" placeholder="e.g. 4c7dc4dd" autocomplete="off">
+    </label>
+    <label class="check" for="few"><input type="checkbox" id="few"> Only thinly covered (3 runs or fewer)</label>
+    <label class="check" for="hastr"><input type="checkbox" id="hastr"> Only with traces</label>
+    <span class="count" id="count"></span>
+  </section>
+
+  <div class="list" id="list"></div>
+  <button class="btn more" id="more" hidden>Show 150 more</button>
+
+  <details class="notes" id="notes">
+    <summary>Sources and caveats</summary>
+    <ul id="caveats"></ul>
+    <h3 style="margin-top:16px">Runs counted (<span id="nruns"></span>)</h3>
+    <div class="runs" style="max-height:420px;margin-top:8px"><table><thead><tr><th>Run</th><th>Host</th><th>Model</th><th>Quantization / variant</th><th>Outputs</th><th>Solved</th></tr></thead><tbody id="runtable"></tbody></table></div>
+    <h3 style="margin-top:16px">Runs left out (<span id="nexcl"></span>)</h3>
+    <div class="runs" style="max-height:320px;margin-top:8px"><table><thead><tr><th>Run</th><th>Host</th><th>Reason</th></tr></thead><tbody id="excltable"></tbody></table></div>
+  </details>
+</div>
+
+<script>
+const GROUPS = ['never', 'rare', 'sometimes', 'usually', 'always'];
+const GLABEL = { never: 'Never (0/N)', rare: 'Rare (≤25%)', sometimes: 'Sometimes (25–75%)', usually: 'Usually (>75%)', always: 'Always (N/N)' };
+const SETS = { eval: 'ARC-AGI-2 evaluation (120 tasks)', train: 'ARC-AGI-2 training (1,000 tasks)' };
+const state = { set: 'eval', basis: 'both', groups: new Set(GROUPS), sort: 'rate', q: '', few: false, hastr: false, shown: 150, open: new Set() };
+let S, TASKS = {}, SHARDS = {};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function grp(s, n) { if (!n) return null; const r = s / n; return s === 0 ? 'never' : s === n ? 'always' : r <= .25 ? 'rare' : r > .75 ? 'usually' : 'sometimes'; }
+function counts(it) {
+  if (state.basis === 'both') return { s: it.s, n: it.n };
+  const m = it.pm[state.basis]; return { s: m.s, n: m.n };
+}
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  let xs = S.items.filter((it) => it.set === state.set).map((it) => { const c = counts(it); return { it, ...c, g: grp(c.s, c.n) }; })
+    .filter((x) => x.n > 0 && state.groups.has(x.g) && (!q || x.it.t.includes(q)) && (!state.few || x.n <= 3) && (!state.hastr || x.it.tr.length));
+  const rate = (x) => x.s / x.n;
+  const by = { rate: (a, b) => rate(a) - rate(b) || b.n - a.n, 'rate-desc': (a, b) => rate(b) - rate(a) || b.n - a.n, cov: (a, b) => a.n - b.n || rate(a) - rate(b), id: (a, b) => a.it.k.localeCompare(b.it.k) };
+  return xs.sort(by[state.sort]);
+}
+function renderSummary() {
+  const xs = S.items.filter((it) => it.set === state.set).map((it) => { const c = counts(it); return { ...c, g: grp(c.s, c.n), it }; }).filter((x) => x.n);
+  const by = Object.fromEntries(GROUPS.map((g) => [g, xs.filter((x) => x.g === g).length]));
+  const tasksNever = new Set(xs.filter((x) => x.g === 'never').map((x) => x.it.t)).size;
+  const thin = xs.filter((x) => x.n <= 3).length;
+  const med = xs.map((x) => x.n).sort((a, b) => a - b)[Math.floor(xs.length / 2)] || 0;
+  $('stats').innerHTML = `<div><b>${xs.length}</b>test outputs scored</div><div><b>${by.never}</b>never solved (${tasksNever} tasks)</div><div><b>${by.rare}</b>rarely solved</div><div><b>${med}</b>median covering runs</div><div><b class="${thin ? 'flag' : ''}">${thin}</b>covered by 3 runs or fewer</div>`;
+  $('bar').innerHTML = GROUPS.map((g) => by[g] ? `<span class="g-${g}" style="width:${100 * by[g] / xs.length}%" title="${GLABEL[g]}: ${by[g]}"></span>` : '').join('');
+  $('legend').innerHTML = GROUPS.map((g) => `<button type="button" data-g="${g}" aria-pressed="${state.groups.has(g)}"><span class="dot g-${g}"></span>${GLABEL[g]} <span class="mono">${by[g]}</span></button>`).join('');
+  $('legend').querySelectorAll('button').forEach((b) => b.onclick = () => { const g = b.dataset.g; state.groups.has(g) ? state.groups.delete(g) : state.groups.add(g); state.shown = 150; render(); });
+}
+function pmText(it) {
+  return ['27B', 'Flash-Next', '27B fine-tuned'].map((m) => { const c = it.pm[m]; return c.n ? `<span>${m}: <b class="mono">${c.s}/${c.n}</b></span>` : ''; }).join('');
+}
+function renderList() {
+  const xs = filtered(); $('count').textContent = `${xs.length} outputs`;
+  const list = $('list'); list.innerHTML = '';
+  xs.slice(0, state.shown).forEach((x) => list.appendChild(rowEl(x)));
+  $('more').hidden = xs.length <= state.shown;
+  if (!xs.length) list.innerHTML = '<p class="muted">No test outputs match these filters.</p>';
+}
+function rowEl(x) {
+  const it = x.it, el = document.createElement('article'); el.className = 'row';
+  const pct = Math.round(100 * x.s / x.n), thin = x.n <= 3;
+  el.innerHTML = `<button type="button" aria-expanded="false"><span class="tid">${esc(it.t)}<small>${it.no > 1 ? `test ${it.i + 1} of ${it.no}` : 'single test'}</small></span>
+    <span class="pill g-${x.g}">${x.g}</span>
+    <span class="rate"><span class="mono">${x.s}/${x.n} runs · ${pct}%${thin ? ' <span class="flag" title="Few covering runs: a low rate means little">· thin</span>' : ''}</span><span class="mini"><i style="width:${pct}%"></i></span></span>
+    <span class="models">${pmText(it)}${it.tr.length ? `<span>traces: ${it.tr.map((o) => o ? 'correct' : 'failed').join(' + ')}</span>` : ''}</span></button>`;
+  const btn = el.querySelector('button');
+  btn.onclick = () => { const open = btn.getAttribute('aria-expanded') === 'true'; btn.setAttribute('aria-expanded', String(!open)); if (open) { el.querySelector('.detail')?.remove(); state.open.delete(it.k); } else { state.open.add(it.k); el.appendChild(detailEl(it)); } };
+  if (state.open.has(it.k)) { btn.setAttribute('aria-expanded', 'true'); el.appendChild(detailEl(it)); }
+  return el;
+}
+function gridEl(g) {
+  const h = g.length, w = g[0].length, cs = Math.max(4, Math.min(16, Math.floor(180 / Math.max(h, w))));
+  const d = document.createElement('div'); d.className = 'grid'; d.style.setProperty('--cs', cs + 'px'); d.style.gridTemplateColumns = `repeat(${w}, ${cs}px)`;
+  d.setAttribute('role', 'img'); d.setAttribute('aria-label', `${h} by ${w} grid`);
+  d.innerHTML = g.flat().map((v) => `<div style="background:var(--c${v})"></div>`).join('');
+  return d;
+}
+function pairEl(inp, out, cap, isTest) {
+  const f = document.createElement('figure'); f.className = 'pair'; f.style.margin = 0;
+  const io = document.createElement('div'); io.className = 'io';
+  const a = gridEl(inp), b = gridEl(out); if (isTest) b.classList.add('test-box');
+  io.append(a, Object.assign(document.createElement('span'), { textContent: '→', className: 'muted' }), b);
+  const c = document.createElement('figcaption'); c.textContent = cap; f.append(io, c); return f;
+}
+function detailEl(it) {
+  const d = document.createElement('div'); d.className = 'detail';
+  const task = (TASKS[it.set] || {})[it.t];
+  const gs = document.createElement('div'); gs.className = 'pairs';
+  if (task) {
+    task.train.forEach((p, i) => gs.appendChild(pairEl(p.input, p.output, `train ${i + 1}  ·  ${p.input.length}×${p.input[0].length} → ${p.output.length}×${p.output[0].length}`)));
+    const t = task.test[it.i]; gs.appendChild(pairEl(t.input, t.output, `test ${it.i + 1}: expected answer (outlined)`, true));
+  } else gs.innerHTML = '<p class="muted">Loading grids…</p>';
+  const h1 = document.createElement('h3'); h1.textContent = 'Train pairs and the test';
+  const cols = document.createElement('div'); cols.className = 'cols';
+  const runs = it.rr.map(([r, ok]) => ({ ...S.runs[r], ok })).sort((a, b) => b.ok - a.ok || a.model.localeCompare(b.model));
+  const rt = document.createElement('div');
+  rt.innerHTML = `<h3>Runs covering this output (${runs.length})</h3><div class="runs" style="margin-top:6px"><table><thead><tr><th>Result</th><th>Model</th><th>Variant</th><th>Run</th></tr></thead><tbody>${runs.map((r) => `<tr><td class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'solved' : 'failed'}</td><td>${esc(r.model)}</td><td>${esc(r.quant)}</td><td class="mono" style="font-size:12px">${esc(r.run)}</td></tr>`).join('')}</tbody></table></div>`;
+  const tr = document.createElement('div'); tr.style.display = 'grid'; tr.style.gap = '10px';
+  tr.innerHTML = `<h3>Reasoning traces</h3>`;
+  if (!it.tr.length) tr.insertAdjacentHTML('beforeend', '<p class="muted">No saved trace for this output in any counted run.</p>');
+  else { const box = document.createElement('div'); box.style.display = 'grid'; box.style.gap = '10px'; box.innerHTML = '<p class="muted">Loading traces…</p>'; tr.appendChild(box); loadTraces(it, box); }
+  cols.append(rt, tr);
+  d.append(h1, gs, cols);
+  return d;
+}
+async function loadShard(name) {
+  if (!SHARDS[name]) SHARDS[name] = (async () => {
+    const res = await fetch(`data/traces_${name}.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    let text;
+    if (buf[0] === 0x1f && buf[1] === 0x8b) { const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')); text = await new Response(s).text(); }
+    else text = new TextDecoder().decode(buf);
+    const rows = JSON.parse(text), by = {}; rows.forEach((r) => (by[r.k] ||= []).push(r)); return by;
+  })();
+  return SHARDS[name];
+}
+async function loadTraces(it, box) {
+  try {
+    const by = await loadShard(it.shard); const rows = (by[it.k] || []).sort((a, b) => b.ok - a.ok);
+    box.innerHTML = ''; rows.forEach((r) => box.appendChild(traceEl(r)));
+  } catch (e) { SHARDS[it.shard] = null; box.innerHTML = `<p class="muted">Traces could not load (${esc(e.message)}). Reopen the row to try again.</p>`; }
+}
+function traceEl(r) {
+  const run = S.runs[r.r], full = (r.reasoning || '') + (r.content ? '\n\n── final answer ──\n' + r.content : '');
+  const el = document.createElement('section'); el.className = 'trace';
+  const HEAD = 1800, TAIL = 1800, cut = full.length > HEAD + TAIL + 400;
+  el.innerHTML = `<header><span class="pill g-${r.ok ? 'usually' : 'never'}">${r.ok ? 'correct' : 'failed'}</span><span>${esc(run.model)} · ${esc(run.quant)}</span><span class="mono muted" style="font-size:12px">${esc(run.run)}</span><span class="mono muted">${r.tok ? r.tok.toLocaleString() + ' tokens' : ''}${r.fin ? ' · finish: ' + esc(r.fin) : ''}</span></header>`;
+  const pre = document.createElement('pre');
+  if (cut) {
+    pre.textContent = full.slice(0, HEAD); const gap = document.createElement('div'); gap.className = 'gap';
+    gap.innerHTML = `${(full.length - HEAD - TAIL).toLocaleString()} characters hidden <button type="button" class="btn">Show full trace</button>`;
+    const tail = document.createElement('pre'); tail.textContent = full.slice(-TAIL);
+    gap.querySelector('button').onclick = () => { pre.textContent = full; gap.remove(); tail.remove(); };
+    el.append(pre, gap, tail);
+  } else { pre.textContent = full; el.append(pre); }
+  return el;
+}
+function renderNotes() {
+  const cav = [
+    'Unit: one test output. A task with two test inputs appears twice (test 1 of 2, test 2 of 2); the official score gives each output half the task.',
+    'Solved: attempt 1 or attempt 2 in that run equals the answer key. Most runs submitted a single attempt, so per run this is usually pass@1.',
+    'Groups use 27B + Flash-Next runs unless the selector says otherwise. Runs differ a lot: low and medium effort, 32k–245k token caps, follow-ups, chained tests, program synthesis (ARCsmith), sliding-window attention patches. Weak settings pull rates down, so "never" is the robust list and "rare" includes outputs only the strong settings reach.',
+    'Flash-Next includes the unpruned model and the 12.5%, 25%, 37.5% and 50% expert-pruned variants; 50% is known to be weak (12/40 on dev40).',
+    'LoRA fine-tunes of the 27B (RFT, C1d, C1e, C1f) are shown in their own column and never count toward the groups.',
+    'Coverage varies by output: full eval120 runs cover all 172 outputs, panels (holdout30, dev40, half-panel 86) only subsets. Rows covered by 3 runs or fewer are marked thin; almost all training-set rows come from one 27B pass, so read the training tab as one sample per task.',
+    'The ARC-AGI-2 evaluation set is public, so these models may have seen it in pretraining.',
+    'Duplicated copies of the same run (same answers) were counted once. Runs with oracle answer feedback, other models (Codex, Dory, a 0.8B rehearsal model), Kaggle visible canaries, a broken BF16 serving config and the unscorable NVARC synthetic pool were left out; the list is at the bottom.',
+    'Traces: one correct and one failed trace per output where any counted run saved one, preferring the strongest full-coverage runs (Flash-Next unpruned, 27B n24). Long traces show the first and last 1,800 characters until expanded.',
+    'Sources: GH200 run directories /lambda/nfs/east-3/arc2026-drm/runs and local copies under /media/jcole75/8T/arc2026-runs (vast L4, H100, 3090), scored against data/arc-agi-2_*_solutions.json on 2026-10-19.',
+  ];
+  $('caveats').innerHTML = cav.map((c) => `<li>${esc(c)}</li>`).join('');
+  $('nruns').textContent = S.runs.length; $('nexcl').textContent = S.excluded.length;
+  $('runtable').innerHTML = S.runs.map((r) => `<tr><td class="mono" style="font-size:12px">${esc(r.run)}</td><td>${r.host}</td><td>${esc(r.model)}</td><td>${esc(r.quant)}</td><td class="mono">${r.n}</td><td class="mono">${r.s}</td></tr>`).join('');
+  $('excltable').innerHTML = S.excluded.map((r) => `<tr><td class="mono" style="font-size:12px">${esc(r.run)}</td><td>${r.host}</td><td>${esc(r.why)}</td></tr>`).join('');
+}
+function renderTabs() {
+  $('tabs').innerHTML = Object.entries(SETS).map(([k, v]) => `<button type="button" role="tab" class="tab" data-set="${k}" aria-selected="${state.set === k}">${v}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { state.set = b.dataset.set; state.shown = 150; state.open.clear(); loadTasks(state.set); render(); });
+}
+async function loadTasks(set) {
+  if (TASKS[set]) return;
+  TASKS[set] = (await (await fetch(`data/tasks_${set}.json`)).json());
+  if (set === state.set) renderList();
+}
+function render() { renderTabs(); renderSummary(); renderList(); }
+$('basis').onchange = (e) => { state.basis = e.target.value; state.shown = 150; render(); };
+$('sort').onchange = (e) => { state.sort = e.target.value; renderList(); };
+$('q').oninput = (e) => { state.q = e.target.value; state.shown = 150; renderList(); };
+$('few').onchange = (e) => { state.few = e.target.checked; state.shown = 150; renderList(); };
+$('hastr').onchange = (e) => { state.hastr = e.target.checked; state.shown = 150; renderList(); };
+$('more').onclick = () => { state.shown += 150; renderList(); };
+(async () => {
+  try {
+    S = await (await fetch('data/summary.json')).json();
+    renderNotes(); render(); loadTasks('eval');
+  } catch (e) { $('list').innerHTML = `<p class="muted">The data files did not load (${esc(e.message)}).</p>`; }
+})();
+</script>
