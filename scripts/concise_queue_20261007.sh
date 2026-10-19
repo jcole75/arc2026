@@ -4,7 +4,7 @@
 # seeds, model sampling, fp32 state. Baselines: modelsampling (holdout30) + eval90_modelsampling arms. Runs after chain2.
 D=/home/ubuntu/arc2026-staged/direct_gh200_20261002; SCHED=/home/ubuntu/GH200_SCHEDULE.md
 NAME=direct_xhigh_uncapped_a2_concise_eval120_modelsampling_gh200_20261007; OUT=/lambda/nfs/east-3/arc2026-drm/runs/$NAME
-until grep -q "FINISH direct_xhigh_uncapped_a2_chain2_modelsampling\|STOPPED direct_xhigh_uncapped_a2_chain2_modelsampling" $SCHED; do sleep 60; done
+until grep -q "FINISH direct_xhigh_uncapped_a2_eval90_modelsampling\|STOPPED direct_xhigh_uncapped_a2_eval90_modelsampling" $SCHED; do sleep 60; done
 if grep -q "^- [0-9-]* [0-9:]* ARC-3: CLAIMS GPU" $SCHED; then exit 0; fi
 sed -e "s#direct_xhigh_96k_a2_gh200_20261002#$NAME#" \
     -e "s#--challenges \$D/challenges.json#--challenges $D/eval120_challenges.json#" \
