@@ -92,6 +92,7 @@ plus the public NVARC model and `sorokin/pip-install-unsloth-flash-patch`.
 
 ### Where to read more
 - [`docs/HANDOFF_20261018.md`](docs/HANDOFF_20261018.md) — latest state handoff.
+- [`docs/HANDOFF_FLASHNEXT_20261019.md`](docs/HANDOFF_FLASHNEXT_20261019.md) — Flash-Next on L4: pruning, best settings, next experiments.
 - [`docs/plans/max_utilization_plan_20261010.md`](docs/plans/max_utilization_plan_20261010.md) — running research log (newest at the bottom).
 - [`docs/OPERATING_GUIDANCE.md`](docs/OPERATING_GUIDANCE.md) — standing instructions.
 - `docs/experiments/` — per-experiment write-ups; `docs/reference/` — tuning synthesis and background.
