@@ -163,7 +163,7 @@ details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px
 <script>
 const GROUPS = ['never', 'rare', 'sometimes', 'usually', 'always'];
 const GLABEL = { never: 'Never (0/N)', rare: 'Rare (≤25%)', sometimes: 'Sometimes (25–75%)', usually: 'Usually (>75%)', always: 'Always (N/N)' };
-const SETS = { eval: 'ARC-AGI-2 evaluation (120 tasks)', train: 'ARC-AGI-2 training (1,000 tasks)', arc15: 'ARC-AGI-1.5 (100 tasks, NVARC only)' };
+const SETS = { eval: 'ARC-AGI-2 evaluation (120 tasks)', train: 'ARC-AGI-2 training (1,000 tasks)', arc15h: 'ARC-AGI-1.5 hard100 (NVARC only)', arc15a: 'ARC-AGI-1.5 hard11 (NVARC only)' };
 const state = { set: 'eval', basis: 'both', groups: new Set(GROUPS), sort: 'rate', q: '', few: false, hastr: false, shown: 150, open: new Set() };
 let S, TASKS = {}, ANSWERS = {}, SHARDS = {};
 const $ = (id) => document.getElementById(id);
@@ -207,7 +207,7 @@ function renderList() {
 function rowEl(x) {
   const it = x.it, el = document.createElement('article'); el.className = 'row';
   const pct = Math.round(100 * x.s / x.n), thin = x.n <= 3;
-  el.innerHTML = `<button type="button" aria-expanded="false"><span class="tid">${esc(it.t)}<small>${it.no > 1 ? `test ${it.i + 1} of ${it.no}` : 'single test'}</small></span>
+  el.innerHTML = `<button type="button" aria-expanded="false"><span class="tid">${esc(it.t.split('@')[0])}<small>${it.no > 1 ? `test ${it.i + 1} of ${it.no}` : 'single test'}</small></span>
     <span class="pill g-${x.g}">${x.g}</span>
     <span class="rate"><span class="mono">${x.s}/${x.n} runs · ${pct}%${thin ? ' <span class="flag" title="Few covering runs: a low rate means little">· thin</span>' : ''}</span><span class="mini"><i style="width:${pct}%"></i></span></span>
     <span class="models">${pmText(it)}${it.tr.length ? `<span>traces: ${it.tr.map((o) => o ? 'correct' : 'failed').join(' + ')}</span>` : ''}</span></button>`;
@@ -246,7 +246,7 @@ function detailEl(it) {
   rt.innerHTML = `<h3>Runs covering this output (${runs.length})</h3><div class="runs" style="margin-top:6px"><table><thead><tr><th>Result</th><th>Model</th><th>Variant</th><th>Run</th></tr></thead><tbody>${runs.map((r) => `<tr><td class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'solved' : 'failed'}</td><td>${esc(r.model)}</td><td>${esc(r.quant)}</td><td class="mono" style="font-size:12px">${esc(r.run)}</td></tr>`).join('')}</tbody></table></div>`;
   const tr = document.createElement('div'); tr.style.display = 'grid'; tr.style.gap = '10px';
   tr.innerHTML = `<h3>Reasoning traces</h3>`;
-  if (!it.tr.length) tr.insertAdjacentHTML('beforeend', it.set === 'arc15' ? '<p class="muted">NVARC is a grid model with no written reasoning, so there are no traces for it.</p>' : '<p class="muted">No saved trace for this output in any counted run.</p>');
+  if (!it.tr.length) tr.insertAdjacentHTML('beforeend', it.set.startsWith('arc15') ? '<p class="muted">NVARC is a grid model with no written reasoning, so there are no traces for it.</p>' : '<p class="muted">No saved trace for this output in any counted run.</p>');
   else { const box = document.createElement('div'); box.style.display = 'grid'; box.style.gap = '10px'; box.innerHTML = '<p class="muted">Loading traces…</p>'; tr.appendChild(box); loadTraces(it, box); }
   cols.append(rt, tr);
   d.append(h1, gs, answersEl(it, task), cols);
@@ -324,7 +324,7 @@ function renderNotes() {
     'Flash-Next includes the unpruned model and the 12.5%, 25%, 37.5% and 50% expert-pruned variants; 50% is known to be weak (12/40 on dev40).',
     'NVARC 4B: two checkpoints. The original Sorokin model (qwen3_4b_grids15_sft139, the one in our Kaggle entries) was trained with ARC-AGI-2 public evaluation tasks, including holdout30, so its eval results are contaminated; it appears here mostly through 3–4-task Kaggle canaries. Our 93k checkpoint excluded holdout30 and covers it in ~30 test-time-training configurations (clean there). NVARC has no reasoning traces. Groups use 27B + Flash-Next by default; pick NVARC or All models in the selector.',
     'NVARC coverage: holdout30 runs count all 30 tasks; other NVARC runs count a task only if it returned at least one real grid for it, so tasks where NVARC returned nothing are missing from those runs and its rates there lean optimistic.',
-    'ARC-AGI-1.5 (100 hard tasks) has NVARC 93k runs only (test-time-training sweeps and an ensemble), mostly 7–28 tasks per run.',
+    'ARC-AGI-1.5 has NVARC 93k runs only, on two different panels that reuse the same generic ids (task_1, task_2, …) for different puzzles: hard100 (arc-agi-1-5_eval_set_100_hard; test-time-training sweeps, two 20–30-task runs and a 100-task ensemble) and hard11 (11 tasks from arc-agi-1-5; 3 runs). Each tab is scored against its own panel file, which matches the runs\' own score reports.',
     'LoRA fine-tunes of the 27B (RFT, C1d, C1e, C1f) are shown in their own column and never count toward the groups.',
     'Coverage varies by output: full eval120 runs cover all 172 outputs, panels (holdout30, dev40, half-panel 86) only subsets. Rows covered by 3 runs or fewer are marked thin; almost all training-set rows come from one 27B pass, so read the training tab as one sample per task.',
     'The ARC-AGI-2 evaluation set is public, so these models may have seen it in pretraining.',
@@ -340,7 +340,7 @@ function renderNotes() {
 function renderTabs() {
   $('tabs').innerHTML = Object.entries(SETS).map(([k, v]) => `<button type="button" role="tab" class="tab" data-set="${k}" aria-selected="${state.set === k}">${v}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { state.set = b.dataset.set;
-    if (state.set === 'arc15') state.basis = 'NVARC 4B'; else if (state.basis === 'NVARC 4B') state.basis = 'both';
+    if (state.set.startsWith('arc15')) state.basis = 'NVARC 4B'; else if (state.basis === 'NVARC 4B') state.basis = 'both';
     $('basis').value = state.basis; state.shown = 150; state.open.clear(); loadTasks(state.set); render(); });
 }
 async function loadTasks(set) {

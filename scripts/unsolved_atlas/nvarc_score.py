@@ -1,7 +1,15 @@
 """Score NVARC 4B runs (pure NVARC answer files only) on ARC-AGI-2 eval and ARC-AGI-1.5. Writes nvarc_scored.json."""
 import json, hashlib, os
 D = '/home/jcole75/arc2026/data/'
-KEYS = {'eval': json.load(open(D + 'arc-agi-2_evaluation_solutions.json')), 'arc15': json.load(open(D + 'arc-agi-1-5_solutions.json'))}
+KEYS = {'eval': json.load(open(D + 'arc-agi-2_evaluation_solutions.json')),
+        'arc15h': json.load(open(D + 'arc-agi-1-5_eval_set_100_hard_solutions.json')),
+        'arc15a': json.load(open(D + 'arc-agi-1-5_solutions.json'))}
+TAG = {'eval': '', 'arc15h': '@h100', 'arc15a': '@a15'}
+def panels(p):
+    q = p.lower()
+    if 'hard11' in q: return ['arc15a']
+    if 'arc15' in q: return ['arc15h']
+    return ['eval']
 H30 = set(json.load(open(D + 'arc2_holdout30_task_ids.json'))['task_ids'])
 ROOT = '/media/jcole75/8T/arc2026-runs/'
 def classify(p):
@@ -22,16 +30,17 @@ for l in open('nvarc_local_list.txt'):
     try: sub = json.load(open(p))
     except Exception: continue
     res = {}
-    for st, key in KEYS.items():
+    for st in panels(p):
+        key = KEYS[st]
         for t, rows in sub.items():
             if t not in key or not isinstance(rows, list): continue
             real = [r for r in rows if isinstance(r, dict) and any(r.get(a) not in (None, [[0]]) for a in ('attempt_1', 'attempt_2'))]
             if not real and not ('holdout30' in p.lower() and t in H30): continue
             for j, sol in enumerate(key[t]):
                 r = rows[j] if j < len(rows) and isinstance(rows[j], dict) else {}
-                res[f'{t}:{j}'] = {'set': st, 'ok': any(r.get(a) == sol for a in ('attempt_1', 'attempt_2'))}
+                res[f'{t}{TAG[st]}:{j}'] = {'set': st, 'ok': any(r.get(a) == sol for a in ('attempt_1', 'attempt_2'))}
     if not res: continue
-    sig = hashlib.sha1(json.dumps({k: sub.get(k.split(':')[0]) for k in sorted(res)}, sort_keys=True).encode()).hexdigest()
+    sig = hashlib.sha1(json.dumps({k: sub.get(k.split(':')[0].split('@')[0]) for k in sorted(res)}, sort_keys=True).encode()).hexdigest()
     name = p.replace(ROOT, '').replace('/home/jcole75/arc2026/', 'repo:')
     if sig in seen: excl.append({'run': name, 'host': 'local', 'why': 'duplicate NVARC answers of ' + seen[sig], 'n': len(res)}); continue
     seen[sig] = name

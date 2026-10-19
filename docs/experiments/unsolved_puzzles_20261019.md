@@ -279,8 +279,18 @@ Outputs scored: 1064. never: 169, rare: 0, sometimes: 8, usually: 0, always: 887
 
 Training-set coverage is almost entirely one 27B xhigh pass (RFT trace collection, 10-05), so 'never' here means one failed sample. NVARC is not scored on training tasks (it was trained on them).
 
-## ARC-AGI-1.5 (100 hard tasks, NVARC 93k only)
+## ARC-AGI-1.5 (NVARC 93k only)
 
-Outputs scored: 99. never: 93, rare: 3, sometimes: 2, usually: 0, always: 1. Covered by ≤3 runs: 85.
+Two panels reuse the same generic ids (task_1, …) for different puzzles, so they are scored separately, each against its own file (matches the runs' own score reports).
 
-Never-solved outputs: task_100:0 (0/2), task_10:0 (0/1), task_11:0 (0/1), task_12:0 (0/1), task_13:0 (0/1), task_14:0 (0/1), task_15:0 (0/1), task_16:0 (0/1), task_17:0 (0/1), task_18:0 (0/4), task_19:0 (0/1), task_1:0 (0/1), task_20:0 (0/1), task_21:0 (0/1), task_22:0 (0/1), task_23:0 (0/1), task_24:0 (0/1), task_25:0 (0/1), task_26:0 (0/1), task_27:0 (0/1), task_28:0 (0/1), task_29:0 (0/1), task_2:0 (0/1), task_30:0 (0/1), task_33:0 (0/1), task_34:0 (0/1), task_35:0 (0/1), task_36:0 (0/1), task_37:0 (0/1), task_38:0 (0/1), task_39:0 (0/1), task_3:0 (0/1), task_40:0 (0/1), task_41:0 (0/1), task_42:0 (0/1), task_43:0 (0/1), task_44:0 (0/1), task_45:0 (0/1), task_46:0 (0/1), task_47:0 (0/1), task_48:0 (0/1), task_49:0 (0/1), task_4:0 (0/1), task_50:0 (0/1), task_51:0 (0/12), task_52:0 (0/12), task_54:0 (0/13), task_55:0 (0/12), task_56:0 (0/12), task_58:0 (0/10), task_59:0 (0/12), task_5:0 (0/1), task_60:0 (0/12), task_61:0 (0/2), task_63:0 (0/2), task_64:0 (0/2), task_65:0 (0/2), task_66:0 (0/2), task_67:0 (0/2), task_68:0 (0/2), task_69:0 (0/2), task_6:0 (0/1), task_70:0 (0/2), task_71:0 (0/2), task_72:0 (0/2), task_73:0 (0/2), task_74:0 (0/2), task_75:0 (0/2), task_76:0 (0/2), task_77:0 (0/2), task_78:0 (0/2), task_79:0 (0/2), task_81:0 (0/2), task_82:0 (0/2), task_83:0 (0/2), task_84:0 (0/2), task_85:0 (0/2), task_86:0 (0/2), task_87:0 (0/2), task_88:0 (0/2), task_89:0 (0/2), task_8:0 (0/1), task_90:0 (0/2), task_91:0 (0/2), task_92:0 (0/2), task_93:0 (0/2), task_94:0 (0/2), task_95:0 (0/2), task_96:0 (0/2), task_97:0 (0/2), task_98:0 (0/2), task_99:0 (0/2), task_9:0 (0/1)
+### hard100 panel (`arc-agi-1-5_eval_set_100_hard`)
+
+Outputs scored: 96. never: 17, rare: 1, sometimes: 1, usually: 4, always: 73. Covered by ≤3 runs: 86.
+
+Never solved: task_100:0 (0/2), task_61:0 (0/2), task_62:0 (0/2), task_77:0 (0/2), task_82:0 (0/2), task_96:0 (0/2), task_15:0 (0/1), task_17:0 (0/1), task_28:0 (0/1), task_31:0 (0/1), task_32:0 (0/1), task_38:0 (0/1), task_39:0 (0/1), task_46:0 (0/1), task_49:0 (0/1), task_6:0 (0/1), task_8:0 (0/1)
+
+### hard11 panel (`arc-agi-1-5 (11 tasks)`)
+
+Outputs scored: 10. never: 5, rare: 0, sometimes: 3, usually: 0, always: 2. Covered by ≤3 runs: 10.
+
+Never solved: task_18:0 (0/3), task_54:0 (0/3), task_35:0 (0/1), task_37:0 (0/1), task_41:0 (0/1)

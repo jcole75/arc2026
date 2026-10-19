@@ -3,8 +3,8 @@ S = 'site/data/'
 D = '/home/jcole75/arc2026/data/'
 items = json.load(open('items.json')); sc = json.load(open('scored.json')); picks = json.load(open('picks.json'))
 nv = json.load(open('nvarc_scored.json')); sc['runs'] = sc['runs'] + nv['runs']; sc['excluded'] = sc['excluded'] + nv['excluded']
-ch = {'eval': json.load(open(D + 'arc-agi-2_evaluation_challenges.json')), 'train': json.load(open(D + 'arc-agi-2_training_challenges.json')), 'arc15': json.load(open(D + 'arc-agi-1-5_challenges.json'))}
-so = {'eval': json.load(open(D + 'arc-agi-2_evaluation_solutions.json')), 'train': json.load(open(D + 'arc-agi-2_training_solutions.json')), 'arc15': json.load(open(D + 'arc-agi-1-5_solutions.json'))}
+ch = {'eval': json.load(open(D + 'arc-agi-2_evaluation_challenges.json')), 'train': json.load(open(D + 'arc-agi-2_training_challenges.json')), 'arc15h': json.load(open(D + 'arc-agi-1-5_eval_set_100_hard_challenges.json')), 'arc15a': json.load(open(D + 'arc-agi-1-5_challenges.json'))}
+so = {'eval': json.load(open(D + 'arc-agi-2_evaluation_solutions.json')), 'train': json.load(open(D + 'arc-agi-2_training_solutions.json')), 'arc15h': json.load(open(D + 'arc-agi-1-5_eval_set_100_hard_solutions.json')), 'arc15a': json.load(open(D + 'arc-agi-1-5_solutions.json'))}
 runs = sorted(sc['runs'], key=lambda r: (r['model'], r['quant'], r['run']))
 rid = {r['run']: i for i, r in enumerate(runs)}
 def fmt_prompt(msgs):
@@ -34,9 +34,9 @@ for k in order:
 for name, rows in shards.items():
     json.dump(rows, open(S + f'traces_{name}.json', 'w'), separators=(',', ':'))
 # tasks
-for st in ('eval', 'train', 'arc15'):
+for st in ('eval', 'train', 'arc15h', 'arc15a'):
     ts = sorted({it['task'] for it in items.values() if it['set'] == st})
-    json.dump({t: {'train': ch[st][t]['train'], 'test': [{'input': x['input'], 'output': so[st][t][i]} for i, x in enumerate(ch[st][t]['test'])]} for t in ts},
+    json.dump({t: {'train': ch[st][t.split('@')[0]]['train'], 'test': [{'input': x['input'], 'output': so[st][t.split('@')[0]][i]} for i, x in enumerate(ch[st][t.split('@')[0]]['test'])]} for t in ts},
               open(S + f'tasks_{st}.json', 'w'), separators=(',', ':'))
 summary = {
   'runs': [{'run': r['run'], 'host': r['host'], 'model': r['model'], 'quant': r['quant'], 'n': r['n_cov'], 's': sum(v['ok'] for v in r['res'].values())} for r in runs],
@@ -66,7 +66,7 @@ for r in runs:
                 for j in (x['i'] if isinstance(x['i'], list) else [x['i']]): recgrids[(x['t'], j)].append(x['grid'])
     for k in r['res']:
         t, j = k.split(':'); j = int(j); gs = []
-        row = sub.get(t, [])
+        row = sub.get(t.split('@')[0], [])
         if isinstance(row, list) and j < len(row) and isinstance(row[j], dict): gs += [row[j].get('attempt_1'), row[j].get('attempt_2')]
         gs += recgrids.get((t, j), []) if recgrids else []
         seen_here = set()
@@ -76,11 +76,11 @@ for r in runs:
             if key in seen_here: continue
             seen_here.add(key)
             a = answers[k].setdefault(key, {'g': g, 'runs': []}); a['runs'].append(i)
-for st in ('eval', 'train', 'arc15'):
+for st in ('eval', 'train', 'arc15h', 'arc15a'):
     out = {}
     for k, d in answers.items():
         if items[k]['set'] != st: continue
-        t, j = k.split(':'); sol = so[st][t][int(j)]
+        t, j = k.split(':'); sol = so[st][t.split('@')[0]][int(j)]
         rows = [{'g': v['g'], 'ok': v['g'] == sol, 'runs': v['runs']} for v in d.values()]
         out[k] = sorted(rows, key=lambda x: (not x['ok'], -len(x['runs'])))
     json.dump(out, open(S + f'answers_{st}.json', 'w'), separators=(',', ':'))
