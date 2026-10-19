@@ -836,3 +836,11 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - −2.1 vs 39.31 (same n16 serving, NVARC 1200 s/key, 8/8 aug, DFS 540). Within ~1.5σ of noise but not a gain; the extra
   NVARC time most likely came out of the 27B's hours (coverage-limited). Tonight's queued entry (n24 + 64k cap) uses
   the same NVARC settings, so it is a clean test of the cap/concurrency change against 37.22.
+
+### Recovered result (10-05, not previously in the repo): FastMTP retraining of the 27B MTP head — no gain
+- GH200 run `fastmtp_20261005` (deleted in the 10-06 storage cleanup; result recovered from the 10-05 session
+  transcript): FastMTP (Red Hat Speculators) on the 27B's own xhigh ARC traces, 1,084 training rows (~170 GB hidden
+  states from the served NVFP4 model), spliced into NVFP4. Mean accepted tokens per step: original 2.16 (MTP-2) /
+  2.43 (MTP-3) vs retrained 2.14 / 2.42. Closed. The Qwen3.5-0.8B 3090 rehearsal also showed no gain (library
+  default Muon lr 1e-4 3 epochs: −6%). Scripts: `scripts/fastmtp/`. ARC-3 reports +6–8% (2.68 → 2.84) on their model
+  with their own recipe — compare recipes before retrying.
