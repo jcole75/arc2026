@@ -40,3 +40,5 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - Record for every submission: notebook/version, settings diff vs previous, holdout30 evidence, runtime
   (watcher), public score, and what was learned.
 
+| 2026-10-19 00:06 UTC (Sun 10-18 19:06 CT) | pending | `arc2-n16-auto-nvarc-inf16-v030` v1: the 39.31 notebook with NVARC 16 inference + 16 rescoring prompts, 1800 s/key, DFS 1080 s, 32 train augs | user: inference augs carry NVARC's gains | canary 10-17 GO 8/8 |
+| 2026-10-20 00:05 UTC (Mon 10-19 19:05 CT, queued) | queued | `arc2-n24-cap64k-nvarc-inf16-v030` v1 (user choice): the 10-19 entry + 27B cap 64k + 24 streams; `--visible-skip` build (no canary: placeholder visible run, ~14 min session) | lower cap → KV fits 24 streams; GH200 truncation: 64k keeps ~84% of solves for ~80% of tokens | visible run GO 19:46 CT; unit `arc2-n24cap64k-submit` waits for 00:05 UTC and no PENDING |

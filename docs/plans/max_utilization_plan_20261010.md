@@ -807,3 +807,12 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   throughput (C28). No merge/re-quantize. Remaining days go to NVARC levers on the n16 entry.
 - GH200: ARC-3 animation screen claims after C1e's FINISH (Arcturus waited for it); q57 parked in hold/ until ARC-3's
   FINISH (by 16:00 CT).
+
+### 2026-10-18 19:50 CT — quota, visible-skip, Monday entry
+- Kaggle pool read 57:04/60 (user) after two eval120 validation arms (A base, C cap64k n24) ran ~1.8 h and were
+  stopped for quota; billing is ~4 quota-h per L4×4 hour again. No validation results.
+- New `build_notebook.py --visible-skip`: visible run writes a placeholder submission and skips all later cells (IPython
+  input transformer); hidden rerun unchanged. Real cost ~14 min session (startup dominates) ≈ 0.9 quota-h.
+- Visible test file has **240 tasks** → hidden ≈ 2× eval120 (supports the ×0.5 validation clock).
+- Monday entry (user): n24 + cap 64k + tonight's NVARC settings, visible-skip; submits Mon 19:05 CT.
+- Sweep plan + quota math: docs/plans/team_l4_sweep_plan_20261018.md.
