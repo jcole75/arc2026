@@ -103,6 +103,7 @@ class Options:
     adapter_rank: int = 16
     speed_canary: bool = False
     validation_eval120: bool = False
+    visible_skip: bool = False
     validation_time_scale: float = 0.5
 
     def validate(self) -> None:
@@ -124,6 +125,8 @@ class Options:
                 raise ValueError("replacement --prune-mask requires an explicit --prune-mask-sha256")
         if not self.validation_eval120 and self.validation_time_scale != 0.5:
             raise ValueError("--validation-time-scale requires --validation-eval120")
+        if self.visible_skip and self.validation_eval120:
+            raise ValueError("--visible-skip is for submission notebooks, not --validation-eval120")
         if type(self.no_nvarc) is not bool:
             raise ValueError("no_nvarc must be a boolean")
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
@@ -421,6 +424,9 @@ def check_notebook(notebook: dict, base: dict | None = None) -> dict:
     if literal(notebook, "SETTINGS").get("llm") == "fp8-lora":
         import notebook_fp8_lora
         notebook_fp8_lora.check_contract(notebook, sys.modules[__name__])
+    if literal(notebook, "SETTINGS").get("visible_skip"):
+        import notebook_visible_skip
+        notebook_visible_skip.check_contract(notebook, sys.modules[__name__])
     if "validation_eval120_time_scale" in literal(notebook, "SETTINGS"):
         import notebook_validation
         notebook_validation.check_contract(notebook, sys.modules[__name__])
@@ -620,6 +626,9 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     if options.llm == "fp8-lora":
         import notebook_fp8_lora
         notebook_fp8_lora.convert(notebook, options, sys.modules[__name__])
+    if options.visible_skip:
+        import notebook_visible_skip
+        notebook_visible_skip.convert(notebook, sys.modules[__name__])
     if options.validation_eval120:
         import notebook_validation
         notebook_validation.convert(notebook, options.validation_time_scale, sys.modules[__name__])
@@ -665,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="DFS_HARD_TIMEOUT_SECONDS per inference group (540 in the 39.31 entry)")
     parser.add_argument("--nvarc-train-permute", type=int, default=4,
                         help="TRAIN_AUG_PERMUTE_N for hidden runs (training items per task = 8 x N; 4 = 32, the 39.31 entry; public recipe used 16 = 128)")
+    parser.add_argument("--visible-skip", action="store_true",
+                        help="visible run writes a placeholder submission and skips every later cell (minutes of quota); hidden rerun unchanged; no canary")
     parser.add_argument("--validation-eval120", action="store_true",
                         help="offline sweep notebook: hidden-rerun path on the public eval120 set, scaled clock, inline score; never submit")
     parser.add_argument("--validation-time-scale", type=float, default=0.5,
