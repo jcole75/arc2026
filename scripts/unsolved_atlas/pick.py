@@ -11,6 +11,7 @@ def trace_for(run, t, j):
 picks = []
 for k, it in items.items():
     t, j = it['task'], it['idx']
+    it['runs'] = [r for r in it['runs'] if r['model'] != 'NVARC 4B']
     rs = sorted([r for r in it['runs'] if r['model'] != '27B fine-tuned'], key=lambda r: pri(r['run'])) + \
          [r for r in it['runs'] if r['model'] == '27B fine-tuned']
     for want in (True, False):

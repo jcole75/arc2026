@@ -69,6 +69,13 @@ button, select, input { font: inherit; color: inherit; }
 .pair figcaption { font-size: 12px; color: var(--muted); }
 .grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); width: max-content; }
 .grid div { width: var(--cs); height: var(--cs); }
+.grid div.bad { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.92) 0 1.5px, transparent 1.5px 4px); box-shadow: inset 0 0 0 1px #fff; }
+.answers { display: flex; flex-wrap: wrap; gap: 14px; }
+.ans { display: grid; gap: 4px; align-content: start; max-width: 220px; }
+.ans .verdict { font-size: 12px; font-weight: 700; }
+.ans .verdict.ok { color: var(--usually); } .ans .verdict.no { color: var(--never); }
+.ans .who { font-size: 12px; color: var(--muted); }
+.legend-mark { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; background: var(--c1); background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.92) 0 1.5px, transparent 1.5px 4px); box-shadow: inset 0 0 0 1px #fff; }
 .test-box { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .runs { overflow-x: auto; max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
@@ -78,6 +85,8 @@ th { position: sticky; top: 0; background: var(--panel); font-weight: 700; }
 td.ok { color: var(--usually); font-weight: 700; } td.no { color: var(--never); }
 .trace { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .trace header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; background: var(--chip); font-size: 13px; }
+.trace details.prompt { border-bottom: 1px solid var(--line); }
+.trace details.prompt summary { cursor: pointer; padding: 6px 12px; font-size: 13px; color: var(--muted); }
 .trace pre { margin: 0; padding: 10px 12px; font: 12px/1.55 var(--f-mono); white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto; background: var(--code); }
 .trace .gap { padding: 6px 12px; font-size: 12px; color: var(--muted); background: var(--code); border-block: 1px dashed var(--line); }
 .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
@@ -100,7 +109,7 @@ details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px
 <div class="wrap">
   <header style="display:grid;gap:8px">
     <h1>ARC-AGI-2 Unsolved Atlas</h1>
-    <p class="lede">Every scored run of Qwen3.8-27B (all quantizations and harnesses) and Qwen3.8-Flash-Next (unpruned and expert-pruned) on puzzles we hold answer keys for, grouped by how often any run solved each test output. Solved means attempt 1 or attempt 2 matched the answer key in that run.</p>
+    <p class="lede">Every scored run of Qwen3.8-27B (all quantizations and harnesses), Qwen3.8-Flash-Next (unpruned and expert-pruned) and the NVARC 4B grid model on puzzles we hold answer keys for, grouped by how often any run solved each test output. Solved means attempt 1 or attempt 2 matched the answer key in that run.</p>
   </header>
 
   <div class="tabs" role="tablist" id="tabs"></div>
@@ -118,6 +127,8 @@ details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px
         <option value="27B">27B only</option>
         <option value="Flash-Next">Flash-Next only</option>
         <option value="27B fine-tuned">27B fine-tunes</option>
+        <option value="NVARC 4B">NVARC 4B</option>
+        <option value="all">All models (27B, Flash-Next, NVARC)</option>
       </select>
     </label>
     <label for="sort">Sort
@@ -152,15 +163,16 @@ details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px
 <script>
 const GROUPS = ['never', 'rare', 'sometimes', 'usually', 'always'];
 const GLABEL = { never: 'Never (0/N)', rare: 'Rare (≤25%)', sometimes: 'Sometimes (25–75%)', usually: 'Usually (>75%)', always: 'Always (N/N)' };
-const SETS = { eval: 'ARC-AGI-2 evaluation (120 tasks)', train: 'ARC-AGI-2 training (1,000 tasks)' };
+const SETS = { eval: 'ARC-AGI-2 evaluation (120 tasks)', train: 'ARC-AGI-2 training (1,000 tasks)', arc15: 'ARC-AGI-1.5 (100 tasks, NVARC only)' };
 const state = { set: 'eval', basis: 'both', groups: new Set(GROUPS), sort: 'rate', q: '', few: false, hastr: false, shown: 150, open: new Set() };
-let S, TASKS = {}, SHARDS = {};
+let S, TASKS = {}, ANSWERS = {}, SHARDS = {};
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function grp(s, n) { if (!n) return null; const r = s / n; return s === 0 ? 'never' : s === n ? 'always' : r <= .25 ? 'rare' : r > .75 ? 'usually' : 'sometimes'; }
 function counts(it) {
   if (state.basis === 'both') return { s: it.s, n: it.n };
+  if (state.basis === 'all') { const ms = ['27B', 'Flash-Next', 'NVARC 4B'].map((m) => it.pm[m]); return { s: ms.reduce((a, m) => a + m.s, 0), n: ms.reduce((a, m) => a + m.n, 0) }; }
   const m = it.pm[state.basis]; return { s: m.s, n: m.n };
 }
 function filtered() {
@@ -183,7 +195,7 @@ function renderSummary() {
   $('legend').querySelectorAll('button').forEach((b) => b.onclick = () => { const g = b.dataset.g; state.groups.has(g) ? state.groups.delete(g) : state.groups.add(g); state.shown = 150; render(); });
 }
 function pmText(it) {
-  return ['27B', 'Flash-Next', '27B fine-tuned'].map((m) => { const c = it.pm[m]; return c.n ? `<span>${m}: <b class="mono">${c.s}/${c.n}</b></span>` : ''; }).join('');
+  return ['27B', 'Flash-Next', 'NVARC 4B', '27B fine-tuned'].map((m) => { const c = it.pm[m]; return c.n ? `<span>${m}: <b class="mono">${c.s}/${c.n}</b></span>` : ''; }).join('');
 }
 function renderList() {
   const xs = filtered(); $('count').textContent = `${xs.length} outputs`;
@@ -204,11 +216,12 @@ function rowEl(x) {
   if (state.open.has(it.k)) { btn.setAttribute('aria-expanded', 'true'); el.appendChild(detailEl(it)); }
   return el;
 }
-function gridEl(g) {
-  const h = g.length, w = g[0].length, cs = Math.max(4, Math.min(16, Math.floor(180 / Math.max(h, w))));
+function gridEl(g, expected, maxPx = 180) {
+  const h = g.length, w = g[0].length, cs = Math.max(4, Math.min(16, Math.floor(maxPx / Math.max(h, w))));
+  const same = expected && expected.length === h && expected[0].length === w;
   const d = document.createElement('div'); d.className = 'grid'; d.style.setProperty('--cs', cs + 'px'); d.style.gridTemplateColumns = `repeat(${w}, ${cs}px)`;
   d.setAttribute('role', 'img'); d.setAttribute('aria-label', `${h} by ${w} grid`);
-  d.innerHTML = g.flat().map((v) => `<div style="background:var(--c${v})"></div>`).join('');
+  d.innerHTML = g.map((row, y) => row.map((v, x) => `<div class="${same && expected[y][x] !== v ? 'bad' : ''}" style="background-color:var(--c${v})"></div>`).join('')).join('');
   return d;
 }
 function pairEl(inp, out, cap, isTest) {
@@ -233,11 +246,37 @@ function detailEl(it) {
   rt.innerHTML = `<h3>Runs covering this output (${runs.length})</h3><div class="runs" style="margin-top:6px"><table><thead><tr><th>Result</th><th>Model</th><th>Variant</th><th>Run</th></tr></thead><tbody>${runs.map((r) => `<tr><td class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'solved' : 'failed'}</td><td>${esc(r.model)}</td><td>${esc(r.quant)}</td><td class="mono" style="font-size:12px">${esc(r.run)}</td></tr>`).join('')}</tbody></table></div>`;
   const tr = document.createElement('div'); tr.style.display = 'grid'; tr.style.gap = '10px';
   tr.innerHTML = `<h3>Reasoning traces</h3>`;
-  if (!it.tr.length) tr.insertAdjacentHTML('beforeend', '<p class="muted">No saved trace for this output in any counted run.</p>');
+  if (!it.tr.length) tr.insertAdjacentHTML('beforeend', it.set === 'arc15' ? '<p class="muted">NVARC is a grid model with no written reasoning, so there are no traces for it.</p>' : '<p class="muted">No saved trace for this output in any counted run.</p>');
   else { const box = document.createElement('div'); box.style.display = 'grid'; box.style.gap = '10px'; box.innerHTML = '<p class="muted">Loading traces…</p>'; tr.appendChild(box); loadTraces(it, box); }
   cols.append(rt, tr);
-  d.append(h1, gs, cols);
+  d.append(h1, gs, answersEl(it, task), cols);
   return d;
+}
+function answersEl(it, task) {
+  const box = document.createElement('div'); box.style.display = 'grid'; box.style.gap = '8px';
+  const rows = (ANSWERS[it.set] || {})[it.k];
+  if (!rows) { box.innerHTML = '<h3>Model answers</h3><p class="muted">' + (ANSWERS[it.set] ? 'No run returned a grid for this output.' : 'Loading answers…') + '</p>'; return box; }
+  const exp = task ? task.test[it.i].output : null;
+  box.innerHTML = `<h3>Model answers (${rows.length} distinct)</h3><p class="muted" style="font-size:13px"><span class="legend-mark"></span> hatched cells differ from the expected answer. Each answer lists how many runs of each model gave it.</p>`;
+  const wrap = document.createElement('div'); wrap.className = 'answers';
+  const show = (n) => { wrap.innerHTML = ''; rows.slice(0, n).forEach((a) => wrap.appendChild(ansEl(a, exp))); };
+  show(12); box.appendChild(wrap);
+  if (rows.length > 12) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = `Show all ${rows.length} answers`; b.onclick = () => { show(rows.length); b.remove(); }; box.appendChild(b); }
+  return box;
+}
+function ansEl(a, exp) {
+  const el = document.createElement('figure'); el.className = 'ans'; el.style.margin = 0;
+  const h = a.g.length, w = a.g[0].length;
+  let verdict;
+  if (a.ok) verdict = '<span class="verdict ok">correct</span>';
+  else if (!exp) verdict = '<span class="verdict no">wrong</span>';
+  else if (exp.length !== h || exp[0].length !== w) verdict = `<span class="verdict no">wrong size: ${h}×${w}, expected ${exp.length}×${exp[0].length}</span>`;
+  else { let bad = 0; a.g.forEach((r, y) => r.forEach((v, x) => { if (exp[y][x] !== v) bad++; })); verdict = `<span class="verdict no">${bad} of ${h * w} cells wrong</span>`; }
+  const by = {}; a.runs.forEach((r) => { const m = S.runs[r].model; by[m] = (by[m] || 0) + 1; });
+  const who = Object.entries(by).map(([m, n]) => `${m} ×${n}`).join(' · ');
+  el.appendChild(gridEl(a.g, a.ok ? null : exp, 150));
+  const cap = document.createElement('figcaption'); cap.innerHTML = `${verdict}<div class="who" title="${esc(a.runs.map((r) => S.runs[r].run).join('\n'))}">${esc(who)}</div>`;
+  el.appendChild(cap); return el;
 }
 async function loadShard(name) {
   if (!SHARDS[name]) SHARDS[name] = (async () => {
@@ -261,6 +300,12 @@ function traceEl(r) {
   const el = document.createElement('section'); el.className = 'trace';
   const HEAD = 1800, TAIL = 1800, cut = full.length > HEAD + TAIL + 400;
   el.innerHTML = `<header><span class="pill g-${r.ok ? 'usually' : 'never'}">${r.ok ? 'correct' : 'failed'}</span><span>${esc(run.model)} · ${esc(run.quant)}</span><span class="mono muted" style="font-size:12px">${esc(run.run)}</span><span class="mono muted">${r.tok ? r.tok.toLocaleString() + ' tokens' : ''}${r.fin ? ' · finish: ' + esc(r.fin) : ''}</span></header>`;
+  if (r.prompt) {
+    const pd = document.createElement('details'); pd.className = 'prompt';
+    pd.innerHTML = `<summary>Prompt sent to the model (${r.prompt.length.toLocaleString()} characters)</summary>`;
+    const pp = document.createElement('pre'); pd.addEventListener('toggle', () => { if (pd.open && !pp.textContent) pp.textContent = r.prompt; }, { once: false });
+    pd.appendChild(pp); el.appendChild(pd);
+  }
   const pre = document.createElement('pre');
   if (cut) {
     pre.textContent = full.slice(0, HEAD); const gap = document.createElement('div'); gap.className = 'gap';
@@ -277,6 +322,9 @@ function renderNotes() {
     'Solved: attempt 1 or attempt 2 in that run equals the answer key. Most runs submitted a single attempt, so per run this is usually pass@1.',
     'Groups use 27B + Flash-Next runs unless the selector says otherwise. Runs differ a lot: low and medium effort, 32k–245k token caps, follow-ups, chained tests, program synthesis (ARCsmith), sliding-window attention patches. Weak settings pull rates down, so "never" is the robust list and "rare" includes outputs only the strong settings reach.',
     'Flash-Next includes the unpruned model and the 12.5%, 25%, 37.5% and 50% expert-pruned variants; 50% is known to be weak (12/40 on dev40).',
+    'NVARC 4B: two checkpoints. The original Sorokin model (qwen3_4b_grids15_sft139, the one in our Kaggle entries) was trained with ARC-AGI-2 public evaluation tasks, including holdout30, so its eval results are contaminated; it appears here mostly through 3–4-task Kaggle canaries. Our 93k checkpoint excluded holdout30 and covers it in ~30 test-time-training configurations (clean there). NVARC has no reasoning traces. Groups use 27B + Flash-Next by default; pick NVARC or All models in the selector.',
+    'NVARC coverage: holdout30 runs count all 30 tasks; other NVARC runs count a task only if it returned at least one real grid for it, so tasks where NVARC returned nothing are missing from those runs and its rates there lean optimistic.',
+    'ARC-AGI-1.5 (100 hard tasks) has NVARC 93k runs only (test-time-training sweeps and an ensemble), mostly 7–28 tasks per run.',
     'LoRA fine-tunes of the 27B (RFT, C1d, C1e, C1f) are shown in their own column and never count toward the groups.',
     'Coverage varies by output: full eval120 runs cover all 172 outputs, panels (holdout30, dev40, half-panel 86) only subsets. Rows covered by 3 runs or fewer are marked thin; almost all training-set rows come from one 27B pass, so read the training tab as one sample per task.',
     'The ARC-AGI-2 evaluation set is public, so these models may have seen it in pretraining.',
@@ -291,11 +339,14 @@ function renderNotes() {
 }
 function renderTabs() {
   $('tabs').innerHTML = Object.entries(SETS).map(([k, v]) => `<button type="button" role="tab" class="tab" data-set="${k}" aria-selected="${state.set === k}">${v}</button>`).join('');
-  $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { state.set = b.dataset.set; state.shown = 150; state.open.clear(); loadTasks(state.set); render(); });
+  $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { state.set = b.dataset.set;
+    if (state.set === 'arc15') state.basis = 'NVARC 4B'; else if (state.basis === 'NVARC 4B') state.basis = 'both';
+    $('basis').value = state.basis; state.shown = 150; state.open.clear(); loadTasks(state.set); render(); });
 }
 async function loadTasks(set) {
   if (TASKS[set]) return;
-  TASKS[set] = (await (await fetch(`data/tasks_${set}.json`)).json());
+  const [t, a] = await Promise.all([fetch(`data/tasks_${set}.json`).then((r) => r.json()), fetch(`data/answers_${set}.json`).then((r) => r.json())]);
+  TASKS[set] = t; ANSWERS[set] = a;
   if (set === state.set) renderList();
 }
 function render() { renderTabs(); renderSummary(); renderList(); }
