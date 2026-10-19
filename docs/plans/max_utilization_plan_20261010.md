@@ -816,3 +816,18 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 - Visible test file has **240 tasks** → hidden ≈ 2× eval120 (supports the ×0.5 validation clock).
 - Monday entry (user): n24 + cap 64k + tonight's NVARC settings, visible-skip; submits Mon 19:05 CT.
 - Sweep plan + quota math: docs/plans/team_l4_sweep_plan_20261018.md.
+
+### 2026-10-19 05:30 CT — prune25 full eval120: Flash-Next keeps a ~20% per-token edge; admission control built
+- q57 (Flash-Next prune25, eval120 seed 2, 172 outputs, attempt 1), GH200 truncation at each cap, tokens equal per pair:
+  48k 47 vs 27B 42; **64k 64 vs 53** (unpruned 63); 80k 71 vs 60; 100k 75 vs 63. Seed 1 (115 shared) agrees.
+  Corrects the 10-17 note that pruning erased the edge. Break-even on Kaggle: prune25 ≥ ~0.82× the 27B's L4 tok/s at
+  the same cap (measured ~0.5× at the old cap) → an L4 speed test at 64k with more streams decides it (needs quota/GCP).
+- GPU idle 23:51–05:11 (my miss: nothing queued behind q57). New watcher unit `arc2-watch-gh200q` alerts on 20 min idle.
+- Adaptive admission (user idea): `scripts/patch_direct_admission.py` gates every 27B request on vLLM /metrics (floor
+  always admitted; above it only while KV < high-water, nothing waiting, no preemption in the cooldown; one admission
+  per poll; waits for the first reading; fails open after ~30 s unreadable). Mock: static 32 → 69 preemptions; gated →
+  0, holds at the high-water level.
+- L4×4 KV pool from Kaggle server logs: 1,263,057 tokens (auto KV = fp8, 11.8 GB/GPU). n24 × 64k worst case ≈ 1.7M, so
+  even Monday's entry can preempt late in the run.
+- Queued: q58 admission test on an L4-sized pool (GH200, 44 GiB fp8 KV ≈ 1.26M tokens, tier 32 GB, cap 64k):
+  S24 / S32 / AD32, 100 min each, after ARC-3 releases (~16:00); then q59 prune25 seed 3 (9.5 h wall, before 08:00).
