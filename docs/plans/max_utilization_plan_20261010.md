@@ -831,3 +831,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   even Monday's entry can preempt late in the run.
 - Queued: q58 admission test on an L4-sized pool (GH200, 44 GiB fp8 KV ≈ 1.26M tokens, tier 32 GB, cap 64k):
   S24 / S32 / AD32, 100 min each, after ARC-3 releases (~16:00); then q59 prune25 seed 3 (9.5 h wall, before 08:00).
+
+### 2026-10-19 10:50 CT — 10-19 entry scored 37.22 (NVARC 16/16 aug, 1800 s/key, DFS 1080)
+- −2.1 vs 39.31 (same n16 serving, NVARC 1200 s/key, 8/8 aug, DFS 540). Within ~1.5σ of noise but not a gain; the extra
+  NVARC time most likely came out of the 27B's hours (coverage-limited). Tonight's queued entry (n24 + 64k cap) uses
+  the same NVARC settings, so it is a clean test of the cap/concurrency change against 37.22.
