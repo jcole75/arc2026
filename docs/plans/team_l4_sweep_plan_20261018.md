@@ -104,3 +104,11 @@ promote Flash-Next to a full arm only if G reaches ≥ ~0.85× the 27B rate at t
   the first real arm (A0) does that.
 - Calibration of the ×0.5 clock still rests on A0 vs the 39.31 LB (the smoke's NVARC settings differ from any scored
   entry, so its duration cannot be compared with hidden runs).
+
+### 10-18 19:30 CT — quota reality check (changes the capacity math)
+- Kaggle bills ~4 GPU-hours per L4×4 session-hour again (user). Per account: 60 h/week ≈ 15 L4×4 hours ≈ two 6 h
+  validation arms. Our pool: 57:04/60 used after A and C ran ~1.8 h each and were stopped (no results); the rest of
+  this week is free resubmissions of completed notebook versions only (no canaries), keeping ARC-3's ~1 h.
+- After the merge: 7 teammate accounts ≈ 14 arms/week (~2/day), so **GCP L4×4 is the main sweep engine** and Kaggle
+  quota goes to canaries. Consider ×0.33 clocks for screening arms (4 h) and ×0.5 only for finalists.
+- Cap × concurrency and adaptive admission: test thrash behavior on the GH200 with an L4-sized KV pool first.
