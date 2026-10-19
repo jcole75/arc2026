@@ -303,3 +303,9 @@ drm/drm_feature_reranker_starter.zip
 dashboard/*
 !dashboard/opencode-score-timelines.js
 notebooks/arc2_single_item_lab.generated.ipynb
+
+# proot sandboxes and scratch dirs created by solver/sandbox runs (10-19)
+.arc-proot-roots/
+arc-proot-bin-*/
+arc-proot-shim-*/
+tmp.*/
