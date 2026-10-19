@@ -104,6 +104,9 @@ class Options:
     speed_canary: bool = False
     validation_eval120: bool = False
     visible_skip: bool = False
+    admission_kv_high: float | None = None
+    admission_floor: int = 16
+    admission_cooldown: float = 90.0
     validation_time_scale: float = 0.5
 
     def validate(self) -> None:
@@ -125,6 +128,9 @@ class Options:
                 raise ValueError("replacement --prune-mask requires an explicit --prune-mask-sha256")
         if not self.validation_eval120 and self.validation_time_scale != 0.5:
             raise ValueError("--validation-time-scale requires --validation-eval120")
+        if self.admission_kv_high is not None and not (0.5 <= self.admission_kv_high < 1.0
+                and 1 <= self.admission_floor <= self.streams and self.admission_cooldown >= 0):
+            raise ValueError("admission needs 0.5 <= kv-high < 1, 1 <= floor <= streams, cooldown >= 0")
         if self.visible_skip and self.validation_eval120:
             raise ValueError("--visible-skip is for submission notebooks, not --validation-eval120")
         if type(self.no_nvarc) is not bool:
@@ -503,6 +509,27 @@ def _prompt_order_source(notebook: dict) -> None:
     set_source(runtime_cell, runtime)
 
 
+def _admission_source(notebook: dict, options: Options) -> None:
+    """KV-aware adaptive admission in the 27B client (scripts/patch_direct_admission.py); server max_num_seqs = streams."""
+    import patch_direct_admission
+    cell = _one_cell(notebook, lambda s: s.startswith("%%writefile ")
+                     and s.split("\n", 1)[0].endswith("/scripts/direct_arm.py"))
+    header, body = source(cell).split("\n", 1)
+    set_source(cell, header + "\n" + patch_direct_admission.patch(body))
+    settings = literal(notebook, "SETTINGS")
+    settings["direct_admission"] = {"kv_high": options.admission_kv_high, "floor": options.admission_floor,
+                                    "cooldown": options.admission_cooldown}
+    settings["run_id"] += f"_adm{int(round(options.admission_kv_high * 100))}f{options.admission_floor}"
+    _set_literal(notebook, "SETTINGS", settings)
+    runtime_cell = _one_cell(notebook, lambda s: s.startswith("# Run the configured ARC solver"))
+    anchor = '        "--attempts", str(SETTINGS["direct_attempts"]), "--concurrency", str(SETTINGS["direct_concurrency"]),\n'
+    set_source(runtime_cell, _replace_once(source(runtime_cell), anchor, anchor +
+        '        *(["--admission-kv-high", str(SETTINGS["direct_admission"]["kv_high"]),\n'
+        '           "--admission-floor", str(SETTINGS["direct_admission"]["floor"]),\n'
+        '           "--admission-cooldown", str(SETTINGS["direct_admission"]["cooldown"])]\n'
+        '          if SETTINGS.get("direct_admission") else []),\n'))
+
+
 def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     options.validate()
     if options.llm == "flashnext-sglang":
@@ -626,6 +653,8 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     if options.llm == "fp8-lora":
         import notebook_fp8_lora
         notebook_fp8_lora.convert(notebook, options, sys.modules[__name__])
+    if options.admission_kv_high is not None:
+        _admission_source(notebook, options)
     if options.visible_skip:
         import notebook_visible_skip
         notebook_visible_skip.convert(notebook, sys.modules[__name__])
@@ -674,6 +703,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="DFS_HARD_TIMEOUT_SECONDS per inference group (540 in the 39.31 entry)")
     parser.add_argument("--nvarc-train-permute", type=int, default=4,
                         help="TRAIN_AUG_PERMUTE_N for hidden runs (training items per task = 8 x N; 4 = 32, the 39.31 entry; public recipe used 16 = 128)")
+    parser.add_argument("--admission-kv-high", type=float,
+                        help="adaptive admission in the 27B client: admit above the floor only while vLLM KV usage < this (e.g. 0.85)")
+    parser.add_argument("--admission-floor", type=int, default=16, help="adaptive admission: always admit below this many in flight")
+    parser.add_argument("--admission-cooldown", type=float, default=90.0, help="adaptive admission: seconds after a preemption before admitting above the floor")
     parser.add_argument("--visible-skip", action="store_true",
                         help="visible run writes a placeholder submission and skips every later cell (minutes of quota); hidden rerun unchanged; no canary")
     parser.add_argument("--validation-eval120", action="store_true",
