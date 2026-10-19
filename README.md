@@ -10,7 +10,95 @@
 
 Personal ARC Prize 2026 (ARC-AGI-2) working repository. This repo contains the solution code and research tooling used to iterate on the competition entry.
 
-## About
+## Current approach (ARC-AGI-2, October 2026) — start here
+
+This section is for teammates joining in the final weeks. Everything below "Legacy TTT framework" describes the
+2025-era training codebase and is not what the current Kaggle entry runs.
+
+### What the entry does
+One self-contained Kaggle notebook on 4× L4 (12 h limit), two solvers sharing the clock:
+
+1. **NVARC (first ~4–6 h).** The public NVARC recipe: a Qwen3 4B grid model (`sorokin/qwen3_4b_grids15_sft139`)
+   is test-time trained on each task's training pairs (geometric × color-permutation augmentations), then decodes
+   candidates with DFS sampling under augmented views and rescores them. Current settings: 1800 s per task,
+   32 training augmentations, 16 inference + 16 rescoring prompts per item, 1080 s DFS cap.
+2. **Qwen3.8-27B (NVFP4) direct prompting (the rest).** vLLM 0.30 serves the 27B with MTP-2 speculative decoding,
+   prefix caching and a 32 GB host KV tier. Each task gets one xhigh-reasoning attempt (multi-test tasks are chained
+   in one conversation), then a same-conversation follow-up asking for an alternative. Tasks run smallest first.
+3. **Slot policy.** Attempt 1 = the 27B's answer; attempt 2 = NVARC's top answer, then the 27B follow-up, then
+   NVARC's second answer — the first two distinct valid grids win. (Letting the follow-up displace NVARC cost ~3 points.)
+
+NVARC carries most of the score; the 27B adds solves where NVARC is unsure. The hidden test set has 240 tasks
+(2× the public eval set), so the run is coverage-limited: the 27B does not reach every task.
+
+### Leaderboard history (public LB, ~±1.5 run-to-run noise)
+| Entry | Public LB |
+|---|---|
+| n16 streams, long NVARC (1200 s/task, 8/8 aug) | **39.31** (best) |
+| n32, long NVARC, older harness | 36.94 / 38.61 |
+| n16, fast NVARC (180 s/task) | 37.08 |
+| n24 / n32 with the 100k cap (KV-pool thrash) | 34.86 / 31.94 |
+| 27B alone | 13.75–24.03 |
+
+Full record with configs: [`docs/SUBMISSION_LEDGER.md`](docs/SUBMISSION_LEDGER.md).
+
+### Current direction
+- **Lower 27B token cap → more concurrent streams.** The L4×4 KV pool is ~1.26M tokens. GH200 runs show that cutting
+  the cap from 100k to 64k keeps ~84% of the 27B's solves for ~80% of the tokens; the payoff comes from fitting
+  24+ streams without preemption thrash. Entry queued 10-19: 64k cap, 24 streams.
+- **Adaptive admission.** Over-provision streams and let the client admit new requests only while vLLM reports spare KV
+  and no recent preemptions (`scripts/patch_direct_admission.py`, builder flag `--admission-kv-high`). Being tested
+  on the GH200 with an L4-sized pool.
+- **Flash-Next prune25.** Qwen3.8-Flash-Next with 25% of experts pruned solves ~20% more than the 27B per token on
+  the public eval set (64 vs 53 of 172 at a 64k cap). Blocker: L4 throughput (~0.5× the 27B so far; needs ~0.82×).
+- **NVARC augmentation scaling** (more inference/rescoring/training augmentations, longer per-task time).
+- **Parallel L4 sweep.** Plan for using teammates' quota and GCP L4×4s: [`docs/plans/team_l4_sweep_plan_20261018.md`](docs/plans/team_l4_sweep_plan_20261018.md).
+
+Closed (don't re-open without new evidence): LoRA adapters on the 27B (best +4/86 on FP8, and LoRA serving costs ~25%
+L4 throughput), Dory 4B (0/40), unpruned Flash-Next on L4 (memory), low reasoning effort.
+
+### Building and running notebooks
+All entries are built by [`scripts/build_notebook.py`](scripts/build_notebook.py) from a frozen base notebook; the
+builder patches settings, regenerates every source hash guard and statically checks the result.
+
+```bash
+# The current best-config family (n16, long NVARC with 16/16 aug):
+python3 scripts/build_notebook.py --streams 16 --tier 32 --nvarc-seconds-per-key 1800 \
+  --nvarc-inference-permute 2 --nvarc-rescore-permute 2 --nvarc-dfs-timeout 1080 \
+  --output notebooks/my-entry.ipynb --compare notebooks/arc2026-n16-auto-nvarc1800-inf16-res16-dfs1080-nvslot2-v030-20261017.ipynb
+```
+
+Useful flags:
+- `--direct-max-tokens 65536 --streams 24` — the cap × concurrency entry.
+- `--admission-kv-high 0.85 [--admission-floor 16]` — adaptive admission in the 27B client.
+- `--visible-skip` — the visible (non-scoring) Kaggle run writes a placeholder submission and skips everything
+  (~14 min of session instead of ~50); the hidden rerun is unchanged. No canary, so use it for settings-only changes.
+- `--validation-eval120 [--validation-time-scale 0.5]` — **offline scoring on Kaggle/GCP**: runs the hidden code path on
+  the 120 public eval tasks with the clock scaled to the hidden set's size and writes `VALIDATION_SCORE.json`.
+  Never submit these notebooks (they refuse to run as a competition rerun).
+- `--compare <notebook>` prints the settings/cell diff; read it before every push.
+
+Kernel metadata conventions: title = slug (≤ ~55 chars), private, `machine_shape: NvidiaL4`, pinned docker image
+(see any `kernels/*/push/kernel-metadata.json`). Datasets the notebook needs: `jcole75/qwen38-27b-nvfp4-hf-snapshot-v2`,
+`jcole75/vllm0300-cu130-py312-wheelhouse`, `jcole75/arc2026-qwen38-opencode-runtime` (private; ask Jack for access),
+plus the public NVARC model and `sorokin/pip-install-unsloth-flash-patch`.
+
+### Operating rules
+- One submission per UTC day (00:00 UTC = 19:00 CT); never resubmit an errored run (Kaggle re-scores it).
+- Kaggle GPU quota: 60 h/week per account, L4×4 burns ~4 h of quota per session hour — check the account page before
+  any run over an hour and keep enough for the remaining days' canaries.
+- The GH200 is shared with the ARC-3 effort via `GH200_SCHEDULE.md` on that machine (claims/releases, lock file).
+- Model weights, run outputs and tokens never go in git; bulk storage lives outside the repo.
+
+### Where to read more
+- [`docs/HANDOFF_20261018.md`](docs/HANDOFF_20261018.md) — latest state handoff.
+- [`docs/plans/max_utilization_plan_20261010.md`](docs/plans/max_utilization_plan_20261010.md) — running research log (newest at the bottom).
+- [`docs/OPERATING_GUIDANCE.md`](docs/OPERATING_GUIDANCE.md) — standing instructions.
+- `docs/experiments/` — per-experiment write-ups; `docs/reference/` — tuning synthesis and background.
+
+## Legacy TTT framework (2025 solution codebase)
+
+### About
 
 This repository contains my working setup for the ARC Prize 2026 challenge. The Abstraction and Reasoning Corpus (ARC) is a benchmark designed to measure fluid intelligence by testing systems on their ability to acquire new skills and solve novel problems through few-shot learning. The current workflow emphasizes test-time training (TTT/TTFT), augmented inference (AIRV), ensembling, and iterative data generation.
 
