@@ -72,8 +72,17 @@ Code: `flashnext_vllm/` (`dp_tp_moe.py`, `oom_margin.py`, `jobs/fnx_dp2/`).
 
 ## Correctness caveat: INT4 KV x FP8 indexer under mixed prefill
 
-Found by Son's batch-isolation boxes on 20-Oct, after the DP2 runs above. Root cause not found yet; a box with a
-KV block-ownership check and a `--block-size` sweep is running.
+Found by Son's batch-isolation boxes on 20-Oct, after the DP2 runs above. Root cause still open.
+
+What a block-size sweep with a KV block-ownership check showed:
+- **KV block size is not the trigger.** Four at once stays corrupted at `--block-size` 2048 and 1600 too, with 1.4-2.1%
+  of positions off by > 2 nats. So `--block-size` is no workaround.
+- **No KV block is double-owned.** The ownership check logged 0 violations over ~3,000 schedule steps.
+- **It is deterministic.** The same request order corrupts the same position: one trace at token 4007, on three runs.
+  So it is a computation bug in mixed-length prefill steps with INT4 KV + FP8 indexer, not a race or an allocator
+  bug.
+
+The next probe is a per-layer diff at the first bad step.
 
 - **Symptom:** identical inputs get different outputs depending on their batch slot. With 4 copies of a trace sent
   together:
