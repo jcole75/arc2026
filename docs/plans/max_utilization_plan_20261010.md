@@ -937,3 +937,11 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   the int4/int3 boundary, 18:05 during load); the 17:40 window's summary was lost to the 5-min snapshot. Cancelled and
   resubmitted as `fnxw3-004`: 20-min windows, 60-s wrap-up, and a restart rule that accepts a snapshotted window ≥80%
   complete instead of rerunning. Spend so far today ≈ $3.5. Lesson for the box: keep each arm under ~35 min of box time.
+- 18:20 CT: **int4 arm interim (fnxw3-003 attempt 2, 18 of 30 min snapshotted)**: TP4, no MTP, prune375nu, 20 streams
+  offered → 19 resident (max_mamba_cache_size 20 is the cap, 1 queued), KV pool 748,544 fp8 tokens of which 30% used at
+  18 min (KV not binding at this stream count), steady decode ≈ **176 tok/s aggregate = 9.3 tok/s per stream**
+  (kv_used growth and realtime_tokens_total agree). vs our earlier SGLang no-MTP figures (131/163 tok/s at 4/6 resident,
+  ~30 tok/s per stream): per-step time grows ~3.5x from batch 4-6 to 19 → expert-weight reads (19 × top-10 per layer)
+  dominate the step on L4, i.e. bandwidth-bound; int3 (−25% bytes on 22/48 layers) should show as a per-step gain here,
+  as the sm86 microbench (0.82–0.90x) suggests. No request finished within 18 min (64k generations at this speed take
+  >1.5 h), so client records and SGLang's completion-time counters are empty; throughput comes from the realtime counter.
