@@ -7,6 +7,14 @@ completion** on a real offline Kaggle 4x L4 notebook. The SGLang C25 path took ~
 - Stock vLLM's own loader takes 39 min for the weights alone on Kaggle.
 - Details, phase table and every lever: [docs/experiments/flash_next_kaggle_fast_load_20261020.md](../docs/experiments/flash_next_kaggle_fast_load_20261020.md).
 
+**20-Oct update: DP2 x TP2 + EP4 serving.** At the 64k cap it decodes 1.3-1.4x TP4's tok/s on 4x L4.
+- keep-384: 537.6 at 32 lanes vs 373.6 at 17.
+- keep-340 uneven: 547.5 at 39 lanes vs 433 at 20.
+
+It's lossless. It needs `ARC2_FNX_DPTP_MOE=dp` and `VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128`; the indexer cap is
+worth setting on TP4 too. Results, recipe and caveats:
+[docs/experiments/flash_next_dp2_tp2_20261020.md](../docs/experiments/flash_next_dp2_tp2_20261020.md).
+
 This directory is a snapshot of Son's vLLM Flash-Next tree, taken at the commit of the measured run. The paths
 mirror that tree, so the scripts run from here unchanged:
 
@@ -17,6 +25,8 @@ mirror that tree, so the scripts run from here unchanged:
 | `jobs/fnx_boot/fnx_boot.py`, `jobs/fnx_lanes/fnx_lanes.py`, `jobs/fnx_bootlab/fnx_bootlab.py` | The serving argv (`fnx_server_argv`), the "full" config, the log-phase parser |
 | `arc2vllm/` | The expert pruner, dense INT4 requantizer, safetensors byte tools, and load / metrics helpers |
 | `masks/keep384_jack.json` | Your prune25 mask, in the pruner's `arc2-keep-v1` format |
+| `jobs/fnx_dp2/`, `fnx/plugins/arc2_fnx_plugins/dp_tp_moe.py` | DP2 x TP2 + EP4 serving (the plugin, the box job, the summary tool) |
+| `masks/cap/keep340_tau.json`, `masks/keep384_speedonly.json` | The keep-340 uneven mask and the speed-only 384 mask the DP2 numbers used |
 
 The serving config is "full":
 - INT4 GDN / QSA / HC-up (`requant_dense --clip`);

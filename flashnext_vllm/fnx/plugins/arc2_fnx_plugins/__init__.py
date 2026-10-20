@@ -9,6 +9,8 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_LOAD_DIAG=1             log resolved quant methods of dense layers; name the layer on a load mismatch
   ARC2_FNX_EMBED_HOST=1            input embedding (embed_tokens) in pinned host memory, read via UVA; frees it for KV
   ARC2_FNX_PREEMPT_LOG=<file>      one JSON line per V1 scheduler preemption (tokens recomputed, KV usage)
+  ARC2_FNX_DPTP_MOE=dp|sp          DP x TP>1 + expert parallel for Qwen4Exp (dp: sequence-parallel MoE off)
+  ARC2_FNX_OOM_MARGIN=<dir>        per-rank headroom at the QSA indexer prefill allocation (observation only)
 """
 import logging
 import os
@@ -56,3 +58,11 @@ def register() -> None:
         from .preempt_log import install as install_preempt_log
 
         install_preempt_log(os.environ["ARC2_FNX_PREEMPT_LOG"])
+    if os.environ.get("ARC2_FNX_DPTP_MOE"):
+        from .dp_tp_moe import install as install_dptp
+
+        install_dptp(os.environ["ARC2_FNX_DPTP_MOE"])
+    if os.environ.get("ARC2_FNX_OOM_MARGIN"):
+        from .oom_margin import install as install_oom_margin
+
+        install_oom_margin(os.environ["ARC2_FNX_OOM_MARGIN"])

@@ -1,0 +1,19 @@
+# Metadata-only wheel: registers arc2_fnx_plugins.dp_tp_moe with vLLM's general-plugin hook (inert unless
+# ARC2_FNX_DPTP_MOE is set). Needed only until the arc2_fnx_plugins package __init__ registers the module itself;
+# installing both is harmless (install() is idempotent).
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arc2-fnx-dptp-entry"
+version = "0.1.0"
+description = "vllm.general_plugins entry for arc2_fnx_plugins.dp_tp_moe (DP x TP>1 + EP for Qwen4Exp)"
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.general_plugins"]
+arc2_fnx_dptp = "arc2_fnx_plugins.dp_tp_moe:register"
+arc2_fnx_oom_margin = "arc2_fnx_plugins.oom_margin:register"
+
+[tool.setuptools]
+packages = []
