@@ -899,3 +899,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   int3 on those 22 layers frees ~1.6 GiB/rank, which is +~40% KV pool (~582k → ~800k tokens). User 10-20: test
   prune37.5 (non-uniform) + int3. Next: an arc2-jobs L4 box at 64k cap + MTP-3, int3 vs int4, sustained tok/s and
   resident streams (gate ~310); accuracy on eval120 only if it passes. Check with Son first.
+- 14:45 CT: **q58a gate check GO** (GH200, frozen 39.31 client + gate, 16 streams, chain + follow-up, cap 102400, synthetic
+  NVARC tops rotating true/wrong/empty): 75 records in the 30-min window, 38 first turns, 21 follow-ups skipped (all with
+  NVARC top present and ≠ attempt 1: 14 wrong-grid tops, 7 true tops), 16 follow-ups run (all with empty or matching top),
+  0 errors, 0 violations. Follow-ups that did run took 2,868 request-seconds vs 20,411 for first turns. `fugate_GO` written;
+  unit `arc2-fugate-submit` pushes `arc2-n16-nvarclong-fugate-v030` and submits at 19:05 CT.
