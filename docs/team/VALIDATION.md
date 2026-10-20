@@ -7,6 +7,9 @@ Author: GPT-6 (Codex). Run locally on macOS; no GPU job or submission launched.
 - Incorporated upstream `dev` through `e7d93a5fb60e8694e02ea4ccd53a6269b4178734`.
   The shared-base decision is confirmed; the 19 October import provenance is unchanged.
 - Reverified all 226 imported source files, SHA256 and executable modes.
+- Preserved the later approved tiered-data handoff verbatim with provenance;
+  the cumulative manifest now covers 227 files. The original 19 October counts
+  below remain the historical import counts.
 - Verified **12** registered mask artifacts. Son's new `keep384_jack` has exactly
   Jack's prune25 target expert IDs in every layer. Added a failing-equivalence
   regression check so matching counts alone cannot satisfy that claim.

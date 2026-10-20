@@ -1423,6 +1423,14 @@
       "mode": "0o644"
     },
     {
+      "path": "docs/team/TIERED_SYNTHETIC_DATASETS_20261020.md",
+      "source": "bubba",
+      "source_path": "docs/2026-10-20-arc2-tiered-synthetic-datasets.md",
+      "sha256": "08246cff603a2e409d92506e4651a16fc441bea927cd3c00817ab71e973ffbc0",
+      "bytes": 2001,
+      "mode": "0o644"
+    },
+    {
       "path": "research/bubba/arc3-kaggle/expert_usage/arc_alloc336_full.json",
       "source": "bubba",
       "source_path": "arc3-kaggle/expert_usage/arc_alloc336_full.json",
@@ -2101,6 +2109,13 @@
       "source": "arena",
       "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/moe_utils.py",
       "reason": "generated Kaggle output or compiled trainer cache"
+    }
+  ],
+  "snapshot_updates": [
+    {
+      "date": "2026-10-20",
+      "path": "docs/team/TIERED_SYNTHETIC_DATASETS_20261020.md",
+      "reason": "User requested handoff to the synthetic-data sessions; preserve approved tier/holdout decision in the shared repo."
     }
   ]
 }

@@ -35,6 +35,16 @@ owner limits; adding it to this branch does not launch work or reserve capacity.
 | Hard puzzle families | Our eight checked synthetic families have exact solvers, generation gates and leakage screening. Control/family training arms and three-seed comparisons are queued in the imported log; no completed family-arm gain is recorded there. | [Generators](../../arc2/synth_hardset/README.md), [results](../../arc2/synth_hardset/RESULTS.md) |
 | Program execution | Our synthesis harness checks generated Python against examples, handles repair turns and records distinct attempts. It can be compared with Jack's program-solving work using common output IDs and budget accounting. | [Synthesis code](../../arc2/synth/), [older plan](../../arc2/docs/2026-10-16-arc2-plan-for-son-and-ronens-hours.md) |
 
+**20 October synthetic-data decision:** [the approved handoff](TIERED_SYNTHETIC_DATASETS_20261020.md)
+extends generation to every atlas difficulty tier, with separate datasets and
+deliberate mixing weighted toward rare/sometimes. Choose and record an evaluation
+holdout that is never copied or modeled on, and use it for the reported evaluation.
+Jack's holdout30 is a candidate requiring an overlap/exposure check. Rerun training
+tasks labeled "never" after only one to three attempts before treating that label
+as evidence of difficulty. The handoff was relayed directly to the Fable planning
+and Opus synthetic-set sessions at Mark's request; they retain ownership of the
+holdout choice and active training work.
+
 The 20 October UTC entry (19 October evening in New York) is recorded as submitted
 and pending at the pinned Jack commit: 24 streams, 64k generation cap, expanded
 NVARC augmentation. Its eventual result must be read from the live submission

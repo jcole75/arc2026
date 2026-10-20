@@ -54,6 +54,8 @@ the current builder and coordinated submission ledger for new competition entrie
 - [Research synthesis](RESEARCH.md): retained results and how the tracks connect.
 - [Pruning synthesis](PRUNING.md): masks, measurements, compatibility and next tests.
 - [Shared queue](QUEUE.md): ordered work and evidence needed to advance it.
+- [Approved tiered synthetic-data handoff](TIERED_SYNTHETIC_DATASETS_20261020.md):
+  separate difficulty datasets, untouched evaluation holdout and sparse-label reruns.
 - [Import provenance](import-manifest.json): exact sources and exclusions.
 
 Historical source documents keep their original instructions, status and dates.
