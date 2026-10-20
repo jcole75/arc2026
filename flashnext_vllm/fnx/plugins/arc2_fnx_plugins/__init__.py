@@ -1,0 +1,58 @@
+"""Team Turducken ARC-2 Flash-Next plugins for stock vLLM 0.30 (fresh code; each one off unless its env var is set).
+
+vLLM loads `register` in every process (engine and workers) through the `vllm.general_plugins` entry point.
+  ARC2_FNX_QSA_FP8KV=1             FP8 (e4m3) main K/V cache for QSA attention; use with --kv-cache-dtype fp8_e4m3
+  ARC2_FNX_PER_LAYER_EXPERTS=1     per-layer routed-expert counts (text_config.num_experts_per_layer)
+  ARC2_FNX_ROUTING_CAPTURE=<dir>   per-layer top-k routing mass / counts snapshots (run with --enforce-eager)
+  ARC2_FNX_QUANT_HC=1              hyper-connection up projections through the model's quant config (INT8/INT4)
+  ARC2_FNX_QUANT_LM_HEAD=1         lm_head through the model's quant config (requant it with --module-bits lm_head=8)
+  ARC2_FNX_LOAD_DIAG=1             log resolved quant methods of dense layers; name the layer on a load mismatch
+  ARC2_FNX_EMBED_HOST=1            input embedding (embed_tokens) in pinned host memory, read via UVA; frees it for KV
+  ARC2_FNX_PREEMPT_LOG=<file>      one JSON line per V1 scheduler preemption (tokens recomputed, KV usage)
+"""
+import logging
+import os
+
+log = logging.getLogger("arc2_fnx_plugins")
+
+
+def register() -> None:
+    if os.environ.get("ARC2_FNX_QSA_FP8KV") == "1":
+        from .qsa_fp8kv import install
+
+        install()
+        log.warning("arc2_fnx_plugins: QSA FP8 main KV enabled (pid %d)", os.getpid())
+    if os.environ.get("ARC2_FNX_PER_LAYER_EXPERTS") == "1":
+        from .per_layer_experts import install as install_per_layer
+
+        install_per_layer()
+        log.warning("arc2_fnx_plugins: per-layer expert counts enabled (pid %d)", os.getpid())
+    if os.environ.get("ARC2_FNX_QUANT_HC") == "1":
+        from .hc_quant import install as install_hc
+
+        install_hc()
+        log.warning("arc2_fnx_plugins: quantized hyper-connection up projections (pid %d)", os.getpid())
+    if os.environ.get("ARC2_FNX_QUANT_LM_HEAD") == "1":
+        from .lm_head_quant import install as install_lm_head
+
+        install_lm_head()
+    if os.environ.get("ARC2_FNX_LOAD_DIAG") == "1":
+        try:  # diagnostics only: never the reason a server fails to start
+            from .load_diag import install as install_diag
+
+            install_diag()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("arc2_fnx_plugins: load diagnostics unavailable: %r", exc)
+    if os.environ.get("ARC2_FNX_ROUTING_CAPTURE"):
+        from .routing_capture import install as install_capture
+
+        install_capture(os.environ["ARC2_FNX_ROUTING_CAPTURE"])
+        log.warning("arc2_fnx_plugins: routing capture to %s (pid %d)", os.environ["ARC2_FNX_ROUTING_CAPTURE"], os.getpid())
+    if os.environ.get("ARC2_FNX_EMBED_HOST") == "1":
+        from .embed_host import install as install_embed_host
+
+        install_embed_host()
+    if os.environ.get("ARC2_FNX_PREEMPT_LOG"):
+        from .preempt_log import install as install_preempt_log
+
+        install_preempt_log(os.environ["ARC2_FNX_PREEMPT_LOG"])
