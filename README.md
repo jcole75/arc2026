@@ -95,6 +95,7 @@ plus the public NVARC model and `sorokin/pip-install-unsloth-flash-patch`.
 - [`docs/HANDOFF_FLASHNEXT_20261019.md`](docs/HANDOFF_FLASHNEXT_20261019.md) — Flash-Next on L4: pruning, best settings, next experiments.
 - [`JACK-handoff.md`](JACK-handoff.md) — run your own jobs on our 4×L4 Spot boxes (Kaggle's image): setup, first test, what we measured with the 27B.
 - [`docs/experiments/flash_next_kaggle_fast_load_20261020.md`](docs/experiments/flash_next_kaggle_fast_load_20261020.md) — Flash-Next keep-384 on vLLM loads on Kaggle L4×4 in 3.2 min, lossless (code: `flashnext_vllm/`).
+- [`docs/experiments/flash_next_host_embed_20261020.md`](docs/experiments/flash_next_host_embed_20261020.md) — `ARC2_FNX_EMBED_HOST=1`: input embedding in host RAM, +6.9% KV pool (1.19M -> 1.28M tokens, 16 -> 17 lanes at 64k), lossless; a host KV tier would buy ≤3.4%.
 - [`docs/plans/max_utilization_plan_20261010.md`](docs/plans/max_utilization_plan_20261010.md) — running research log (newest at the bottom).
 - [`docs/OPERATING_GUIDANCE.md`](docs/OPERATING_GUIDANCE.md) — standing instructions.
 - `docs/experiments/` — per-experiment write-ups; `docs/reference/` — tuning synthesis and background.
