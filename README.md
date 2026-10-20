@@ -93,6 +93,7 @@ plus the public NVARC model and `sorokin/pip-install-unsloth-flash-patch`.
 ### Where to read more
 - [`docs/HANDOFF_20261018.md`](docs/HANDOFF_20261018.md) — latest state handoff.
 - [`docs/HANDOFF_FLASHNEXT_20261019.md`](docs/HANDOFF_FLASHNEXT_20261019.md) — Flash-Next on L4: pruning, best settings, next experiments.
+- [`JACK-handoff.md`](JACK-handoff.md) — run your own jobs on our 4×L4 Spot boxes (Kaggle's image): setup, first test, what we measured with the 27B.
 - [`docs/experiments/flash_next_kaggle_fast_load_20261020.md`](docs/experiments/flash_next_kaggle_fast_load_20261020.md) — Flash-Next keep-384 on vLLM loads on Kaggle L4×4 in 3.2 min, lossless (code: `flashnext_vllm/`).
 - [`docs/plans/max_utilization_plan_20261010.md`](docs/plans/max_utilization_plan_20261010.md) — running research log (newest at the bottom).
 - [`docs/OPERATING_GUIDANCE.md`](docs/OPERATING_GUIDANCE.md) — standing instructions.
