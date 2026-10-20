@@ -865,7 +865,7 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
 27B NVFP4, vLLM 0.30, Triton attention (main + MTP-2), 28 GiB KV budget, half-panel 86, xhigh, 245k cap, 12 streams:
 - KV pool: int4 **1,511,511** tokens vs fp8 816,737 (1.85×).
 - FP8 arm complete: **46/86** attempt-1 (FP8-model base was 43, NVFP4 base 44 on these outputs).
-- int4 arm, first 52 outputs (stopped by ARC-3's 08:05 claim): **19 solved vs 30 for fp8 on the same 52**; median
+- int4 arm, 69 of 86 outputs before ARC-3's 08:05 claim: **28 solved vs 40 for fp8 on the same 69** (52-output read: 19 vs 30); median
   wall per output 3,309 s vs 1,463 s (2.3× slower per stream); median tokens 47k vs 55k (shorter, less accurate traces).
 - The 1.85× pool cannot pay for a ~37% accuracy loss and half the per-stream speed. Closed; KV memory has to come from
   elsewhere (adaptive admission, lower cap, trimming state slots).
