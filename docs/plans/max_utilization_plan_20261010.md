@@ -922,3 +922,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   thread config" for MKN [20, 2560, 320], g32: I had dropped `--expert-parallel-size 4`, so TP4 sharded each expert to
   N=320/K=160 per rank, untileable at group 32. c24/c27 ran EP4 (whole experts per rank). Resubmitted as `fnxw3-002`
   with EP4 (all kept counts are multiples of 16; the hook's layer check reads the global expert count).
+- 16:12 CT: **q58c closed** (GH200, L4-sized pool, adaptive admission 0.85/16/90 at 32 workers, cap 64k, chain + follow-up,
+  40 min per arm): ALIGN (prefix caching + host tier 32 GB) vs OFF (no prefix caching, no tier). Engine generation
+  2.45M vs 2.38M tokens (1020 vs 994 tok/s), attempt-1 solves 21 vs 18 (noise), pass@2 23 vs 20, preemptions 0 vs 4,
+  prefix-cache hit rate 2.3% vs 0 (follow-ups re-prefill almost entirely either way). Verdict: keep prefix caching + tier;
+  turning them off buys nothing. The research loop's 10-19 "prefix caching OFF" proposal is closed by this.
