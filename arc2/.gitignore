@@ -1,0 +1,19 @@
+# Cloned upstream repos — kept under arc2/upstream/ for reading; pin via submodules later if needed.
+upstream/
+
+# Cloned dataset — pulled by README instructions, not checked in.
+data/arc-agi-2/
+
+# Local scratch from local_eval.py
+__pycache__/
+*.pyc
+
+# SFT pipeline outputs
+training/checkpoints/
+training/data/sft_pool/
+training/data/re-arc/
+training/data/ConceptARC/
+data/_bench_*/
+data/_kaggle_inference_outputs*/
+bench/results/
+bench/workdirs/

@@ -1,0 +1,462 @@
+{
+ "gridkind_prose": {
+  "domain": "gridkind_prose",
+  "requests_ok": 40,
+  "requests_failed": 0,
+  "prompt_tokens": 39157,
+  "flush_tokens": 1,
+  "secs": 60.9,
+  "cap": 60000,
+  "items_available": 40
+ },
+ "lang_de": {
+  "domain": "lang_de",
+  "requests_ok": 96,
+  "requests_failed": 0,
+  "prompt_tokens": 120984,
+  "flush_tokens": 1,
+  "secs": 253.1,
+  "cap": 120000,
+  "items_available": 111
+ },
+ "lang_pl": {
+  "domain": "lang_pl",
+  "requests_ok": 54,
+  "requests_failed": 0,
+  "prompt_tokens": 61625,
+  "flush_tokens": 1,
+  "secs": 124.8,
+  "cap": 60000,
+  "items_available": 71
+ },
+ "lang_ru": {
+  "domain": "lang_ru",
+  "requests_ok": 96,
+  "requests_failed": 0,
+  "prompt_tokens": 121896,
+  "flush_tokens": 1,
+  "secs": 246.4,
+  "cap": 120000,
+  "items_available": 126
+ },
+ "image_text": {
+  "domain": "image_text",
+  "requests_ok": 50,
+  "requests_failed": 0,
+  "prompt_tokens": 31850,
+  "flush_tokens": 1,
+  "secs": 66.3,
+  "cap": 60000,
+  "items_available": 50
+ },
+ "lang_ta": {
+  "domain": "lang_ta",
+  "requests_ok": 36,
+  "requests_failed": 0,
+  "prompt_tokens": 63146,
+  "flush_tokens": 1,
+  "secs": 80.9,
+  "cap": 60000,
+  "items_available": 70
+ },
+ "lang_en": {
+  "domain": "lang_en",
+  "requests_ok": 110,
+  "requests_failed": 0,
+  "prompt_tokens": 121996,
+  "flush_tokens": 1,
+  "secs": 277.7,
+  "cap": 120000,
+  "items_available": 111
+ },
+ "lang_tr": {
+  "domain": "lang_tr",
+  "requests_ok": 48,
+  "requests_failed": 0,
+  "prompt_tokens": 62864,
+  "flush_tokens": 1,
+  "secs": 109.5,
+  "cap": 60000,
+  "items_available": 68
+ },
+ "lang_zh": {
+  "domain": "lang_zh",
+  "requests_ok": 82,
+  "requests_failed": 0,
+  "prompt_tokens": 121849,
+  "flush_tokens": 1,
+  "secs": 248.6,
+  "cap": 120000,
+  "items_available": 110
+ },
+ "lang_bn": {
+  "domain": "lang_bn",
+  "requests_ok": 33,
+  "requests_failed": 0,
+  "prompt_tokens": 64452,
+  "flush_tokens": 1,
+  "secs": 95.0,
+  "cap": 60000,
+  "items_available": 69
+ },
+ "medical": {
+  "domain": "medical",
+  "requests_ok": 41,
+  "requests_failed": 0,
+  "prompt_tokens": 61951,
+  "flush_tokens": 1,
+  "secs": 117.6,
+  "cap": 60000,
+  "items_available": 356
+ },
+ "lang_en_chat": {
+  "domain": "lang_en_chat",
+  "requests_ok": 53,
+  "requests_failed": 0,
+  "prompt_tokens": 61460,
+  "flush_tokens": 1,
+  "secs": 126.5,
+  "cap": 60000,
+  "items_available": 111
+ },
+ "code_java": {
+  "domain": "code_java",
+  "requests_ok": 63,
+  "requests_failed": 0,
+  "prompt_tokens": 61710,
+  "flush_tokens": 1,
+  "secs": 122.1,
+  "cap": 60000,
+  "items_available": 70
+ },
+ "social_emoji": {
+  "domain": "social_emoji",
+  "requests_ok": 15,
+  "requests_failed": 0,
+  "prompt_tokens": 36452,
+  "flush_tokens": 1,
+  "secs": 71.4,
+  "cap": 60000,
+  "items_available": 15
+ },
+ "lang_ja": {
+  "domain": "lang_ja",
+  "requests_ok": 94,
+  "requests_failed": 0,
+  "prompt_tokens": 121948,
+  "flush_tokens": 1,
+  "secs": 257.4,
+  "cap": 120000,
+  "items_available": 120
+ },
+ "lang_fa": {
+  "domain": "lang_fa",
+  "requests_ok": 54,
+  "requests_failed": 0,
+  "prompt_tokens": 62464,
+  "flush_tokens": 1,
+  "secs": 134.1,
+  "cap": 60000,
+  "items_available": 77
+ },
+ "lang_vi": {
+  "domain": "lang_vi",
+  "requests_ok": 56,
+  "requests_failed": 0,
+  "prompt_tokens": 61806,
+  "flush_tokens": 1,
+  "secs": 125.3,
+  "cap": 60000,
+  "items_available": 64
+ },
+ "lang_sw": {
+  "domain": "lang_sw",
+  "requests_ok": 51,
+  "requests_failed": 0,
+  "prompt_tokens": 62609,
+  "flush_tokens": 1,
+  "secs": 113.7,
+  "cap": 60000,
+  "items_available": 69
+ },
+ "code_js_ts": {
+  "domain": "code_js_ts",
+  "requests_ok": 70,
+  "requests_failed": 0,
+  "prompt_tokens": 60336,
+  "flush_tokens": 1,
+  "secs": 130.1,
+  "cap": 60000,
+  "items_available": 90
+ },
+ "lang_es": {
+  "domain": "lang_es",
+  "requests_ok": 103,
+  "requests_failed": 0,
+  "prompt_tokens": 121707,
+  "flush_tokens": 1,
+  "secs": 248.3,
+  "cap": 120000,
+  "items_available": 112
+ },
+ "lang_ar": {
+  "domain": "lang_ar",
+  "requests_ok": 97,
+  "requests_failed": 0,
+  "prompt_tokens": 122281,
+  "flush_tokens": 1,
+  "secs": 250.1,
+  "cap": 120000,
+  "items_available": 116
+ },
+ "lang_th": {
+  "domain": "lang_th",
+  "requests_ok": 49,
+  "requests_failed": 0,
+  "prompt_tokens": 62288,
+  "flush_tokens": 1,
+  "secs": 109.3,
+  "cap": 60000,
+  "items_available": 72
+ },
+ "code_python": {
+  "domain": "code_python",
+  "requests_ok": 62,
+  "requests_failed": 0,
+  "prompt_tokens": 61915,
+  "flush_tokens": 1,
+  "secs": 144.4,
+  "cap": 60000,
+  "items_available": 67
+ },
+ "casual_chat": {
+  "domain": "casual_chat",
+  "requests_ok": 90,
+  "requests_failed": 0,
+  "prompt_tokens": 101053,
+  "flush_tokens": 1,
+  "secs": 181.0,
+  "cap": 100000,
+  "items_available": 400
+ },
+ "poetry": {
+  "domain": "poetry",
+  "requests_ok": 63,
+  "requests_failed": 0,
+  "prompt_tokens": 61099,
+  "flush_tokens": 1,
+  "secs": 122.5,
+  "cap": 60000,
+  "items_available": 108
+ },
+ "gridkind_spaced": {
+  "domain": "gridkind_spaced",
+  "requests_ok": 40,
+  "requests_failed": 0,
+  "prompt_tokens": 26973,
+  "flush_tokens": 1,
+  "secs": 39.2,
+  "cap": 60000,
+  "items_available": 40
+ },
+ "gridkind_dense": {
+  "domain": "gridkind_dense",
+  "requests_ok": 40,
+  "requests_failed": 0,
+  "prompt_tokens": 24535,
+  "flush_tokens": 1,
+  "secs": 37.4,
+  "cap": 60000,
+  "items_available": 40
+ },
+ "lang_fr": {
+  "domain": "lang_fr",
+  "requests_ok": 50,
+  "requests_failed": 0,
+  "prompt_tokens": 62663,
+  "flush_tokens": 1,
+  "secs": 129.7,
+  "cap": 60000,
+  "items_available": 54
+ },
+ "image_photos": {
+  "domain": "image_photos",
+  "requests_ok": 60,
+  "requests_failed": 0,
+  "prompt_tokens": 24216,
+  "flush_tokens": 1,
+  "secs": 71.4,
+  "cap": 60000,
+  "items_available": 60
+ },
+ "code_shell_sql": {
+  "domain": "code_shell_sql",
+  "requests_ok": 84,
+  "requests_failed": 0,
+  "prompt_tokens": 61251,
+  "flush_tokens": 1,
+  "secs": 118.5,
+  "cap": 60000,
+  "items_available": 102
+ },
+ "legal": {
+  "domain": "legal",
+  "requests_ok": 35,
+  "requests_failed": 0,
+  "prompt_tokens": 43301,
+  "flush_tokens": 1,
+  "secs": 85.7,
+  "cap": 60000,
+  "items_available": 35
+ },
+ "numeric_tables": {
+  "domain": "numeric_tables",
+  "requests_ok": 15,
+  "requests_failed": 0,
+  "prompt_tokens": 66466,
+  "flush_tokens": 1,
+  "secs": 58.3,
+  "cap": 60000,
+  "items_available": 96
+ },
+ "lang_hi": {
+  "domain": "lang_hi",
+  "requests_ok": 61,
+  "requests_failed": 0,
+  "prompt_tokens": 121941,
+  "flush_tokens": 1,
+  "secs": 152.2,
+  "cap": 120000,
+  "items_available": 124
+ },
+ "lang_el": {
+  "domain": "lang_el",
+  "requests_ok": 50,
+  "requests_failed": 0,
+  "prompt_tokens": 61964,
+  "flush_tokens": 1,
+  "secs": 112.1,
+  "cap": 60000,
+  "items_available": 76
+ },
+ "markup": {
+  "domain": "markup",
+  "requests_ok": 50,
+  "requests_failed": 0,
+  "prompt_tokens": 62104,
+  "flush_tokens": 1,
+  "secs": 111.9,
+  "cap": 60000,
+  "items_available": 83
+ },
+ "code_rust": {
+  "domain": "code_rust",
+  "requests_ok": 58,
+  "requests_failed": 0,
+  "prompt_tokens": 62925,
+  "flush_tokens": 1,
+  "secs": 117.7,
+  "cap": 60000,
+  "items_available": 73
+ },
+ "code_go": {
+  "domain": "code_go",
+  "requests_ok": 50,
+  "requests_failed": 0,
+  "prompt_tokens": 61031,
+  "flush_tokens": 1,
+  "secs": 122.3,
+  "cap": 60000,
+  "items_available": 68
+ },
+ "lang_he": {
+  "domain": "lang_he",
+  "requests_ok": 38,
+  "requests_failed": 0,
+  "prompt_tokens": 62334,
+  "flush_tokens": 1,
+  "secs": 106.8,
+  "cap": 60000,
+  "items_available": 71
+ },
+ "gridkind_coords": {
+  "domain": "gridkind_coords",
+  "requests_ok": 35,
+  "requests_failed": 0,
+  "prompt_tokens": 62196,
+  "flush_tokens": 1,
+  "secs": 69.3,
+  "cap": 60000,
+  "items_available": 40
+ },
+ "math_latex": {
+  "domain": "math_latex",
+  "requests_ok": 43,
+  "requests_failed": 0,
+  "prompt_tokens": 70281,
+  "flush_tokens": 1,
+  "secs": 110.7,
+  "cap": 120000,
+  "items_available": 43
+ },
+ "code_c_cpp": {
+  "domain": "code_c_cpp",
+  "requests_ok": 55,
+  "requests_failed": 0,
+  "prompt_tokens": 60164,
+  "flush_tokens": 1,
+  "secs": 125.9,
+  "cap": 60000,
+  "items_available": 70
+ },
+ "fiction": {
+  "domain": "fiction",
+  "requests_ok": 49,
+  "requests_failed": 0,
+  "prompt_tokens": 62690,
+  "flush_tokens": 1,
+  "secs": 119.4,
+  "cap": 60000,
+  "items_available": 79
+ },
+ "lang_ko": {
+  "domain": "lang_ko",
+  "requests_ok": 95,
+  "requests_failed": 0,
+  "prompt_tokens": 122104,
+  "flush_tokens": 1,
+  "secs": 236.5,
+  "cap": 120000,
+  "items_available": 138
+ },
+ "grids_coords": {
+  "domain": "grids_coords",
+  "requests_ok": 67,
+  "requests_failed": 0,
+  "prompt_tokens": 62088,
+  "flush_tokens": 1,
+  "secs": 80.7,
+  "cap": 60000,
+  "items_available": 160
+ },
+ "json_data": {
+  "domain": "json_data",
+  "requests_ok": 51,
+  "requests_failed": 0,
+  "prompt_tokens": 61283,
+  "flush_tokens": 1,
+  "secs": 106.1,
+  "cap": 60000,
+  "items_available": 147
+ },
+ "chem_smiles": {
+  "domain": "chem_smiles",
+  "requests_ok": 14,
+  "requests_failed": 0,
+  "prompt_tokens": 69100,
+  "flush_tokens": 1,
+  "secs": 60.5,
+  "cap": 60000,
+  "items_available": 120
+ }
+}

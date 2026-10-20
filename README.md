@@ -10,6 +10,17 @@
 
 Personal ARC Prize 2026 (ARC-AGI-2) working repository. This repo contains the solution code and research tooling used to iterate on the competition entry.
 
+## Team consolidation (19 October 2026)
+
+Mark's team and Jack's team merged on 19 October. This branch prepares a combined
+working repo: Jack's scoring pipeline remains at the root, the Arena team's ARC2
+code is under [`arc2/`](arc2/), and the private speed/pruning research is under
+[`research/bubba/`](research/bubba/). See the [integration record](docs/team/INTEGRATION.md),
+[shared research](docs/team/RESEARCH.md), [pruning record](docs/team/PRUNING.md)
+and [common queue](docs/team/QUEUE.md). The [ARC2 progress site](https://github.com/82deutschmark/arc-2)
+continues in its existing repository. Imported historical scripts retain their
+original paths and account defaults; use the current builder below for new entries.
+
 ## Current approach (ARC-AGI-2, October 2026) — start here
 
 This section is for teammates joining in the final weeks. Everything below "Legacy TTT framework" describes the

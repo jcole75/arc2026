@@ -1,0 +1,556 @@
+{
+ "0": {
+  "all": [
+   155
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 155
+ },
+ "1": {
+  "all": [
+   155
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 155
+ },
+ "2": {
+  "all": [
+   333
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 333
+ },
+ "3": {
+  "all": [
+   370
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 370
+ },
+ "4": {
+  "all": [
+   59,
+   60,
+   82,
+   91,
+   108,
+   120,
+   139,
+   162,
+   236,
+   309,
+   373
+  ],
+  "outlier_position": [
+   59,
+   60,
+   82,
+   108,
+   120,
+   139,
+   162,
+   236,
+   309,
+   373
+  ],
+  "peak_norm": [],
+  "top_weight": 91
+ },
+ "5": {
+  "all": [
+   351
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 351
+ },
+ "6": {
+  "all": [
+   33,
+   60,
+   97,
+   198,
+   219,
+   223,
+   256,
+   283,
+   306,
+   330,
+   395
+  ],
+  "outlier_position": [
+   33,
+   60,
+   97,
+   198,
+   223,
+   256,
+   283,
+   306,
+   330,
+   395
+  ],
+  "peak_norm": [],
+  "top_weight": 219
+ },
+ "7": {
+  "all": [
+   385
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 385
+ },
+ "8": {
+  "all": [
+   429
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 429
+ },
+ "9": {
+  "all": [
+   474
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 474
+ },
+ "10": {
+  "all": [
+   107,
+   148,
+   164,
+   243,
+   278,
+   322,
+   325,
+   353,
+   379,
+   461,
+   508
+  ],
+  "outlier_position": [
+   107,
+   148,
+   164,
+   243,
+   278,
+   322,
+   325,
+   379,
+   461,
+   508
+  ],
+  "peak_norm": [],
+  "top_weight": 353
+ },
+ "11": {
+  "all": [
+   403
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 403
+ },
+ "12": {
+  "all": [
+   430
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 430
+ },
+ "13": {
+  "all": [
+   234
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 234
+ },
+ "14": {
+  "all": [
+   17,
+   169,
+   234,
+   398,
+   417,
+   453
+  ],
+  "outlier_position": [
+   17,
+   169,
+   234,
+   398,
+   417
+  ],
+  "peak_norm": [],
+  "top_weight": 453
+ },
+ "15": {
+  "all": [
+   335
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 335
+ },
+ "16": {
+  "all": [
+   65,
+   132,
+   142,
+   228,
+   243,
+   272,
+   487
+  ],
+  "outlier_position": [
+   132,
+   142,
+   228,
+   243,
+   272,
+   487
+  ],
+  "peak_norm": [],
+  "top_weight": 65
+ },
+ "17": {
+  "all": [
+   300
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 300
+ },
+ "18": {
+  "all": [
+   214
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 214
+ },
+ "19": {
+  "all": [
+   391
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 391
+ },
+ "20": {
+  "all": [
+   129
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 129
+ },
+ "21": {
+  "all": [
+   288
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 288
+ },
+ "22": {
+  "all": [
+   6
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 6
+ },
+ "23": {
+  "all": [
+   63
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 63
+ },
+ "24": {
+  "all": [
+   46,
+   175,
+   181,
+   263,
+   269,
+   279,
+   308,
+   429,
+   439,
+   456,
+   473
+  ],
+  "outlier_position": [
+   46,
+   175,
+   181,
+   263,
+   269,
+   279,
+   308,
+   439,
+   456,
+   473
+  ],
+  "peak_norm": [],
+  "top_weight": 429
+ },
+ "25": {
+  "all": [
+   474
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 474
+ },
+ "26": {
+  "all": [
+   107,
+   204,
+   264,
+   325,
+   353,
+   379,
+   461,
+   495,
+   508
+  ],
+  "outlier_position": [
+   107,
+   204,
+   264,
+   325,
+   379,
+   461,
+   495,
+   508
+  ],
+  "peak_norm": [],
+  "top_weight": 353
+ },
+ "27": {
+  "all": [
+   403
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 403
+ },
+ "28": {
+  "all": [
+   273
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 273
+ },
+ "29": {
+  "all": [
+   375
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 375
+ },
+ "30": {
+  "all": [
+   169,
+   224,
+   232,
+   234,
+   265,
+   296,
+   343,
+   385,
+   418,
+   430,
+   473
+  ],
+  "outlier_position": [
+   169,
+   224,
+   232,
+   234,
+   265,
+   296,
+   385,
+   418,
+   430,
+   473
+  ],
+  "peak_norm": [],
+  "top_weight": 343
+ },
+ "31": {
+  "all": [
+   335
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 335
+ },
+ "32": {
+  "all": [
+   65
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 65
+ },
+ "33": {
+  "all": [
+   300
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 300
+ },
+ "34": {
+  "all": [
+   57
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 57
+ },
+ "35": {
+  "all": [
+   391
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 391
+ },
+ "36": {
+  "all": [
+   82
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 82
+ },
+ "37": {
+  "all": [
+   288
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 288
+ },
+ "38": {
+  "all": [
+   6
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 6
+ },
+ "39": {
+  "all": [
+   294
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 294
+ },
+ "40": {
+  "all": [
+   189
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 189
+ },
+ "41": {
+  "all": [
+   261
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 261
+ },
+ "42": {
+  "all": [
+   299
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 299
+ },
+ "43": {
+  "all": [
+   17
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 17
+ },
+ "44": {
+  "all": [
+   350
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 350
+ },
+ "45": {
+  "all": [
+   168
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 168
+ },
+ "46": {
+  "all": [
+   357
+  ],
+  "outlier_position": [],
+  "peak_norm": [],
+  "top_weight": 357
+ },
+ "47": {
+  "all": [
+   55,
+   60,
+   77,
+   79,
+   95,
+   122,
+   143,
+   157,
+   186,
+   242,
+   301,
+   478
+  ],
+  "outlier_position": [
+   55,
+   60,
+   77,
+   79,
+   95,
+   122,
+   157,
+   186,
+   301,
+   478
+  ],
+  "peak_norm": [
+   143
+  ],
+  "top_weight": 242
+ }
+}

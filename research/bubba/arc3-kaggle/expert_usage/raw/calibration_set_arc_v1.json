@@ -1,0 +1,33 @@
+{
+ "windows": 102,
+ "games": [
+  "bp35-0a0ad940",
+  "cd82-fb555c5d",
+  "cn04-2fe56bfb",
+  "dc22-fdcac232",
+  "ft09-0d8bbf25",
+  "g50t-5849a774",
+  "ka59-38d34dbb",
+  "lf52-271a04aa",
+  "lp85-305b61c3",
+  "ls20-9607627b",
+  "m0r0-492f87ba",
+  "r11l-495a7899",
+  "s5i5-18d95033",
+  "sc25-635fd71a",
+  "sk48-d8078629",
+  "sp80-589a99af",
+  "tn36-ef4dde99",
+  "wa30-ee6fef47"
+ ],
+ "held_out_excluded": [
+  "vc33",
+  "ar25",
+  "sb26",
+  "re86",
+  "su15",
+  "tr87",
+  "tu93",
+  "as66"
+ ]
+}

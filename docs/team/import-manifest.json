@@ -1,0 +1,2106 @@
+{
+  "date": "2026-10-19",
+  "author": "GPT-6 (Codex)",
+  "base": {
+    "repository": "https://github.com/jcole75/arc2026",
+    "ref": "dev",
+    "commit": "19c359047d85ad3455ce61c4a4f58caeac985940"
+  },
+  "sources": {
+    "arena": {
+      "repository": "https://github.com/sonpham-org/autoresearch-arena",
+      "ref": "master",
+      "commit": "692b1d306dfb3512f62ff0b47a3563116c81c6e7",
+      "scope": "arc2/",
+      "history": "Original history remains in upstream; files imported without modification."
+    },
+    "bubba": {
+      "location": "/Users/macmini/bubba-workspace",
+      "kind": "private workspace snapshot",
+      "commit": "f0049a6f7f1a707b8196367c78a4d10baa7543bb",
+      "note": "Some source files are untracked; per-file digests identify the actual working-tree snapshot."
+    }
+  },
+  "files": [
+    {
+      "path": "arc2/.gitignore",
+      "source": "arena",
+      "source_path": "arc2/.gitignore",
+      "sha256": "abe9f4d3201964e1eb9c18a485d3e7068b703442760d6116f92618347582cc37",
+      "bytes": 450,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/IMPROVEMENT_LOG.md",
+      "source": "arena",
+      "source_path": "arc2/IMPROVEMENT_LOG.md",
+      "sha256": "0f555fccfdc917288752e390e747037459b8f1b78b6a2abbb8c4239d520915a7",
+      "bytes": 44246,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/PLAN.md",
+      "source": "arena",
+      "source_path": "arc2/PLAN.md",
+      "sha256": "bcaa30adda5323e73d84138139ee596e3d8c462b157daa2822e4104c32892c84",
+      "bytes": 9272,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/README.md",
+      "source": "arena",
+      "source_path": "arc2/README.md",
+      "sha256": "af73b6396b5f5133823bfa482cd8178cfc0d04aab2adb67690eb061296273f04",
+      "bytes": 4533,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/RECORD.md",
+      "source": "arena",
+      "source_path": "arc2/RECORD.md",
+      "sha256": "5cff04533bfd058384fba6834954160bd4614a1000c234f9d1058bec1fdc73b1",
+      "bytes": 685,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/after_gen.sh",
+      "source": "arena",
+      "source_path": "arc2/accuracy/after_gen.sh",
+      "sha256": "4c7f728affb86da9e85da787158094653f166258364ea25236b457f82258fc55",
+      "bytes": 2380,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/download_w8a8.sh",
+      "source": "arena",
+      "source_path": "arc2/accuracy/download_w8a8.sh",
+      "sha256": "59ad5385b0a16187e2ffee35e11f56a498e0de580c5e30087940e4451f633d98",
+      "bytes": 1135,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/drift_probe.py",
+      "source": "arena",
+      "source_path": "arc2/accuracy/drift_probe.py",
+      "sha256": "ce145572f2774ab89e0088ff51a6a17a070275b2cdb2cbc2f7ed1f01e698b420",
+      "bytes": 8088,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/gate.py",
+      "source": "arena",
+      "source_path": "arc2/accuracy/gate.py",
+      "sha256": "103a5a84f4ffd33e366452cd860a87a8cef921a634856e3ca735895e535ed8d6",
+      "bytes": 2540,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/gen_traces.py",
+      "source": "arena",
+      "source_path": "arc2/accuracy/gen_traces.py",
+      "sha256": "bfc1efb04700681729b8bf7891de029777647f44b10b67eb9a6474146351169d",
+      "bytes": 9406,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/run_screen.sh",
+      "source": "arena",
+      "source_path": "arc2/accuracy/run_screen.sh",
+      "sha256": "c4921b37f25d32518222b4a1bd073c67b72d29128eb9a85f57410718dcfbcccc",
+      "bytes": 3723,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/screen_w4gptq.sh",
+      "source": "arena",
+      "source_path": "arc2/accuracy/screen_w4gptq.sh",
+      "sha256": "94a24fb5ce0aa2231c5186a03814bfad965a0c6acee9238f68dd09b686bb89f2",
+      "bytes": 994,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/screen_w8a8.sh",
+      "source": "arena",
+      "source_path": "arc2/accuracy/screen_w8a8.sh",
+      "sha256": "8618f4fd68f3a7a89195ceda12a06c9fe68a5912fe1f013ba358522663b3c76a",
+      "bytes": 1190,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/accuracy/serve_acc.sh",
+      "source": "arena",
+      "source_path": "arc2/accuracy/serve_acc.sh",
+      "sha256": "998e0d499f52c48930f28d4e0a273ad9f0ac27ab39872fe7517e8e2eefa4efce",
+      "bytes": 3740,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/accuracy/test_accuracy.py",
+      "source": "arena",
+      "source_path": "arc2/accuracy/test_accuracy.py",
+      "sha256": "6f366b4c19865305a861d825fb43f34ef4e6eb90d260dc4a9e634b4554e28192",
+      "bytes": 6972,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/.gitignore",
+      "source": "arena",
+      "source_path": "arc2/arena/.gitignore",
+      "sha256": "88c411465d3cf2692c913513872b6085ea605b1707cc3ef31bcd41cde6b9675f",
+      "bytes": 33,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/README.md",
+      "source": "arena",
+      "source_path": "arc2/arena/README.md",
+      "sha256": "13e60ef9c0b0252b1add6a60ff78b4e4d0cb6feb8e22f61bc77b262230b29ff8",
+      "bytes": 1191,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/STATUS.md",
+      "source": "arena",
+      "source_path": "arc2/arena/STATUS.md",
+      "sha256": "56382d9b3a60fc07eaafaa8ca17c0a71ce68d074aad3c247c02ecd7e0b435658",
+      "bytes": 976,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/cycle.sh",
+      "source": "arena",
+      "source_path": "arc2/arena/cycle.sh",
+      "sha256": "1208de750c284010447033d411e963f419d17c56c18f34aee46fbb31cdc79681",
+      "bytes": 4306,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/arena/exp_run.sh",
+      "source": "arena",
+      "source_path": "arc2/arena/exp_run.sh",
+      "sha256": "88b1fa70d7fb6d555dd6a32343202745d44094addda3e82a6de73656abfabbfd",
+      "bytes": 1172,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/arena/judge_prompt.md",
+      "source": "arena",
+      "source_path": "arc2/arena/judge_prompt.md",
+      "sha256": "1c23099b478bb847f1feebea4d0a666b2c4ad11838981cc5ffe33087b33a9389",
+      "bytes": 2639,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/ledger.jsonl",
+      "source": "arena",
+      "source_path": "arc2/arena/ledger.jsonl",
+      "sha256": "c7dda3b7a943a75a2749efad36ebceafe8c2e49f221e7e060a6af7b0767891f5",
+      "bytes": 655,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/queue.json",
+      "source": "arena",
+      "source_path": "arc2/arena/queue.json",
+      "sha256": "e8c9bfdcc3c79f64792b304ac4a5a2565f10b48b09ea316192b347f1bc620a0f",
+      "bytes": 4635,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/arena/summarize.py",
+      "source": "arena",
+      "source_path": "arc2/arena/summarize.py",
+      "sha256": "189033260d1776d9e0c470dcdf0bfa034d323acc31ec246de3afac0d3d427d2b",
+      "bytes": 2642,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/README.md",
+      "source": "arena",
+      "source_path": "arc2/bench/README.md",
+      "sha256": "e0dd904292f9067b0a476196c7d8fb34fe5947362cd9f52743bc78b780b3c6e9",
+      "bytes": 6401,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/VALIDATION_PROTOCOL.md",
+      "source": "arena",
+      "source_path": "arc2/bench/VALIDATION_PROTOCOL.md",
+      "sha256": "96be29ce37c4cf8e32cb1068bd74e8187c69fe8e1af31cf23954438748680eb6",
+      "bytes": 5115,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/bench/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidate_spec.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidate_spec.py",
+      "sha256": "196800477698aff19b56cdf3749cd2d941c96f5d4b39bd37b1dae967796efdae",
+      "bytes": 3431,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c00_baseline.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c00_baseline.py",
+      "sha256": "dc14951ff1f3fac99ba8d940a8330119cd6154c8ad87df4b72c8ec0eef8a3e54",
+      "bytes": 522,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c01_more_augs.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c01_more_augs.py",
+      "sha256": "165eb3b1a7f09f00e97c135a47b29647a26c9a792683cf694ac5a490baa3d567",
+      "bytes": 889,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c02_voting_mix.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c02_voting_mix.py",
+      "sha256": "bd9dc11d8392d45d7082a548ef4db2086c6f1c90e95181536b0721c6f2b0f14b",
+      "bytes": 1929,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c03_longer_ttt.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c03_longer_ttt.py",
+      "sha256": "f0f667fd2c7e5c041d19cdad23365d2e960c051af1a35b6c6c2c46cb16db642b",
+      "bytes": 1004,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c04_bigger_lora.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c04_bigger_lora.py",
+      "sha256": "48d84facdb9d69728670c4b050c6d7e471d31e6c0d1b38cff9b57285b9d11052",
+      "bytes": 1889,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c05_higher_lr.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c05_higher_lr.py",
+      "sha256": "116b9ac2529ff6ba4d1c160a82ee1d35eee736fc773f93f826c105208e5383ff",
+      "bytes": 820,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c06_seed_calib.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c06_seed_calib.py",
+      "sha256": "e2e02eca65227bb858de8630ff57954197aacc64710cf3ecdbd639c70e38a71d",
+      "bytes": 1150,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c14_sft_v1_base.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c14_sft_v1_base.py",
+      "sha256": "5b1fe125591bb833b642faac1f2d92bcf16125667f025ca3bf3ad3998905a84d",
+      "bytes": 1528,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c15_sft_v2_bigpool.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c15_sft_v2_bigpool.py",
+      "sha256": "71f4cccb99ecd2ec1f05c106e7a916a3d3f20f621c03bbf0871563fc0df590da",
+      "bytes": 1360,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c16_sft_v1_seed43_base.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c16_sft_v1_seed43_base.py",
+      "sha256": "3908f89a34988c53a2196ddb6d5e23a6fb676f0dec1eaa57bdb838b03ee7a321",
+      "bytes": 1003,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/candidates/c17_sft_v2_synthpool.py",
+      "source": "arena",
+      "source_path": "arc2/bench/candidates/c17_sft_v2_synthpool.py",
+      "sha256": "77db325658d419a08a15665d7f3d69537a7121e404bd9de95276d2ad1ba8b23d",
+      "bytes": 1142,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/eval_sets.py",
+      "source": "arena",
+      "source_path": "arc2/bench/eval_sets.py",
+      "sha256": "39640c4e7dff8ae275ff9aa1e4ab7012b91c5d9a22518db16e50b469dab95e03",
+      "bytes": 7282,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/bench/run_candidate.py",
+      "source": "arena",
+      "source_path": "arc2/bench/run_candidate.py",
+      "sha256": "5162d228eb37ce7030a25a4f9ffa99bf14bea947e3b05b15271f94b67c800872",
+      "bytes": 8648,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/codeagent/codeagent_eval.py",
+      "source": "arena",
+      "source_path": "arc2/codeagent/codeagent_eval.py",
+      "sha256": "9a180e369a3ee3fa6f73eae446e94c26e8f3bf838f85c8f3cc372f38e60f987f",
+      "bytes": 11749,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/docs/2026-10-06-arc2-direction.md",
+      "source": "arena",
+      "source_path": "arc2/docs/2026-10-06-arc2-direction.md",
+      "sha256": "b1d7b9ce29b66af191e8c074183903e6fa4b84d11498a6a638d73bfdbea3673e",
+      "bytes": 16876,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/docs/2026-10-11-arc2-status-and-plan.md",
+      "source": "arena",
+      "source_path": "arc2/docs/2026-10-11-arc2-status-and-plan.md",
+      "sha256": "ed78678e62f13e3d0ff75a319e0f81405c14f0185fb2ede2c2da98054b5f6d66",
+      "bytes": 58322,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/docs/2026-10-15-arc-explainer-human-feedback.md",
+      "source": "arena",
+      "source_path": "arc2/docs/2026-10-15-arc-explainer-human-feedback.md",
+      "sha256": "e442114994794c48cc462c02825d02000d0e2af5f6c1ffa65ab67cba2b0139bf",
+      "bytes": 3889,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/docs/2026-10-15-nvarc-guards-and-next-levers.md",
+      "source": "arena",
+      "source_path": "arc2/docs/2026-10-15-nvarc-guards-and-next-levers.md",
+      "sha256": "cb58b62e7fcd8beb97c6a429eec80349e92b886f17ca02558a4080c7bd3c56dc",
+      "bytes": 3669,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/docs/2026-10-16-arc2-plan-for-son-and-ronens-hours.md",
+      "source": "arena",
+      "source_path": "arc2/docs/2026-10-16-arc2-plan-for-son-and-ronens-hours.md",
+      "sha256": "f69648876b0c77496189e98ef45ca30ecfc82cede6d37028b3ebedc537169a18",
+      "bytes": 18055,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/ar_bench.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/ar_bench.py",
+      "sha256": "61b1c871cc2dc029c7dfe699625563c02211e209101386ca72c013acf3665f94",
+      "bytes": 2857,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/bench4_cell.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/bench4_cell.py",
+      "sha256": "9c46050d52eecad34e12db0fadd1851104d6b8da7936a85482339f6e1ebd07b7",
+      "bytes": 18464,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/build_bench4.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/build_bench4.py",
+      "sha256": "86e1c8e97c072c4afe535a6f6dd720a2d2332627438fa2bbc9e6906bf4ec5eec",
+      "bytes": 19963,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/build_w8a8_weights.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/build_w8a8_weights.py",
+      "sha256": "cc14d2b4170b2dca7dcab606ec95f78213fc691238219403d0d286735caa8414",
+      "bytes": 5451,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/fake_vllm.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/fake_vllm.py",
+      "sha256": "24f8105f667717c0780eb708b5c82fe04311dbfbeb1bfc1a0f1133f8d09d3441",
+      "bytes": 4541,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/read_bench4.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/read_bench4.py",
+      "sha256": "c04bff979ea7616609f8d564305e3695d2a1187d3a5c30609b40b04c1ffbae42",
+      "bytes": 3770,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_bench_4bit/test_bench4.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_bench_4bit/test_bench4.py",
+      "sha256": "5d29e6971bb9c1da2c31facbf2dc357ae6422736d9f4edf56b469ce13e3612ef",
+      "bytes": 4043,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/apply_v22_fix.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/apply_v22_fix.py",
+      "sha256": "8607f2cb33eba30611e8244e0ca990c5761bfcbb0cb156827262040a2fcead99",
+      "bytes": 6845,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/apply_v23_fix.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/apply_v23_fix.py",
+      "sha256": "10e74cdb7252fa607047a03038f1601ad5a78c7f45eb207fa3fa2bd5ad36014c",
+      "bytes": 6827,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/apply_v24_fix.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/apply_v24_fix.py",
+      "sha256": "4b67049097df958c68f9522810791dc146219d49b19469f05f76ef08a11d8eed",
+      "bytes": 6842,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/arc2026.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/arc2026.ipynb",
+      "sha256": "7a15ca998879d252c305aef8bbef7446f68fb9703abd3e9d6ad63614b8cc4540",
+      "bytes": 62827,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/inspect_submission.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/inspect_submission.py",
+      "sha256": "b893792a24811e73bcc090e186b0b926fcce12ce82894d723e02366a783e8504",
+      "bytes": 5423,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/kernel-metadata.json",
+      "sha256": "3bcc3e91591efbce07dd1c6388488d16e9a9fc58f7c68ab7dad9ec9c0202d577",
+      "bytes": 690,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel/patch_notebook.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel/patch_notebook.py",
+      "sha256": "a4cd6d98864fbf5bd26030692d79d7098abf70a29e4447e77a026d9e62bbf3c3",
+      "bytes": 5806,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_c20/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_c20/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_c20/arc2026_our_c20.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_c20/arc2026_our_c20.ipynb",
+      "sha256": "6fecdc515c471837146342dc5bc21215e074143d47f1ad05cfe27716553e2de0",
+      "bytes": 52279,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_c20/build_notebook.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_c20/build_notebook.py",
+      "sha256": "9c676686da0d1f33d114579524d3285f2363e49023f8684d57c697544419f5a4",
+      "bytes": 8766,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_c20/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_c20/kernel-metadata.json",
+      "sha256": "af3532fe5692d001a084b37f0953d1931a5f66c51840e6f270105755ec8b86a3",
+      "bytes": 742,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_fnext/arc2-flashnext.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_fnext/arc2-flashnext.ipynb",
+      "sha256": "b4fa9e891a692918d52af564cf8747843b9784c986d3199ccd553bbb4dc76fbd",
+      "bytes": 126563,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_fnext/build_fnext.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_fnext/build_fnext.py",
+      "sha256": "6bf35c57e71e0c6cc810508f1fc553978fad71f106210bce807e78b337c276bc",
+      "bytes": 19158,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_fnext/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_fnext/kernel-metadata.json",
+      "sha256": "0a6cd38bbeed7bd2e618591e82e22f786d150471e359e553ab32c46e1626667d",
+      "bytes": 967,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid/arc2026_hybrid.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid/arc2026_hybrid.ipynb",
+      "sha256": "dbc000ce62f9e21f19cb30b7b26fb9856d408d7c9679329da52951eebc541c4e",
+      "bytes": 49886,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid/build_notebook.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid/build_notebook.py",
+      "sha256": "fb43d50c54dbe3703bffbc7ba290db40ea78ea72d7d6e69f6de2aee246ee94c6",
+      "bytes": 4973,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid/kernel-metadata.json",
+      "sha256": "b97d6431e5fa6c14baa76379a7469674ae23008d3cfc0b2db07706bce8f86d67",
+      "bytes": 636,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/arc2-hybrid.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/arc2-hybrid.ipynb",
+      "sha256": "566c4bd21b4f3f07bd7a60e2a2f9c4ce4be58df3038272849a011215faaba1d3",
+      "bytes": 362148,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/build_hybrid.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/build_hybrid.py",
+      "sha256": "aafff3c0f299a3a3693b4499dddcce35695de0ef7a15572e8263fca5d6db9095",
+      "bytes": 20401,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/build_nvarc_runtime.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/build_nvarc_runtime.py",
+      "sha256": "451a1c474a9062b5e645b347a051bfb2a7064fc05da26f06315be381325d6cfd",
+      "bytes": 9860,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/build_py312_runtime.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/build_py312_runtime.py",
+      "sha256": "ced5784d346151b1b5cebe013e5470d39ea19f94946f6adb2bf8def4d9933bf2",
+      "bytes": 5711,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/fake_direct_server.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/fake_direct_server.py",
+      "sha256": "5ef9b12dc51021c13885944fa2487baa323bebafb9a54db8e26ece52e9004466",
+      "bytes": 3692,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/hybrid_driver.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/hybrid_driver.py",
+      "sha256": "6ad0abe100aa03455370374cc9b8286206f4357bb4116aa2ceb68fa1666db6b2",
+      "bytes": 40768,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/qwen_direct.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/qwen_direct.py",
+      "sha256": "210173412a774bf792266591dfa3a87aef3c68ebb359e70060960ad03b5e858b",
+      "bytes": 6107,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_hybrid2/test_hybrid.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_hybrid2/test_hybrid.py",
+      "sha256": "8f6045d26e81a91926b919caf68c144fc657a8d4df0504e8c38b1d504024db45",
+      "bytes": 27068,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_jc/arc2026_jc_baseline.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_jc/arc2026_jc_baseline.ipynb",
+      "sha256": "0bce32d407140693d1b89de1dfc697b637005e7a195b86e074aefcf7bb72c7cd",
+      "bytes": 42955,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_jc/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_jc/kernel-metadata.json",
+      "sha256": "074cba740e69d15952ba07c23cccf3af70ef61415b2229c63d691e5f42914967",
+      "bytes": 703,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_longthink/build_draft_vocab.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_longthink/build_draft_vocab.py",
+      "sha256": "0577d99fdfd3fbbb9384e6f7b7ed4fa13593bffbf71fce9670e54471e464e39d",
+      "bytes": 3091,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_longthink/build_longthink.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_longthink/build_longthink.py",
+      "sha256": "3a1be8d57b59aa82cd5e6a57b08b1d391975c45093df5dca0a9e0005c97585f0",
+      "bytes": 28994,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_longthink/draft_vocab_16k.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_longthink/draft_vocab_16k.json",
+      "sha256": "433be0052d7ad15ef8d919768187c546cc155b798f346fdc1c03a8e086517641",
+      "bytes": 104144,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_longthink/draft_vocab_trim.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_longthink/draft_vocab_trim.py",
+      "sha256": "0c1181abf44ab926b01b82be79db4730bf72f88ed5895dc060134857f0ff477a",
+      "bytes": 6647,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_longthink/smoke_draft_trim.sh",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_longthink/smoke_draft_trim.sh",
+      "sha256": "f61fb5082bfb737408f9cb00bc47a7420f1eb3aeaa881f37ac0db2f1f2790218",
+      "bytes": 5170,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_longthink/test_longthink.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_longthink/test_longthink.py",
+      "sha256": "b2fac90b19146da6dbca46a01850626177ff723d08434fb29fbc2545c112e106",
+      "bytes": 9221,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_min/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_min/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_min/arc2026_our_min.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_min/arc2026_our_min.ipynb",
+      "sha256": "2402f1be6285ee1c8bec59800f4c6a8beb605a9ae60a7db5066b990eb56d5d87",
+      "bytes": 50356,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_min/build_notebook.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_min/build_notebook.py",
+      "sha256": "80eaf2888167ebee558a53a8d5c3bd3b085c476f1a9a20a5968deee288e50038",
+      "bytes": 6002,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_min/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_min/kernel-metadata.json",
+      "sha256": "e2ed5dfcc1969582d617a339256131523c383bace55bc3ad4ed23e6a8844c7f8",
+      "bytes": 679,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_public3389/README.md",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_public3389/README.md",
+      "sha256": "3e708526cc376aaa24c560085b43415ef9b578b22acc0634afa20d9982f93a2e",
+      "bytes": 1843,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_public3389/arc2-public3389-guard.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_public3389/arc2-public3389-guard.ipynb",
+      "sha256": "bc4aa47e36a9bb6ed7e6b9d64c01c573c28e974aea83d154a64493c7be740665",
+      "bytes": 59111,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_public3389/arc2-public3389-plus.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_public3389/arc2-public3389-plus.ipynb",
+      "sha256": "c4dcfb84bb406a47f224516f41979e3ce762a5da44c0f5516fb9d5b0efcdc90d",
+      "bytes": 54739,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_public3389/arc2-public3389.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_public3389/arc2-public3389.ipynb",
+      "sha256": "ee49384a10a4296dc0bf0670ae67325521f798d5337ed57bee50c8a443a378f4",
+      "bytes": 41799,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_public3389/build_plus.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_public3389/build_plus.py",
+      "sha256": "f2556a9a390b20d440d1e0a42643d8b04c49b1dbe7ebd17e6ce55e2894bec6b9",
+      "bytes": 14952,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_public3389/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_public3389/kernel-metadata.json",
+      "sha256": "5bac935da7804996030f0d48d0da2722d6165984375c4905b50304bd359978e9",
+      "bytes": 698,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/arc2-qwen38-xhigh.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/arc2-qwen38-xhigh.ipynb",
+      "sha256": "a1bb4f98aa4de3adbde4e3ae7ece4b496ae1041c730bd574b0e0063e81640f3a",
+      "bytes": 98541,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/build_q38.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/build_q38.py",
+      "sha256": "7ab68101d10faac3565ba852992e0c9b1959ce04c57f933d748bb44cfa9c3d0b",
+      "bytes": 13201,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/kernel-metadata.json",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/kernel-metadata.json",
+      "sha256": "f0f3a0f42dec35f5e536127d167266d42d31847c19b8b1219837c704d93097b2",
+      "bytes": 691,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/public_delongyang_q38.ipynb",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/public_delongyang_q38.ipynb",
+      "sha256": "396ac8743c4117b8b4bc34cb1bdbcb7a7a1910720ad2b7c1c2c74287e6dba7f0",
+      "bytes": 137178,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/q38_additions.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/q38_additions.py",
+      "sha256": "663e98bd229acd2ae9e2913350e13cc0f2a24c0584a818295c0aa2543c88b631",
+      "bytes": 5811,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/q38_safety.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/q38_safety.py",
+      "sha256": "cd9236bdb2243c0f2cf749c948cb18321c8616dc56e45e86daa19b2626590b4e",
+      "bytes": 3952,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/kaggle_kernel_q38/test_q38_safety.py",
+      "source": "arena",
+      "source_path": "arc2/kaggle_kernel_q38/test_q38_safety.py",
+      "sha256": "836173f23751cfa418873e7ccf0b6f0c5e263f4a4d6a1ef4774537b6e0b16fd6",
+      "bytes": 8911,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/local_eval.py",
+      "source": "arena",
+      "source_path": "arc2/local_eval.py",
+      "sha256": "3cb542a3b6673f8e62ed5a1a396bcb9ef1f777931d655fb2cc470464a431bcc3",
+      "bytes": 8676,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/replay/nvarc_guard_replay.py",
+      "source": "arena",
+      "source_path": "arc2/replay/nvarc_guard_replay.py",
+      "sha256": "0fe606d8ebcb21e8e3c73445c1d09e4e4cf60c160057d040e004410b0b88eba5",
+      "bytes": 8999,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/replay/split_replay.py",
+      "source": "arena",
+      "source_path": "arc2/replay/split_replay.py",
+      "sha256": "0420c47b81c30ee4a97902ba870275b6b030cc189529c7516fe7a53a08b30735",
+      "bytes": 14770,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/runner/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/arc_decoder.py",
+      "source": "arena",
+      "source_path": "arc2/runner/arc_decoder.py",
+      "sha256": "965cfd910777d9bbec9681c6c15c5e2ea3924569734248046f5e58f16cb28222",
+      "bytes": 4156,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/arc_loader.py",
+      "source": "arena",
+      "source_path": "arc2/runner/arc_loader.py",
+      "sha256": "d01cd56167e534ae156706ef62ab11662fc7b403964614a7a55131940bde970c",
+      "bytes": 12640,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/arc_solver.py",
+      "source": "arena",
+      "source_path": "arc2/runner/arc_solver.py",
+      "sha256": "94de8c6a20f7218e856143c328640af8e90f5a363d25864185c734590ef071df",
+      "bytes": 16991,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/build_eval_bundle.py",
+      "source": "arena",
+      "source_path": "arc2/runner/build_eval_bundle.py",
+      "sha256": "d7a27896b28d6c3701af96af01416169adce1026c0d126a47daa67695c8fc8ac",
+      "bytes": 2727,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/extract_notebook.py",
+      "source": "arena",
+      "source_path": "arc2/runner/extract_notebook.py",
+      "sha256": "adf1a6daaa9895b44156451716bec62186ab8d05c68bf7e84b93e411369a2a78",
+      "bytes": 3140,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/local_starter.py",
+      "source": "arena",
+      "source_path": "arc2/runner/local_starter.py",
+      "sha256": "0542db69f656b4a5609c25926505977872f0d5e3dd874a7cabe8c2b12579795f",
+      "bytes": 3773,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/score_outputs.py",
+      "source": "arena",
+      "source_path": "arc2/runner/score_outputs.py",
+      "sha256": "54ce75aad86cc42c5f680e7c175ad7062ce0a5486e97b0b6af81ee2671074c16",
+      "bytes": 2880,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/spark_bench.sh",
+      "source": "arena",
+      "source_path": "arc2/runner/spark_bench.sh",
+      "sha256": "da6f0618f261be669bcbe7e958fc3ed65942c2596e94e8d834d598c84e5a9291",
+      "bytes": 2459,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner/starter.py",
+      "source": "arena",
+      "source_path": "arc2/runner/starter.py",
+      "sha256": "f767e131236296b91af3460c3d9565abde49bede5f4cf2077fe1981203c37443",
+      "bytes": 1520,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_jc/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/runner_jc/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_jc/arc_solver.py",
+      "source": "arena",
+      "source_path": "arc2/runner_jc/arc_solver.py",
+      "sha256": "2275c205545ee25aaa5745c38120a7d702a4db0d902bda63be25c6d9b9ee9537",
+      "bytes": 18412,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_jc/build_solver.py",
+      "source": "arena",
+      "source_path": "arc2/runner_jc/build_solver.py",
+      "sha256": "cd11ca28ca5f1891415ae2a789ee3b818f975747996c679b785f46186bd35773",
+      "bytes": 4988,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_jc/local_starter.py",
+      "source": "arena",
+      "source_path": "arc2/runner_jc/local_starter.py",
+      "sha256": "de1e64feda5909f0f4dac8aa4eafd36bbbe27f8dd24ad07908b20d4b85a839ac",
+      "bytes": 2806,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_vanilla/PORT_NOTES.md",
+      "source": "arena",
+      "source_path": "arc2/runner_vanilla/PORT_NOTES.md",
+      "sha256": "fcd37c86cd8ebb28a8c8830dc206b39b1c3a16cb5a542ec752890288794db87b",
+      "bytes": 4291,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_vanilla/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/runner_vanilla/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_vanilla/arc_solver_vanilla.py",
+      "source": "arena",
+      "source_path": "arc2/runner_vanilla/arc_solver_vanilla.py",
+      "sha256": "f14515262ea360e40e163a769c7a45f5d55810240e81d3a60cf80bdb82ecf83e",
+      "bytes": 15720,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/runner_vanilla/local_starter.py",
+      "source": "arena",
+      "source_path": "arc2/runner_vanilla/local_starter.py",
+      "sha256": "2646e1c319c431f7a6cd6299600251782c32980055f80e09d461b7e8d6f9aa21",
+      "bytes": 2747,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/seeds/constant_zero.py",
+      "source": "arena",
+      "source_path": "arc2/seeds/constant_zero.py",
+      "sha256": "e76c4e09b18839e3955d5349a2f1f6e7439d47000757b28f96586fa3c59f3c9d",
+      "bytes": 492,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/seeds/identity.py",
+      "source": "arena",
+      "source_path": "arc2/seeds/identity.py",
+      "sha256": "c8573ff4649679fb9b32a1d70bec30a5421d1663d0f8e6fcc25773c178af5f61",
+      "bytes": 334,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/synth/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/client.py",
+      "source": "arena",
+      "source_path": "arc2/synth/client.py",
+      "sha256": "768aba047317be81df6678001a9cb4e70aaf0dc8f2701cbd8ce5adf2e2481073",
+      "bytes": 5017,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/explainer_human.py",
+      "source": "arena",
+      "source_path": "arc2/synth/explainer_human.py",
+      "sha256": "33fbde9d62bb2fc63dd0c75bf394e774385ccd4c21f797a9c6b30c3dc1c42bb0",
+      "bytes": 5734,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/fake_server.py",
+      "source": "arena",
+      "source_path": "arc2/synth/fake_server.py",
+      "sha256": "d830c98c4fe026086a6eb2e3417547457ec2cbbec7c7eaf15f16d82044aa338d",
+      "bytes": 5269,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/feedback.py",
+      "source": "arena",
+      "source_path": "arc2/synth/feedback.py",
+      "sha256": "48a7c17b3ccbcec55ac2101a0d2488e06c4042483d9ad24a707a286800b0f53d",
+      "bytes": 7171,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/lookalikes.py",
+      "source": "arena",
+      "source_path": "arc2/synth/lookalikes.py",
+      "sha256": "17b13de03707c5a0f5fdf6b51c5995a2a17d856ab5a93f6d078db64695e94a21",
+      "bytes": 4994,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/qwen_render.py",
+      "source": "arena",
+      "source_path": "arc2/synth/qwen_render.py",
+      "sha256": "ee857c7ea23a7faf1503dce87eae2149c28eb0f2858ace35ccc01632fbe54dd5",
+      "bytes": 7592,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/runner.py",
+      "source": "arena",
+      "source_path": "arc2/synth/runner.py",
+      "sha256": "c0a441e0b9b30a65755dc58302cbfab1184cc8723edab1a3fbcd68a601779a61",
+      "bytes": 10815,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/sandbox.py",
+      "source": "arena",
+      "source_path": "arc2/synth/sandbox.py",
+      "sha256": "24a95dee548b1acc95d7684d27a79378beb05d811e6a5c8847b1a100776c14cc",
+      "bytes": 7619,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/solver.py",
+      "source": "arena",
+      "source_path": "arc2/synth/solver.py",
+      "sha256": "9e43df783ae089948dfdafd6ae649f618ec5e095ebedd3ab1ed5eb2d73cc7b36",
+      "bytes": 11670,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/test_synth.py",
+      "source": "arena",
+      "source_path": "arc2/synth/test_synth.py",
+      "sha256": "0de8d2da2abf410f350cbb7a869ff3668be12f2185e51001fb4941efd2b7ee8c",
+      "bytes": 14109,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth/testdata/qwen38_chat_template.jinja",
+      "source": "arena",
+      "source_path": "arc2/synth/testdata/qwen38_chat_template.jinja",
+      "sha256": "12827f24b742ea4e80cdc12dbcf9622227056b9f797252a3149263d4f9aaadce",
+      "bytes": 9993,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/README.md",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/README.md",
+      "sha256": "233d0cf3e5621b79506f3db2904c0547223b69d603d12800e074ba5fd1c522ff",
+      "bytes": 6429,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/RESULTS.md",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/RESULTS.md",
+      "sha256": "a23453e8cb44d5542158fcf98ea77dd06d9448ce7a900f1dc192f31441fa9e81",
+      "bytes": 5586,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/__init__.py",
+      "sha256": "039532147b5212f51ec5e66818f832d7bc739fa6d4dc11ca0dc8399cf0e62ff1",
+      "bytes": 185,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/build.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/build.py",
+      "sha256": "dc4ce29ef0c18f62ad04a429919bfbc1788f3570a67e98722a2483e08f161fb6",
+      "bytes": 11248,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/common.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/common.py",
+      "sha256": "173137692cafe613d754f64d45f041c982545f88ffd7b12e216b3a2a7ab4f8ce",
+      "bytes": 6650,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/__init__.py",
+      "sha256": "5ee54bcafeff9253a61afd1f0bf1780bfd97d8e5d1766d38db441afaa0476a83",
+      "bytes": 5024,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/corridors.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/corridors.py",
+      "sha256": "cbc56c7e666215c2a24f422230c8a7e2f5953033eac5337249cc3023fd48df56",
+      "bytes": 6722,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/jigsaw.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/jigsaw.py",
+      "sha256": "c6aa7ab361f17828d2db726d0dc1c33f4eb65494c79fa9d61e664c7958c9e3e4",
+      "bytes": 12865,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/marble_maze.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/marble_maze.py",
+      "sha256": "c68464c37b6ad53d226158faa065de28917f29b2b73dffd6d0517349a08b061e",
+      "bytes": 13902,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/onion_rooms.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/onion_rooms.py",
+      "sha256": "9c85e93802867c8c37cf1e10effe712548e9bf57bd3ac31fa902532d0a7fe6d1",
+      "bytes": 9008,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/repair_lines.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/repair_lines.py",
+      "sha256": "a2b03b6313b43e0c8883ca8547952c1d5c65bb4f0255868eab72c532af667f8b",
+      "bytes": 12979,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/spill.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/spill.py",
+      "sha256": "055afb04c5d2ee4c3ac96490c1e3110b44b1ed1ec74ff0ee1e5d7c39f08a6931",
+      "bytes": 10708,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/spiral.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/spiral.py",
+      "sha256": "cb17e0ffb278f5c9f67ae58e74d8c0176de4f742ae84cc873eec62e04cbcc2e4",
+      "bytes": 6131,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/families/torn_picture.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/families/torn_picture.py",
+      "sha256": "e19d92f3cdd8de6deb86177a71da18ab5194eb9051fe1f58245fbe137ae72347",
+      "bytes": 9721,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/gate.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/gate.py",
+      "sha256": "a486d49380246fa79964065f406e457c27acedef54b3842c864ab7cb574b960e",
+      "bytes": 1884,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/leakage.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/leakage.py",
+      "sha256": "f7815ffb78519f7065a8fc516f886e51f128b0e4722c8af5b548761967b45552",
+      "bytes": 4660,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/mix.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/mix.py",
+      "sha256": "e483742b766e73cd70d7f65335df76ee8e190550159aedbd9b8401917d7334bb",
+      "bytes": 3932,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/ruler.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/ruler.py",
+      "sha256": "4485939782ae3647f8453c1e7e0c9a6e066d36fa2c447c95d32a875ef811a430",
+      "bytes": 8613,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/synth_hardset/run_arm.sh",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/run_arm.sh",
+      "sha256": "46ceb70e2af1ecefc00b943d8848a1b1f281ce20f8e219aee4ffe7973aa29548",
+      "bytes": 2436,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/synth_hardset/test_synth_hardset.py",
+      "source": "arena",
+      "source_path": "arc2/synth_hardset/test_synth_hardset.py",
+      "sha256": "c32d7c5f976995bd40f5b70a6f7ad3f7e2498d256a9d90b6a9e838189fcde85b",
+      "bytes": 2011,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/NVARC_REPLICATION_PLAN.md",
+      "source": "arena",
+      "source_path": "arc2/training/NVARC_REPLICATION_PLAN.md",
+      "sha256": "541d93cb89b325df383fc0e7ef4ba1f02139b04dcd8eaa08fd35149e538abd24",
+      "bytes": 7809,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/POST_TRAINING_RUNBOOK.md",
+      "source": "arena",
+      "source_path": "arc2/training/POST_TRAINING_RUNBOOK.md",
+      "sha256": "99845a9350dd733511156b7cf86e5fe79d8c0d171398e77b07e065299684b6f7",
+      "bytes": 3722,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/README.md",
+      "source": "arena",
+      "source_path": "arc2/training/README.md",
+      "sha256": "5126cdf085f2e764dfefc954492171505bbfa614d3034136c30532229c218bb1",
+      "bytes": 5806,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/STATUS_FOR_USER.md",
+      "source": "arena",
+      "source_path": "arc2/training/STATUS_FOR_USER.md",
+      "sha256": "739fe94379f556fd11defdbb0522be97ac68e8d759622653c10b7255f76b1753",
+      "bytes": 5008,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/WHEN_YOURE_BACK.md",
+      "source": "arena",
+      "source_path": "arc2/training/WHEN_YOURE_BACK.md",
+      "sha256": "d1c6964b385f4b94045d73150579f65c7e4de1ddc57699f401bebfc6bb00a9eb",
+      "bytes": 9113,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/__init__.py",
+      "source": "arena",
+      "source_path": "arc2/training/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/augment.py",
+      "source": "arena",
+      "source_path": "arc2/training/augment.py",
+      "sha256": "5a30b8433051634e974209c53fdade86a7e38aae94ffc423a16990280bce157c",
+      "bytes": 3951,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/dataset.py",
+      "source": "arena",
+      "source_path": "arc2/training/dataset.py",
+      "sha256": "437325a2430385f1133840bff60502b5a1e0587df22f99859e1973bf9e86fdfc",
+      "bytes": 4185,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/merge_lora.py",
+      "source": "arena",
+      "source_path": "arc2/training/merge_lora.py",
+      "sha256": "7683748317655fed9c6298fd41ef126644de7ddb0ce6631c91c5728cd9de0104",
+      "bytes": 2181,
+      "mode": "0o644"
+    },
+    {
+      "path": "arc2/training/scripts/launch_local_4090.sh",
+      "source": "arena",
+      "source_path": "arc2/training/scripts/launch_local_4090.sh",
+      "sha256": "ab5f1c5bcc4908eb5d508cfdabd5a8d877dd844fa920cade1f81477f8d6de97b",
+      "bytes": 736,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/training/scripts/launch_spark_full.sh",
+      "source": "arena",
+      "source_path": "arc2/training/scripts/launch_spark_full.sh",
+      "sha256": "f6ce908a988bb14347e74ee27255554a778a5e1b450220a464823cb2c7963067",
+      "bytes": 855,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/training/scripts/status.sh",
+      "source": "arena",
+      "source_path": "arc2/training/scripts/status.sh",
+      "sha256": "4c039b416f123a9b93b50ab86cf8e98359c90e2906d1f45a067cc7bb22aae59a",
+      "bytes": 1668,
+      "mode": "0o755"
+    },
+    {
+      "path": "arc2/training/train_sft.py",
+      "source": "arena",
+      "source_path": "arc2/training/train_sft.py",
+      "sha256": "d384b3bee5217c03bcd4dfa912feee6ea6653f0e294aa6c4c0aeba12ab4946fd",
+      "bytes": 7953,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_alloc336_full.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_alloc336_full.json",
+      "sha256": "6484d51c9f009ceb9f6c5497f7680859958e834e6fe7d7efe21dd47ce0ff8e9f",
+      "bytes": 78506,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep320.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_keep320.json",
+      "sha256": "66f7bd728726c0649f9efa60a8af11c6175a81ca9309177aed9b899a05f81e55",
+      "bytes": 73913,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep320_full.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_keep320_full.json",
+      "sha256": "bcadc750e0bb87661c07694bbb6710a8ca7c48fa8dacd4574445ff2eedaab5f5",
+      "bytes": 74162,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep320_full_reapmean.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_keep320_full_reapmean.json",
+      "sha256": "676253875dd5491cfe0e784cb1401ab677f7e6c46972a4eaf9919580ad34dedd",
+      "bytes": 74184,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep384.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_keep384.json",
+      "sha256": "86e5398845223b43a217487593c4b37a5e67d9bf311d1089f857909fe5124ee6",
+      "bytes": 88686,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep384_full.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_keep384_full.json",
+      "sha256": "5d746393d8dbd05f59f4f4b90a8f81dd8fedcd00f772c7ea4b4ce936bcf952f8",
+      "bytes": 88889,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep384_full_reapmean.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/arc_keep384_full_reapmean.json",
+      "sha256": "d7592b193b2936d95662c860f0836bf199859ce2f1c673e89bc2eb08e439b190",
+      "bytes": 88930,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/domains/arc_adjacent_risk.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/domains/arc_adjacent_risk.json",
+      "sha256": "e597f59cb5fdd6afea7dc2a1874eea75214f84d8536b8c3442098225791a4db1",
+      "bytes": 269931,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/domains/domain_summary.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/domains/domain_summary.json",
+      "sha256": "d87e8df487109be60c6235b6341b3e33927a0d8dcaf6385063780037d5d9e784",
+      "bytes": 109785,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/domains/per_domain_expert_usage.json.gz",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/domains/per_domain_expert_usage.json.gz",
+      "sha256": "2918caeb2cd471b237de98fac2357541e34335edeb0f256c4c9d6cd6ab7b5bc3",
+      "bytes": 5893333,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/domains/probe_manifest.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/domains/probe_manifest.json",
+      "sha256": "0be8011d2d88e7ce9b0303532f327ded478dfb33b87447e48e7dad41302ddab6",
+      "bytes": 9753,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/domains/probe_run_summary.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/domains/probe_run_summary.json",
+      "sha256": "29013f509df6ca7b136b6544ab515061e2c2e094358b18cb44ef2a4e657cd6d2",
+      "bytes": 8949,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/per_layer_report.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/per_layer_report.json",
+      "sha256": "c4c8aa4edd55f45204b17dc9c6324e1e24e23ddb4b36f3a6ede07cef3cc3cc22",
+      "bytes": 24830,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/per_layer_report_full.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/per_layer_report_full.json",
+      "sha256": "bc77f3d282dd219a196b92c1d7b061bfa3a8653c9c079aa07049bfa3eb46a7fb",
+      "bytes": 78003,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/protected_experts.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/protected_experts.json",
+      "sha256": "d0f373b8c00d3c6a2be1cd8713e7f2fdf1dd90feba722f39607755f93ecfeb5e",
+      "bytes": 918,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/protected_experts_full.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/protected_experts_full.json",
+      "sha256": "c5d9765d2acb6265cc63ab65ff04a49d5ae5e026ccefe8996739bd6fdc4ce69b",
+      "bytes": 6092,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/public/reap384_kept_experts.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/public/reap384_kept_experts.json",
+      "sha256": "498ff0e3b0731d1023d54aebb760f7386bcfa6a8af86eacc4ac0ae10801336de",
+      "bytes": 88403,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/raw/calibration_set_arc_v1.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/raw/calibration_set_arc_v1.json",
+      "sha256": "5808f54209d091e07eef7d037142d1c70db28c8825c4afb19bc0a987ab308c7b",
+      "bytes": 483,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/raw/stats_combined.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/raw/stats_combined.json",
+      "sha256": "58ed37955fc6c4ec02906ca85a4be456994f4e8e892d56e8381067265808e371",
+      "bytes": 3132482,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/raw/stats_full_combined.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/raw/stats_full_combined.json",
+      "sha256": "97b9f39dae35f7542215fa5735cc46f81b3185edbc7aa8f67a3428628070c973",
+      "bytes": 3919118,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/raw/stats_full_v1.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/raw/stats_full_v1.json",
+      "sha256": "92aa073e917933805c48bb075cc5957f640efdfea757af5bdcdb39e67a32d639",
+      "bytes": 3901734,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/raw/stats_full_v2.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/raw/stats_full_v2.json",
+      "sha256": "c96cf8e4bdb6c7dd60a1013ead0c8691f8081040c04404fa28cde76ddf51d1b7",
+      "bytes": 3877817,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/son336g_score.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/son336g_score.json",
+      "sha256": "4b7c74805add1d625a9542d9b598f66c734aea8d58d5602ebb8fe1f17b60f16f",
+      "bytes": 76176,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/son_prune336g_kept.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/son_prune336g_kept.json",
+      "sha256": "870767846a50cbfc09cb4cc9a02abc608d4d7d12e8ac6c279519f9df19fc2d08",
+      "bytes": 79893,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/son_prune384_kept.json",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/son_prune384_kept.json",
+      "sha256": "0db0a229ff187ed199fb956f05b1085868928815a7ed749f1e3718253a762df3",
+      "bytes": 90541,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/analyze.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/analyze.py",
+      "sha256": "5264ea40b72a7f9a588781b323d4f2d3ef19baca1e188cd8d7ffb6be343df5e5",
+      "bytes": 4771,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/analyze_domains.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/analyze_domains.py",
+      "sha256": "6bc817284a3c8077355d735de0c533d7d57749a48e9be841c9439ed824f6f475",
+      "bytes": 10475,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/analyze_full.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/analyze_full.py",
+      "sha256": "b6aab2abe43520302470056d695238d598bb7e30be9be95cedda1a8d3c9f0cc0",
+      "bytes": 9485,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/build_domains.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/build_domains.py",
+      "sha256": "3e5c0a1b0fb99d914ff19a7a265190de123e91f3050c8d448a45cea4ffafff7b",
+      "bytes": 24766,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/build_windows.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/build_windows.py",
+      "sha256": "01c0e08a1589aa8049dd02986ef4cf5da23a8c0f4b6ea64df36d7e142a00c786",
+      "bytes": 3348,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/drive_domains.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/drive_domains.py",
+      "sha256": "e13584784d01be25746dd8d56223f53ca1a91a724b443cec3d2232d4117baa70",
+      "bytes": 5733,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/drive_prefill.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/drive_prefill.py",
+      "sha256": "e12b370444908d8b6923581719600ede7498c4fc177f088a90ed23541a7f587d",
+      "bytes": 3653,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/fetch_routers.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/fetch_routers.py",
+      "sha256": "f12f1814581d61122f4dc05ee763522bd06966e0ac214752bb06e067bab9a31f",
+      "bytes": 938,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/make_patch.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/make_patch.py",
+      "sha256": "66b259099c04074589065877cbc9485b75faf76283e497371cd8dce4cf819884",
+      "bytes": 5971,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/make_patch_full.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/make_patch_full.py",
+      "sha256": "d02f9b4c8dc90dcbab4416f9bbd77077a47d5404d9ad23331d26d288d766cd7d",
+      "bytes": 8305,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/rebuild_full.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/rebuild_full.py",
+      "sha256": "b819ff1a12ea8c35c42b17e530c7397da00577ab26dbee14b5ac350b67df24a5",
+      "bytes": 8582,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/recover_son336g.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/recover_son336g.py",
+      "sha256": "d7c351ffb1a953da60b0ef12059ab73347c505828da2ea65330d953ec7770914",
+      "bytes": 6075,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/score_son336g.py",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/score_son336g.py",
+      "sha256": "e08d573515f77d720dafe1bba0d94971604e36a39e9a8ad46a6cb261c6a478a3",
+      "bytes": 16876,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/serve_eu.sh",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/serve_eu.sh",
+      "sha256": "4368c134b730bdef53d366ff1caf99cc066d4b99baa7b171bf6bc8205be222f2",
+      "bytes": 2301,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/arc3-kaggle/expert_usage/tools/serve_full.sh",
+      "source": "bubba",
+      "source_path": "arc3-kaggle/expert_usage/tools/serve_full.sh",
+      "sha256": "3ca424c0aff5c5a38a6c6393de6f0db6ee8248f5b6a7db3099de9140461c5a66",
+      "bytes": 3742,
+      "mode": "0o755"
+    },
+    {
+      "path": "research/bubba/docs/2026-09-27-moe-expert-pruning-review.md",
+      "source": "bubba",
+      "source_path": "docs/2026-09-27-moe-expert-pruning-review.md",
+      "sha256": "d29a95948010610c28374e2c53c439da9bb34f009329fbf1239c114f60b887ec",
+      "bytes": 15313,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-09-28-arc-expert-usage.md",
+      "source": "bubba",
+      "source_path": "docs/2026-09-28-arc-expert-usage.md",
+      "sha256": "21574b27f26aee20c6bf9b7427adf6eeda43a627048f1fec62b868578f1d461d",
+      "bytes": 21514,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-09-28-kaggle-prune16-132min.md",
+      "source": "bubba",
+      "source_path": "docs/2026-09-28-kaggle-prune16-132min.md",
+      "sha256": "c42cd6d9b37014c121939e675e9e76a2308edcf16b03021d9af7b406f72a2712",
+      "bytes": 10631,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-09-28-kaggle-prune16-practice-baseline.md",
+      "source": "bubba",
+      "source_path": "docs/2026-09-28-kaggle-prune16-practice-baseline.md",
+      "sha256": "b99ede082d947aab22ad7894de0b917dd9449f17a7750a74a76a6f20db60bbce",
+      "bytes": 13813,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-09-29-what-the-idle-experts-do.md",
+      "source": "bubba",
+      "source_path": "docs/2026-09-29-what-the-idle-experts-do.md",
+      "sha256": "79008fa9988942470b2bf9709f749ddf955b7275d0dfa2e42ef2d14fccb38008",
+      "bytes": 22659,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-10-01-son-336g-mask-scored.md",
+      "source": "bubba",
+      "source_path": "docs/2026-10-01-son-336g-mask-scored.md",
+      "sha256": "3e79cdf24ca20796c52f0e9a4e9e1f5404f699f3cc138334f90511a4d4dfc434",
+      "bytes": 22195,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-10-08-arc2-chopped-27b-ensemble.md",
+      "source": "bubba",
+      "source_path": "docs/2026-10-08-arc2-chopped-27b-ensemble.md",
+      "sha256": "ea10b0505a370ed4281cc96f654df8dc4d07108d7ee22c1536aee8737923fc62",
+      "bytes": 9240,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/2026-10-11-arc2-l4-speed-brief-for-opus.md",
+      "source": "bubba",
+      "source_path": "docs/2026-10-11-arc2-l4-speed-brief-for-opus.md",
+      "sha256": "429fdec795951ca71217a01e1c4d1f6e22bc95fbcd10663db8c2f2a6e224e9a2",
+      "bytes": 2988,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/arc2-tps-autoresearch/LEDGER.md",
+      "source": "bubba",
+      "source_path": "docs/arc2-tps-autoresearch/LEDGER.md",
+      "sha256": "dd56c669136fd04bfbc436f07c24394a5dbf049e9363d1f4f3ce2fad68df274a",
+      "bytes": 56725,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/arc2-tps-autoresearch/PROGRAM.md",
+      "source": "bubba",
+      "source_path": "docs/arc2-tps-autoresearch/PROGRAM.md",
+      "sha256": "45817abdc532ca26b109216023d2ab19ba6dec13314df1b8b65ebd742d2e8801",
+      "bytes": 8878,
+      "mode": "0o644"
+    },
+    {
+      "path": "research/bubba/docs/arc2-tps-autoresearch/README.md",
+      "source": "bubba",
+      "source_path": "docs/arc2-tps-autoresearch/README.md",
+      "sha256": "26a0799e7711b246c6547e8e855ac0dadebcfb7ef76c4145d578973f0214606e",
+      "bytes": 3560,
+      "mode": "0o644"
+    }
+  ],
+  "excluded": [
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/arc2026-nvarc-fork-v1.log",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/arc_decoder.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/arc_loader.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/arc_solver.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/starter.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/submission.json",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothBCOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothCPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothGKDTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothKTOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothORPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothPPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothPRMTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothRewardTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/UnslothSFTTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out/unsloth_compiled_cache/moe_utils.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v22/arc2026-nvarc-fork-v1.log",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v22/arc_decoder.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v22/arc_loader.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v22/arc_solver.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v22/starter.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v22/submission.json",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/arc2026-nvarc-fork-v1.log",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/arc_decoder.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/arc_loader.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/arc_solver.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/starter.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/submission.json",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothBCOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothCPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothGKDTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothKTOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothORPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothPPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothPRMTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothRewardTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/UnslothSFTTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v23/unsloth_compiled_cache/moe_utils.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/arc2026-nvarc-fork-v1.log",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/arc_decoder.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/arc_loader.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/arc_solver.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/starter.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/submission.json",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothBCOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothCPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothGKDTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothKTOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothORPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothPPOTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothPRMTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothRewardTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/UnslothSFTTrainer.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    },
+    {
+      "source": "arena",
+      "path": "arc2/kaggle_kernel/out_v24/unsloth_compiled_cache/moe_utils.py",
+      "reason": "generated Kaggle output or compiled trainer cache"
+    }
+  ]
+}
