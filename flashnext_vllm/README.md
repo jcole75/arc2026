@@ -12,7 +12,12 @@ completion** on a real offline Kaggle 4x L4 notebook. The SGLang C25 path took ~
 - keep-340 uneven: 547.5 at 39 lanes vs 433 at 20.
 
 It's lossless. It needs `ARC2_FNX_DPTP_MOE=dp` and `VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128`; the indexer cap is
-worth setting on TP4 too. Results, recipe and caveats:
+worth setting on TP4 too.
+
+**Correctness caveat (TP4 and DP2 alike):** INT4 KV with the FP8 indexer cache corrupts some requests in mixed-length
+prefill steps. Until it's fixed, serve INT4 KV with the BF16 indexer cache.
+
+Results, recipe and caveats:
 [docs/experiments/flash_next_dp2_tp2_20261020.md](../docs/experiments/flash_next_dp2_tp2_20261020.md).
 
 This directory is a snapshot of Son's vLLM Flash-Next tree, taken at the commit of the measured run. The paths

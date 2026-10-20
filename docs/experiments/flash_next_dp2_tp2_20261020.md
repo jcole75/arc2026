@@ -6,6 +6,12 @@ Son, 20-Oct-2026. Stock vLLM 0.30, our INT4 stack, measured on 4x L4 Spot boxes.
 
 Code: `flashnext_vllm/` (`dp_tp_moe.py`, `oom_margin.py`, `jobs/fnx_dp2/`).
 
+> **Correctness caveat, found after these runs.** On our stack, INT4 QSA KV (`int4_per_token_head`) combined with the
+> FP8 indexer cache (`indexer_kv_dtype: fp8`) corrupts some requests in prefill steps that mix different query lengths.
+> This affects TP4 as much as DP2. Every tok/s figure below ran that combination: the speeds stand, but outputs at
+> those lane counts may be wrong. Until it is fixed, serve INT4 KV with the BF16 indexer cache. See
+> [Correctness caveat](#correctness-caveat-int4-kv-x-fp8-indexer-under-mixed-prefill).
+
 ## Result
 
 | Model | Layout | KV pool (tokens) | Lanes | Decode tok/s, window | Engine steady | Per lane |
@@ -61,6 +67,37 @@ Code: `flashnext_vllm/` (`dp_tp_moe.py`, `oom_margin.py`, `jobs/fnx_dp2/`).
   | TP4 vs itself (4 vs 1 concurrent) | 0.205 | 0.946 |
 
   The INT4 stack's batch variance is that large on its own, so this rules out wrong sums but can't show bit-closeness.
+  Most of that 0.205 floor turned out to be the INT4 KV x FP8 indexer corruption below. A clean config batches at
+  ~0.005 top-20 KL, so a DP2-vs-TP4 recheck on INT4 KV + BF16 indexer would be much tighter.
+
+## Correctness caveat: INT4 KV x FP8 indexer under mixed prefill
+
+Found by Son's batch-isolation boxes on 20-Oct, after the DP2 runs above. Root cause not found yet; a box with a
+KV block-ownership check and a `--block-size` sweep is running.
+
+- **Symptom:** identical inputs get different outputs depending on their batch slot. With 4 copies of a trace sent
+  together:
+  - 3 of 20 copies went wrong, 1-3% of positions off by more than 2 nats;
+  - the other 17 match the one-at-a-time pass exactly;
+  - 4 at once vs 1 at a time gives top-20 KL 0.05-0.12.
+  A bad request stays bad from its onset to the end.
+- **Trigger:** a prefill step whose requests have different query lengths, e.g. three requests on a 58-token final
+  chunk next to one on a 256-token chunk. Uniform lockstep steps are clean, and pure decode steps are untested. Real
+  serving mixes chunk lengths whenever several prompts prefill at once.
+- **Needs both pieces.** Each alone is batch-clean (top-20 KL, 4 at once vs 1 at a time):
+
+  | KV | Indexer cache | Top-20 KL |
+  |---|---|---|
+  | `int4_per_token_head` | BF16 | 0.0048 |
+  | BF16 | FP8 | 0.0017 |
+  | `int4_per_token_head` | FP8 | **0.05-0.12** |
+
+  Dense precision (BF16 / INT8 / INT4) doesn't matter. `--no-async-scheduling` doesn't help.
+- **Until fixed:**
+  - Serve INT4 KV with the BF16 indexer cache: drop `--attention-config '{"indexer_kv_dtype":"fp8"}'`.
+  - At block size 1552, a KV block is 6.11 MB instead of 5.51 MB, so the pool and lanes shrink by roughly 10%.
+  - DP2 x TP2 keeps its advantage over TP4 either way, since both layouts pay the same.
+- **Effect on this doc:** the tok/s numbers are speed measurements and stand. The 0.205 replay floor is mostly this bug.
 
 ## Required with DP2 (and worth setting on TP4): `VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128`
 
@@ -96,6 +133,8 @@ argv: --tensor-parallel-size 2 --data-parallel-size 2   (instead of --tensor-par
 ```
 Everything else is unchanged from TP4's "full" config: util 0.96, `int4_per_token_head` KV, the FP8 indexer cache,
 Marlin MoE, `ARC2_FNX_QSA_FP8KV=1`, `ARC2_FNX_QUANT_HC=1` and `VLLM_PLE_CPU_OFFLOAD=1`. `fnx_dp2.py` runs exactly this.
+Until the INT4 KV x FP8 indexer bug is fixed, drop the FP8 indexer cache (BF16 indexer, ~10% smaller pool); see the
+caveat above.
 
 - **Chunk 4096 per engine:** at 8192, a DP2 engine's activation peak per GPU is ~2x TP4's (half the GPUs, and the
   MoE dispatch gathers both engines' tokens). That ate the KV budget (pool 1.08M) and OOMed in the indexer at 59k.
