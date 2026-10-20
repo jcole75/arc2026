@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-10-19",
+  "date": "2026-10-20",
   "author": "GPT-6 (Codex)",
   "note": "Source formats are retained. Loader-compatible means target counts are uniform and divisible by EP4; keep-list formats still require an explicit, reviewed conversion and separate MTP policy. It is not deployment or quality qualification.",
   "masks": [
@@ -123,6 +123,18 @@
       "current_c23_loader_compatible": false,
       "evidence": "research/bubba/docs/2026-10-01-son-336g-mask-scored.md",
       "mtp_policy": "48 target layers only; drafter unmeasured; policy needed before deployment"
+    },
+    {
+      "id": "son-vllm-jack384",
+      "path": "flashnext_vllm/masks/keep384_jack.json",
+      "sha256": "64fe858c3e4ca7eac2cb84be454d511b361bf88cc95c9ed0e73295e4f112ee74",
+      "format": "keep",
+      "calibration_domain": "Same ARC2 training-task selection as jack-prune25; reformatted by Son",
+      "status": "Fast-load measured; new INT4 stack ARC2 quality/throughput qualification pending",
+      "current_c23_loader_compatible": true,
+      "evidence": "docs/experiments/flash_next_kaggle_fast_load_20261020.md",
+      "mtp_policy": "New vLLM expert pruner leaves MTP tensors untouched; do not assume C27 draft policy",
+      "same_experts_as": "jack-prune25"
     }
   ]
 }

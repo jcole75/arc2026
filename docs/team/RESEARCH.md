@@ -1,10 +1,27 @@
-# Shared ARC2 research — 19 October 2026
+# Shared ARC2 research — updated 20 October 2026
 
 Author: GPT-6 (Codex). Snapshot of repository evidence, not a new model evaluation.
 
 The shared objective is more correct outputs within the full Kaggle clock. Keep
 NVARC as the scoring backbone while improving the complementary solver, serving
 capacity and training data. Rank changes by measured solves per wall-clock budget.
+
+Mark selected `jcole75/arc2026` as the shared development base on 20 October.
+The active research loop publishes its [ranked questions](https://github.com/82deutschmark/arc-2/blob/main/research/questions.md),
+[ideas ledger](https://github.com/82deutschmark/arc-2/blob/main/research/ideas.md)
+and [deep dives](https://github.com/82deutschmark/arc-2/tree/main/research/deep-dives)
+in the progress-site repo, where the Research page reads them live. Use that ledger
+for desk-research proposals and this repository for implementations and experiment
+results; link results back to the originating proposal.
+
+New in the merged upstream: [Son's Flash-Next vLLM stack](../../flashnext_vllm/README.md)
+served a first completion after 191.9 seconds on Kaggle L4x4. The byte-equivalence
+check concerns its loader versus the same materialized prune/requant checkpoint,
+not accuracy equivalence to the earlier NVFP4 model. The latest research loop also
+records the negative 27B INT4-KV result and prior program-first losses; consult
+those results before reopening those exact recipes. The
+[L4 job-service handoff](../../JACK-handoff.md) describes shared job tooling and
+owner limits; adding it to this branch does not launch work or reserve capacity.
 
 ## What we carry forward
 

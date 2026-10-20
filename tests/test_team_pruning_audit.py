@@ -1,5 +1,5 @@
 """Author: GPT-6 (Codex)
-Date: 19-October-2026
+Date: 20-October-2026
 PURPOSE: Verify the combined real mask collection and reject identity/schema
 damage before comparison. Cover the nonuniform masks the production loader cannot
 accept, without changing its deployment constraints.
@@ -23,13 +23,16 @@ def registry():
 def test_real_collection_preserves_uniform_and_nonuniform_counts():
     result = audit.audit()
     masks = {row["id"]: row for row in result["masks"]}
-    assert len(masks) == 11
+    assert len(masks) == 12
     assert masks["jack-prune25"]["mean_kept"] == 384
     son = masks["son-336g"]
     assert (son["min_kept"], son["mean_kept"], son["max_kept"]) == (233, 336, 423)
     assert not son["c23_count_compatible"]
     overlap = next(row for row in result["overlap"] if row["id"] == "son-384")
     assert 332 < overlap["shared_mean"] < 333
+    equivalent = next(row for row in result["overlap"] if row["id"] == "son-vllm-jack384")
+    assert equivalent["shared_min"] == equivalent["shared_max"] == 384
+    assert equivalent["jaccard_mean"] == 1
 
 
 def test_checksum_damage_is_rejected():
@@ -37,6 +40,16 @@ def test_checksum_damage_is_rejected():
     entry["sha256"] = "0" * 64
     with pytest.raises(ValueError, match="SHA256 mismatch"):
         audit.load_keep(entry)
+
+
+def test_false_mask_equivalence_is_rejected(tmp_path):
+    data = registry()
+    alias = next(row for row in data["masks"] if row["id"] == "son-vllm-jack384")
+    alias["same_experts_as"] = "son-384"
+    path = tmp_path / "registry.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="target experts differ"):
+        audit.audit(path)
 
 
 @pytest.mark.parametrize("damage", ["duplicate", "out_of_range", "missing_layer"])

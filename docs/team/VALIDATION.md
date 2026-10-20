@@ -2,6 +2,27 @@
 
 Author: GPT-6 (Codex). Run locally on macOS; no GPU job or submission launched.
 
+## 20 October refresh
+
+- Incorporated upstream `dev` through `e7d93a5fb60e8694e02ea4ccd53a6269b4178734`.
+  The shared-base decision is confirmed; the 19 October import provenance is unchanged.
+- Reverified all 226 imported source files, SHA256 and executable modes.
+- Verified **12** registered mask artifacts. Son's new `keep384_jack` has exactly
+  Jack's prune25 target expert IDs in every layer. Added a failing-equivalence
+  regression check so matching counts alone cannot satisfy that claim.
+- Refreshed notebook-builder/Flash-Next/audit run: **133 passed, 1 skipped,
+  1 deselected**. The deselected case is the unchanged Linux `/proc` cleanup
+  test reproduced on the original checkout below. After adding the negative
+  equivalence case, the complete audit suite passed **6 tests** separately.
+- The upstream fast-load overlay's CPU round-trip check passed:
+  `python flashnext_vllm/jobs/fnx_kaggle_load/tests/test_overlay.py`.
+- Newly edited integration files pass `git diff --check`.
+
+These CPU checks do not repeat Son's GPU measurements or qualify the newer
+INT4 recipe's ARC2 accuracy. No machine job or submission was started.
+
+## Original 19 October import checks
+
 - All **226** imported files match their recorded source SHA256 and executable
   mode. Arena import: 175 files; private research import: 51 files. Another 54
   Arena paths were excluded as generated Kaggle outputs/compiled trainer caches.

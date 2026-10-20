@@ -6,6 +6,12 @@ The teams merged on 19 October 2026 (confirmed by Mark). This branch combines th
 working code and research in Jack's `arc2026` repository. Jack's notebook builder,
 scoring pipeline and submission ledger remain the production entry points.
 
+**20 October update:** Mark selected `jcole75/arc2026` as the common development
+home. The consolidation branch now incorporates `dev` through
+`e7d93a5fb60e8694e02ea4ccd53a6269b4178734`, including Son's Flash-Next vLLM stack,
+the builder memory-setting fix and the team's L4 job client. The import manifest's
+base remains the original 19 October snapshot; it is not a claim about today's head.
+
 ## Scope and layout
 
 - Keep Jack's repository layout and history as the base.
@@ -20,6 +26,8 @@ scoring pipeline and submission ledger remain the production entry points.
   Weights, checkpoints, credentials and prompt transcripts remain outside Git.
 - Keep the separate `82deutschmark/arc-2` repo as the existing progress site and
   team entry point. Its Railway deployment still targets that repo's `site/`.
+  The active two-hourly research loop also publishes there; the shared research
+  index links its live notes rather than starting a second, diverging ledger.
 
 This is a source import with immutable provenance, not a rewrite of Arena's Git
 history. Original authorship and history remain available at the pinned source
@@ -33,6 +41,7 @@ commit. Importing code does not establish new licensing terms for it.
 3. Audit every registered pruning mask, including nonuniform Son masks, and report
    identity, counts and overlap without treating routing statistics as accuracy.
 4. Publish the branch for team review, then merge through the normal review path.
+   The repository-location decision is complete; PR review remains separate.
 5. Before retiring either development lane, reconcile uncommitted work, active job
    scripts and machine-local data. Check for upstream commits after this snapshot.
 

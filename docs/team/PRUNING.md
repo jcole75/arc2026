@@ -1,7 +1,18 @@
-# Shared Flash-Next pruning record — 19 October 2026
+# Shared Flash-Next pruning record — updated 20 October 2026
 
 Author: GPT-6 (Codex). All numbers below are existing measurements except the
 CPU-only identity/overlap audit explicitly labeled here.
+
+**20 October update:** the consolidation includes Son's
+[new vLLM fast-load stack](../../flashnext_vllm/README.md). Its
+`keep384_jack.json` contains exactly the same target expert IDs as Jack's original
+ARC2 prune25 in all 48 layers; the audit now enforces this equivalence. It served
+a first completion in 191.9 seconds on Kaggle L4x4. That is a startup result,
+not the sustained deep-context throughput/quality comparison still needed below.
+The loader's parameter-hash equality is against the same materialized INT4
+checkpoint; it does not establish that the added INT4 quantization preserves ARC2
+accuracy relative to the earlier NVFP4 stack. See the
+[measurement](../experiments/flash_next_kaggle_fast_load_20261020.md).
 
 ## What is established
 
@@ -45,7 +56,7 @@ files carry an independent `mtp` list. The ARC3 contribution lists cover only th
 
 ## Identity and compatibility
 
-[The registry](../../configs/flashnext/team_pruning_registry.json) pins 11 masks
+[The registry](../../configs/flashnext/team_pruning_registry.json) pins 12 mask artifacts
 by SHA256 and records domain, status and draft policy. Run:
 
 ```bash
@@ -66,6 +77,12 @@ divisible by EP4. Those nonuniform masks cannot be converted into a runnable
 C23 mask by renaming keys or padding IDs. Uniform keep-list masks still need an
 explicit source-pinned conversion and an MTP decision before deployment.
 
+The newer vLLM pruner has `--allow-uneven` and a per-layer plugin, so nonuniform
+support is no longer entirely absent. Its plugin still requires each layer's
+count to divide by the EP size. Son's recovered 336g violates that constraint in
+43 of 48 target layers at EP4. Do not round counts or add experts silently;
+choose and qualify an explicit compatible recipe and draft policy.
+
 Our ARC3 analysis found Son's 336g already near its routing-objective optimum:
 2.14% mean contribution lost versus 1.84% for the allocation variant. That small
 proxy gap does not establish a quality gain. More relevant to ARC2, dense varied
@@ -78,9 +95,9 @@ Sources: [recovered-mask analysis](../../research/bubba/docs/2026-10-01-son-336g
 
 ## Next shared experiments
 
-1. Fix the Flash-Next submission builder's known 0.97 versus canary 0.90 memory
-   fraction mismatch and expose a tested 64k generation cap. Both are preparation
-   work; this consolidation does not change the production builder.
+1. Expose and test a 64k generation cap in the Flash-Next submission builder.
+   Upstream commit `d5896ef4` has already fixed its memory fraction to 0.90;
+   that completed work is retained. This consolidation adds no solver-recipe change.
 2. Compare prune25 at 64k with MTP-0 and MTP-3, admission-aware residency and the
    same-cap 27B baseline. Measure sustained generated tok/s after the pool fills,
    retractions/preemptions, useful output coverage, cold start and total wall time.

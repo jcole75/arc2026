@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Author: GPT-6 (Codex)
-Date: 19-October-2026
+Date: 20-October-2026
 PURPOSE: Read the shared pruning registry, verify source identities and expert lists,
 and compare retained experts across the team's original mask formats without
 converting masks or launching a model. Reuses C23's loader for its native format.
@@ -60,6 +60,10 @@ def audit(registry_path=REGISTRY):
         masks.append(dict(id=entry["id"], min_kept=min(counts),
                           mean_kept=statistics.mean(counts), max_kept=max(counts),
                           c23_count_compatible=compatible, status=entry["status"]))
+    for entry in entries:
+        reference_id = entry.get("same_experts_as")
+        if reference_id and kept[entry["id"]] != kept[reference_id]:
+            raise ValueError(f"{entry['id']}: target experts differ from {reference_id}")
     reference = kept["jack-prune25"]
     overlap = []
     for name, keep in kept.items():
