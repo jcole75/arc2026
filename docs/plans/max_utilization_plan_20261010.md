@@ -914,3 +914,11 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   wheelhouse upload u20261020193301a4d16dd3. Unverified: upstream load_weights vs the fork's renumbered expert stream (the
   hook raises if it differs). Son's same-day vLLM result (DP2xTP2+EP4: keep-384 537.6 tok/s @32 lanes, keep-340 547.5 @39,
   vs TP4 373.6/433; INT4 KV with a known mixed-prefill corruption) is the bigger lever; int3 is the add-on to port there.
+- 15:56 CT: `fnxw3-001` ended after the int4 arm's launch (1 Spot preemption; $1.40). What worked on stock SGLang 0.5.21 /
+  C24 wheelhouse on 4xL4: venv + 129 GB HF download in ~8 min; ARC-3's prune hook engaged on upstream qwen4_exp.py
+  (`ARC3_PRUNE_LOADED`, non-uniform 256..400 per layer); target W4 AutoRound loaded in 310 s at 14.24 GB/rank (avail
+  7.38 GB), drafter 0.90 GB; KV pool 397,184 fp8 tokens at mem 0.90 with MTP-3 (weights-bound, which is what int3 frees);
+  target verify CUDA graphs captured. Failure: the drafter's decode-graph capture in the JIT Marlin MoE kernel, "invalid
+  thread config" for MKN [20, 2560, 320], g32: I had dropped `--expert-parallel-size 4`, so TP4 sharded each expert to
+  N=320/K=160 per rank, untileable at group 32. c24/c27 ran EP4 (whole experts per rank). Resubmitted as `fnxw3-002`
+  with EP4 (all kept counts are multiples of 16; the hook's layer check reads the global expert count).
