@@ -1,0 +1,38 @@
+# Flash-Next on stock vLLM 0.30: fast, lossless Kaggle 4x L4 load (Son, 20-Oct-2026)
+
+Jack's prune25 (keep-384) served on our INT4 vLLM stack: **191.9 s from notebook cell start to a served
+completion** on a real offline Kaggle 4x L4 notebook. The SGLang C25 path took ~53 min.
+
+- Without the compile-cache pack the same path takes 562 s.
+- Stock vLLM's own loader takes 39 min for the weights alone on Kaggle.
+- Details, phase table and every lever: [docs/experiments/flash_next_kaggle_fast_load_20261020.md](../docs/experiments/flash_next_kaggle_fast_load_20261020.md).
+
+This directory is a snapshot of Son's vLLM Flash-Next tree, taken at the commit of the measured run. The paths
+mirror that tree, so the scripts run from here unchanged:
+
+| Path | What |
+|---|---|
+| `jobs/fnx_kaggle_load/` | The fast-load recipe: its README, the Kaggle notebook builders, the `fnx_overlay` loader plugin (`plugin/arc2_fnx_load`), the overlay builder and the lossless check |
+| `fnx/plugins/` | The env-gated vLLM 0.30 plugins of the INT4 stack: INT4 QSA KV, quantized HC up-projections, load diagnostics, ... |
+| `jobs/fnx_boot/fnx_boot.py`, `jobs/fnx_lanes/fnx_lanes.py`, `jobs/fnx_bootlab/fnx_bootlab.py` | The serving argv (`fnx_server_argv`), the "full" config, the log-phase parser |
+| `arc2vllm/` | The expert pruner, dense INT4 requantizer, safetensors byte tools, and load / metrics helpers |
+| `masks/keep384_jack.json` | Your prune25 mask, in the pruner's `arc2-keep-v1` format |
+
+The serving config is "full":
+- INT4 GDN / QSA / HC-up (`requant_dense --clip`);
+- `--kv-cache-dtype int4_per_token_head` and `--attention-config '{"indexer_kv_dtype":"fp8"}'`;
+- `ARC2_FNX_QSA_FP8KV=1` and `ARC2_FNX_QUANT_HC=1`;
+- TP4 + EP4, Marlin MoE, host-pinned FP8 PLE, util 0.96, CUDA graphs 1-64.
+
+Build and run (Windows needs absolute `-p` paths for the Kaggle CLI; see `jobs/fnx_kaggle_load/README.md`):
+```
+python jobs/fnx_kaggle_load/make_kaggle_load.py bundle --owner <you>
+python -m kaggle datasets create -p <abs>/jobs/fnx_kaggle_load/_kaggle/bundle
+python jobs/fnx_kaggle_load/make_kaggle_load.py venv --owner <you>
+python -m kaggle kernels push -p <abs>/jobs/fnx_kaggle_load/_kaggle/venv
+```
+Then do the same for `build`, `cold` and `warm`, in that order. Each step uses the previous step's output.
+
+The Kaggle pieces Son built are **private to `sonphamorg`**: the `arc2fnx-load-bundle` dataset and the notebooks
+`arc2fnx-venv-vllm030`, `arc2fnx-k384-overlay-build`, `arc2fnx-k384-coldboot` and `arc2fnx-k384-fastload`. A
+submission from another account needs them shared, or rebuilt there with the commands above.

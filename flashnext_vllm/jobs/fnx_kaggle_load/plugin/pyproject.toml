@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arc2-fnx-load"
+version = "0.1.0"
+description = "Fast lossless Flash-Next load for stock vLLM 0.30 on Kaggle 4x L4: the fnx_overlay load format (Team Turducken, ARC-AGI-2)"
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.general_plugins"]
+arc2_fnx_load = "arc2_fnx_load:register"
+
+[tool.setuptools]
+packages = ["arc2_fnx_load"]
