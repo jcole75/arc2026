@@ -927,3 +927,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   2.45M vs 2.38M tokens (1020 vs 994 tok/s), attempt-1 solves 21 vs 18 (noise), pass@2 23 vs 20, preemptions 0 vs 4,
   prefix-cache hit rate 2.3% vs 0 (follow-ups re-prefill almost entirely either way). Verdict: keep prefix caching + tier;
   turning them off buys nothing. The research loop's 10-19 "prefix caching OFF" proposal is closed by this.
+- 16:30 CT: `fnxw3-002` (EP4) failed in weight load: `gptq_marlin_moe_repack` OOM on every GPU (21.95/22.03 GB) ~5 min
+  in, vs 14.24 GB/rank after load at TP4. EP4 on the AutoRound/GPTQ-Marlin path is far heavier than on the NVFP4 stack
+  where c24/c27 used it. `fnxw3-003`: back to the TP4 config that loaded and captured the target graphs, and no MTP
+  drafter for either arm (its int4-g32 experts can't tile under TP4 sharding). The int3-vs-int4 A/B (pool, resident
+  streams, per-step cost) stands without MTP; absolute tok/s will sit below the MTP-3 configuration. $0.50 for 002.
