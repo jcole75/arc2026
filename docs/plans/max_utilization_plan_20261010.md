@@ -869,3 +869,19 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   wall per output 3,309 s vs 1,463 s (2.3× slower per stream); median tokens 47k vs 55k (shorter, less accurate traces).
 - The 1.85× pool cannot pay for a ~37% accuracy loss and half the per-stream speed. Closed; KV memory has to come from
   elsewhere (adaptive admission, lower cap, trimming state slots).
+
+### 2026-10-20 12:45 CT — Follow-up gate (research loop "dead follow-ups"); tonight's entry
+- Measured on the q58 GH200 eval120 records (40-min windows, cap 64k): follow-ups are 59/48/62 per 94/92/97 first turns
+  (S24/S32/AD32), 9–11% of decode tokens, 73–74% of prompt tokens (each re-sends the first turn), 13–22% of request
+  time; ~0.24 of a first turn each. They added 7 solves in 169 (4/2/1); 102 of the 169 were on outputs whose first
+  answer was already right. A follow-up grid is published only when NVARC's top is empty or equals the 27B first answer
+  (direct_first merge), so skipping the others loses nothing by construction.
+- `scripts/patch_direct_followup_gate.py` (+ `tests/test_patch_direct_followup_gate.py`, 4 tests incl. the frozen 39.31
+  copy, which has no GridFrame and no --resume) and `build_notebook.py --followup-gate` (adds `--nvarc-submission
+  /kaggle/working/nvarc_submission.json`; run_id suffix `_fugate`). NVARC top = first valid non-[[0]] grid of
+  (attempt_1, attempt_2), as in the merge.
+- Entry `arc2-n16-nvarclong-fugate-v030` = `--streams 16 --tier 32 --followup-gate --visible-skip` (SETTINGS identical
+  to the 39.31 notebook apart from the gate). GH200 q58a integration check (30 min, n16, synthetic NVARC file rotating
+  true/wrong/empty tops) runs when ARC-3 releases the GPU (~14:45 CT); submit unit waits for `fugate_GO`.
+- Gain is unmeasured: it depends on how often NVARC's top is present (fast-NVARC smoke: 104/172 non-empty; long NVARC
+  likely more). Upper bound ≈ 13–22% more 27B first-turn time.

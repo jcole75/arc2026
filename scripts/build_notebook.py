@@ -107,6 +107,7 @@ class Options:
     admission_kv_high: float | None = None
     admission_floor: int = 16
     admission_cooldown: float = 90.0
+    followup_gate: bool = False
     validation_time_scale: float = 0.5
 
     def validate(self) -> None:
@@ -131,6 +132,9 @@ class Options:
         if self.admission_kv_high is not None and not (0.5 <= self.admission_kv_high < 1.0
                 and 1 <= self.admission_floor <= self.streams and self.admission_cooldown >= 0):
             raise ValueError("admission needs 0.5 <= kv-high < 1, 1 <= floor <= streams, cooldown >= 0")
+        if self.followup_gate and (self.llm == "flashnext-sglang" or self.no_nvarc or self.slot2 != "nvarc_first"
+                                   or self.follow_up != "second_guess"):
+            raise ValueError("--followup-gate needs the 27B with NVARC, slot2 nvarc_first and the second_guess follow-up")
         if self.visible_skip and self.validation_eval120:
             raise ValueError("--visible-skip is for submission notebooks, not --validation-eval120")
         if type(self.no_nvarc) is not bool:
@@ -530,6 +534,24 @@ def _admission_source(notebook: dict, options: Options) -> None:
         '          if SETTINGS.get("direct_admission") else []),\n'))
 
 
+def _followup_gate_source(notebook: dict) -> None:
+    """Skip 27B follow-ups the direct_first merge would discard (scripts/patch_direct_followup_gate.py)."""
+    import patch_direct_followup_gate
+    cell = _one_cell(notebook, lambda s: s.startswith("%%writefile ")
+                     and s.split("\n", 1)[0].endswith("/scripts/direct_arm.py"))
+    header, body = source(cell).split("\n", 1)
+    set_source(cell, header + "\n" + patch_direct_followup_gate.patch(body))
+    settings = literal(notebook, "SETTINGS")
+    settings["direct_followup_gate"] = True
+    settings["run_id"] += "_fugate"
+    _set_literal(notebook, "SETTINGS", settings)
+    runtime_cell = _one_cell(notebook, lambda s: s.startswith("# Run the configured ARC solver"))
+    anchor = '        *(["--second-guess"] if SETTINGS.get("direct_second_guess") else []),\n'
+    set_source(runtime_cell, _replace_once(source(runtime_cell), anchor, anchor +
+        '        *(["--nvarc-submission", "/kaggle/working/nvarc_submission.json"]\n'
+        '          if SETTINGS.get("direct_followup_gate") else []),\n'))
+
+
 def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
     options.validate()
     if options.llm == "flashnext-sglang":
@@ -655,6 +677,8 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         notebook_fp8_lora.convert(notebook, options, sys.modules[__name__])
     if options.admission_kv_high is not None:
         _admission_source(notebook, options)
+    if options.followup_gate:
+        _followup_gate_source(notebook)
     if options.visible_skip:
         import notebook_visible_skip
         notebook_visible_skip.convert(notebook, sys.modules[__name__])
@@ -707,6 +731,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="adaptive admission in the 27B client: admit above the floor only while vLLM KV usage < this (e.g. 0.85)")
     parser.add_argument("--admission-floor", type=int, default=16, help="adaptive admission: always admit below this many in flight")
     parser.add_argument("--admission-cooldown", type=float, default=90.0, help="adaptive admission: seconds after a preemption before admitting above the floor")
+    parser.add_argument("--followup-gate", action="store_true",
+                        help="skip 27B follow-ups whose grid the merge would discard (NVARC top exists and differs from the 27B first answer)")
     parser.add_argument("--visible-skip", action="store_true",
                         help="visible run writes a placeholder submission and skips every later cell (minutes of quota); hidden rerun unchanged; no canary")
     parser.add_argument("--validation-eval120", action="store_true",
