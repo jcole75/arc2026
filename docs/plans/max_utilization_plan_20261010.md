@@ -844,3 +844,19 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   2.43 (MTP-3) vs retrained 2.14 / 2.42. Closed. The Qwen3.5-0.8B 3090 rehearsal also showed no gain (library
   default Muon lr 1e-4 3 epochs: −6%). Scripts: `scripts/fastmtp/`. ARC-3 reports +6–8% (2.68 → 2.84) on their model
   with their own recipe — compare recipes before retrying.
+
+### 2026-10-19 19:20 CT — q58: adaptive admission on an L4-sized KV pool (GH200, 1.263M tokens = L4×4 pool)
+27B NVFP4, vLLM 0.30, 64k cap, chain + follow-up, eval120 smallest-first, 100 min per arm:
+
+| Arm | First-turn outputs | Attempt-1 solved | Follow-ups | Gen tok/s | Preemptions | Prefix hit |
+|---|---|---|---|---|---|---|
+| S24 static 24 | 94 | 35 | 59 | 912 | 84 | 3.6% |
+| S32 static 32 | 92 | 30 | 48 | 903 | 219 | 0.1% |
+| AD32 adaptive (32 workers, floor 16, KV < 0.85) | **97** | **42** | **62** | 909 | **14** | 1.6% |
+
+- Adaptive admission cuts preemptions 6× vs static 24 and 16× vs static 32 at the same throughput, with slightly more
+  outputs. The GH200 is compute-rich, so raw tok/s doesn't move here; on L4 preemption recompute costs more, so the
+  benefit there should be larger. Builder flag ready: `--admission-kv-high 0.85`.
+- Prefix-cache hit rate ~0–4% in every arm despite follow-ups/chains re-sending 60–100k tokens → q58c tests
+  `--mamba-cache-mode all` tonight.
+- Next: q58b (4-bit KV) running from 19:17.
