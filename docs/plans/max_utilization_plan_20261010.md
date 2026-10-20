@@ -932,3 +932,8 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   where c24/c27 used it. `fnxw3-003`: back to the TP4 config that loaded and captured the target graphs, and no MTP
   drafter for either arm (its int4-g32 experts can't tile under TP4 sharding). The int3-vs-int4 A/B (pool, resident
   streams, per-step cost) stands without MTP; absolute tok/s will sit below the MTP-3 configuration. $0.50 for 002.
+- 18:10 CT: `fnxw3-003` (TP4, no MTP) reached a healthy int4 server twice (KV pool **748,544** fp8 tokens at 20 streams,
+  context 81,920, load ~8 min after an ~8-min setup) but Spot preempted it three times in 2 h (16:49 at launch, 17:47 at
+  the int4/int3 boundary, 18:05 during load); the 17:40 window's summary was lost to the 5-min snapshot. Cancelled and
+  resubmitted as `fnxw3-004`: 20-min windows, 60-s wrap-up, and a restart rule that accepts a snapshotted window ≥80%
+  complete instead of rerunning. Spend so far today ≈ $3.5. Lesson for the box: keep each arm under ~35 min of box time.
