@@ -1,0 +1,51 @@
+# MoE expert pruning + router recovery + memory-hole RL — proof of concept on Qwen3.6-35B-A3B (2026-10-20)
+
+User request (10-20): build a program for MoE pruning with intelligent per-layer budgets, recover the pruned model by
+training the router on data recorded from the original, then RL with the memory hole (rolling attention window) so the
+model handles a short rolling context and more attempts fit concurrently on Kaggle. Target: Qwen3.8-Flash-Next for ARC-2;
+proof of concept on a smaller Qwen MoE.
+
+## Why Qwen3.6-35B-A3B
+Smallest Qwen MoE on HF (the 3.5/3.6/3.9 lines have no smaller MoE; 3.9 has none listed). Same family as Flash-Next:
+hybrid Gated-DeltaNet + gated full attention (3:1, 40 layers), 256 routed experts top-8 + 1 shared expert, MTP head.
+bf16 = 67 GB, so it runs on the GH200 only. vLLM 0.30 serves it (`Qwen3_5MoeForConditionalGeneration`, MoE block =
+`Qwen3NextSparseMoeBlock`), so the R-SWA memory-hole patches already in the repo apply unchanged.
+
+## Task and panels
+ARC Concept Forge train_safe corpus (synthetic, generic core knowledge; quarantine partition never used), small boards
+(≤ 15 per side, ≤ 1,800 cells, 2–5 train pairs, 1 test) so a thinking attempt is a few thousand tokens:
+`scripts/moeprune/build_panels.py` → `/media/jcole75/8T/arc2026-data/moeprune_panels_20261020/` (also on GH200 NFS
+`$MP/panels`):
+- **calib**: 626 tasks / 223 families from the `train` partition → base traces, routing capture, router KD, RL prompts.
+- **evalcand**: 468 tasks / 243 families from `test_unseen_composition` + `validation_parameter_holdout` → all accuracy.
+Prompt = ARC Prize system prompt with JSON grids; answer = last JSON grid; Qwen thinking sampling (T 1.0, top-k 20,
+top-p 0.95), 16k-token cap.
+
+## Pipeline (scripts/moeprune/)
+| step | script | what |
+|---|---|---|
+| J1 | `gen_client.py` (`q58d`) | base model: evalcand ×4 (screen; "base-solvable" subset), calib ×2 (teacher traces) |
+| J2 | `capture.py` (`q58e`) | one HF pass over the teacher traces: per-layer per-expert routing stats (count, mass, soft, REAP, EAN) + teacher top-64 log-probs; ranking-criterion comparison by held-out KL; **per-layer KL sensitivity curves**; uniform and **non-uniform masks (exact DP / multiple-choice knapsack)** at 25 / 37.5 / 50 / 62.5 % |
+| J4 | `train_router.py` (`q58f`) | router recovery for the 50 % masks: only router weights train; loss = KL to recorded teacher top-64 (+ tail) + per-layer local MoE-output reconstruction against the unpruned layer |
+| J5 | `q58g` | vLLM accuracy of masks, recovered routers, and unpruned memory-hole baselines (W = 1024/2048/4096) |
+| J6 | `rl_memhole.py` (`q58h`) | RL under the window on the best recovered model (W, model picked by `pick_rl_setup.py`) |
+| J7 | `q58i` | accuracy of the RL'd model under the window and with full attention |
+
+Mechanics:
+- **Masked pruning** (`moe_lib.py`): dropped experts get logit −∞ before softmax/top-k, which is exactly physical removal
+  (checked: masked vs physically sliced experts agree to fp32 rounding; own MoE forward = stock HF forward exactly).
+  vLLM side: `patch_vllm030_moemask.py` (env `ARC_MOE_MASK`, `ARC_MOE_ROUTER`) adds the bias in the MoE runner and swaps
+  router weights at load. Memory is not saved in this PoC (accuracy only); `moe_lib.physical_prune` slices per-layer.
+- **Per-layer allocation:** for each layer l and drop level k ∈ {32, …, 224}, prune only layer l and measure the KL of the
+  final next-token distribution vs the base on held-aside traces (re-running layers l..39 from cached layer inputs).
+  Sum of single-layer KLs is the (second-order additive) cost; DP picks per-layer drops (multiples of 8, ≥ 32 kept)
+  minimising it under the total budget. Combined masks are then measured on separate held-out traces (additivity check).
+- **Memory-hole attention in training** (`rswa_attn.py`): query q sees key k iff k ≤ q and (k < P or q − k < W), exactly
+  the vLLM R-SWA kernel mask (ARC_RSWA_HEAD = 0); checked equal to a dense reference to 1e-15. RL step 0 also compares
+  HF window log-probs with vLLM's sampled-token log-probs.
+- **RL loop:** one vLLM server (sleep mode + `/collective_rpc` weight sync via `vllm_ext.py`) and one HF trainer on the
+  same GPU; LoRA r32 on attention q/k/v/o and DeltaNet in_proj_qkv/in_proj_z/out_proj; on-policy policy gradient with
+  group-mean baseline (8 samples × 32 tasks per step), reward = exact grid match.
+
+## Results
+(pending — J1 queued on the GH200 behind q58c; ARC-3 holds the GPU until ~16:00 CT)
