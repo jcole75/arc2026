@@ -904,3 +904,13 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   NVARC top present and ≠ attempt 1: 14 wrong-grid tops, 7 true tops), 16 follow-ups run (all with empty or matching top),
   0 errors, 0 violations. Follow-ups that did run took 2,868 request-seconds vs 20,411 for first turns. `fugate_GO` written;
   unit `arc2-fugate-submit` pushes `arc2-n16-nvarclong-fugate-v030` and submits at 19:05 CT.
+- 15:05 CT: **arc2-jobs box job `fnxw3-001`** (Son approved 14:10 CT): Flash-Next prune375nu (ARC-3 non-uniform 37.5% mask,
+  sha 0691a65a66ae) + int3 routed experts on layers 6-23/40-43 via ARC-3's humming hook, vs the same at int4, on 4xL4.
+  Stack: stock SGLang 0.5.21 from the C24 sm89 wheelhouse (ships humming-kernels 0.1.12 + cu13 toolchain; its
+  humming.py/auto_round.py are byte-identical to the Pennyroyal fork's), TP4 (no EP: per-layer expert counts 256..400),
+  MTP-3, target = albucino W4A16+FP8-PLE hybrid from HF (129 GB; AutoRound int4 g128 sym; bundles the int4-g32 drafter),
+  ARC-3's prune + w3 hooks appended to upstream qwen4_exp.py (env-gated). Our direct client on eval120 at the 64k cap,
+  20 streams offered, 30-min window per arm; /metrics every 30 s. Job dir: scratchpad fnx_w3/ (driver.py, run.sh);
+  wheelhouse upload u20261020193301a4d16dd3. Unverified: upstream load_weights vs the fork's renumbered expert stream (the
+  hook raises if it differs). Son's same-day vLLM result (DP2xTP2+EP4: keep-384 537.6 tok/s @32 lanes, keep-340 547.5 @39,
+  vs TP4 373.6/433; INT4 KV with a known mixed-prefill corruption) is the bigger lever; int3 is the add-on to port there.
