@@ -885,3 +885,17 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   true/wrong/empty tops) runs when ARC-3 releases the GPU (~14:45 CT); submit unit waits for `fugate_GO`.
 - Gain is unmeasured: it depends on how often NVARC's top is present (fast-NVARC smoke: 104/172 non-empty; long NVARC
   likely more). Upper bound ≈ 13–22% more 27B first-turn time.
+
+### 2026-10-20 13:30 CT — 3-bit experts for Flash-Next (ARC-3's int3 hook): kernel check on sm86
+- ARC-3 (Arcturus): Flash-Next Intel W4A16 with the non-uniform 37.5% mask; layers 6-23 + 40-43 re-quantised to int3
+  g128 at load via humming-kernels 0.1.12 in their SGLang fork (HummingMoEMethod). RTX PRO 6000: 18 vs 16 streams
+  (KV 2.82M vs 2.59M), +7.3% tokens in the window, levels per token 0.967x, accept length unchanged. Error 0.25-0.28
+  relative (int4 0.10). A clip-searched overlay (~0.19) is being built.
+- Local 3090 (sm86), bench_humming indexed MoE, Flash-Next TP4 shapes, 320 experts, top-10, bf16 act:
+  int3/int4 time = up 0.88/0.86/0.88/0.90, down 0.89/0.86/0.84/0.82 at M = 8/16/32/64, so int3 is 10-18% faster per
+  MoE step (H20: 3-7% slower). Not compared with Marlin int4. Setup: nvidia-cuda-cccl-cu12 headers, a CUDA_HOME with
+  cuda.h + crt/, ninja, HUMMING_DISABLE_PARALLEL_BUILD=1.
+- Why it matters on L4: Flash-Next throughput tracks resident streams (handoff: ~30 tok/s per stream). Desk estimate:
+  int3 on those 22 layers frees ~1.6 GiB/rank, which is +~40% KV pool (~582k → ~800k tokens). User 10-20: test
+  prune37.5 (non-uniform) + int3. Next: an arc2-jobs L4 box at 64k cap + MTP-3, int3 vs int4, sustained tok/s and
+  resident streams (gate ~310); accuracy on eval120 only if it passes. Check with Son first.
