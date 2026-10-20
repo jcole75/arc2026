@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arc2-fnx-plugins"
+version = "0.1.0"
+description = "Env-gated vLLM 0.30 plugins for Qwen3.8-Flash-Next on 4x L4 (Team Turducken, ARC-AGI-2)"
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.general_plugins"]
+arc2_fnx = "arc2_fnx_plugins:register"
+
+[tool.setuptools]
+packages = ["arc2_fnx_plugins"]

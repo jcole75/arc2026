@@ -148,7 +148,7 @@ details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px
   </section>
 
   <div class="list" id="list"></div>
-  <button class="btn more" id="more" hidden>Show 150 more</button>
+  <button class="btn more" id="more" hidden>Show 400 more</button>
 
   <details class="notes" id="notes">
     <summary>Sources and caveats</summary>
@@ -164,7 +164,8 @@ details.notes ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px
 const GROUPS = ['never', 'rare', 'sometimes', 'usually', 'always'];
 const GLABEL = { never: 'Never (0/N)', rare: 'Rare (≤25%)', sometimes: 'Sometimes (25–75%)', usually: 'Usually (>75%)', always: 'Always (N/N)' };
 const SETS = { eval: 'ARC-AGI-2 evaluation (120 tasks)', train: 'ARC-AGI-2 training (1,000 tasks)', arc15h: 'ARC-AGI-1.5 hard100 (NVARC only)', arc15a: 'ARC-AGI-1.5 hard11 (NVARC only)' };
-const state = { set: 'eval', basis: 'both', groups: new Set(GROUPS), sort: 'rate', q: '', few: false, hastr: false, shown: 150, open: new Set() };
+const state = { set: 'eval', basis: 'both', groups: new Set(GROUPS), sort: 'rate', q: '', few: false, hastr: false, shown: 1000, open: new Set() };
+const PAGE = () => (state.set === 'train' ? 400 : 1000);
 let S, TASKS = {}, ANSWERS = {}, SHARDS = {};
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -192,7 +193,7 @@ function renderSummary() {
   $('stats').innerHTML = `<div><b>${xs.length}</b>test outputs scored</div><div><b>${by.never}</b>never solved (${tasksNever} tasks)</div><div><b>${by.rare}</b>rarely solved</div><div><b>${med}</b>median covering runs</div><div><b class="${thin ? 'flag' : ''}">${thin}</b>covered by 3 runs or fewer</div>`;
   $('bar').innerHTML = GROUPS.map((g) => by[g] ? `<span class="g-${g}" style="width:${100 * by[g] / xs.length}%" title="${GLABEL[g]}: ${by[g]}"></span>` : '').join('');
   $('legend').innerHTML = GROUPS.map((g) => `<button type="button" data-g="${g}" aria-pressed="${state.groups.has(g)}"><span class="dot g-${g}"></span>${GLABEL[g]} <span class="mono">${by[g]}</span></button>`).join('');
-  $('legend').querySelectorAll('button').forEach((b) => b.onclick = () => { const g = b.dataset.g; state.groups.has(g) ? state.groups.delete(g) : state.groups.add(g); state.shown = 150; render(); });
+  $('legend').querySelectorAll('button').forEach((b) => b.onclick = () => { const g = b.dataset.g; state.groups.has(g) ? state.groups.delete(g) : state.groups.add(g); state.shown = PAGE(); render(); });
 }
 function pmText(it) {
   return ['27B', 'Flash-Next', 'NVARC 4B', '27B fine-tuned'].map((m) => { const c = it.pm[m]; return c.n ? `<span>${m}: <b class="mono">${c.s}/${c.n}</b></span>` : ''; }).join('');
@@ -341,7 +342,7 @@ function renderTabs() {
   $('tabs').innerHTML = Object.entries(SETS).map(([k, v]) => `<button type="button" role="tab" class="tab" data-set="${k}" aria-selected="${state.set === k}">${v}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { state.set = b.dataset.set;
     if (state.set.startsWith('arc15')) state.basis = 'NVARC 4B'; else if (state.basis === 'NVARC 4B') state.basis = 'both';
-    $('basis').value = state.basis; state.shown = 150; state.open.clear(); loadTasks(state.set); render(); });
+    $('basis').value = state.basis; state.shown = PAGE(); state.open.clear(); loadTasks(state.set); render(); });
 }
 async function loadTasks(set) {
   if (TASKS[set]) return;
@@ -350,12 +351,12 @@ async function loadTasks(set) {
   if (set === state.set) renderList();
 }
 function render() { renderTabs(); renderSummary(); renderList(); }
-$('basis').onchange = (e) => { state.basis = e.target.value; state.shown = 150; render(); };
+$('basis').onchange = (e) => { state.basis = e.target.value; state.shown = PAGE(); render(); };
 $('sort').onchange = (e) => { state.sort = e.target.value; renderList(); };
-$('q').oninput = (e) => { state.q = e.target.value; state.shown = 150; renderList(); };
-$('few').onchange = (e) => { state.few = e.target.checked; state.shown = 150; renderList(); };
-$('hastr').onchange = (e) => { state.hastr = e.target.checked; state.shown = 150; renderList(); };
-$('more').onclick = () => { state.shown += 150; renderList(); };
+$('q').oninput = (e) => { state.q = e.target.value; state.shown = PAGE(); renderList(); };
+$('few').onchange = (e) => { state.few = e.target.checked; state.shown = PAGE(); renderList(); };
+$('hastr').onchange = (e) => { state.hastr = e.target.checked; state.shown = PAGE(); renderList(); };
+$('more').onclick = () => { state.shown += 400; renderList(); };
 (async () => {
   try {
     S = await (await fetch('data/summary.json')).json();

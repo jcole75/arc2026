@@ -161,7 +161,7 @@ def build(options, api):
         wheel_dataset=WHEELHOUSE, model_source=MODEL, wheel_manifest_sha256=WHEEL_MANIFEST_SHA,
         llm_streams=options.llm_streams, prune_mask=mask_path.read_text(), prune_mask_sha256=mask_sha,
         max_context=options.max_context, batched_tokens=options.sglang_batched_tokens, kv_dtype=options.kv_dtype,
-        server_startup_seconds=4200, mem_fraction_static=.97, token_stall_minutes=10,
+        server_startup_seconds=4200, mem_fraction_static=.90, token_stall_minutes=10,
         gpu_release_timeout_seconds=60, gpu_max_used_mib_before_launch=512, poll_seconds=5,
         direct_max_tokens=102400, direct_attempts=1, direct_reasoning_effort="xhigh",
         direct_chain_tests=True, direct_second_guess=True, direct_slot_policy="direct_first",

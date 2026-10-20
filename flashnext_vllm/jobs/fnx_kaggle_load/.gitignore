@@ -1,0 +1,4 @@
+_kaggle/
+_build/
+plugin/build/
+plugin/*.egg-info/
