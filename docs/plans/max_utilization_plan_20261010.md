@@ -977,7 +977,7 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   entry serving, n16, cap 65536, chain-tests, no follow-up, 60-min windows, traces saved. Team note:
   arc-2/research/deep-dives/2026-10-20-2150-lb-surge-27b-harness.md. lb_risers.sh added to the research loop.
 
-### 2026-10-20 22:45 CT — correction: budget forcing was measured on 10-05 and lost; q58z shelved
+### 2026-10-20 22:05 CT — correction: budget forcing was measured on 10-05 and lost; q58z shelved
 - score_limiters_20261004.md "budget forcing closed" (10-05): `thinking_token_budget` 49,152 (+12k answer), xhigh, 2
   attempts, holdout30, NVFP4: **10/50 vs 24/50 uncapped**, 4.92M vs 8.54M tokens → 2.0 vs 2.8 solves per M tokens. Run
   dirs `direct_xhigh_budget{49152,65536}_a2_gh200_20261005` (rescored tonight: 10 and 18 of 50 by submission.json).
@@ -986,7 +986,7 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
 - What remains of the 60s-band gap: the band serves the 27B in **FP8**; we serve NVFP4 for L4 speed. Open
   measurement: FP8 vs NVFP4 on the same eval120 panel at the 64k cap (FP8 base 43/86 on the half panel 10-17 vs NVFP4
   53/172 at 64k in q58 — compare on the shared 86 outputs first, then decide a GH200 arm).
-- 23:05 CT — **precision is not the gap either.** On the 86 shared eval120 outputs (half panel), one xhigh attempt, solved
+- 22:12 CT — **precision is not the gap either.** On the 86 shared eval120 outputs (half panel), one xhigh attempt, solved
   (solved within 64k completion tokens): FP8 base 43 (32), BF16 38 (31), NVFP4 vLLM-0.30 default 43 (36), NVFP4 Kaggle
   n24-fp8kv config 40 (35), Flash-Next prune25 42–45 (37–39), memhole w16k 31 (23). The 27B solves ~40–45% of reached
   outputs at the 64k cap whatever the weight precision; the Kaggle 27B-only 24.03 = that rate × ~65% coverage. The 60s
