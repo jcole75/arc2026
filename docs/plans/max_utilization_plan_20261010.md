@@ -1027,3 +1027,5 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   lane), 1 parsed, 1 slot filled; **the follow-up gate fired** (`followup_skipped: nvarc_top_differs` on 0934a4d8);
   NVARC answers preserved. v1 had failed only on my sys.path guard. Pushed the visible-skip build to
   `jcole75/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021` for the 10-21 slot (decision pending with Jack/Son).
+- 23:55 CT — `jcole75/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021` v1 visible run COMPLETE (visible-skip:
+  placeholder for 240 tasks, later cells skipped; a few minutes of quota). Ready to submit for 10-21 on Jack's word.
