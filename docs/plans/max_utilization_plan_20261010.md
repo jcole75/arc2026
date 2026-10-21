@@ -976,3 +976,13 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
 - Queued `q58z_budget_forcing_eval120.sh` on the GH200 (after the MoE chain, before q59): CTRL vs 49k vs 40k budgets,
   entry serving, n16, cap 65536, chain-tests, no follow-up, 60-min windows, traces saved. Team note:
   arc-2/research/deep-dives/2026-10-20-2150-lb-surge-27b-harness.md. lb_risers.sh added to the research loop.
+
+### 2026-10-20 22:45 CT — correction: budget forcing was measured on 10-05 and lost; q58z shelved
+- score_limiters_20261004.md "budget forcing closed" (10-05): `thinking_token_budget` 49,152 (+12k answer), xhigh, 2
+  attempts, holdout30, NVFP4: **10/50 vs 24/50 uncapped**, 4.92M vs 8.54M tokens → 2.0 vs 2.8 solves per M tokens. Run
+  dirs `direct_xhigh_budget{49152,65536}_a2_gh200_20261005` (rescored tonight: 10 and 18 of 50 by submission.json).
+  The 21:50 entry above and the q58z queue script repeated a closed experiment; q58z moved to `shelved/` on the GH200
+  and in the repo. Team note corrected (arc-2 7eaf642).
+- What remains of the 60s-band gap: the band serves the 27B in **FP8**; we serve NVFP4 for L4 speed. Open
+  measurement: FP8 vs NVFP4 on the same eval120 panel at the 64k cap (FP8 base 43/86 on the half panel 10-17 vs NVFP4
+  53/172 at 64k in q58 — compare on the shared 86 outputs first, then decide a GH200 arm).
