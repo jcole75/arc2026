@@ -189,3 +189,12 @@ attempt in J1).
   J1 base success) 0.36 / 0.39 / 0.26, so step 3 is a real drop. lr 5e-5 is ~5× the usual LoRA-RL rate (~10× the
   full-FT ~1e-6), and with one Adam step per batch the early updates are near sign steps. Restarted from step 0 at
   **lr 1e-5** (log kept in `attempt_lr5e-5/`).
+- **lr 1e-5 run (from 05:39 CT), same task sequence as the 5e-5 attempt:**
+  | step | reward 5e-5 / 1e-5 | cap rate 5e-5 / 1e-5 | grad norm 5e-5 / 1e-5 | 1e-5 reward ÷ tasks' J1 success |
+  |---|---|---|---|---:|
+  | 1 | 0.31 / 0.32 | 66 / 67 % | 0.008 / 0.010 | 0.37 |
+  | 2 | 0.27 / 0.30 | 70 / 67 % | 0.016 / 0.010 | 0.43 |
+  | 3 | 0.19 / 0.25 | 77 / 71 % | 0.163 / 0.009 | 0.34 |
+  Stable (no length blow-up, flat grad norm); no improvement signal yet at 3 steps. Paused for ARC-3's 08:05 claim;
+  resumes from the per-step checkpoint at 16:00 (q58h requeued), then q58i (window / full eval at steps 10 and 20) and
+  q58j (seed-4 repeat of base / mask / router KD).
