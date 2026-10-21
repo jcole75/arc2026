@@ -84,11 +84,19 @@ def run_arm(arm):
         fb.event("arm_done_before", arm=arm)
         return
     out.mkdir(parents=True, exist_ok=True)
-    dp, env, extra = d.cfg("dp2_dp")
+    tp = int(os.environ.get("FNX_ACC_TP", "0"))  # 0: the box default (DP2xTP2+EP4 on 4x L4); 1: one big GPU (RTX PRO 6000)
+    if tp == 1:
+        dp, env, extra = 1, dict(d.BASE_ENV), d.attn_args()
+    else:
+        dp, env, extra = d.cfg("dp2_dp")
     per = -(-LANES // dp)
     sizes = sorted({1, 2, 4, 8, 12, per - 2, per - 1, per, per + 1, per + 2})
-    argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, d.DP2_BATCH, d.LANES_UTIL, sizes, kv,
+    argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, d.DP2_BATCH if dp > 1 else 8192, d.LANES_UTIL, sizes, kv,
                               extra_args=extra + arm_extra, dp=dp)
+    if tp == 1:  # fnx_server_argv hardcodes TP4 for dp=1; one GPU serves the whole model (no expert parallelism)
+        argv = [str(x) for x in argv]
+        argv[argv.index("--tensor-parallel-size") + 1] = "1"
+        argv.remove("--enable-expert-parallel")
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **d.EXTRA_ENV}
     if model_kind == "PRUNED":  # no requantized HC-up to serve; the QSA KV plugin stays only for the INT4 KV cache
         server_env.pop("ARC2_FNX_QUANT_HC", None)
