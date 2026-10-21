@@ -21,11 +21,24 @@ Recipe arm `recipe_nudge_eval120_gh200_20261021`: mid-window read at 48 min — 
 correct (38% of reached), 40k per output; **matched on the same 56 outputs: control 27 correct / 10 length vs recipe
 21 correct / 6 length** (109k vs 82k tokens per solve). Final numbers below when the window closes (~19:00 CT).
 
-<!-- FINAL 27B NUMBERS: filled in by the coordinator after FINISH -->
+### Final (window closed 18:49 CT)
+| arm | reached in 100 min | finished (stop/length) | parsed answers | correct | tokens | per output | per solve |
+|---|---|---|---|---|---|---|---|
+| CTRL (no nudge, first answers only) | 104 | 69 / 35 | 68 | **38** (37% of reached; 56% of parsed) | 4.82M | 46k | 127k |
+| RECIPE (budget 61,440 → nudge at 49k) | 122 | 93 / 29 | 91 | **45** (37% of reached; 49% of parsed) | 5.86M | 48k | 130k |
 
-## Reading so far
+**Matched on the 104 outputs both arms reached: CTRL 38 correct / 35 length (4.82M tokens, 127k per solve) vs RECIPE
+37 correct / 24 length (4.99M tokens, 135k per solve).**
+
+The recipe arm's higher reach (122 vs 104) is a confound, not a gain: the control window also served the self-check
+A/B's follow-up requests (0.55M tokens), so the two arms did not get equal serving throughput; tokens per output were
+equal (46k vs 48k). On the same outputs the nudge is accuracy-neutral (−1, inside noise), turns a third of the
+cap-outs into answers that are mostly wrong (parsed-answer precision 56% → 49%), and costs ~3% more tokens.
+
+## Reading (final)
 The soft nudge behaves like the hard cut did on 10-05, only milder: fewer dead requests, but the answers it forces
-are mostly wrong, and on matched outputs it loses solves at equal or higher tokens per solve. The 60s band's commit
+are mostly wrong. Flash-Next loses five of seventeen solves; the 27B is robust to it (−1 of 38 on matched outputs)
+but gains nothing in accuracy or coverage, at slightly higher tokens per solve. **Closed on both models.** The 60s band's commit
 logic is therefore not what carries them either (after precision and serving speed were ruled out on 10-20/21); what
 remains is their harness (external verification / voting) and full coverage. Entries keep uncapped thinking at 65k
 (27B) and the gated second-guess.

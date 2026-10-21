@@ -1189,3 +1189,14 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   in fnx_acc.py): queued as fnxacc-022 (1024) and fnxacc-023 (2048), INT8 dense + bf16 KV + fp32 state, 12 lanes, L4
   TP4. Marlin TP4 at 4096 (fnxacc-021) stays the control; whichever gives more tok/s at GH200-level solves is the C26
   v2 serving config.
+- 18:51 CT — **q58g8 27B recipe arm final (recipe_nudge_eval120_gh200_20261021): closed.** Matched on the 104 outputs
+  both arms reached: control 38 correct / 35 length vs recipe 37 correct / 24 length, 4.82M vs 4.99M tokens (127k vs
+  135k per solve). The nudge converts a third of the cap-outs into mostly-wrong answers (parsed precision 56% → 49%)
+  and gains nothing; with the Flash-Next arm (12 vs 17/30) the 60s-band commit logic is closed on both models.
+  Entries keep uncapped thinking at the 65k cap. The recipe-candidate notebook
+  (arc2026-27b-recipe-n16-tb60k-nofu-v030-20261021) is not pushed. Write-up: docs/experiments/recipe_nudge_validation_20261021.md.
+- 18:51 CT — **fnxov-004: INT8 dense + bf16 KV + fp32 state + Marlin boots on L4 TP4** (12 seqs / 4096 batched):
+  weights 13.99 GiB/rank, KV 5.77 GiB (462k tokens; 4.7× concurrency at 98k), server ready 740 s after start (model
+  load 364 s + engine init 239 s), smoke OK, overlay + 92.6 MB cache pack produced. Downloading → dataset
+  `jcole75/arc2fnx-k384jack-int8-overlay` → C26 v2 Marlin build (dry-built as ...int8mar-v030-20261022). Humming fit
+  arms fnxacc-022 (1024 batched) / -023 (2048) and the Marlin speed control fnxacc-021 decide the backend.
