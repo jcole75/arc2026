@@ -1167,3 +1167,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (`--preload-weights`, in the builder since 10-10, dry-run only in c4_20261010) was never switched on in an entry.
   Verified today that it builds cleanly on the 39.31+gate config (run_id suffix `_preload`); it is a one-flag add
   for the next 27B entry (option c in the 10-22 decision tree).
+- 17:55 CT — **Flash-Next soft-nudge arm closed (fnxacc-019 vs fnxacc-015, same 30 outputs, same INT8/bf16KV/humming
+  config, 16 lanes on an RTX):** with thinking budget 61,440 (nudge at 49k) → 30 finished, 24 stop / 6 length,
+  22 answered, **12 solved**, 1.40M tokens; without → 21 stop / 9 length, 21 answered, **17 solved**, 1.37M tokens.
+  The nudge removes a third of the cap-outs and costs five solves at equal tokens — the model commits wrong grids
+  early. Same direction as the 27B's matched mid-window read (21 vs 27 on 56 shared outputs). No nudge in C26 v2.
