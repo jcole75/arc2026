@@ -963,3 +963,16 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
 - Context: 27B on L4 = 360-490 tok/s with MTP-2; Son's vLLM DP2 Flash-Next = 537-548 (INT4 KV). 384 without MTP at
   19 streams puts Flash-Next on SGLang at the break-even already; MTP-3 (drafter via humming requant too, to dodge the
   g32 Marlin tiling) and the memory fix are the two levers left. Spend today ≈ $14 across fnxw3-001..005.
+
+### 2026-10-20 21:50 CT — **The leaderboard surge is the 27B with budget forcing, not NVARC** (user asked about Trian 46.53)
+- LB 10-20: 57 teams > 40; top 88.06; we are #59 at 39.31 (top of the 1,174-team NVARC plateau). Since ~10-15 a
+  synchronized surge into the 50s–60s (NguyenThanhNhan 32.8→66.0 in 4 days; guoqin gu 27.6→64.7 in 6 subs; mikelou1
+  45→66.4; Flying Pandas 33→57.9; okiek 39.9→63.5; Trian 5→46.5). No public notebook above 35.9, no new model.
+- Forum: NguyenThanhNhan = one xhigh pass of 27B FP8 + MTP at 65k over all tasks, **forced commit after 49k reasoning
+  tokens**, SGLang (fp8 KV, flashinfer, EAGLE-3, mamba ratio 0.5); mikelou1 (66) = "not a NVARC ensemble", "the rule is
+  in almost every trace", CV 79%. Hiểu Vy: the 27B scores 80% on eval120 offline.
+- Us: 27B-only 24.03/17.50/13.75; q58 records show 31–36% of first turns die at the 64k cap holding ~50% of tokens. We
+  recorded this recipe on 10-05 (intel_20261005.md), added `--thinking-budget` to direct_arm.py, never measured it.
+- Queued `q58z_budget_forcing_eval120.sh` on the GH200 (after the MoE chain, before q59): CTRL vs 49k vs 40k budgets,
+  entry serving, n16, cap 65536, chain-tests, no follow-up, 60-min windows, traces saved. Team note:
+  arc-2/research/deep-dives/2026-10-20-2150-lb-surge-27b-harness.md. lb_risers.sh added to the research loop.
