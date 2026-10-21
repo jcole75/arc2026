@@ -1,0 +1,64 @@
+# Flash-Next serving precision vs ARC accuracy: the 30-output panel bisection (2026-10-20/21)
+
+**Result:** on Son's stock-vLLM Flash-Next stack (keep-384, Jack's prune25 mask, W4A16 AutoRound experts) the
+**INT4 requant of the dense layers** (GDN / QSA / hyper-connection up, `requant_dense.py --clip`) breaks ARC reasoning
+(0/30 solved, 27/30 at the 65k cap), and **INT4 KV** costs ~6–7 of 30 solves on top. The configuration that keeps
+GH200-level accuracy is **INT8 dense + bf16 KV + float32 Mamba state + Humming MoE kernels**: 30/30 finished,
+21 stop / 9 length, **17 solved** (GH200 references on the same 30 outputs: 16–18). It is the C26 v2 serving config.
+
+## Panel
+`flashnext_vllm/jobs/fnx_acc/targets30.json`: the 30 smallest eval120 `(task, test_index)` outputs by prompt size,
+i.e. the first 30 the direct client takes in smallest-first order (no overlap with holdout30). Client:
+`scripts/direct_arm.py` — ARC Prize prompt, xhigh, one attempt, 65,536-token cap, chain-tests, `--resume`,
+`--save-traces`; score = `submission.json` vs the public solutions. Reference on these 30 (GH200, one xhigh attempt,
+64k cap): prune25 NVFP4 on SGLang 16 (28 stop / 2 length), seed 2 16 (30 stop), unpruned Flash-Next NVFP4 on vLLM 18,
+27B NVFP4 17.
+
+## Arms (all keep-384 `masks/keep384_jack.json`, BF16 indexer cache unless noted)
+| job | box | dense | KV | state | MoE | lanes | finished (stop/len) | answered | solved | tok/s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fnxacc-001 | L4x4 DP2xTP2 | INT4 | INT4 | bf16 | marlin | 30 | 30 (3/27) | 1 | **0** | 538 |
+| fnxacc-003 ssm32_bf16kv | L4x4 | INT4 | bf16 | fp32 | marlin | 16 | 12 (2/10)† | 1 | 0 | thrash |
+| fnxacc-004 pruned_bf16dense_bf16kv | L4x4 | BF16 | bf16 | fp32 | marlin | 10 | 17 (14/3)† | 13 | 8 | 192 |
+| fnxacc-004 pruned_bf16dense | L4x4 | BF16 | INT4 | bf16 | marlin | 10 | 14 (8/6)† | 8 | 4 | 224 |
+| Son k340 (his job) | L4x4 DP2 | INT8 | INT4 | bf16 | marlin | 34 | 29 (17/12) | 17 | 12 | 448 |
+| fnxacc-014 int8dense_bf16kv | 1x RTX PRO 6000 TP1 | INT8 | bf16 | fp32 | marlin | 16 | 29 (21/8)‡ | 21 | 15 | (RTX) |
+| **fnxacc-015 int8dense_bf16kv_hum** | 1x RTX PRO 6000 TP1 | INT8 | bf16 | fp32 | **humming** | 16 | 30 (21/9) | 21 | **17** | 478 (RTX) |
+| fnxacc-017 int8dense_int4kv_hum | 1x RTX PRO 6000 TP1 | INT8 | INT4 | bf16 | humming | 24 | 30 (17/13) | 17 | 11 | 599 (RTX) |
+| fnxacc-016 bf16dense_bf16kv_hum | 1x RTX PRO 6000 TP1 | BF16 | bf16 | fp32 | humming | 16 | (preempted twice; 10 (10/0) → 7 at 20 min) | | | |
+
+† 75-min windows at 10–16 lanes on L4 do not finish all 30 requests; counts are lower bounds. ‡ preempted at 29/30.
+RTX tok/s are single-GPU Blackwell numbers, not L4 predictions.
+
+## Reading
+- The traces of the broken stacks are coherent but never converge: the model loses the ability to retrieve the
+  training examples from 50k+ tokens back, fabricates them, "re-reads the chat" (one trace drifts into
+  `<analysis>/<final>` tags while doing so). It is precision loss on the recurrent/attention path, not a prompt or
+  parser problem (template byte-identical to the official one; ~1% parse failures on healthy stacks).
+- Son's quality gate (top-20 KL on 192-token teacher-forced replays at ≤20k context) could not see this; his own
+  number for the INT4 dense requant (KL 0.126 vs BF16, 15x the prune's) was the tell. **Rule: a serving change
+  passes this panel before it touches an entry** (~1 h on an RTX box).
+- Humming MoE kernels (vLLM ≥ 0.29, `--moe-backend humming`) cost nothing on accuracy (17 vs 15 with Marlin) and were
+  ~2x Marlin on SGLang (fnxw3-004: 384 vs 177 tok/s); the L4 number for this exact config is still to be measured.
+
+## Platform notes (arc2-jobs)
+- RTX PRO 6000 (`--machine rtx6000x1`, $1.20/h, Spot): the vLLM 0.30 venv needs `humming-kernels[cu13]` for Humming's
+  NVRTC JIT (`libnvrtc-builtins.so.13.0` missing) and `VLLM_USE_FLASHINFER_SAMPLER=0` (flashinfer 0.6.18 rejects
+  sm120: "requires sm75 or higher"). Both are in `fnx_acc.py` (`FNX_ACC_TP=1`) and in the C26 runtime/venv.
+- Spot reclaims hit every job (up to 7 per L4 job on 10-21 night; 5 RTX boxes in one afternoon). Jobs resume from
+  `/kaggle/working` (client `--resume`); keep arms ≤ 75 min and one arm per box.
+
+## Reproduce
+```
+python flashnext_vllm/jobs/fnx_acc/make_job.py
+python tools/arc2jobs/boxjobs.py submit-box --machine rtx6000x1 --client-key fnxacc-NNN \
+  --dir flashnext_vllm/jobs/fnx_acc/_job --entry run.sh --hours 3 --network \
+  --env BUDGET_SECONDS=10200 --env FNX_ACC_TP=1 --env FNX_ACC_LANES=16 --env FNX_ACC_WINDOW=4500 \
+  --env FNX_ACC_ARMS=int8dense_bf16kv_hum --env FNX_DP2_INDEXER=bf16 --env FNX_DP2_MASK=keep384_jack.json
+```
+Outputs: `/kaggle/working/acc/<arm>/{score.json, server.log, direct/records.jsonl, direct/traces/}`.
+
+## Next
+C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv v2 with humming-kernels[cu13]
+(Kaggle CPU notebook `arc2fnx-venv-vllm030` v2), builder `--llm flashnext-vllm --fnx-kv-cache auto
+--fnx-moe-backend humming --fnx-dense-bits INT8`, L4 lane count for bf16 KV at TP4 (~10), canary, entry.
