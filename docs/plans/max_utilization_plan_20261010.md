@@ -1029,3 +1029,18 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   `jcole75/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021` for the 10-21 slot (decision pending with Jack/Son).
 - 23:55 CT — `jcole75/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021` v1 visible run COMPLETE (visible-skip:
   placeholder for 240 tasks, later cells skipped; a few minutes of quota). Ready to submit for 10-21 on Jack's word.
+
+### 2026-10-21 01:05 CT — **Son's INT4 Flash-Next stack is fast but accuracy-broken on ARC** (fnxacc-001, box, $7)
+- keep-384 (Jack's mask), DP2×TP2+EP4, INT4 dense/QSA/HC-up, INT4 KV, BF16 indexer, bf16 Mamba state cache, 30 lanes,
+  our client at xhigh / 65k cap on eval120 smallest-first: 538 tok/s sustained (Son's number holds), but after 72 min
+  **27 of 30 finished requests ended at the 65k cap, 1 parsed, 0 solved**. Traces are coherent but telegraphic and
+  wander ("I'm stuck", re-reading the prompt); no repetition loops.
+- Same 30 outputs on the GH200 Flash-Next runs: prune25 C23b (SGLang NVFP4) 16/30 solved with 28 stop / 2 length;
+  seed2 16/30, 30 stop; unpruned NVFP4 vLLM 18/30; the 27B NVFP4 17/30. So the stack, not the prune, is the loss.
+- Suspects: the bf16 Mamba/GDN state cache (`--mamba-ssm-cache-dtype bfloat16`; our 27B needs float32 ssm, 10-06
+  "fp32ssm" fix) and the INT4 KV / INT4 dense (Son: INT4 dense top-20 KL 0.126 vs BF16). fnxacc-001 cancelled;
+  **fnxacc-002** queued ($10): arms ssm32 (float32 state, INT4 KV), ssm32_bf16kv (float32 state, bf16 KV), bf16kv
+  (bf16 state, bf16 KV), 16 lanes, 45-min windows on those 30 outputs; reference 16–18 solved / ≤2 length.
+- Consequence: **C26 as built must not be submitted** (its LLM phase would add ~nothing; the entry would be
+  NVARC-only ≈ 35). The Kaggle fast-load path itself is validated (canary); the serving flags will change with the
+  fix (float32 ssm is a one-flag change in c26 `server_argv`; bf16 KV costs lanes: the Kaggle TP4 fit drops ~16 → ~10).
