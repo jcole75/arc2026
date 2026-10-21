@@ -1101,3 +1101,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (fnxw3-004) with accuracy never measured → **fnxw3-006** queued ($8): arms hum3_22 then marlin int4, 16 streams,
   75-min windows on the 30-output panel with scoring (fnx_w3v3 driver). fnxacc-005 (INT8 dense) resumes after a
   preemption. README table in flashnext_vllm/jobs/fnx_acc/ updated.
+- 11:57 CT — Spot unusable today: fnxacc-005 (INT8 dense) preempted 3x, fnxw3-007 (humming int3 on the panel) 2x,
+  each within minutes of serving; cancelled both to stop paying ~$1.3 per lost setup (box spend since 10-20 evening
+  ≈ $45; fnxacc-001..005 $30, fnxw3 $14). Son is adding an on-demand RTX PRO 6000 kind to arc2-jobs (budget $200);
+  the accuracy arms (INT8 dense ± KV, BF16 dense control) go there with FNX_ACC_TP=1 as soon as it is live (API poll
+  armed). The humming int3 test needs sm89 → re-run on L4 when Spot calms or if Son adds on-demand L4.
