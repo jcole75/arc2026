@@ -1012,3 +1012,11 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   no-think panel, eight checks). Assets shared with markbarney: arc2fnx-load-bundle, arc2fnx-k384jack-overlay,
   arc2fnx-venv-vllm030. Two 400s before it pushed: the 51-char title (Kaggle caps titles at 50). Kaggle untars
   uploaded archives, so the overlay dataset holds boot_cache_pack/ as a directory; c26 restores from either form.
+- 23:22 CT — research-loop URGENT (vLLM #51571: MTP + async scheduling corrupts hybrid-GDN outputs on the V1 model
+  runner) checked against vLLM 0.30 source in our container: MTP is an Eagle-type method so async scheduling defaults
+  ON, but `use_v2_model_runner` is True unless the speculative method is ngram/draft_model/medusa/... — MTP is not in
+  that list, and the running GH200 server logs "Using V2 Model Runner". Our 27B serving is on the runner the issue
+  calls clean; no action. (C26/Flash-Next runs without MTP anyway.)
+- fnxw3v2-001 (humming four-arm, $3): Marlin arm served but the client logged 0 generated tokens in its 20-min window
+  (15 running; a metrics-or-prefill question, not the 177 tok/s of fnxw3-004), the all-layers humming-int4 arm's
+  server was killed (rc −9) at load; int3 arms never ran. Parked; outputs in the scratchpad out/fnxw3v2-001.
