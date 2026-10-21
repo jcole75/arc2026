@@ -99,6 +99,10 @@ def run_arm(arm):
     # TP4 on L4 with INT8 dense: 8192 batched tokens OOMs in vLLM's memory profiling (fnxov-002, marlin_gemm workspace);
     # 4096 is also the Kaggle entry's prefill chunk under bf16 KV
     batch = d.DP2_BATCH if dp > 1 else (4096 if tp == 4 else 8192)
+    # fnxacc-020 (humming, INT8 dense, TP4+EP4, L4): weights 13.9 GiB/rank (same as Marlin) but the profiling forward at
+    # 4096 batched tokens reached 21.3 GiB allocated -> OOM. Humming's MoE workspace scales with the batched-token
+    # count, so FNX_ACC_BATCH lets an arm trade prefill chunk size for fit (1024 / 2048 on L4).
+    batch = int(os.environ.get("FNX_ACC_BATCH", batch))
     argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, batch, d.LANES_UTIL, sizes, kv,
                               extra_args=extra + arm_extra, dp=dp)
     argv = [str(x) for x in argv]

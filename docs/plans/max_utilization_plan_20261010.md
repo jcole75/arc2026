@@ -1180,3 +1180,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   TP4, 12 lanes → tok/s/fit/solves); fnxacc-020 (humming) kept as the OOM control. If Marlin at TP4 is below the 27B's
   ~370 tok/s, Flash-Next on Kaggle needs a smaller humming footprint (free the source weights after repack) or stays
   parked.
+- 18:25 CT — correction to the 17:5x note: humming's L4 problem is **forward workspace, not weights**. fnxacc-020 (humming,
+  INT8 dense, bf16 KV, TP4+EP4, 12 seqs / 4096 batched tokens) logs "Model loading took 13.9 GiB" per rank — the same
+  as Marlin — and then OOMs in vLLM's profiling forward with 21.3 GiB *allocated* (not reserved) by PyTorch: ~7.4 GB of
+  activations/workspace at 4096 batched tokens on the HummingGroupedExperts path (MoEPrepareAndFinalizeNoDPEPModular,
+  grouped_contiguous gemm; 512 experts, top-10, intermediate 640, keep 384 → 96 local experts). That workspace scales
+  with the batched-token count, so the fit test is humming at 1024 and 2048 batched tokens (new `FNX_ACC_BATCH` knob
+  in fnx_acc.py): queued as fnxacc-022 (1024) and fnxacc-023 (2048), INT8 dense + bf16 KV + fp32 state, 12 lanes, L4
+  TP4. Marlin TP4 at 4096 (fnxacc-021) stays the control; whichever gives more tok/s at GH200-level solves is the C26
+  v2 serving config.
