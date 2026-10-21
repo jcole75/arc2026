@@ -12,6 +12,9 @@ target. Loss per step, on the response tokens of the base model's own traces (ca
   --local-mode teacher_inputs (with --kd-weight 0): purely layer-local fitting. The main path is the original model,
          each layer's pruned router is fitted on the detached teacher-trajectory input against the unpruned layer
          output; no gradient through the stack (the ARC-3 Flash-Next design, for a head-to-head)
+  --local-mode student_inputs (with --kd-weight 0): the same layer-local fit, but the main path is the PRUNED model, so
+         each router is fitted on the input the pruned stack actually produces (sequential calibration, still no
+         gradient through the stack; feasible on Flash-Next from captures of the pruned model)
   total = KD + --local-weight * local
 Held-out KL(base || pruned) on capture.py's "held" traces is measured before training and every --eval-every steps.
 Output: --out/routers.safetensors (tensor "<layer>" = full [E, hidden] router, trained rows on kept experts) for the
@@ -33,7 +36,7 @@ ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--warmup", t
 ap.add_argument("--local-weight", type=float, default=1.0); ap.add_argument("--kd-weight", type=float, default=1.0)
 ap.add_argument("--eval-every", type=int, default=100); ap.add_argument("--max-len", type=int, default=20000)
 ap.add_argument("--max-held", type=int, default=24)
-ap.add_argument("--local-mode", default="student", choices=["student", "teacher_inputs"])
+ap.add_argument("--local-mode", default="student", choices=["student", "teacher_inputs", "student_inputs"])
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)

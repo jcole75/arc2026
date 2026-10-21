@@ -9,7 +9,12 @@ One replacement forward for Qwen3_5MoeSparseMoeBlock, controlled by attributes s
                                          computes the unpruned MoE output as a no-grad local target and appends
                                          ||y_student - y_teacher||^2 / ||y_teacher||^2 to LOCAL_LOSSES. The student input is
                                          NOT detached, so this term also sends gradient to earlier layers' routers.
-  blk.arc_local_mode  "student" (default) or "teacher_inputs": with arc_teacher_w set, "teacher_inputs" runs the ORIGINAL
+  blk.arc_local_mode  "student" (default), "teacher_inputs" or "student_inputs": with arc_teacher_w set,
+                                         "student_inputs" runs the PRUNED model on the main path and fits each router on
+                                         its own detached (student-trajectory) input against the unpruned layer output on
+                                         that same input: layer-local, no gradient through the stack, but it sees the
+                                         error accumulated by the pruned layers below (GPTQ-style sequential calibration).
+                                         "teacher_inputs" runs the ORIGINAL
                                          model on the main path (every layer sees teacher-trajectory inputs) and fits the
                                          pruned router on the detached input: purely layer-local fitting, no gradient
                                          through the stack (the ARC-3 Flash-Next router-recovery design)
@@ -72,7 +77,8 @@ def arc_moe_forward(self, hidden_states):
     shared = torch.sigmoid(self.shared_expert_gate(x)) * self.shared_expert(x)
     keep = getattr(self, "arc_keep", None)
     tw = getattr(self, "arc_teacher_w", None)
-    if tw is not None and getattr(self, "arc_local_mode", "student") == "teacher_inputs" and torch.is_grad_enabled():
+    lmode = getattr(self, "arc_local_mode", "student")
+    if tw is not None and lmode in ("teacher_inputs", "student_inputs") and torch.is_grad_enabled():
         with torch.no_grad():
             _, wt, it = _route(self, x, tw, None)
             yt = self.experts(x, it, wt)
@@ -84,7 +90,8 @@ def arc_moe_forward(self, hidden_states):
         if LOCAL_IMMEDIATE_SCALE is not None:
             (loss * LOCAL_IMMEDIATE_SCALE).backward(); loss = loss.detach()
         LOCAL_LOSSES.append(loss)
-        return (yt + shared.detach()).reshape(B, S, H)
+        main = yt if lmode == "teacher_inputs" else ys.detach()   # which trajectory feeds the next layer
+        return (main + shared.detach()).reshape(B, S, H)
     probs, w, idx = _route(self, x, self.gate.weight, keep)
     st = getattr(self, "arc_stats", None)
     probe = getattr(self, "arc_probe", None)
