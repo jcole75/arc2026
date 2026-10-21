@@ -1172,3 +1172,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   22 answered, **12 solved**, 1.40M tokens; without → 21 stop / 9 length, 21 answered, **17 solved**, 1.37M tokens.
   The nudge removes a third of the cap-outs and costs five solves at equal tokens — the model commits wrong grids
   early. Same direction as the 27B's matched mid-window read (21 vs 27 on 56 shared outputs). No nudge in C26 v2.
+- 18:14 CT — fnxov-003 boot (INT8 dense, bf16 KV, humming, 12 seqs / 4096) still OOMed on L4 TP4: 21.95 of 22.03 GB in
+  use per rank before KV allocation (torch OOM in the profiling dummy run). INT4 dense + Marlin was 14.2 GB/rank
+  (fnxov-001); INT8 dense adds ~1.5 GB; the rest is **humming's expert repack (~5–7 GB/rank)** — the same +5 GB/rank
+  seen on the SGLang humming run (fnxw3-004). Humming fits on the 96 GB RTX, not on a 24 GB L4 at TP4 with INT8
+  dense. Queued: fnxov-004 (same overlay, Marlin boot → caches + smoke) and fnxacc-021 (INT8 + bf16 KV + Marlin, L4
+  TP4, 12 lanes → tok/s/fit/solves); fnxacc-020 (humming) kept as the OOM control. If Marlin at TP4 is below the 27B's
+  ~370 tok/s, Flash-Next on Kaggle needs a smaller humming footprint (free the source weights after repack) or stays
+  parked.
