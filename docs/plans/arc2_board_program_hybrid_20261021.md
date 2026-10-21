@@ -1,9 +1,12 @@
 # ARC-2 board and program turns
 
 The implemented prototype keeps the board game and adds an optional shared program
-checked against the visible demonstrations. It aims to recover the complementary
-answers seen in the first study with one trajectory's generation cost. This is
-a proposed quality improvement, not a measured result.
+checked against the visible demonstrations. The completed second-panel test did
+not support promoting it: Luna board-only solved 6/26 queries, while Luna hybrid
+and both native Qwen variants solved 0/26. All four cohorts froze before host
+scoring. The next trial returns to board-only interaction, shorter native turns
+and explicit object inspection on a disjoint reserved panel. Full metrics and
+costs are in the run root's `RESULTS.md` and `RESULTS_SUMMARY.json`.
 
 The first 15 ARC-AGI-2 evaluation tasks gave Luna 6/24 exact query grids using
 board actions, versus 4/24 using programs. A fixed portfolio of those separately
@@ -103,7 +106,7 @@ those counted prompts. V2 then completed all 15 tasks in 38 turns, using exactly
 excludes admission/model loading. No GPU overlap or guard trip was recorded.
 All owned v2 processes stopped, and its full cohort was frozen before v3
 generated task answers.
-New-panel query accuracy remains unopened.
+The completed host score for v2 is 0/26 exact queries.
 
 Supplemental serving accounting records 228,703 API prompt tokens and 464,968
 generated tokens for v2's 38 solver calls, or 693,671 total API tokens. Server
@@ -121,12 +124,30 @@ requires an exact request-specific saved note, a correct board and an explicit
 finish. Its fixed 64 calls compare concurrency one and three with prompt caching
 unspecified or disabled, in two balanced repetitions. Calls have a 1,024-token
 total output cap and a requested 128-token reasoning budget. Raw responses are
-saved before counter validation and real editor execution. Sixteen synthetic
+saved before counter validation and real editor execution. Seventeen synthetic
 checks passed, including editor rollback, request-note contamination, source
-pins and fatal counter failures. This diagnostic opens no ARC dataset and does
-not measure ARC reasoning accuracy. Its source and configuration are frozen in
-`SYNTHETIC_SERVING_CANARY_STAGING.json`; it may launch only after native v3 has
-stopped, under the existing GPU and host-memory guards.
+pins, the real native template encoding and fatal counter failures. This
+diagnostic opens no ARC dataset and does not measure ARC reasoning accuracy.
+Its initial source/configuration freeze is in
+`SYNTHETIC_SERVING_CANARY_STAGING.json`. Two failed launches produced no model
+responses; the absolute-path and native-template corrections are preserved in
+separate receipts before the new benchmark phase. The corrected phase uses
+`SYNTHETIC_SERVING_CANARY_PHASE_CONFIGURATION_V3.json` and may run only after
+native v3 has stopped, under the existing GPU and host-memory guards.
+
+The corrected diagnostic completed all 64 calls with exact boards, exact
+request-specific notes and explicit finishes. Its 16,939 generated tokens and
+827,951 API prompt tokens are diagnostic costs, separate from ARC solver costs;
+the largest reply used 296 tokens. Both repetitions passed all four conditions.
+Concurrency three produced 56.11 output tokens/s with default caching versus
+35.09 for one; with caching disabled, the respective figures were 15.55 and
+13.52. These are variable-length literal-command timings, not the fixed-1K ARC
+throughput benchmark. No guard trip or GPU overlap occurred. The server child
+required the same exact-identity cleanup as native v3; all nine process
+identities across the failed and successful launches were then verified stopped.
+`SYNTHETIC_SERVING_CANARY_COMPLETE.json` binds every response, counter check,
+board journal, condition aggregate and final process check. This supports the
+current three-slot serving choice and does not establish ARC reasoning quality.
 
 Run root:
 `/media/jcole75/8T/arc2026-runs/arc2_board_hybrid_eval15_20261021T024709Z`.
@@ -171,7 +192,15 @@ than v2, leaving the full 16,384-token reply allowance. After v2 stopped, v3 was
 registered and its sources/configurations frozen before dispatch. The original
 roster and gate were archived before this engineering amendment. Its separate
 controller uses the same GPU-idle and host-memory admission checks; v2's complete
-results and generation costs are retained. The replay offers both Qwen variants.
+results and generation costs are retained. V3 completed all 15 tasks in 57 turns,
+using 657,675 output tokens and 379,188 API prompt tokens, or 1,036,863 total API
+tokens. Every saved counter check passed; the largest response used 16,384
+tokens. Its runner elapsed time was 7,218.48 seconds. No GPU overlap or guard
+trip was recorded. The normal cleanup left the exact model-server child alive;
+an identity-checked, pidfd-bound SIGTERM stopped it before the full cohort was
+frozen. The cleanup and final usage receipts preserve that distinction. Neither
+Qwen variant pinned a training-passing program; both completed at 0/26 exact
+queries after all cohorts froze. The replay offers both Qwen variants.
 
 The external actor wrapper also received a recorded engineering clarification:
 future actors are explicitly told to keep every saved note within 300
@@ -180,7 +209,8 @@ existing 500-character storage limit. Prepared prompts, engine semantics and
 budgets are unchanged; every failed turn remains in the trajectory and cost.
 The boundary and first affected actors are recorded in
 `EXTERNAL_ACTOR_NOTE_LIMIT_CLARIFICATION.json` under the run root. This is an
-adaptive engineering study, with query labels still unopened.
+adaptive engineering study. Query labels remained unopened until every cohort
+stopped and froze; terminal host results are now saved.
 
 A separate perception prototype is staged in
 `standalone/arc2_board_inspector.py`. `inspect_grid` reports a bounded page of

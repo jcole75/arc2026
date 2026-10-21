@@ -19,7 +19,7 @@ SEQS=256 GPU_UTIL=0.90 serve $MP/models/q36-rswa$W q36 $OUT -e ARC_RSWA_HEAD=0 -
 curl -sf -X POST "http://127.0.0.1:$PORT/sleep?level=1" && echo slept
 hfjob $NAME $OUT/rl_$(date +%H%M).log /src/moeprune/rl_memhole.py --model $BASE --mask $KDDIR/mask.json --routers $KDDIR/routers.safetensors \
   --server http://127.0.0.1:$PORT --challenges $PANELS/calib_challenges.json --solutions $PANELS/calib_solutions.json \
-  --tasks $OUT/rl_tasks.json --out $OUT --W $W --steps 20 --tasks-per-step 32 --n 8 --max-tokens 16384; rc=$?
+  --tasks $OUT/rl_tasks.json --out $OUT --W $W --steps 20 --tasks-per-step 32 --n 8 --max-tokens 16384 --lr 1e-5; rc=$?
 stop_server $OUT
 [ $rc -eq 0 ] && echo ok > $OUT/DONE
 sched "FINISH moeprune $NAME rc=$rc"

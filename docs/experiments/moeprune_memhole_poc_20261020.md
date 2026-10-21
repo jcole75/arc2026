@@ -184,3 +184,8 @@ attempt in J1).
 - Step 1: reward 0.31, cap rate 66 %, 27/32 tasks with a success, 216/256 samples with non-zero advantage; weight sync
   130 HF tensors → 80 vLLM params (fused qkv / qkvz), as expected. 36 min per step (rollout 20, training 15): ~43
   streams fit in the bf16 KV pool at ~4k tok/s.
+- **lr 5e-5 attempt (steps 1–3, stopped 05:40 CT):** reward 0.31 / 0.27 / 0.19, cap rate 66 / 70 / 77 %, mean length
+  14.0k / 14.1k / 14.6k, grad norm 0.008 / 0.016 / 0.163. Different tasks each step: difficulty-adjusted (÷ the tasks'
+  J1 base success) 0.36 / 0.39 / 0.26, so step 3 is a real drop. lr 5e-5 is ~5× the usual LoRA-RL rate (~10× the
+  full-FT ~1e-6), and with one Adam step per batch the early updates are near sign steps. Restarted from step 0 at
+  **lr 1e-5** (log kept in `attempt_lr5e-5/`).
