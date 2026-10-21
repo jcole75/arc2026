@@ -147,6 +147,7 @@ class Controller(c25.Controller):
         fnx.mkdir(exist_ok=True)
         os.environ.update(TMP_DIR="/tmp/arc2", OUT_DIR=str(fnx))
         bundle = find_bundle()
+        saved_path = list(sys.path)  # the helpers below add the bundle to sys.path; the NVARC stack check compares it
         sys.path.insert(0, str(bundle))
         import kaggle_fast as kf  # the fast-load helpers; its OUT is the directory set above
 
@@ -171,6 +172,7 @@ class Controller(c25.Controller):
         import fnx_boot as fb  # after JOB_DIR / OUT_DIR / TMP_DIR: every cache under /tmp/arc2/cache
 
         self.fb = fb
+        sys.path[:] = saved_path  # imported modules stay bound; only the parent's import path is restored
         self.event("wheels", installed=kf.install_wheels(bundle, fb.PY))
         if "cache" in inputs:
             self.event("cache_restored", **restore_cache(kf, inputs["cache"]))
