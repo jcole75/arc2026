@@ -212,3 +212,11 @@ attempt in J1).
   q58j (seed-4 repeat of base / mask / router KD).
   Step 4 (before the 08:05 claim): reward 0.27, cap rate 69 %, difficulty-adjusted 0.35; checkpoint `adapter_step4`.
   Paused cleanly (rc 75); resume copy queued.
+
+### Context from the ARC-2 coordinator (10-21 08:40 CT)
+- The Flash-Next masks we serve (`configs/flashnext/*arc2_capture*`, keep384_jack) are routing-mass ranked; the next
+  overlay build re-ranks by REAP (this PoC's 4× KL result).
+- Son's INT4 Flash-Next stack (INT4 dense requant + INT4 KV) is accuracy-broken on ARC (27/30 cap-outs, 0 solved on
+  eval120's 30 smallest outputs, vs 16–18 for the GH200 NVFP4/BF16 stacks); the BF16-dense arm recovers (3/4 so far).
+  Details in the plan doc.
+- GH200 queue: q58g9 self-check A/B (~4 h, user-approved) runs first after ARC-3 releases; RL (q58h) resumes ~20:05 CT.
