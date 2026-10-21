@@ -18,7 +18,7 @@ layer. Experts, routers, norms, embeddings frozen.
 Step 0 also checks HF-vs-vLLM log-probs of sampled tokens under the window (and under full attention for contrast).
 Outputs in --out: rl_log.jsonl, adapter_step*/ (peft), merged_step*.safetensors (HF-named full tensors for arc_load).
 """
-import argparse, json, math, os, random, sys, time, urllib.request, zlib
+import argparse, json, math, os, random, sys, time, urllib.error, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor
 import torch
 
@@ -49,8 +49,11 @@ TASKS = json.load(open(a.tasks))
 
 def post(path, body=None, timeout=3600):
     req = urllib.request.Request(a.server + path, data=json.dumps(body or {}).encode(), headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        txt = r.read().decode()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            txt = r.read().decode()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read().decode()[:500]}") from None
     return json.loads(txt) if txt.strip().startswith(("{", "[")) else txt
 
 
@@ -120,10 +123,10 @@ def export_merged(path):
 
 
 # ---------------------------------------------------------------- rollouts
-def rollout(tasks, step, want_logprobs=False):
+def rollout(tasks, step, want_logprobs=False, n=None, max_tokens=None):
     def one(t):
         body = {"model": a.served_name, "messages": [{"role": "user", "content": build_prompt(CH[t])}],
-                "max_tokens": a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "n": a.n,
+                "max_tokens": max_tokens or a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "n": n or a.n,
                 "return_token_ids": True}  # no per-request seed: with n > 1 it could repeat one sample
         if want_logprobs:
             body["logprobs"] = True
@@ -132,6 +135,8 @@ def rollout(tasks, step, want_logprobs=False):
                 return t, post("/v1/chat/completions", body, timeout=7200)
             except Exception as e:  # noqa: BLE001
                 log("rollout retry", t, e); time.sleep(15)
+                if "HTTP 4" in str(e):   # a client error will not go away by retrying a 16k generation
+                    break
         return t, None
     with ThreadPoolExecutor(len(tasks)) as ex:
         res = list(ex.map(one, tasks))
@@ -179,7 +184,12 @@ if start:
     from peft import set_peft_model_state_dict
     from safetensors.torch import load_file
     set_peft_model_state_dict(model, load_file(f"{a.out}/adapter_step{start}/adapter_model.safetensors"))
-    log("resumed from step", start)
+    for p in lora_params:
+        p.data = p.data.float()
+    op = f"{a.out}/adapter_step{start}/optimizer.pt"
+    if os.path.exists(op):
+        opt.load_state_dict(torch.load(op))
+    log("resumed from step", start, "(optimizer state restored)" if os.path.exists(op) else "(fresh optimizer)")
 for step in range(start, a.steps):
     t0 = time.time()
     if not order:
@@ -191,7 +201,12 @@ for step in range(start, a.steps):
         n = export_merged(a.sync_path)
         r = post("/collective_rpc", {"method": "arc_load", "args": [a.sync_path]})
         log("synced", n, "tensors", r)
-    groups = rollout(tasks, step, want_logprobs=(step == start))
+    if step == start:   # exactness probe: 2 separate short requests with sampled-token log-probs (not in the batch)
+        try:
+            probe = [x for g in rollout(tasks[:2], step, want_logprobs=True, n=1, max_tokens=6144) for x in g]
+        except Exception as e:  # noqa: BLE001
+            log("exactness probe failed:", e); probe = []
+    groups = rollout(tasks, step)
     t_roll = time.time() - t0
     post("/sleep?level=1")
     onload()
@@ -204,7 +219,7 @@ for step in range(start, a.steps):
     if step == start:  # exactness check: HF window log-probs vs vLLM sampled-token log-probs
         chk = []
         with torch.no_grad():
-            for s in [s for g in groups for s in g][:3]:
+            for s in probe:
                 if not s["vllm_lp"]:
                     continue
                 v = torch.tensor(s["vllm_lp"], device=dev)
@@ -241,8 +256,11 @@ for step in range(start, a.steps):
         opt.step()
     rec["loss"] = loss_sum; rec["t_rollout"] = round(t_roll); rec["t_step"] = round(time.time() - t0)
     offload()
+    # adapter + optimizer every step (cheap; resume after an ARC-3 claim loses at most one step); merged weights for
+    # the eval jobs every --save-every steps
+    model.save_pretrained(f"{a.out}/adapter_step{step+1}")
+    torch.save(opt.state_dict(), f"{a.out}/adapter_step{step+1}/optimizer.pt")
     if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
-        model.save_pretrained(f"{a.out}/adapter_step{step+1}")
         export_merged(f"{a.out}/merged_step{step+1}.safetensors")
     flog.write(json.dumps(rec) + "\n"); flog.flush()
     log(json.dumps({k: v for k, v in rec.items() if k != "exactness"}))
