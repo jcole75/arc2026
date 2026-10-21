@@ -37,7 +37,7 @@ ap.add_argument("--local-mode", default="student", choices=["student", "teacher_
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)
-dev = "cuda"
+dev = os.environ.get("ARC_DEVICE", "cuda")
 
 from transformers import AutoTokenizer
 tok = AutoTokenizer.from_pretrained(a.model)
@@ -57,7 +57,8 @@ params = []
 for li, b in blocks:
     if str(li) in mask["keep"]:
         b.gate.weight.requires_grad_(True); params.append(b.gate.weight)
-model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+if a.kd_weight > 0:   # layer-local mode backprops inside each layer; nothing to checkpoint
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 model.config.use_cache = False
 
 
@@ -119,12 +120,14 @@ for step in range(1, a.steps + 1):
         s = train[order.pop()]
         T = torch.load(f"{a.capture}/teacher/{s['task']}__{s['sample']}.pt")
         ml.LOCAL_LOSSES.clear()
+        if a.kd_weight == 0:   # layer-local: each layer backprops loss * scale itself (mean over layers, token-weighted)
+            ml.LOCAL_IMMEDIATE_SCALE = a.local_weight * len(s["ids"]) / a.tokens_per_step / len(params)
         h = model.model(input_ids=torch.tensor([s["ids"]], device=dev)).last_hidden_state[0]
+        ml.LOCAL_IMMEDIATE_SCALE = None
         r0 = s["resp_start"]; hr = h[r0 - 1:-1]
         local = torch.stack(ml.LOCAL_LOSSES).mean(); ml.LOCAL_LOSSES.clear()
         hd = hr.detach().requires_grad_(True); n = hd.shape[0]
-        if a.kd_weight == 0:   # layer-local only: no logit term, no backprop through the stack
-            (local * a.local_weight * len(s["ids"]) / a.tokens_per_step).backward()
+        if a.kd_weight == 0:   # layer-local only: gradients already accumulated inside the layers
             loc_sum += local.item() * len(s["ids"]); ntok += len(s["ids"]); npos += n
             continue
         for c in range(0, n, 2048):

@@ -26,13 +26,16 @@ import torch
 import torch.nn.functional as F
 
 LOCAL_LOSSES = []
+# teacher_inputs mode: if set, each layer back-propagates its (purely local) loss x this scale immediately and keeps
+# only the value, so no layer graph outlives its own forward (40 layers of expert activations would not fit)
+LOCAL_IMMEDIATE_SCALE = None
 
 
 def _pair_outputs(experts, x, idx):
     """Unweighted expert outputs for every (token, k) pair: [T, K, H] (grouped_mm, same math as transformers)."""
     from transformers.integrations.moe import _grouped_linear
     T, K = idx.shape
-    if torch.cuda.get_device_capability(x.device)[0] < 9:   # no torch._grouped_mm before sm90: per-expert loop
+    if not x.is_cuda or torch.cuda.get_device_capability(x.device)[0] < 9:   # no torch._grouped_mm before sm90: loop
         out = torch.zeros(T, K, x.shape[-1], dtype=x.dtype, device=x.device)
         for e in idx.unique().tolist():
             t, k = torch.where(idx == e)
@@ -76,9 +79,12 @@ def arc_moe_forward(self, hidden_states):
         xs = x.detach()
         _, w2, i2 = _route(self, xs, self.gate.weight, keep)
         ys = self.experts(xs, i2, w2); sh = shared.detach()
-        LOCAL_LOSSES.append(((ys + sh).float() - (yt + sh).float()).pow(2).sum(-1).mean()
-                            / (yt + sh).float().pow(2).sum(-1).mean().clamp_min(1e-6))
-        return (yt + shared).reshape(B, S, H)
+        loss = (((ys + sh).float() - (yt + sh).float()).pow(2).sum(-1).mean()
+                / (yt + sh).float().pow(2).sum(-1).mean().clamp_min(1e-6))
+        if LOCAL_IMMEDIATE_SCALE is not None:
+            (loss * LOCAL_IMMEDIATE_SCALE).backward(); loss = loss.detach()
+        LOCAL_LOSSES.append(loss)
+        return (yt + shared.detach()).reshape(B, S, H)
     probs, w, idx = _route(self, x, self.gate.weight, keep)
     st = getattr(self, "arc_stats", None)
     probe = getattr(self, "arc_probe", None)
@@ -138,7 +144,9 @@ def install(model):
     return blocks
 
 
-def new_stats(E, nprobe=0, device="cuda"):
+def new_stats(E, nprobe=0, device=None):
+    import os
+    device = device or os.environ.get("ARC_DEVICE", "cuda")
     z = lambda: torch.zeros(E, dtype=torch.float64, device=device)
     return {"count": z(), "mass": z(), "soft": z(), "reap": z(), "ean": z(), "tokens": 0,
             "ynorm2": 0.0, "xnorm2": 0.0, "probe_err": [0.0] * nprobe}
@@ -159,13 +167,14 @@ def set_mask(blocks, keep_spec, E):
             b.arc_keep = m
 
 
-def load_text_model(path, device="cuda", dtype=torch.bfloat16, experts_impl=None, attn_impl="sdpa"):
+def load_text_model(path, device=None, dtype=torch.bfloat16, experts_impl=None, attn_impl="sdpa"):
     """Text-only Qwen3.5/3.6 MoE causal LM from a (VLM) checkpoint: model.language_model.* -> model.*; vision + MTP dropped."""
     from transformers import AutoConfig
     from transformers.models.qwen3_5_moe.modeling_qwen3_5_moe import Qwen3_5MoeForCausalLM
     import os
     experts_impl = experts_impl or os.environ.get("ARC_EXPERTS_IMPL") or (
-        "grouped_mm" if torch.cuda.get_device_capability()[0] >= 9 else "eager")
+        "grouped_mm" if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 9 else "eager")
+    device = device or os.environ.get("ARC_DEVICE", "cuda")
     cfg = AutoConfig.from_pretrained(path)
     tcfg = getattr(cfg, "text_config", cfg)
     tcfg._experts_implementation = experts_impl
