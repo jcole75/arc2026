@@ -165,3 +165,22 @@ The script now also flags per layer (the global threshold is dominated by the la
   main path, each pruned router fitted on detached teacher-trajectory inputs) at lr 2e-5 and 1e-4 for a head-to-head.
 - Queue after q58f: q58fx layer-local, q58fy super experts, q58fz combined-KL search, q58g eval (FP8; arms trimmed:
   no nonuni 25 %, no frequency 25 %), q58h RL, q58i RL eval.
+
+### Search mask + router KD (q58gz) and the RL starting point
+REAP search 50 % + end-to-end router KD: **38.5 %** on evalcand (mask only 33.5 %, base 30.1 %); the best pruned model,
+so the RL starts from it (`pick_rl_setup.py`: W = 2048, 216 RL tasks = calib "rest" tasks with ≥ 1 correct base
+attempt in J1).
+
+### Memory-hole RL (q58h, from 03:54 CT 10-21)
+- Setup: bf16 vLLM 0.30 server (R-SWA W = 2048, mask + routers, MTP-2, sleep mode, weight-sync extension) + HF trainer on
+  the same GH200; LoRA r32 (28.5M params, 130 modules: attention q/k/v/o, DeltaNet in_proj_qkv/in_proj_z/out_proj);
+  32 tasks × 8 samples per step, 16k cap, lr 5e-5, on-policy policy gradient with group-mean baseline.
+- First launch: some rollout requests failed with HTTP 400 once they also asked for sampled-token log-probs (only the
+  step-0 exactness check needs them); the probe now uses two separate n = 1 requests and the batch never asks for
+  log-probs.
+- **Exactness (HF window mask vs vLLM R-SWA decode, 2 × 6k-token samples):** mean |Δ log-prob| 0.006–0.008 with the
+  window mask vs 0.017–0.037 with full attention (0.024–0.058 on tokens past W). The trainer sees exactly what the
+  server decoded.
+- Step 1: reward 0.31, cap rate 66 %, 27/32 tasks with a success, 216/256 samples with non-zero advantage; weight sync
+  130 HF tensors → 80 vLLM params (fused qkv / qkvz), as expected. 36 min per step (rollout 20, training 15): ~43
+  streams fit in the bf16 KV pool at ~4k tok/s.
