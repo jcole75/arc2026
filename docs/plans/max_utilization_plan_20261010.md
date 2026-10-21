@@ -945,3 +945,21 @@ Remaining throughput ideas are all accuracy-risky (lossy acceptance, caps) and a
   dominate the step on L4, i.e. bandwidth-bound; int3 (−25% bytes on 22/48 layers) should show as a per-step gain here,
   as the sm86 microbench (0.82–0.90x) suggests. No request finished within 18 min (64k generations at this speed take
   >1.5 h), so client records and SGLang's completion-time counters are empty; throughput comes from the realtime counter.
+
+### 2026-10-20 21:00 CT — **Flash-Next int3 (humming) vs int4 (GPTQ-Marlin) on 4xL4: 2.17x decode, but +5 GB/rank**
+`fnxw3-004` (5 Spot preemptions, then a clean attempt; `fnxw3-005` with 10-min windows agrees): stock SGLang 0.5.21 /
+C24 sm89 wheelhouse, TP4, no MTP, prune375nu (ARC-3 non-uniform mask), albucino W4A16+FP8-PLE hybrid, 20 streams
+offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min windows, same seed.
+| arm | weights/rank (load) | KV pool (fp8 tokens) | steady decode | per stream |
+|---|---|---|---|---|
+| int4 GPTQ-Marlin, all layers | 14.24 GB (266 s) | 748,544 | 177 tok/s | 9.3 |
+| int3 humming g128, layers 6-23 + 40-43 | 19.36 GB (122 s, requant 8.4 s) | 581,632 | **384 tok/s** | 20.2 |
+- Realtime token counter and KV growth agree in both arms; rates flat over the window; 1 queued request each.
+- The 2.17x is mostly humming's MoE kernels vs GPTQ-Marlin at batch 19 on L4 (the sm86 microbench put humming int3
+  at only 0.82-0.90x of humming int4), so humming at **4 bits on all layers** is the obvious next arm (no accuracy cost).
+- Memory went the wrong way: +5.1 GB/rank for the int3 arm (ARC-3 saw +9% pool on the RTX PRO 6000). Either the
+  force-requant keeps the W4 tensors or humming's layout/workspace is larger under TP4; asked ARC-3. Until fixed, int3
+  on this stack buys speed, not pool.
+- Context: 27B on L4 = 360-490 tok/s with MTP-2; Son's vLLM DP2 Flash-Next = 537-548 (INT4 KV). 384 without MTP at
+  19 streams puts Flash-Next on SGLang at the break-even already; MTP-3 (drafter via humming requant too, to dodge the
+  g32 Marlin tiling) and the memory fix are the two levers left. Spend today ≈ $14 across fnxw3-001..005.
