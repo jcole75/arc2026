@@ -93,6 +93,7 @@ plus the public NVARC model and `sorokin/pip-install-unsloth-flash-patch`.
 ### Where to read more
 - [`docs/HANDOFF_20261018.md`](docs/HANDOFF_20261018.md) — latest state handoff.
 - [`docs/HANDOFF_FLASHNEXT_20261019.md`](docs/HANDOFF_FLASHNEXT_20261019.md) — Flash-Next on L4: pruning, best settings, next experiments.
+- [`FLASHNEXT-START-HERE.md`](FLASHNEXT-START-HERE.md) — Flash-Next fastest config (keep-340 uneven, DP2×TP2: 547.5 tok/s at 39 lanes, 64k cap), how to run it, caveats.
 - [`JACK-handoff.md`](JACK-handoff.md) — run your own jobs on our 4×L4 Spot boxes (Kaggle's image): setup, first test, what we measured with the 27B.
 - [`docs/experiments/flash_next_kaggle_fast_load_20261020.md`](docs/experiments/flash_next_kaggle_fast_load_20261020.md) — Flash-Next keep-384 on vLLM loads on Kaggle L4×4 in 3.2 min, lossless (code: `flashnext_vllm/`).
 - [`docs/experiments/flash_next_host_embed_20261020.md`](docs/experiments/flash_next_host_embed_20261020.md) — `ARC2_FNX_EMBED_HOST=1`: input embedding in host RAM, +6.9% KV pool (1.19M -> 1.28M tokens, 16 -> 17 lanes at 64k), lossless; a host KV tier would buy ≤3.4%.
