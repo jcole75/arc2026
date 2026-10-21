@@ -20,7 +20,7 @@ prefill steps. Until it's fixed, serve INT4 KV with the BF16 indexer cache.
 Results, recipe and caveats:
 [docs/experiments/flash_next_dp2_tp2_20261020.md](../docs/experiments/flash_next_dp2_tp2_20261020.md).
 
-This directory is a snapshot of Son's vLLM Flash-Next tree, re-synced on 21 Oct to `fnx` 75148ab; the earlier
+This directory is a snapshot of Son's vLLM Flash-Next tree, re-synced on 21 Oct to `fnx` 75148ab (fnx_int3 and fnx_dp2 at 8a38780); the earlier
 measured runs used older commits of the same tree. Expert skipping and the ARC-3 transfer notes are left out. The
 paths mirror that tree, so the scripts run from here unchanged. Start with
 [../FLASHNEXT-START-HERE.md](../FLASHNEXT-START-HERE.md).

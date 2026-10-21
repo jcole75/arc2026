@@ -4,8 +4,10 @@
 It runs **547.5 tok/s with 39 lanes at the 64k cap** (580.8 engine steady), with top-20 KL **0.0084** against the
 unpruned 512-expert model (noise floor 0.0054). Your 27B serving on the same boxes ran 308 tok/s over 90 minutes,
 so this is about 1.8× the throughput.
+**On the corruption-safe BF16 indexer cache (serve this way, see the caveats) it measured 536.2 tok/s at 34 lanes**
+(`arc2fnx-dp2i3-k340-1020b`), only 2% below the FP8-indexer number.
 
-The code is already in this repo: [`flashnext_vllm/`](flashnext_vllm/README.md). It was re-synced on 21 Oct to Son's
+The code is already in this repo: [`flashnext_vllm/`](flashnext_vllm/README.md). It was re-synced on 21 Oct (int3 jobs at 8a38780) to Son's
 tree at `fnx` 75148ab: the INT3 tool and job, the indexer-cap default, the corruption probe tools. This page tells
 you what to run.
 
@@ -29,11 +31,12 @@ Where the numbers come from: the DP2×TP2 rows are boxes C (keep-340) and B (kee
 indexer cache**, which has the corruption bug (first caveat).
 
 **On the corruption-safe cache (INT4 KV + BF16 indexer), measured 21 Oct:**
-- keep-340 uneven DP2×TP2: KV pool **2,539,962 tokens, 34 lanes** at the 64k fit (39 with the FP8 indexer). Box
-  `arc2fnx-dp2i3-k340-1020a`, INT4 arm.
-- Its tok/s was not measured: Spot preempted the box before the decode window.
-- **Estimate (not measured): ~480-500 tok/s**, from 34 lanes at box C's ~14 tok/s per lane, plus a little more per lane
-  at the smaller batch.
+- **keep-340 uneven DP2×TP2: 536.2 tok/s at 34 lanes** (engine steady 549.4, 15.8 per lane, 385 s window).
+  - KV pool 2,545,276 tokens (1,272,638 per engine) vs 2.87M / 39 lanes with the FP8 indexer: -11% pool, but only
+    -2% tok/s (-5% engine steady).
+  - 34 of 34 requests done, 0 errors, 2 preemptions; server ready in 700 s.
+  - Box `arc2fnx-dp2i3-k340-1020b`, INT4 arm.
+  - **This is the number to plan with:** the same recipe as below, minus the FP8 indexer flag.
 - **Free TP4 gain:** 4096-token prefill chunks + util 0.94 + the indexer cap (all now defaults in `fnx_boot.py`) took
   keep-384 TP4 from 1.19M to **1.41M pool, 16 → 19 lanes, 364.8 → 392.7 tok/s** (`arc2fnx-mtpsweep-k384-1020a`). The
   DP2 runs already used 4096 chunks and the cap.
@@ -108,10 +111,13 @@ indexer cache**, which has the corruption bug (first caveat).
   - On keep-340 it saved **4.89 GB, 1.22 GB per GPU**, error vs INT4 0.185, in 242 s.
   - The DP2 harness then predicts the pool at **2.54M -> 3.12M tokens, 34 -> 42 lanes** on the BF16 indexer. That's a
     prediction from the receipt, not a measurement.
-  - **Why both of our int3 runs failed** (fixed in `jobs/fnx_int3`, snapshot below):
+  - **Why our three int3 runs failed** (all fixed in the snapshot; INT3 is still unmeasured):
     - the uneven mask needs `prune_experts.py --allow-uneven`;
     - humming's NVRTC dies with `failed to open libnvrtc-builtins.so.13.0` unless the venv's `nvidia/.../lib` dir that
-      holds that file is on `LD_LIBRARY_PATH` for the server.
+      holds that file is on `LD_LIBRARY_PATH` for the server;
+    - the first version of that fix searched `Path(venv/bin/python).resolve()`. resolve() follows the venv's python
+      symlink to the system interpreter and finds nothing. Search the venv dir itself (`jobs/fnx_dp2` cd278d8 also
+      dlopens the library first, so a miss costs seconds, not a server boot).
   - **Lining up with your SGLang run (`b3dab31f`):**
     - Your int4 177 vs int3 384 at 19 streams is mostly humming's MoE kernel vs SGLang's GPTQ-Marlin.
     - On vLLM, Marlin int4 already gives **392.7 tok/s at 19 lanes** (keep-384 TP4 above), and MoE is ~18% of our
@@ -123,8 +129,7 @@ indexer cache**, which has the corruption bug (first caveat).
 
 - **The corruption's root cause.** Next probe: dump the layer-3 selection sets and read back the corrupted request's
   cached INT4 K/V around its first bad step.
-- **tok/s on the BF16 indexer** for the keep-340 DP2 config (the ~480-500 above is an estimate). One box, ~1.5 h.
-- **INT3 measured on DP2 and TP4** with the two fixes above.
+- **INT3 measured on DP2 and TP4** with the fixes above (predicted 34 -> 42 lanes on DP2).
 - **MTP on a clean stack** (diagnosis box in flight).
 
 Questions: ask Son.

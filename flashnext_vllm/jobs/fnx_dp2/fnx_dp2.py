@@ -53,6 +53,8 @@ import shutil
 import sys
 import time
 
+from pathlib import Path
+
 import fnx_boot as fb
 
 KEEP = int(os.environ.get("FNX_DP2_KEEP", "384"))
@@ -399,7 +401,8 @@ def fit_sizes(fit: int, dp: int) -> list[int]:
 
 
 def phase_lanes(name: str, label: str, sizes, eq_lanes, fit: bool, util: float = LANES_UTIL, over_admit: int = 0,
-                over_seconds: int = 1200, resize: bool = False, model: str | None = None) -> dict:
+                over_seconds: int = 1200, resize: bool = False, model: str | None = None,
+                env_extra: dict | None = None) -> dict:
     """One server: the KV pool and host RSS, then the equal-lane levels (eq_lanes at eq_depth(), 4k generations)
     and, if fit, the resident fit at 59k + 8k, run until every request finished (so the end-of-level preemptions,
     when the KV fills, are exercised). over_admit > 0 then runs fit + over_admit lanes at 59k + 8k for at most
@@ -415,7 +418,7 @@ def phase_lanes(name: str, label: str, sizes, eq_lanes, fit: bool, util: float =
     model = model or QUANT
     argv = fb.fnx_server_argv(fb.MODELS / model, PORT, max_lanes, batch_of(label), util, sorted(set(sizes)), KV,
                               extra_args=extra, dp=dp)
-    server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **EXTRA_ENV}
+    server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **EXTRA_ENV, **(env_extra or {})}
     if os.environ.get("FNX_DP2_DIAG") == "1":
         server_env.update(ARC2_FNX_PREEMPT_LOG=str(d / "preempt.jsonl"), ARC2_FNX_OOM_MARGIN=str(d / "margin"))
     fb.facts(d, "before")
@@ -423,7 +426,8 @@ def phase_lanes(name: str, label: str, sizes, eq_lanes, fit: bool, util: float =
     summary = {"label": label, "dp": dp, "server_ready_seconds": ready, "argv": " ".join(map(str, argv[1:])),
                "util": util, "batch": batch_of(label), "eq_depth": eq, "graph_sizes": sorted(set(sizes)),
                "model": model, "indexer": "fp8" if attn_args() else "bf16",
-               "extra_env": {k: v for k, v in server_env.items() if k.startswith(("VLLM_", "ARC2_", "HUMMING_"))}}
+               "extra_env": {k: v for k, v in server_env.items()
+                             if k.startswith(("VLLM_", "ARC2_", "HUMMING_")) or k == "LD_LIBRARY_PATH"}}
     summary.update(fb.server_facts(d / "server.log", d / "server_facts.txt"))
     fb.facts(d, "after_load")
     summary["host_after_load"] = host_facts(d, "after_load")
@@ -610,6 +614,37 @@ def verify_keep(name: str, keep: int, mask: str, uneven: bool, pool_hint, over_a
 GIB = 2**30
 
 
+def nvrtc_env() -> dict:
+    """humming JIT-compiles with NVRTC from the venv's nvidia wheels (nvidia-cuda-nvrtc), and libnvrtc dlopens
+    libnvrtc-builtins by name, so its directory must be on LD_LIBRARY_PATH. Without it every INT3 worker dies with
+    'failed to open libnvrtc-builtins.so.13.0' (arc2fnx-dp2i3-k340-1020a and -1020b).
+    Searches fb.VENV itself. Son's fnx_int3.py version (75148ab) took Path(fb.PY).resolve().parents[1]: resolve()
+    follows the venv's bin/python symlink to the base interpreter, so it globbed /usr and found nothing (1020b:
+    nvrtc_lib_dirs []). Then a dlopen preflight in the venv with that path, so a miss costs seconds, not a boot."""
+    dirs = sorted({str(p.parent) for p in Path(fb.VENV).glob("lib/python3*/site-packages/nvidia/**/libnvrtc-builtins.so*")})
+    if not dirs:  # any other layout of the wheel
+        dirs = sorted({str(p.parent) for p in Path(fb.VENV).rglob("libnvrtc-builtins.so*")})
+    env = {}
+    if dirs:
+        env["LD_LIBRARY_PATH"] = ":".join(dirs + [p for p in os.environ.get("LD_LIBRARY_PATH", "").split(":") if p])
+    code = ("import ctypes, glob, os\n"
+            "names = sorted({os.path.basename(p) for d in os.environ.get('LD_LIBRARY_PATH', '').split(':') if d\n"
+            "                for p in glob.glob(os.path.join(d, 'libnvrtc-builtins.so*'))}) or ['libnvrtc-builtins.so.13.0']\n"
+            "ok = []\n"
+            "for n in names:\n"
+            "    try:\n"
+            "        ctypes.CDLL(n); ok.append(n)\n"
+            "    except OSError as e:\n"
+            "        print('DLOPEN_FAIL', n, e)\n"
+            "print('DLOPEN_OK' if ok else 'DLOPEN_NONE', ok)\n")
+    log = fb.OUT / "prep" / "nvrtc_preflight.log"
+    fb.run([fb.PY, "-c", code], log=log, env={**fb.ENV_BASE, **env}, check=False, timeout=120)
+    ok = "DLOPEN_OK" in log.read_text(errors="replace") if log.exists() else False
+    fb.event("nvrtc_lib_dirs", dirs=dirs, dlopen_ok=ok)
+    env["_NVRTC_OK"] = "1" if ok else "0"
+    return env
+
+
 def free_hybrid() -> None:
     """Copied from jobs/fnx_int3/fnx_int3.py (Son's): the pruned dirs no longer need the hybrid's expert shards, so
     delete every hybrid .safetensors no other model dir links to (the INT3 overlay writes ~20 GB)."""
@@ -647,31 +682,59 @@ def int3_overlay(src: str, layers: str) -> tuple[str | None, dict]:
     return out, r
 
 
-def dp2_fit_arm(name: str, model: str, pool_hint: int, band=(-3, -2, -1, 0, 1, 2, 3)) -> dict:
+def dp2_fit_arm(name: str, model: str, pool_hint: int, band=(-3, -2, -1, 0, 1, 2, 3), env=None) -> dict:
     """DP2 dp at the 64k fit for `model`, graphs sized from pool_hint; one reboot with exact sizes on a miss."""
     max_lanes = int(os.environ.get("FNX_LANES_MAX", "64"))
     per = -(-fit_of(pool_hint, max_lanes) // 2)
     fb.event("predicted_fit", name=name, pool=pool_hint, fit=fit_of(pool_hint, max_lanes), per_engine=per)
     sizes = SMALL_GRAPHS + sorted({max(1, per + k) for k in band})
-    s = phase_lanes(name, "dp2_dp", sizes, [], fit=True, resize=True, model=model)
+    s = phase_lanes(name, "dp2_dp", sizes, [], fit=True, resize=True, model=model, env_extra=env)
     if s.get("resize"):
         exact = SMALL_GRAPHS + sorted(set(s["resize"]) | {max(1, x + k) for x in s["resize"] for k in (-1, 1)})
-        s = phase_lanes(name + "_r", "dp2_dp", exact, [], fit=True, model=model)
+        s = phase_lanes(name + "_r", "dp2_dp", exact, [], fit=True, model=model, env_extra=env)
     fb.mark(name, ok=fit_ok(s))
     return s
 
 
+NVRTC = {"ok": None, "env": {}}  # the dlopen preflight's verdict (None: not run) and the INT3 server's extra env
+
+
+def int3_arm(name: str, model_fn, hint_fn) -> None:
+    """The INT3 arm, unless the NVRTC preflight already shows humming's JIT can't load its builtins."""
+    if NVRTC["ok"] is False:
+        fb.event("skip_int3", reason="libnvrtc-builtins does not dlopen with the venv's dirs on LD_LIBRARY_PATH")
+        fb.mark(name, ok=False, reason="nvrtc preflight")
+        return
+    dp2_fit_arm(name, model_fn(), hint_fn(), env=NVRTC["env"])
+
+
+def int3_result() -> bool:
+    """Did the INT3 arm (or its exact-graph reboot) measure a fit level?"""
+    for n in ("v_i3_dp2_int3", "v_i3_dp2_int3_r"):
+        f = fb.OUT / n / "summary.json"
+        if f.exists() and fit_ok(json.loads(f.read_text())):
+            return True
+    return False
+
+
+def int4_if_int3(hint_i4: int, int3_planned: bool) -> None:
+    """The INT4 arm runs whatever the INT3 arm did: its tok/s on the BF16 indexer is a number of its own (Jack's
+    start-here page). The INT3 arm is never retried on the same box; its outcome is only logged here."""
+    if int3_planned:
+        fb.event("int3_status", result=int3_result())
+    dp2_fit_arm("v_i3_dp2_int4", QUANT, hint_i4)
+
+
 def int3_plan(plan: list) -> None:
     """keep-340 tau (uneven), INT4 dense + K4V4 KV + BF16 indexer, DP2 dp: the INT3 overlay arm and the INT4 arm on
-    one box. Graphs: INT4 from FNX_DP2_POOL_HINT_I4 (keep-340 tau dp measured 2,874,726 with the FP8 indexer; a
-    BF16-indexer KV block is 6.11 vs 5.51 MB, so ~2.59M), INT3 = that x (KV GiB + the overlay's saved bytes per GPU)
-    / KV GiB."""
+    one box. Graphs: INT4 from FNX_DP2_POOL_HINT_I4 (measured 2,539,962 on this stack), INT3 = that x (KV GiB + the
+    overlay's saved bytes per GPU) / KV GiB."""
     EXTRA_ENV.update(VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=os.environ.get("FNX_DP2_INDEXER_MB", "128"),
                      ARC2_FNX_PER_LAYER_EXPERTS="1", HUMMING_CACHE_DIR=str(fb.TMP / "cache/humming"))
     layers = os.environ.get("FNX_DP2_INT3_LAYERS", "6-23,40-43")
-    hint_i4 = int(os.environ.get("FNX_DP2_POOL_HINT_I4", str(int(2874726 * 5.51 / 6.11))))
-    kv_i4 = float(os.environ.get("FNX_DP2_KV_GIB_I4", "5.57"))  # per GPU, keep-340 tau dp (KV bytes do not depend
-    # on the indexer dtype; the tokens they hold do)
+    # measured on arc2fnx-dp2i3-k340-1020a (INT4 arm, BF16 indexer): pool 2,539,962 (fit 34), 5.46 GiB KV per GPU
+    hint_i4 = int(os.environ.get("FNX_DP2_POOL_HINT_I4", "2539962"))
+    kv_i4 = float(os.environ.get("FNX_DP2_KV_GIB_I4", "5.46"))
 
     def prep():
         if KEEP != 340 or MASK != "keep340_tau.json":
@@ -679,6 +742,9 @@ def int3_plan(plan: list) -> None:
         if not (fb.done(prep_marker()) and (fb.MODELS / QUANT / "REQUANT_RECEIPT.json").exists()):
             phase_prep()
         free_hybrid()
+        nv = nvrtc_env()
+        NVRTC["ok"] = nv.pop("_NVRTC_OK") == "1"
+        NVRTC["env"] = nv  # the INT3 server's env only (humming's JIT); the INT4 arm runs as measured before
         out, rec = int3_overlay(QUANT, layers)
         fb.mark("int3_prep", ok=bool(out), model=out, saved_gb=rec.get("saved_gb"))
 
@@ -693,9 +759,9 @@ def int3_plan(plan: list) -> None:
     arms = [a for a in os.environ.get("FNX_DP2_INT3_ARMS", "int3,int4").split(",") if a]
     for arm in arms:
         if arm == "int3":
-            plan.append(("v_i3_dp2_int3", lambda: dp2_fit_arm("v_i3_dp2_int3", f"{QUANT}_e3", int3_hint()), 3300))
+            plan.append(("v_i3_dp2_int3", lambda: int3_arm("v_i3_dp2_int3", lambda: f"{QUANT}_e3", int3_hint), 3300))
         elif arm == "int4":
-            plan.append(("v_i3_dp2_int4", lambda: dp2_fit_arm("v_i3_dp2_int4", QUANT, hint_i4), 2700))
+            plan.append(("v_i3_dp2_int4", lambda: int4_if_int3(hint_i4, "int3" in arms), 2700))
 
 
 def eq_tok(name: str, streams: int):

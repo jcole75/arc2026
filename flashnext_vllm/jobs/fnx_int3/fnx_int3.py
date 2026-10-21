@@ -47,9 +47,12 @@ UTIL, BATCHED = 0.94, 4096
 def nvrtc_env() -> dict:
     """humming JIT-compiles with NVRTC from the venv's nvidia wheels; libnvrtc dlopens libnvrtc-builtins by name, so
     its directory must be on LD_LIBRARY_PATH (without it every worker dies: 'failed to open
-    libnvrtc-builtins.so.13.0', arc2fnx-dp2i3-k340-1020a)."""
-    venv = Path(str(fb.PY)).resolve().parents[1]
+    libnvrtc-builtins.so.13.0', arc2fnx-dp2i3-k340-1020a). Searches fb.VENV itself: resolving fb.PY follows the
+    venv's bin/python symlink to the base interpreter and finds nothing (arc2fnx-dp2i3-k340-1020b: dirs [])."""
+    venv = Path(fb.VENV)
     dirs = sorted({str(p.parent) for p in venv.glob("lib/python3*/site-packages/nvidia/**/libnvrtc-builtins.so*")})
+    if not dirs:
+        dirs = sorted({str(p.parent) for p in venv.rglob("libnvrtc-builtins.so*")})
     fb.event("nvrtc_lib_dirs", dirs=dirs)
     if not dirs:
         return {}
