@@ -96,7 +96,10 @@ def run_arm(arm):
         dp, env, extra = d.cfg("dp2_dp")
     per = -(-LANES // dp)
     sizes = sorted({1, 2, 4, 8, 12, per - 2, per - 1, per, per + 1, per + 2})
-    argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, d.DP2_BATCH if dp > 1 else 8192, d.LANES_UTIL, sizes, kv,
+    # TP4 on L4 with INT8 dense: 8192 batched tokens OOMs in vLLM's memory profiling (fnxov-002, marlin_gemm workspace);
+    # 4096 is also the Kaggle entry's prefill chunk under bf16 KV
+    batch = d.DP2_BATCH if dp > 1 else (4096 if tp == 4 else 8192)
+    argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, batch, d.LANES_UTIL, sizes, kv,
                               extra_args=extra + arm_extra, dp=dp)
     argv = [str(x) for x in argv]
     if "--moe-backend" in arm_extra:  # the arm's backend replaces fnx_server_argv's hardcoded marlin

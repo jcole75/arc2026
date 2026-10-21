@@ -1150,3 +1150,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   61440) vs fnxacc-015 (17/30, 9 length). Decision rule: ≥15% more solves per token or more solves on reached outputs
   → the nudge goes into that model's entry. Also queued: fnxacc-018 = the C26 v2 config on 4x L4 TP4 (12 lanes) for
   tok/s + lane fit; fnxov-002 building the INT8 overlay + humming caches; venv v2 (humming-kernels[cu13]) complete.
+- 17:06 CT — fnxov-002 built the INT8 overlay (k384jack-q8-full, 78 s) but its boot B OOMed in vLLM's memory profiling
+  (marlin_gemm workspace in the INT8 dense linear at 64 seqs / 8192 batched on L4); cache pack packed anyway (humming
+  5.3 MB, nv 25.5 MB, triton 49.6 MB) but without a served smoke. Resubmitted fnxov-003 booting at 12 seqs / 4096
+  batched (the entry's shape); fnxacc-018 (same 8192 setting) replaced by fnxacc-020 at 4096. Recipe arm q58g8 started
+  16:58 on the GH200 (moeprune yielded at 16:54).

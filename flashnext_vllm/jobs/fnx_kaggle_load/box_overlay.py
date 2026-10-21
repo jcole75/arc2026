@@ -89,7 +89,11 @@ def boot(tag: str, overlay: bool, hashes: bool, defer: bool, model_q4: str, env_
     extra = ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})] if INDEXER == "fp8" else []
     if overlay:
         extra += ["--load-format", "fnx_overlay"]
-    argv = [str(x) for x in fb.fnx_server_argv(LINK, PORT, 64, 8192, 0.96, fl.graphs(64), KV, extra_args=extra)]
+    # fnxov-002: the INT8-dense + bf16-KV boot OOMed in vLLM's memory profiling at 64 seqs / 8192 batched tokens on L4;
+    # the Kaggle entry serves ~12 lanes, so boot (and pack caches) at the entry's shape
+    seqs = int(os.environ.get("FNX_OV_SEQS", "64")); batch = int(os.environ.get("FNX_OV_BATCH", "8192"))
+    util = float(os.environ.get("FNX_OV_UTIL", "0.96"))
+    argv = [str(x) for x in fb.fnx_server_argv(LINK, PORT, seqs, batch, util, fl.graphs(seqs), KV, extra_args=extra)]
     if MOE != "marlin":
         argv[argv.index("--moe-backend") + 1] = MOE
     env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env_cfg}
