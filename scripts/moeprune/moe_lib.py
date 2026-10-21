@@ -77,6 +77,8 @@ def arc_moe_forward(self, hidden_states):
             st["soft"] += probs.sum(0).double()
             st["reap"].index_add_(0, fi, (w.float() * nrm).reshape(-1).double())
             st["ean"].index_add_(0, fi, nrm.reshape(-1).double())
+            if "maxabs" in st:   # largest |output coordinate| per expert (super-expert detection, arXiv "Super Experts")
+                st["maxabs"].index_reduce_(0, fi, pairs.float().abs().amax(-1).reshape(-1).double(), "amax")
             st["tokens"] += x.shape[0]
             st["ynorm2"] += y.float().pow(2).sum().item()
             st["xnorm2"] += x.float().pow(2).sum().item()

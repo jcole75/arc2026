@@ -8,8 +8,12 @@ A=/lambda/nfs/east-3/arc2026-drm
 MP=$A/moeprune                         # data + runs root
 SRC=/home/ubuntu/arc2026-staged/moeprune   # staged scripts (repo scripts/moeprune + deps)
 BASE=$A/models/Qwen3.6-35B-A3B
+# FP8 (official block-e4m3, routers kept bf16) for jobs without RL weight sync: ~3x the KV pool of bf16 on the GH200
+FP8=$A/models/Qwen3.6-35B-A3B-FP8
 PANELS=$MP/panels
 PORT=18100
+# MTP-2 speculative decoding (lossless); the drafter is never pruned or RL-updated, only its acceptance changes
+SPEC="--speculative-config '{\"method\":\"mtp\",\"num_speculative_tokens\":2}'"
 claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 sched() { echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: $*" >> $SCHED; }
 
@@ -23,8 +27,8 @@ serve() {
     python3 /src/lab/patch_rswa_head.py --site /usr/local/lib/python3.12/dist-packages && \
     python3 /src/moeprune/patch_vllm030_moemask.py --site /usr/local/lib/python3.12/dist-packages && \
     exec vllm serve $MD --served-model-name $NAME --host 127.0.0.1 --port $PORT --max-model-len ${MAXLEN:-24576} \
-    --gpu-memory-utilization ${GPU_UTIL:-0.88} --max-num-seqs ${SEQS:-128} --max-num-batched-tokens 16384 \
-    --reasoning-parser qwen3 --language-model-only --mamba-ssm-cache-dtype float32 ${VLLM_EXTRA:-}" > $OUT/docker_run.out 2>&1
+    --gpu-memory-utilization ${GPU_UTIL:-0.92} --max-num-seqs ${SEQS:-128} --max-num-batched-tokens 16384 \
+    --reasoning-parser qwen3 --language-model-only --mamba-ssm-cache-dtype float32 ${VLLM_EXTRA:-} ${SPEC:-}" > $OUT/docker_run.out 2>&1
   local T0=$(date +%s)
   until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 10
     if [ $(( $(date +%s) - T0 )) -gt 1800 ] || ! sudo -n docker ps -q -f name=memhole-moeprune | grep -q .; then

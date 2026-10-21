@@ -8,6 +8,6 @@ claimed && exit 75
 NAME=capture_20261020; OUT=$MP/runs/$NAME; mkdir -p $OUT
 sched "START moeprune $NAME (HF routing capture + sensitivity + masks, ~2 h, preemptible; container memhole-moeprune-hf)"
 hfjob $NAME $OUT/capture.log /src/moeprune/capture.py --model $BASE --traces $MP/runs/base_gen_20261020/calib.jsonl \
-  --challenges $PANELS/calib_challenges.json --out $OUT; rc=$?
+  --challenges $PANELS/calib_challenges.json --out $OUT --max-stats-seqs 600; rc=$?
 [ $rc -eq 0 ] && echo ok > $OUT/DONE
 sched "FINISH moeprune $NAME rc=$rc"

@@ -90,7 +90,16 @@ def kd_loss_chunk(hc, tid, tlp):
 opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.0)
 sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / a.warmup) * 0.5 * (1 + math.cos(math.pi * min(s, a.steps) / a.steps)))
 flog = open(f"{a.out}/train_log.jsonl", "a")
+from safetensors.torch import save_file
+
+
+def save_routers(path):
+    save_file({str(li): b.gate.weight.detach().to(torch.bfloat16).cpu().contiguous() for li, b in blocks}, path)
+
+
 k0 = held_kl(); log(f"held KL before training {k0:.4f}"); flog.write(json.dumps({"step": 0, "held_kl": k0}) + "\n"); flog.flush()
+best_kl, best_step = k0, 0
+save_routers(f"{a.out}/routers_best.safetensors")   # step 0 = original routers (masked only)
 ml.set_mask(blocks, mask, E)
 for li, b in blocks:
     b.arc_teacher_w = orig[li]
@@ -123,12 +132,15 @@ for step in range(1, a.steps + 1):
         for li, b in blocks:
             b.arc_teacher_w = None
         rec["held_kl"] = held_kl()
+        if rec["held_kl"] < best_kl:
+            best_kl, best_step = rec["held_kl"], step; save_routers(f"{a.out}/routers_best.safetensors")
         for li, b in blocks:
             b.arc_teacher_w = orig[li]
     flog.write(json.dumps(rec) + "\n"); flog.flush()
     if step % 10 == 0 or "held_kl" in rec:
         log(json.dumps(rec))
 
-from safetensors.torch import save_file
-save_file({str(li): b.gate.weight.detach().to(torch.bfloat16).cpu().contiguous() for li, b in blocks}, f"{a.out}/routers.safetensors")
-log("DONE", f"{a.out}/routers.safetensors")
+save_routers(f"{a.out}/routers_last.safetensors")
+os.replace(f"{a.out}/routers_best.safetensors", f"{a.out}/routers.safetensors")   # routers.safetensors = best held-out KL
+json.dump({"held_kl_before": k0, "best_held_kl": best_kl, "best_step": best_step}, open(f"{a.out}/best.json", "w"))
+log("DONE", f"best held KL {best_kl:.5f} at step {best_step} (before {k0:.5f})")

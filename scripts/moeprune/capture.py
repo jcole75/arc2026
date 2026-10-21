@@ -144,8 +144,11 @@ log("best criterion", best, {k: round(v, 4) for k, v in CRIT.items()})
 # ---------------------------------------------------------------- 3 per-layer sensitivity
 levels = [int(x) for x in a.levels.split(",")]
 snp = f"{a.out}/sens.json"
-if not os.path.exists(snp):
-    layers = model.model.layers
+layers = model.model.layers
+
+
+def sens_cache():
+    """Base final hidden states of the sens traces + every decoder layer's input (CPU) and call kwargs."""
     cap = {}
 
     def pre_hook(mod, args, kwargs):
@@ -154,7 +157,6 @@ if not os.path.exists(snp):
     for i, lay in enumerate(layers):
         lay.layer_idx_arc = i
         hooks.append(lay.register_forward_pre_hook(pre_hook, with_kwargs=True))
-    sens = {str(li): {} for li, _ in blocks}
     base_s, cache = [], []
     with torch.no_grad():
         for s in S_sens:
@@ -163,32 +165,51 @@ if not os.path.exists(snp):
             cache.append({i: (hs.detach().to("cpu", non_blocking=True), kw) for i, (hs, kw) in cap.items()})
     for hk in hooks:
         hk.remove()
-    torch.cuda.synchronize(); t0 = time.time()
-    with torch.no_grad():
+    return base_s, cache
+
+
+@torch.no_grad()
+def rerun_kl(li, base_s, cache):
+    """KL(base || model with the current masks) on the sens traces, re-running layers li..L-1 from cached inputs."""
+    tot = n = 0
+    for s, hb, c in zip(S_sens, base_s, cache):
+        h, _ = c[li]; h = h.to(dev)
+        for i in range(li, len(layers)):
+            out = layers[i](h, **c[i][1])
+            h = out[0] if isinstance(out, tuple) else out
+        h = model.model.norm(h)[0][s["resp_start"] - 1:-1]
+        t, m = ml.kl_from_hidden(model, hb, h); tot += t; n += m
+    return tot / n
+
+
+SENS = json.load(open(snp)) if os.path.exists(snp) else None
+if SENS is None or "floor" not in SENS:
+    base_s, cache = sens_cache(); t0 = time.time()
+    if SENS is None:
+        sens = {str(li): {} for li, _ in blocks}
         for li, b in blocks:
             rk = ranking(li, best)
             for d in levels:
                 km = torch.zeros(E, dtype=torch.bool, device=dev); km[torch.tensor(rk[:E - d], device=dev)] = True
-                b.arc_keep = km; tot = n = 0
-                for s, hb, c in zip(S_sens, base_s, cache):
-                    h, _ = c[li]; h = h.to(dev)
-                    for i in range(li, len(layers)):
-                        out = layers[i](h, **c[i][1])
-                        h = out[0] if isinstance(out, tuple) else out
-                    h = model.model.norm(h)[0][s["resp_start"] - 1:-1]
-                    t, m = ml.kl_from_hidden(model, hb, h); tot += t; n += m
+                b.arc_keep = km
+                sens[str(li)][str(d)] = rerun_kl(li, base_s, cache)
                 b.arc_keep = None
-                sens[str(li)][str(d)] = tot / n
             log(f"sens layer {li}: " + " ".join(f"{d}:{sens[str(li)][str(d)]:.4f}" for d in levels) + f"  ({time.time()-t0:.0f}s)")
-    json.dump({"criterion": best, "levels": levels, "kl": sens}, open(snp, "w"), indent=1)
+        SENS = {"criterion": best, "levels": levels, "kl": sens}
+        json.dump(SENS, open(snp, "w"), indent=1)
+    # noise floor: the same re-run path with nothing pruned (bf16 kernel nondeterminism between the full forward and
+    # the layer-by-layer re-run gives ~1e-3 KL); subtracted per layer before allocation
+    SENS["floor"] = {str(li): rerun_kl(li, base_s, cache) for li, _ in blocks}
+    log("sens floor: " + " ".join(f"{li}:{SENS['floor'][str(li)]:.4f}" for li, _ in blocks))
+    json.dump(SENS, open(snp, "w"), indent=1)
     del cache
-SENS = json.load(open(snp))
 
 
 # ---------------------------------------------------------------- 4 allocation
 def curve(li, d):
-    """Single-layer KL at drop d: piecewise-linear interpolation of the measured levels (0 at d=0), monotone."""
-    xs = [0] + SENS["levels"]; ys = [0.0] + [SENS["kl"][str(li)][str(x)] for x in SENS["levels"]]
+    """Single-layer KL at drop d minus the re-run noise floor: piecewise-linear in the measured levels (0 at d=0), monotone."""
+    fl = SENS.get("floor", {}).get(str(li), 0.0)
+    xs = [0] + SENS["levels"]; ys = [0.0] + [max(0.0, SENS["kl"][str(li)][str(x)] - fl) for x in SENS["levels"]]
     for i in range(1, len(ys)):
         ys[i] = max(ys[i], ys[i - 1])
     if d >= xs[-1]:

@@ -11,6 +11,7 @@ NAME=rl_memhole_20261020; OUT=$MP/runs/$NAME; mkdir -p $OUT
 [ -s $OUT/setup.sh ] || python3 $SRC/moeprune/pick_rl_setup.py $EV $MP/runs/router_kd_20261020 $MP/runs/capture_20261020 \
   $MP/runs/base_gen_20261020/calib.jsonl $OUT/rl_tasks.json > $OUT/setup.sh || exit 1
 source $OUT/setup.sh; cat $OUT/setup.sh
+[ -d $MP/models/q36-rswa$W ] || python3 $SRC/lab/make_rswa_variant.py $W --base $BASE --dst $MP/models/q36-rswa$W
 sched "START moeprune $NAME (RL under R-SWA W=$W on $(basename $KDDIR), ~5 h, preemptible/resumable; containers memhole-moeprune + memhole-moeprune-hf)"
 export VLLM_EXTRA="--attention-backend TRITON_ATTN --no-enable-prefix-caching --enable-sleep-mode --worker-extension-cls moeprune.vllm_ext.ArcWeightSync"
 SEQS=256 GPU_UTIL=0.90 serve $MP/models/q36-rswa$W q36 $OUT -e ARC_RSWA_HEAD=0 -e VLLM_SERVER_DEV_MODE=1 -e PYTHONPATH=/src \

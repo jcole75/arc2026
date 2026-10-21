@@ -13,7 +13,7 @@ for M in $(ls $CAP/masks/ | grep -E "^(nonuni|uniform)_" | grep "_0.5.json" | gr
   D=$OUT/${M%.json}; mkdir -p $D; [ -s $D/routers.safetensors ] && continue
   hfjob $NAME $D/train.log /src/moeprune/train_router.py --model $BASE --capture $CAP --mask $CAP/masks/$M \
     --traces $MP/runs/base_gen_20261020/calib.jsonl --challenges $PANELS/calib_challenges.json --out $D \
-    --steps 150 --tokens-per-step 32768 --eval-every 50; rc=$?
+    --steps 150 --tokens-per-step 32768 --eval-every 25 --lr 2e-5 --warmup 10; rc=$?
   [ $rc -eq 0 ] || break
 done
 [ $rc -eq 0 ] && echo ok > $OUT/DONE

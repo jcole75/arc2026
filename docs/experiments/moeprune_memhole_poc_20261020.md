@@ -47,5 +47,17 @@ Mechanics:
   same GPU; LoRA r32 on attention q/k/v/o and DeltaNet in_proj_qkv/in_proj_z/out_proj; on-policy policy gradient with
   group-mean baseline (8 samples × 32 tasks per step), reward = exact grid match.
 
+## Run log
+- 16:13 CT J1 started (ARC-3 released early). bf16 serving: 66 GB weights leave a 16 GiB KV pool → ~59 streams
+  (28 with MTP-2), ~2.7k tok/s. Restarted twice: MTP-2 (accept length 2.6), then **served FP8** (official block-e4m3
+  checkpoint; routers stay bf16, so the mask / router patch is unchanged): 34 GB weights, 1.5M-token pool, ~157
+  streams, **8.2k tok/s**. Every vLLM job without RL weight sync (J1, J5) serves FP8; the RL jobs (J6/J7) serve bf16 and
+  carry their own baselines. The first ~200 J1 records are bf16 (resumable records kept). evalcand screening cut to
+  1 sample (was 4).
+- **Base (J1, 358 eval tasks, 16k cap): 31.8 % solved; 61 % of attempts hit the cap; 74 % of finished attempts are
+  correct**, mean 13.8k tokens. Qwen3.6 thinks long on these. The cap stays at 16k: it is the budget-limited regime that
+  matters on Kaggle (pruning that lengthens reasoning shows up as lost solves, as it would there), and it makes a 1–4k
+  attention window bind hard.
+
 ## Results
-(pending — J1 queued on the GH200 behind q58c; ARC-3 holds the GPU until ~16:00 CT)
+(pending)
