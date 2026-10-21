@@ -1128,3 +1128,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   "FlashInfer requires GPUs with sm75 or higher" for sm120 (unknown arch). fnx_acc now sets
   VLLM_USE_FLASHINFER_SAMPLER=0 on single-GPU runs. Resubmitted the four arms as fnxacc-014..017 (007/011/012/013
   cancelled before they burned setup). Spot reclaims on the RTX pool too (3 boxes at 14:16).
+- 16:17 CT — **RTX arm results (1x RTX PRO 6000, TP1, 75-min windows, 30-output panel):** int8dense_bf16kv_hum
+  (INT8 dense, bf16 KV, fp32 state, humming MoE, 16 lanes): all 30 finished, 21 stop / 9 length, **17 solved**
+  (= GH200 references 16–18), 478 tok/s on the RTX (not an L4 number). int8dense_int4kv_hum (INT4 KV, 24 lanes):
+  28 finished 16/12, 10 solved → INT4 KV costs ~7 solves. Config for C26 v2: **INT8 dense + bf16 KV + fp32 Mamba
+  state + humming MoE**. Plumbing done: builder knobs --fnx-kv-cache/--fnx-moe-backend/--fnx-dense-bits/
+  --fnx-overlay-dataset, c26 runtime (KV dtype, moe backend, nvidia lib dirs on LD_LIBRARY_PATH), venv notebook v2
+  with humming-kernels[cu13] (pushed, CPU), box_overlay knobs (FNX_OV_DENSE_BITS/KV/MOE/INDEXER, humming cache in the
+  pack), overlay job fnxov-002 submitted (INT8 overlay + humming/bf16-KV caches). Remaining: upload overlay dataset
+  v2, lanes for L4 TP4 with bf16 KV (expect ~10), canary (Mark's quota or Fri reset), entry 10-22/23.

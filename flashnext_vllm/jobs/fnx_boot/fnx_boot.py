@@ -56,7 +56,7 @@ import vllm_metrics  # noqa: E402
 
 for d in (OUT / "phases", TMP, MODELS):
     d.mkdir(parents=True, exist_ok=True)
-ENV_BASE = dict(os.environ, HF_HOME=str(TMP / "hf"), VLLM_CACHE_ROOT=str(TMP / "cache/vllm"),
+ENV_BASE = dict(os.environ, HF_HOME=str(TMP / "hf"), VLLM_CACHE_ROOT=str(TMP / "cache/vllm"), HUMMING_CACHE_DIR=str(TMP / "cache/humming"),
                 TRITON_CACHE_DIR=str(TMP / "cache/triton"), TORCHINDUCTOR_CACHE_DIR=str(TMP / "cache/inductor"),
                 XDG_CACHE_HOME=str(TMP / "cache/xdg"), UV_CACHE_DIR=str(TMP / "cache/uv"), VLLM_NO_USAGE_STATS="1",
                 # FlashInfer JIT (nvcc-built sampling ops) and the CUDA kernel cache next to the others, so one
@@ -133,7 +133,7 @@ def phase_env():
         shutil.rmtree(VENV, ignore_errors=True)
         run(uv + ["venv", "--seed", "--python", sys.executable, VENV], log=d / "venv.log")
     # wrapt: the Kaggle image's sitecustomize imports it, else every venv interpreter start prints an error
-    run(uv + ["pip", "install", "--python", PY, "vllm==0.30.0", "huggingface_hub", "hf_transfer", "wrapt"],
+    run(uv + ["pip", "install", "--python", PY, "vllm==0.30.0", "huggingface_hub", "hf_transfer", "wrapt", "humming-kernels[cu13]"],
         log=d / "pip.log", timeout=3600)
     wheels = sorted(JOB.glob("arc2_fnx_plugins-*.whl"))  # env-gated: inert unless its ARC2_FNX_* switch is set
     if wheels:

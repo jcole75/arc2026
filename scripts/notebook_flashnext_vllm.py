@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SLUG = "arc2026-nvarc38-flashnext-vllm-k384-v030-20261021"
 BUNDLE = "jcole75/arc2fnx-load-bundle"
 OVERLAY = "jcole75/arc2fnx-k384jack-overlay"
+OVERLAY_DATASET = OVERLAY  # set per build (an INT8-dense overlay lives in its own dataset)
 HYBRID = "mirzamilanfarabi/qwen3-8-flash-next-w4a16-fp8ple-albucino"  # public: W4A16 experts + FP8 PLE, 125 GB
 VENV_KERNEL = "jcole75/arc2fnx-venv-vllm030"
 MODULES = c25b.MODULES + ("c26_flashnext_vllm_runtime.py",)
@@ -34,17 +35,18 @@ assert FINAL_CELL != c25b.FINAL_CELL
 
 
 def kernel_metadata(code_file=SLUG + ".ipynb"):
+    global OVERLAY_DATASET
     return dict(id="jcole75/" + SLUG, title=SLUG, code_file=code_file, language="python",
         kernel_type="notebook", is_private=True, enable_gpu=True, enable_tpu=False,
         enable_internet=False, machine_shape="NvidiaL4", docker_image=c25b.DOCKER,
-        dataset_sources=[BUNDLE, OVERLAY, HYBRID],
+        dataset_sources=[BUNDLE, OVERLAY_DATASET, HYBRID],
         model_sources=["sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"],
         kernel_sources=["sorokin/pip-install-unsloth-flash-patch", VENV_KERNEL],
         competition_sources=["arc-prize-2026-arc-agi-2"])
 
 
 def settings_source(cfg):
-    first = ("llm", "llm_streams", "max_context", "batched_tokens", "indexer_kv_dtype", "direct_max_tokens",
+    first = ("llm", "llm_streams", "max_context", "batched_tokens", "kv_cache_dtype", "moe_backend", "indexer_kv_dtype", "direct_max_tokens",
              "direct_followup_gate", "token_stall_minutes", "direct_stream_tokens_per_second")
     keys = list(first) + [key for key in cfg if key not in first]
     lines = ["# Edit serving values here; NVARC's frozen settings.py cell stays unchanged.\n",
@@ -94,11 +96,15 @@ def build(options, api):
             "direct_visible_reasoning_effort", "direct_launch_reserve_seconds", "direct_min_useful_tokens")
     cfg = {key: old_settings[key] for key in keep}
     cfg["visible_max_seconds"] = 4200
+    global OVERLAY_DATASET
+    OVERLAY_DATASET = options.fnx_overlay_dataset or OVERLAY
     cap = options.direct_max_tokens or 65536
     cfg.update(llm="flashnext-vllm", run_id=SLUG, served_model_name="fnx", server_port=8043,
-        bundle_dataset=BUNDLE, overlay_dataset=OVERLAY, hybrid_dataset=HYBRID, venv_kernel=VENV_KERNEL,
+        bundle_dataset=BUNDLE, overlay_dataset=OVERLAY_DATASET, hybrid_dataset=HYBRID, venv_kernel=VENV_KERNEL,
         llm_streams=options.llm_streams, max_context=options.max_context, batched_tokens=options.sglang_batched_tokens,
         indexer_kv_dtype=options.kv_dtype, gpu_memory_utilization=0.96,
+        kv_cache_dtype=options.fnx_kv_cache, moe_backend=options.fnx_moe_backend, dense_bits=options.fnx_dense_bits,
+        overlay_dataset_name=options.fnx_overlay_dataset or OVERLAY,
         server_startup_seconds=3000, token_stall_minutes=10, gpu_release_timeout_seconds=60,
         gpu_max_used_mib_before_launch=512, poll_seconds=5,
         direct_max_tokens=cap, direct_attempts=1, direct_reasoning_effort="xhigh",
@@ -113,7 +119,8 @@ NVARC runs first with the unchanged 38.61 cells and time caps, then releases all
 four GPUs before the isolated vLLM venv (offline tar parts from the venv
 notebook). Flash-Next keep-384 (Jack's prune25 mask) loads through the
 fnx_overlay loader over the public W4A16 + FP8-PLE hybrid with Son's INT4
-stack (INT4 dense / QSA / HC-up, INT4 KV, {options.kv_dtype} indexer cache,
+stack ({options.fnx_dense_bits} dense / QSA / HC-up, KV {options.fnx_kv_cache}, MoE {options.fnx_moe_backend},
+{options.kv_dtype} indexer cache,
 TP4 + EP4, host-offloaded PLE, qwen3 reasoning parser, no MTP); compile caches
 come from the overlay dataset's pack (192 s to a served completion, 19-Oct).
 

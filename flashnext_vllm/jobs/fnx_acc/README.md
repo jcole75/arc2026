@@ -18,7 +18,9 @@ Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2
 | fnxacc-003 ssm32_bf16kv | INT4 | bf16 | fp32 | 16 | 12 (2/10) | 1 | 0 | thrashing |
 | fnxacc-004 pruned_bf16dense_bf16kv | BF16 | bf16 | fp32 | 10 | 17 (14/3) | 13 | 8 | 192 |
 | fnxacc-004 pruned_bf16dense | BF16 | INT4 | bf16 | 10 | 14 (8/6) | 8 | 4 | 224 |
-| fnxacc-005 int8dense_int4kv | INT8 | INT4 | bf16 | 12 | running | | | |
+| fnxacc-015 int8dense_bf16kv_hum (1x RTX PRO 6000, TP1) | INT8 | bf16 | fp32 | 16 | 30 (21/9) | 21 | **17** | 478 (RTX) |
+| fnxacc-017 int8dense_int4kv_hum (RTX, TP1) | INT8 | INT4 | bf16 | 24 | 28 (16/12) | 16 | 10 | (RTX) |
+| Son k340 DP2 int8 (10-21, 34 lanes) | INT8 | INT4 | bf16 | 34 | 29 (17/12) | 17 | 12 | 448 |
 
 Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
 restores GH200-level solves. The remaining arms find the fastest precision that keeps it.

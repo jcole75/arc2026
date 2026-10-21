@@ -32,6 +32,10 @@ import fnx_boot as fb
 import fnx_lanes as fl
 
 MASK = "keep384_jack.json"
+KV = os.environ.get("FNX_OV_KV", "int4_per_token_head")   # auto = bf16 KV (accurate, 10-21)
+MOE = os.environ.get("FNX_OV_MOE", "marlin")              # humming: ~2x Marlin on the W4A16 experts
+INDEXER = os.environ.get("FNX_OV_INDEXER", "fp8")         # bf16 = corruption-safe with INT4 KV
+
 PRUNED = "k384jack"
 LINK = fb.MODELS / "k384"  # the one model path every boot (and the Kaggle notebook) uses
 PORT = 8043
@@ -82,11 +86,17 @@ def boot(tag: str, overlay: bool, hashes: bool, defer: bool, model_q4: str, env_
             {"hybrid": str(fb.MODELS / "hybrid"), "overlay": str(fb.OUT / "overlay")}))
     else:
         LINK.symlink_to(fb.MODELS / model_q4, target_is_directory=True)
-    extra = ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})]
+    extra = ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})] if INDEXER == "fp8" else []
     if overlay:
         extra += ["--load-format", "fnx_overlay"]
-    argv = fb.fnx_server_argv(LINK, PORT, 64, 8192, 0.96, fl.graphs(64), "int4_per_token_head", extra_args=extra)
+    argv = [str(x) for x in fb.fnx_server_argv(LINK, PORT, 64, 8192, 0.96, fl.graphs(64), KV, extra_args=extra)]
+    if MOE != "marlin":
+        argv[argv.index("--moe-backend") + 1] = MOE
     env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env_cfg}
+    if MOE == "humming":  # humming's NVRTC JIT needs the venv's CUDA libs (humming-kernels[cu13]) on the loader path
+        site = Path(str(fb.PY)).parents[1] / "lib"
+        libdirs = sorted(str(p) for p in site.glob("python3*/site-packages/nvidia/*/lib"))
+        env["LD_LIBRARY_PATH"] = ":".join(libdirs + [os.environ.get("LD_LIBRARY_PATH", "")]).rstrip(":")
     if hashes:
         env["ARC2_FNX_PARAM_HASHES"] = str(d / "hashes")
     if defer:
@@ -164,13 +174,15 @@ def main(pre_boot=None):
             fb.run([sys.executable, fb.JOB / "prune_experts.py", fb.MODELS / "hybrid", fb.JOB / MASK, fb.MODELS / PRUNED],
                    log=fb.OUT / "prune.log")
             fb.event("prune", seconds=round(time.time() - t))
-        model_q4, env_cfg = fl.config_args(384, PRUNED, "full", True, True, "int4_per_token_head")
+        # 10-21: INT4 dense is accuracy-broken on ARC (0/30); INT8 dense + bf16 KV + humming MoE held 17+/30 (fnxacc-015)
+        bits = int(os.environ.get("FNX_OV_DENSE_BITS", "4"))
+        model_q4, env_cfg = fl.config_args(384, PRUNED, "full", True, True, KV, bits=bits)
         if not model_q4:
             raise RuntimeError("requant failed")
         if not (fb.OUT / "overlay" / "fnx_overlay.json").exists():
             t = time.time()
             fb.run([sys.executable, fb.JOB / "build_overlay.py", fb.MODELS / "hybrid", fb.MODELS / model_q4, fb.JOB / MASK,
-                    fb.OUT / "overlay", "--name", "k384jack-q4-full"], log=fb.OUT / "build_overlay.log")
+                    fb.OUT / "overlay", "--name", f"k384jack-q{bits}-full"], log=fb.OUT / "build_overlay.log")
             fb.event("overlay_built", seconds=round(time.time() - t),
                      summary=fb.tail(fb.OUT / "build_overlay.log", 1))
         if pre_boot:
@@ -195,7 +207,7 @@ def main(pre_boot=None):
         pack_dir = fb.OUT / "cache"
         pack_dir.mkdir(parents=True, exist_ok=True)
         pack = pack_dir / "boot_cache_pack.tar"  # kaggle_fast.py finds it by cache_manifest.json
-        subs = ("vllm", "triton", "inductor", "flashinfer", "nv", "xdg")
+        subs = ("vllm", "triton", "inductor", "flashinfer", "nv", "xdg", "humming")
         with tarfile.open(pack, "w") as tf:
             for sub in subs:
                 if (fb.TMP / "cache" / sub).exists():

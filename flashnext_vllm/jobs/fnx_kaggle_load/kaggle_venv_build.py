@@ -19,7 +19,8 @@ T0 = time.time()
 VENV = Path("/tmp/arc2/venv")
 OUT = Path("/kaggle/working/venv")
 PARTS = int(os.environ.get("FNX_VENV_PARTS", "32"))
-PKGS = ["vllm==0.30.0", "huggingface_hub", "hf_transfer", "wrapt"]
+# humming-kernels[cu13]: NVRTC + builtins for Humming's JIT (--moe-backend humming); vllm alone lacks libnvrtc-builtins (10-21)
+PKGS = ["vllm==0.30.0", "huggingface_hub", "hf_transfer", "wrapt", "humming-kernels[cu13]"]
 
 
 def run(cmd, **kw):

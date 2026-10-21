@@ -38,6 +38,10 @@ def validate_settings(cfg):
         raise ValueError("batched_tokens cannot exceed max_context")
     if cfg["indexer_kv_dtype"] not in {"bf16", "fp8"}:
         raise ValueError("indexer_kv_dtype must be bf16 (corruption-safe with INT4 KV) or fp8")
+    if cfg["kv_cache_dtype"] not in {"auto", "int4_per_token_head"}:
+        raise ValueError("kv_cache_dtype must be auto (bf16 KV; the accurate choice, 10-21) or int4_per_token_head")
+    if cfg["moe_backend"] not in {"marlin", "humming"}:
+        raise ValueError("moe_backend must be marlin or humming")
     for key in ("token_stall_minutes", "poll_seconds", "gpu_release_timeout_seconds", "gpu_memory_utilization"):
         v = cfg[key]
         if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v <= 0:
@@ -184,6 +188,11 @@ class Controller(c25.Controller):
                    PYTHONPATH=str(Path(__file__).parent), PYTHONNOUSERSITE="1", PYTHONUNBUFFERED="1",
                    TZ="America/Chicago")
         env.pop("PYTHONHOME", None)
+        # Humming's NVRTC JIT needs the venv's CUDA libs (nvrtc + builtins from humming-kernels[cu13]) on the loader path
+        site = Path(str(fb.PY)).parents[1] / "lib"
+        libdirs = sorted(str(p) for p in site.glob("python3*/site-packages/nvidia/*/lib"))
+        if libdirs:
+            env["LD_LIBRARY_PATH"] = ":".join(libdirs + [env.get("LD_LIBRARY_PATH", "")]).rstrip(":")
         self.env = env
         after = c25.stack_identity()
         c25.atomic_json(self.work / "NVARC_STACK_AFTER.json", dict(unchanged=before == after, before=before, after=after,
@@ -201,17 +210,21 @@ class Controller(c25.Controller):
         if cfg["indexer_kv_dtype"] == "fp8":
             extra += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})]
         argv = fb.fnx_server_argv(kf.MODEL_DIR, cfg["server_port"], cfg["llm_streams"], cfg["batched_tokens"],
-                                  cfg["gpu_memory_utilization"], sizes, "int4_per_token_head", extra_args=extra,
+                                  cfg["gpu_memory_utilization"], sizes, cfg["kv_cache_dtype"], extra_args=extra,
                                   max_len=cfg["max_context"])
-        return [str(x) for x in argv]
+        argv = [str(x) for x in argv]
+        if cfg["moe_backend"] != "marlin":  # fnx_server_argv hardcodes --moe-backend marlin
+            argv[argv.index("--moe-backend") + 1] = cfg["moe_backend"]
+        return argv
 
     def start_server(self, load_deadline):
         c25.require_free_gpus(self.work, self.cfg, load_deadline)
         argv = self.server_argv()
         log = self.sg / f"server-{self.watch.restarts}.log"
         c25.atomic_json(self.sg / f"launch-{self.watch.restarts}.json", dict(argv=argv, unix=time.time(),
-            recipe="fnx_kaggle_load: stock vLLM 0.30, fnx_overlay keep-384, INT4 dense/QSA/HC-up, INT4 KV, "
-                   f"{self.cfg['indexer_kv_dtype']} indexer, TP4 EP4, PLE host offload"))
+            recipe=f"fnx_kaggle_load: stock vLLM 0.30, fnx_overlay keep-384 ({self.cfg.get('dense_bits', 'INT4')} dense), "
+                   f"KV {self.cfg['kv_cache_dtype']}, {self.cfg['indexer_kv_dtype']} indexer, MoE {self.cfg['moe_backend']}, "
+                   "TP4 EP4, PLE host offload"))
         self.server = self.spawn(argv, log, self.env)
         while time.time() < load_deadline:
             self.capture_children()

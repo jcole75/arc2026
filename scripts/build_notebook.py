@@ -109,6 +109,10 @@ class Options:
     admission_cooldown: float = 90.0
     followup_gate: bool = False
     validation_time_scale: float = 0.5
+    fnx_kv_cache: str = "auto"            # flashnext-vllm: vLLM --kv-cache-dtype (auto = bf16 KV, the accurate choice 10-21)
+    fnx_moe_backend: str = "humming"      # flashnext-vllm: --moe-backend (humming ~2x Marlin on W4A16 experts)
+    fnx_dense_bits: str = "INT8"          # flashnext-vllm: dense requant of the overlay (label only; INT4 dense is accuracy-broken)
+    fnx_overlay_dataset: str | None = None  # flashnext-vllm: overlay dataset (default jcole75/arc2fnx-k384jack-overlay)
 
     def validate(self) -> None:
         if self.llm not in {"27b", "flashnext-sglang", "flashnext-vllm", "fp8-lora"}:
@@ -136,6 +140,8 @@ class Options:
                                  "--sglang-batched-tokens, --kv-dtype bf16|fp8 (indexer cache) and --direct-max-tokens")
             if self.kv_dtype not in ("bf16", "fp8"):
                 raise ValueError("--kv-dtype for flashnext-vllm is the indexer cache dtype: bf16 or fp8")
+            if self.fnx_kv_cache not in ("auto", "int4_per_token_head") or self.fnx_moe_backend not in ("marlin", "humming"):
+                raise ValueError("--fnx-kv-cache auto|int4_per_token_head, --fnx-moe-backend marlin|humming")
         if not self.validation_eval120 and self.validation_time_scale != 0.5:
             raise ValueError("--validation-time-scale requires --validation-eval120")
         if self.admission_kv_high is not None and not (0.5 <= self.admission_kv_high < 1.0
@@ -717,6 +723,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llm-streams", type=int, default=4, help="Flash-Next client/admission/state slots")
     parser.add_argument("--max-context", type=int, default=139264, help="Flash-Next context; must fit 102400 plus prompt")
     parser.add_argument("--sglang-batched-tokens", type=int, default=2048, help="Flash-Next prefill chunk/token cap")
+    parser.add_argument("--fnx-kv-cache", default="auto", choices=["auto", "int4_per_token_head"], help="flashnext-vllm KV cache dtype")
+    parser.add_argument("--fnx-moe-backend", default="humming", choices=["marlin", "humming"], help="flashnext-vllm MoE kernels")
+    parser.add_argument("--fnx-dense-bits", default="INT8", choices=["INT8", "BF16", "INT4"], help="flashnext-vllm overlay dense precision (label; must match the overlay dataset)")
+    parser.add_argument("--fnx-overlay-dataset", default=None, help="flashnext-vllm overlay dataset (default jcole75/arc2fnx-k384jack-overlay)")
     parser.add_argument("--kv-dtype", default="fp8_e4m3", choices=["fp8_e4m3", "bf16", "fp8"],
                         help="SGLang KV dtype (fp8_e4m3|bf16); for --llm flashnext-vllm the indexer cache dtype (bf16|fp8)")
     parser.add_argument("--prune-mask", help="replacement mask JSON, embedded verbatim")
