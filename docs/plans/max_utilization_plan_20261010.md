@@ -1030,7 +1030,7 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
 - 23:55 CT — `jcole75/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021` v1 visible run COMPLETE (visible-skip:
   placeholder for 240 tasks, later cells skipped; a few minutes of quota). Ready to submit for 10-21 on Jack's word.
 
-### 2026-10-21 01:05 CT — **Son's INT4 Flash-Next stack is fast but accuracy-broken on ARC** (fnxacc-001, box, $7)
+### 2026-10-21 00:35 CT — **Son's INT4 Flash-Next stack is fast but accuracy-broken on ARC** (fnxacc-001, box, $7)
 - keep-384 (Jack's mask), DP2×TP2+EP4, INT4 dense/QSA/HC-up, INT4 KV, BF16 indexer, bf16 Mamba state cache, 30 lanes,
   our client at xhigh / 65k cap on eval120 smallest-first: 538 tok/s sustained (Son's number holds), but after 72 min
   **27 of 30 finished requests ended at the 65k cap, 1 parsed, 0 solved**. Traces are coherent but telegraphic and
