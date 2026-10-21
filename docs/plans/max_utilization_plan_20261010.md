@@ -1142,3 +1142,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   grid). Self-reflection does not repair near misses; the next harness arm is a client-side program-verified repair
   turn (execute a model-written transform on the train pairs, feed back the mismatch). Write-up:
   docs/experiments/selfcheck_followup_ab_20261021.md. Entries keep --second-guess (gated).
+- 16:54 CT — **60s-band recipe validation (user: "let's do it"):** soft commit nudge = vLLM thinking_token_budget 61,440
+  with the 65,536 cap (80% nudge at 49,152; hard </think> only at 61,440 — the 10-05 test cut hard at 49k and lost),
+  one pass, no follow-up. (1) 27B on the GH200: queue/q58g8_recipe_nudge_eval120.sh, 100-min window, control = today's
+  CTRL arm first answers (38/104, 35 length, 4.82M tokens); asked the moeprune session to pause its RL at the next
+  checkpoint, else it runs ~21:50 CT. (2) Flash-Next INT8/bf16KV/humming on an RTX: fnxacc-019 (FNX_ACC_THINK_BUDGET
+  61440) vs fnxacc-015 (17/30, 9 length). Decision rule: ≥15% more solves per token or more solves on reached outputs
+  → the nudge goes into that model's entry. Also queued: fnxacc-018 = the C26 v2 config on 4x L4 TP4 (12 lanes) for
+  tok/s + lane fit; fnxov-002 building the INT8 overlay + humming caches; venv v2 (humming-kernels[cu13]) complete.
