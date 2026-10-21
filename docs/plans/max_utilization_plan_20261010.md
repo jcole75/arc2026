@@ -1106,3 +1106,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   ≈ $45; fnxacc-001..005 $30, fnxw3 $14). Son is adding an on-demand RTX PRO 6000 kind to arc2-jobs (budget $200);
   the accuracy arms (INT8 dense ± KV, BF16 dense control) go there with FNX_ACC_TP=1 as soon as it is live (API poll
   armed). The humming int3 test needs sm89 → re-run on L4 when Spot calms or if Son adds on-demand L4.
+- 12:47 CT — user: vLLM blog 2026-10-21 "Humming" (Ant Group + vLLM): general quantized-GEMM kernel library, dense +
+  MoE, SM75+, INT1..INT4/FP4..FP8, ships with vLLM ≥ 0.29 (`--moe-backend humming`, `--linear-backend humming`,
+  `--quantization humming` for GPTQ INT3); vs Marlin ~2× W4A16 MoE at medium/large batch (H20/H200), e2e +14–43%
+  throughput on DeepSeek-V4.1-Flash. No accuracy claims. For us: the same kernels that gave 384 vs 177 tok/s on SGLang
+  (fnxw3-004) are available on Son's vLLM path (the one with the 192-s Kaggle load) → arms added to fnx_acc:
+  bf16dense_bf16kv_hum, int8dense_bf16kv_hum, int8dense_int4kv_hum. If BF16/INT8 dense + humming MoE reaches
+  ~350–400 tok/s with GH200-level solves, C26 changes two flags. First on the RTX (accuracy), then L4 for speed.

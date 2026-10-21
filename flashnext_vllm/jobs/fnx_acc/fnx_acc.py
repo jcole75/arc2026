@@ -38,7 +38,12 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         "pruned_bf16dense_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "PRUNED"),
         # INT8 dense (Son: top-20 KL 0.0056 vs BF16, -13.6% speed): the middle ground if INT4 dense is the culprit
         "int8dense_int4kv": ("int4_per_token_head", [], "QUANT8"),
-        "int8dense_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8")}
+        "int8dense_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8"),
+        # vLLM blog 10-21: Humming kernels ship with vLLM >= 0.29 (--moe-backend humming / --linear-backend humming);
+        # on SGLang humming int3 experts ran 384 tok/s vs Marlin int4 177 (fnxw3-004). Same accuracy question, faster MoE.
+        "bf16dense_bf16kv_hum": ("auto", ["--mamba-ssm-cache-dtype", "float32", "--moe-backend", "humming"], "PRUNED"),
+        "int8dense_bf16kv_hum": ("auto", ["--mamba-ssm-cache-dtype", "float32", "--moe-backend", "humming"], "QUANT8"),
+        "int8dense_int4kv_hum": ("int4_per_token_head", ["--moe-backend", "humming"], "QUANT8")}
 ARM_ORDER = [a for a in os.environ.get("FNX_ACC_ARMS", "ssm32,ssm32_bf16kv").split(",") if a]
 WINDOW = int(os.environ.get("FNX_ACC_WINDOW", "2700"))
 TARGETS = fb.JOB / "targets30.json"
@@ -93,6 +98,10 @@ def run_arm(arm):
     sizes = sorted({1, 2, 4, 8, 12, per - 2, per - 1, per, per + 1, per + 2})
     argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, d.DP2_BATCH if dp > 1 else 8192, d.LANES_UTIL, sizes, kv,
                               extra_args=extra + arm_extra, dp=dp)
+    argv = [str(x) for x in argv]
+    if "--moe-backend" in arm_extra:  # the arm's backend replaces fnx_server_argv's hardcoded marlin
+        i = argv.index("--moe-backend")
+        del argv[i:i + 2]
     if tp == 1:  # fnx_server_argv hardcodes TP4 for dp=1; one GPU serves the whole model (no expert parallelism)
         argv = [str(x) for x in argv]
         argv[argv.index("--tensor-parallel-size") + 1] = "1"
