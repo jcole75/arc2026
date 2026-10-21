@@ -1200,3 +1200,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   load 364 s + engine init 239 s), smoke OK, overlay + 92.6 MB cache pack produced. Downloading → dataset
   `jcole75/arc2fnx-k384jack-int8-overlay` → C26 v2 Marlin build (dry-built as ...int8mar-v030-20261022). Humming fit
   arms fnxacc-022 (1024 batched) / -023 (2048) and the Marlin speed control fnxacc-021 decide the backend.
+- 18:55 CT — harness line, pointer before designing the next arm: direct-then-program was already measured on 10-13
+  (C16 V2, dev40, 26 returned): direct 14 correct, train-verified programs 11/19 right (58%), program as slot-2 +1,
+  union 15; and the hidden-pair check gave the only strong precision signal (9/11 = 82% when a program also passes a
+  held-out train pair vs 2/8 otherwise). So the next harness arm is not "ask for a program after the answer" again;
+  it is **hidden-pair-verified program → decide which outputs get a second attempt** (precision gate), measured at
+  Kaggle's ~1 attempt per reached output. Program-first framing stays off (50% test precision, shorter reasoning).
