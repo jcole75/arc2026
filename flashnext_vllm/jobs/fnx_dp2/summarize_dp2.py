@@ -12,7 +12,7 @@ host memory), worker / engine failures in the server logs, and the gate:
 When TP4 is faster per lane at equal lanes, it also gives the crossover: the DP2 lane count (at 59k) whose
 aggregate tok/s equals TP4's at its fit, from DP2's fit step time and its equal-lane slope.
 
-Usage: summarize_dp2.py DOWNLOAD_DIR [DOWNLOAD_DIR ...] [--json]   (as written by the box-job client's `download`; several
+Usage: summarize_dp2.py DOWNLOAD_DIR [DOWNLOAD_DIR ...] [--json]   (as written by `arc3jobs.py download`; several
 dirs merge a TP4 box with a DP2-only box, the latest summary of each phase wins)
 """
 import json

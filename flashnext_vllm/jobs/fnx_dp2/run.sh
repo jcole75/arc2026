@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Entry for a 4x L4 box job (Kaggle GPU image). Logs go to /kaggle/working/run.log via the box runner.
+# Entry for the arc3-jobs box (Kaggle GPU image, 4x L4). Logs go to /kaggle/working/run.log via the box runner.
 set -uo pipefail
 echo "fnx_dp2 start $(date -u +%FT%TZ) host=$(hostname)"
 nvidia-smi -L || true

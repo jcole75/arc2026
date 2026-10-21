@@ -9,8 +9,12 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_LOAD_DIAG=1             log resolved quant methods of dense layers; name the layer on a load mismatch
   ARC2_FNX_EMBED_HOST=1            input embedding (embed_tokens) in pinned host memory, read via UVA; frees it for KV
   ARC2_FNX_PREEMPT_LOG=<file>      one JSON line per V1 scheduler preemption (tokens recomputed, KV usage)
+  ARC2_FNX_FORCE_CAR=1             vLLM custom all-reduce on 4 PCIe GPUs (reports them fully connected; P2P test still runs)
+  ARC2_FNX_MOE_BM_MIN=<n>          minimum Marlin MoE row block (16/32/48/64) instead of 8 at decode
+  ARC2_FNX_UNQUANT_MOE=<backend>   backend for unquantized MoE (the BF16 MTP drafter) under --moe-backend marlin
   ARC2_FNX_DPTP_MOE=dp|sp          DP x TP>1 + expert parallel for Qwen4Exp (dp: sequence-parallel MoE off)
-  ARC2_FNX_OOM_MARGIN=<dir>        per-rank headroom at the QSA indexer prefill allocation (observation only)
+  ARC2_FNX_OWNER_CHECK=<file>      after every schedule(), each live KV block ID has one owner (request, group)
+  ARC2_FNX_LAYER_DUMP=<dir>        per-step row fingerprints at every layer site (GDN / indexer / QSA / MoE / state)
 """
 import logging
 import os
@@ -58,11 +62,27 @@ def register() -> None:
         from .preempt_log import install as install_preempt_log
 
         install_preempt_log(os.environ["ARC2_FNX_PREEMPT_LOG"])
+    if os.environ.get("ARC2_FNX_FORCE_CAR") == "1":
+        from .force_car import install as install_car
+
+        install_car()
+    if os.environ.get("ARC2_FNX_MOE_BM_MIN"):
+        from .moe_block import install as install_moe_block
+
+        install_moe_block()
+    if os.environ.get("ARC2_FNX_UNQUANT_MOE"):
+        from .unquant_moe import install as install_unquant_moe
+
+        install_unquant_moe(os.environ["ARC2_FNX_UNQUANT_MOE"])
     if os.environ.get("ARC2_FNX_DPTP_MOE"):
         from .dp_tp_moe import install as install_dptp
 
         install_dptp(os.environ["ARC2_FNX_DPTP_MOE"])
-    if os.environ.get("ARC2_FNX_OOM_MARGIN"):
-        from .oom_margin import install as install_oom_margin
+    if os.environ.get("ARC2_FNX_OWNER_CHECK"):
+        from .owner_check import install as install_owner_check
 
-        install_oom_margin(os.environ["ARC2_FNX_OOM_MARGIN"])
+        install_owner_check(os.environ["ARC2_FNX_OWNER_CHECK"])
+    if os.environ.get("ARC2_FNX_LAYER_DUMP"):
+        from .layer_dump import install as install_layer_dump
+
+        install_layer_dump(os.environ["ARC2_FNX_LAYER_DUMP"])

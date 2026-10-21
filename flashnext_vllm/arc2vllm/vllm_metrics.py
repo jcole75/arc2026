@@ -14,7 +14,11 @@ KEEP = ("vllm:generation_tokens_total", "vllm:prompt_tokens_total", "vllm:num_re
         "vllm:spec_decode_num_drafts_total", "vllm:spec_decode_num_draft_tokens_total",
         "vllm:spec_decode_num_accepted_tokens_total", "vllm:external_prefix_cache_queries_total",
         "vllm:external_prefix_cache_hits_total")
+# accepted drafts per draft position (a counter labelled position="0".."k-1"), kept per position as "<name>|<pos>"
+PER_POS = ("vllm:spec_decode_num_accepted_tokens_per_pos_total", "vllm:spec_decode_num_accepted_tokens_per_pos")
+PER_POS_KEY = "vllm:spec_decode_num_accepted_tokens_per_pos"
 LINE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+([-+0-9.eEinfNa]+)$")
+POSITION = re.compile(r'position="(\d+)"')
 
 
 def scrape(base_url: str, timeout: float = 5.0) -> dict:
@@ -25,7 +29,23 @@ def scrape(base_url: str, timeout: float = 5.0) -> dict:
         m = LINE.match(line)
         if m and m.group(1) in KEEP:
             out[m.group(1)] = out.get(m.group(1), 0.0) + float(m.group(3))
+        elif m and m.group(1) in PER_POS:
+            pos = POSITION.search(m.group(2) or "")
+            if pos:
+                key = f"{PER_POS_KEY}|{pos.group(1)}"
+                out[key] = out.get(key, 0.0) + float(m.group(3))
     return out
+
+
+def per_position(a: dict, b: dict) -> list[float] | None:
+    """Cumulative acceptance per draft position between two samples: accepted at position i / drafts (vLLM counts
+    position i only when positions 0..i were all accepted)."""
+    drafts = b.get("vllm:spec_decode_num_drafts_total", 0.0) - a.get("vllm:spec_decode_num_drafts_total", 0.0)
+    pos = sorted(int(k.split("|")[1]) for k in b if k.startswith(PER_POS_KEY + "|"))
+    if drafts <= 0 or not pos:
+        return None
+    return [round((b.get(f"{PER_POS_KEY}|{i}", 0.0) - a.get(f"{PER_POS_KEY}|{i}", 0.0)) / drafts, 4)
+            for i in range(pos[-1] + 1)]
 
 
 class Sampler(threading.Thread):
@@ -84,4 +104,8 @@ def window(samples: list[dict], t0: float, t1: float) -> dict:
         dt_tok = d("vllm:spec_decode_num_draft_tokens_total")
         if dt_tok:
             res["spec_accept_rate"] = round(acc / dt_tok, 3)
+        res["spec_drafts"] = int(drafts)
+        pp = per_position(a, b)
+        if pp:
+            res["spec_accept_per_pos"] = pp  # cumulative: [c1, c2, ...]
     return res

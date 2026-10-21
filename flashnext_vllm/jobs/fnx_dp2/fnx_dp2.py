@@ -35,6 +35,9 @@ Phases (results under /kaggle/working/<phase>/; done phases are skipped on resum
                  preemptions); then keep-340 uneven (keep340_tau.json) at its fit (FNX_DP2_VERIFY_340=0 skips it;
                  FNX_DP2_VERIFY_384=0 skips keep-384; FNX_DP2_POOL_HINT_340 = its measured pool, for exact graphs).
                  FNX_DP2_DIAG=1: preemption log + indexer headroom probe (oom_margin) per server.
+                 FNX_DP2_PLAN=int3: keep-340 tau with Son's INT3 expert overlay (requant_experts.py, FNX_DP2_INT3_LAYERS,
+                 default 6-23,40-43; humming serves the 3-bit layers) vs INT4, DP2 dp at the 64k fit, in
+                 FNX_DP2_INT3_ARMS order (int3,int4). Use with FNX_DP2_INDEXER=bf16 (the corruption-safe cache).
 Env: FNX_DP2_KEEP (384), FNX_DP2_MASK (keep<N>_speedonly.json), FNX_DP2_MODES ("sp,dp"), FNX_DP2_REPLAY (1),
      FNX_DP2_TP4_LANES (1 | cal | 0), FNX_DP2_TP4_POOL (tokens), FNX_DP2_TP4_EQ_LANES, FNX_DP2_BATCH (4096),
      FNX_DP2_EQ_LANES ("24,16"), FNX_DP2_EQ_DEPTH (cap, 32000), FNX_DP2_EQ_GEN (4096),
@@ -95,13 +98,20 @@ def graphs(max_lanes: int):
     return [g for g in (1, 2, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64, 72, 80, 96) if g <= max_lanes]
 
 
+def attn_args() -> list:
+    """FP8 indexer cache unless FNX_DP2_INDEXER=bf16. INT4 KV + the FP8 indexer corrupts some requests in mixed-length
+    prefill steps on this stack (Son's batchpair / blocksweep boxes, 20-Oct), so INT4 KV + BF16 indexer is the
+    corruption-safe footing."""
+    return list(ATTN) if os.environ.get("FNX_DP2_INDEXER", "fp8") == "fp8" else []
+
+
 def cfg(label: str):
     """(dp, server env, extra argv) for tp4 | dp2_sp | dp2_dp."""
     if label == "tp4":
-        return 1, dict(BASE_ENV), list(ATTN)
+        return 1, dict(BASE_ENV), attn_args()
     mode = label.split("_", 1)[1]
     engram = ENGRAM[os.environ.get("FNX_DP2_ENGRAM", "replica")]
-    return 2, {**BASE_ENV, "ARC2_FNX_DPTP_MOE": mode}, ATTN + ["--engram-config", json.dumps(engram)]
+    return 2, {**BASE_ENV, "ARC2_FNX_DPTP_MOE": mode}, attn_args() + ["--engram-config", json.dumps(engram)]
 
 
 def modes():
@@ -389,7 +399,7 @@ def fit_sizes(fit: int, dp: int) -> list[int]:
 
 
 def phase_lanes(name: str, label: str, sizes, eq_lanes, fit: bool, util: float = LANES_UTIL, over_admit: int = 0,
-                over_seconds: int = 1200, resize: bool = False) -> dict:
+                over_seconds: int = 1200, resize: bool = False, model: str | None = None) -> dict:
     """One server: the KV pool and host RSS, then the equal-lane levels (eq_lanes at eq_depth(), 4k generations)
     and, if fit, the resident fit at 59k + 8k, run until every request finished (so the end-of-level preemptions,
     when the KV fills, are exercised). over_admit > 0 then runs fit + over_admit lanes at 59k + 8k for at most
@@ -402,7 +412,8 @@ def phase_lanes(name: str, label: str, sizes, eq_lanes, fit: bool, util: float =
     max_lanes = int(os.environ.get("FNX_LANES_MAX", "64"))
     eq = eq_depth()
     # fnx_server_argv caps box-total sizes at the per-engine share; ours are per engine already
-    argv = fb.fnx_server_argv(fb.MODELS / QUANT, PORT, max_lanes, batch_of(label), util, sorted(set(sizes)), KV,
+    model = model or QUANT
+    argv = fb.fnx_server_argv(fb.MODELS / model, PORT, max_lanes, batch_of(label), util, sorted(set(sizes)), KV,
                               extra_args=extra, dp=dp)
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **EXTRA_ENV}
     if os.environ.get("FNX_DP2_DIAG") == "1":
@@ -411,7 +422,8 @@ def phase_lanes(name: str, label: str, sizes, eq_lanes, fit: bool, util: float =
     ready = fb.start_server(argv, d / "server.log", env_extra=server_env, port=PORT)
     summary = {"label": label, "dp": dp, "server_ready_seconds": ready, "argv": " ".join(map(str, argv[1:])),
                "util": util, "batch": batch_of(label), "eq_depth": eq, "graph_sizes": sorted(set(sizes)),
-               "model": QUANT, "extra_env": {k: v for k, v in server_env.items() if k.startswith(("VLLM_", "ARC2_"))}}
+               "model": model, "indexer": "fp8" if attn_args() else "bf16",
+               "extra_env": {k: v for k, v in server_env.items() if k.startswith(("VLLM_", "ARC2_", "HUMMING_"))}}
     summary.update(fb.server_facts(d / "server.log", d / "server_facts.txt"))
     fb.facts(d, "after_load")
     summary["host_after_load"] = host_facts(d, "after_load")
@@ -594,6 +606,98 @@ def verify_keep(name: str, keep: int, mask: str, uneven: bool, pool_hint, over_a
     fb.mark(name, ok=True)
 
 
+# ---------------------------------------------------------------- INT3 expert overlay (FNX_DP2_PLAN=int3)
+GIB = 2**30
+
+
+def free_hybrid() -> None:
+    """Copied from jobs/fnx_int3/fnx_int3.py (Son's): the pruned dirs no longer need the hybrid's expert shards, so
+    delete every hybrid .safetensors no other model dir links to (the INT3 overlay writes ~20 GB)."""
+    linked = set()
+    for d in fb.MODELS.iterdir():
+        if d.is_dir() and d.name != "hybrid":
+            linked.update(f.resolve() for f in d.iterdir() if f.is_symlink())
+    freed = 0
+    for f in sorted((fb.MODELS / "hybrid").glob("*.safetensors")):
+        if f.resolve() not in linked:
+            freed += f.stat().st_size
+            f.unlink()
+    fb.event("free_hybrid", freed_gb=round(freed / 1e9, 1), free_gb=round(shutil.disk_usage(fb.TMP).free / 1e9, 1))
+
+
+def int3_overlay(src: str, layers: str) -> tuple[str | None, dict]:
+    """arc2vllm/requant_experts.py (Son's) on the box GPU: `layers`' routed experts INT4 -> INT3 g128 with
+    MSE-clipped scales. Stock vLLM 0.30 then serves those MoE layers through humming, the rest through Marlin."""
+    out = f"{src}_e3"
+    d = fb.OUT / "prep"
+    d.mkdir(parents=True, exist_ok=True)
+    rec = fb.MODELS / out / "REQUANT_EXPERTS_RECEIPT.json"
+    if not rec.exists():
+        shutil.rmtree(fb.MODELS / out, ignore_errors=True)
+        t = time.time()
+        rc = fb.run([fb.PY, fb.JOB / "requant_experts.py", fb.MODELS / src, fb.MODELS / out, "--layers", layers,
+                     "--clip", "--device", "cuda"], log=d / f"requant_experts_{out}.log", check=False, timeout=5400)
+        fb.event("requant_experts", out=out, layers=layers, rc=rc, seconds=round(time.time() - t))
+    if not rec.exists():
+        return None, {}
+    shutil.copy2(rec, d / f"REQUANT_EXPERTS_RECEIPT_{out}.json")
+    r = json.loads(rec.read_text())
+    keep = {k: r.get(k) for k in ("layers", "saved_gb", "rel_err_vs_int4_median", "rel_err_vs_int4_max", "seconds")}
+    fb.event("int3_receipt", **keep, free_gb=round(shutil.disk_usage(fb.TMP).free / 1e9, 1))
+    return out, r
+
+
+def dp2_fit_arm(name: str, model: str, pool_hint: int, band=(-3, -2, -1, 0, 1, 2, 3)) -> dict:
+    """DP2 dp at the 64k fit for `model`, graphs sized from pool_hint; one reboot with exact sizes on a miss."""
+    max_lanes = int(os.environ.get("FNX_LANES_MAX", "64"))
+    per = -(-fit_of(pool_hint, max_lanes) // 2)
+    fb.event("predicted_fit", name=name, pool=pool_hint, fit=fit_of(pool_hint, max_lanes), per_engine=per)
+    sizes = SMALL_GRAPHS + sorted({max(1, per + k) for k in band})
+    s = phase_lanes(name, "dp2_dp", sizes, [], fit=True, resize=True, model=model)
+    if s.get("resize"):
+        exact = SMALL_GRAPHS + sorted(set(s["resize"]) | {max(1, x + k) for x in s["resize"] for k in (-1, 1)})
+        s = phase_lanes(name + "_r", "dp2_dp", exact, [], fit=True, model=model)
+    fb.mark(name, ok=fit_ok(s))
+    return s
+
+
+def int3_plan(plan: list) -> None:
+    """keep-340 tau (uneven), INT4 dense + K4V4 KV + BF16 indexer, DP2 dp: the INT3 overlay arm and the INT4 arm on
+    one box. Graphs: INT4 from FNX_DP2_POOL_HINT_I4 (keep-340 tau dp measured 2,874,726 with the FP8 indexer; a
+    BF16-indexer KV block is 6.11 vs 5.51 MB, so ~2.59M), INT3 = that x (KV GiB + the overlay's saved bytes per GPU)
+    / KV GiB."""
+    EXTRA_ENV.update(VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=os.environ.get("FNX_DP2_INDEXER_MB", "128"),
+                     ARC2_FNX_PER_LAYER_EXPERTS="1", HUMMING_CACHE_DIR=str(fb.TMP / "cache/humming"))
+    layers = os.environ.get("FNX_DP2_INT3_LAYERS", "6-23,40-43")
+    hint_i4 = int(os.environ.get("FNX_DP2_POOL_HINT_I4", str(int(2874726 * 5.51 / 6.11))))
+    kv_i4 = float(os.environ.get("FNX_DP2_KV_GIB_I4", "5.57"))  # per GPU, keep-340 tau dp (KV bytes do not depend
+    # on the indexer dtype; the tokens they hold do)
+
+    def prep():
+        if KEEP != 340 or MASK != "keep340_tau.json":
+            set_keep(340, "keep340_tau.json", True)
+        if not (fb.done(prep_marker()) and (fb.MODELS / QUANT / "REQUANT_RECEIPT.json").exists()):
+            phase_prep()
+        free_hybrid()
+        out, rec = int3_overlay(QUANT, layers)
+        fb.mark("int3_prep", ok=bool(out), model=out, saved_gb=rec.get("saved_gb"))
+
+    def int3_hint() -> int:
+        try:
+            saved = float(json.loads((fb.OUT / "phases" / "int3_prep.done").read_text()).get("saved_gb") or 4.9)
+        except (OSError, ValueError):
+            saved = 4.9
+        return int(hint_i4 * (kv_i4 + saved * 1e9 / 4 / GIB) / kv_i4)
+
+    plan.append(("int3_prep_step", prep, 1500))  # always runs: a resumed VM has an empty /tmp (receipts gate the work)
+    arms = [a for a in os.environ.get("FNX_DP2_INT3_ARMS", "int3,int4").split(",") if a]
+    for arm in arms:
+        if arm == "int3":
+            plan.append(("v_i3_dp2_int3", lambda: dp2_fit_arm("v_i3_dp2_int3", f"{QUANT}_e3", int3_hint()), 3300))
+        elif arm == "int4":
+            plan.append(("v_i3_dp2_int4", lambda: dp2_fit_arm("v_i3_dp2_int4", QUANT, hint_i4), 2700))
+
+
 def eq_tok(name: str, streams: int):
     try:
         lv = json.loads((fb.OUT / name / "summary.json").read_text()).get("levels") or {}
@@ -615,7 +719,7 @@ def main():
                 fn()
                 fb.event("phase_end", phase=name)
         phase_entry()
-        if os.environ.get("FNX_DP2_PLAN") != "verify" and not (
+        if os.environ.get("FNX_DP2_PLAN") not in ("verify", "int3") and not (
                 fb.done(prep_marker()) and (fb.MODELS / QUANT / "REQUANT_RECEIPT.json").exists()):
             phase_prep()  # the verify plan preps each model itself
         plan = []
@@ -625,7 +729,10 @@ def main():
                      for m in modes()]
         ms = modes()
         tp4 = os.environ.get("FNX_DP2_TP4_LANES", "1")  # 1: fit + equal lanes | cal: 24 lanes only | 0: none
-        if os.environ.get("FNX_DP2_PLAN") == "verify":  # the re-prefill OOM fix, then keep-340 uneven at its fit
+        if os.environ.get("FNX_DP2_PLAN") == "int3":  # keep-340 tau, INT3 expert overlay vs INT4, BF16 indexer
+            int3_plan(plan)
+            tp4 = "0"
+        elif os.environ.get("FNX_DP2_PLAN") == "verify":  # the re-prefill OOM fix, then keep-340 uneven at its fit
             EXTRA_ENV["VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"] = os.environ.get("FNX_DP2_INDEXER_MB", "128")
             if os.environ.get("FNX_DP2_VERIFY_384", "1") == "1":
                 plan.append(("v_k384_dp", lambda: verify_keep("v_k384_dp", 384, "keep384_speedonly.json", False,
@@ -650,7 +757,7 @@ def main():
             plan.append(("lanes_tp4cal", lambda: lanes_tp4([max(EQ_LANES)], False), 1200))
         gate = os.environ.get("FNX_DP2_GATE", "1") == "1"
         for name, fn, need in plan:
-            if fb.done(name) and not name.endswith(("_fit", "_fitstep")):  # fit steps resume their own sub-phases
+            if fb.done(name) and not name.endswith(("_fit", "_fitstep", "_step")):  # these resume their own sub-phases
                 fb.event("skip_done", phase=name)
                 continue
             if name.startswith("lanes_dp2_") and name.split("_")[2] in modes() and gate:

@@ -9,9 +9,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# public ARC-AGI-2 JSON: the repo's own data/ when this runs from arc2026/flashnext_vllm, else Son's clone of it
-ARC_DATA = next((p for p in (ROOT.parent / "data", Path(r"D:\codex-work\arc2026\data"))
-                 if (p / "arc-agi-2_training_challenges.json").exists()), ROOT.parent / "data")
+ARC_DATA = Path(r"D:\codex-work\arc2026\data")  # public ARC-AGI-2 JSON, as shipped in Jack's repo
 FILES = {
     "fnx_dp2.py": ROOT / "jobs/fnx_dp2/fnx_dp2.py",
     "dptp_selfcheck.py": ROOT / "jobs/fnx_dp2/dptp_selfcheck.py",
@@ -22,6 +20,7 @@ FILES = {
     "profile_families.py": ROOT / "arc2vllm/profile_families.py",
     "prune_experts.py": ROOT / "arc2vllm/prune_experts.py",
     "requant_dense.py": ROOT / "arc2vllm/requant_dense.py",
+    "requant_experts.py": ROOT / "arc2vllm/requant_experts.py",  # Son's INT4 -> INT3 expert overlay (FNX_DP2_PLAN=int3)
     "safetensors_raw.py": ROOT / "arc2vllm/safetensors_raw.py",
     "keep384_speedonly.json": ROOT / "masks/keep384_speedonly.json",
     "keep340_tau.json": ROOT / "masks/cap/keep340_tau.json",  # uneven per-layer keep-340 (ARC-2 capture, equal-tau)

@@ -20,8 +20,10 @@ prefill steps. Until it's fixed, serve INT4 KV with the BF16 indexer cache.
 Results, recipe and caveats:
 [docs/experiments/flash_next_dp2_tp2_20261020.md](../docs/experiments/flash_next_dp2_tp2_20261020.md).
 
-This directory is a snapshot of Son's vLLM Flash-Next tree, taken at the commit of the measured run. The paths
-mirror that tree, so the scripts run from here unchanged:
+This directory is a snapshot of Son's vLLM Flash-Next tree, re-synced on 21 Oct to `fnx` 75148ab; the earlier
+measured runs used older commits of the same tree. Expert skipping and the ARC-3 transfer notes are left out. The
+paths mirror that tree, so the scripts run from here unchanged. Start with
+[../FLASHNEXT-START-HERE.md](../FLASHNEXT-START-HERE.md).
 
 | Path | What |
 |---|---|
@@ -32,10 +34,16 @@ mirror that tree, so the scripts run from here unchanged:
 | `masks/keep384_jack.json` | Your prune25 mask, in the pruner's `arc2-keep-v1` format |
 | `jobs/fnx_dp2/`, `fnx/plugins/arc2_fnx_plugins/dp_tp_moe.py` | DP2 x TP2 + EP4 serving (the plugin, the box job, the summary tool) |
 | `masks/cap/keep340_tau.json`, `masks/keep384_speedonly.json` | The keep-340 uneven mask and the speed-only 384 mask the DP2 numbers used |
+| `arc2vllm/requant_experts.py`, `jobs/fnx_int3/` | INT3 (g128) expert overlay for stock vLLM 0.30 (humming serves 3-bit layers, no plugin) and its int4-vs-int3 box job |
+| `jobs/fnx_speed/` | Per-knob speed lab at the 64k cap (MTP sweep arms, DP2 arms) |
+| `jobs/fnx_quality/` | Teacher-forced KL, batch-invariance and corruption-probe modes; `probe_report.py`, `kl_report.py` |
+| `fnx/plugins/arc2_fnx_plugins/{owner_check,layer_dump}.py` | Debug plugins used to hunt the INT4-KV x FP8-indexer corruption (env-gated, off by default) |
 
 The serving config is "full":
 - INT4 GDN / QSA / HC-up (`requant_dense --clip`);
-- `--kv-cache-dtype int4_per_token_head` and `--attention-config '{"indexer_kv_dtype":"fp8"}'`;
+- `--kv-cache-dtype int4_per_token_head` and `--attention-config '{"indexer_kv_dtype":"fp8"}'`. For real serving
+  (many requests at once), drop the attention-config to get the BF16 indexer: INT4 KV + FP8 indexer corrupts some
+  concurrent requests (see ../FLASHNEXT-START-HERE.md);
 - `ARC2_FNX_QSA_FP8KV=1` and `ARC2_FNX_QUANT_HC=1`;
 - TP4 + EP4, Marlin MoE, host-pinned FP8 PLE, util 0.96, CUDA graphs 1-64.
 

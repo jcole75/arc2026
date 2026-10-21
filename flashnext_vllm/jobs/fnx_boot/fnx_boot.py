@@ -44,6 +44,10 @@ HYBRID_REV = "c6af9fee7ad2cb8ef44b534a99b8c1b81fb0f6da"
 HYBRID_FILES = ["model-*.safetensors", "model.safetensors.index.json", "config.json", "generation_config.json",
                 "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "preprocessor_config.json",
                 "video_preprocessor_config.json", "hybrid_sources.json", "SHA256SUMS"]
+if os.environ.get("FNX_DL_MTP") == "1":  # the repo's own MTP drafter (INT4-g32 routed experts, BF16 dense; 4.1 GB)
+    HYBRID_FILES = HYBRID_FILES + ["runtime/mtp-int4-g32/*"]
+MTP_DRAFT = "runtime/mtp-int4-g32"
+SPEC_MULT = 1  # set by callers that run speculative decoding (1 + draft tokens per lane per step)
 DEPTH, GEN = 59000, 8192
 G104 = [1, 2, 4, 8, 12, 16, 20, 24, 28, 32]
 sys.path.insert(0, str(JOB))
@@ -59,6 +63,9 @@ ENV_BASE = dict(os.environ, HF_HOME=str(TMP / "hf"), VLLM_CACHE_ROOT=str(TMP / "
                 # directory holds every compile cache a boot needs (fnx_bootlab packs it for a 5-minute Kaggle load)
                 FLASHINFER_WORKSPACE_BASE=str(TMP / "cache/flashinfer"), CUDA_CACHE_PATH=str(TMP / "cache/nv"),
                 HF_HUB_DISABLE_TELEMETRY="1", PYTHONUNBUFFERED="1")
+# Serving default (TP4 and DP2 x TP2): bound the QSA indexer's prefill logits. Without it a preempted 64k lane's
+# re-prefill OOMs (DP2 x TP2, and the stock-vLLM preemption arm on TP4); decode steps never reach the cap.
+ENV_BASE.setdefault("VLLM_SPARSE_INDEXER_MAX_LOGITS_MB", "128")
 
 
 def event(kind, /, **kw):
@@ -483,15 +490,52 @@ def fp8_kernel_check(d: Path):
 
 
 # ---------------------------------------------------------------- Flash-Next
+# chat workload: earlier training-task conversations (saved client traces) as history, then a new training task
+HISTORY = JOB / "history_traces.json.gz"
+CHAT_EXTRA = json.loads(os.environ.get("FNX_CHAT_EXTRA") or "{}") or None  # merged over depth_load.CHAT_DEFAULTS
+
+
+def level_key(streams: int, workload: str, depth: int) -> str:
+    """Result key of a level: s<streams> for the harness prompts at DEPTH (as before), else with workload + depth."""
+    return f"s{streams}" if (workload, depth) == ("harness", DEPTH) else f"s{streams}_{workload}{depth // 1000}k"
+
+
+def level_prompts(name: str, d: Path, pruned: Path, n: int, workload: str, depth: int):
+    """Prompts for one level, built in the venv (the real tokenizer and chat template): harness strings, or chat
+    message lists. None if they could not be built (e.g. the chat workload without a history file)."""
+    path = TMP / (f"{name}_prompts.json" if (workload, depth) == ("harness", DEPTH) else
+                  f"{name}_{workload}{depth}_prompts.json")
+    if not path.exists():
+        if workload == "harness":
+            call = "depth_load.build_prompts(pathlib.Path(%r), pathlib.Path(%r), %d, %d)" % (
+                str(JOB / "arc-agi-2_training_challenges.json"), str(pruned), n, depth)
+        elif workload == "chat":
+            if depth and not HISTORY.exists():
+                event("prompts_error", name=name, workload=workload, error=f"no {HISTORY.name} in the bundle")
+                return None
+            call = "depth_load.build_chat_prompts(pathlib.Path(%r), pathlib.Path(%r), %d, %d, pathlib.Path(%r))" % (
+                str(JOB / "arc-agi-2_training_challenges.json"), str(pruned), n, depth, str(HISTORY))
+        else:
+            raise ValueError(f"unknown workload {workload}")
+        code = ("import json, sys, pathlib\nsys.path.insert(0, %r)\nimport depth_load\np = %s\n"
+                "json.dump(p, open(%r, 'w'))\n") % (str(JOB), call, str(path))
+        run([PY, "-c", code], log=d / "prompts.log", check=False)
+    if not path.exists():
+        event("prompts_error", name=name, workload=workload, depth=depth, tail=tail(d / "prompts.log", 5))
+        return None
+    return json.loads(path.read_text())
+
+
 def fnx_server_argv(model_dir, port, seqs, batch, mem, sizes, kv, extra_args=None, dp=1, max_len=98304,
                     eager=False, max_logprobs=None):
     """vLLM server argv for a Flash-Next checkpoint on 4x L4. seqs and sizes are box totals (per-engine share under
     dp > 1); eager skips CUDA graphs (teacher-forced passes)."""
     per = -(-seqs // dp)  # per-engine share of the box total
-    sizes = sorted({min(x, per) for x in sizes}) if dp > 1 else sizes
+    # graph sizes are tokens per engine: lanes x SPEC_MULT (1 + draft tokens) under speculative decoding
+    sizes = sorted({min(x, per * SPEC_MULT) for x in sizes}) if dp > 1 else sizes
     layout = (["--tensor-parallel-size", 4] if dp == 1 else
               ["--tensor-parallel-size", 4 // dp, "--data-parallel-size", dp])
-    engram = {"cpu_offload": True, **({"dp_shared_memory": True} if dp > 1 else {})}
+    engram = {"cpu_offload": True}  # under dp > 1 every engine pins its own PLE replica (Qwen4Exp has no shared mode)
     argv = [PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model_dir, "--tokenizer", model_dir,
             "--served-model-name", "fnx", "--host", "127.0.0.1", "--port", port, "--dtype", "bfloat16",
             *layout, "--enable-expert-parallel", "--distributed-executor-backend", "mp",
@@ -504,6 +548,24 @@ def fnx_server_argv(model_dir, port, seqs, batch, mem, sizes, kv, extra_args=Non
     if max_logprobs:
         argv += ["--max-logprobs", max_logprobs]
     return argv + list(extra_args or [])
+
+
+def wait_resident(base: str, streams: int, limit: float) -> float:
+    """Seconds until every stream runs with none waiting and no prompt tokens flow for 10 s (the first prefill wave
+    is done, so what follows is decode). Gives up after `limit` seconds."""
+    t, last = time.time(), None
+    while time.time() - t < limit:
+        try:
+            m = vllm_metrics.scrape(base)
+            prompt = m.get("vllm:prompt_tokens_total")
+            if (m.get("vllm:num_requests_waiting", 1) == 0 and m.get("vllm:num_requests_running", 0) >= streams
+                    and last is not None and prompt == last):
+                return round(time.time() - t)
+            last = prompt
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(10)
+    return round(time.time() - t)
 
 
 def phase_fnx(name, mask, levels, max_seqs, batched, util, graphs, profile_iters=0, model=None, kv="bfloat16",
@@ -569,12 +631,11 @@ def phase_fnx(name, mask, levels, max_seqs, batched, util, graphs, profile_iters
         return
     event("kv_pool", name=name, **{k: v[:2] for k, v in summary.items() if k in KV_RE})
     smoke(base, d / "smoke.json")
-    code = ("import json, sys, pathlib\nsys.path.insert(0, %r)\nimport depth_load\n"
-            "p = depth_load.build_prompts(pathlib.Path(%r), pathlib.Path(%r), %d, %d)\n"
-            "json.dump(p, open(%r, 'w'))\n") % (str(JOB), str(JOB / "arc-agi-2_training_challenges.json"), str(pruned),
-                                                 max(48, max_seqs + 16), DEPTH, str(TMP / f"{name}_prompts.json"))
-    run([PY, "-c", code], log=d / "prompts.log", check=False)
-    prompts = json.loads((TMP / f"{name}_prompts.json").read_text())
+    if (pruned / "generation_config.json").exists():  # the default sampling chat requests get (no sampling fields sent)
+        shutil.copy2(pruned / "generation_config.json", d / "generation_config.json")
+    n_prompts = max(48, max_seqs + 16)
+    prompts = level_prompts(name, d, pruned, n_prompts, "harness", DEPTH) if not isinstance(levels, list) or any(
+        len(lv) < 3 or lv[2] == "harness" for lv in levels) else None
     sampler = vllm_metrics.Sampler(base, d / "metrics.jsonl")
     sampler.start()
     gpu_sampler = GpuSampler(d / "gpu.csv")
@@ -600,22 +661,31 @@ def phase_fnx(name, mask, levels, max_seqs, batched, util, graphs, profile_iters
         steps = steps or [fit]
         levels = [(n, dur(n)) for n in steps]
         event("auto_levels", name=name, pool=pool, fit=fit)
-    for streams, seconds in levels:
+    for lv in levels:
+        # (streams, seconds) = the harness prompts at DEPTH; (streams, seconds, workload, depth) picks the workload
+        streams, seconds = lv[0], lv[1]
+        workload, ldepth = (lv[2], lv[3]) if len(lv) > 2 else ("harness", DEPTH)
+        key = level_key(streams, workload, ldepth)
         if left() < seconds + 600:
-            event("skip_level", name=name, streams=streams, left=round(left()))
+            event("skip_level", name=name, streams=streams, workload=workload, depth=ldepth, left=round(left()))
             break
         if SERVER.get("p") is None or SERVER["p"].poll() is not None:  # a dead engine would only log refusals
             event("server_died", name=name, before_level=streams, tail=tail(d / "server.log"))
             break
+        lprompts = prompts if (workload, ldepth) == ("harness", DEPTH) else level_prompts(name, d, pruned, n_prompts,
+                                                                                          workload, ldepth)
+        if not lprompts:
+            event("skip_level", name=name, streams=streams, workload=workload, depth=ldepth, reason="no prompts")
+            continue
         t0 = time.time()
         if not drain(base):
             event("drain_timeout", name=name, streams=streams)
             break
-        stats = depth_load.run_level(base, "fnx", prompts, streams, seconds, GEN, d / f"requests_s{streams}.jsonl",
-                                     once=True)
+        stats = depth_load.run_level(base, "fnx", lprompts, streams, seconds, GEN, d / f"requests_{key}.jsonl",
+                                     once=True, chat_extra=CHAT_EXTRA)
         t1 = time.time()
         # steady window: from the end of the first prefill wave (all streams resident) to the level's end
-        t_pf = prefill_done_time(sampler.samples, t0, int(0.95 * streams * DEPTH))
+        t_pf = prefill_done_time(sampler.samples, t0, int(0.95 * streams * max(ldepth, 2000)))
         # steady decode starts once every stream is resident (keep-104 at 23 lanes: 390 tok/s there, while a
         # window opened at 95% of the prompt tokens averaged 67 because the last lanes were still prefilling)
         t_res = resident_time(sampler.samples, t0, streams)
@@ -623,25 +693,35 @@ def phase_fnx(name, mask, levels, max_seqs, batched, util, graphs, profile_iters
         # one request per stream: the window ends when the first stream finishes (pure all-resident decode)
         t_end = resident_end(sampler.samples, t_res, streams) if t_res else None
         w = vllm_metrics.window(sampler.samples, w0, min(t_end or t1, t1))
-        recs = [json.loads(l) for l in (d / f"requests_s{streams}.jsonl").read_text().splitlines() if l.strip()]
+        recs = [json.loads(l) for l in (d / f"requests_{key}.jsonl").read_text().splitlines() if l.strip()]
         ptoks = [r["prompt_tokens"] for r in recs if r.get("prompt_tokens")]
-        results[f"s{streams}"] = {"window": w, **stats, "level_seconds": round(t1 - t0),
-                                  "prompt_tokens_mean": round(sum(ptoks) / len(ptoks)) if ptoks else None,
-                                  "first_wave_prefill_seconds": round(t_pf - t0) if t_pf else None,
-                                  "all_resident_seconds": round(t_res - t0) if t_res else None,
-                                  "window_start_offset": round(w0 - t0),
-                                  "window_end_offset": round(min(t_end or t1, t1) - t0)}
-        event("fnx_level", name=name, streams=streams, gen_tok_s=w.get("gen_tok_s"), running=w.get("running_mean"),
-              kv=w.get("kv_usage_max"), preempt=w.get("preemptions"), prefill_s=results[f"s{streams}"]["first_wave_prefill_seconds"],
-              resident_s=results[f"s{streams}"]["all_resident_seconds"], window_s=w.get("seconds"))
+        results[key] = {"window": w, **stats, "level_seconds": round(t1 - t0), "workload": workload, "depth": ldepth,
+                        "prompt_tokens_mean": round(sum(ptoks) / len(ptoks)) if ptoks else None,
+                        "first_wave_prefill_seconds": round(t_pf - t0) if t_pf else None,
+                        "all_resident_seconds": round(t_res - t0) if t_res else None,
+                        "window_start_offset": round(w0 - t0),
+                        "window_end_offset": round(min(t_end or t1, t1) - t0),
+                        "finish": {f: sum(1 for r in recs if r.get("finish") == f)
+                                   for f in sorted({r.get("finish") for r in recs if r.get("finish")})}}
+        if w.get("spec_drafts") is not None:
+            # speculative acceptance from residency to the level end: chat lanes stop at their own EOS, so this
+            # window holds more drafts than the all-resident one (acceptance is per draft, not per lane)
+            results[key]["spec_window"] = vllm_metrics.window(sampler.samples, w0, t1)
+        sw = results[key].get("spec_window") or w
+        event("fnx_level", name=name, streams=streams, workload=workload, depth=ldepth, gen_tok_s=w.get("gen_tok_s"),
+              running=w.get("running_mean"), kv=w.get("kv_usage_max"), preempt=w.get("preemptions"),
+              prefill_s=results[key]["first_wave_prefill_seconds"], resident_s=results[key]["all_resident_seconds"],
+              window_s=w.get("seconds"), accept_len=sw.get("spec_accept_len"), accept_pos=sw.get("spec_accept_per_pos"),
+              drafts=sw.get("spec_drafts"))
         time.sleep(20)
     if profile_iters and left() > 900:
         # profile under a steady load at the middle stream count
         streams = levels[len(levels) // 2][0]
+        prompts = prompts or level_prompts(name, d, pruned, n_prompts, "harness", DEPTH)
         th = threading.Thread(target=depth_load.run_level, daemon=True,
                               args=(base, "fnx", prompts, streams, 420, GEN, d / "requests_profile.jsonl"))
         th.start()
-        time.sleep(300)  # past the first prefill wave
+        wait_resident(base, streams, 1800)  # profile decode, not the first prefill wave
         prof_ok = False
         try:
             post(base + "/start_profile")

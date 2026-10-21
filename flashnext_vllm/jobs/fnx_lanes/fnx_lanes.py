@@ -79,28 +79,28 @@ def prepare(keep: int) -> str:
     return pruned
 
 
-def requant(keep: int, pruned: str, hc: bool, lm8: bool = False) -> str | None:
-    """INT4 copy of the dense projections (~35 s). The HC up weights are packed only when the HC plugin will load
-    them (a stock HC module cannot read qweight); lm8 adds an INT8 lm_head. Returns the dir name, or None if
-    requant failed."""
-    quant = (f"lanes_keep{keep}_q4" if hc else f"lanes_keep{keep}_q4nohc") + ("lm8" if lm8 else "")
+def requant(keep: int, pruned: str, hc: bool, lm8: bool = False, bits: int = 4) -> str | None:
+    """INT4 (or INT8: bits=8) copy of the dense projections (~35 s). The HC up weights are packed only when the HC
+    plugin will load them (a stock HC module cannot read qweight); lm8 adds an INT8 lm_head. Returns the dir name,
+    or None if requant failed."""
+    quant = (f"lanes_keep{keep}_q{bits}" if hc else f"lanes_keep{keep}_q{bits}nohc") + ("lm8" if lm8 else "")
     d = fb.OUT / f"keep{keep}"
     d.mkdir(parents=True, exist_ok=True)
     if not (fb.MODELS / quant / "REQUANT_RECEIPT.json").exists():
         t = time.time()
         modules = (DENSE if hc else DENSE_NO_HC) + (",lm_head" if lm8 else "")
-        rc = fb.run([fb.PY, fb.JOB / "requant_dense.py", fb.MODELS / pruned, fb.MODELS / quant, "--bits", 4,
+        rc = fb.run([fb.PY, fb.JOB / "requant_dense.py", fb.MODELS / pruned, fb.MODELS / quant, "--bits", bits,
                      "--modules", modules, "--clip"] + (["--module-bits", "lm_head=8"] if lm8 else []),
                     log=d / f"requant_{quant}.log", check=False, timeout=3600)
-        fb.event("requant", keep=keep, hc=hc, lm8=lm8, rc=rc, seconds=round(time.time() - t))
+        fb.event("requant", keep=keep, hc=hc, lm8=lm8, bits=bits, rc=rc, seconds=round(time.time() - t))
     if not (fb.MODELS / quant / "REQUANT_RECEIPT.json").exists():
         return None
     shutil.copy2(fb.MODELS / quant / "REQUANT_RECEIPT.json", d / f"REQUANT_RECEIPT_{quant}.json")
     return quant
 
 
-def config_args(keep: int, pruned: str, label: str, q4: bool, hc: bool, kv: str):
-    model = requant(keep, pruned, hc, lm8=label in LM8) if q4 else pruned
+def config_args(keep: int, pruned: str, label: str, q4: bool, hc: bool, kv: str, bits: int = 4):
+    model = requant(keep, pruned, hc, lm8=label in LM8, bits=bits) if q4 else pruned
     env = dict(DIAG)
     if label in LM8:
         env["ARC2_FNX_QUANT_LM_HEAD"] = "1"

@@ -5,7 +5,9 @@ It runs **547.5 tok/s with 39 lanes at the 64k cap** (580.8 engine steady), with
 unpruned 512-expert model (noise floor 0.0054). Your 27B serving on the same boxes ran 308 tok/s over 90 minutes,
 so this is about 1.8× the throughput.
 
-The code is already in this repo: [`flashnext_vllm/`](flashnext_vllm/README.md). This page tells you what to run.
+The code is already in this repo: [`flashnext_vllm/`](flashnext_vllm/README.md). It was re-synced on 21 Oct to Son's
+tree at `fnx` 75148ab: the INT3 tool and job, the indexer-cap default, the corruption probe tools. This page tells
+you what to run.
 
 ## Every prune level we measured
 
@@ -21,6 +23,20 @@ The code is already in this repo: [`flashnext_vllm/`](flashnext_vllm/README.md).
 | 104 | TP4* | ~41–46 | 642 | | not measured | speed mask |
 
 \* DP2×TP2 not run below 340. The TP4 rows below 340 used speed-only masks, not the KL masks.
+
+Where the numbers come from: the DP2×TP2 rows are boxes C (keep-340) and B (keep-384) in
+[flash_next_dp2_tp2_20261020.md](docs/experiments/flash_next_dp2_tp2_20261020.md). Every row above ran the **FP8
+indexer cache**, which has the corruption bug (first caveat).
+
+**On the corruption-safe cache (INT4 KV + BF16 indexer), measured 21 Oct:**
+- keep-340 uneven DP2×TP2: KV pool **2,539,962 tokens, 34 lanes** at the 64k fit (39 with the FP8 indexer). Box
+  `arc2fnx-dp2i3-k340-1020a`, INT4 arm.
+- Its tok/s was not measured: Spot preempted the box before the decode window.
+- **Estimate (not measured): ~480-500 tok/s**, from 34 lanes at box C's ~14 tok/s per lane, plus a little more per lane
+  at the smaller batch.
+- **Free TP4 gain:** 4096-token prefill chunks + util 0.94 + the indexer cap (all now defaults in `fnx_boot.py`) took
+  keep-384 TP4 from 1.19M to **1.41M pool, 16 → 19 lanes, 364.8 → 392.7 tok/s** (`arc2fnx-mtpsweep-k384-1020a`). The
+  DP2 runs already used 4096 chunks and the cap.
 
 ## Run it
 
@@ -54,17 +70,61 @@ The code is already in this repo: [`flashnext_vllm/`](flashnext_vllm/README.md).
 
 ## Caveats
 
-- **Serve with the BF16 indexer cache.** INT4 KV with the FP8 indexer corrupts some requests in prefill steps that
-  mix different lengths (3 of 20 identical copies went bad). The root cause is still open. The BF16 indexer is clean
-  (4-at-once top-20 KL 0.0048) and costs about 10% of the pool, so expect about 35 lanes instead of 39. The speeds
-  above were measured with the FP8 indexer. Details: [flash_next_dp2_tp2_20261020.md](docs/experiments/flash_next_dp2_tp2_20261020.md).
+- **Serve with the BF16 indexer cache.** INT4 KV with the FP8 indexer corrupts some requests when they share prefill
+  steps: 4 at once vs 1 at a time, **1.68%** of positions move by more than 2 nats. The root cause is still open. What
+  the probe box (`arc2fnx-probe-1020a`, per-layer row fingerprints) settled:
+  - **It needs INT4 KV.** FP8 KV + FP8 indexer is clean (1 position of 297k), but its pool is half of INT4's.
+  - **It is not our fused INT4 paths.** With `ARC2_FNX_INT4_FUSED_RHT=0 ARC2_FNX_INT4_FOLD=0` it still corrupts 1.85%.
+  - **It is not KV block geometry or a shared block.** `--block-size` 2048 and 1600 still corrupt, and a block-ownership
+    check logged 0 violations (`arc2fnx-blocksweep-1020a`).
+  - **It is deterministic.** The same request order corrupts the same positions.
+  - **It enters at the first QSA layer (layer 3).** In each bad step that layer's attention output leaves its
+    1-at-a-time twin by up to 2.2x its norm, while every layer before it is at noise. Whole 256-token chunks go bad at
+    once, so suspect K/V or indexer state written for that request in an earlier step.
+  - **The BF16 indexer cuts it about 120x but not to zero:** 42 positions of 297k (0.014%), all in one trace.
+    batchpair's pair measured top-20 KL 0.0048 there.
+  - The BF16 indexer costs about 11% of the pool (34 lanes instead of 39, measured above).
+
+  Details: [flash_next_dp2_tp2_20261020.md](docs/experiments/flash_next_dp2_tp2_20261020.md).
 - **The INT4 dense layers are the stack's main quality cost:** top-20 KL 0.126 against BF16. INT8 dense brings it to
   0.0056 but costs 13.6% speed and 2 lanes (TP4). Prune KL above is measured within the INT4 stack.
 - **The INT4 stack is not deterministic run to run** (even eager and serial). Subtract its own repeat floor from any KL.
-- **MTP doesn't pay at 64k:** the drafter halves the KV pool. On DP2, MTP-2 ran 292 tok/s at 16 lanes, below plain TP4.
-- **3-bit experts:** both of our int3 runs failed before measuring (a prune-step error on TP4, a server crash on
-  DP2). Your SGLang run (`b3dab31f`) is the only int3 number. On keep-340, int3 on your layers 6-23 and 40-43 would
-  free about 1.14 GiB per GPU, an estimated +8 lanes on DP2 (~47).
+- **MTP doesn't pay at 64k on this stack:** the drafter costs lanes.
+  - TP4 keep-384 sweep, one box (`arc2fnx-mtpsweep-k384-1020a`):
+    | Arm | Lanes | tok/s | Acceptance per position |
+    |---|---|---|---|
+    | no MTP | 19 | 392.7 | - |
+    | MTP-1 | 14 | 403.6 | 0.77 |
+    | MTP-2 | 13 | 362.4 | 0.77 / 0.51 |
+    | MTP-3 | 12 | 368.4 | |
+  - On DP2, MTP-2 ran 292 tok/s at 16 lanes (the pool halves).
+  - Our whole-run acceptance is well below yours (3.4-3.67 at MTP-3). That run was on the FP8-indexer stack, where
+    the drafter's own QSA layer has the same INT4 KV + FP8 indexer. A diagnosis box on clean stacks is in flight.
+- **3-bit experts on vLLM need no plugin.** vLLM 0.30's INC loader serves auto-round MoE layers whose `extra_config`
+  says 3 bits through humming (`HummingMoEMethod`), and keeps 4-bit layers on Marlin.
+  - **The overlay is built offline.** `arc2vllm/requant_experts.py SRC OUT --layers 6-23,40-43 --clip --device cuda`
+    requantizes the checkpoint's own INT4 experts to INT3 g128 (MSE-clipped scales, GPTQ 3-bit layout) and adds the
+    config keys.
+  - On keep-340 it saved **4.89 GB, 1.22 GB per GPU**, error vs INT4 0.185, in 242 s.
+  - The DP2 harness then predicts the pool at **2.54M -> 3.12M tokens, 34 -> 42 lanes** on the BF16 indexer. That's a
+    prediction from the receipt, not a measurement.
+  - **Why both of our int3 runs failed** (fixed in `jobs/fnx_int3`, snapshot below):
+    - the uneven mask needs `prune_experts.py --allow-uneven`;
+    - humming's NVRTC dies with `failed to open libnvrtc-builtins.so.13.0` unless the venv's `nvidia/.../lib` dir that
+      holds that file is on `LD_LIBRARY_PATH` for the server.
+  - **Lining up with your SGLang run (`b3dab31f`):**
+    - Your int4 177 vs int3 384 at 19 streams is mostly humming's MoE kernel vs SGLang's GPTQ-Marlin.
+    - On vLLM, Marlin int4 already gives **392.7 tok/s at 19 lanes** (keep-384 TP4 above), and MoE is ~18% of our
+      64k step. So here int3's value is the freed memory (lanes), not kernel speed.
+    - Your +5 GB/rank comes from requantizing at load. Writing INT3 offline frees memory instead.
 - **Host-RAM embedding** (`ARC2_FNX_EMBED_HOST=1`, `37b99cb6`): +6.9% pool, +1 lane at 384, same speed, lossless.
+
+## Still open (21 Oct)
+
+- **The corruption's root cause.** Next probe: dump the layer-3 selection sets and read back the corrupted request's
+  cached INT4 K/V around its first bad step.
+- **tok/s on the BF16 indexer** for the keep-340 DP2 config (the ~480-500 above is an estimate). One box, ~1.5 h.
+- **INT3 measured on DP2 and TP4** with the two fixes above.
+- **MTP on a clean stack** (diagnosis box in flight).
 
 Questions: ask Son.
