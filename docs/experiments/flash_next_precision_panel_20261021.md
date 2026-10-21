@@ -22,7 +22,7 @@ i.e. the first 30 the direct client takes in smallest-first order (no overlap wi
 | fnxacc-004 pruned_bf16dense_bf16kv | L4x4 | BF16 | bf16 | fp32 | marlin | 10 | 17 (14/3)† | 13 | 8 | 192 |
 | fnxacc-004 pruned_bf16dense | L4x4 | BF16 | INT4 | bf16 | marlin | 10 | 14 (8/6)† | 8 | 4 | 224 |
 | Son k340 (his job) | L4x4 DP2 | INT8 | INT4 | bf16 | marlin | 34 | 29 (17/12) | 17 | 12 | 448 |
-| fnxacc-014 int8dense_bf16kv | 1x RTX PRO 6000 TP1 | INT8 | bf16 | fp32 | marlin | 16 | 29 (21/8)‡ | 21 | 15 | (RTX) |
+| fnxacc-014 int8dense_bf16kv | 1x RTX PRO 6000 TP1 | INT8 | bf16 | fp32 | marlin | 16 | 30 (resumed once; 25 stop / 13 length over re-runs) | 25 | **18** | (RTX) |
 | **fnxacc-015 int8dense_bf16kv_hum** | 1x RTX PRO 6000 TP1 | INT8 | bf16 | fp32 | **humming** | 16 | 30 (21/9) | 21 | **17** | 478 (RTX) |
 | fnxacc-017 int8dense_int4kv_hum | 1x RTX PRO 6000 TP1 | INT8 | INT4 | bf16 | humming | 24 | 30 (17/13) | 17 | 11 | 599 (RTX) |
 | fnxacc-016 bf16dense_bf16kv_hum | 1x RTX PRO 6000 TP1 | BF16 | bf16 | fp32 | humming | 16 | (preempted twice; 10 (10/0) → 7 at 20 min) | | | |
@@ -38,7 +38,7 @@ RTX tok/s are single-GPU Blackwell numbers, not L4 predictions.
 - Son's quality gate (top-20 KL on 192-token teacher-forced replays at ≤20k context) could not see this; his own
   number for the INT4 dense requant (KL 0.126 vs BF16, 15x the prune's) was the tell. **Rule: a serving change
   passes this panel before it touches an entry** (~1 h on an RTX box).
-- Humming MoE kernels (vLLM ≥ 0.29, `--moe-backend humming`) cost nothing on accuracy (17 vs 15 with Marlin) and were
+- Humming MoE kernels (vLLM ≥ 0.29, `--moe-backend humming`) cost nothing on accuracy (17 vs 18 with Marlin, within noise) and were
   ~2x Marlin on SGLang (fnxw3-004: 384 vs 177 tok/s); the L4 number for this exact config is still to be measured.
 
 ## Platform notes (arc2-jobs)
