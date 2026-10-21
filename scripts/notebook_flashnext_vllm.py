@@ -20,6 +20,7 @@ import patch_direct_followup_gate
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "arc2026-nvarc38-flashnext-vllm-k384-v030-20261021"  # v1 (INT4 dense, Marlin): canaried 10-20, accuracy-broken stack
 SLUG_V2 = "arc2026-nvarc38-fnx-k384-int8hum-v030-20261022"  # v2 (INT8 dense, bf16 KV, humming): <= 50 chars (Kaggle title cap)
+SLUG_V2_MARLIN = "arc2026-nvarc38-fnx-k384-int8mar-v030-20261022"  # v2 with Marlin experts (humming OOMs on L4 TP4 at 4096 batched tokens, fnxacc-020)
 BUNDLE = "jcole75/arc2fnx-load-bundle"
 OVERLAY = "jcole75/arc2fnx-k384jack-overlay"
 OVERLAY_DATASET = OVERLAY  # set per build (an INT8-dense overlay lives in its own dataset)
@@ -104,7 +105,7 @@ def build(options, api):
     global OVERLAY_DATASET, ACTIVE_SLUG
     OVERLAY_DATASET = options.fnx_overlay_dataset or OVERLAY
     v2 = options.fnx_dense_bits != "INT4" or options.fnx_moe_backend != "marlin" or options.fnx_kv_cache != "int4_per_token_head"
-    ACTIVE_SLUG = SLUG_V2 if v2 else SLUG
+    ACTIVE_SLUG = (SLUG_V2 if options.fnx_moe_backend == "humming" else SLUG_V2_MARLIN) if v2 else SLUG
     cap = options.direct_max_tokens or 65536
     cfg.update(llm="flashnext-vllm", run_id=ACTIVE_SLUG, served_model_name="fnx", server_port=8043,
         bundle_dataset=BUNDLE, overlay_dataset=OVERLAY_DATASET, hybrid_dataset=HYBRID, venv_kernel=VENV_KERNEL,
