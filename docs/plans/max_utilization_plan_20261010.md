@@ -1163,3 +1163,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   GH200 arm q58g8 beats the control by ≥ 15% solves per token or solves per reached output;
   (c) else the 39.31 + follow-up gate config again (today's entry; score pending). Lattice (Discord) is live in #arc-2;
   Bubba will summarize results for the Boss when tagged. API spend today ≈ $40 of $100.
+- 17:50 CT — Jack asked in #arc-2 whether today's entry used the load-time fix: no — the page-cache weight preload
+  (`--preload-weights`, in the builder since 10-10, dry-run only in c4_20261010) was never switched on in an entry.
+  Verified today that it builds cleanly on the 39.31+gate config (run_id suffix `_preload`); it is a one-flag add
+  for the next 27B entry (option c in the 10-22 decision tree).
