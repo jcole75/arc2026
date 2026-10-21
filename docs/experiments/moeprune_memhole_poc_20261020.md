@@ -127,18 +127,31 @@ that attempts get longer and cap out. RL target: **W = 2048** (picker threshold 
 aggressive window (per-attempt attention KV plateaus at ~prompt + 2k ≈ 5k tokens vs ~17k full, ~3.4× the concurrency)
 with a significant gap to close and a 23 % success rate (enough mixed groups for the group baseline).
 
-### Accuracy of the pruned + router-recovered models (J5; same setup as the baselines, paired with `base`)
+### Accuracy of masks and router-recovered models (J5; same setup as the baselines, paired with `base`)
 | arm | solved | vs base | discordant +/− | p | cap hits | mean tokens |
 |---|---:|---:|---:|---:|---:|---:|
 | base (full) | 30.1 % | — | — | — | 66.0 % | 14.4k |
+| mask only: REAP uniform 25 % | 32.7 % | +2.6 | 53/41 | 0.26 | 60.9 % | 14.2k |
+| mask only: REAP uniform 50 % | 28.0 % | −2.1 | 42/52 | 0.35 | 70.9 % | 14.7k |
+| mask only: REAP DP non-uniform 50 % | 25.6 % | −4.5 | 41/62 | 0.048 | 72.0 % | 14.9k |
+| mask only: REAP search 50 % | 33.5 % | +3.4 | 55/39 | 0.12 | 60.0 % | 14.2k |
+| mask only: REAP search 62.5 % | 32.5 % | +2.4 | 60/49 | 0.34 | 53.6 % | 13.7k |
+| mask only: frequency uniform 50 % | 30.1 % | 0.0 | 51/51 | 1 | 65.6 % | 13.8k |
 | REAP uniform 50 % + router KD end-to-end | **36.8 %** | **+6.6** | 69/38 | 0.004 | 49.8 % | 13.6k |
 | REAP DP non-uniform 50 % + router KD end-to-end | 36.3 % | +6.2 | 66/37 | 0.006 | 55.3 % | 13.9k |
 | REAP uniform 50 % + layer-local router, lr 2e-5 | 33.1 % | +3.0 | 63/49 | 0.22 | 60.0 % | 14.1k |
 | REAP uniform 50 % + layer-local router, lr 1e-4 | 32.9 % | +2.8 | 55/42 | 0.22 | 59.0 % | 14.0k |
-Half the routed experts gone and the model solves *more* within the 16k cap: fewer cap-outs, slightly shorter traces.
-Calibration (forge train partition) is in-domain for the eval (held-out compositions/parameters of the same families):
-the brief's "pruning specialises the model to its calibration domain" working in our favour. Not evidence of general
-capability. The mask-only arms (below) separate pruning from router training.
+
+Readings (one attempt per task; a seed-4 repeat of base / mask / KD is queued, q58j):
+- **Router training carries the result.** Same REAP-50 mask: mask only 28.0 → layer-local ~33 (+5) → end-to-end 36.8
+  (+9); DP mask 25.6 → 36.3 (+11). The held-out KL order (0.0089 / 0.0075–0.0079 / 0.0059) predicted it.
+- The repaired 50 % model beats the unpruned base, by finishing more attempts within the cap (50 % vs 66 % cap-outs).
+  Calibration (forge train partition) is in-domain for this eval (held-out compositions/parameters of the same
+  families): the brief's "pruning specialises the model to its calibration domain", working in our favour. Not evidence
+  of general capability; for ARC-2, calibrate on ARC-2 traces.
+- One-shot selection: the combined-KL search mask is the best 50 % mask; the DP mask the worst (as its KL said).
+  Frequency-50 ties base on accuracy despite 6× the KL of REAP-50: single-attempt accuracy on 468 tasks is noisy
+  (±~3 points), and KL ranks masks more finely.
 
 ### Super experts (peak |output| per expert, 40 calib traces)
 Peaks grow steeply with depth (layer 39 holds the top 19 of 20; global median 0.22, top 71.5). REAP 50 % keeps all 20
