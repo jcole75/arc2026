@@ -1020,3 +1020,10 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
 - fnxw3v2-001 (humming four-arm, $3): Marlin arm served but the client logged 0 generated tokens in its 20-min window
   (15 running; a metrics-or-prefill question, not the 177 tok/s of fnxw3-004), the all-layers humming-int4 arm's
   server was killed (rc −9) at load; int3 arms never ran. Parked; outputs in the scratchpad out/fnxw3v2-001.
+- 23:30 CT — **C26 canary v2 PASSED on Mark's account** (`markbarney/arc2fnx-c26-k384-canary-20261021` v2, 1,044 s
+  total, all eight checks): NVARC reduced pass OK; fast load on Kaggle: venv prefetch+extract 13 s, cache restore
+  61 s (1,711 small files), overlay prefetch 68.8 GB in 15 s (page cache), model load 70 s/rank, init engine 133 s,
+  server ready 340 s after the GPU handoff; smoke chat "OK"; 6 client requests at 4 no-think lanes (101 tok/s, 25 per
+  lane), 1 parsed, 1 slot filled; **the follow-up gate fired** (`followup_skipped: nvarc_top_differs` on 0934a4d8);
+  NVARC answers preserved. v1 had failed only on my sys.path guard. Pushed the visible-skip build to
+  `jcole75/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021` for the 10-21 slot (decision pending with Jack/Son).
