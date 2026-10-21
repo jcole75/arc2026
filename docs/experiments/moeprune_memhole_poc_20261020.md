@@ -92,6 +92,17 @@ Single-layer KLs are strongly sub-additive (the sum overstates the combined KL 3
 first 32 drops), so the DP's predicted 3× gain at 25 % is absent. It helps only at 62.5 %. The DP piles drops into the
 last 20 layers and spares the first ~10. Replaced by direct search on combined KL (`search_alloc.py`, q58fz).
 
+### Allocation by direct search on the combined model (`search_alloc.py`, q58fz)
+Hill-climb on per-layer drop counts scored by the combined masked model's KL on the 15 sens traces (12 rounds × 6
+proposals, moves of 16 experts between layers, ~12 min per fraction); held-out traces never used in the search.
+| prune | uniform REAP | additive DP | **search** |
+|---|---:|---:|---:|
+| 50 % | 0.00887 | 0.00902 | **0.00760** (−14 %) |
+| 62.5 % | 0.01917 | 0.01377 | **0.01305** (−32 %) |
+50 % search drops per layer stay near uniform (96–160): extra pruning in layers 3, 22–25, 38; less in 14, 9, 15, 21, 36.
+The DP masks at 37.5 / 62.5 % were dropped from the accuracy eval (superseded); the 50 % search mask also gets router
+KD (q58gz) and its own accuracy arm.
+
 ### Router recovery (50 % masks, lr 2e-5, 150 steps × 32k tokens, held-out KL)
 | mask | step 0 | 25 | 50 | 75 | 100 | 125 | 150 |
 |---|---:|---:|---:|---:|---:|---:|---:|
