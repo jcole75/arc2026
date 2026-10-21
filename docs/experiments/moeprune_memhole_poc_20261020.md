@@ -59,5 +59,38 @@ Mechanics:
   matters on Kaggle (pruning that lengthens reasoning shows up as lost solves, as it would there), and it makes a 1–4k
   attention window bind hard.
 
+- J2 (17:56–18:35): HF on the GH200 runs ~15k tok/s (stats pass 5.4M tokens in ~5 min). 427 finished calib traces
+  (finish = stop): 15 sens, 17 held, 395 rest.
+- Sensitivity curves showed ~0.001 KL at the smallest drop in every layer; a measured re-run floor is exactly 0
+  (q58e2), so that cost is real, not noise. Masks unchanged.
+- Router KD at lr 3e-4 raised held KL (0.0089 → 0.0109 at step 50); router weights have std 0.012–0.023, so Adam at
+  3e-4 moves every weight by more than its size in ~100 steps. Restarted at **lr 2e-5** with best-checkpoint saving.
+- 19:20 Read the user's brief "Claude MoE pruning and recovery" (Downloads PDF, 10-19). Matches: REAP on the model's own
+  generations, searched (EvoESAP-style) non-uniform allocation, router-only KD as the cheap fix, generative eval.
+  Added from it: a super-expert check (`super_experts.py`, extreme output peaks must never be dropped). Noted for later:
+  router-distribution KD term; calibration must match the deployment domain (ARC-2 traces for Flash-Next, not forge).
+
 ## Results
-(pending)
+### Ranking criterion (held-out KL vs base, uniform masks; 17 held traces, 215k tokens)
+| criterion | 25 % | 50 % |
+|---|---:|---:|
+| **REAP** (mean gate·‖out‖ over routed tokens) | **0.0028** | **0.0089** |
+| REAP sum (× frequency) | 0.0029 | 0.0152 |
+| EAN (mean ‖out‖) | 0.0032 | 0.0283 |
+| routing mass (the Flash-Next prune25/37.5/50 masks) | 0.0064 | 0.0357 |
+| count (frequency) | 0.0072 | 0.0554 |
+| soft (full-softmax mass) | 0.1618 | 0.3375 |
+
+### Allocation: additive KL-curve DP vs uniform (REAP; held-out KL)
+| prune | uniform | DP non-uniform | DP predicted (sum of single-layer KL): non-uni / uniform |
+|---|---:|---:|---|
+| 25 % | 0.0028 | 0.0029 | 0.0067 / 0.0208 |
+| 37.5 % | 0.0043 | 0.0062 | 0.0148 / 0.0242 |
+| 50 % | 0.0089 | 0.0090 | 0.0258 / 0.0310 |
+| 62.5 % | 0.0192 | **0.0138** | 0.0397 / 0.0428 |
+Single-layer KLs are strongly sub-additive (the sum overstates the combined KL 3–7×; every layer pays ~0.001 for its
+first 32 drops), so the DP's predicted 3× gain at 25 % is absent. It helps only at 62.5 %. The DP piles drops into the
+last 20 layers and spares the first ~10. Replaced by direct search on combined KL (`search_alloc.py`, q58fz).
+
+### Router recovery (uniform REAP 50 %, lr 2e-5, held-out KL)
+step 0: 0.0089 → step 25: 0.0063 → step 50: 0.0060 (running).

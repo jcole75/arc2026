@@ -7,7 +7,11 @@ target. Loss per step, on the response tokens of the base model's own traces (ca
   KD     cross-entropy of the student against the recorded teacher top-K distribution + a tail bucket
          (= KL(teacher || student) up to a constant, restricted to the teacher's top K plus "everything else")
   local  mean over layers of ||y_student - y_teacher||^2 / ||y_teacher||^2 (MoE block outputs incl. shared expert;
-         teacher = original router + all experts, input detached so each term trains its own layer's router)
+         teacher = original router + all experts on the student's own input; the input is not detached, so the term
+         also reaches earlier routers)
+  --local-mode teacher_inputs (with --kd-weight 0): purely layer-local fitting. The main path is the original model,
+         each layer's pruned router is fitted on the detached teacher-trajectory input against the unpruned layer
+         output; no gradient through the stack (the ARC-3 Flash-Next design, for a head-to-head)
   total = KD + --local-weight * local
 Held-out KL(base || pruned) on capture.py's "held" traces is measured before training and every --eval-every steps.
 Output: --out/routers.safetensors (tensor "<layer>" = full [E, hidden] router, trained rows on kept experts) for the
@@ -29,6 +33,7 @@ ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--warmup", t
 ap.add_argument("--local-weight", type=float, default=1.0); ap.add_argument("--kd-weight", type=float, default=1.0)
 ap.add_argument("--eval-every", type=int, default=100); ap.add_argument("--max-len", type=int, default=20000)
 ap.add_argument("--max-held", type=int, default=24)
+ap.add_argument("--local-mode", default="student", choices=["student", "teacher_inputs"])
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)
@@ -102,7 +107,7 @@ best_kl, best_step = k0, 0
 save_routers(f"{a.out}/routers_best.safetensors")   # step 0 = original routers (masked only)
 ml.set_mask(blocks, mask, E)
 for li, b in blocks:
-    b.arc_teacher_w = orig[li]
+    b.arc_teacher_w = orig[li]; b.arc_local_mode = a.local_mode
 model.train()
 rng = random.Random(1); order = []
 t0 = time.time()
@@ -118,6 +123,10 @@ for step in range(1, a.steps + 1):
         r0 = s["resp_start"]; hr = h[r0 - 1:-1]
         local = torch.stack(ml.LOCAL_LOSSES).mean(); ml.LOCAL_LOSSES.clear()
         hd = hr.detach().requires_grad_(True); n = hd.shape[0]
+        if a.kd_weight == 0:   # layer-local only: no logit term, no backprop through the stack
+            (local * a.local_weight * len(s["ids"]) / a.tokens_per_step).backward()
+            loc_sum += local.item() * len(s["ids"]); ntok += len(s["ids"]); npos += n
+            continue
         for c in range(0, n, 2048):
             l = kd_loss_chunk(hd[c:c + 2048], T["ids"][c:c + 2048].to(dev), T["lp"][c:c + 2048].to(dev)).sum() / a.tokens_per_step * a.kd_weight
             l.backward(); kd_sum += l.item() * a.tokens_per_step / a.kd_weight

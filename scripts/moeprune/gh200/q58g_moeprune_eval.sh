@@ -28,6 +28,6 @@ arm base_rswa2048 $MP/models/q36fp8-rswa2048 -e ARC_RSWA_HEAD=0
 arm base_rswa4096 $MP/models/q36fp8-rswa4096 -e ARC_RSWA_HEAD=0
 for D in $(ls -d $KD/*/ 2>/dev/null); do M=$(basename $D); [ -s $D/routers.safetensors ] || continue
   arm kd_$M $FP8 -e ARC_MOE_MASK=$D/mask.json -e ARC_MOE_ROUTER=$D/routers.safetensors || [ $? -ne 75 ] || break; done
-for M in $(ls $CAP/masks/ | grep -v -E "^uniform_.*_(0.375|0.625).json" | sort); do arm mask_${M%.json} $FP8 -e ARC_MOE_MASK=$CAP/masks/$M || [ $? -ne 75 ] || break; done
+for M in $(ls $CAP/masks/ | grep -v -E "^uniform_.*_(0.375|0.625).json|^nonuni_reap_0.25|^uniform_count_0.25" | sort); do arm mask_${M%.json} $FP8 -e ARC_MOE_MASK=$CAP/masks/$M || [ $? -ne 75 ] || break; done
 claimed && rc=75 || { echo ok > $OUT/DONE; rc=0; }
 sched "FINISH moeprune $NAME rc=$rc"

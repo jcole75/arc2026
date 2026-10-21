@@ -7,7 +7,12 @@ One replacement forward for Qwen3_5MoeSparseMoeBlock, controlled by attributes s
   blk.arc_probe       list[bool [E]]   : also run each candidate keep-mask and accumulate the local output error
   blk.arc_teacher_w   tensor or None   : frozen original router weight; when set (router training), the block also
                                          computes the unpruned MoE output as a no-grad local target and appends
-                                         ||y_student - y_teacher||^2 / ||y_teacher||^2 to LOCAL_LOSSES
+                                         ||y_student - y_teacher||^2 / ||y_teacher||^2 to LOCAL_LOSSES. The student input is
+                                         NOT detached, so this term also sends gradient to earlier layers' routers.
+  blk.arc_local_mode  "student" (default) or "teacher_inputs": with arc_teacher_w set, "teacher_inputs" runs the ORIGINAL
+                                         model on the main path (every layer sees teacher-trajectory inputs) and fits the
+                                         pruned router on the detached input: purely layer-local fitting, no gradient
+                                         through the stack (the ARC-3 Flash-Next router-recovery design)
 Statistics per expert (E = num_experts):
   count   tokens that selected the expert (top-k)
   mass    sum of its renormalised top-k weights
@@ -63,6 +68,17 @@ def arc_moe_forward(self, hidden_states):
     x = hidden_states.reshape(-1, H)
     shared = torch.sigmoid(self.shared_expert_gate(x)) * self.shared_expert(x)
     keep = getattr(self, "arc_keep", None)
+    tw = getattr(self, "arc_teacher_w", None)
+    if tw is not None and getattr(self, "arc_local_mode", "student") == "teacher_inputs" and torch.is_grad_enabled():
+        with torch.no_grad():
+            _, wt, it = _route(self, x, tw, None)
+            yt = self.experts(x, it, wt)
+        xs = x.detach()
+        _, w2, i2 = _route(self, xs, self.gate.weight, keep)
+        ys = self.experts(xs, i2, w2); sh = shared.detach()
+        LOCAL_LOSSES.append(((ys + sh).float() - (yt + sh).float()).pow(2).sum(-1).mean()
+                            / (yt + sh).float().pow(2).sum(-1).mean().clamp_min(1e-6))
+        return (yt + shared).reshape(B, S, H)
     probs, w, idx = _route(self, x, self.gate.weight, keep)
     st = getattr(self, "arc_stats", None)
     probe = getattr(self, "arc_probe", None)
@@ -89,7 +105,6 @@ def arc_moe_forward(self, hidden_states):
                     st["probe_err"][j] += (y2.float() - y.float()).pow(2).sum().item()
     else:
         y = self.experts(x, idx, w)
-    tw = getattr(self, "arc_teacher_w", None)
     if tw is not None and torch.is_grad_enabled():
         with torch.no_grad():
             _, wt, it = _route(self, x, tw, None)
