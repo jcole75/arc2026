@@ -1093,3 +1093,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   full panel at ~55% of finished; here 47% of finished, 62% of answered, n small). INT4 dense requant confirmed as the
   killer (INT4 dense + any KV: 0 solved, ~90% cap-outs). But speed: 192 tok/s at 10 lanes (8 preemptions, bf16 KV
   pool is tight) — below the 27B's ~370. Arm 2 (BF16 dense + INT4 KV) running; fnxacc-005 (INT8 dense ± KV) queued.
+- 10:25 CT — fnxacc-004 arm 2 (BF16 dense, **INT4 KV**, bf16 state, 10 lanes, 0 preemptions): 14 finished (8 stop /
+  6 length), 8 answered, **4 solved**, 224 tok/s. vs arm 1 (bf16 KV, fp32 state): 17 (14/3), 13 answered, 8 solved,
+  192 tok/s. INT4 KV (and/or the bf16 state) costs roughly half the solves and doubles the cap-outs. So the accurate
+  vLLM config is BF16 dense + bf16 KV (+fp32 state) at ~200 tok/s — slower than the 27B. The Flash-Next speed that
+  survives is the SGLang path with BF16 dense: humming int3 experts on 22 layers gave 384 tok/s at 19 streams
+  (fnxw3-004) with accuracy never measured → **fnxw3-006** queued ($8): arms hum3_22 then marlin int4, 16 streams,
+  75-min windows on the 30-output panel with scoring (fnx_w3v3 driver). fnxacc-005 (INT8 dense) resumes after a
+  preemption. README table in flashnext_vllm/jobs/fnx_acc/ updated.

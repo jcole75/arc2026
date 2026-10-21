@@ -17,7 +17,7 @@ Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2
 | fnxacc-001 stock | INT4 (requant_dense --clip) | INT4 | bf16 | 30 | 30 (3/27) | 1 | 0 | 538 |
 | fnxacc-003 ssm32_bf16kv | INT4 | bf16 | fp32 | 16 | 12 (2/10) | 1 | 0 | thrashing |
 | fnxacc-004 pruned_bf16dense_bf16kv | BF16 | bf16 | fp32 | 10 | 17 (14/3) | 13 | 8 | 192 |
-| fnxacc-004 pruned_bf16dense | BF16 | INT4 | bf16 | 10 | running | | | |
+| fnxacc-004 pruned_bf16dense | BF16 | INT4 | bf16 | 10 | 14 (8/6) | 8 | 4 | 224 |
 | fnxacc-005 int8dense_int4kv | INT8 | INT4 | bf16 | 12 | running | | | |
 
 Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
