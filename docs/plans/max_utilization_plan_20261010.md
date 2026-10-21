@@ -1081,3 +1081,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   REAP re-rank needs per-expert output norms on routed tokens (mean gate × ‖expert out‖), not just router ids/weights:
   the Flash-Next capture hook (prune25_arc2_capture) records ids+weights only, so a REAP capture has to run or read
   the expert outputs — see scripts/moeprune/moe_lib.py (_pair_outputs + arc_stats) for the HF-side pattern.
+- 08:55 CT — "new 27B stack" check: the 60s-band SGLang recipe (official FP8 + EAGLE 3 steps, fp8 KV, FlashInfer,
+  mamba ratio 0.5, ssm fp32) was already measured on 4×L4 as **C21b (10-14)**: n24 304 tok/s with 84 retractions,
+  n16 440 tok/s partial, vs our vLLM 0.30 NVFP4 + MTP-2 at 487 (n24 lab) / 362 (n24 long run). Not a speed win; the
+  27B serving stays on vLLM NVFP4. Their edge is the harness/coverage, so the 27B effort goes to the self-check A/B
+  (q58g9 tonight) and, as a later arm, a *soft* budget nudge (vLLM's 80%-of-budget nudge without the hard cut) —
+  our 10-05 test forced `</think>` at 49k and lost 24→10/50; the nudge alone is untested. EAGLE-4 stays a research
+  item (fork of vLLM 0.32rc, BF16 target shown only). Flash-Next remains the throughput line.
