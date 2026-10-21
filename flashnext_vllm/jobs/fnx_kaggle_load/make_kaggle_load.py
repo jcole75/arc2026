@@ -87,6 +87,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kind", choices=["probe", "bundle", "overlay", "venv", "build", "cold", "warm"])
     ap.add_argument("--owner", default="sonphamorg")
+    ap.add_argument("--slug", default=None, help="overlay kind: dataset slug (e.g. arc2fnx-k384jack-int8-overlay)")
     ap.add_argument("--overlay-dir", type=Path, help="the box job's downloaded overlay/ dir")
     ap.add_argument("--env", action="append", default=[], help="extra NAME=value for kaggle_fast.py")
     a = ap.parse_args()
@@ -106,7 +107,7 @@ def main():
         write_dataset(out, o, "arc2fnx-load-bundle", files)
     elif a.kind == "overlay":
         files = {f.name: f for f in sorted(a.overlay_dir.iterdir()) if f.is_file()}
-        write_dataset(out, o, "arc2fnx-k384jack-overlay", files)
+        write_dataset(out, o, a.slug or "arc2fnx-k384jack-overlay", files)
     elif a.kind == "venv":
         src = (HERE / "kaggle_venv_build.py").read_text().replace("\r\n", "\n")
         write_kernel(out, o, "arc2fnx-venv-vllm030", [src], [], internet=True, gpu=False)
