@@ -1,0 +1,165 @@
+"""C26 builder extension: NVARC 38.61 cells + Flash-Next keep-384 on stock vLLM 0.30 via Son's fast-load path.
+
+Like notebook_flashnext_sglang (C25) the frozen NVARC cells and the C25 controller are reused; the serving stack
+is vLLM 0.30 with the fnx_overlay loader (flashnext_vllm/jobs/fnx_kaggle_load), fed by four attached inputs:
+the public W4A16 + FP8-PLE hybrid, the keep-384 overlay (+ compile-cache pack), the offline venv tar parts
+(venv notebook output) and the fast-load bundle (kaggle_fast.py, fnx_boot.py, plugin wheels). Every runtime
+dependency except packages and weights is inline.
+"""
+from __future__ import annotations
+
+import copy
+from dataclasses import asdict
+import json
+from pathlib import Path
+
+import notebook_flashnext_sglang as c25b
+from c26_flashnext_vllm_runtime import validate_settings
+import patch_direct_followup_gate
+
+ROOT = Path(__file__).resolve().parents[1]
+SLUG = "arc2026-nvarc38-flashnext-vllm-k384-v030-20261021"
+BUNDLE = "jcole75/arc2fnx-load-bundle"
+OVERLAY = "jcole75/arc2fnx-k384jack-overlay"
+HYBRID = "mirzamilanfarabi/qwen3-8-flash-next-w4a16-fp8ple-albucino"  # public: W4A16 experts + FP8 PLE, 125 GB
+VENV_KERNEL = "jcole75/arc2fnx-venv-vllm030"
+MODULES = c25b.MODULES + ("c26_flashnext_vllm_runtime.py",)
+# The visible-skip quota saver as its own cell right after the frozen first NVARC cell (which defines
+# hidden_rerun(), json and Path), so the frozen cells stay byte-identical (notebook_visible_skip edits the first
+# code cell in place, which the C25/C26 contract forbids).
+SKIP_CELL = "import os\n" + __import__("notebook_visible_skip").HEADER.replace("{marker}", __import__("notebook_visible_skip").MARKER)
+FINAL_CELL = c25b.FINAL_CELL.replace("from c25_flashnext_runtime import run as run_flashnext",
+                                     "from c26_flashnext_vllm_runtime import run as run_flashnext")
+assert FINAL_CELL != c25b.FINAL_CELL
+
+
+def kernel_metadata(code_file=SLUG + ".ipynb"):
+    return dict(id="jcole75/" + SLUG, title=SLUG, code_file=code_file, language="python",
+        kernel_type="notebook", is_private=True, enable_gpu=True, enable_tpu=False,
+        enable_internet=False, machine_shape="NvidiaL4", docker_image=c25b.DOCKER,
+        dataset_sources=[BUNDLE, OVERLAY, HYBRID],
+        model_sources=["sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"],
+        kernel_sources=["sorokin/pip-install-unsloth-flash-patch", VENV_KERNEL],
+        competition_sources=["arc-prize-2026-arc-agi-2"])
+
+
+def settings_source(cfg):
+    first = ("llm", "llm_streams", "max_context", "batched_tokens", "indexer_kv_dtype", "direct_max_tokens",
+             "direct_followup_gate", "token_stall_minutes", "direct_stream_tokens_per_second")
+    keys = list(first) + [key for key in cfg if key not in first]
+    lines = ["# Edit serving values here; NVARC's frozen settings.py cell stays unchanged.\n",
+             "# Rate 0 means unmeasured: retain full caps.\n", "SETTINGS = {\n"]
+    lines += [f"    {key!r}: {cfg[key]!r},\n" for key in keys]
+    return "".join(lines) + "}\nMETA = SETTINGS\n"
+
+
+def check_contract(notebook, api):
+    ref = c25b.load_frozen(c25b.REFERENCE, c25b.REFERENCE_SHA)
+    positions = []
+    for index in c25b.NVARC_CELLS:
+        if notebook["cells"].count(ref["cells"][index]) != 1:
+            raise ValueError(f"C26 changed frozen NVARC/acceptance cell {index}")
+        positions.append(notebook["cells"].index(ref["cells"][index]))
+    if positions != sorted(positions):
+        raise ValueError("C26 reordered frozen NVARC/acceptance cells")
+    cfg = api.literal(notebook, "SETTINGS")
+    validate_settings(cfg)
+    fallback_at = 2
+    if cfg.get("visible_skip_cell"):
+        if api.source(notebook["cells"][2]) != SKIP_CELL or notebook["cells"].count(c25b.code(SKIP_CELL)) != 1:
+            raise ValueError("C26 visible-skip cell must directly follow the frozen first NVARC cell")
+        fallback_at = 3
+    if notebook["cells"].count(c25b.code(c25b.EARLY_FALLBACK)) != 1 or api.source(notebook["cells"][fallback_at]) != c25b.EARLY_FALLBACK:
+        raise ValueError("C26 early complete fallback must precede NVARC imports")
+    if api.source(notebook["cells"][-1]) != FINAL_CELL:
+        raise ValueError("C26 final runtime invocation changed")
+    _, inline = api.inline_files(notebook)
+    required = {"scripts/" + name for name in MODULES} | {"scripts/direct_arm.py", "scripts/arcprize_system_prompt.txt"}
+    if not required <= set(inline):
+        raise ValueError("missing inline Flash-Next runtime source")
+    if cfg["direct_followup_gate"] and b"--nvarc-submission" not in inline["scripts/direct_arm.py"]:
+        raise ValueError("follow-up gate enabled but the inline client lacks --nvarc-submission")
+
+
+def build(options, api):
+    ref = c25b.load_frozen(c25b.REFERENCE, c25b.REFERENCE_SHA)
+    tonight = c25b.load_frozen(c25b.TONIGHT, c25b.TONIGHT_SHA)
+    for i in c25b.NVARC_CELLS:
+        if ref["cells"][i] != tonight["cells"][i]:
+            raise ValueError(f"reference NVARC cells disagree at {i}")
+    nb = copy.deepcopy(tonight)
+    old_settings = api.literal(nb, "SETTINGS")
+    keep = ("hidden_max_seconds", "visible_max_seconds", "hidden_archive_reserve_seconds",
+            "visible_archive_reserve_seconds", "kgmon_target_fraction", "direct_visible_max_tokens",
+            "direct_visible_reasoning_effort", "direct_launch_reserve_seconds", "direct_min_useful_tokens")
+    cfg = {key: old_settings[key] for key in keep}
+    cfg["visible_max_seconds"] = 4200
+    cap = options.direct_max_tokens or 65536
+    cfg.update(llm="flashnext-vllm", run_id=SLUG, served_model_name="fnx", server_port=8043,
+        bundle_dataset=BUNDLE, overlay_dataset=OVERLAY, hybrid_dataset=HYBRID, venv_kernel=VENV_KERNEL,
+        llm_streams=options.llm_streams, max_context=options.max_context, batched_tokens=options.sglang_batched_tokens,
+        indexer_kv_dtype=options.kv_dtype, gpu_memory_utilization=0.96,
+        server_startup_seconds=3000, token_stall_minutes=10, gpu_release_timeout_seconds=60,
+        gpu_max_used_mib_before_launch=512, poll_seconds=5,
+        direct_max_tokens=cap, direct_attempts=1, direct_reasoning_effort="xhigh",
+        direct_chain_tests=True, direct_second_guess=True, direct_slot_policy="direct_first",
+        direct_followup_gate=bool(options.followup_gate), direct_stream_tokens_per_second=0.0,
+        visible_skip_cell=bool(options.visible_skip))
+    validate_settings(cfg)
+    api.set_source(nb["cells"][7], settings_source(cfg))
+    api.set_source(nb["cells"][0], f"""# NVARC 38.61 settings + Flash-Next keep-384 / stock vLLM 0.30 (C26)
+
+NVARC runs first with the unchanged 38.61 cells and time caps, then releases all
+four GPUs before the isolated vLLM venv (offline tar parts from the venv
+notebook). Flash-Next keep-384 (Jack's prune25 mask) loads through the
+fnx_overlay loader over the public W4A16 + FP8-PLE hybrid with Son's INT4
+stack (INT4 dense / QSA / HC-up, INT4 KV, {options.kv_dtype} indexer cache,
+TP4 + EP4, host-offloaded PLE, qwen3 reasoning parser, no MTP); compile caches
+come from the overlay dataset's pack (192 s to a served completion, 19-Oct).
+
+Hidden: xhigh, ARC Prize prompt, {cap} first-turn cap, one attempt, chain-tests
+and second guess{' gated by NVARC (skipped when NVARC top differs)' if options.followup_gate else ''}.
+Slots: LLM first, NVARC top, LLM follow-up, NVARC second, distinct valid grids.
+Public: unchanged four-task acceptance panel, reduced NVARC augmentations and
+no-thinking direct requests.
+
+An early complete fallback precedes both models. One server restart is allowed
+on death or decode-token stall; completed answers and pending second guesses
+resume from an atomic checkpoint. Global clocks include all setup.
+""")
+    api.set_source(nb["cells"][6], "## Flash-Next / stock vLLM settings\n")
+    api.set_source(nb["cells"][33], "## Sequential four-L4 inference and cumulative publication\n")
+    header = api.source(nb["cells"][25]).split("\n", 1)[0]
+    client = (ROOT / "scripts/direct_arm.py").read_text()
+    if options.followup_gate:
+        client = patch_direct_followup_gate.patch(client)
+    api.set_source(nb["cells"][25], header + "\n" + client)
+    api.set_source(nb["cells"][35], FINAL_CELL)
+    original_cells = nb["cells"]
+    nb["cells"] = []
+    layout, added = {}, []
+    for i, cell in enumerate(original_cells):
+        if i == 35:
+            for name in MODULES:
+                added.append(len(nb["cells"]))
+                nb["cells"].append(c25b.code(f"%%writefile {c25b.INLINE_PATH}/scripts/{name}\n" + (ROOT / "scripts" / name).read_text()))
+        layout[str(i)] = len(nb["cells"])
+        nb["cells"].append(cell)
+        if i == 1 and options.visible_skip:
+            added.append(len(nb["cells"]))
+            nb["cells"].append(c25b.code(SKIP_CELL))
+        if i in (1, 17):
+            added.append(len(nb["cells"]))
+            nb["cells"].append(c25b.code(c25b.EARLY_FALLBACK if i == 1 else c25b.PRIMARY_BARRIER))
+    _, inline = api.inline_files(nb)
+    api._set_literal(nb, "INLINE_SOURCE_SHA256", {name: api.sha256(data) for name, data in inline.items()})
+    nb["metadata"].update(c25_reference_layout=layout, c25_added_cells=added,
+                          c25_reference_sha256=c25b.REFERENCE_SHA, c25_tonight_sha256=c25b.TONIGHT_SHA)
+    nb["metadata"].setdefault("kaggle", {}).update(accelerator="nvidiaL4", isInternetEnabled=False,
+        isGpuEnabled=True, kernelRunTimeout=43200)
+    check_contract(nb, api)
+    report = api.check_notebook(nb, tonight)
+    report.update(base=str(c25b.TONIGHT.relative_to(ROOT)), base_sha256=c25b.TONIGHT_SHA, options=asdict(options),
+        nvarc_reference=str(c25b.REFERENCE.relative_to(ROOT)), nvarc_reference_sha256=c25b.REFERENCE_SHA,
+        nvarc_cells_byte_identical=list(c25b.NVARC_CELLS), kernel_metadata=kernel_metadata())
+    return nb, report

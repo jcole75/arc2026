@@ -993,3 +993,17 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   band has full coverage AND a ~60% per-output rate (harness: verification / code / voting). Levers in order: coverage
   (Flash-Next at 540 tok/s = a full pass over ~344 outputs in ~7 h), then per-output rate (harness), not serving flags.
   Team note: arc-2 8f47f27. Next box test: Flash-Next keep-384 on Son's INT4 DP2 stack, eval120 at 64k, our client.
+
+### 2026-10-20 22:25 CT — C26 built: NVARC 38.61 + Flash-Next keep-384 on stock vLLM 0.30 (Son's INT4 stack, fast load)
+- Son's push (685eca71 + b62a0fd7) was FLASHNEXT-START-HERE.md and a re-sync of `flashnext_vllm/`; his Kaggle
+  assets are private to sonphamorg, so ours were rebuilt under jcole75: `arc2fnx-load-bundle` (dataset),
+  `arc2fnx-venv-vllm030` (CPU notebook, complete), `arc2fnx-k384jack-overlay` (box job fnxov-001: overlay 1.56 GB +
+  compile-cache pack 100 MB, served smoke OK in 810 s cold on the box; uploading to Kaggle now), hybrid = public
+  `mirzamilanfarabi/qwen3-8-flash-next-w4a16-fp8ple-albucino`.
+- New: `scripts/c26_flashnext_vllm_runtime.py` (C25 controller reused; prepare = kaggle_fast prefetch/venv/overlay,
+  start_server = fnx_server_argv TP4 EP4 INT4-KV + BF16 indexer + `--load-format fnx_overlay`, vLLM metrics for the
+  watchdog, client = C25's + `--nvarc-submission` gate), `scripts/notebook_flashnext_vllm.py` (builder; visible-skip
+  as its own cell after the frozen first cell), `build_notebook.py --llm flashnext-vllm`, tests (36 pass). Built:
+  `notebooks/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021.ipynb` (n16, cap 65536, context 98304, gate on,
+  visible-skip on). Untested on a GPU: needs a canary (a no-visible-skip build on Mark's account, ~1 h visible run)
+  once the overlay dataset is ready; box job fnxacc-001 measures the same stack's accuracy on eval120 meanwhile.
