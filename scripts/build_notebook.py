@@ -113,6 +113,8 @@ class Options:
     fnx_moe_backend: str = "humming"      # flashnext-vllm: --moe-backend (humming ~2x Marlin on W4A16 experts)
     fnx_dense_bits: str = "INT8"          # flashnext-vllm: dense requant of the overlay (label only; INT4 dense is accuracy-broken)
     fnx_overlay_dataset: str | None = None  # flashnext-vllm: overlay dataset (default jcole75/arc2fnx-k384jack-overlay)
+    thinking_budget: int | None = None    # 27B: vLLM thinking_token_budget per request (soft commit nudge at 80%, hard cut at 100%)
+    no_follow_up: bool = False            # 27B: no second-guess/follow-up turn (one pass per output)
 
     def validate(self) -> None:
         if self.llm not in {"27b", "flashnext-sglang", "flashnext-vllm", "fp8-lora"}:
@@ -154,6 +156,10 @@ class Options:
             raise ValueError("--visible-skip is for submission notebooks, not --validation-eval120")
         if type(self.no_nvarc) is not bool:
             raise ValueError("no_nvarc must be a boolean")
+        if self.thinking_budget is not None and not (8192 <= self.thinking_budget <= 131072):
+            raise ValueError("--thinking-budget must be between 8192 and 131072 tokens")
+        if (self.thinking_budget is not None or self.no_follow_up) and self.llm != "27b":
+            raise ValueError("--thinking-budget / --no-follow-up are 27B client options")
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
@@ -531,6 +537,26 @@ def _prompt_order_source(notebook: dict) -> None:
     set_source(runtime_cell, runtime)
 
 
+def _recipe_source(notebook: dict, options: Options) -> None:
+    """60s-band recipe knobs (10-21): a per-request vLLM thinking_token_budget (the 80% nudge is the soft commit; the
+    hard </think> only at 100%) and/or no follow-up turn. The client already sends --thinking-budget."""
+    settings = literal(notebook, "SETTINGS")
+    runtime_cell = _one_cell(notebook, lambda s: s.startswith("# Run the configured ARC solver"))
+    runtime = source(runtime_cell)
+    if options.thinking_budget is not None:
+        settings["direct_thinking_budget"] = options.thinking_budget
+        anchor = '        *(["--second-guess"] if SETTINGS.get("direct_second_guess") else []),\n'
+        runtime = _replace_once(runtime, anchor, anchor +
+            '        *(["--thinking-budget", str(SETTINGS["direct_thinking_budget"])]\n'
+            '          if SETTINGS.get("direct_thinking_budget") else []),\n')
+        settings["run_id"] += f"_tb{options.thinking_budget // 1024}k"
+    if options.no_follow_up:
+        settings["direct_second_guess"] = False
+        settings["run_id"] += "_nofu"
+    _set_literal(notebook, "SETTINGS", settings)
+    set_source(runtime_cell, runtime)
+
+
 def _admission_source(notebook: dict, options: Options) -> None:
     """KV-aware adaptive admission in the 27B client (scripts/patch_direct_admission.py); server max_num_seqs = streams."""
     import patch_direct_admission
@@ -702,6 +728,8 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
         _admission_source(notebook, options)
     if options.followup_gate:
         _followup_gate_source(notebook)
+    if options.thinking_budget is not None or options.no_follow_up:
+        _recipe_source(notebook, options)
     if options.visible_skip:
         import notebook_visible_skip
         notebook_visible_skip.convert(notebook, sys.modules[__name__])
@@ -723,6 +751,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llm-streams", type=int, default=4, help="Flash-Next client/admission/state slots")
     parser.add_argument("--max-context", type=int, default=139264, help="Flash-Next context; must fit 102400 plus prompt")
     parser.add_argument("--sglang-batched-tokens", type=int, default=2048, help="Flash-Next prefill chunk/token cap")
+    parser.add_argument("--thinking-budget", type=int, default=None, help="27B: vLLM thinking_token_budget (e.g. 61440 = nudge at 49k with the 65,536 cap)")
+    parser.add_argument("--no-follow-up", action="store_true", help="27B: no second-guess follow-up turn")
     parser.add_argument("--fnx-kv-cache", default="auto", choices=["auto", "int4_per_token_head"], help="flashnext-vllm KV cache dtype")
     parser.add_argument("--fnx-moe-backend", default="humming", choices=["marlin", "humming"], help="flashnext-vllm MoE kernels")
     parser.add_argument("--fnx-dense-bits", default="INT8", choices=["INT8", "BF16", "INT4"], help="flashnext-vllm overlay dense precision (label; must match the overlay dataset)")
