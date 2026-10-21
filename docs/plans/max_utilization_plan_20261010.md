@@ -1137,3 +1137,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   with humming-kernels[cu13] (pushed, CPU), box_overlay knobs (FNX_OV_DENSE_BITS/KV/MOE/INDEXER, humming cache in the
   pack), overlay job fnxov-002 submitted (INT8 overlay + humming/bf16-KV caches). Remaining: upload overlay dataset
   v2, lanes for L4 TP4 with bf16 KV (expect ~10), canary (Mark's quota or Fri reset), entry 10-22/23.
+- 16:45 CT — **Self-check A/B closed (GH200 q58g9):** CTRL second-guess 42/104 any-correct (38 first + 4 follow-up
+  conversions, 0.55M follow-up tokens); SELF self-check 40/102 (40 + 0; 58 of 60 parsed follow-ups returned the same
+  grid). Self-reflection does not repair near misses; the next harness arm is a client-side program-verified repair
+  turn (execute a model-written transform on the train pairs, feed back the mismatch). Write-up:
+  docs/experiments/selfcheck_followup_ab_20261021.md. Entries keep --second-guess (gated).
