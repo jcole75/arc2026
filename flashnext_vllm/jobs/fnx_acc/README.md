@@ -23,6 +23,15 @@ Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2
 Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
 restores GH200-level solves. The remaining arms find the fastest precision that keeps it.
 
+**Son's keep-340 run of the same panel** (21 Oct; job `../fnx_acc_k340/`, same client flags, his DP2×TP2 config with
+the uneven keep-340 mask `masks/cap/keep340_tau.json`):
+
+| arm | dense | KV | Mamba state | lanes | finished (stop/length) | answered | solved | tok/s |
+|---|---|---|---|---|---|---|---|---|
+| fnx_acc_k340 int8 (keep-340, DP2) | INT8 (requant_dense --bits 8 --clip) | INT4 | bf16 | 30 | 30 (18/12) | 17 | **12** | 448 over the run, 532 while all 30 ran |
+
+Per-output table and reading: [flash_next_int8_dense_k340_20261021.md](../../../docs/experiments/flash_next_int8_dense_k340_20261021.md).
+
 ## Run it
 
 ```
