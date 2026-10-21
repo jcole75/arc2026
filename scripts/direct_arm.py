@@ -153,6 +153,22 @@ SECOND_GUESS = ("Suppose your answer above is wrong. Re-examine the training exa
                 "you considered and rejected). Apply that alternative to the test input and give a second output "
                 "grid that differs from your first answer. Be brief. End with only the grid.")
 
+# 10-21 near-miss analysis: 18-19% of eval120 outputs are same-shape answers with <=5% wrong cells on every stack, so the
+# follow-up turn is spent on execution checking instead of an alternative hypothesis (--self-check replaces SECOND_GUESS).
+SELF_CHECK = ("Before your answer is final, verify your rule on training Example {k}. Starting from its INPUT grid, "
+              "apply your rule step by step and write out the grid it produces. Compare that grid cell by cell with the "
+              "given OUTPUT of Example {k}. If every cell matches, re-check your test output for execution slips "
+              "(dimensions, off-by-one shifts, colours, counts) and give the final test output grid. If any cell differs, "
+              "your rule or its execution is wrong: find the correction, re-derive the test output with it, and give the "
+              "corrected grid. Be brief. End with only the final test output grid.")
+
+
+def self_check_prompt(task):
+    """SELF_CHECK on the training example with the most output cells (the most constraining check)."""
+    k = max(range(len(task["train"])), key=lambda i: len(task["train"][i]["output"]) * len(task["train"][i]["output"][0]))
+    return SELF_CHECK.format(k=k + 1)
+
+
 TWO_ANSWERS = ("Before answering, find two different hypotheses for the transformation that are consistent with all "
                "training examples, and check each against every example. Then give two output grids for the test input: "
                "'Answer 1:' followed by the grid for the most likely hypothesis, and 'Answer 2:' followed by the grid for "
@@ -342,6 +358,9 @@ def main():
                          "interpretation and put that grid in attempt_2 (eval120 replay: 10 new solves of 97 wrong, "
                          "~130k follow-up tokens per new solve); requires --attempts 1")
     ap.add_argument("--second-guess-max-tokens", type=int, default=16384)
+    ap.add_argument("--self-check", action="store_true",
+                    help="with --second-guess: the follow-up turn verifies the rule on the largest training example and "
+                         "repairs the test grid (SELF_CHECK) instead of asking for an alternative interpretation")
     ap.add_argument("--two-answers", action="store_true",
                     help="ask for two hypotheses and two labelled grids (Answer 1 / Answer 2) in the first response; "
                          "Answer 2 fills attempt_2; requires --attempts 1")
@@ -514,19 +533,20 @@ def main():
         if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
             remaining = args.hard_deadline_seconds - (time.time() - t0)
             max_tokens = min(max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
-        max_tokens = min(max_tokens, args.context_tokens - hist_tokens - len(SECOND_GUESS) // 2 - 2048)
+        followup = self_check_prompt(ch[t]) if args.self_check else SECOND_GUESS
+        max_tokens = min(max_tokens, args.context_tokens - hist_tokens - len(followup) // 2 - 2048)
         if max_tokens < 2048:
             if args.resume:
                 with lock:
                     completed[f"{t}:{j}"]["second_done"] = True
                     publish()
             return
-        msgs = history + [{"role": "user", "content": SECOND_GUESS}]
+        msgs = history + [{"role": "user", "content": followup}]
         body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
         rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens,
-               **frame.metadata(), "seed": body["seed"]}
+               **frame.metadata(), "seed": body["seed"], **({"self_check": True} if args.self_check else {})}
         started = time.time(); grid = None
         try:
             resp = post(body); c = resp["choices"][0]
