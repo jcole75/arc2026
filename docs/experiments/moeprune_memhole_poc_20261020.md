@@ -92,5 +92,27 @@ Single-layer KLs are strongly sub-additive (the sum overstates the combined KL 3
 first 32 drops), so the DP's predicted 3× gain at 25 % is absent. It helps only at 62.5 %. The DP piles drops into the
 last 20 layers and spares the first ~10. Replaced by direct search on combined KL (`search_alloc.py`, q58fz).
 
-### Router recovery (uniform REAP 50 %, lr 2e-5, held-out KL)
-step 0: 0.0089 → step 25: 0.0063 → step 50: 0.0060 (running).
+### Router recovery (50 % masks, lr 2e-5, 150 steps × 32k tokens, held-out KL)
+| mask | step 0 | 25 | 50 | 75 | 100 | 125 | 150 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| uniform REAP, end-to-end (KD + local) | 0.0089 | 0.0063 | 0.0060 | 0.0059 | 0.0059 | 0.0059 | **0.0059** (−34 %) |
+| DP non-uniform REAP, end-to-end | 0.0090 | 0.0075 | 0.0073 | 0.0071 | 0.0071 | **0.0071** (−21 %) | 0.0072 |
+| uniform REAP, **layer-local** lr 2e-5 | 0.0089 | | | | | 0.0081 | **0.0079** (−11 %) |
+| uniform REAP, **layer-local** lr 1e-4 | 0.0089 | **0.0075** (−15 %) | 0.0078 | 0.0077 | 0.0076 | 0.0077 | |
+End-to-end = KL to the teacher's top-64 + per-layer MoE-output MSE on the student's own (not detached) inputs; ~25 min
+on the GH200. Most of the gain comes in the first 25 steps (0.8M tokens). Layer-local (ARC-3's Flash-Next design:
+teacher-trajectory inputs, detached, MSE only) recovers a third to a half as much and saturates within 25 steps, so
+more data won't close the gap. Selection dwarfs repair: REAP sliced 0.0089 vs gate-mass sliced 0.0357.
+
+### Super experts (peak |output| per expert, 40 calib traces)
+Peaks grow steeply with depth (layer 39 holds the top 19 of 20; global median 0.22, top 71.5). REAP 50 % keeps all 20
+highest-peak experts; frequency 50 % drops two of the top five, (39,238) and (39,149), and 83 globally flagged experts.
+The script now also flags per layer (the global threshold is dominated by the last layer).
+
+### Decisions 10-20 evening
+- User: keep the PoC on Qwen3.6 and send results to ARC-3 (they re-planned their 10-21 Flash-Next router block: REAP
+  masks at 50/43.75 %, super-expert guard, lr check). ARC-3's trainer is layer-local (fla gradients wrong on Flash-Next),
+  so q58fx runs the same layer-local fitting here (`--local-mode teacher_inputs --kd-weight 0`: original model on the
+  main path, each pruned router fitted on detached teacher-trajectory inputs) at lr 2e-5 and 1e-4 for a head-to-head.
+- Queue after q58f: q58fx layer-local, q58fy super experts, q58fz combined-KL search, q58g eval (FP8; arms trimmed:
+  no nonuni 25 %, no frequency 25 %), q58h RL, q58i RL eval.

@@ -2,7 +2,8 @@
 """Super-expert check (2026-10-20): a handful of experts produce extreme down-projection output outliers (attention-sink
 makers); pruning just those collapses reasoning (Qwen3-30B-A3B AIME24 80 -> 0, "Super Experts" via the user's MoE
 pruning brief). Measures each expert's largest |output coordinate| over routed tokens on --n calib traces, flags experts
-whose peak exceeds --factor x the median peak of all experts, and reports which capture masks drop any of them.
+whose peak exceeds --factor x the median peak of all experts (global; dominated by the last layer, whose outputs are
+largest) and x the median peak of its own layer (per-layer), and reports which capture masks drop any of them.
 Output: capture/super_experts.json {"flagged": [[layer, expert, maxabs]], "dropped_by": {mask: [[layer, expert]]}}
 usage: super_experts.py --model DIR --capture DIR --traces calib.jsonl --challenges C [--n 40] [--factor 10]
 """
@@ -31,11 +32,17 @@ peaks = torch.stack([b.arc_stats["maxabs"].cpu() for _, b in blocks])          #
 med = peaks[peaks > 0].median().item()
 flag = [(li, e, peaks[i, e].item()) for i, (li, _) in enumerate(blocks) for e in range(E) if peaks[i, e] > a.factor * med]
 flag.sort(key=lambda x: -x[2])
-out = {"median_peak": med, "factor": a.factor, "flagged": flag, "top20": sorted(
+lmed = peaks.clamp_min(1e-12).median(dim=1).values                              # per-layer median peak
+flag_layer = [(li, e, peaks[i, e].item(), (peaks[i, e] / lmed[i]).item()) for i, (li, _) in enumerate(blocks)
+              for e in range(E) if peaks[i, e] > a.factor * lmed[i]]
+out = {"median_peak": med, "factor": a.factor, "flagged": flag, "flagged_per_layer": flag_layer,
+       "peaks": peaks.tolist(), "top20": sorted(
     [(li, e, peaks[i, e].item()) for i, (li, _) in enumerate(blocks) for e in range(E)], key=lambda x: -x[2])[:20], "dropped_by": {}}
 for fn in sorted(os.listdir(f"{a.capture}/masks")):
     keep = json.load(open(f"{a.capture}/masks/{fn}"))["keep"]
     out["dropped_by"][fn] = [[li, e] for li, e, _ in flag if str(li) in keep and e not in set(keep[str(li)])]
+    out.setdefault("dropped_by_per_layer", {})[fn] = [[li, e] for li, e, _, _ in flag_layer
+                                                      if str(li) in keep and e not in set(keep[str(li)])]
 json.dump(out, open(f"{a.capture}/super_experts.json", "w"), indent=1)
 print("median peak", med, "flagged", len(flag), flag[:10])
 for fn, d in out["dropped_by"].items():
