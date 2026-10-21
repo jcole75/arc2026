@@ -1050,3 +1050,7 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   cap-outs, weakly negative on accuracy. Cancelled ($4); **fnxacc-003** ($8): arms ssm32_bf16kv (float32 state +
   bf16 KV) then stock, 16 lanes, 85-min windows so every request reaches stop or the cap. Reference on these 30:
   GH200 stacks 16–18 solved, ≤2 length.
+- 06:05 CT — fnxacc-003 (Spot: 5 preemptions, now attempt 7) arm ssm32_bf16kv at 16 lanes is KV-thrashing: bf16 KV
+  pool is ~4x smaller than INT4's, metrics show 10 running / 6 waiting / kv usage 198% — requests barely finish
+  (2 stops in 45 min). The auto-resubmit (fnxacc-004, if 003 ends scoreless at its 06:30 wall) now uses 10 lanes
+  and a 75-min window. Lesson for C26 if bf16 KV is the fix: the Kaggle TP4 fit is ~10 lanes, not 16.
