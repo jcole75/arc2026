@@ -1044,3 +1044,9 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
 - Consequence: **C26 as built must not be submitted** (its LLM phase would add ~nothing; the entry would be
   NVARC-only ≈ 35). The Kaggle fast-load path itself is validated (canary); the serving flags will change with the
   fix (float32 ssm is a one-flag change in c26 `server_argv`; bf16 KV costs lanes: the Kaggle TP4 fit drops ~16 → ~10).
+- 02:00 CT — fnxacc-002 arm ssm32 (float32 Mamba state, INT4 KV, 16 lanes, 45-min window on the 30 smallest
+  outputs): 4 requests finished (all `stop`, mean 56k tokens, 4 answered, **0 solved**), 12 killed by the window —
+  my window was too short for 16 lanes at 367 tok/s (23 tok/s per lane; the cap needs 47 min). Inconclusive on
+  cap-outs, weakly negative on accuracy. Cancelled ($4); **fnxacc-003** ($8): arms ssm32_bf16kv (float32 state +
+  bf16 KV) then stock, 16 lanes, 85-min windows so every request reaches stop or the cap. Reference on these 30:
+  GH200 stacks 16–18 solved, ≤2 length.
