@@ -1124,3 +1124,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   `humming-kernels[cu13]` (pulls nvidia-cuda-nvrtc/nvcc/cccl/runtime) and put the venv's nvidia/*/lib dirs on
   LD_LIBRARY_PATH. Resubmitted as fnxacc-011/012/013 (replacing 008/009/0010); fnxacc-007 (INT8 dense + bf16 KV, no
   humming) unaffected. Spot reclaimed three RTX boxes in us-east4-c at 14:16 within 9 min of landing.
+- 14:52 CT — RTX PRO 6000 (sm120) gotcha: fnxacc-007 died in vLLM's warmup — the bundled flashinfer 0.6.18 raises
+  "FlashInfer requires GPUs with sm75 or higher" for sm120 (unknown arch). fnx_acc now sets
+  VLLM_USE_FLASHINFER_SAMPLER=0 on single-GPU runs. Resubmitted the four arms as fnxacc-014..017 (007/011/012/013
+  cancelled before they burned setup). Spot reclaims on the RTX pool too (3 boxes at 14:16).

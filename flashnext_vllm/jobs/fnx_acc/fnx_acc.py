@@ -106,6 +106,9 @@ def run_arm(arm):
         argv = [str(x) for x in argv]
         argv[argv.index("--tensor-parallel-size") + 1] = "1"
         argv.remove("--enable-expert-parallel")
+        # fnxacc-007 on the RTX PRO 6000 (sm120): the warmup's FlashInfer sampler raised "FlashInfer requires GPUs with
+        # sm75 or higher" (the bundled flashinfer does not know sm120). Keep FlashInfer out of the sampler there.
+        d.EXTRA_ENV["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **d.EXTRA_ENV}
     if "--moe-backend" in arm_extra and "humming" in arm_extra:
         # fnxacc-0010: humming's NVRTC JIT died with "failed to open libnvrtc-builtins.so.13.0" in the plain
