@@ -1113,3 +1113,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (fnxw3-004) are available on Son's vLLM path (the one with the 192-s Kaggle load) → arms added to fnx_acc:
   bf16dense_bf16kv_hum, int8dense_bf16kv_hum, int8dense_int4kv_hum. If BF16/INT8 dense + humming MoE reaches
   ~350–400 tok/s with GH200-level solves, C26 changes two flags. First on the RTX (accuracy), then L4 for speed.
+- 13:48 CT — arc2-jobs now has RTX PRO 6000 boxes (`--machine rtx6000x1` $1.20/h, `rtx6000x4` $4.80/h; still Spot;
+  daily cap on our key still $100, spent $31 today). Son's own INT8 run (keep-340, DP2, INT4 KV, 34 lanes): 12/30
+  solved, 17 answered, 12 cap-outs, 448 tok/s — half the loss remains vs the GH200 references (16–18, 2 cap-outs).
+  Submitted four single-arm RTX jobs in parallel (TP1, 75-min windows, ≈ $6 total): fnxacc-007 int8dense_bf16kv
+  (16 lanes), -008 int8dense_bf16kv_hum, -009 bf16dense_bf16kv_hum, -0010 int8dense_int4kv_hum (24 lanes). Self-check
+  A/B running on the GH200 since 13:04 CT (control arm first).
