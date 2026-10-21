@@ -12,7 +12,8 @@ service (`arc2-jobs`). You get an API key and a one-file client; there's nothing
    paste it there, don't put it on a command line.
 2. **Client:** `tools/arc2jobs/boxjobs.py` in this repo. It needs only `pip install requests`.
 3. **URL:** `export ARC2JOBS_URL=https://arc2-jobs-api-rjpdrh53ia-uc.a.run.app`
-4. **Check:** `python tools/arc2jobs/boxjobs.py me` should print `"user": "jack"`, `"kinds": ["box"]`, your limits.
+4. **Check:** `python tools/arc2jobs/boxjobs.py me` should print `"user": "jack"`, `"kinds": ["box"]`, your limits,
+   and the box types (`l4x4`, `rtx6000x1`, `rtx6000x4`; see section 4b).
 
 ## 2. First test (about $0.20)
 
@@ -65,6 +66,30 @@ downloading the 27B NVFP4 from HF on the box (`hf_transfer`) takes under 2 minut
 - `nvidia-smi topo -m` shows PHB between all pairs, and `torch.cuda.can_device_access_peer` is true for every pair.
 - 48 vCPUs, 192 GB RAM, 64 GB `/dev/shm`, about 400 GB free disk.
 
+## 4b. RTX PRO 6000 boxes (new, 21-Oct)
+
+Add `--machine` to `submit-box` (get the updated `tools/arc2jobs/boxjobs.py`; the old one always asks for L4):
+
+| `--machine` | Box | GPUs |
+|---|---|---|
+| `l4x4` (default) | g2-standard-48 | 4× L4 23 GB: the Kaggle setup |
+| `rtx6000x1` | g4-standard-48: 48 vCPUs, 180 GB RAM | 1× RTX PRO 6000 Blackwell, 96 GB |
+| `rtx6000x4` | g4-standard-192: 192 vCPUs, 720 GB RAM | 4× RTX PRO 6000 Blackwell, 96 GB each |
+
+```bash
+python tools/arc2jobs/boxjobs.py submit-box --machine rtx6000x1 --client-key rtx-001 --dir ./exp --entry run.sh --hours 2 --network
+```
+
+Everything else is the same: Kaggle's image, `/kaggle/input/job/` in, `/kaggle/working` out, same commands.
+What our smoke box (`rtx6000-smoke-001`) measured on `rtx6000x1`:
+- `nvidia-smi`: NVIDIA RTX PRO 6000 Blackwell Server Edition, 97,887 MiB, driver 580.178.04, compute capability 12.0.
+- Kaggle's own torch (2.10.0+cu128) already lists `sm_120` and runs on it, so there's nothing to install. A bf16
+  8192³ matmul ran at 393.5 TFLOPS.
+- Spot preempted it twice (us-central1-c, then us-east4-c) before it finished in us-east1-d. Resume worked, but
+  checkpointing to `/kaggle/working` matters more here than on L4.
+- Not tested yet: vLLM or SGLang wheels on SM120, and the 4-GPU box. Google's G4 notes say to set
+  `NCCL_P2P_LEVEL=PHB` on 2- and 4-GPU boxes.
+
 ## 5. Things that cost us time on this image
 
 - **No `python3-venv`:** use `python3 -m pip install uv`, then `python3 -m uv venv --seed --python /usr/bin/python3 /tmp/venv`.
@@ -96,8 +121,9 @@ it; **don't ship it yet.**
 
 ## 7. Limits
 
-- Up to **4 boxes at once** and **$100 per New York day**. A box costs about $2.13–2.70 an hour in the US, more if it
-  lands in Europe or Asia (only when every US/Canada zone is out of capacity).
+- Up to **4 boxes at once** (any mix of types) and **$100 per New York day**. An L4 box costs about $2.13–2.70 an
+  hour in the US, more if it lands in Europe or Asia (only when every US/Canada zone is out of capacity). RTX PRO 6000
+  boxes are billed at an estimated $1.20 (`rtx6000x1`) and $4.80 (`rtx6000x4`) an hour until we have real bills.
 - L4 Spot capacity is tight some nights; queued jobs are retried every 2 minutes.
 
 ## 8. What would help us

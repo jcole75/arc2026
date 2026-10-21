@@ -1,5 +1,6 @@
-"""Client for arc2-jobs, the ARC-2 team's box-job API: send a folder and run its notebook / .py / .sh on one 4x L4
-box (Kaggle's GPU image). Needs only `requests`.
+"""Client for arc2-jobs, the ARC-2 team's box-job API: send a folder and run its notebook / .py / .sh on one GPU box
+in Kaggle's GPU image: 4x L4 (the Kaggle setup, default) or, with --machine, 1x / 4x RTX PRO 6000 96 GB
+(rtx6000x1 / rtx6000x4; Blackwell SM120, so install a CUDA 12.8+ torch if the image's is older). Needs only `requests`.
 
 Key: $ARC2JOBS_KEY, or the file ~/.arc2jobs/key (one line). URL: $ARC2JOBS_URL or --url.
 
@@ -7,7 +8,7 @@ Your folder is at /kaggle/input/job/ (read-only); write outputs to /kaggle/worki
 /kaggle/working/run.log.
   python boxjobs.py me
   python boxjobs.py submit-box --client-key exp042 --dir ./exp042/ --entry train.py --hours 6 [--network]
-         [--env LR=3e-5 --env SEED=1] [--no-resume] [--mount model=<upload id>]
+         [--env LR=3e-5 --env SEED=1] [--no-resume] [--mount model=<upload id>] [--machine rtx6000x1]
   python boxjobs.py upload-dir ./weights/            upload once, then: submit-box ... --mount model=<upload id>
   python boxjobs.py list [--prefix exp04]
   python boxjobs.py status exp042                    (a job id or your client_key)
@@ -125,15 +126,15 @@ class Client:
         return self._call("POST", f"/v1/uploads/{uid}/finish", json={"files": meta}, timeout=900).json()
 
     def submit_box(self, client_key, folder, entry, hours=12, network=False, resume=True, env=None, note="",
-                   mounts=None):
+                   mounts=None, machine="l4x4"):
         """mounts: {name: upload id} of earlier upload_dir() uploads, each at /kaggle/input/<name>/ (e.g. a model
-        uploaded once and used by many experiments)."""
+        uploaded once and used by many experiments). machine: a profile from `me` (l4x4, rtx6000x1, rtx6000x4)."""
         known = self.find(client_key)
         if known:   # a known key is the same job: no second upload, no second run
             return known
         up = self.upload_dir(folder)
         body = {"kind": "box", "client_key": client_key, "upload_id": up["id"], "entry": entry, "hours": hours,
-                "network": network, "resume": resume, "env": env or {}, "note": note}
+                "network": network, "resume": resume, "env": env or {}, "note": note, "machine": machine}
         if mounts:
             body["mounts"] = dict(mounts)
         return self._call("POST", "/v1/jobs", json=body).json()["job"]["id"]
@@ -258,7 +259,7 @@ def main(argv=None):
     ap.add_argument("--url", default=None)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("me")
-    p = sub.add_parser("submit-box", help="run your own notebook / .py / .sh on a 4x L4 box")
+    p = sub.add_parser("submit-box", help="run your own notebook / .py / .sh on a GPU box (4x L4 unless --machine)")
     p.add_argument("--client-key", required=True)
     p.add_argument("--dir", required=True, help="folder to upload; it appears at /kaggle/input/job/")
     p.add_argument("--entry", required=True, help="the .ipynb, .py or .sh inside --dir to run")
@@ -269,6 +270,8 @@ def main(argv=None):
     p.add_argument("--mount", action="append", default=[],
                    help="NAME=UPLOAD_ID: an earlier upload-dir at /kaggle/input/NAME/ (repeatable)")
     p.add_argument("--note", default="")
+    p.add_argument("--machine", default="l4x4",
+                   help="box type: l4x4 (4x L4, the Kaggle setup), rtx6000x1 or rtx6000x4 (RTX PRO 6000 96 GB); `me` lists them")
     p = sub.add_parser("upload-dir", help="upload a folder once (e.g. model weights); prints its upload id")
     p.add_argument("dir")
     p = sub.add_parser("list")
@@ -288,7 +291,7 @@ def main(argv=None):
         env = dict(x.split("=", 1) for x in a.env)
         mounts = dict(x.split("=", 1) for x in a.mount)
         jid = c.submit_box(a.client_key, a.dir, a.entry, hours=a.hours, network=a.network, resume=not a.no_resume,
-                           env=env, note=a.note, mounts=mounts)
+                           env=env, note=a.note, mounts=mounts, machine=a.machine)
         print(summary(c.job(jid)))
     elif a.cmd == "upload-dir":
         up = c.upload_dir(a.dir)
