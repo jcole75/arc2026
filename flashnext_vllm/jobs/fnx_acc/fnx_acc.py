@@ -149,7 +149,11 @@ def run_arm(arm):
            "--max-tokens", str(CAP), "--attempts", "1", "--concurrency", str(LANES), "--chain-tests",
            "--context-tokens", str(CONTEXT), "--seed-base", SEED, "--template", str(fb.JOB / "arcprize_system_prompt.txt"),
            "--deadline-seconds", str(window), "--resume", "--save-traces"]
-    fb.event("client_start", arm=arm, window=window)
+    # FNX_ACC_THINK_BUDGET: vLLM thinking_token_budget (nudge at 80%, hard </think> at 100%); the 60s-band "commit at ~49k"
+    # in its soft form is 61440 with the 65,536 cap (10-21 recipe validation)
+    if os.environ.get("FNX_ACC_THINK_BUDGET"):
+        cmd += ["--thinking-budget", os.environ["FNX_ACC_THINK_BUDGET"]]
+    fb.event("client_start", arm=arm, window=window, thinking_budget=os.environ.get("FNX_ACC_THINK_BUDGET"))
     client = subprocess.Popen(cmd, stdout=open(direct / "direct.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
     t0 = time.time()
     with open(out / "metrics.jsonl", "a") as fh:
