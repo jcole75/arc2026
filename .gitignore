@@ -206,6 +206,8 @@ eval_arc_1_5_100_easy.csv
 .venv/
 test_reports
 llama*
+!standalone/arc2_workbench/llamacpp.py
+!standalone/arc2_workbench/llamacpp_json.py
 mixup_combine_decoder_voting_test
 
 # Generated evaluator and deployment staging outputs
@@ -309,3 +311,4 @@ notebooks/arc2_single_item_lab.generated.ipynb
 arc-proot-bin-*/
 arc-proot-shim-*/
 tmp.*/
+flashnext_vllm/jobs/fnx_acc/_job/

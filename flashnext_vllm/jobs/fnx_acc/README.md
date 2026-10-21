@@ -1,0 +1,39 @@
+# fnx_acc — ARC accuracy of a Flash-Next serving stack on 4x L4 (arc2-jobs box)
+
+The 30-output panel behind the "0/30" result (fnxacc-001, 20-Oct) and the precision bisection (fnxacc-002..005, 21-Oct).
+It is **not** Jack's holdout30: it is the **30 smallest eval120 outputs** by serialized prompt size, i.e. the first 30
+`(task, test_index)` pairs the direct client takes in its smallest-first order — `targets30.json` lists them (no
+overlap with `data/arc2_holdout30_task_ids.json`). Every arm serves the same prepped model and runs the same client
+(`scripts/direct_arm.py`: ARC Prize prompt, xhigh, one attempt, 65,536-token cap, chain-tests, `--resume`), then
+scores `submission.json` against `arc-agi-2_evaluation_solutions.json`.
+
+Reference on these 30 outputs (GH200, one xhigh attempt, 64k cap, same client): Flash-Next prune25 (SGLang NVFP4)
+16/30 solved with 28 stop / 2 length; seed 2: 16/30, 30 stop; unpruned Flash-Next NVFP4 (vLLM) 18/30; 27B NVFP4 17/30.
+
+Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2+EP4, BF16 indexer):
+
+| arm | dense | KV | Mamba state | lanes | finished (stop/length) | answered | solved | tok/s |
+|---|---|---|---|---|---|---|---|---|
+| fnxacc-001 stock | INT4 (requant_dense --clip) | INT4 | bf16 | 30 | 30 (3/27) | 1 | 0 | 538 |
+| fnxacc-003 ssm32_bf16kv | INT4 | bf16 | fp32 | 16 | 12 (2/10) | 1 | 0 | thrashing |
+| fnxacc-004 pruned_bf16dense_bf16kv | BF16 | bf16 | fp32 | 10 | 17 (14/3) | 13 | 8 | 192 |
+| fnxacc-004 pruned_bf16dense | BF16 | INT4 | bf16 | 10 | running | | | |
+| fnxacc-005 int8dense_int4kv | INT8 | INT4 | bf16 | 12 | running | | | |
+
+Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
+restores GH200-level solves. The remaining arms find the fastest precision that keeps it.
+
+## Run it
+
+```
+python flashnext_vllm/jobs/fnx_acc/make_job.py            # assembles _job/ from the repo (fnx_dp2 bundle + client + panel)
+python tools/arc2jobs/boxjobs.py submit-box --client-key fnxacc-NNN --dir flashnext_vllm/jobs/fnx_acc/_job --entry run.sh \
+  --hours 6 --network --env BUDGET_SECONDS=21000 --env FNX_ACC_LANES=12 --env FNX_ACC_WINDOW=4500 \
+  --env FNX_ACC_ARMS=int8dense_int4kv,int8dense_bf16kv --env FNX_DP2_INDEXER=bf16 --env FNX_DP2_MASK=keep384_jack.json
+```
+
+Arms (`fnx_acc.py` ARMS): `stock` (INT4 dense, INT4 KV), `ssm32`, `ssm32_bf16kv`, `bf16kv`, `pruned_bf16dense`,
+`pruned_bf16dense_bf16kv`, `int8dense_int4kv`, `int8dense_bf16kv`. Window per arm = `FNX_ACC_WINDOW` seconds; with
+bf16 KV keep lanes ≤ 10 (16 lanes thrashed: 10 running / 6 waiting / KV 198%). Outputs: `/kaggle/working/acc/<arm>/
+{score.json, summary.json, server.log, metrics.jsonl, direct/records.jsonl, direct/submission.json, direct/traces/}`.
+Scoring is in `score()`; `events.jsonl` carries `progress` every 10 min and `score` per arm.

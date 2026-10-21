@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Accuracy of Son's INT4 Flash-Next stack on 4x L4 (arc2-jobs box): keep-384 (Jack's prune25 mask), DP2 x TP2 + EP4,
+INT4 dense / QSA / HC-up, INT4 KV with the BF16 indexer cache (the corruption-safe footing), served by stock vLLM 0.30
+through fnx_dp2's helpers, then our direct client on eval120 at the 64k cap (xhigh, one attempt, chain-tests) for the
+rest of the budget.  Question: does this stack hold the GH200 prune25 rate (42-45 solved of the 86 half-panel outputs,
+~53/172 at 64k)?  Phases env / dl / prep reuse fnx_dp2 (resumable markers under /kaggle/working); the client resumes
+from its own checkpoint (--resume).  Results: /kaggle/working/acc/direct/{records.jsonl,submission.json}, score.json.
+Env: FNX_ACC_LANES (30), FNX_ACC_CAP (65536), FNX_ACC_CONTEXT (81920), FNX_ACC_SEED (20261021), BUDGET_SECONDS.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, "/kaggle/input/job")
+os.environ.setdefault("FNX_DP2_KEEP", "384")
+os.environ.setdefault("FNX_DP2_MASK", "keep384_jack.json")
+os.environ.setdefault("FNX_DP2_INDEXER", "bf16")
+os.environ.setdefault("FNX_DP2_MODES", "dp")
+import fnx_boot as fb  # noqa: E402
+import fnx_dp2 as d  # noqa: E402
+
+LANES = int(os.environ.get("FNX_ACC_LANES", "30"))
+# v2 (10-21): fnxacc-001 on Son's stack as published gave 27/30 'length', 0 solved on the 30 smallest eval120 outputs
+# where the GH200 Flash-Next runs (NVFP4/BF16 stacks) gave 28-30 'stop' and 16-18 solved.  Arms isolate the cause:
+# the bf16 Mamba/GDN state cache (our 27B needs float32 ssm) and the INT4 KV.  Each arm serves the same prepped model.
+# fnxacc-003 (10-21 06:00): float32 state + bf16 KV still gave 10/12 'length', 0 solved -> neither the state dtype
+# nor the INT4 KV is the cause; next suspect is the INT4 dense requant (Son: top-20 KL 0.126 vs BF16).  "pruned"
+# arms serve the pruned hybrid with its BF16 dense (no requant_dense), everything else as the stock stack.
+ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"], None),
+        "ssm32_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], None),
+        "bf16kv": ("auto", [], None),
+        "stock": ("int4_per_token_head", [], None),
+        "pruned_bf16dense": ("int4_per_token_head", [], "PRUNED"),
+        "pruned_bf16dense_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "PRUNED"),
+        # INT8 dense (Son: top-20 KL 0.0056 vs BF16, -13.6% speed): the middle ground if INT4 dense is the culprit
+        "int8dense_int4kv": ("int4_per_token_head", [], "QUANT8"),
+        "int8dense_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8")}
+ARM_ORDER = [a for a in os.environ.get("FNX_ACC_ARMS", "ssm32,ssm32_bf16kv").split(",") if a]
+WINDOW = int(os.environ.get("FNX_ACC_WINDOW", "2700"))
+TARGETS = fb.JOB / "targets30.json"
+CAP = int(os.environ.get("FNX_ACC_CAP", "65536"))
+CONTEXT = int(os.environ.get("FNX_ACC_CONTEXT", "81920"))
+SEED = os.environ.get("FNX_ACC_SEED", "20261021")
+OUT = fb.OUT / "acc"
+
+
+def score(direct: Path) -> dict:
+    sol = json.loads((fb.JOB / "eval_solutions.json").read_text())
+    recs = [json.loads(l) for l in (direct / "records.jsonl").read_text().splitlines() if l.strip()] \
+        if (direct / "records.jsonl").exists() else []
+    sub = json.loads((direct / "submission.json").read_text()) if (direct / "submission.json").exists() else {}
+    answered = solved = 0
+    for t, outs in sub.items():
+        for i, o in enumerate(outs):
+            if o.get("attempt_1") == [[0]] and o.get("attempt_2") == [[0]]:
+                continue
+            answered += 1
+            solved += o.get("attempt_1") == sol[t][i] or o.get("attempt_2") == sol[t][i]
+    fin = {}
+    for r in recs:
+        fin[r.get("finish")] = fin.get(r.get("finish"), 0) + 1
+    comp = sum((r.get("usage") or {}).get("completion_tokens", 0) or 0 for r in recs)
+    return {"records": len(recs), "finish": fin, "answered_outputs": answered, "solved": solved,
+            "completion_tokens": comp}
+
+
+def run_arm(arm):
+    kv, arm_extra, model_kind = ARMS[arm]
+    model_dir = fb.MODELS / (d.PRUNED if model_kind == "PRUNED" else d.QUANT + "8" if model_kind == "QUANT8" else d.QUANT)
+    if model_kind == "QUANT8" and not (model_dir / "REQUANT_RECEIPT.json").exists():
+        t = time.time()
+        rc = fb.run([fb.PY, fb.JOB / "requant_dense.py", fb.MODELS / d.PRUNED, model_dir, "--bits", 8,
+                     "--modules", d.DENSE, "--clip"], log=OUT / f"requant8_{arm}.log", check=False, timeout=3600)
+        fb.event("requant8", rc=rc, seconds=round(time.time() - t))
+        if not (model_dir / "REQUANT_RECEIPT.json").exists():
+            fb.event("arm_server_failed", arm=arm, reason="requant8")
+            return
+    out = OUT / arm
+    if (out / "score.json").exists():
+        fb.event("arm_done_before", arm=arm)
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    dp, env, extra = d.cfg("dp2_dp")
+    per = -(-LANES // dp)
+    sizes = sorted({1, 2, 4, 8, 12, per - 2, per - 1, per, per + 1, per + 2})
+    argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, d.DP2_BATCH, d.LANES_UTIL, sizes, kv,
+                              extra_args=extra + arm_extra, dp=dp)
+    server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **d.EXTRA_ENV}
+    if model_kind == "PRUNED":  # no requantized HC-up to serve; the QSA KV plugin stays only for the INT4 KV cache
+        server_env.pop("ARC2_FNX_QUANT_HC", None)
+        if kv == "auto":
+            server_env.pop("ARC2_FNX_QSA_FP8KV", None)
+    fb.facts(out, "before")
+    ready = fb.start_server(argv, out / "server.log", env_extra=server_env, port=d.PORT)
+    summary = {"arm": arm, "kv": kv, "arm_extra": arm_extra, "model": str(model_dir), "argv": " ".join(map(str, argv[1:])), "server_ready_seconds": ready,
+               "lanes": LANES, "cap": CAP, "indexer": "bf16" if not d.attn_args() else "fp8"}
+    if not ready:
+        (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+        fb.event("arm_server_failed", arm=arm)
+        fb.stop_server()
+        return
+    summary.update(fb.server_facts(out / "server.log", out / "server_facts.txt"))
+    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    direct = out / "direct"
+    direct.mkdir(exist_ok=True)
+    window = max(600, min(WINDOW, int(fb.left() - 300)))
+    cmd = [sys.executable, "-u", str(fb.JOB / "direct_arm.py"), "--challenges", str(fb.JOB / "eval120_challenges.json"),
+           "--targets", str(TARGETS), "--out", str(direct), "--base-url", d.BASE, "--model", "fnx", "--effort", "xhigh",
+           "--max-tokens", str(CAP), "--attempts", "1", "--concurrency", str(LANES), "--chain-tests",
+           "--context-tokens", str(CONTEXT), "--seed-base", SEED, "--template", str(fb.JOB / "arcprize_system_prompt.txt"),
+           "--deadline-seconds", str(window), "--resume", "--save-traces"]
+    fb.event("client_start", arm=arm, window=window)
+    client = subprocess.Popen(cmd, stdout=open(direct / "direct.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+    t0 = time.time()
+    with open(out / "metrics.jsonl", "a") as fh:
+        while client.poll() is None and time.time() - t0 < window + 120:
+            try:
+                m = fb.vllm_metrics.scrape(d.BASE)
+                row = {"t": round(time.time() - t0), **{k: m.get(k) for k in (
+                    "vllm:num_requests_running", "vllm:num_requests_waiting", "vllm:generation_tokens_total",
+                    "vllm:prompt_tokens_total", "vllm:kv_cache_usage_perc", "vllm:num_preemptions_total")}}
+                fh.write(json.dumps(row) + "\n")
+                fh.flush()
+                if row["t"] % 600 < 60:
+                    fb.event("progress", arm=arm, t=row["t"], running=row["vllm:num_requests_running"], **score(direct))
+            except Exception as exc:  # noqa: BLE001
+                fh.write(json.dumps({"t": round(time.time() - t0), "error": repr(exc)[:200]}) + "\n")
+            time.sleep(30)
+    if client.poll() is None:
+        os.killpg(client.pid, signal.SIGTERM)
+        time.sleep(10)
+    rows = [json.loads(l) for l in (out / "metrics.jsonl").read_text().splitlines() if l.strip() and "error" not in l]
+    s = score(direct)
+    s["arm"] = arm
+    if len(rows) > 2:
+        a, b = rows[len(rows) // 2], rows[-1]
+        if b["t"] > a["t"] and a.get("vllm:generation_tokens_total") is not None:
+            s["gen_tok_per_s_second_half"] = round((b["vllm:generation_tokens_total"] - a["vllm:generation_tokens_total"]) / (b["t"] - a["t"]), 1)
+        s["running_max"] = max((r.get("vllm:num_requests_running") or 0) for r in rows)
+        s["preemptions"] = rows[-1].get("vllm:num_preemptions_total")
+    s["client_seconds"] = round(time.time() - t0)
+    (out / "score.json").write_text(json.dumps(s, indent=1) + "\n")
+    fb.event("score", **s)
+    fb.stop_server()
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    fb.event("start", job="fnx_acc", keep=d.KEEP, mask=d.MASK, lanes=LANES, cap=CAP, indexer=os.environ["FNX_DP2_INDEXER"],
+             budget=fb.BUDGET)
+    for name, fn in (("env", fb.phase_env), ("dl", fb.phase_dl)):
+        if not fb.done(name):
+            fb.event("phase_start", phase=name)
+            fn()
+            fb.event("phase_end", phase=name)
+    d.phase_entry()
+    d.set_keep(384, "keep384_jack.json", False)
+    if not (fb.done(d.prep_marker()) and (fb.MODELS / d.QUANT / "REQUANT_RECEIPT.json").exists()):
+        fb.event("phase_start", phase="prep")
+        d.phase_prep()
+        fb.event("phase_end", phase="prep")
+    d.EXTRA_ENV["VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"] = os.environ.get("FNX_DP2_INDEXER_MB", "128")
+    for arm in ARM_ORDER:
+        if fb.left() < 900:
+            fb.event("skip_budget", arm=arm, left=round(fb.left()))
+            break
+        run_arm(arm)
+    fb.stop_server()
+    fb.event("end", seconds=round(time.time() - fb.T_START))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        fb.stop_server()
