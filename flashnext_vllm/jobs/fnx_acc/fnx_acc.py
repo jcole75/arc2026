@@ -89,8 +89,8 @@ def run_arm(arm):
         fb.event("arm_done_before", arm=arm)
         return
     out.mkdir(parents=True, exist_ok=True)
-    tp = int(os.environ.get("FNX_ACC_TP", "0"))  # 0: the box default (DP2xTP2+EP4 on 4x L4); 1: one big GPU (RTX PRO 6000)
-    if tp == 1:
+    tp = int(os.environ.get("FNX_ACC_TP", "0"))  # 0: DP2xTP2+EP4 on 4x L4; 4: TP4+EP4 (the Kaggle fast-load layout); 1: one big GPU
+    if tp in (1, 4):
         dp, env, extra = 1, dict(d.BASE_ENV), d.attn_args()
     else:
         dp, env, extra = d.cfg("dp2_dp")
