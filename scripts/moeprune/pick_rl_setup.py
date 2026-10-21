@@ -8,7 +8,7 @@ usage: pick_rl_setup.py EVAL_DIR KD_DIR CAPTURE_DIR J1_CALIB_JSONL OUT_TASKS_JSO
 """
 import json, os, sys
 ev, kd, cap, j1, out = sys.argv[1:6]
-MIN_DROP = 0.08
+MIN_DROP = 0.05   # 10-20: W=2048 (-6.6 points, p 0.001) is the realistic aggressive window; 1024 (-14.5) is too far
 acc = lambda d: (lambda r: sum(x["correct"] for x in r) / max(1, len(r)))([json.loads(l) for l in open(f"{ev}/{d}/evalcand.jsonl")])
 base = acc("base"); W = 1024
 for w in (4096, 2048, 1024):

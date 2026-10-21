@@ -115,6 +115,18 @@ on the GH200. Most of the gain comes in the first 25 steps (0.8M tokens). Layer-
 teacher-trajectory inputs, detached, MSE only) recovers a third to a half as much and saturates within 25 steps, so
 more data won't close the gap. Selection dwarfs repair: REAP sliced 0.0089 vs gate-mass sliced 0.0357.
 
+### Memory-hole baselines (J5; unpruned, served FP8, Triton attention, 468 evalcand tasks, 1 sample seed 3, 16k cap)
+| attention | solved | vs full | discordant +/− | p (sign) | mean tokens | cap hits |
+|---|---:|---:|---:|---:|---:|---:|
+| full | 30.1 % | — | — | — | 14.4k | 66.0 % |
+| R-SWA W = 4096 | 29.7 % | −0.4 | 45/47 | 0.92 | 14.3k | 65.8 % |
+| R-SWA W = 2048 | 23.5 % | −6.6 | 28/59 | 0.001 | 14.8k | 74.1 % |
+| R-SWA W = 1024 | 15.6 % | −14.5 | 16/84 | 3e-12 | 15.5k | 82.5 % |
+As on the 27B (Oct 7–10), the loss tracks the visible budget: a window of ~1/3–1/4 of a typical trace is free, below
+that attempts get longer and cap out. RL target: **W = 2048** (picker threshold lowered to 5 points): the realistic
+aggressive window (per-attempt attention KV plateaus at ~prompt + 2k ≈ 5k tokens vs ~17k full, ~3.4× the concurrency)
+with a significant gap to close and a 23 % success rate (enough mixed groups for the group baseline).
+
 ### Super experts (peak |output| per expert, 40 calib traces)
 Peaks grow steeply with depth (layer 39 holds the top 19 of 20; global median 0.22, top 71.5). REAP 50 % keeps all 20
 highest-peak experts; frequency 50 % drops two of the top five, (39,238) and (39,149), and 83 globally flagged experts.
