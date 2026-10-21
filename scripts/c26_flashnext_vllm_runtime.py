@@ -107,6 +107,24 @@ c25.client_command = _client_dispatch
 c24.metrics = _metrics_dispatch
 
 
+def restore_cache(kf, cache_dir: Path) -> dict:
+    """The compile-cache pack as kaggle_fast expects it (boot_cache_pack.tar), or as a Kaggle *dataset* serves it:
+    Kaggle unpacks uploaded archives, so the pack arrives as the directory boot_cache_pack/<vllm|triton|...>."""
+    import shutil
+    if (cache_dir / "boot_cache_pack.tar").is_file():
+        return kf.extract_cache(cache_dir)
+    unpacked = cache_dir / "boot_cache_pack"
+    if not unpacked.is_dir():
+        return {"skipped": "no boot_cache_pack.tar or boot_cache_pack/ directory"}
+    t = time.time()
+    (kf.TMP / "cache").mkdir(parents=True, exist_ok=True)
+    n = 0
+    for sub in sorted(p for p in unpacked.iterdir() if p.is_dir()):
+        shutil.copytree(sub, kf.TMP / "cache" / sub.name, dirs_exist_ok=True)
+        n += sum(1 for _ in sub.rglob("*"))
+    return {"unpacked_dir": True, "entries": n, "seconds": round(time.time() - t, 1)}
+
+
 def find_bundle():
     hits = sorted(p.parent for p in Path("/kaggle/input").rglob("kaggle_fast.py"))
     if len(hits) != 1:
@@ -155,7 +173,7 @@ class Controller(c25.Controller):
         self.fb = fb
         self.event("wheels", installed=kf.install_wheels(bundle, fb.PY))
         if "cache" in inputs:
-            self.event("cache_restored", **kf.extract_cache(inputs["cache"]))
+            self.event("cache_restored", **restore_cache(kf, inputs["cache"]))
         kf.model_dir(inputs["overlay"], inputs["hybrid"])
         self.py = str(fb.PY)
         env = dict(fb.ENV_BASE, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
