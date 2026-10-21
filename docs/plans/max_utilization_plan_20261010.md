@@ -1088,3 +1088,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (q58g9 tonight) and, as a later arm, a *soft* budget nudge (vLLM's 80%-of-budget nudge without the hard cut) —
   our 10-05 test forced `</think>` at 49k and lost 24→10/50; the nudge alone is untested. EAGLE-4 stays a research
   item (fork of vLLM 0.32rc, BF16 target shown only). Flash-Next remains the throughput line.
+- 08:51 CT — **fnxacc-004 arm 1 (pruned hybrid, BF16 dense, bf16 KV, float32 state, DP2×TP2, 10 lanes, 75 min):
+  17 finished (14 stop / 3 length), 13 answered, 8 solved** → the accuracy is back (GH200 stacks: 16–18/30 over the
+  full panel at ~55% of finished; here 47% of finished, 62% of answered, n small). INT4 dense requant confirmed as the
+  killer (INT4 dense + any KV: 0 solved, ~90% cap-outs). But speed: 192 tok/s at 10 lanes (8 preemptions, bf16 KV
+  pool is tight) — below the 27B's ~370. Arm 2 (BF16 dense + INT4 KV) running; fnxacc-005 (INT8 dense ± KV) queued.
