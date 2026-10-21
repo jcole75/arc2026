@@ -1071,3 +1071,9 @@ output, compare, retry on mismatch; or a program/rule execution check) targets t
 better rule discovery (more passes/votes), not repair. This is the harness lever the 60s band is using; it stacks with
 coverage. Proposal to the team: P-repair in research/ideas.md; first test = the direct client's second-guess turn
 replaced by a train-example self-check turn on the GH200 (same prompts, same budget).
+- 08:35 CT — moeprune session shared its PoC (docs/experiments/moeprune_memhole_poc_20261020.md): REAP expert ranking
+  beats routing mass 4x in held-out KL at 50% (0.0089 vs 0.0357); per-layer budgets by combined-KL hill-climb −14%
+  at 50%; router KD end-to-end +6.6 pts (p 0.004) on a 35B-A3B testbed; memory hole W2048 −6.6 pts. For ARC-2: our
+  Flash-Next masks (prune25/37.5 `*arc2_capture*`, incl. keep384_jack) are routing-mass ranked → re-rank by REAP for
+  the next overlay build (ARC-3 did the same). Queue: the self-check A/B moved ahead of the MoE RL resume as
+  `q58g9_selfcheck_ab_eval120.sh` (peer's offer), so it runs when ARC-3 releases (~16:05 CT), ~4 h.
