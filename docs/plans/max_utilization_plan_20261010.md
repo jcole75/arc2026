@@ -1007,3 +1007,8 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   `notebooks/arc2026-nvarc38-flashnext-vllm-k384-v030-20261021.ipynb` (n16, cap 65536, context 98304, gate on,
   visible-skip on). Untested on a GPU: needs a canary (a no-visible-skip build on Mark's account, ~1 h visible run)
   once the overlay dataset is ready; box job fnxacc-001 measures the same stack's accuracy on eval120 meanwhile.
+- 22:52 CT — C26 canary pushed on Mark's account (user: "do the full canary on Mark's"; Jack's quota 57/60 h, resets
+  Fri 19:00 CT): `markbarney/arc2fnx-c26-k384-canary-20261021` (no visible-skip: NVARC reduced + fast load + 4-task
+  no-think panel, eight checks). Assets shared with markbarney: arc2fnx-load-bundle, arc2fnx-k384jack-overlay,
+  arc2fnx-venv-vllm030. Two 400s before it pushed: the 51-char title (Kaggle caps titles at 50). Kaggle untars
+  uploaded archives, so the overlay dataset holds boot_cache_pack/ as a directory; c26 restores from either form.
