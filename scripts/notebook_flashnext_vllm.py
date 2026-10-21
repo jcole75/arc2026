@@ -18,7 +18,8 @@ from c26_flashnext_vllm_runtime import validate_settings
 import patch_direct_followup_gate
 
 ROOT = Path(__file__).resolve().parents[1]
-SLUG = "arc2026-nvarc38-flashnext-vllm-k384-v030-20261021"
+SLUG = "arc2026-nvarc38-flashnext-vllm-k384-v030-20261021"  # v1 (INT4 dense, Marlin): canaried 10-20, accuracy-broken stack
+SLUG_V2 = "arc2026-nvarc38-fnx-k384-int8hum-v030-20261022"  # v2 (INT8 dense, bf16 KV, humming): <= 50 chars (Kaggle title cap)
 BUNDLE = "jcole75/arc2fnx-load-bundle"
 OVERLAY = "jcole75/arc2fnx-k384jack-overlay"
 OVERLAY_DATASET = OVERLAY  # set per build (an INT8-dense overlay lives in its own dataset)
@@ -34,9 +35,13 @@ FINAL_CELL = c25b.FINAL_CELL.replace("from c25_flashnext_runtime import run as r
 assert FINAL_CELL != c25b.FINAL_CELL
 
 
-def kernel_metadata(code_file=SLUG + ".ipynb"):
+ACTIVE_SLUG = SLUG
+
+
+def kernel_metadata(code_file=None):
     global OVERLAY_DATASET
-    return dict(id="jcole75/" + SLUG, title=SLUG, code_file=code_file, language="python",
+    code_file = code_file or ACTIVE_SLUG + ".ipynb"
+    return dict(id="jcole75/" + ACTIVE_SLUG, title=ACTIVE_SLUG, code_file=code_file, language="python",
         kernel_type="notebook", is_private=True, enable_gpu=True, enable_tpu=False,
         enable_internet=False, machine_shape="NvidiaL4", docker_image=c25b.DOCKER,
         dataset_sources=[BUNDLE, OVERLAY_DATASET, HYBRID],
@@ -96,10 +101,12 @@ def build(options, api):
             "direct_visible_reasoning_effort", "direct_launch_reserve_seconds", "direct_min_useful_tokens")
     cfg = {key: old_settings[key] for key in keep}
     cfg["visible_max_seconds"] = 4200
-    global OVERLAY_DATASET
+    global OVERLAY_DATASET, ACTIVE_SLUG
     OVERLAY_DATASET = options.fnx_overlay_dataset or OVERLAY
+    v2 = options.fnx_dense_bits != "INT4" or options.fnx_moe_backend != "marlin" or options.fnx_kv_cache != "int4_per_token_head"
+    ACTIVE_SLUG = SLUG_V2 if v2 else SLUG
     cap = options.direct_max_tokens or 65536
-    cfg.update(llm="flashnext-vllm", run_id=SLUG, served_model_name="fnx", server_port=8043,
+    cfg.update(llm="flashnext-vllm", run_id=ACTIVE_SLUG, served_model_name="fnx", server_port=8043,
         bundle_dataset=BUNDLE, overlay_dataset=OVERLAY_DATASET, hybrid_dataset=HYBRID, venv_kernel=VENV_KERNEL,
         llm_streams=options.llm_streams, max_context=options.max_context, batched_tokens=options.sglang_batched_tokens,
         indexer_kv_dtype=options.kv_dtype, gpu_memory_utilization=0.96,

@@ -807,7 +807,8 @@ def main(argv: list[str] | None = None) -> int:
         options = Options(**{name: getattr(args, name) for name in Options.__dataclass_fields__})
         notebook, report = build_notebook(options)
         if options.llm.startswith("flashnext-") and args.output == DEFAULT_OUTPUT:
-            args.output = ROOT / "notebooks" / (_flashnext_module(options).SLUG + ".ipynb")
+            mod = _flashnext_module(options)
+            args.output = ROOT / "notebooks" / (getattr(mod, "ACTIVE_SLUG", mod.SLUG) + ".ipynb")
         if args.compare is not None:
             comparison_bytes = args.compare.read_bytes()
             comparison = json.loads(comparison_bytes)

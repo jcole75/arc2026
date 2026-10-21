@@ -1155,3 +1155,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   5.3 MB, nv 25.5 MB, triton 49.6 MB) but without a served smoke. Resubmitted fnxov-003 booting at 12 seqs / 4096
   batched (the entry's shape); fnxacc-018 (same 8192 setting) replaced by fnxacc-020 at 4096. Recipe arm q58g8 started
   16:58 on the GH200 (moeprune yielded at 16:54).
+- 17:46 CT — **Decision tree for the 10-22 slot** (deadline 19:00 CT 10-22; one entry):
+  (a) C26 v2 (NVARC long + Flash-Next INT8/bf16KV/humming, 12 lanes, gate) if fnxov-003 boots and packs caches, the
+  INT8 overlay dataset is up, fnxacc-020 shows ≥ ~350 tok/s at 12 lanes on L4 TP4 with GH200-level solves, and a
+  canary passes (Mark's ~30 min today, Bubba's offer of Ronen's account, or Jack's quota after Fri 19:00 CT);
+  (b) else the 27B recipe candidate (, built, not pushed) if the
+  GH200 arm q58g8 beats the control by ≥ 15% solves per token or solves per reached output;
+  (c) else the 39.31 + follow-up gate config again (today's entry; score pending). Lattice (Discord) is live in #arc-2;
+  Bubba will summarize results for the Boss when tagged. API spend today ≈ $40 of $100.
