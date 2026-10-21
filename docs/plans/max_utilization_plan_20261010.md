@@ -1055,7 +1055,7 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   (2 stops in 45 min). The auto-resubmit (fnxacc-004, if 003 ends scoreless at its 06:30 wall) now uses 10 lanes
   and a 75-min window. Lesson for C26 if bf16 KV is the fix: the Kaggle TP4 fit is ~10 lanes, not 16.
 
-### 2026-10-21 08:00 CT — near-miss analysis: where the 27B's wrong answers are (desk, eval120 single-attempt runs)
+### 2026-10-21 07:40 CT — near-miss analysis: where the 27B's wrong answers are (desk, eval120 single-attempt runs)
 Per output: solved / near miss (same shape, ≤2 wrong cells; ≤5% wrong cells) / far wrong (same shape) / wrong shape / no answer.
 | run | solved | ≤2 cells | ≤5% cells | far | wrong shape | no answer (cap / other) | median wrong cells |
 |---|---|---|---|---|---|---|---|
@@ -1071,13 +1071,13 @@ output, compare, retry on mismatch; or a program/rule execution check) targets t
 better rule discovery (more passes/votes), not repair. This is the harness lever the 60s band is using; it stacks with
 coverage. Proposal to the team: P-repair in research/ideas.md; first test = the direct client's second-guess turn
 replaced by a train-example self-check turn on the GH200 (same prompts, same budget).
-- 08:35 CT — moeprune session shared its PoC (docs/experiments/moeprune_memhole_poc_20261020.md): REAP expert ranking
+- 08:10 CT — moeprune session shared its PoC (docs/experiments/moeprune_memhole_poc_20261020.md): REAP expert ranking
   beats routing mass 4x in held-out KL at 50% (0.0089 vs 0.0357); per-layer budgets by combined-KL hill-climb −14%
   at 50%; router KD end-to-end +6.6 pts (p 0.004) on a 35B-A3B testbed; memory hole W2048 −6.6 pts. For ARC-2: our
   Flash-Next masks (prune25/37.5 `*arc2_capture*`, incl. keep384_jack) are routing-mass ranked → re-rank by REAP for
   the next overlay build (ARC-3 did the same). Queue: the self-check A/B moved ahead of the MoE RL resume as
   `q58g9_selfcheck_ab_eval120.sh` (peer's offer), so it runs when ARC-3 releases (~16:05 CT), ~4 h.
-- 08:45 CT — moeprune ack: q58g9 runs first, their RL resumes ~20:05 CT (ends ~04:25), q58i/q58j after (q58j droppable).
+- 08:18 CT — moeprune ack: q58g9 runs first, their RL resumes ~20:05 CT (ends ~04:25), q58i/q58j after (q58j droppable).
   REAP re-rank needs per-expert output norms on routed tokens (mean gate × ‖expert out‖), not just router ids/weights:
   the Flash-Next capture hook (prune25_arc2_capture) records ids+weights only, so a REAP capture has to run or read
   the expert outputs — see scripts/moeprune/moe_lib.py (_pair_outputs + arc_stats) for the HF-side pattern.
