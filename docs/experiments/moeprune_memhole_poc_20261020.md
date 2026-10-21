@@ -220,3 +220,22 @@ attempt in J1).
   eval120's 30 smallest outputs, vs 16–18 for the GH200 NVFP4/BF16 stacks); the BF16-dense arm recovers (3/4 so far).
   Details in the plan doc.
 - GH200 queue: q58g9 self-check A/B (~4 h, user-approved) runs first after ARC-3 releases; RL (q58h) resumes ~20:05 CT.
+
+### Transfer to Flash-Next (ARC-3 GH200 block 10-21, `gh200-router-recovery-20261021`; public25 × 3000 s, 10 streams)
+Levels, one run per arm (control pool 14–22, mean 18.9):
+| arm | levels |
+|---|---:|
+| gate-mass 50 %, mask only (earlier run) | 9 |
+| **REAP 50 %, mask only** | **22** |
+| REAP 43.75 %, mask only | 21 |
+| REAP 50 % + layer-local trained router rows (teacher-trajectory inputs) | 17 |
+| gate-mass 50 % + layer-local trained router rows | 7 |
+- REAP selection transfers: it fixes the 50 % collapse on Flash-Next, as the KL ladder here predicted (4× vs gate mass).
+- Teacher-trajectory layer-local router training did not help there (matches its weak +3 n.s. here). End-to-end KD (+9
+  here) needs backprop through Flash-Next, which ARC-3 reports is broken (fla gradients).
+- ARC-3's Colab follow-up: REAP-50 at R=18 without int3 per-token neutral (1.010); REAP-50 + int3 experts + R=20 loses
+  per-action quality (int3 × REAP compounding, their reading).
+- Next here (q58k): **student-trajectory** layer-local fitting (`--local-mode student_inputs`: the pruned model runs the
+  main path, each router is fitted on its own detached input against the unpruned layer output). No gradient through the
+  stack, so it is feasible on Flash-Next from captures of the pruned model; if it gets close to end-to-end KD here, it is
+  the recovery method to hand to ARC-3.
