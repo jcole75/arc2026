@@ -1054,3 +1054,20 @@ offered → 19 resident (mamba cache cap), cap 64k, eval120 prompts, 20-min wind
   pool is ~4x smaller than INT4's, metrics show 10 running / 6 waiting / kv usage 198% — requests barely finish
   (2 stops in 45 min). The auto-resubmit (fnxacc-004, if 003 ends scoreless at its 06:30 wall) now uses 10 lanes
   and a 75-min window. Lesson for C26 if bf16 KV is the fix: the Kaggle TP4 fit is ~10 lanes, not 16.
+
+### 2026-10-21 08:00 CT — near-miss analysis: where the 27B's wrong answers are (desk, eval120 single-attempt runs)
+Per output: solved / near miss (same shape, ≤2 wrong cells; ≤5% wrong cells) / far wrong (same shape) / wrong shape / no answer.
+| run | solved | ≤2 cells | ≤5% cells | far | wrong shape | no answer (cap / other) | median wrong cells |
+|---|---|---|---|---|---|---|---|
+| 27B NVFP4 vLLM 0.30 default (10-08, 172) | 61 | 6 | 25 | 49 | 21 | 1 / 9 | 24 |
+| 27B n24-fp8kv Kaggle config, chain (10-13, 172) | 63 | 7 | 25 | 32 | 17 | 26 / 2 | 16 |
+| Flash-Next prune25 c23b seed2 (10-17, 172) | 75 | 11 | 19 | 30 | 10 | 26 / 1 | 12 |
+| 27B FP8 base, half panel (10-17, 86) | 43 | 4 | 13 | 18 | 5 | 0 / 3 | 10 |
+| 27B uncapped chain3 (10-08, 172) | 64 | 7 | 20 | 47 | 23 | 1 / 10 | 26 |
+Reading: 18–19% of outputs are near misses (right shape, ≤5% cells wrong) on every stack — the model has the rule and
+mis-executes the grid. Another ~15% are no-answer at the cap. A train-pair verify-and-repair loop (re-derive a training
+output, compare, retry on mismatch; or a program/rule execution check) targets the near misses directly: ceiling
+≈ +30 outputs on eval120 (+17 points of rate), realistic maybe a third of that. Far-wrong + wrong-shape (~35%) need
+better rule discovery (more passes/votes), not repair. This is the harness lever the 60s band is using; it stacks with
+coverage. Proposal to the team: P-repair in research/ideas.md; first test = the direct client's second-guess turn
+replaced by a train-example self-check turn on the GH200 (same prompts, same budget).
