@@ -1077,3 +1077,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Flash-Next masks (prune25/37.5 `*arc2_capture*`, incl. keep384_jack) are routing-mass ranked → re-rank by REAP for
   the next overlay build (ARC-3 did the same). Queue: the self-check A/B moved ahead of the MoE RL resume as
   `q58g9_selfcheck_ab_eval120.sh` (peer's offer), so it runs when ARC-3 releases (~16:05 CT), ~4 h.
+- 08:45 CT — moeprune ack: q58g9 runs first, their RL resumes ~20:05 CT (ends ~04:25), q58i/q58j after (q58j droppable).
+  REAP re-rank needs per-expert output norms on routed tokens (mean gate × ‖expert out‖), not just router ids/weights:
+  the Flash-Next capture hook (prune25_arc2_capture) records ids+weights only, so a REAP capture has to run or read
+  the expert outputs — see scripts/moeprune/moe_lib.py (_pair_outputs + arc_stats) for the HF-side pattern.
