@@ -5,6 +5,18 @@ training the router on data recorded from the original, then RL with the memory 
 model handles a short rolling context and more attempts fit concurrently on Kaggle. Target: Qwen3.8-Flash-Next for ARC-2;
 proof of concept on a smaller Qwen MoE.
 
+## At a glance (10-21 08:30 CT)
+Qwen3.6-35B-A3B, 468 held-out forge tasks, thinking, 16k cap, 1 attempt per task, paired sign tests vs the unpruned
+base (30.1 % solved, 66 % of attempts capped). Details and caveats in Results below.
+| question | answer |
+|---|---|
+| Which experts to drop? | **REAP** (mean gate·‖out‖ over routed tokens): 4× lower held-out KL than routing mass at 50 %, 6× lower than frequency; keeps the super experts (frequency drops two of the top five). |
+| How many per layer? | Per-layer proxies mislead (single-layer KLs are 3–7× sub-additive). **Hill-climbing on the combined model's KL** beats uniform by 14 % (50 %) and 32 % (62.5 %) in held-out KL. |
+| Does pruning alone hurt? | At 50 %, within noise: uniform REAP 28.0 %, search 33.5 %, frequency 30.1 %. |
+| Does router training recover it? | **Yes, and more:** end-to-end router KD (only router rows train, ~25 min) gives 36.8 % (uniform) and **38.5 %** (search mask), vs base 30.1 %. Layer-local fitting (the only option on Flash-Next) gets about half the gain (~33 %). In-domain calibration: domain specialisation, not general capability. Seed-4 repeat queued. |
+| How short can the window be? | Unpruned: W4096 free (29.7 %), W2048 −6.6 (23.5 %), W1024 −14.5 (15.6 %). |
+| Does RL fix the window? | Pending. The pipeline works (trainer mask = vLLM decode to bf16 noise; weight sync in place). lr 5e-5 destabilised; lr 1e-5 stable through 4 of 20 steps, no gain yet. Window/full eval at steps 10 and 20 (q58i). |
+
 ## Why Qwen3.6-35B-A3B
 Smallest Qwen MoE on HF (the 3.5/3.6/3.9 lines have no smaller MoE; 3.9 has none listed). Same family as Flash-Next:
 hybrid Gated-DeltaNet + gated full attention (3:1, 40 layers), 256 routed experts top-8 + 1 shared expert, MTP head.
@@ -198,3 +210,5 @@ attempt in J1).
   Stable (no length blow-up, flat grad norm); no improvement signal yet at 3 steps. Paused for ARC-3's 08:05 claim;
   resumes from the per-step checkpoint at 16:00 (q58h requeued), then q58i (window / full eval at steps 10 and 20) and
   q58j (seed-4 repeat of base / mask / router KD).
+  Step 4 (before the 08:05 claim): reward 0.27, cap rate 69 %, difficulty-adjusted 0.35; checkpoint `adapter_step4`.
+  Paused cleanly (rc 75); resume copy queued.
