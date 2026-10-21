@@ -1119,3 +1119,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Submitted four single-arm RTX jobs in parallel (TP1, 75-min windows, ≈ $6 total): fnxacc-007 int8dense_bf16kv
   (16 lanes), -008 int8dense_bf16kv_hum, -009 bf16dense_bf16kv_hum, -0010 int8dense_int4kv_hum (24 lanes). Self-check
   A/B running on the GH200 since 13:04 CT (control arm first).
+- 14:46 CT — RTX arms: fnxacc-0010 (humming MoE) died at load — humming's NVRTC JIT could not open
+  `libnvrtc-builtins.so.13.0` in the plain vllm==0.30.0 venv. Fix in fnx_acc: for humming arms install
+  `humming-kernels[cu13]` (pulls nvidia-cuda-nvrtc/nvcc/cccl/runtime) and put the venv's nvidia/*/lib dirs on
+  LD_LIBRARY_PATH. Resubmitted as fnxacc-011/012/013 (replacing 008/009/0010); fnxacc-007 (INT8 dense + bf16 KV, no
+  humming) unaffected. Spot reclaimed three RTX boxes in us-east4-c at 14:16 within 9 min of landing.

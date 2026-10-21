@@ -107,6 +107,22 @@ def run_arm(arm):
         argv[argv.index("--tensor-parallel-size") + 1] = "1"
         argv.remove("--enable-expert-parallel")
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **d.EXTRA_ENV}
+    if "--moe-backend" in arm_extra and "humming" in arm_extra:
+        # fnxacc-0010: humming's NVRTC JIT died with "failed to open libnvrtc-builtins.so.13.0" in the plain
+        # vllm==0.30.0 venv. humming-kernels[cu13] pulls the nvrtc runtime (+builtins); put every pip CUDA lib dir on
+        # the loader path for the server processes.
+        site = subprocess.run([str(fb.PY), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        marker = Path(site) / ".humming_cu13_installed"
+        if not marker.exists():
+            rc = fb.run([sys.executable, "-m", "uv", "pip", "install", "--python", fb.PY, "humming-kernels[cu13]"],
+                        log=OUT / "pip_humming_cu13.log", check=False, timeout=1800)
+            fb.event("humming_cu13_install", rc=rc)
+            if rc == 0:
+                marker.write_text("ok")
+        libdirs = sorted(str(p) for p in Path(site).glob("nvidia/*/lib")) + sorted(str(p) for p in Path(site).glob("nvidia/cu13/lib"))
+        server_env["LD_LIBRARY_PATH"] = ":".join(libdirs + [os.environ.get("LD_LIBRARY_PATH", "")])
+        fb.event("humming_env", libdirs=len(libdirs))
     if model_kind == "PRUNED":  # no requantized HC-up to serve; the QSA KV plugin stays only for the INT4 KV cache
         server_env.pop("ARC2_FNX_QUANT_HC", None)
         if kv == "auto":
