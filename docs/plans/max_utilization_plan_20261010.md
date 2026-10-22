@@ -1217,3 +1217,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Self-test against the bucket passed. Seed job fnxacc-024 = Marlin control replicate (TP4, 12 lanes, 4096 batched,
   75-min window) + push of the INT8 model dir (~56 GB). Once the probe reports the boxes' VM service account, grant it
   objectViewer so no token is needed at all.
+- 19:50 CT — **10-21 entry scored 34.03** (`arc2-n16-nvarclong-fugate-v030` v1 = the 39.31 notebook + follow-up gate +
+  visible-skip). Sequence of the n16/NVARC-long family on the hidden set: 39.31 (10-17, base) → 37.22 (10-19, NVARC
+  16/16 prompts) → 35.14 (10-20, n24 + 64k cap) → 34.03 (10-21, gate). The gate was checked on the GH200 (q58a) to
+  leave answers unchanged (it only skips follow-ups that the merge would discard), and hidden-run logs are not
+  retrievable, so a single run cannot separate a gate defect from Kaggle run-to-run variance (machine speed →
+  27B coverage). Recommendation for the 10-22 slot: **re-run the exact 39.31 notebook version unchanged** to measure
+  the noise floor before any further single-run comparisons; Jack/Son decide.
