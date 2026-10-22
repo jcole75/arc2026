@@ -44,6 +44,10 @@ def wheel(src: Path, out: Path, extra=()):
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sign", default="", help="comma list of GCS-cached model dirs to ship 12-h signed URLs for (gcs_signed_urls.json)")
+    a = ap.parse_args()
     out = HERE / "_job"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -63,6 +67,10 @@ def main():
     for mod in ("dp_tp_moe.py", "oom_margin.py", "preempt_log.py"):
         if f"arc2_fnx_plugins/{mod}" not in names:
             raise SystemExit(f"plugin wheel lacks {mod}")
+    if a.sign:
+        subprocess.run([sys.executable, str(ROOT / "arc2vllm/sign_manifest.py"), str(out / "gcs_signed_urls.json"),
+                        *a.sign.split(",")], check=True)
+        manifest["gcs_signed_urls.json"] = hashlib.sha256((out / "gcs_signed_urls.json").read_bytes()).hexdigest()
     (out / "BUNDLE_MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(out, len(manifest), "files", sum((out / n).stat().st_size for n in manifest) // 1024, "KiB")
 

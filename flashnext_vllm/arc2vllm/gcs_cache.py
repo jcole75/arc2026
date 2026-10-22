@@ -34,12 +34,28 @@ def _meta(path, timeout=2):
         return None
 
 
+def _geo():
+    """Country/region of the box's egress IP (GCE IPs geolocate to their region); used when metadata is unreachable."""
+    for url, keys in (("https://ipinfo.io/json", ("country", "region")), ("http://ip-api.com/json/", ("countryCode", "regionName"))):
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                j = json.loads(r.read().decode())
+            return {"country": j.get(keys[0]), "region": j.get(keys[1])}
+        except Exception:  # noqa: BLE001
+            continue
+    return {"country": None, "region": None}
+
+
 def probe():
-    """Zone + service-account identity of this VM (so the bucket can be opened to it without any token)."""
+    """Zone + service-account identity of this VM; falls back to IP geolocation (fnxacc-024: the arc2-jobs container
+    cannot reach the GCE metadata server, so zone and VM identity are unavailable there)."""
     zone = (_meta("instance/zone") or "").rsplit("/", 1)[-1]
     email = _meta("instance/service-accounts/default/email")
     scopes = (_meta("instance/service-accounts/default/scopes") or "").split()
-    return {"zone": zone, "sa_email": email, "scopes": scopes[:6]}
+    info = {"zone": zone, "sa_email": email, "scopes": scopes[:6]}
+    if not zone:
+        info.update(_geo())
+    return info
 
 
 def _ensure_lib():
@@ -65,8 +81,17 @@ def _client():
     return storage.Client(project="arc-challenge-research-409722")
 
 
-def zone_ok(zone):
-    return "*" in ZONES or (bool(zone) and any(zone.startswith(z) for z in ZONES))
+COUNTRIES = tuple(c.strip() for c in os.environ.get("FNX_GCS_COUNTRIES", "US,CA").split(",") if c.strip())
+
+
+def zone_ok(info):
+    """True when fetching is free or near-free: a US/Canadian GCE zone, or (no metadata) an egress IP in US/CA."""
+    if "*" in ZONES:
+        return True
+    zone = info.get("zone") or ""
+    if zone:
+        return any(zone.startswith(z) for z in ZONES)
+    return (info.get("country") or "") in COUNTRIES
 
 
 def fetch(name, dest: Path, event=print, workers=16):
@@ -74,10 +99,13 @@ def fetch(name, dest: Path, event=print, workers=16):
     if not BUCKET:
         return False
     info = probe()
-    if not zone_ok(info["zone"]):
+    if not zone_ok(info):
         event("gcs_skip", reason="zone", **info)
         return False
     t = time.time()
+    signed = _signed_urls(name)
+    if signed and not os.environ.get("FNX_GCS_TOKEN"):
+        return _fetch_signed(name, dest, signed, info, event, workers, t)
     try:
         from google.cloud.storage import transfer_manager
         bucket = _client().bucket(BUCKET)
@@ -136,3 +164,59 @@ def push(name, src: Path, event=print, workers=16):
     except Exception as e:  # noqa: BLE001
         event("gcs_push_error", name=name, error=str(e)[:300], seconds=round(time.time() - t))
         return False
+
+
+# ---------------------------------------------------------------- signed-URL path (no credentials on the box)
+SIGNED_FILE = os.environ.get("FNX_GCS_SIGNED", str(Path(os.environ.get("JOB_DIR", "/kaggle/input/job")) / "gcs_signed_urls.json"))
+
+
+def _signed_urls(name):
+    """{relative path: signed GET url} for one cached dir, from the job bundle (sign_manifest.py writes it)."""
+    try:
+        data = json.loads(Path(SIGNED_FILE).read_text())
+    except Exception:  # noqa: BLE001
+        return None
+    entry = data.get(name)
+    if not entry or time.time() > float(entry.get("expires", 0)):
+        return None
+    return entry
+
+
+def _download_url(url, path: Path, size: int, retries=3):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(retries):
+        try:
+            if path.exists() and path.stat().st_size == size:
+                return None
+            with urllib.request.urlopen(url, timeout=120) as r, open(path, "wb") as fh:
+                while True:
+                    chunk = r.read(8 << 20)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+            if path.stat().st_size == size:
+                return None
+            err = f"size {path.stat().st_size} != {size}"
+        except Exception as e:  # noqa: BLE001
+            err = str(e)[:200]
+        time.sleep(2 * (attempt + 1))
+    return err
+
+
+def _fetch_signed(name, dest: Path, entry, info, event, workers, t):
+    from concurrent.futures import ThreadPoolExecutor
+    manifest, urls = entry["manifest"], entry["urls"]
+    dest.mkdir(parents=True, exist_ok=True)
+    todo = [rel for rel, size in manifest.items()
+            if not ((dest / rel).exists() and (dest / rel).stat().st_size == size)]
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        errs = list(ex.map(lambda rel: (rel, _download_url(urls[rel], dest / rel, manifest[rel])), todo))
+    bad = [(rel, e) for rel, e in errs if e]
+    gb = round(sum(manifest.values()) / 1e9, 1)
+    if bad:
+        event("gcs_fetch_failed", name=name, mode="signed", failed=len(bad), first=f"{bad[0][0]}: {bad[0][1]}"[:300],
+              seconds=round(time.time() - t))
+        return False
+    event("gcs_fetch", name=name, mode="signed", ok=True, files=len(manifest), fetched=len(todo), gb=gb,
+          seconds=round(time.time() - t), **info)
+    return True
