@@ -143,8 +143,8 @@ class Options:
                                  "--sglang-batched-tokens, --kv-dtype bf16|fp8 (indexer cache) and --direct-max-tokens")
             if self.kv_dtype not in ("bf16", "fp8"):
                 raise ValueError("--kv-dtype for flashnext-vllm is the indexer cache dtype: bf16 or fp8")
-            if self.fnx_kv_cache not in ("auto", "int4_per_token_head") or self.fnx_moe_backend not in ("marlin", "humming"):
-                raise ValueError("--fnx-kv-cache auto|int4_per_token_head, --fnx-moe-backend marlin|humming")
+            if self.fnx_kv_cache not in ("auto", "fp8_e4m3", "int4_per_token_head") or self.fnx_moe_backend not in ("marlin", "humming"):
+                raise ValueError("--fnx-kv-cache auto|fp8_e4m3|int4_per_token_head, --fnx-moe-backend marlin|humming")
             if self.fnx_ssm_state not in ("float32", "bfloat16"):
                 raise ValueError("--fnx-ssm-state must be float32 or bfloat16")
         if not self.validation_eval120 and self.validation_time_scale != 0.5:
@@ -756,7 +756,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sglang-batched-tokens", type=int, default=2048, help="Flash-Next prefill chunk/token cap")
     parser.add_argument("--thinking-budget", type=int, default=None, help="27B: vLLM thinking_token_budget (e.g. 61440 = nudge at 49k with the 65,536 cap)")
     parser.add_argument("--no-follow-up", action="store_true", help="27B: no second-guess follow-up turn")
-    parser.add_argument("--fnx-kv-cache", default="auto", choices=["auto", "int4_per_token_head"], help="flashnext-vllm KV cache dtype")
+    parser.add_argument("--fnx-kv-cache", default="auto", choices=["auto", "fp8_e4m3", "int4_per_token_head"],
+                        help="flashnext-vllm KV cache dtype (fp8_e4m3 = QSA FP8 main KV via the plugin: 781k tokens / 20 lanes on L4, 10-22)")
     parser.add_argument("--fnx-moe-backend", default="humming", choices=["marlin", "humming"], help="flashnext-vllm MoE kernels")
     parser.add_argument("--fnx-dense-bits", default="INT8", choices=["INT8", "BF16", "INT4"], help="flashnext-vllm overlay dense precision (label; must match the overlay dataset)")
     parser.add_argument("--fnx-overlay-dataset", default=None, help="flashnext-vllm overlay dataset (default jcole75/arc2fnx-k384jack-overlay)")

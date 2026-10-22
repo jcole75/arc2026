@@ -38,8 +38,8 @@ def validate_settings(cfg):
         raise ValueError("batched_tokens cannot exceed max_context")
     if cfg["indexer_kv_dtype"] not in {"bf16", "fp8"}:
         raise ValueError("indexer_kv_dtype must be bf16 (corruption-safe with INT4 KV) or fp8")
-    if cfg["kv_cache_dtype"] not in {"auto", "int4_per_token_head"}:
-        raise ValueError("kv_cache_dtype must be auto (bf16 KV; the accurate choice, 10-21) or int4_per_token_head")
+    if cfg["kv_cache_dtype"] not in {"auto", "fp8_e4m3", "int4_per_token_head"}:
+        raise ValueError("kv_cache_dtype must be auto (bf16 KV), fp8_e4m3 (QSA FP8 main KV: 20 lanes on L4, 10-22) or int4_per_token_head")
     if cfg["moe_backend"] not in {"marlin", "humming"}:
         raise ValueError("moe_backend must be marlin or humming")
     if cfg.get("ssm_state_dtype", "float32") not in {"float32", "bfloat16"}:
