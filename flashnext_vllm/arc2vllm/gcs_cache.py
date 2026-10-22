@@ -106,6 +106,11 @@ def fetch(name, dest: Path, event=print, workers=16):
     signed = _signed_urls(name)
     if signed and not os.environ.get("FNX_GCS_TOKEN"):
         return _fetch_signed(name, dest, signed, info, event, workers, t)
+    if not os.environ.get("FNX_GCS_TOKEN") and not _meta("instance/service-accounts/default/email"):
+        # no signed URLs for this name, no token and no VM identity: nothing can authenticate (fnxacc-031 hit the
+        # metadata-server error here); report a miss instead of letting google-auth probe GCE metadata
+        event("gcs_skip", reason="no_credentials_for_" + name, **info)
+        return False
     try:
         from google.cloud.storage import transfer_manager
         bucket = _client().bucket(BUCKET)
