@@ -68,9 +68,17 @@ C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv 
 |---|---|---|---|---|---|---|
 | fnxacc-021 Marlin, INT8 dense, bf16 KV, fp32 state | 4096 | 24 (21 stop / 3 length) | 21 | **16** | **267** | 14 vLLM KV preemptions (recomputes) at 12 lanes with 5.77 GiB KV/rank; two Spot preemptions before this attempt |
 | fnxacc-023 Humming, same | 2048 | pending | | | | humming OOMs at 4096 batched tokens on L4 TP4 (workspace), fits at 2048 |
-| fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | pending | | | | |
+| fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | 20 (16 stop / 4 length) | 16 | **9** | **287** | 15 KV preemptions; on the 20 outputs both runs reached: control 14 vs replicate 9, 7 disagreements (6 one way, 1 the other), similar token counts (median 42k vs 46k) |
 
 Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
 full completion), so the serving config is right. Speed is the open question: 267 tok/s is 0.72× the 27B's ~370 tok/s
 on the same machines; with Flash-Next's ~1.2× solves per token the break-even is ~310 tok/s, so Marlin at 12 lanes is
 ~13% short on solves per hour. Humming at 2048 batched tokens (fnxacc-023) decides it.
+
+**Replicate spread (added after fnxacc-024):** two runs of the identical Marlin config on different boxes solved 16/24 and
+9/20; on the 20 shared outputs 14 vs 9 with disagreements in both directions and no token or finish-reason pattern.
+The 30-output panel therefore resolves only differences of about five solves or more. Findings that survive: INT4
+dense is broken (0/30), INT4 KV costs solves (11 vs 17–18), the INT8 + bf16 KV + fp32 state config is at GH200 level
+(9–18 of reached, pooled 25/44 = 57% on the L4 runs vs 16–18/30 GH200). Findings that do not: Marlin vs Humming
+accuracy (17 vs 18 is a tie), and any single-run comparison of ±3 solves. Speed numbers are consistent across
+replicates (267 vs 287 tok/s).

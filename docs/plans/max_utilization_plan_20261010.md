@@ -1257,3 +1257,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Accuracy = GH200 level; speed 0.72× the 27B (~370 tok/s) → ~13% short of solves/hour break-even (needs ~310 tok/s
   with Flash-Next's +20% solves per token). Humming at 2048 batched (fnxacc-023, restarted once) and the Marlin
   replicate (fnxacc-024) report ~21:15–21:25 CT. fnxacc-022 (humming 1024) cancelled after its 3rd Spot preemption.
+- 21:16 CT — **fnxacc-024 (Marlin replicate, same config as 021): 20 reached, 16 answered, 9 solved, 287 tok/s, 15 KV
+  preemptions.** Per-output vs 021 on the 20 shared outputs: 14 vs 9, 7 disagreements both ways, no token pattern →
+  the 30-panel's replicate spread is ±4–5 solves; only ≥5-solve differences mean anything (INT4 dense 0/30 and INT4 KV
+  −6 survive; Marlin-vs-Humming accuracy is a tie). Speed replicates well (267/287). Pooled L4 accuracy of the config:
+  25 solved of 44 reached (57%), consistent with the GH200 references. Two more arms queued with the signed-URL cache
+  bundle: fnxacc-026 Marlin 10 lanes (removes the KV preemptions), fnxacc-027 humming 1024 batched / 10 lanes.
+  fnxacc-025 (cache-boot test) landed in europe-west1 → geo gate skipped the bucket, runs as a Marlin replicate.

@@ -24,6 +24,7 @@ Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2
 | fnxacc-014 int8dense_bf16kv (RTX, Marlin) | INT8 | bf16 | fp32 | 16 | 30 (resumed; 25/13 over re-runs) | 25 | 18 | (RTX) |
 | fnxacc-019 int8dense_bf16kv_hum + thinking budget 61440 (RTX) | INT8 | bf16 | fp32 | 16 | 30 (24/6) | 22 | 12 | 517 (RTX) |
 | fnxacc-021 int8dense_bf16kv (4x L4, TP4+EP4, 4096 batched; 3rd attempt after 2 preemptions) | INT8 | bf16 | fp32 | 12 | 24 of 30 in the 75-min window (21/3) | 21 | **16** | **267 (L4)**; 14 KV preemptions |
+| fnxacc-024 int8dense_bf16kv (same config, replicate; GCS seed job) | INT8 | bf16 | fp32 | 12 | 20 of 30 in the window (16/4) | 16 | **9** | 287 (L4); 15 KV preemptions. On the 20 shared outputs: 14 vs 9, 7 disagreements in both directions → the 30-panel's replicate spread is ±4-5 solves |
 
 Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
 restores GH200-level solves. The remaining arms find the fastest precision that keeps it.
