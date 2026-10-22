@@ -1432,3 +1432,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (2) if positive, ~1 day: GH200 download (fast pipe), expert requant to W4A16 (`requant_experts.py`), prune25 (reuse
   the keep384 mask as a first cut), INT8 dense, GCS cache → box panel → Kaggle canary; displaces the overnight moeprune
   queue. Jack decides both steps.
+- 10-22 13:27 CT — correction to the ThinkingCap sizing: `requant_experts.py` requantizes INT4 → INT3 from an auto-round
+  checkpoint; it does not quantize bf16 → INT4. The albucino hybrid is an auto-round (auto_gptq packing) INT4; redoing
+  that on a 360 GB bf16 model with auto-round tuning is many GPU-hours, so step 2 would use an RTN W4A16 g128 (+clip)
+  expert quantizer we still have to write (the 3-bit tool has the packing code to adapt; ~2–3 h) plus INT8 dense via
+  requant_dense. "About a day" is the floor, not the estimate. Step 1 (bf16 on 4× RTX) is unaffected.
