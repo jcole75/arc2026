@@ -44,6 +44,11 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         # ~870k KV tokens on L4 TP4 vs 462k with bf16 -> ~20 resident lanes (research note 10-21 22:51). Untested for
         # accuracy before 10-22; INT4 KV cost 6 solves, bf16 is the reference.
         "int8dense_fp8kv": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8"),
+        # MTP speculative decoding (vLLM 0.30 has qwen4_exp_mtp; the pruned dir keeps the mtp.* tensors untouched, all 512
+        # MTP experts). SGLang MTP-3 doubled per-lane speed on 10-17 but the box was lane-starved then; with FP8 KV
+        # (20 lanes) the two may stack. Set FNX_ACC_SPEC_MULT=3 so CUDA-graph sizes cover lanes x (1 + 2 draft tokens).
+        "int8dense_fp8kv_mtp2": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32", "--speculative-config",
+                                 '{"method": "qwen4_exp_mtp", "num_speculative_tokens": 2}'], "QUANT8"),
         # vLLM blog 10-21: Humming kernels ship with vLLM >= 0.29 (--moe-backend humming / --linear-backend humming);
         # on SGLang humming int3 experts ran 384 tok/s vs Marlin int4 177 (fnxw3-004). Same accuracy question, faster MoE.
         "bf16dense_bf16kv_hum": ("auto", ["--mamba-ssm-cache-dtype", "float32", "--moe-backend", "humming"], "PRUNED"),
@@ -104,6 +109,9 @@ def run_arm(arm):
         dp, env, extra = d.cfg("dp2_dp")
     per = -(-LANES // dp)
     sizes = sorted({1, 2, 4, 8, 12, per - 2, per - 1, per, per + 1, per + 2})
+    mult = int(os.environ.get("FNX_ACC_SPEC_MULT", "1"))  # speculative decoding: tokens per step = lanes x (1 + k)
+    if mult > 1:
+        sizes = sorted(set(sizes) | {min(x * mult, 512) for x in sizes})
     # TP4 on L4 with INT8 dense: 8192 batched tokens OOMs in vLLM's memory profiling (fnxov-002, marlin_gemm workspace);
     # 4096 is also the Kaggle entry's prefill chunk under bf16 KV
     batch = d.DP2_BATCH if dp > 1 else (4096 if tp == 4 else 8192)
