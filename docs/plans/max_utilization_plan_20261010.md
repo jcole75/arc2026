@@ -1460,3 +1460,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 14:39 CT — **fnxacc-030 (FP8-KV accuracy replicate, RTX, seed 20261022): 30/30 reached, 23 answered, 16 solved,
   607 tok/s.** Second FP8-KV reading = 16/30 (first 16/30 on the L4s) = the GH200 reference → FP8 main KV is
   accuracy-clean beyond the panel's noise concern. The L4 replicate (029) still matters only for lane behaviour.
+- 10-22 15:21 CT — Jack: "work that in to your budgeting" (the Spot accounting posted in #arc-2). Standing rule recorded in
+  memory: ≤75-min windows, cache boots on US boxes, cancel after the 3rd preemption, US-zone preference for all jobs
+  and on-demand only for slot-deciding runs once Son ships them; report billed-time efficiency with spend (50 % days
+  1–2, 73 % last night; today $15.37 so far with 10 preemptions across four jobs).
